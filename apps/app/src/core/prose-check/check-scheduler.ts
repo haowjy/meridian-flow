@@ -16,51 +16,64 @@ import {
   getCachedScores,
   putCachedScore,
 } from "./score-cache";
-import type { DocumentCheck, DocumentCheckInput, FlaggedSpan, ParagraphCheckResult } from "./types";
+import type {
+  DocumentCheck,
+  DocumentCheckInput,
+  DocumentCheckOwner,
+  FlaggedSpan,
+  ParagraphCheckResult,
+} from "./types";
 
 const MOUNT_DELAY_MS = 2_000;
 const TYPING_DEBOUNCE_MS = 2_500;
+/** A released view keeps the worker this long, so switching documents doesn't reload it. */
+const RELEASE_UNLOAD_MS = 2_000;
 const FINDING_LABEL = "Elevated phrasing signal";
 
-type PreparedBlock = {
+type Backend = "gpu" | "cpu";
+
+type Prepared = { canonical: string; canonToRaw: number[]; textHash: string };
+
+/** The scheduler's record of one eligible block in the owned view. */
+type Block = {
   blockId: string;
   rawText: string;
-  wordCount: number;
-  canonical: string;
-  canonToRaw: number[];
-  textHash: string;
-  cacheKey: string;
+  /** Null when the block is under the 40-word floor. */
+  prep: Prepared | null;
+  /** Edited and waiting for typing to pause; not looked up or scored until then. */
+  stale: boolean;
+  lookup: "pending" | "loading" | "done";
+  /** Canonical score for `prep.textHash` at the current `maxTokens`; findings are projected on read. */
+  score: CachedScoreEntry | null;
+  result: ParagraphCheckResult;
 };
+
+type Job = { generation: number; blockId: string; textHash: string; maxTokens: number };
 
 function findingKey(hotspot: CanonicalHotspot): string {
   return `${hotspot.start}:${hotspot.end}`;
 }
 
-function buildFindings(
-  block: PreparedBlock,
+function projectFindings(
+  rawText: string,
+  prep: Prepared,
   pAi: number,
-  canonicalHotspots: readonly CanonicalHotspot[],
-  ignoredKeys?: readonly string[],
+  score: CachedScoreEntry,
 ): FlaggedSpan[] {
-  // Show wavy underlines only when pAi >= 0.50 (design §7.2 item 4).
+  // Underlines only on paragraphs at 50%+ (design §7.2 item 4).
   if (pAi < 0.5) return [];
-  const ignored = ignoredKeys?.length ? new Set(ignoredKeys) : null;
+  const ignored = score.ignoredKeys?.length ? new Set(score.ignoredKeys) : null;
   const findings: FlaggedSpan[] = [];
-  for (const hs of canonicalHotspots) {
+  for (const hs of score.canonicalHotspots) {
     const id = findingKey(hs);
     if (ignored?.has(id)) continue;
-    const [start, end] = mapCanonicalSpanToRaw(
-      hs.start,
-      hs.end,
-      block.canonToRaw,
-      block.rawText.length,
-    );
+    const [start, end] = mapCanonicalSpanToRaw(hs.start, hs.end, prep.canonToRaw, rawText);
     if (end <= start) continue;
     findings.push({
       id,
       start,
       end,
-      excerpt: block.rawText.slice(start, end),
+      excerpt: rawText.slice(start, end),
       label: FINDING_LABEL,
       strength: hs.avg,
     });
@@ -68,56 +81,37 @@ function buildFindings(
   return findings;
 }
 
-function buildScoredResult(
-  block: PreparedBlock,
-  maxTokens: number,
-  entry: {
-    score: number;
-    truncated: boolean;
-    canonicalHotspots: readonly CanonicalHotspot[];
-    ignoredKeys?: readonly string[];
-  },
-): ParagraphCheckResult {
-  const pAi = scoreToProbability(entry.score);
-  return {
-    blockId: block.blockId,
-    textHash: block.textHash,
-    wordCount: block.wordCount,
-    status: "scored",
-    meld: {
-      modelVersion: MELD_MODEL_SPEC.modelVersion,
-      maxTokens,
-      truncated: entry.truncated,
-      score: entry.score,
-      pAi,
-      band: probabilityToBand(pAi),
-    },
-    findings: buildFindings(block, pAi, entry.canonicalHotspots, entry.ignoredKeys),
-  };
+function isVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
+/**
+ * Scores the main pane's document, one paragraph at a time. The queue only
+ * advances from `pump()`, which reads every condition that gates it; anything
+ * that changes one of them calls `pump()`. A finishing job only writes its
+ * result, so it can't decide whether the current view advances.
+ */
 export class DocumentCheckScheduler {
   private listeners = new Set<() => void>();
+  private owner: object | null = null;
   private viewKey: string | null = null;
-  private backend: "gpu" | "cpu" | null = null;
-  private maxTokens: number = MELD_MODEL_SPEC.maxTokensGpu;
+  private generation = 0;
+  private blocks = new Map<string, Block>();
+  private order: readonly string[] = [];
+  private editedBlockId: string | null = null;
+
+  private backend: Backend | null = null;
   private active = false;
   private paused = false;
+  private mountHold = false;
+  private typingHold = false;
+  private job: Job | null = null;
 
-  private preparedById = new Map<string, PreparedBlock>();
-  private blockOrder: string[] = [];
-  private visibleIds: readonly string[] = [];
-  private editedBlockId: string | null = null;
-  private lastEditedHash = new Map<string, string>();
-
-  private results = new Map<string, ParagraphCheckResult>();
-  private pendingQueue: string[] = [];
-  private scoringBlockId: string | null = null;
-  private isTypingHold = false;
-
-  private startTimer: ReturnType<typeof setTimeout> | null = null;
-  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private generation = 0;
+  private mountTimer: ReturnType<typeof setTimeout> | null = null;
+  private typingTimer: ReturnType<typeof setTimeout> | null = null;
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  private wired = false;
+  private dirty = false;
   private snapshot: DocumentCheck;
 
   constructor() {
@@ -131,380 +125,364 @@ export class DocumentCheckScheduler {
     };
   };
 
-  getSnapshot = (): DocumentCheck => {
-    return this.snapshot;
-  };
+  getSnapshot = (): DocumentCheck => this.snapshot;
 
-  private emit(): void {
-    this.snapshot = this.computeSnapshot();
-    for (const listener of this.listeners) listener();
-  }
-
-  private computeSnapshot(): DocumentCheck {
-    if (!this.active || !this.viewKey || !this.backend) {
-      return {
-        status: { kind: "off" },
-        backend: null,
-        results: new Map(),
-        pause: this.pause,
-        resume: this.resume,
-        ignore: this.ignore,
-      };
-    }
-
-    let total = 0;
-    let done = 0;
-    for (const id of this.blockOrder) {
-      const res = this.results.get(id);
-      if (!res || res.status === "too_short") continue;
-      total++;
-      if (res.status === "scored") done++;
-    }
-
-    let status: DocumentCheck["status"];
-    if (total === 0 || done >= total) {
-      status = { kind: "done" };
-    } else if (this.paused) {
-      status = { kind: "paused", done, total };
-    } else {
-      status = { kind: "scanning", done, total };
-    }
-
+  /** Called by the main pane's editor only. A newer claim replaces an older one. */
+  claim(): DocumentCheckOwner {
+    const token = {};
+    this.wire();
+    if (this.releaseTimer) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+    if (this.owner) this.resetView();
+    this.owner = token;
     return {
-      status,
-      backend: this.backend,
-      results: new Map(this.results),
-      pause: this.pause,
-      resume: this.resume,
-      ignore: this.ignore,
+      update: (input) => {
+        if (this.owner === token) this.update(input);
+      },
+      release: () => {
+        if (this.owner !== token) return;
+        this.owner = null;
+        this.resetView();
+        this.flush();
+        this.releaseTimer = setTimeout(() => {
+          this.releaseTimer = null;
+          if (!this.owner) meldRuntime.unloadWorker();
+        }, RELEASE_UNLOAD_MS);
+      },
     };
   }
 
   pause = (): void => {
     if (this.paused) return;
     this.paused = true;
-    this.clearTimers();
-    this.emit();
+    this.dirty = true;
+    this.flush();
   };
 
   resume = (): void => {
     if (!this.paused) return;
     this.paused = false;
-    this.emit();
-    this.scheduleDrain(0);
+    this.dirty = true;
+    this.flush();
+    this.pump();
   };
 
   ignore = (blockId: string, findingId: string): void => {
-    const existing = this.results.get(blockId);
-    const prepared = this.preparedById.get(blockId);
-    if (!existing || !prepared) return;
-    const filtered = existing.findings.filter((f) => f.id !== findingId);
-    if (filtered.length === existing.findings.length) return;
-    this.results.set(blockId, { ...existing, findings: filtered });
-    this.emit();
-    void addIgnoredFindingKey(prepared.cacheKey, findingId);
+    const block = this.blocks.get(blockId);
+    if (!block?.score) return;
+    const ignoredKeys = [...(block.score.ignoredKeys ?? []), findingId];
+    block.score = { ...block.score, ignoredKeys };
+    this.setResult(block);
+    this.flush();
+    void addIgnoredFindingKey(block.score.key, findingId);
   };
 
-  private clearTimers(): void {
-    if (this.startTimer) {
-      clearTimeout(this.startTimer);
-      this.startTimer = null;
+  private wire(): void {
+    if (this.wired) return;
+    this.wired = true;
+    meldRuntime.subscribe(this.onRuntimeChange);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => this.pump());
     }
-    if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
-      this.debounceTimer = null;
-    }
+    this.onRuntimeChange();
   }
 
-  update(
-    input: DocumentCheckInput,
-    detectorBackend: "gpu" | "cpu" | null,
-    detectorActive: boolean,
-  ): void {
-    const shouldBeActive = Boolean(detectorActive && detectorBackend && input.viewKey);
-
-    if (!shouldBeActive) {
-      const wasActive = this.active || this.viewKey !== null;
-      this.active = false;
-      this.viewKey = null;
-      this.backend = null;
-      this.pendingQueue = [];
-      this.preparedById.clear();
-      this.blockOrder = [];
-      this.results.clear();
-      this.clearTimers();
-      this.generation++;
-      if (input.viewKey === null) {
-        meldRuntime.notifyNoActiveView();
+  private onRuntimeChange = (): void => {
+    const d = meldRuntime.getSnapshot();
+    const active = d?.kind === "installed" && d.enabled && d.runtime !== "unavailable";
+    const backend = d?.kind === "installed" ? d.backend : null;
+    if (active !== this.active) this.dirty = true;
+    this.active = active;
+    if (backend !== this.backend) {
+      this.backend = backend;
+      this.dirty = true;
+      // GPU and CPU truncate differently, so their scores live under different keys.
+      for (const block of this.blocks.values()) {
+        if (!block.prep) continue;
+        block.score = null;
+        block.lookup = "pending";
+        this.setResult(block);
       }
-      if (wasActive) this.emit();
-      return;
+      this.lookUp();
     }
+    this.flush();
+    this.pump();
+  };
 
-    const viewChanged =
-      !this.active || this.viewKey !== input.viewKey || this.backend !== detectorBackend;
+  private get maxTokens(): number {
+    return this.backend === "cpu" ? MELD_MODEL_SPEC.maxTokensCpu : MELD_MODEL_SPEC.maxTokensGpu;
+  }
 
-    this.active = true;
-    this.viewKey = input.viewKey;
-    this.backend = detectorBackend;
-    this.maxTokens =
-      detectorBackend === "gpu" ? MELD_MODEL_SPEC.maxTokensGpu : MELD_MODEL_SPEC.maxTokensCpu;
-    this.visibleIds = input.visibleBlockIds;
+  private resetView(): void {
+    this.generation++;
+    this.viewKey = null;
+    this.blocks.clear();
+    this.order = [];
+    this.editedBlockId = null;
+    this.mountHold = false;
+    this.typingHold = false;
+    if (this.mountTimer) clearTimeout(this.mountTimer);
+    if (this.typingTimer) clearTimeout(this.typingTimer);
+    this.mountTimer = null;
+    this.typingTimer = null;
+    this.dirty = true;
+  }
+
+  private update(input: DocumentCheckInput): void {
+    if (input.viewKey !== this.viewKey) {
+      this.resetView();
+      this.viewKey = input.viewKey;
+      this.mountHold = true;
+      this.mountTimer = setTimeout(() => {
+        this.mountTimer = null;
+        this.mountHold = false;
+        this.pump();
+      }, MOUNT_DELAY_MS);
+    }
     this.editedBlockId = input.editedBlockId;
 
-    if (viewChanged) {
-      this.generation++;
-      this.clearTimers();
-      this.pendingQueue = [];
-      this.results.clear();
-      this.preparedById.clear();
-      this.lastEditedHash.clear();
-      this.isTypingHold = false;
+    let edited = false;
+    for (const { blockId, text } of input.blocks) {
+      const prior = this.blocks.get(blockId);
+      // Unchanged blocks keep their text string, so this is a pointer compare.
+      if (prior?.rawText === text) continue;
+      const block = this.prepare(blockId, text, prior);
+      this.blocks.set(blockId, block);
+      if (!prior) this.dirty = true;
+      if (block.stale) edited = true;
     }
-
-    const gen = this.generation;
-    const nextOrder: string[] = [];
-    const nextPrepared = new Map<string, PreparedBlock>();
-    const uncachedBlocks: PreparedBlock[] = [];
-    let editedChanged = false;
-
-    for (const block of input.blocks) {
-      nextOrder.push(block.blockId);
-      const wordCount = countProseWords(block.text);
-
-      if (wordCount < MELD_MODEL_SPEC.minProseWords) {
-        this.results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash: "",
-          wordCount,
-          status: "too_short",
-          findings: [],
-        });
-        continue;
+    if (this.order.length !== input.blocks.length || this.blocks.size !== input.blocks.length) {
+      const live = new Set<string>();
+      for (const { blockId } of input.blocks) live.add(blockId);
+      for (const id of this.blocks.keys()) {
+        if (!live.has(id)) {
+          this.blocks.delete(id);
+          this.dirty = true;
+        }
       }
+    }
+    this.order = input.blocks.map((b) => b.blockId);
 
-      const prevPrepared = this.preparedById.get(block.blockId);
-      let prepared: PreparedBlock;
-      if (prevPrepared && prevPrepared.rawText === block.text) {
-        prepared = prevPrepared;
+    if (edited) {
+      this.typingHold = true;
+      if (this.typingTimer) clearTimeout(this.typingTimer);
+      this.typingTimer = setTimeout(this.endTypingHold, TYPING_DEBOUNCE_MS);
+    }
+    this.lookUp();
+    this.flush();
+    this.pump();
+  }
+
+  private endTypingHold = (): void => {
+    this.typingTimer = null;
+    this.typingHold = false;
+    for (const block of this.blocks.values()) {
+      if (!block.stale) continue;
+      block.stale = false;
+      this.setResult(block);
+    }
+    this.lookUp();
+    this.flush();
+    this.pump();
+  };
+
+  private prepare(blockId: string, rawText: string, prior: Block | undefined): Block {
+    const block: Block = {
+      blockId,
+      rawText,
+      prep: null,
+      stale: false,
+      lookup: "done",
+      score: null,
+      result: prior?.result ?? { blockId, status: "queued", findings: [] },
+    };
+    if (countProseWords(rawText) >= MELD_MODEL_SPEC.minProseWords) {
+      const { canonical, canonToRaw } = canonicalizeForMeld(rawText);
+      const textHash = sha256Hex(canonical);
+      block.prep = { canonical, canonToRaw, textHash };
+      if (prior?.prep?.textHash === textHash) {
+        // Same canonical text (e.g. whitespace edits): keep the score, re-project its spans.
+        block.score = prior.score;
+        block.lookup = prior.lookup;
+        block.stale = prior.stale;
       } else {
-        const { canonical, canonToRaw } = canonicalizeForMeld(block.text);
-        const textHash = sha256Hex(canonical);
-        const cacheKey = buildScoreCacheKey(MELD_MODEL_SPEC.modelVersion, this.maxTokens, textHash);
-        prepared = {
-          blockId: block.blockId,
-          rawText: block.text,
-          wordCount,
-          canonical,
-          canonToRaw,
-          textHash,
-          cacheKey,
-        };
+        block.lookup = "pending";
+        block.stale = prior !== undefined && blockId === this.editedBlockId;
       }
-      nextPrepared.set(block.blockId, prepared);
-
-      const existing = this.results.get(block.blockId);
-      if (existing && existing.status === "scored" && existing.textHash === prepared.textHash) {
-        continue;
-      }
-
-      // If this is the block the writer is actively editing and its text changed,
-      // clear stale underlines immediately and mark it stale pending 2.5s debounce.
-      const prevHash = this.lastEditedHash.get(block.blockId);
-      if (
-        input.editedBlockId === block.blockId &&
-        prevHash !== undefined &&
-        prevHash !== prepared.textHash
-      ) {
-        editedChanged = true;
-        this.results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash: prepared.textHash,
-          wordCount: prepared.wordCount,
-          status: "stale",
-          findings: [],
-        });
-      } else if (!existing || existing.textHash !== prepared.textHash) {
-        this.results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash: prepared.textHash,
-          wordCount: prepared.wordCount,
-          status: "queued",
-          findings: [],
-        });
-      }
-      this.lastEditedHash.set(block.blockId, prepared.textHash);
-      uncachedBlocks.push(prepared);
     }
-
-    // Drop results for blocks removed from the document.
-    const liveIds = new Set(nextOrder);
-    for (const id of [...this.results.keys()]) {
-      if (!liveIds.has(id)) this.results.delete(id);
-    }
-
-    this.blockOrder = nextOrder;
-    this.preparedById = nextPrepared;
-
-    if (editedChanged) {
-      this.isTypingHold = true;
-      if (this.debounceTimer) clearTimeout(this.debounceTimer);
-      this.debounceTimer = setTimeout(() => {
-        this.debounceTimer = null;
-        this.isTypingHold = false;
-        this.scheduleDrain(0);
-      }, TYPING_DEBOUNCE_MS);
-    }
-
-    if (uncachedBlocks.length === 0) {
-      this.pendingQueue = [];
-      this.emit();
-      return;
-    }
-
-    // Batch IndexedDB lookup first (< 15 ms); if all hit cache, worker never loads.
-    const keys = uncachedBlocks.map((b) => b.cacheKey);
-    void getCachedScores(keys).then((hits) => {
-      if (gen !== this.generation || !this.active) return;
-
-      const stillUncached: string[] = [];
-      for (const block of uncachedBlocks) {
-        const current = this.preparedById.get(block.blockId);
-        if (!current || current.textHash !== block.textHash) continue;
-        const hit = hits.get(block.cacheKey);
-        if (hit) {
-          this.results.set(block.blockId, buildScoredResult(current, this.maxTokens, hit));
-        } else {
-          stillUncached.push(block.blockId);
-        }
-      }
-
-      this.pendingQueue = this.orderQueue(stillUncached);
-      this.emit();
-
-      if (this.pendingQueue.length === 0 || this.paused) return;
-
-      if (viewChanged) {
-        this.scheduleDrain(MOUNT_DELAY_MS);
-      } else if (!this.isTypingHold) {
-        this.scheduleDrain(0);
-      }
-    });
+    this.setResult(block);
+    return block;
   }
 
-  private orderQueue(blockIds: readonly string[]): string[] {
-    const idSet = new Set(blockIds);
-    const ordered: string[] = [];
-
-    if (this.editedBlockId && idSet.has(this.editedBlockId)) {
-      ordered.push(this.editedBlockId);
-      idSet.delete(this.editedBlockId);
-    }
-    for (const visId of this.visibleIds) {
-      if (idSet.has(visId)) {
-        ordered.push(visId);
-        idSet.delete(visId);
-      }
-    }
-    for (const id of this.blockOrder) {
-      if (idSet.has(id)) {
-        ordered.push(id);
-        idSet.delete(id);
-      }
-    }
-    return ordered;
-  }
-
-  private scheduleDrain(delayMs: number): void {
-    if (this.paused || !this.active || this.scoringBlockId) return;
-    if (this.pendingQueue.length === 0) return;
-
-    if (this.startTimer) clearTimeout(this.startTimer);
-    this.startTimer = setTimeout(() => {
-      this.startTimer = null;
-      void this.drainNext();
-    }, delayMs);
-  }
-
-  private async drainNext(): Promise<void> {
-    if (this.paused || !this.active || this.scoringBlockId) return;
-    if (this.isTypingHold && this.backend === "cpu") return;
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-
-    const nextId = this.pendingQueue.shift();
-    if (!nextId) return;
-
-    const block = this.preparedById.get(nextId);
-    if (!block) {
-      void this.drainNext();
-      return;
-    }
-
-    const existing = this.results.get(nextId);
-    if (existing?.status === "scored" && existing.textHash === block.textHash) {
-      void this.drainNext();
-      return;
-    }
-
-    const gen = this.generation;
-    const expectedHash = block.textHash;
-    this.scoringBlockId = nextId;
-    this.results.set(nextId, {
-      blockId: nextId,
-      textHash: expectedHash,
-      wordCount: block.wordCount,
-      status: "scoring",
-      findings: [],
-    });
-    this.emit();
-
-    try {
-      const scored = await meldRuntime.scoreParagraph(block.canonical);
-      const cacheKey = buildScoreCacheKey(
+  /** Batches IndexedDB reads for blocks not looked up yet; a full cache never loads the worker. */
+  private lookUp(): void {
+    const batch: Array<{ block: Block; key: string }> = [];
+    for (const block of this.blocks.values()) {
+      if (block.lookup !== "pending" || block.stale || !block.prep) continue;
+      block.lookup = "loading";
+      const key = buildScoreCacheKey(
         MELD_MODEL_SPEC.modelVersion,
-        scored.maxTokens,
-        expectedHash,
+        this.maxTokens,
+        block.prep.textHash,
       );
-      const cacheEntry: CachedScoreEntry = {
-        key: cacheKey,
-        score: scored.score,
-        truncated: scored.truncated,
-        canonicalHotspots: scored.canonicalHotspots,
-        scoredAt: Date.now(),
-      };
-      // Always cache by input hash (even if view or text changed while in flight: free Undo hit).
-      void putCachedScore(cacheEntry);
-
-      this.scoringBlockId = null;
-
-      // Apply to UI only if the view and block hash still match.
-      if (gen === this.generation && this.active) {
-        const latest = this.preparedById.get(nextId);
-        if (latest && latest.textHash === expectedHash) {
-          this.results.set(nextId, buildScoredResult(latest, scored.maxTokens, cacheEntry));
-        }
-        this.emit();
-        if (this.pendingQueue.length > 0 && !this.paused && !this.isTypingHold) {
-          void this.drainNext();
-        }
-      }
-    } catch {
-      this.scoringBlockId = null;
-      if (gen === this.generation && this.active) {
-        const latest = this.preparedById.get(nextId);
-        if (latest && latest.textHash === expectedHash) {
-          this.results.set(nextId, {
-            blockId: nextId,
-            textHash: expectedHash,
-            wordCount: latest.wordCount,
-            status: "queued",
-            findings: [],
-          });
-        }
-        this.emit();
-      }
+      batch.push({ block, key });
     }
+    if (batch.length === 0) return;
+    const generation = this.generation;
+    const maxTokens = this.maxTokens;
+    void getCachedScores(batch.map((b) => b.key)).then((hits) => {
+      if (generation !== this.generation || maxTokens !== this.maxTokens) return;
+      for (const { block, key } of batch) {
+        if (this.blocks.get(block.blockId) !== block || block.lookup !== "loading") continue;
+        block.lookup = "done";
+        block.score = hits.get(key) ?? null;
+        this.setResult(block);
+      }
+      this.flush();
+      this.pump();
+    });
   }
+
+  /** The one place the queue advances. */
+  private pump(): void {
+    if (this.job || !this.owner || !this.viewKey || !this.active || !this.backend) return;
+    if (this.paused || this.mountHold || !isVisible()) return;
+    // CPU scoring competes with typing for cores; GPU keeps going.
+    if (this.typingHold && this.backend === "cpu") return;
+    const next = this.nextBlock();
+    if (!next?.prep) return;
+
+    const job: Job = {
+      generation: this.generation,
+      blockId: next.blockId,
+      textHash: next.prep.textHash,
+      maxTokens: this.maxTokens,
+    };
+    this.job = job;
+    this.setResult(next);
+    this.flush();
+
+    meldRuntime.scoreParagraph(next.prep.canonical).then(
+      (scored) => {
+        const entry: CachedScoreEntry = {
+          key: buildScoreCacheKey(MELD_MODEL_SPEC.modelVersion, scored.maxTokens, job.textHash),
+          score: scored.score,
+          truncated: scored.truncated,
+          canonicalHotspots: scored.canonicalHotspots,
+          scoredAt: Date.now(),
+        };
+        // Cached by input even when the view moved on: Undo back to it is a free hit.
+        void putCachedScore(entry);
+        this.finish(job, entry);
+      },
+      () => this.finish(job, null),
+    );
+  }
+
+  private finish(job: Job, entry: CachedScoreEntry | null): void {
+    this.job = null;
+    const block = this.blocks.get(job.blockId);
+    if (job.generation === this.generation && block) {
+      if (
+        entry &&
+        block.prep?.textHash === job.textHash &&
+        job.maxTokens === this.maxTokens &&
+        !block.score
+      ) {
+        block.score = entry;
+      }
+      this.setResult(block);
+    }
+    this.flush();
+    this.pump();
+  }
+
+  private nextBlock(): Block | null {
+    const ready = (block: Block | undefined): block is Block =>
+      Boolean(block?.prep && !block.stale && block.lookup === "done" && !block.score);
+    const edited = this.editedBlockId ? this.blocks.get(this.editedBlockId) : undefined;
+    if (ready(edited)) return edited;
+    for (const id of this.order) {
+      const block = this.blocks.get(id);
+      if (ready(block)) return block;
+    }
+    return null;
+  }
+
+  /** Replaces a block's result only when something the writer sees changed. */
+  private setResult(block: Block): void {
+    const prev = block.result;
+    const { blockId, prep, score } = block;
+    let next: ParagraphCheckResult;
+    if (!prep) {
+      next = { blockId, status: "too_short", findings: [] };
+    } else if (block.stale) {
+      next = { blockId, status: "stale", findings: [] };
+    } else if (score) {
+      const pAi = scoreToProbability(score.score);
+      next = {
+        blockId,
+        status: "scored",
+        meld: {
+          modelVersion: MELD_MODEL_SPEC.modelVersion,
+          maxTokens: this.maxTokens,
+          truncated: score.truncated,
+          score: score.score,
+          pAi,
+          band: probabilityToBand(pAi),
+        },
+        findings: projectFindings(block.rawText, prep, pAi, score),
+      };
+    } else {
+      const scoring = this.job?.blockId === blockId && this.job.textHash === prep.textHash;
+      next = { blockId, status: scoring ? "scoring" : "queued", findings: [] };
+    }
+    if (next.status === prev.status && next.status !== "scored") return;
+    if (next.status === "scored" && prev.status === "scored" && sameScored(prev, next)) return;
+    block.result = next;
+    this.dirty = true;
+  }
+
+  private flush(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.snapshot = this.computeSnapshot();
+    for (const listener of this.listeners) listener();
+  }
+
+  private computeSnapshot(): DocumentCheck {
+    const base = { pause: this.pause, resume: this.resume, ignore: this.ignore };
+    if (!this.owner || !this.viewKey || !this.active || !this.backend) {
+      return { ...base, status: { kind: "off" }, backend: null, results: new Map() };
+    }
+    const results = new Map<string, ParagraphCheckResult>();
+    let total = 0;
+    let done = 0;
+    for (const id of this.order) {
+      const block = this.blocks.get(id);
+      if (!block) continue;
+      results.set(id, block.result);
+      if (block.result.status === "too_short") continue;
+      total++;
+      if (block.result.status === "scored") done++;
+    }
+    const status: DocumentCheck["status"] =
+      total === 0 || done >= total
+        ? { kind: "done" }
+        : this.paused
+          ? { kind: "paused", done, total }
+          : { kind: "scanning", done, total };
+    return { ...base, status, backend: this.backend, results };
+  }
+}
+
+function sameScored(a: ParagraphCheckResult, b: ParagraphCheckResult): boolean {
+  if (a.meld?.score !== b.meld?.score || a.meld?.maxTokens !== b.meld?.maxTokens) return false;
+  if (a.findings.length !== b.findings.length) return false;
+  return a.findings.every((f, i) => {
+    const g = b.findings[i]!;
+    return f.id === g.id && f.start === g.start && f.end === g.end;
+  });
 }
 
 export const documentCheckScheduler = new DocumentCheckScheduler();

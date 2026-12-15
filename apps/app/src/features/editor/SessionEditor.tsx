@@ -559,12 +559,12 @@ function ActiveSessionEditorView({
 
   const proseCheck = useProseCheckController({
     editor,
-    scrollRef: scrollContainerRef,
     projectId: projectId ?? null,
     documentId,
     draftId,
     holderUri,
     active,
+    owner: inMain,
     eligibleDocument:
       identity.schemaType === "document" && !isNote && !documentInTrash && showWordCount,
     cleanMode: editorComments.viewMode === "clean",

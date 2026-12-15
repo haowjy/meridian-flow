@@ -1,88 +1,43 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import type { FlaggedSpan, ParagraphCheckResult } from "@/core/prose-check";
 import { cn } from "@/lib/utils";
+import { EditorPopover } from "../chrome";
 
 export type ActiveFindingPopover = {
   blockId: string;
   paragraphNumber: number;
   result: ParagraphCheckResult;
   finding: FlaggedSpan | null;
-  anchorRect: DOMRect;
+  /** The underline or gutter score it opened from, re-measured as the manuscript scrolls. */
+  anchorSelector: string;
 };
 
 type FindingPopoverProps = {
+  editor: Editor | null;
   popover: ActiveFindingPopover;
   backend: "gpu" | "cpu" | null;
-  scrollContainer: HTMLDivElement | null;
   onAskAi: () => void;
   onIgnore: () => void;
   onClose: () => void;
 };
 
-const POPOVER_WIDTH = 296;
-const EDGE_PAD = 16;
-const VERTICAL_GAP = 6;
-
 export function FindingPopover({
+  editor,
   popover,
   backend,
-  scrollContainer,
   onAskAi,
   onIgnore,
   onClose,
 }: FindingPopoverProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!scrollContainer) return;
-    const containerRect = scrollContainer.getBoundingClientRect();
-    const anchor = popover.anchorRect;
-    const popHeight = ref.current?.offsetHeight ?? 156;
-
-    const rawLeft = anchor.left - containerRect.left;
-    const maxLeft = Math.max(EDGE_PAD, scrollContainer.clientWidth - POPOVER_WIDTH - EDGE_PAD);
-    const left = Math.max(EDGE_PAD, Math.min(rawLeft, maxLeft));
-
-    const belowTop = anchor.bottom - containerRect.top + scrollContainer.scrollTop + VERTICAL_GAP;
-    const fitsBelow = anchor.bottom + VERTICAL_GAP + popHeight <= containerRect.bottom - EDGE_PAD;
-    const aboveTop =
-      anchor.top - containerRect.top + scrollContainer.scrollTop - popHeight - VERTICAL_GAP;
-    const top = fitsBelow || aboveTop < EDGE_PAD ? belowTop : aboveTop;
-
-    setCoords({ top, left });
-  }, [popover.anchorRect, scrollContainer]);
-
-  useEffect(() => {
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (ref.current?.contains(target)) return;
-      if (
-        target instanceof Element &&
-        (target.closest("[data-prose-check-finding]") ||
-          target.closest("[data-prose-check-gutter]"))
-      ) {
-        return;
-      }
-      onClose();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [onClose]);
+  const { anchorSelector } = popover;
+  const anchorRect = useCallback(() => {
+    if (!editor || editor.isDestroyed) return null;
+    return editor.view.dom.querySelector(anchorSelector)?.getBoundingClientRect() ?? null;
+  }, [editor, anchorSelector]);
 
   const meld = popover.result.meld;
   const pct = Math.round((meld?.pAi ?? 0) * 100);
@@ -96,19 +51,17 @@ export function FindingPopover({
   const hasIgnoreTarget = Boolean(popover.finding || popover.result.findings.length > 0);
 
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label={t`Finding details`}
-      data-prose-check-popover
-      style={{
-        position: "absolute",
-        top: coords?.top ?? 0,
-        left: coords?.left ?? EDGE_PAD,
-        width: POPOVER_WIDTH,
-        visibility: coords ? "visible" : "hidden",
+    <EditorPopover
+      editor={editor}
+      id="prose-check-finding"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
-      className="z-40 flex max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg border border-border-subtle bg-card px-3 py-2.5 text-left shadow-float"
+      anchorRect={anchorRect}
+      align="start"
+      side="bottom"
+      className="flex w-[296px] max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border-border-subtle bg-card px-3 py-2.5 text-left shadow-float"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12.5px] font-semibold text-foreground">{title}</span>
@@ -154,6 +107,6 @@ export function FindingPopover({
           <Trans>Close</Trans>
         </Button>
       </div>
-    </div>
+    </EditorPopover>
   );
 }

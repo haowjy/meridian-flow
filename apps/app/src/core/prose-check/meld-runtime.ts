@@ -1,252 +1,88 @@
-import { deferred, nativeLocks } from "../cross-context-locks";
-import meldWorkerUrl from "./meld.worker.ts?worker&url";
+import {
+  type Backend,
+  clearFailureRecord,
+  type DeviceCapabilities,
+  probeDeviceCapabilities,
+  recordBackendFailure,
+  selectBackend,
+} from "./device";
 import type { CanonicalHotspot } from "./meld-math";
 import {
+  DEVICE_CHANGE_STORAGE_KEY,
+  type DownloadErrorKind,
   downloadAndInstallModel,
   isModelInstalled,
   readMeldEnabled,
   removeInstalledModel,
   writeMeldEnabled,
 } from "./meld-store";
-import { MELD_CACHE_NAME, MELD_LOCK_NAME, MELD_MODEL_SPEC } from "./model-spec";
-import type { DetectorEligibility, DetectorState } from "./types";
-import type { WorkerRequest, WorkerResponse } from "./worker-protocol";
+import { MELD_MODEL_SPEC } from "./model-spec";
+import type { DetectorState } from "./types";
+import {
+  ModelFilesMissingError,
+  type StartOutcome,
+  startWorker,
+  WorkerCancelledError,
+  type WorkerSession,
+} from "./worker-session";
 
-const FAILURES_STORAGE_KEY = "flow:meld-backend-failures";
-const FAILURE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_TIER_FAILURES = 2;
 const WARMUP_COLD_TIMEOUT_MS = 30_000;
 const WARMUP_WARM_TIMEOUT_MS = 15_000;
 const WATCHDOG_GPU_TIMEOUT_MS = 25_000;
 const WATCHDOG_CPU_TIMEOUT_MS = 45_000;
 const IDLE_UNLOAD_MS = 3 * 60 * 1000;
 const HIDDEN_GRACE_MS = 5_000;
-const DIP_PROBE_TIMEOUT_MS = 2_000;
 
-type TierKey = "tier1" | "tier2";
-
-type FailureRecord = {
-  browserUa: string;
-  tiers: Partial<Record<TierKey, { count: number; lastAt: number }>>;
-};
-
-export type DeviceCapabilities =
-  | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute" }
-  | { kind: "capable"; hasGpu: boolean; hasDip: boolean };
+export { WorkerCancelledError };
 
 export type ScoreJobResult = {
   score: number;
   truncated: boolean;
   canonicalHotspots: CanonicalHotspot[];
-  backend: "gpu" | "cpu";
+  backend: Backend;
   maxTokens: number;
   ms: number;
 };
 
-function currentUa(): string {
-  return typeof navigator !== "undefined" ? navigator.userAgent : "";
+type StartAttempt = { abort: AbortController; outcome: Promise<StartOutcome> };
+
+function sameState(a: DetectorState | null, b: DetectorState): boolean {
+  if (!a || a.kind !== b.kind) return false;
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(ra), ...Object.keys(rb)]);
+  for (const key of keys) if (ra[key] !== rb[key]) return false;
+  return true;
 }
 
-export function readFailureRecord(): FailureRecord {
-  const ua = currentUa();
-  if (typeof localStorage === "undefined") return { browserUa: ua, tiers: {} };
-  try {
-    const raw = localStorage.getItem(FAILURES_STORAGE_KEY);
-    if (!raw) return { browserUa: ua, tiers: {} };
-    const parsed = JSON.parse(raw) as FailureRecord;
-    if (!parsed || parsed.browserUa !== ua || typeof parsed.tiers !== "object") {
-      return { browserUa: ua, tiers: {} };
-    }
-    return parsed;
-  } catch {
-    return { browserUa: ua, tiers: {} };
-  }
+function isTabVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
-export function isTierBlocked(tier: TierKey, now = Date.now()): boolean {
-  const rec = readFailureRecord();
-  const entry = rec.tiers[tier];
-  if (!entry) return false;
-  if (now - entry.lastAt > FAILURE_WINDOW_MS) return false;
-  return entry.count >= MAX_TIER_FAILURES;
-}
-
-export function recordTierFailure(tier: TierKey, now = Date.now()): number {
-  const rec = readFailureRecord();
-  const prev = rec.tiers[tier];
-  const count = prev && now - prev.lastAt <= FAILURE_WINDOW_MS ? prev.count + 1 : 1;
-  rec.tiers[tier] = { count, lastAt: now };
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(FAILURES_STORAGE_KEY, JSON.stringify(rec));
-    } catch {
-      // Ignore storage errors.
-    }
-  }
-  return count;
-}
-
-export function clearFailureRecord(): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.removeItem(FAILURES_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
-export function computeCpuThreads(): number {
-  const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
-  return cores >= 12 ? 6 : Math.min(4, Math.max(2, Math.floor(cores / 2)));
-}
-
-function isMobileBrowser(): boolean {
-  if (typeof navigator === "undefined" || typeof window === "undefined") return false;
-  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true;
-  if (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches &&
-    !window.matchMedia("(pointer: fine)").matches
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function isWebKitNonChromium(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  return /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Brave/i.test(ua);
-}
-
-let cachedDipProbe: Promise<boolean> | null = null;
-
-function probeDipFrame(): Promise<boolean> {
-  if (typeof document === "undefined" || typeof window === "undefined") {
-    return Promise.resolve(false);
-  }
-  if (cachedDipProbe) return cachedDipProbe;
-
-  cachedDipProbe = new Promise<boolean>((resolve) => {
-    const iframe = document.createElement("iframe");
-    iframe.src = "/meld-worker-frame";
-    iframe.style.display = "none";
-    iframe.setAttribute("aria-hidden", "true");
-
-    let settled = false;
-    const finish = (isolated: boolean) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      window.removeEventListener("message", onMessage);
-      iframe.remove();
-      resolve(isolated);
-    };
-
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== iframe.contentWindow) {
-        return;
-      }
-      const data = event.data as { type?: string; crossOriginIsolated?: boolean } | null;
-      if (data?.type === "meld-dip-ready" || data?.type === "meld-dip-probe") {
-        finish(Boolean(data.crossOriginIsolated));
-      }
-    };
-
-    const timer = setTimeout(() => finish(false), DIP_PROBE_TIMEOUT_MS);
-    window.addEventListener("message", onMessage);
-    document.body.appendChild(iframe);
-  });
-
-  return cachedDipProbe;
-}
-
-export async function probeDeviceCapabilities(): Promise<DeviceCapabilities> {
-  if (typeof window === "undefined" || typeof navigator === "undefined") {
-    return { kind: "unsupported", reason: "no_fast_compute" };
-  }
-  if (isMobileBrowser()) {
-    return { kind: "unsupported", reason: "mobile" };
-  }
-  const mem = (navigator as { deviceMemory?: number }).deviceMemory;
-  if (typeof mem === "number" && mem < 4) {
-    return { kind: "unsupported", reason: "low_memory" };
-  }
-
-  let hasGpu = false;
-  try {
-    const gpu = (
-      navigator as {
-        gpu?: {
-          requestAdapter: () => Promise<{ features?: { has: (f: string) => boolean } } | null>;
-        };
-      }
-    ).gpu;
-    if (gpu && typeof gpu.requestAdapter === "function") {
-      const adapter = await gpu.requestAdapter();
-      hasGpu = Boolean(adapter?.features?.has("shader-f16"));
-    }
-  } catch {
-    hasGpu = false;
-  }
-
-  let hasDip = false;
-  if (!isWebKitNonChromium() && (navigator.hardwareConcurrency || 0) >= 4) {
-    hasDip = await probeDipFrame();
-  }
-
-  if (!hasGpu && !hasDip) {
-    return { kind: "unsupported", reason: "no_fast_compute" };
-  }
-  return { kind: "capable", hasGpu, hasDip };
-}
-
-export async function checkDeviceEligibility(): Promise<DetectorEligibility> {
-  const caps = await probeDeviceCapabilities();
-  if (caps.kind === "unsupported") return caps;
-  if (caps.hasGpu && !isTierBlocked("tier1")) {
-    return { kind: "eligible", backend: "gpu" };
-  }
-  if (caps.hasDip && !isTierBlocked("tier2")) {
-    return { kind: "eligible", backend: "cpu" };
-  }
-  return { kind: "unsupported", reason: "no_fast_compute" };
-}
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-
-type ActiveWorkerHandle = {
-  backend: "gpu" | "cpu";
-  postMessage: (msg: WorkerRequest) => void;
-  terminate: () => void;
-};
-
-type PendingCall = {
-  resolve: (res: WorkerResponse) => void;
-  reject: (err: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-};
-
+/**
+ * The tab's view of the device-level detector. Installed comes from the Cache
+ * API and On/Off from `localStorage`; `refresh()` re-derives both whenever
+ * another tab could have changed them. The worker itself is per tab, behind
+ * the visible-tab Web Lock.
+ */
 class MeldRuntimeController {
   private state: DetectorState | null = null;
   private capabilities: DeviceCapabilities | null = null;
   private listeners = new Set<() => void>();
-  private initPromise: Promise<void> | null = null;
+  private ready: Promise<void> | null = null;
+  private refreshSeq = 0;
 
   private downloadAbort: AbortController | null = null;
+  private downloadError: DownloadErrorKind | undefined;
 
-  private worker: ActiveWorkerHandle | null = null;
-  private workerReadyPromise: Promise<void> | null = null;
-  private lockRelease: (() => void) | null = null;
-  private lockAbort: AbortController | null = null;
-  private nextReqId = 1;
-  private pending = new Map<number, PendingCall>();
-  private inFlightScore = false;
-  private warmedUpTiers = new Set<"gpu" | "cpu">();
+  private session: WorkerSession | null = null;
+  private start: StartAttempt | null = null;
+  private warmedUp = new Set<Backend>();
+  /** The last failure's step-down, so a failed score can retry on the tier it chose. */
+  private settling: Promise<void> = Promise.resolve();
 
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
-  private visibilityBound = false;
 
   // Test/QA hooks (not exported from index.ts)
   public testHooks: {
@@ -260,88 +96,90 @@ class MeldRuntimeController {
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
-    if (!this.initPromise && typeof window !== "undefined") {
-      this.initPromise = this.bootstrap();
+    if (!this.ready && typeof window !== "undefined") {
+      this.ready = this.bootstrap();
     }
     return () => {
       this.listeners.delete(listener);
     };
   };
 
-  getSnapshot = (): DetectorState | null => {
-    return this.state;
-  };
+  getSnapshot = (): DetectorState | null => this.state;
 
   private emit(next: DetectorState): void {
+    if (sameState(this.state, next)) return;
     this.state = next;
     for (const listener of this.listeners) listener();
   }
 
-  private bindVisibility(): void {
-    if (this.visibilityBound || typeof document === "undefined") return;
-    this.visibilityBound = true;
+  private async bootstrap(): Promise<void> {
+    window.addEventListener("storage", (event) => {
+      if (event.key === DEVICE_CHANGE_STORAGE_KEY) void this.refresh();
+    });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         this.onTabHidden();
-      } else {
-        if (this.hiddenTimer) {
-          clearTimeout(this.hiddenTimer);
-          this.hiddenTimer = null;
-        }
+        return;
       }
+      if (this.hiddenTimer) clearTimeout(this.hiddenTimer);
+      this.hiddenTimer = null;
+      void this.refresh();
     });
+    this.capabilities = await probeDeviceCapabilities();
+    await this.refresh();
   }
 
-  private selectBackend(
-    caps: Extract<DeviceCapabilities, { kind: "capable" }>,
-  ): "gpu" | "cpu" | null {
-    if (caps.hasGpu && !isTierBlocked("tier1")) return "gpu";
-    if (caps.hasDip && !isTierBlocked("tier2")) return "cpu";
-    return null;
-  }
-
-  private preferredBackend(caps: Extract<DeviceCapabilities, { kind: "capable" }>): "gpu" | "cpu" {
-    return caps.hasGpu ? "gpu" : "cpu";
-  }
-
-  async bootstrap(): Promise<void> {
-    this.bindVisibility();
-    const [caps, installed] = await Promise.all([probeDeviceCapabilities(), isModelInstalled()]);
-    this.capabilities = caps;
+  /** Re-derives this tab's state from the shared install, preference and failure record. */
+  private async refresh(): Promise<void> {
+    const caps = this.capabilities;
+    if (!caps || this.downloadAbort) return;
+    const seq = ++this.refreshSeq;
+    const installed = await isModelInstalled();
+    const backend = caps.kind === "capable" ? await selectBackend(caps) : null;
+    if (seq !== this.refreshSeq || this.downloadAbort) return;
 
     if (caps.kind === "unsupported") {
+      this.unloadWorker();
       this.emit({ kind: "unsupported", reason: caps.reason, cached: installed });
       return;
     }
-
-    const activeBackend = this.selectBackend(caps);
     if (!installed) {
-      if (!activeBackend) {
-        this.emit({ kind: "unsupported", reason: "no_fast_compute", cached: false });
-        return;
-      }
-      this.emit({ kind: "not_downloaded", backend: activeBackend });
+      this.unloadWorker();
+      this.emit(
+        backend || this.downloadError
+          ? {
+              kind: "not_downloaded",
+              backend: backend ?? (caps.hasGpu ? "gpu" : "cpu"),
+              ...(this.downloadError ? { lastError: this.downloadError } : {}),
+            }
+          : { kind: "unsupported", reason: "no_fast_compute", cached: false },
+      );
       return;
     }
 
     const enabled = readMeldEnabled();
+    if (!enabled) this.unloadWorker();
+    const cur = this.state;
+    const live = this.session ?? this.start;
+    if (enabled && live && cur?.kind === "installed") {
+      this.emit({ ...cur, enabled });
+      return;
+    }
     this.emit({
       kind: "installed",
-      backend: activeBackend ?? this.preferredBackend(caps),
+      backend: backend ?? (caps.hasGpu ? "gpu" : "cpu"),
       enabled,
-      runtime: activeBackend ? "idle" : "unavailable",
+      runtime: backend ? "idle" : "unavailable",
     });
   }
 
   download = (): void => {
     const cur = this.state;
-    if (cur?.kind !== "not_downloaded") return;
-
+    if (cur?.kind !== "not_downloaded" || this.downloadAbort) return;
     const backend = cur.backend;
-    this.downloadAbort?.abort();
     const abort = new AbortController();
     this.downloadAbort = abort;
-
+    this.downloadError = undefined;
     this.emit({
       kind: "downloading",
       backend,
@@ -358,432 +196,199 @@ class MeldRuntimeController {
         this.emit({ kind: "downloading", backend, receivedBytes, totalBytes });
       },
     }).then((outcome) => {
-      if (this.downloadAbort !== abort) return;
-      this.downloadAbort = null;
-      if (outcome.ok) {
-        const enabled = readMeldEnabled();
-        this.emit({ kind: "installed", backend, enabled, runtime: "idle" });
-      } else if (outcome.cancelled) {
-        this.emit({ kind: "not_downloaded", backend });
-      } else {
-        this.emit({ kind: "not_downloaded", backend, lastError: outcome.error });
-      }
+      if (this.downloadAbort === abort) this.downloadAbort = null;
+      this.downloadError = outcome.ok || outcome.cancelled ? undefined : outcome.error;
+      // The outcome, not the Cancel click, decides: an install published before
+      // the abort landed is installed.
+      void this.refresh();
     });
   };
 
   cancelDownload = (): void => {
-    if (this.downloadAbort) {
-      this.downloadAbort.abort();
-      this.downloadAbort = null;
-    }
-    const cur = this.state;
-    if (cur?.kind === "downloading") {
-      this.emit({ kind: "not_downloaded", backend: cur.backend });
-    }
+    this.downloadAbort?.abort();
   };
 
   setEnabled = (on: boolean): void => {
     writeMeldEnabled(on);
     const cur = this.state;
     if (cur?.kind !== "installed") return;
-    if (!on) {
-      this.unloadWorker();
-      this.emit({
-        ...cur,
-        enabled: false,
-        runtime: cur.runtime === "unavailable" ? "unavailable" : "idle",
-      });
-    } else {
-      this.emit({ ...cur, enabled: true });
-    }
+    if (!on) this.unloadWorker();
+    this.emit({ ...(this.state as typeof cur), enabled: on });
   };
 
   remove = async (): Promise<void> => {
-    this.cancelDownload();
+    this.downloadAbort?.abort();
     this.unloadWorker();
+    this.downloadError = undefined;
     await removeInstalledModel();
-
-    const caps = this.capabilities;
-    if (!caps || caps.kind === "unsupported") {
-      this.emit({
-        kind: "unsupported",
-        reason: caps?.reason ?? "no_fast_compute",
-        cached: false,
-      });
-      return;
-    }
-    const activeBackend = this.selectBackend(caps) ?? this.preferredBackend(caps);
-    this.emit({ kind: "not_downloaded", backend: activeBackend });
+    await this.refresh();
   };
 
   retry = (): void => {
     clearFailureRecord();
-    const cur = this.state;
-    const caps = this.capabilities;
-    if (!cur || !caps || caps.kind === "unsupported") return;
-
-    const backend = this.selectBackend(caps) ?? this.preferredBackend(caps);
-    if (cur.kind === "not_downloaded") {
-      this.emit({ kind: "not_downloaded", backend });
-      this.download();
-      return;
-    }
-    if (cur.kind === "installed") {
-      this.unloadWorker();
-      this.emit({ kind: "installed", backend, enabled: cur.enabled, runtime: "idle" });
-    }
+    this.downloadError = undefined;
+    const wasNotDownloaded = this.state?.kind === "not_downloaded";
+    this.unloadWorker();
+    void this.refresh().then(() => {
+      if (wasNotDownloaded) this.download();
+    });
   };
 
-  /** Called by scheduler when leaving a prose view (`viewKey === null`). */
-  notifyNoActiveView(): void {
-    this.unloadWorker();
-  }
-
-  private onTabHidden(): void {
-    if (!this.worker && !this.lockAbort) return;
-    // Cancel pending lock acquisition immediately so hidden tabs never queue.
-    if (this.lockAbort && !this.worker) {
-      this.lockAbort.abort();
-      this.lockAbort = null;
-    }
-    if (this.hiddenTimer) clearTimeout(this.hiddenTimer);
-    const grace = this.testHooks.hiddenGraceMs ?? HIDDEN_GRACE_MS;
-    if (!this.inFlightScore) {
-      this.hiddenTimer = setTimeout(() => {
-        this.hiddenTimer = null;
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-          this.unloadWorker();
-        }
-      }, grace);
-    } else {
-      // Wait up to grace ms for the single in-flight paragraph, then force-terminate.
-      this.hiddenTimer = setTimeout(() => {
-        this.hiddenTimer = null;
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-          this.unloadWorker();
-        }
-      }, grace);
-    }
-  }
-
-  private scheduleIdleUnload(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    const delay = this.testHooks.idleUnloadMs ?? IDLE_UNLOAD_MS;
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = null;
-      this.unloadWorker();
-    }, delay);
-  }
-
+  /** Stops the worker on purpose (Off, hidden, Remove, view gone). Never recorded as a failure. */
   unloadWorker(): void {
-    if (this.idleTimer) {
-      clearTimeout(this.idleTimer);
-      this.idleTimer = null;
-    }
-    if (this.hiddenTimer) {
-      clearTimeout(this.hiddenTimer);
-      this.hiddenTimer = null;
-    }
-    if (this.lockAbort) {
-      this.lockAbort.abort();
-      this.lockAbort = null;
-    }
-    for (const [, call] of this.pending) {
-      clearTimeout(call.timer);
-      call.reject(new Error("MELD worker unloaded"));
-    }
-    this.pending.clear();
-    this.inFlightScore = false;
-    this.workerReadyPromise = null;
-
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
-    if (this.lockRelease) {
-      this.lockRelease();
-      this.lockRelease = null;
-    }
-
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.hiddenTimer) clearTimeout(this.hiddenTimer);
+    this.idleTimer = null;
+    this.hiddenTimer = null;
+    this.start?.abort.abort();
+    this.start = null;
+    this.session?.dispose();
+    this.session = null;
     const cur = this.state;
     if (cur?.kind === "installed" && (cur.runtime === "ready" || cur.runtime === "loading")) {
       this.emit({ ...cur, runtime: "idle" });
     }
   }
 
-  private async acquireVisibleWorkerLock(): Promise<void> {
-    if (this.lockRelease) return;
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
-      throw new Error("Tab is hidden");
-    }
-    const locks = nativeLocks();
-    if (!locks) return;
-
-    const abort = new AbortController();
-    this.lockAbort = abort;
-    const acquired = deferred<void>();
-    const release = deferred<void>();
-
-    void locks
-      .request(MELD_LOCK_NAME, { mode: "exclusive", signal: abort.signal }, async () => {
-        this.lockAbort = null;
-        this.lockRelease = () => release.resolve();
-        acquired.resolve();
-        await release.promise;
-      })
-      .catch((err) => {
-        this.lockAbort = null;
-        acquired.reject(err instanceof Error ? err : new Error(String(err)));
-      });
-
-    await acquired.promise;
-  }
-
-  private async spawnWorker(backend: "gpu" | "cpu"): Promise<ActiveWorkerHandle> {
-    if (backend === "gpu") {
-      const worker = new Worker(new URL("./meld.worker.ts", import.meta.url), {
-        type: "module",
-      });
-      worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-        this.handleWorkerMessage(backend, event.data);
-      };
-      worker.onerror = (event: ErrorEvent) => {
-        this.handleWorkerFailure(backend, event.message || "Worker error");
-      };
-      return {
-        backend,
-        postMessage: (msg) => worker.postMessage(msg),
-        terminate: () => worker.terminate(),
-      };
-    }
-
-    // Tier 2: spawn worker inside hidden DIP iframe (/meld-worker-frame) with MessagePort.
-    const iframe = document.createElement("iframe");
-    iframe.src = "/meld-worker-frame";
-    iframe.style.display = "none";
-    iframe.setAttribute("aria-hidden", "true");
-
-    const ready = deferred<void>();
-    const onFrameMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== iframe.contentWindow) return;
-      const data = event.data as {
-        type?: string;
-        crossOriginIsolated?: boolean;
-        message?: string;
-      } | null;
-      if (data?.type === "meld-dip-ready") {
-        if (data.crossOriginIsolated) {
-          ready.resolve();
-        } else {
-          ready.reject(new Error("DIP frame is not crossOriginIsolated"));
-        }
-      } else if (data?.type === "meld-dip-worker-error") {
-        this.handleWorkerFailure("cpu", data.message || "DIP worker error");
-      }
-    };
-
-    window.addEventListener("message", onFrameMessage);
-    document.body.appendChild(iframe);
-
-    const readyTimer = setTimeout(() => {
-      ready.reject(new Error("DIP frame timed out"));
-    }, DIP_PROBE_TIMEOUT_MS);
-
-    try {
-      await ready.promise;
-    } catch (err) {
-      clearTimeout(readyTimer);
-      window.removeEventListener("message", onFrameMessage);
-      iframe.remove();
-      throw err;
-    }
-    clearTimeout(readyTimer);
-
-    const channel = new MessageChannel();
-    channel.port1.onmessage = (event: MessageEvent<WorkerResponse>) => {
-      this.handleWorkerMessage("cpu", event.data);
-    };
-    channel.port1.start();
-
-    const absoluteWorkerUrl = new URL(meldWorkerUrl, window.location.origin).href;
-    iframe.contentWindow?.postMessage(
-      { type: "spawn", workerUrl: absoluteWorkerUrl },
-      window.location.origin,
-      [channel.port2],
-    );
-
-    return {
-      backend: "cpu",
-      postMessage: (msg) => channel.port1.postMessage(msg),
-      terminate: () => {
-        try {
-          iframe.contentWindow?.postMessage({ type: "terminate" }, window.location.origin);
-        } catch {
-          // Ignore postMessage failure during teardown.
-        }
-        channel.port1.close();
-        window.removeEventListener("message", onFrameMessage);
-        iframe.remove();
-      },
-    };
-  }
-
-  private handleWorkerMessage(backend: "gpu" | "cpu", msg: WorkerResponse): void {
-    if (msg.type === "device-lost") {
-      this.handleWorkerFailure(backend, msg.reason);
+  private onTabHidden(): void {
+    // A hidden tab never waits on the lock or warms up.
+    if (this.start) {
+      this.unloadWorker();
       return;
     }
-    const call = this.pending.get(msg.id);
-    if (!call) return;
-    this.pending.delete(msg.id);
-    clearTimeout(call.timer);
-    if (msg.type === "error") {
-      call.reject(new Error(msg.message));
-    } else {
-      call.resolve(msg);
-    }
+    if (!this.session) return;
+    if (this.hiddenTimer) clearTimeout(this.hiddenTimer);
+    this.hiddenTimer = setTimeout(() => {
+      this.hiddenTimer = null;
+      if (!isTabVisible()) this.unloadWorker();
+    }, this.testHooks.hiddenGraceMs ?? HIDDEN_GRACE_MS);
   }
 
-  private sendRpc(
-    handle: ActiveWorkerHandle,
-    request: DistributiveOmit<WorkerRequest, "id">,
-    timeoutMs: number,
-  ): Promise<WorkerResponse> {
-    const id = this.nextReqId++;
-    return new Promise<WorkerResponse>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`MELD worker timeout (${timeoutMs}ms)`));
-      }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      handle.postMessage({ ...request, id } as WorkerRequest);
-    });
+  private scheduleIdleUnload(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.unloadWorker();
+    }, this.testHooks.idleUnloadMs ?? IDLE_UNLOAD_MS);
   }
 
-  private handleWorkerFailure(backend: "gpu" | "cpu", reason: string): void {
-    const tier: TierKey = backend === "gpu" ? "tier1" : "tier2";
-    console.warn(`[prose-check] ${backend} worker failure:`, reason);
-    recordTierFailure(tier);
-    this.unloadWorker();
+  /** A ready session failed (watchdog, worker error, device lost): record it and step down. */
+  private failSession(session: WorkerSession, reason: string): Promise<void> {
+    if (this.session !== session) return this.settling;
+    console.warn(`[prose-check] ${session.backend} worker failure:`, reason);
+    this.session = null;
+    session.dispose();
+    this.settling = this.settleFailure(session.backend);
+    return this.settling;
+  }
 
-    const cur = this.state;
+  private async settleFailure(backend: Backend): Promise<void> {
+    recordBackendFailure(backend);
     const caps = this.capabilities;
-    if (cur?.kind !== "installed" || !caps || caps.kind !== "capable") return;
-
-    const nextBackend = this.selectBackend(caps);
-    if (nextBackend) {
-      this.emit({ ...cur, backend: nextBackend, runtime: "idle" });
-    } else {
-      this.emit({ ...cur, backend, runtime: "unavailable" });
-    }
+    if (caps?.kind !== "capable") return;
+    const next = await selectBackend(caps);
+    const cur = this.state;
+    if (cur?.kind !== "installed" || this.session || this.start) return;
+    this.emit(
+      next
+        ? { ...cur, backend: next, runtime: "idle" }
+        : { ...cur, backend, runtime: "unavailable" },
+    );
   }
 
-  private async ensureWorkerReady(): Promise<ActiveWorkerHandle> {
-    if (this.worker && this.state?.kind === "installed" && this.state.runtime === "ready") {
-      return this.worker;
-    }
-    if (this.workerReadyPromise) {
-      await this.workerReadyPromise;
-      if (this.worker) return this.worker;
-    }
-
-    const cur = this.state;
+  private async beginStart(abort: AbortController): Promise<StartOutcome> {
     const caps = this.capabilities;
-    if (cur?.kind !== "installed" || !cur.enabled || !caps || caps.kind !== "capable") {
-      throw new Error("Local detector is not active");
+    const cur = this.state;
+    if (caps?.kind !== "capable" || cur?.kind !== "installed" || !cur.enabled) {
+      return { kind: "cancelled" };
     }
-
-    const backend = this.selectBackend(caps);
+    const backend = await selectBackend(caps);
+    const now = this.state;
+    if (abort.signal.aborted || now?.kind !== "installed" || !now.enabled) {
+      return { kind: "cancelled" };
+    }
     if (!backend) {
-      this.emit({ ...cur, runtime: "unavailable" });
-      throw new Error("No eligible MELD backend available");
+      this.emit({ ...now, runtime: "unavailable" });
+      return { kind: "cancelled" };
     }
+    this.emit({ ...now, backend, runtime: "loading" });
+    const warmup =
+      this.testHooks.forceWarmupTimeoutMs ??
+      (this.warmedUp.has(backend) ? WARMUP_WARM_TIMEOUT_MS : WARMUP_COLD_TIMEOUT_MS);
+    const outcome = await startWorker(backend, abort.signal, warmup);
+    if (outcome.kind === "ready" && abort.signal.aborted) {
+      outcome.session.dispose();
+      return { kind: "cancelled" };
+    }
+    if (this.start?.abort !== abort) return outcome;
+    this.start = null;
 
-    const boot = (async () => {
-      this.emit({ ...cur, backend, runtime: "loading" });
-      await this.acquireVisibleWorkerLock();
-
-      // Re-check visibility & enabled state after waiting on the lock.
-      if (
-        (typeof document !== "undefined" && document.visibilityState !== "visible") ||
-        this.state?.kind !== "installed" ||
-        !this.state.enabled
-      ) {
-        this.unloadWorker();
-        throw new Error("Detector no longer active after lock");
+    switch (outcome.kind) {
+      case "ready": {
+        const session = outcome.session;
+        this.session = session;
+        session.onFailure = (reason) => void this.failSession(session, reason);
+        this.warmedUp.add(backend);
+        const settled = this.state;
+        if (settled?.kind === "installed") this.emit({ ...settled, backend, runtime: "ready" });
+        this.scheduleIdleUnload();
+        break;
       }
-
-      const handle = await this.spawnWorker(backend);
-      this.worker = handle;
-
-      const isWarm = this.warmedUpTiers.has(backend);
-      const warmupTimeout =
-        this.testHooks.forceWarmupTimeoutMs ??
-        (isWarm ? WARMUP_WARM_TIMEOUT_MS : WARMUP_COLD_TIMEOUT_MS);
-
-      try {
-        await this.sendRpc(
-          handle,
-          {
-            type: "init",
-            tier: backend,
-            threads: backend === "gpu" ? 1 : computeCpuThreads(),
-            cacheName: MELD_CACHE_NAME,
-            ortWasmBasePath: MELD_MODEL_SPEC.ortWasmBasePath,
-          },
-          warmupTimeout,
-        );
-      } catch (err) {
-        this.handleWorkerFailure(backend, err instanceof Error ? err.message : String(err));
-        throw err;
-      }
-
-      this.warmedUpTiers.add(backend);
-      if (this.state?.kind === "installed" && this.worker === handle) {
-        this.emit({ ...this.state, backend, runtime: "ready" });
-      }
-    })();
-
-    this.workerReadyPromise = boot.finally(() => {
-      if (this.workerReadyPromise === boot) {
-        this.workerReadyPromise = null;
-      }
-    });
-
-    await boot;
-    if (!this.worker) throw new Error("Worker unavailable after init");
-    return this.worker;
+      case "cancelled":
+        break;
+      case "files_missing":
+        await this.refresh();
+        break;
+      case "failed":
+        console.warn(`[prose-check] ${backend} worker failed to start:`, outcome.reason);
+        await this.settleFailure(backend);
+        break;
+    }
+    return outcome;
   }
 
+  private async ensureSession(): Promise<WorkerSession> {
+    if (this.session) return this.session;
+    if (!this.start) {
+      const abort = new AbortController();
+      const outcome = this.beginStart(abort).finally(() => {
+        if (this.start?.abort === abort) this.start = null;
+      });
+      this.start = { abort, outcome };
+    }
+    const outcome = await this.start.outcome;
+    switch (outcome.kind) {
+      case "ready":
+        return outcome.session;
+      case "cancelled":
+        throw new WorkerCancelledError();
+      case "files_missing":
+        throw new ModelFilesMissingError("MELD model files missing");
+      case "failed":
+        throw new Error(outcome.reason);
+    }
+  }
+
+  /** Throws `WorkerCancelledError` when stopped on purpose; any other error is a real failure. */
   async scoreParagraph(canonicalText: string): Promise<ScoreJobResult> {
-    // Allow automatic step-down from Tier 1 (GPU) -> Tier 2 (CPU) once per call.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const handle = await this.ensureWorkerReady();
-      const backend = handle.backend;
+    // One automatic step-down from Tier 1 to Tier 2 per call.
+    for (let attempt = 0; ; attempt++) {
+      const session = await this.ensureSession();
+      const backend = session.backend;
       const maxTokens =
         backend === "gpu" ? MELD_MODEL_SPEC.maxTokensGpu : MELD_MODEL_SPEC.maxTokensCpu;
       const watchdogMs =
         this.testHooks.forceWatchdogTimeoutMs ??
         (backend === "gpu" ? WATCHDOG_GPU_TIMEOUT_MS : WATCHDOG_CPU_TIMEOUT_MS);
-
-      this.inFlightScore = true;
+      if (this.idleTimer) clearTimeout(this.idleTimer);
       try {
-        const res = await this.sendRpc(
-          handle,
-          { type: "score", canonicalText, maxTokens },
-          watchdogMs,
-        );
-        if (res.type !== "score-ok") {
-          throw new Error(`Unexpected worker response: ${res.type}`);
+        const res = await session.rpc({ type: "score", canonicalText, maxTokens }, watchdogMs);
+        if (res.type !== "score-ok") throw new Error(`Unexpected worker response: ${res.type}`);
+        if (this.session === session) {
+          this.scheduleIdleUnload();
+          // Hidden while this paragraph ran: stop now that it finished.
+          if (!isTabVisible()) this.unloadWorker();
         }
-        this.inFlightScore = false;
-        this.scheduleIdleUnload();
-
-        // If tab became hidden while in-flight, terminate immediately now that the paragraph finished.
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-          this.unloadWorker();
-        }
-
         return {
           score: res.score,
           truncated: res.truncated,
@@ -793,25 +398,22 @@ class MeldRuntimeController {
           ms: res.ms,
         };
       } catch (err) {
-        this.inFlightScore = false;
-        const msg = err instanceof Error ? err.message : String(err);
-        // Only record a backend failure if the worker wasn't intentionally unloaded.
-        if (msg !== "MELD worker unloaded" && msg !== "Tab is hidden") {
-          this.handleWorkerFailure(backend, msg);
-          if (
-            attempt === 0 &&
-            backend === "gpu" &&
-            this.state?.kind === "installed" &&
-            this.state.backend === "cpu" &&
-            this.state.runtime !== "unavailable"
-          ) {
-            continue;
-          }
+        if (err instanceof WorkerCancelledError) throw err;
+        // No-op when the session already reported this failure itself (device lost, worker error).
+        await this.failSession(session, err instanceof Error ? err.message : String(err));
+        const cur = this.state;
+        if (
+          attempt === 0 &&
+          backend === "gpu" &&
+          cur?.kind === "installed" &&
+          cur.backend === "cpu" &&
+          cur.runtime === "idle"
+        ) {
+          continue;
         }
         throw err;
       }
     }
-    throw new Error("MELD scoring failed on all eligible tiers");
   }
 }
 

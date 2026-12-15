@@ -10,19 +10,9 @@ const DIP_FRAME_HTML = `<!doctype html>
   const origin = window.location.origin;
 
   window.addEventListener("message", (event) => {
-    if (event.origin !== origin) return;
+    if (event.origin !== origin || event.source !== window.parent) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
-
-    if (data.type === "probe") {
-      const reply = { type: "meld-dip-probe", crossOriginIsolated: Boolean(self.crossOriginIsolated) };
-      if (event.ports && event.ports[0]) {
-        event.ports[0].postMessage(reply);
-      } else {
-        window.parent.postMessage(reply, origin);
-      }
-      return;
-    }
 
     if (data.type === "terminate") {
       if (worker) {

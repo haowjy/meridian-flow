@@ -11,6 +11,8 @@ let session: OrtSession | null = null;
 let tokenizer: Tokenizer | null = null;
 let attachedPort: MessagePort | null = null;
 
+class FilesMissingError extends Error {}
+
 function post(message: WorkerResponse): void {
   if (attachedPort) {
     attachedPort.postMessage(message);
@@ -27,6 +29,10 @@ async function handleInit(req: Extract<WorkerRequest, { type: "init" }>): Promis
     session = null;
   }
 
+  // `caches.open` would create an empty store; an evicted install must read as missing.
+  if (!(await caches.has(req.cacheName))) {
+    throw new FilesMissingError("MELD model files missing from Cache API");
+  }
   const cache = await caches.open(req.cacheName);
   const [tokJsonRes, tokCfgRes, onnxRes, dataRes] = await Promise.all([
     cache.match(cacheKeyUrl("tokenizer.json")),
@@ -36,7 +42,7 @@ async function handleInit(req: Extract<WorkerRequest, { type: "init" }>): Promis
   ]);
 
   if (!tokJsonRes || !tokCfgRes || !onnxRes || !dataRes) {
-    throw new Error("MELD model files missing from Cache API");
+    throw new FilesMissingError("MELD model files missing from Cache API");
   }
 
   const [tokJson, tokCfg, graphBuf] = await Promise.all([
@@ -200,6 +206,7 @@ async function dispatch(message: WorkerRequest): Promise<void> {
       id: message.id,
       type: "error",
       message: err instanceof Error ? err.message : String(err),
+      ...(err instanceof FilesMissingError ? { filesMissing: true as const } : {}),
     });
   }
 }
