@@ -23,6 +23,16 @@ trees (Scratch and `~/.mars/` stay Live; see [The File Tree][file-tree] and
   never changes the stored choice.
 - **Page version**: the sidebar choice is the default; a document's explicit Live
   choice or draft pin belongs to the document, not the tree.
+- **Per-source Files/Changes view** (`files` | `changes`): per account, project,
+  and draftable source (`space`, `personal`, `mount:<nodeId>`) in this browser
+  tab, seeded from the device. `Changes` is stored as the Work that had it open, so
+  picking another Work opens on `Files` with no reset step. Shown whenever a named
+  Work is picked (under None only `Files` shows). The switch is the header's last
+  action in both views, so it stays put when the actions beside it change. Applying or discarding the last change leaves the writer
+  on `Changes` with its notice and empty state rather than switching back to
+  `Files`. In `Files`, changed files and every ancestor folder above them
+  highlight in jade (colour only, on both Draft and Live; on Live only files
+  that exist in Live can be highlighted).
 
 [file-tree]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/file-tree.md#one-livedraft-toggle-for-the-whole-sidebar
 

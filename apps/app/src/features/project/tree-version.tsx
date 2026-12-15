@@ -28,8 +28,58 @@ import {
   type TreeVersion,
   TreeVersionContext,
 } from "@/core/project-tree/tree-version";
-import { type WorkTreeChanges, workTreeChanges } from "@/features/draft-review/tree-groups";
+import type { TreeView } from "@/core/project-tree/tree-view";
+import {
+  folderChangeOf,
+  type WorkTreeChanges,
+  workTreeChanges,
+} from "@/features/draft-review/tree-groups";
+import { fileChangeTooltip, folderChangeTooltip } from "@/features/draft-review/tree-line";
 import { useScopeDraftOwner } from "./use-work-scope";
+
+export type TreeChangeMarks = {
+  changed: ReadonlySet<string> | null;
+  changeTooltip: ((id: string) => string | null) | undefined;
+};
+
+const NO_CHANGE_MARKS: TreeChangeMarks = { changed: null, changeTooltip: undefined };
+
+export function useTreeChangeMarks(tree: TreeView | null, enabled = true): TreeChangeMarks {
+  const shell = useShellTreeVersion();
+  return useMemo(() => {
+    if (!enabled || !shell?.work) return NO_CHANGE_MARKS;
+    return {
+      changed: changedWithAncestors(tree, shell.changed),
+      changeTooltip: (id) => changeTooltip(shell, id),
+    };
+  }, [enabled, shell, tree]);
+}
+
+function changeTooltip(shell: ShellTreeVersion, id: string): string | null {
+  const draft = shell.draftOf(id);
+  if (draft) return fileChangeTooltip(draft.item, shell.showing);
+  const folder = shell.tree ? folderChangeOf(shell.tree, id) : null;
+  return folder ? folderChangeTooltip(folder) : null;
+}
+
+function changedWithAncestors(
+  tree: TreeView | null,
+  changed: ReadonlySet<string>,
+): ReadonlySet<string> | null {
+  if (!tree || changed.size === 0) return null;
+  const result = new Set<string>();
+  for (const id of changed) {
+    const entry = tree.findDocument(id) ?? tree.entry(id);
+    if (!entry) continue;
+    result.add(id);
+    let current = entry.parentId;
+    while (current && current !== tree.root.entryId && !result.has(current)) {
+      result.add(current);
+      current = tree.entry(current)?.parentId ?? null;
+    }
+  }
+  return result.size > 0 ? result : null;
+}
 
 export type ShellTreeVersion = {
   version: TreeVersion;
@@ -152,8 +202,13 @@ export function TreeVersionProvider({
     [draftIds, lists, commands, holdRevision],
   );
   const changed = useMemo(
-    () => new Set([...(rows ?? []).map((row) => row.documentId), ...(tree?.folders ?? [])]),
-    [rows, tree],
+    () =>
+      new Set([
+        ...(rows ?? []).map((row) => row.documentId),
+        ...(drafts.folderIds ?? []),
+        ...(tree?.folders ?? []),
+      ]),
+    [rows, drafts.folderIds, tree],
   );
   const offered = listedDraft !== null && (changeCount > 0 || workDrafts.drafts !== null);
   const choice = useTreeVersionChoice(accountId, projectId);

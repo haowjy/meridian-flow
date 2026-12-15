@@ -30,7 +30,10 @@ export function ListSectionHeader({
   return (
     <div
       {...headerProps}
-      className={cn("mx-2 flex min-h-7 shrink-0 items-center gap-1", className)}
+      className={cn(
+        "@container/section-header mx-2 flex min-h-7 shrink-0 items-center gap-1",
+        className,
+      )}
     >
       <Heading
         title={title}
@@ -59,7 +62,11 @@ export function ListSectionHeader({
           name
         )}
       </Heading>
-      {actions ? <span className="flex shrink-0 items-center gap-1">{actions}</span> : null}
+      {actions ? (
+        <span className="flex shrink-0 items-center gap-1 @max-[220px]/section-header:gap-0">
+          {actions}
+        </span>
+      ) : null}
     </div>
   );
 }

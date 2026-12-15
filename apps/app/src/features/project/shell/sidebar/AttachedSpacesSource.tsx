@@ -1,9 +1,10 @@
-import { plural, t } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import type { SourceView } from "@/client/project-shell/store";
 import {
   useDetachSpaceMount,
   useSpaceMounts,
@@ -13,7 +14,6 @@ import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
@@ -27,9 +27,15 @@ import { useTreeReveal } from "../../context/tree-reveal";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
+import { useTreeChangeMarks } from "../../tree-version";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
-import { type ChangesScope, listPendingCount } from "./ChangesSource";
-import { MountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
+import {
+  type ChangesScope,
+  listPendingCount,
+  SourceViewToggle,
+  useSourceViewState,
+} from "./ChangesSource";
+import { useMountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
@@ -185,6 +191,14 @@ function AttachedSpaceMount({
   const toggleOpen = useCallback(() => setOpen((was) => !was), []);
   const revealOpen = useCallback(() => setOpen(true), []);
 
+  const [view, writeView] = useSourceViewState(projectId, `mount:${mount.nodeId}`, changes.work);
+  const setView = useCallback(
+    (next: SourceView) => {
+      writeView(next);
+      setOpen(true);
+    },
+    [writeView],
+  );
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: mount.nodeId,
@@ -194,8 +208,20 @@ function AttachedSpaceMount({
     listScope,
     onMountedArea,
   });
+  const mountedChanges = useMountedSpaceChanges({
+    projectId,
+    changes,
+    listScope,
+    mounted,
+    canApply: effectiveEditable,
+    activeDocumentId,
+    onPicked,
+    nested: true,
+    enabled: open && view === "changes",
+  });
   const { tree: full, isComplete, isError } = mounted.treeState;
   const tree = useMemo(() => (full ? withoutHiddenEntries(full) : null), [full]);
+  const { changed, changeTooltip } = useTreeChangeMarks(tree);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -231,6 +257,8 @@ function AttachedSpaceMount({
             scheme: "space",
             capabilities: MOUNTED_CAPABILITIES,
             activeDocumentId,
+            changed,
+            changeTooltip,
             onSelectFile: (scheme, file) => {
               notices.end();
               onSelectFile(scheme, file);
@@ -242,7 +270,17 @@ function AttachedSpaceMount({
             toggleEntry,
           }
         : null,
-    [projectId, tree, activeDocumentId, onSelectFile, notices, isExpanded, toggleEntry],
+    [
+      projectId,
+      tree,
+      activeDocumentId,
+      changed,
+      changeTooltip,
+      onSelectFile,
+      notices,
+      isExpanded,
+      toggleEntry,
+    ],
   );
 
   const dropTarget = useMemo<TreeDropTarget>(
@@ -306,28 +344,26 @@ function AttachedSpaceMount({
     : undefined;
 
   const empty = Boolean(tree && isComplete && tree.children(tree.root.entryId).length === 0);
-  const hasChangesBlock = listScope !== null || changes.drafts.length > 0;
 
   return (
     <DropRegion state={drop.dropState}>
       <ListRow
         icon={Link2}
         title={mount.targetName}
-        meta={
-          <span className="inline-flex items-center gap-1.5">
-            {pendingCount > 0 ? (
-              <Chip kind="count" tone="jade">
-                <span aria-hidden>{pendingCount}</span>
-                <span className="sr-only">
-                  {plural(pendingCount, {
-                    one: "# change to review",
-                    other: "# changes to review",
-                  })}
-                </span>
-              </Chip>
-            ) : null}
-            <span>{effectiveEditable ? t`Editable` : t`Read-only`}</span>
-          </span>
+        tone={changed && changed.size > 0 ? "jade" : undefined}
+        meta={changes.work ? undefined : effectiveEditable ? t`Editable` : t`Read-only`}
+        accessory={
+          changes.work ? (
+            <span className="mr-0.5 flex shrink-0 items-center">
+              <SourceViewToggle
+                filesLabel={t`Files`}
+                view={view}
+                onChange={setView}
+                count={pendingCount}
+                spaceName={mount.targetName}
+              />
+            </span>
+          ) : null
         }
         onOpen={toggleOpen}
         controlProps={{
@@ -344,22 +380,9 @@ function AttachedSpaceMount({
       {open ? (
         // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA group inside role="tree", not a form fieldset.
         <div role="group">
-          {hasChangesBlock ? (
-            <div className="pl-2">
-              <MountedSpaceChanges
-                projectId={projectId}
-                changes={changes}
-                listScope={listScope}
-                mounted={mounted}
-                canApply={effectiveEditable}
-                activeDocumentId={activeDocumentId}
-                onPicked={onPicked}
-                nested
-                className="mt-1 mb-1"
-              />
-            </div>
-          ) : null}
-          {isError ? (
+          {view === "changes" ? (
+            <div className="pl-2">{mountedChanges.body}</div>
+          ) : isError ? (
             <div className="pl-2">
               <InlineErrorRow message={t`You can't open these files.`} />
             </div>

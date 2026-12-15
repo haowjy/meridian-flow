@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { COMMENT_FOLDER, isReservedCommentPath } from "@meridian/contracts/address";
-import { readSegment } from "@meridian/contracts/protocol";
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import type { LandingFault } from "@meridian/project-tree";
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
@@ -9,7 +8,6 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { commentFileLabel } from "@/components/comments/comment-file-label";
 import { ListRow } from "@/components/ui/list-row";
 import { fileKindIcon } from "@/features/project/context/context-file-icon";
-import { schemeLabel } from "@/features/project/context/context-schemes";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { useItemLauncher } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
@@ -17,7 +15,7 @@ import { draftCopyView } from "./copy-view";
 import { DraftImagePreview } from "./DraftImagePreview";
 import { ReviewActions } from "./ReviewActions";
 import { landingFaultSentence } from "./tree-groups";
-import { opensAsDocument, treeLineOf } from "./tree-line";
+import { fileChangeSummary, opensAsDocument, treeLineOf } from "./tree-line";
 import type { WorkDraftCommands } from "./usePressCommands";
 
 export function DraftFileRow({
@@ -138,35 +136,11 @@ export function DraftFileRow({
 }
 
 function changeSummary(file: ReviewFileTarget) {
-  const line = treeLineOf(file.item);
-  const place = file.contextLocation ? folderPlace(file.contextLocation) : null;
-  const tree = file.item.isNew
-    ? place
-      ? t`New in ${place}`
-      : t`New`
-    : line?.kind === "delete"
-      ? t`Deleted`
-      : line?.kind === "rename"
-        ? t`Was ${line.name}`
-        : line?.kind === "move"
-          ? t`Moving to ${line.place}`
-          : line?.kind === "reorder"
-            ? t`Changing position`
-            : null;
-  if (!tree) return null;
+  const summary = fileChangeSummary(file.item);
+  if (!summary) return null;
   return (
     <span className="flex min-w-0 flex-wrap gap-x-2">
-      <span className="min-w-0 truncate">{tree}</span>
+      <span className="min-w-0 truncate">{summary}</span>
     </span>
   );
-}
-
-function folderPlace(location: NonNullable<ReviewFileTarget["contextLocation"]>): string {
-  const folders = location.path
-    .split("/")
-    .filter(Boolean)
-    .slice(0, -1)
-    .filter((segment) => readSegment(segment).name !== COMMENT_FOLDER);
-  const source = location.scheme ? schemeLabel(location.scheme) : null;
-  return [source, ...folders].filter(Boolean).join("/");
 }

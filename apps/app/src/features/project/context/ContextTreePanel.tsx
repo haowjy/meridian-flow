@@ -14,6 +14,7 @@ import {
 } from "@meridian/contracts/protocol";
 import { FilePlus, Folder, FolderPlus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SourceView } from "@/client/project-shell/store";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
@@ -33,8 +34,9 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useCreateDocNote } from "../note-popout/create-doc-note";
 import { useResolvedNoteLinks } from "../note-popout/note-links";
 import { useOpenCreatedDocument } from "../review-launch";
+import { SourceViewToggle, type SpaceChangesView } from "../shell/sidebar/ChangesSource";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
-import { useShellTreeVersion } from "../tree-version";
+import { useShellTreeVersion, useTreeChangeMarks } from "../tree-version";
 import {
   type TreeEnv,
   type TreeNotesEnv,
@@ -137,8 +139,7 @@ export function useContextTree({
       : `editor:${scheme}:${scheme === "scratch" ? editorWorkId : "project"}`,
     folderIds,
   );
-  const shell = useShellTreeVersion();
-  const changed = shell?.showing === "live" && shell.offered ? shell.changed : null;
+  const { changed, changeTooltip } = useTreeChangeMarks(tree, scheme === "space");
   const [pendingOpen, setPendingOpen] = useState<{ id: string; live: boolean } | null>(null);
   const openWhenListed = useCallback((id: string, options?: { live?: true }) => {
     setPendingOpen({ id, live: options?.live === true });
@@ -238,6 +239,7 @@ export function useContextTree({
             capabilities: writable ? ["rename", "move", "copy", "delete"] : READ_ONLY,
             activeDocumentId,
             changed,
+            changeTooltip,
             meta,
             folderEnd,
             crossedOut,
@@ -288,6 +290,7 @@ export function useContextTree({
       activeDocumentId,
       activeLocationPath,
       changed,
+      changeTooltip,
       meta,
       folderEnd,
       crossedOut,
@@ -410,11 +413,17 @@ export function ContextTreeBody({
   );
 }
 
+export type ContextTreeSourceView = SpaceChangesView & {
+  view: SourceView;
+  onChange: (next: SourceView) => void;
+  count: number;
+};
+
 export function ContextTreePanel({
   drop,
   label,
   extraActions,
-  beforeTree,
+  sourceView,
   showAgentFolders = false,
   ...input
 }: Omit<
@@ -424,7 +433,7 @@ export function ContextTreePanel({
   drop: SourceDrop;
   label?: string;
   extraActions?: ReactNode;
-  beforeTree?: ReactNode;
+  sourceView?: ContextTreeSourceView;
   showAgentFolders?: boolean;
 }) {
   const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
@@ -563,16 +572,33 @@ export function ContextTreePanel({
   ) : undefined;
 
   const [search, setSearch] = useState<string | null>(null);
+  const onShowFiles = sourceView?.onChange;
   useEffect(() => {
     if (creating || showAgentFolders) setSearch(null);
-  }, [creating, showAgentFolders]);
+    if (creating) onShowFiles?.("files");
+  }, [creating, showAgentFolders, onShowFiles]);
+  const showingChanges = sourceView?.view === "changes" && !search;
   return (
     <SourcePane
-      label={paneLabel}
+      label={showingChanges ? t`Changes` : paneLabel}
       actions={
         <>
-          {extraActions}
-          {creationActions}
+          {showingChanges ? (
+            sourceView?.actions
+          ) : (
+            <>
+              {extraActions}
+              {creationActions}
+            </>
+          )}
+          {sourceView && !search ? (
+            <SourceViewToggle
+              filesLabel={paneLabel}
+              view={sourceView.view}
+              onChange={sourceView.onChange}
+              count={sourceView.count}
+            />
+          ) : null}
         </>
       }
       drop={drop}
@@ -596,15 +622,15 @@ export function ContextTreePanel({
           }}
           onOpenFolder={(folderId) => {
             setSearch(null);
+            onShowFiles?.("files");
             tree.openFolder(folderId);
             tree.focusRow(`folder:${folderId}`);
           }}
         />
+      ) : showingChanges ? (
+        sourceView?.body
       ) : (
-        <>
-          {beforeTree ? <div className="shrink-0">{beforeTree}</div> : null}
-          <ContextTreeBody tree={tree} label={paneLabel} />
-        </>
+        <ContextTreeBody tree={tree} label={paneLabel} />
       )}
       <ExtractToSpaceDialog
         projectId={input.projectId}

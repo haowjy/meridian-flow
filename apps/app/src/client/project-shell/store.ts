@@ -217,6 +217,46 @@ export function useSidebarSection(accountId: string, projectId: string): Sidebar
   );
 }
 
+export type SourceView = "files" | "changes";
+
+// Changes is remembered as the Work that had it open, so another Work opens on Files.
+export function readSourceView(
+  accountId: string,
+  projectId: string,
+  sourceKey: string,
+  workId: string,
+): SourceView {
+  return readRememberedId(`source-view:${sourceKey}`, accountId, projectId) === workId
+    ? "changes"
+    : "files";
+}
+
+export function writeSourceView(
+  accountId: string,
+  projectId: string,
+  sourceKey: string,
+  view: SourceView,
+  workId: string | null,
+): void {
+  const next = view === "changes" ? workId : null;
+  if (readRememberedId(`source-view:${sourceKey}`, accountId, projectId) === next) return;
+  writeRememberedId(`source-view:${sourceKey}`, accountId, projectId, next);
+  notify(accountId, projectId);
+}
+
+export function useSourceView(
+  accountId: string,
+  projectId: string,
+  sourceKey: string,
+  workId: string,
+): SourceView {
+  return useSyncExternalStore(
+    (listener) => subscribe(accountId, projectId, listener),
+    () => readSourceView(accountId, projectId, sourceKey, workId),
+    () => "files",
+  );
+}
+
 export type ShownWorkDraft = { workId: string; draftId: string };
 
 function decodeWorkDraft(stored: string | null): ShownWorkDraft | null {

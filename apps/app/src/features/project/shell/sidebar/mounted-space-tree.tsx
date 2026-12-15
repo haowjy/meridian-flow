@@ -8,7 +8,7 @@ import { usePressCommands, type WorkDraftCommands } from "@/features/draft-revie
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { useShellTreeVersion } from "../../tree-version";
 import { useShownDraft } from "../../views";
-import { type ChangesScope, ChangesSource } from "./ChangesSource";
+import { type ChangesScope, type SpaceChangesView, useSpaceChangesView } from "./ChangesSource";
 
 const EMPTY_OWNER = { workId: null } as const;
 
@@ -93,7 +93,7 @@ export function useMountedSpaceTree({
   return { treeState, treeList, draftIds, commands, listFilter };
 }
 
-export function MountedSpaceChanges({
+export function useMountedSpaceChanges({
   projectId,
   changes,
   listScope,
@@ -102,7 +102,7 @@ export function MountedSpaceChanges({
   activeDocumentId,
   onPicked,
   nested = false,
-  className,
+  enabled = true,
 }: {
   projectId: string;
   changes: ChangesScope;
@@ -112,26 +112,23 @@ export function MountedSpaceChanges({
   activeDocumentId: string | null;
   onPicked?: () => void;
   nested?: boolean;
-  className?: string;
-}) {
+  enabled?: boolean;
+}): SpaceChangesView {
   const shownDraft = useShownDraft(projectId);
-  return (
-    <ChangesSource
-      key={mounted.draftIds.join()}
-      projectId={projectId}
-      scope={changes}
-      controller={mounted.commands}
-      listFilter={mounted.listFilter}
-      treeList={mounted.treeList}
-      canApply={canApply && (listScope?.canApply ?? false)}
-      canDiscard={listScope?.canDiscard ?? false}
-      nested={nested}
-      isOpen={(file) =>
-        file.documentId === activeDocumentId &&
-        shownDraft(file.documentId, file.contextLocation?.mountAlias)?.draftId === file.item.draftId
-      }
-      onPicked={onPicked}
-      className={className}
-    />
-  );
+  return useSpaceChangesView({
+    projectId,
+    scope: changes,
+    controller: mounted.commands,
+    listFilter: mounted.listFilter,
+    treeList: mounted.treeList,
+    canApply: canApply && (listScope?.canApply ?? false),
+    canDiscard: listScope?.canDiscard ?? false,
+    nested,
+    collapseBelow: "md",
+    enabled,
+    isOpen: (file) =>
+      file.documentId === activeDocumentId &&
+      shownDraft(file.documentId, file.contextLocation?.mountAlias)?.draftId === file.item.draftId,
+    onPicked,
+  });
 }
