@@ -97,7 +97,11 @@ scheduler holds its snapshot, so a cached chapter goes from "AI check" straight 
 
 `pump()` is the only place a job starts. It starts one when nothing is in flight, an owner and view
 exist, the detector is installed, on and not unavailable, the tab is visible, the queue is not
-paused, the 2 s mount hold is over, and (on CPU only) typing has paused. View, blocks, runtime
+paused, the 2 s mount hold is over, and typing has paused (2.5 s after the last edit) on either
+tier. GPU scoring delays the page's own frames in the GPU process: keys typed during a GPU scan
+took two frames (Event Timing median 32 ms against 16 ms with the detector off) with no input
+delay and no main-thread long task, and holding the GPU queue while the writer types brings them
+back to one. View, blocks, runtime
 state, visibility, Pause/Resume, both timers, cache lookups and finished jobs all call `pump()`.
 A finished job only writes its result; it never decides whether the queue advances. `nextBlock()`
 picks the edited block first, then the first ready block from the top of the editor's scroll

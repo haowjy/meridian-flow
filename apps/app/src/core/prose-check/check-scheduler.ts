@@ -381,8 +381,8 @@ export class DocumentCheckScheduler {
   private pump(): void {
     if (this.job || !this.seats.owner || !this.viewKey || !this.active || !this.backend) return;
     if (this.paused || this.mountHold || !isVisible()) return;
-    // CPU scoring competes with typing for cores; GPU keeps going.
-    if (this.typingHold && this.backend === "cpu") return;
+    // Either tier competes with typing: CPU for cores, GPU for the page's frames.
+    if (this.typingHold) return;
     const next = this.nextBlock();
     if (!next?.prep) return;
 
