@@ -157,10 +157,56 @@ export function uncommentBlock(
   return true;
 }
 
+function wrapInlineCommentRange(editor: Editor, from: number, to: number): boolean {
+  const { state, view } = editor;
+  const { schema } = state;
+  // Spaces at the selection's edges stay in the prose around the comment.
+  let start = from;
+  let end = to;
+  while (start < end && state.doc.textBetween(start, start + 1) === " ") start += 1;
+  while (end > start && state.doc.textBetween(end - 1, end) === " ") end -= 1;
+  const text = start < end ? commentSource(view, state.doc.slice(start, end).content) : "";
+  const mark = schema.marks.inline_comment.create({ syntax: "html" });
+  const value = text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER;
+  const tr = state.tr.replaceWith(start, end, schema.text(value, [mark]));
+  tr.setSelection(TextSelection.create(tr.doc, start + value.length));
+  tr.setStoredMarks([mark]);
+  tr.setMeta(inlineCommentDisplayKey, { expand: start });
+  view.dispatch(tr);
+  view.focus();
+  return true;
+}
+
+/** Toggles the `inline_comment` mark on the current selection (formatting menu / toolbar). */
+export function toggleInlineCommentMark(editor: Editor): boolean {
+  const { state, view } = editor;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
+  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
+    const done = uncommentInlineRange(editor, inlineRun.from, inlineRun.to);
+    view.focus();
+    return done;
+  }
+
+  if (editor.isActive("inline_comment")) {
+    return editor.chain().focus().unsetMark("inline_comment").run();
+  }
+
+  requestInlineCommentReveal(editor);
+
+  if ($from.sameParent($to)) {
+    return wrapInlineCommentRange(editor, selection.from, selection.to);
+  }
+
+  return editor.chain().focus().setMark("inline_comment", { syntax: "html" }).run();
+}
+
 /** Turn into → Inline comment: uncomments a comment block/run, comments part of a paragraph inline, or comments whole blocks. */
 export function toggleComment(editor: Editor): boolean {
   const { state, view } = editor;
-  const { selection, schema } = state;
+  const { selection } = state;
   const { $from, $to } = selection;
 
   if ($from.sameParent($to) && $from.parent.type.name === "comment_block") {
@@ -184,20 +230,7 @@ export function toggleComment(editor: Editor): boolean {
     $from.parent.type.name === "paragraph" &&
     ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size);
   if (partOfParagraph) {
-    // Spaces at the selection's edges stay in the prose around the comment.
-    let { from, to } = selection;
-    while (from < to && state.doc.textBetween(from, from + 1) === " ") from += 1;
-    while (to > from && state.doc.textBetween(to - 1, to) === " ") to -= 1;
-    const text = commentSource(view, state.doc.slice(from, to).content);
-    const mark = schema.marks.inline_comment.create({ syntax: "html" });
-    const value = text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER;
-    const tr = state.tr.replaceWith(from, to, schema.text(value, [mark]));
-    tr.setSelection(TextSelection.create(tr.doc, from + value.length));
-    tr.setStoredMarks([mark]);
-    tr.setMeta(inlineCommentDisplayKey, { expand: from });
-    view.dispatch(tr);
-    view.focus();
-    return true;
+    return wrapInlineCommentRange(editor, selection.from, selection.to);
   }
 
   const range = $from.blockRange($to);

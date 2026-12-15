@@ -19,6 +19,8 @@ export function formattingMarkLabel(mark: FormattingMarkId): string {
       return t`Strikethrough`;
     case "code":
       return t`Inline code`;
+    case "inlineComment":
+      return t`Inline comment`;
   }
 }
 

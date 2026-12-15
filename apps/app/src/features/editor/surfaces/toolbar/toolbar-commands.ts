@@ -11,7 +11,10 @@ import {
   redoEditorHistory,
   undoEditorHistory,
 } from "@/core/editor/editor-history";
-import { toggleComment } from "@/core/editor/extensions/comment-conversion";
+import {
+  toggleComment,
+  toggleInlineCommentMark,
+} from "@/core/editor/extensions/comment-conversion";
 import {
   selectedSequence,
   selectionIsQuoted,
@@ -65,7 +68,7 @@ export type ToolbarControlStates = Record<ToolbarControlId, ToolbarControlState>
 
 export type BlockTypeState = ToolbarControlState & { blockedBy: BlockTypeRefusalReason | null };
 
-export type ToolbarMarkName = "strong" | "em" | "code" | "strike";
+export type ToolbarMarkName = "strong" | "em" | "code" | "strike" | "inline_comment";
 
 export type HeadingBlockTypeId = `heading${HeadingLevel}`;
 
@@ -316,6 +319,7 @@ export function toggleBulletListBlock(editor: Editor): boolean {
 
 export function toggleTextMark(editor: Editor, mark: ToolbarMarkName): boolean {
   if (!canWrite(editor) || markBlocker(editor, mark)) return false;
+  if (mark === "inline_comment") return toggleInlineCommentMark(editor);
   const chain = editor.chain().focus();
   if (mark === "strong") return chain.toggleBold().run();
   if (mark === "em") return chain.toggleItalic().run();
