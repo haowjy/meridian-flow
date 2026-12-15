@@ -471,7 +471,9 @@
   background: var(--color-selection);
 }
 
-.meridian-editor .ProseMirror[contenteditable="true"] a[data-link-kind="external"] {
+.meridian-editor
+  .ProseMirror[contenteditable="true"]
+  :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]) {
   cursor: text;
 }
 

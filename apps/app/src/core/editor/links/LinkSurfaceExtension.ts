@@ -118,6 +118,15 @@ export const LinkSurfaceExtension = Extension.create({
     // tab), suppress the hover preview on that pill until the pointer leaves it.
     let dismissedAnchor: HTMLElement | null = null;
 
+    const togglePinnedHint = (anchor: HTMLElement, key: LinkKey) => {
+      if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
+        surface.dismissHint();
+      } else {
+        const target = classifyLinkTarget(key.href);
+        if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
+      }
+    };
+
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
       const rawAnchor = rawAnchorIn(view, event.target);
       if (rawAnchor && isHiddenInternalAnchor(view, rawAnchor)) {
@@ -148,18 +157,19 @@ export const LinkSurfaceExtension = Extension.create({
       const key = linkKeyOf(view, anchor);
       if (intent === "plain") {
         if (resolution.read(key)?.state === "abandoned") {
-          if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
-            surface.dismissHint();
-          } else {
-            const target = classifyLinkTarget(key.href);
-            if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
-          }
+          togglePinnedHint(anchor, key);
           restoreSelection(view, started?.selection);
           return true;
         }
         // Editable prose treats a link as text to edit: following takes an explicit
         // gesture. A failed upload's chip still retries, as its label promises.
-        if (view.editable && !retryableUpload(key)) return false;
+        // Touch taps have no hover, so they also pin the preview card (with Open).
+        if (view.editable && !retryableUpload(key)) {
+          if ((event as { pointerType?: string }).pointerType === "touch") {
+            togglePinnedHint(anchor, key);
+          }
+          return false;
+        }
       }
 
       dismissedAnchor = anchor;
