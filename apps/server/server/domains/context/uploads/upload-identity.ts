@@ -1,6 +1,7 @@
 import { type Filetype, readSegment, splitExtension } from "@meridian/contracts/protocol";
 import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
+import { documents as documentsTable } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
@@ -33,6 +34,7 @@ export interface UploadIdentityPort {
   lookupUpload(documentId: string): Promise<UploadIdentity | null>;
   lookupDocument(documentId: string): Promise<UploadIdentity | null>;
   lookupDocuments(documentIds: readonly string[]): Promise<UploadIdentity[]>;
+  existingDocumentIds(documentIds: readonly string[]): Promise<ReadonlySet<string>>;
 }
 
 function dimensionsOf(width: number | null, height: number | null): ImageDimensions | null {
@@ -100,5 +102,14 @@ export function createDrizzleUploadIdentityPort(db: Database): UploadIdentityPor
       return (await documents([documentId]))[0] ?? null;
     },
     lookupDocuments: documents,
+    async existingDocumentIds(ids) {
+      const valid = ids.filter(isUuid);
+      if (valid.length === 0) return new Set();
+      const rows = await currentDrizzleDb(db)
+        .select({ id: documentsTable.id })
+        .from(documentsTable)
+        .where(inArray(documentsTable.id, valid));
+      return new Set(rows.map(({ id }) => id));
+    },
   };
 }

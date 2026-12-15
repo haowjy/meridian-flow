@@ -147,7 +147,12 @@ function classifyChapterLink(
   resolution: LinkResolutionEntry | null,
 ): ChapterReferenceKind {
   if (target.kind === "external") return "external";
-  if (resolution?.state === "missing" || resolution?.state === "gone") return "missing";
+  if (
+    resolution?.state === "missing" ||
+    resolution?.state === "gone" ||
+    resolution?.state === "abandoned"
+  )
+    return "missing";
   if (resolution?.state === "document") {
     return classifyDocumentKind(resolution.document.path) === "note" ? "note" : "doc";
   }
@@ -293,9 +298,13 @@ export function useChapterReferences(
           ? t`Doesn't exist yet`
           : resolution?.state === "gone"
             ? t`No longer available`
-            : item.target.kind === "external"
-              ? externalHostSubtitle(item.target.url)
-              : null;
+            : resolution?.state === "abandoned"
+              ? t`Never arrived`
+              : resolution?.state === "uploading"
+                ? t`Uploading`
+                : item.target.kind === "external"
+                  ? externalHostSubtitle(item.target.url)
+                  : null;
 
       const entry: ChapterReferenceItem = {
         key: canonicalKey,

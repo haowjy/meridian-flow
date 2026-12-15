@@ -105,7 +105,11 @@ export function TranscriptReference({
         : null;
   const answer = useLinkAnswer(lookupLink ? navigation : undefined, lookupLink);
   const exactGone =
-    Boolean(exact) && (notSent || answer?.state === "gone" || answer?.state === "missing");
+    Boolean(exact) &&
+    (notSent ||
+      answer?.state === "gone" ||
+      answer?.state === "abandoned" ||
+      answer?.state === "missing");
   const exactAvailable = Boolean(exact) && !exactGone;
   const resolvedLabel =
     exact && !notSent && answer?.state === "document"

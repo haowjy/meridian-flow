@@ -11,6 +11,7 @@ export type LinkHint = {
   element: HTMLElement;
   target: LinkTarget;
   ref: string | null;
+  pinned?: boolean;
 };
 
 export type LinkFormRequest = {
@@ -128,7 +129,12 @@ export function createLinkSurface(): LinkSurface {
     },
 
     showHint(hint) {
-      if (hint && state.hint?.element === hint.element) return;
+      if (
+        hint &&
+        state.hint?.element === hint.element &&
+        Boolean(state.hint.pinned) === Boolean(hint.pinned)
+      )
+        return;
       set({ hint });
     },
     dismissHint() {

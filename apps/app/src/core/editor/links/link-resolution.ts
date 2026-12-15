@@ -8,7 +8,7 @@ import {
   storedHref,
   storedLinkRef,
 } from "@meridian/contracts";
-import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
+import { type ResolvedDocumentLink, UPLOAD_HEARTBEAT_MS } from "@meridian/contracts/protocol";
 
 import { uploads } from "@/core/uploads/upload-store";
 
@@ -54,7 +54,9 @@ export type LinkResolutionEntry =
   | { state: "document"; document: ResolvedDocumentLink; draft?: LinkDraftDestination }
   | { state: "folder"; document: null; folder: ResolvedFolderLink }
   | { state: "missing"; document: null }
-  | { state: "gone"; document: null; trashedDocumentId?: string };
+  | { state: "gone"; document: null; trashedDocumentId?: string }
+  | { state: "uploading"; document: null }
+  | { state: "abandoned"; document: null };
 
 export type LinkAnswer = Exclude<LinkResolutionEntry, { state: "pending" }>;
 
@@ -66,6 +68,15 @@ export function goneLinkDocumentId(
   if (entry.trashedDocumentId) return entry.trashedDocumentId;
   const ref = parseLinkRef(link.ref);
   return ref?.kind === "doc" ? ref.documentId : null;
+}
+
+/** Whether following the link can lead anywhere: an unfinished upload and an unretained gone target lead nowhere. */
+export function linkAnswerFollowable(
+  entry: LinkResolutionEntry | null,
+  link: Pick<LinkKey, "ref">,
+): boolean {
+  if (entry?.state === "uploading" || entry?.state === "abandoned") return false;
+  return entry?.state !== "gone" || goneLinkDocumentId(entry, link) !== null;
 }
 
 export type LinkQuestion = { ref: string | null; target: LinkTarget };
@@ -107,7 +118,7 @@ function settledOver(
   entry: LinkResolutionEntry | null,
 ): LinkResolutionEntry | null {
   if (!provisional) return entry;
-  if (entry?.state === "gone") return entry;
+  if (entry?.state === "gone" || entry?.state === "abandoned") return entry;
   if (entry?.state === "document") {
     if (entry.document.documentId !== provisional.document.documentId) return entry;
     return entry.document.file
@@ -137,6 +148,7 @@ type Generation = {
   readonly answers: Map<string, LinkResolutionEntry>;
   readonly failed: Set<string>;
   readonly asking: Map<string, Request>;
+  readonly rechecks: Map<string, ReturnType<typeof setTimeout>>;
   readonly queue: Request[];
   running: number;
 };
@@ -163,11 +175,29 @@ export function createLinkAnswerCache(): LinkAnswerCache {
     const entry = settledOver(request.provisional, answer);
     if (generation.asking.get(key) === request) generation.asking.delete(key);
     const previous = generation.answers.get(key) ?? null;
+    const pendingRecheck = generation.rechecks.get(key);
+    if (pendingRecheck !== undefined) {
+      clearTimeout(pendingRecheck);
+      generation.rechecks.delete(key);
+    }
     if (answer) generation.failed.delete(key);
     else generation.failed.add(key);
     if (entry) generation.answers.set(key, entry);
     else generation.answers.delete(key);
     if (generation !== current) return;
+    if (entry?.state === "uploading") {
+      const timer = setTimeout(() => {
+        generation.rechecks.delete(key);
+        if (generation !== current) return;
+        const shown = generation.answers.get(key);
+        generation.failed.delete(key);
+        ask(generation, key, request.question);
+        // Keep "uploading" on screen while the recheck is out, instead of flashing pending.
+        if (shown && generation.asking.has(key)) generation.answers.set(key, shown);
+        pump(generation);
+      }, UPLOAD_HEARTBEAT_MS);
+      generation.rechecks.set(key, timer);
+    }
     request.settle(entry);
     if (entry !== previous) publish();
   };
@@ -256,6 +286,8 @@ export function createLinkAnswerCache(): LinkAnswerCache {
 
   const retire = (generation: Generation) => {
     generation.queue.length = 0;
+    for (const timer of generation.rechecks.values()) clearTimeout(timer);
+    generation.rechecks.clear();
     const next = current !== generation ? current : null;
     for (const request of generation.asking.values()) {
       if (next && request.awaited) {
@@ -359,6 +391,7 @@ export function createLinkAnswerCache(): LinkAnswerCache {
         answers: new Map(),
         failed: new Set(),
         asking: new Map(),
+        rechecks: new Map(),
         queue: [],
         running: 0,
       };

@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
       drafts: app.documentSync.drafts,
       documentTrash: app.documentTrash,
       files: app.uploadIdentity,
+      uploadIntake: app.uploadIntake,
     },
     { projectId: getRouterParam(event, "projectId") ?? "", userId: user.userId, request },
   );

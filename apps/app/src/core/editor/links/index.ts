@@ -63,6 +63,7 @@ export {
   type LinkQuestion,
   type LinkResolutionEntry,
   type LocalLinkAnswer,
+  linkAnswerFollowable,
   linkCacheKey,
   linkFolderId,
   linkKeyOfAttrs,

@@ -35,6 +35,14 @@ const GONE: Extract<LinkAnswer, { state: "gone" }> = Object.freeze({
   state: "gone",
   document: null,
 });
+const UPLOADING: Extract<LinkAnswer, { state: "uploading" }> = Object.freeze({
+  state: "uploading",
+  document: null,
+});
+const ABANDONED: Extract<LinkAnswer, { state: "abandoned" }> = Object.freeze({
+  state: "abandoned",
+  document: null,
+});
 const MISSING: LinkAnswer = Object.freeze({ state: "missing", document: null });
 const UNASKED: LocalLinkAnswer = Object.freeze({ kind: "unasked" });
 
@@ -178,6 +186,10 @@ export function serverLinkAnswer(answer: DocumentLinkAnswer): LinkAnswer | null 
       return answer.trashedDocumentId
         ? { ...GONE, trashedDocumentId: answer.trashedDocumentId }
         : GONE;
+    case "uploading":
+      return UPLOADING;
+    case "abandoned":
+      return ABANDONED;
     case "missing":
       return MISSING;
     case "unresolvable":

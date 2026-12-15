@@ -1,13 +1,15 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import { Copy, ExternalLink, Pencil, Unlink } from "lucide-react";
+import { Copy, ExternalLink, Pencil, Unlink, Upload } from "lucide-react";
 import { useState } from "react";
+
+import { fileDropHost, pickFileForUpload, replaceFileChip } from "@/core/editor/file-drop";
 
 import {
   canFollowLink,
-  goneLinkDocumentId,
   type LinkMenuRequest,
   type LinkSurface,
+  linkAnswerFollowable,
   linkMenuRange,
   linkTargetLabel,
 } from "@/core/editor/links";
@@ -50,9 +52,12 @@ export function LinkMenu({
         : menu.target
           ? linkTargetLabel(menu.target)
           : menu.href;
+  const isAbandoned = resolution?.state === "abandoned";
+  const isUploading = resolution?.state === "uploading";
+  const canReupload = isAbandoned && editor.isEditable && fileDropHost(editor) !== null;
   const followable =
     canFollowLink(menu.target, surface.navigator) &&
-    (resolution?.state !== "gone" || Boolean(goneLinkDocumentId(resolution, { ref: menu.ref })));
+    linkAnswerFollowable(resolution, { ref: menu.ref });
   const [clipboard, setClipboard] = useState<ClipboardAvailability>(() => clipboardAccess().write);
 
   const location =
@@ -75,6 +80,22 @@ export function LinkMenu({
       ) : null}
       {resolution?.state === "gone" ? (
         <EditorMenuLabel>{t`No longer available`}</EditorMenuLabel>
+      ) : null}
+      {isUploading ? <EditorMenuLabel>{t`Uploading`}</EditorMenuLabel> : null}
+      {isAbandoned ? <EditorMenuLabel>{t`This file never arrived`}</EditorMenuLabel> : null}
+      {canReupload ? (
+        <EditorMenuItem
+          onSelect={() => {
+            const chip = { ...linkMenuRange(menu), ref: menu.ref };
+            close();
+            pickFileForUpload((file) => {
+              void replaceFileChip(editor, chip, file);
+            });
+          }}
+        >
+          <Upload aria-hidden />
+          {t`Upload again`}
+        </EditorMenuItem>
       ) : null}
       {followable ? (
         <EditorMenuItem

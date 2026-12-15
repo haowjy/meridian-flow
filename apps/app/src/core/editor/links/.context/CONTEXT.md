@@ -35,8 +35,11 @@ not a private editor menu.
 ## Chips for stored files
 
 The upload store owns chip liveness across editor mounts. While the ref is
-uploading, every reader must prefer that evidence over the server's gone
-answer: the server doesn't see an upload in progress. Read stored-file size
-from the resolver, not the local tree. Mark chip placement preventAutolink
-without uiEvent: "drop", or TipTap's paste rules can turn names such as
-notes.zip into websites.
+uploading locally or announced via presence, every reader prefers that evidence
+over the server's answer. When no local or peer sender is present, the link
+resolver distinguishes active server intakes (`uploading`, rechecked on
+`UPLOAD_HEARTBEAT_MS`) from expired or swept uploads (`abandoned`, dashed chip
+with click/hover card to upload a replacement in place) and deleted/purged
+documents (`gone`). Read stored-file size from the resolver, not the local
+tree. Mark chip placement preventAutolink without uiEvent: "drop", or TipTap's
+paste rules can turn names such as notes.zip into websites.
