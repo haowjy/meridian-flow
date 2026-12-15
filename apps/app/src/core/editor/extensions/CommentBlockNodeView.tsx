@@ -6,7 +6,7 @@ import {
   NodeViewWrapper,
   useEditorState,
 } from "@tiptap/react";
-import { Trash2 } from "lucide-react";
+import { ChevronUp, Trash2 } from "lucide-react";
 import { useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { leaveBlock } from "./code-cursor";
@@ -144,18 +144,32 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
         >
           <NodeViewContent className="meridian-comment-block-body" />
         </div>
-        {editorState.isEditable ? (
+        {display !== "expanded" || editorState.isEditable ? (
           <span className="meridian-comment-block-actions" contentEditable={false}>
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={handleDelete}
-              className="meridian-comment-block-icon-btn"
-              aria-label={t`Delete comment`}
-              title={t`Delete comment`}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden />
-            </button>
+            {display !== "expanded" ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleCollapse}
+                className="meridian-comment-block-icon-btn"
+                aria-label={t`Collapse comment`}
+                title={t`Collapse comment`}
+              >
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
+            {editorState.isEditable ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleDelete}
+                className="meridian-comment-block-icon-btn"
+                aria-label={t`Delete comment`}
+                title={t`Delete comment`}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
           </span>
         ) : null}
       </div>

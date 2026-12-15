@@ -710,7 +710,7 @@
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: color-mix(in oklab, var(--color-inline-comment-bg) 55%, transparent);
   color: var(--color-inline-comment-ink);
-  padding: 0.35rem 2rem 0.35rem 0.65rem;
+  padding: 0.35rem 3.5rem 0.35rem 0.65rem;
   transition:
     background-color var(--default-transition-duration) ease,
     border-color var(--default-transition-duration) ease;
