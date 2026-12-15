@@ -328,17 +328,19 @@
 .document-code-block {
   position: relative;
 }
+/* Copy sits centred on the first line and owns a column the code never runs under. */
+.document-code-block > pre {
+  padding-right: 2.5rem;
+  overflow-x: hidden;
+}
+.document-code-block > pre > code {
+  display: block;
+  overflow-x: auto;
+}
 .document-code-copy {
   position: absolute;
-  top: 0.5rem;
+  top: calc(0.875rem + 0.8125em * 0.8 - 0.75rem);
   right: 0.5rem;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--radius-sm);
-  color: var(--color-muted-foreground);
-  background: var(--color-ink-fill);
   opacity: 0;
   pointer-events: none;
 }

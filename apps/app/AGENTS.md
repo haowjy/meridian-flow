@@ -9,6 +9,7 @@ Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](http
 - [list rows](src/components/ui/list-row.tsx)
 - [picker behavior](src/components/ui/picker.tsx)
 - [`IconButton`](src/components/ui/icon-button.tsx)
+- [`CopyableBlock`](src/components/app/CopyableBlock.tsx)
 - [`notifyFailure`](src/components/app/failure-toast.tsx)
 - [`EditorNoticePill`](src/features/editor/chrome/EditorNotice.tsx)
 - [`defaultErrorComponent`](src/router.tsx)
@@ -41,6 +42,11 @@ client contracts, stores and server-owned runtime behavior.
   [`Picker`](src/components/ui/picker.tsx), which owns its keys and ARIA; its rows are
   `<li><ListRow density="menu" /></li>`. A menu of actions
   stays a Radix `DropdownMenu`.
+- A value the writer copies out (a command, prompt, URL, one-time link) is a
+  [`CopyableBlock`](src/components/app/CopyableBlock.tsx); a lone Copy control is `CopyIconButton`
+  beside it. Both keep Copy a 24px icon on a 24px first line, so it never hangs across two lines,
+  and the text never runs under it. Chat code blocks put the same button on their first line;
+  editor fences put their chips on the top border.
 - Icon-only controls use `IconButton`'s tooltip. A tooltip shouldn't overlap the
   content its button acts on, so the action row under a turn opens its tooltips below the row.
 

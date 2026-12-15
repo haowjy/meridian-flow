@@ -21,7 +21,7 @@ export type IconButtonProps = Omit<ButtonProps, "size" | "aria-label"> & {
   dense?: boolean;
 };
 
-const DENSE_HIT_AREA =
+export const DENSE_HIT_AREA =
   "relative coarse:after:absolute coarse:after:top-1/2 coarse:after:left-1/2 coarse:after:size-11 coarse:after:-translate-1/2 coarse:after:content-['']";
 
 export function IconButton({

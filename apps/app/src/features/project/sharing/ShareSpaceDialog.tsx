@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { SpaceMemberSummary } from "@meridian/contracts/projects";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRightLeft, Check, Copy, Link2, LogOut, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Link2, LogOut, Trash2 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import type { SpaceInviteRole } from "@/client/api/space-sharing-api";
@@ -16,6 +16,7 @@ import {
   useTransferSpaceOwnership,
   useUpdateSpaceMemberRole,
 } from "@/client/query/useSpaceSharing";
+import { CopyableBlock } from "@/components/app/CopyableBlock";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
@@ -74,7 +75,6 @@ export function ShareSpaceDialog({
   const [inviteRole, setInviteRole] = useState<SpaceInviteRole>("edit");
   const [invitedEmail, setInvitedEmail] = useState("");
   const [createdLink, setCreatedLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [transferTarget, setTransferTarget] = useState<SpaceMemberSummary | null>(null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
 
@@ -99,7 +99,6 @@ export function ShareSpaceDialog({
       .then(
         ({ token }) => {
           setCreatedLink(`${window.location.origin}/invites/${token}`);
-          setCopied(false);
           setInvitedEmail("");
         },
         (error) => {
@@ -110,22 +109,6 @@ export function ShareSpaceDialog({
           });
         },
       );
-  };
-
-  const handleCopyLink = () => {
-    if (!createdLink) return;
-    void navigator.clipboard.writeText(createdLink).then(
-      () => {
-        setCopied(true);
-      },
-      (error) => {
-        notifyFailure({
-          key: `space-invite-copy:${projectId}`,
-          title: t`Couldn't copy`,
-          detail: error,
-        });
-      },
-    );
   };
 
   const handleRevokeInvite = (inviteId: string) => {
@@ -289,26 +272,8 @@ export function ShareSpaceDialog({
                   </form>
 
                   {createdLink ? (
-                    <div className="space-y-1.5 rounded-lg border border-border bg-paper p-3">
-                      <div className="flex items-center gap-2">
-                        <Input
-                          readOnly
-                          value={createdLink}
-                          aria-label={t`Invite link`}
-                          onFocus={(event) => event.currentTarget.select()}
-                          className="h-8 font-mono text-xs"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleCopyLink}
-                          className="shrink-0"
-                        >
-                          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-                          {copied ? <Trans>Copied</Trans> : <Trans>Copy link</Trans>}
-                        </Button>
-                      </div>
+                    <div className="space-y-1.5">
+                      <CopyableBlock text={createdLink} copyLabel={t`Copy invite link`} />
                       <p className="text-xs text-muted-foreground">
                         <Trans>Copy this link now. It won’t be shown again.</Trans>
                       </p>

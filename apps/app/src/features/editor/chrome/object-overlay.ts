@@ -3,8 +3,10 @@
  *
  * Ruling 8 puts every object's controls just inside its own top-right bounds
  * with zero footprint: no band above the object, no reserved space, nothing
- * that moves a line of the manuscript when it appears. There are two ways to
- * be in that corner, and the difference is who owns the DOM.
+ * that moves a line of the manuscript when it appears. A code fence is the one
+ * exception to "inside": its text reaches the top-right corner, so its chips
+ * sit centred on the fence's top border (`object-controls.css`). There are two
+ * ways to be in that corner, and the difference is who owns the DOM.
  *
  * **Inside**, whenever the object is a node view. The controls are rendered in
  * the object's own element and placed by CSS, so scroll and reflow move chrome

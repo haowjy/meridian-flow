@@ -8,6 +8,13 @@
   overflow-wrap: anywhere;
 }
 
+/* A fence's first line runs to its right edge, so its chips sit centred on the
+   top border instead of over line 1: still zero footprint, nothing covered. */
+.meridian-object-overlay.meridian-code-chips[data-placement="inside"] {
+  top: 0;
+  transform: translateY(-50%);
+}
+
 .meridian-code-chips {
   display: flex;
   align-items: center;
