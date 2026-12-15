@@ -60,22 +60,43 @@ Artifacts are served from the `meridian-flow-models` R2 bucket, public at `https
 - **CORS** (`Access-Control-Allow-Origin: *`, `Access-Control-Expose-Headers: Content-Length, Content-Range, ETag`) is a bucket CORS policy on `meridian-flow-models`.
 - **`Cross-Origin-Resource-Policy: cross-origin`** and **`Cache-Control: public, max-age=31536000, immutable`** come from two response-header transform rules on the `meridian-flow.com` zone, not from object metadata.
 
-`cf r2 objects put` caps a single request at 300 MB, so `model.onnx_data` (~552 MB) requires an S3 multipart upload through R2's S3-compatible endpoint with a bucket-scoped R2 API token (smaller files can use either `aws s3 cp` or `cf r2 objects put`):
+Uploading is rare (once per model version) and done by hand. No standing credential exists for
+this bucket; keep it that way, and never put one in `.env`: the app only reads the public URL. Each
+upload mints a short-lived token, uses it, and revokes it.
 
-```bash
-# Upload all 4 artifacts via R2's S3-compatible endpoint (multipart for >300 MB)
-export AWS_ACCESS_KEY_ID=...     # bucket-scoped R2 API token
-export AWS_SECRET_ACCESS_KEY=...
-R2_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com"
+`cf r2 objects put` caps a request at 300 MB, so `model.onnx_data` (~552 MB) goes through R2's
+S3-compatible endpoint as a multipart upload, which needs S3 keys from an R2 API token. Run these
+from outside any repository, so `cf` uses your OAuth login rather than a `.env` token (the login
+needs token management; `cf auth login` grants it).
 
-for f in model.onnx model.onnx_data tokenizer.json tokenizer_config.json; do
-  aws s3 cp "dist/v2-q4f16-r1/$f" "s3://meridian-flow-models/meld/v2-q4f16-r1/$f" \
-    --endpoint-url "$R2_ENDPOINT"
-done
-```
+1. Mint a token that can only read and write objects in this bucket, expiring in 2 hours:
 
-For files under 300 MB (`model.onnx`, `tokenizer.json`, `tokenizer_config.json`), `cf r2 objects put` also works directly:
+   ```bash
+   cf accounts tokens permission-groups list   # ids of "Workers R2 Storage Bucket Item Write" and "... Read"
+   cf accounts tokens create --name meld-model-upload-temp \
+     --expires-on "$(date -u -v+2H +%Y-%m-%dT%H:%M:%SZ)" \
+     --policies '[{"effect":"allow","permission_groups":[{"id":"<write-id>"},{"id":"<read-id>"}],
+       "resources":{"com.cloudflare.edge.r2.bucket.<account-id>_default_meridian-flow-models":"*"}}]'
+   ```
 
-```bash
-cf r2 objects put "meld/v2-q4f16-r1/model.onnx" --bucket-name "meridian-flow-models" --file dist/v2-q4f16-r1/model.onnx
-```
+   The S3 access key ID is the token's `id`; the secret is the SHA-256 hex of its `value`.
+
+2. Upload the four files from `dist/<version>/` to `meld/<version>/` with any S3 client against
+   `https://<account-id>.r2.cloudflarestorage.com`, for example boto3's `upload_file`, which
+   switches to multipart above its threshold.
+
+3. Check each file over the public URL against `manifest.json`:
+
+   ```bash
+   curl -s https://models.meridian-flow.com/meld/<version>/model.onnx_data | shasum -a 256
+   ```
+
+4. Revoke the token at once, and delete anything that held its keys:
+
+   ```bash
+   cf accounts tokens delete <token-id> -f
+   ```
+
+A new version also means a new `modelVersion` and new sizes and digests in
+`apps/app/src/core/prose-check/model-spec.ts`; the versioned path keeps old browsers on the files
+they verified.
