@@ -206,14 +206,15 @@ export function inlineCodeCursorArrow(
       return dispatchAt(pos + direction * step, [active.mark]);
     }
   }
-  // Moving left from plain text onto a mark's right edge must land outside (`storedMarks = []`).
+  // Moving left from plain text or an inline atom onto a mark's right edge must land outside (`storedMarks = []`).
   if (direction === -1 && !active && pos > $from.start() && !left) {
     const nodeBefore = $from.nodeBefore;
-    if (nodeBefore?.isText && nodeBefore.text) {
-      const step = graphemeStep(nodeBefore.text, -1);
-      if (step > 0 && findRunInDirection(state.doc.resolve(pos - step), -1, match)) {
-        return dispatchAt(pos - step, []);
-      }
+    const step =
+      nodeBefore?.isText && nodeBefore.text
+        ? graphemeStep(nodeBefore.text, -1)
+        : (nodeBefore?.nodeSize ?? 0);
+    if (step > 0 && findRunInDirection(state.doc.resolve(pos - step), -1, match)) {
+      return dispatchAt(pos - step, []);
     }
   }
   return false;
@@ -495,11 +496,12 @@ export function handleCrossFenceDelete(
     direction === -1 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size;
   if (!atEdge) return false;
   const immediate = findAdjacentVisibleBlock($from, direction, false);
-  if (!immediate || !isFencedBlock(immediate.node)) return false;
+  if (!immediate) return false;
+  if (!isFencedBlock(immediate.node) && !isFencedBlock($from.parent)) return false;
   // Same-type fenced blocks (e.g. code_block next to code_block) only guard cross-type merges.
   if (immediate.node.type === $from.parent.type) return false;
 
-  if ($from.parent.content.size === 0) {
+  if (!isFencedBlock($from.parent) && $from.parent.content.size === 0) {
     const blockFrom = $from.before();
     const blockTo = $from.after();
     const target = findAdjacentVisibleBlock($from, direction, hiddenComments);
