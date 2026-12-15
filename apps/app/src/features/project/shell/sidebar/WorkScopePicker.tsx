@@ -22,11 +22,13 @@ export function WorkScopePicker({
   workId,
   onPick,
   onManage,
+  className,
 }: {
   projectId: string;
   workId: string | null;
   onPick: (workId: string) => void;
   onManage?: () => void;
+  className?: string;
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
@@ -48,9 +50,9 @@ export function WorkScopePicker({
           aria-expanded={open}
           aria-haspopup="dialog"
           className={cn(
-            "focus-ring mx-2 flex h-8 coarse:h-11 shrink-0 items-center gap-2 rounded-md px-2 text-left",
+            "focus-ring flex h-8 coarse:h-11 shrink-0 items-center gap-2 rounded-md bg-ink-fill px-2 text-left transition-colors hover:bg-ink-fill-strong popup-open:bg-ink-fill-strong",
             role.row,
-            role.selected,
+            className,
           )}
         >
           {scoped ? (

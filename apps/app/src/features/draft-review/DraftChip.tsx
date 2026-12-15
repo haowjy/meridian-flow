@@ -13,7 +13,7 @@ const TONE = {
 } as const satisfies Record<DraftChipState, string>;
 
 const NEUTRAL_RESPONSE =
-  "group-hover/chip:bg-ink-fill group-hover/chip:text-foreground group-popup-open/chip:bg-ink-fill-strong group-popup-open/chip:text-foreground";
+  "border-transparent bg-ink-fill group-hover/chip:bg-ink-fill-strong group-hover/chip:text-foreground group-popup-open/chip:bg-ink-fill-strong group-popup-open/chip:text-foreground";
 
 const RESPONSE: Record<DraftChipState, string> = {
   live: NEUTRAL_RESPONSE,

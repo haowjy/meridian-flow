@@ -1,11 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {
-  classifyTreeEntry,
-  hiddenEntry,
-  searchableProsePath,
-  UNFILED_ROOT,
-} from "@meridian/contracts/address";
+import { classifyTreeEntry, hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
@@ -538,8 +533,7 @@ export function ContextTreePanel({
         : undefined,
     });
   }, [full, input.rootPath, paneScheme, showAgentFolders]);
-  const paneLabel =
-    label ?? (input.rootPath === `/${UNFILED_ROOT}` ? t`Unfiled` : schemeLabel(input.scheme));
+  const paneLabel = label ?? schemeLabel(input.scheme);
   const canExtract =
     input.writable && input.scheme === "space" && !input.rootPath && !input.mountAlias;
   const tree = useContextTree({
@@ -641,10 +635,11 @@ export function ContextTreePanel({
   );
 }
 
-function FoundEntries({
+export function FoundEntries({
   tree,
   scheme,
   rootPath,
+  rootPaths,
   search,
   activeDocumentId,
   onOpen,
@@ -653,6 +648,7 @@ function FoundEntries({
   tree: TreeView;
   scheme: ProjectContextTreeScheme;
   rootPath?: string;
+  rootPaths?: readonly string[];
   search: string;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
@@ -660,12 +656,21 @@ function FoundEntries({
 }) {
   const scrollElement = useScrollContainer();
   const coarse = useCoarsePointer();
-  const prefix = rootPath ? `${rootPath}/` : null;
+  const prefixes = useMemo(() => {
+    if (rootPaths) return rootPaths.map((root) => `${root}/`);
+    return rootPath ? [`${rootPath}/`] : null;
+  }, [rootPath, rootPaths]);
   const entries = useMemo(() => {
     const found = matchFileSuggestions(
       treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
-        if (prefix ? !path.startsWith(prefix) : path === "/") return false;
-        const relativePath = prefix ? path.slice(prefix.length) : path;
+        let relativePath = path;
+        if (prefixes) {
+          const matched = prefixes.find((prefix) => path.startsWith(prefix));
+          if (!matched) return false;
+          relativePath = path.slice(matched.length);
+        } else if (path === "/") {
+          return false;
+        }
         return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
       }),
       search,
@@ -674,7 +679,7 @@ function FoundEntries({
       const entry = tree.entry(match.entryId);
       return entry ? [{ entry, parent: match.parents.at(-1) }] : [];
     });
-  }, [tree, scheme, prefix, search]);
+  }, [tree, scheme, prefixes, search]);
 
   const virtualizer = useVirtualList({
     count: entries.length,
