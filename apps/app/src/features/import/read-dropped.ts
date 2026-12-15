@@ -1,32 +1,19 @@
-import {
-  EXPORT_MARKER_FILENAME,
-  importPathDisposition,
-  normalizeNamePath,
-  overFileBudget,
-} from "@meridian/contracts";
+import { importPathDisposition } from "@meridian/contracts";
 import type { DroppedItems } from "@/lib/dropped-items";
 import { isImportableName, normalizeName } from "./path-rules";
-import { readSideFile, type SelectedRoot, type Selection, unreadableReason } from "./selection";
-
-type Walk = {
-  root: SelectedRoot;
-  seen: Seen;
-  report: (count: number, name: string) => void;
-  signal?: AbortSignal;
-};
-
-type Seen = { count: number; unreadable: number };
-
-const FILE_BATCH = 24;
-
-const spent = (seen: Seen) => overFileBudget(seen.count, seen.unreadable);
+import { type SelectedRoot, type Selection, unreadableReason } from "./selection";
+import {
+  type DirectoryChild,
+  type DirectoryReadOptions,
+  type DirectorySource,
+  readDirectorySource,
+  type Seen,
+  spent,
+} from "./walk-directory";
 
 export async function readDropped(
   items: DroppedItems,
-  options: {
-    signal?: AbortSignal;
-    onProgress?: (count: number, name: string) => void;
-  } = {},
+  options: DirectoryReadOptions = {},
 ): Promise<Selection> {
   const selection: Selection = { roots: [], leftOut: [] };
   const seen: Seen = { count: 0, unreadable: 0 };
@@ -46,15 +33,15 @@ export async function readDropped(
       selection.leftOut.push({ name, kind });
       continue;
     }
-    const root: SelectedRoot = {
-      rootId: selection.roots.length,
-      kind,
-      name: normalizeName(name),
-      files: [],
-      folders: [],
-      unreadable: [],
-    };
     if (kind === "file") {
+      const root: SelectedRoot = {
+        rootId: selection.roots.length,
+        kind: "file",
+        name: normalizeName(name),
+        files: [],
+        folders: [],
+        unreadable: [],
+      };
       try {
         const file =
           source instanceof File ? source : await entryFile(source as FileSystemFileEntry);
@@ -68,16 +55,17 @@ export async function readDropped(
       selection.roots.push(root);
       continue;
     }
-    const walk: Walk = { root, seen, report, signal: options.signal };
     try {
-      const directory = source as FileSystemDirectoryEntry;
-      await readSettings(directory, root);
-      await walkDirectory(directory, "", walk);
+      const root = await readDirectorySource(
+        entryDirectorySource(source as FileSystemDirectoryEntry),
+        selection.roots.length,
+        seen,
+        { signal: options.signal, onProgress: report },
+      );
+      selection.roots.push(root);
     } catch {
       selection.leftOut.push({ name, kind: "folder" });
-      continue;
     }
-    selection.roots.push(root);
   }
   selection.roots.forEach((root, index) => {
     root.rootId = index;
@@ -85,68 +73,31 @@ export async function readDropped(
   return selection;
 }
 
-async function readSettings(directory: FileSystemDirectoryEntry, root: SelectedRoot) {
-  const marker = await childFile(directory, EXPORT_MARKER_FILENAME);
-  if (marker) root.meridianExport = await readSideFile(marker);
-  const settings = await childDirectory(directory, ".obsidian");
-  const appJson = settings ? await childFile(settings, "app.json") : null;
-  if (appJson) root.appJson = await readSideFile(appJson);
-}
-
-async function walkDirectory(directory: FileSystemDirectoryEntry, path: string, walk: Walk) {
-  const children = await listDirectory(directory);
-  const subdirectories: FileSystemDirectoryEntry[] = [];
-  const files: FileSystemFileEntry[] = [];
-  for (const child of children) {
-    const childPath = path ? `${path}/${child.name}` : child.name;
-    if (importPathDisposition(childPath) === "omit" || child.name === ".git") continue;
-    if (!isImportableName(child.name)) {
-      walk.root.unreadable.push({
-        path: normalizeNamePath(childPath),
-        reason: child.isDirectory ? "folder_unreadable" : "unreadable",
-      });
-      walk.seen.unreadable += 1;
-      continue;
-    }
-    if (child.isDirectory) subdirectories.push(child as FileSystemDirectoryEntry);
-    else files.push(child as FileSystemFileEntry);
-  }
-  for (let start = 0; start < files.length; start += FILE_BATCH) {
-    if (walk.signal?.aborted || spent(walk.seen)) return;
-    const batch = files.slice(start, start + FILE_BATCH);
-    const opened = await Promise.allSettled(batch.map(entryFile));
-    opened.forEach((result, index) => {
-      const entryPath = normalizeNamePath(
-        path ? `${path}/${batch[index].name}` : batch[index].name,
+function entryDirectorySource(directory: FileSystemDirectoryEntry): DirectorySource {
+  return {
+    name: directory.name,
+    async list(): Promise<DirectoryChild[]> {
+      const children = await listDirectory(directory);
+      return children.map((child) =>
+        child.isDirectory
+          ? {
+              kind: "folder",
+              name: child.name,
+              directory: entryDirectorySource(child as FileSystemDirectoryEntry),
+            }
+          : {
+              kind: "file",
+              name: child.name,
+              open: () => entryFile(child as FileSystemFileEntry),
+            },
       );
-      if (result.status === "fulfilled") {
-        walk.root.files.push({ path: entryPath, file: result.value });
-        walk.seen.count += 1;
-      } else {
-        walk.root.unreadable.push({ path: entryPath, reason: unreadableReason(result.reason) });
-        walk.seen.unreadable += 1;
-      }
-    });
-    walk.report(walk.seen.count, walk.root.name);
-  }
-  for (const child of subdirectories) {
-    if (walk.signal?.aborted || spent(walk.seen)) return;
-    const childPath = normalizeNamePath(path ? `${path}/${child.name}` : child.name);
-    try {
-      walk.root.folders.push(childPath);
-      await walkDirectory(child, path ? `${path}/${child.name}` : child.name, walk);
-    } catch {
-      const prefix = `${childPath}/`;
-      walk.root.folders = walk.root.folders.filter(
-        (folder) => folder !== childPath && !folder.startsWith(prefix),
-      );
-      const kept = walk.root.files.filter((file) => !file.path.startsWith(prefix));
-      walk.seen.count -= walk.root.files.length - kept.length;
-      walk.root.files = kept;
-      walk.root.unreadable.push({ path: childPath, reason: "folder_unreadable" });
-      walk.seen.unreadable += 1;
-    }
-  }
+    },
+    childFile: (name) => childFile(directory, name),
+    childDirectory: async (name) => {
+      const child = await childDirectory(directory, name);
+      return child ? entryDirectorySource(child) : null;
+    },
+  };
 }
 
 async function listDirectory(directory: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {

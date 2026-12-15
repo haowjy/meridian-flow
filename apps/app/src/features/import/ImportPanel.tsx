@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Files, Folder, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { useProjectTreeView } from "@/client/query/useProjectTree";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,9 +20,9 @@ import { cn } from "@/lib/utils";
 import { type PickKind, useOptionalImports } from "./ImportProvider";
 import type { TrackedImport } from "./import-coordinator";
 import { type ImportStatus, importPresentation, importScheme } from "./import-presentation";
-import { readPicked } from "./read-picked";
+import { pickedFolderInfo, readDirectoryHandle, readPicked } from "./read-picked";
 import { problemSentences } from "./reason-copy";
-import { canPickFolders, PickInputs } from "./SelectionPicker";
+import { canPickFolders, hasDirectoryPicker, PickInputs, pickDirectory } from "./SelectionPicker";
 
 export function importLabel(status: ImportStatus | null): string {
   if (status === "running") return t`Import, in progress`;
@@ -48,7 +49,26 @@ function ImportCard({
   if (!coordinator) return null;
   const presentation = importPresentation(summary, local);
   const { state, title, progress } = presentation;
-  const pick = () => (summary.label.kind === "files" ? files : folder).current?.click();
+  const pick = () => {
+    if (summary.label.kind !== "files" && hasDirectoryPicker()) {
+      void pickDirectory().then(
+        async (handle) => {
+          if (!handle) return;
+          const selection = await readDirectoryHandle(handle);
+          await coordinator.continue(importId, selection);
+        },
+        (error) => {
+          notifyFailure({
+            key: "import-pick",
+            title: t`Couldn't import`,
+            detail: error,
+          });
+        },
+      );
+      return;
+    }
+    (summary.label.kind === "files" ? files : folder).current?.click();
+  };
   const button = (label: string, run: () => void, primary = false) => (
     <Button
       key={label}
@@ -118,6 +138,14 @@ function ImportCard({
       )}
       <div className="mt-2 space-y-2 text-xs text-muted-foreground empty:hidden">
         {presentation.fallback ? <p>{presentation.fallback}</p> : null}
+        {local.commentsHidden && state !== "stop" && state !== "expired" ? (
+          <p>
+            <Trans>
+              This browser's folder picker hides .comments/ folders. Drag and drop the folder to
+              include comments.
+            </Trans>
+          </p>
+        ) : null}
         {local.stopLost ? (
           <p>
             <Trans>Already finished</Trans>
@@ -190,7 +218,20 @@ function ImportCard({
         folderRef={folder}
         filesRef={files}
         onPick={(picked) => {
-          void readPicked(picked).then((selection) => coordinator.continue(importId, selection));
+          const info = summary.label.kind === "files" ? null : pickedFolderInfo(picked);
+          const commentsHidden =
+            info?.isFolder && !hasDirectoryPicker() && !info.hasComments
+              ? info.isExport || summary.label.kind === "export"
+                ? "export"
+                : "folder"
+              : undefined;
+          void readPicked(picked).then((selection) =>
+            coordinator.continue(
+              importId,
+              selection,
+              commentsHidden ? { commentsHidden } : undefined,
+            ),
+          );
         }}
       />
     </li>
@@ -237,6 +278,14 @@ export function ImportPanelBody({
         ) : null}
         {canPickFolders() ? pickRow("folder", Folder, <Trans>Folder…</Trans>) : null}
         {pickRow("files", Files, <Trans>Files…</Trans>)}
+        {canPickFolders() && !hasDirectoryPicker() ? (
+          <p className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
+            <Trans>
+              This browser's folder picker hides .comments/ folders. Drag and drop a folder to
+              include comments.
+            </Trans>
+          </p>
+        ) : null}
       </div>
     </>
   );

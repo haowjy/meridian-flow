@@ -9,10 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { notifyFailure } from "@/components/app/failure-toast";
 import type { DroppedItems } from "@/lib/dropped-items";
 import type { ImportDestination } from "./destination";
 import { useImportCoordinator, useImportsSnapshot } from "./ImportsProvider";
-import type { SelectionRead, TrackedImport } from "./import-coordinator";
+import type { LocalUpload, SelectionRead, TrackedImport } from "./import-coordinator";
 import {
   type ImportStatus,
   importScheme,
@@ -21,8 +22,8 @@ import {
   READ_ON_CLOSE,
 } from "./import-presentation";
 import { readDropped } from "./read-dropped";
-import { readPicked } from "./read-picked";
-import { PickInputs } from "./SelectionPicker";
+import { hasExportMarker, pickedFolderInfo, readDirectoryHandle, readPicked } from "./read-picked";
+import { hasDirectoryPicker, PickInputs, pickDirectory } from "./SelectionPicker";
 import { refusalOf } from "./selection-limits";
 
 export { useImportsSnapshot };
@@ -89,6 +90,7 @@ export function ImportProvider({
     kind: PickKind | "drop",
     read: SelectionRead,
     rootName?: string,
+    options?: { commentsHidden?: LocalUpload["commentsHidden"] },
   ) =>
     coordinator.begin(
       projectId,
@@ -101,6 +103,7 @@ export function ImportProvider({
         return selection;
       },
       rootName,
+      options,
     );
   const { imports } = useImportsSnapshot(coordinator);
   const own = useMemo(
@@ -143,6 +146,29 @@ export function ImportProvider({
       coordinator,
       projectId,
       pick(destination, kind) {
+        if (kind === "folder" && hasDirectoryPicker()) {
+          void pickDirectory().then(
+            async (handle) => {
+              if (!handle) return;
+              const isExport = await hasExportMarker(handle);
+              begin(
+                destination,
+                handle.name,
+                "folder",
+                (options) => readDirectoryHandle(handle, options),
+                isExport ? undefined : handle.name,
+              );
+            },
+            (error) => {
+              notifyFailure({
+                key: "import-pick",
+                title: t`Couldn't import`,
+                detail: error,
+              });
+            },
+          );
+          return;
+        }
         choice.current = { destination, kind };
         (kind === "folder" ? folder : files).current?.click();
       },
@@ -171,23 +197,22 @@ export function ImportProvider({
         onPick={(picked) => {
           const request = choice.current;
           choice.current = null;
-          if (request)
-            begin(
-              request.destination,
-              request.kind === "folder"
-                ? (picked[0]?.webkitRelativePath.split("/")[0] ?? t`your files`)
-                : t`your files`,
-              request.kind,
-              () => readPicked(picked),
-              request.kind === "folder" &&
-                !picked.some(
-                  (file) =>
-                    file.webkitRelativePath.split("/").length === 2 &&
-                    file.name === "meridian-export.json",
-                )
-                ? picked[0]?.webkitRelativePath.split("/")[0]
-                : undefined,
-            );
+          if (!request) return;
+          const info = request.kind === "folder" ? pickedFolderInfo(picked) : null;
+          const commentsHidden =
+            info?.isFolder && !hasDirectoryPicker() && !info.hasComments
+              ? info.isExport
+                ? "export"
+                : "folder"
+              : undefined;
+          begin(
+            request.destination,
+            info?.rootName ?? t`your files`,
+            request.kind,
+            () => readPicked(picked),
+            info?.isFolder && !info.isExport ? info.rootName : undefined,
+            commentsHidden ? { commentsHidden } : undefined,
+          );
         }}
       />
     </Context.Provider>
