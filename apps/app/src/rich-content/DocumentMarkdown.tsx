@@ -1,7 +1,13 @@
 import { Trans } from "@lingui/react/macro";
 import { apiImageProxyPath } from "@meridian/contracts/protocol";
 import type { PresentationSourceRun } from "@meridian/markup";
-import { type NestedNode, nestNodes, nestTree } from "@meridian/prosemirror-schema";
+import {
+  type documentMarks,
+  type documentNodes,
+  type NestedNode,
+  nestNodes,
+  nestTree,
+} from "@meridian/prosemirror-schema";
 import type { Mark as PMMark, Node as PMNode } from "@tiptap/pm/model";
 import {
   createElement,
@@ -69,11 +75,111 @@ function renderLink(mark: PMMark, content: ReactNode): ReactNode {
   return content;
 }
 
-const MARK_TAGS: Record<string, string> = {
-  strong: "strong",
-  em: "em",
-  code: "code",
-  strike: "s",
+type DocumentNodeName = keyof typeof documentNodes;
+type DocumentMarkName = keyof typeof documentMarks;
+
+const MARK_RENDERERS: Record<DocumentMarkName, (content: ReactNode) => ReactNode> = {
+  strong: (content) => <strong>{content}</strong>,
+  em: (content) => <em>{content}</em>,
+  code: (content) => <code>{content}</code>,
+  strike: (content) => <s>{content}</s>,
+  link: (content) => content,
+  comment: (content) => content,
+  inline_comment: (content) => <span className="text-muted-foreground">{content}</span>,
+};
+
+type NodeRenderContext = {
+  node: PMNode;
+  content: () => ReactNode;
+  openCode: PMNode | null;
+};
+
+const NODE_RENDERERS: Record<
+  Exclude<DocumentNodeName, "text">,
+  (ctx: NodeRenderContext) => ReactNode
+> = {
+  doc: ({ content }) => content(),
+  paragraph: ({ node, content }) =>
+    createElement(
+      node.attrs.level === null ? "p" : `h${node.attrs.level}`,
+      { style: node.attrs.align ? { textAlign: node.attrs.align } : undefined },
+      content(),
+    ),
+  hard_break: () => <br />,
+  horizontal_rule: () => <hr />,
+  frontmatter: ({ node }) => (
+    <details>
+      <summary className="cursor-pointer select-none text-sm text-muted-foreground">
+        <Trans>Properties</Trans>
+      </summary>
+      <pre>{node.textContent}</pre>
+    </details>
+  ),
+  code_block: ({ node, openCode }) => (
+    <DocumentCodeBlock node={node} throttle={node === openCode} diagrams={node !== openCode} />
+  ),
+  image: ({ node }) => <MarkdownImage node={node} />,
+  reference: ({ node }) => {
+    const label = wrapInlineMarks(String(node.attrs.label ?? ""), node.marks);
+    const target = classifyLinkTarget(String(node.attrs.href ?? ""));
+    return target ? (
+      <TranscriptReference data-target-href={node.attrs.href}>{label}</TranscriptReference>
+    ) : (
+      label
+    );
+  },
+  table: ({ node, content }) => (
+    <div className="tableWrapper">
+      <table
+        data-align={node.attrs.align ?? undefined}
+        style={
+          node.attrs.align
+            ? { marginLeft: "auto", marginRight: node.attrs.align === "center" ? "auto" : 0 }
+            : undefined
+        }
+      >
+        <tbody>{content()}</tbody>
+      </table>
+    </div>
+  ),
+  table_row: ({ content }) => <tr>{content()}</tr>,
+  table_header: ({ node, content }) => (
+    <th
+      colSpan={node.attrs.colspan}
+      rowSpan={node.attrs.rowspan}
+      style={node.attrs.alignment ? { textAlign: node.attrs.alignment } : undefined}
+    >
+      {content()}
+    </th>
+  ),
+  table_cell: ({ node, content }) => (
+    <td
+      colSpan={node.attrs.colspan}
+      rowSpan={node.attrs.rowspan}
+      style={node.attrs.alignment ? { textAlign: node.attrs.alignment } : undefined}
+    >
+      {content()}
+    </td>
+  ),
+  comment_block: ({ node }) => (
+    <p className="text-muted-foreground whitespace-pre-wrap">{node.textContent}</p>
+  ),
+  jsx_container: ({ content }) => content(),
+  jsx_leaf: ({ node }) => (
+    <pre>
+      <code>{node.textContent}</code>
+    </pre>
+  ),
+  figure: ({ node }) => (
+    <figure>
+      <MarkdownImage node={node} />
+      {node.attrs.caption ? (
+        <figcaption className="text-sm text-muted-foreground">
+          {String(node.attrs.caption)}
+        </figcaption>
+      ) : null}
+    </figure>
+  ),
 };
 
 function renderResolvedReference(
@@ -97,9 +203,8 @@ function wrapInlineMarks(content: ReactNode, marks: readonly PMMark[]): ReactNod
   let wrapped = content;
   for (const mark of marks) {
     if (mark.type.name === "link") continue;
-    const tag = MARK_TAGS[mark.type.name];
-    if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
-    wrapped = createElement(tag, null, wrapped);
+    const render = MARK_RENDERERS[mark.type.name as DocumentMarkName];
+    if (render) wrapped = render(wrapped);
   }
   return wrapped;
 }
@@ -289,75 +394,17 @@ function renderDocumentNode(
         content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
         continue;
       }
-      const tag = MARK_TAGS[mark.type.name];
-      if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
-      content = createElement(tag, null, content);
+      const render = MARK_RENDERERS[mark.type.name as DocumentMarkName];
+      if (render) content = render(content);
     }
     return content;
   }
-  const content = node.isTextblock
-    ? children(node, breaks, presentation, path, openCode)
-    : renderBlocks(siblingsOf(node), breaks, presentation, path, openCode);
-  const alignment = node.attrs.align ? { textAlign: node.attrs.align } : undefined;
-  switch (node.type.name) {
-    case "doc":
-      return content;
-    case "paragraph":
-      return createElement(
-        node.attrs.level === null ? "p" : `h${node.attrs.level}`,
-        { style: alignment },
-        content,
-      );
-    case "hard_break":
-      return <br />;
-    case "horizontal_rule":
-      return <hr />;
-    case "frontmatter":
-      return (
-        <details>
-          <summary className="cursor-pointer select-none text-sm text-muted-foreground">
-            <Trans>Properties</Trans>
-          </summary>
-          <pre>{node.textContent}</pre>
-        </details>
-      );
-    case "code_block":
-      return (
-        <DocumentCodeBlock node={node} throttle={node === openCode} diagrams={node !== openCode} />
-      );
-    case "image":
-      return <MarkdownImage node={node} />;
-    case "table":
-      return (
-        <div className="tableWrapper">
-          <table
-            data-align={node.attrs.align ?? undefined}
-            style={
-              node.attrs.align
-                ? { marginLeft: "auto", marginRight: node.attrs.align === "center" ? "auto" : 0 }
-                : undefined
-            }
-          >
-            <tbody>{content}</tbody>
-          </table>
-        </div>
-      );
-    case "table_row":
-      return <tr>{content}</tr>;
-    case "table_header":
-    case "table_cell":
-      return createElement(
-        node.type.name === "table_header" ? "th" : "td",
-        {
-          colSpan: node.attrs.colspan,
-          rowSpan: node.attrs.rowspan,
-          style: node.attrs.alignment ? { textAlign: node.attrs.alignment } : undefined,
-        },
-        content,
-      );
-    default:
-      throw new Error(`Unsupported Markdown node: ${node.type.name}`);
-  }
+  const content = () =>
+    node.isTextblock
+      ? children(node, breaks, presentation, path, openCode)
+      : renderBlocks(siblingsOf(node), breaks, presentation, path, openCode);
+  const render = NODE_RENDERERS[node.type.name as Exclude<DocumentNodeName, "text">];
+  return render ? render({ node, content, openCode }) : content();
 }
 
 function MarkdownImage({ node }: { node: PMNode }) {

@@ -40,11 +40,15 @@ export function assignWrittenHref(
   return { ref: assigned.ref, href: assigned.href };
 }
 
-export function assignWrittenSource(src: string, index: LinkAssignmentIndex | null): AssignedLink {
+export function assignWrittenSource(
+  src: string,
+  holderUri: string | null,
+  index: LinkAssignmentIndex | null,
+): AssignedLink {
   const assigned = assignFreshLink({
     href: src,
     grammar: "source",
-    holderUri: null,
+    holderUri,
     documentFor: (uri) => (index ? indexedDocumentAt(index, uri) : null),
     folderFor: () => null,
   });
@@ -119,7 +123,7 @@ export function assignPastedSlice(slice: Slice, scope: LinkAssignmentScope): Sli
       assignment =
         grammar === "link"
           ? assignWrittenHref(written, holderUri, index)
-          : assignWrittenSource(written, index);
+          : assignWrittenSource(written, holderUri, index);
       assignments.set(key, assignment);
     }
     return assignment;

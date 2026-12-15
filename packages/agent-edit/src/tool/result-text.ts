@@ -45,6 +45,11 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
         ...group.lines.map((line) => `  ${line}`),
       ].join("\n"),
     );
+  if (result.write?.newAheadLinks?.length) {
+    sections.push(
+      `new links to documents that don't exist yet: ${result.write.newAheadLinks.join(", ")}`,
+    );
+  }
   return sections.join("\n\n");
 }
 

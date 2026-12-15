@@ -20,9 +20,12 @@ export function linkKeyOfAttrs(attrs: { readonly [attribute: string]: unknown })
   return { ref: storedLinkRef(attrs.ref), href: String(attrs.href ?? "") };
 }
 
-export function pictureKeyOfNode(attrs: { readonly [attribute: string]: unknown }): LinkKey | null {
+export function pictureKeyOfNode(
+  attrs: { readonly [attribute: string]: unknown },
+  holderUri: string | null = "/",
+): LinkKey | null {
   const src = String(attrs.src ?? "");
-  const written = classifyWrittenSource(src);
+  const written = classifyWrittenSource(src, holderUri);
   if (written.kind === "external") return null;
   const ref = storedLinkRef(attrs.ref);
   if (written.kind === "contextual") return { ref, href: src };
