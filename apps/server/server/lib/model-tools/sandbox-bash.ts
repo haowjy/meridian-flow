@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { LinkShowing, ObservationFrontier } from "@meridian/agent-edit/integration";
 import type { DocumentId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import { isReservedCommentPath } from "@meridian/contracts/address";
+import { AGENTS_ROOT, LEGACY_AGENTS_ROOT } from "@meridian/contracts/agents";
 import { documentFileTypeFor, splitExtension } from "@meridian/contracts/protocol";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
+import { isFileAccessDenied, runWithEditGrants } from "../../domains/file-policy/index.js";
 import type {
   ChatLease,
   SandboxTaskSyncOutcome,
@@ -14,6 +16,7 @@ import {
   createObjectStorageUrl,
   objectStoreKeyFromStorageUrl,
 } from "../../domains/storage/index.js";
+import { threadContainerTarget } from "../file-targets.js";
 import { type Base, flush, mergedEvidence, shownInCall } from "./bash-flush.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
@@ -321,9 +324,11 @@ for (const rel of trackedKeys) {
 }
 
 const rules = loadFlowIgnore(root);
+const agentRoots = new Set(${JSON.stringify([AGENTS_ROOT, LEGACY_AGENTS_ROOT])});
 function isIgnored(rel, name, isDir) {
   if (IGNORED_NAMES.has(name)) return true;
-  if (isDir && name.startsWith(".") && name !== ".context" && name !== ".meridian") return true;
+  const agentRoot = rel === name && agentRoots.has(name);
+  if (isDir && name.startsWith(".") && !agentRoot && name !== ".context" && name !== ".meridian") return true;
   for (const r of rules) {
     if (r.dirOnly && !isDir) continue;
     if (r.hasSlash ? r.re.test(rel) : r.re.test(name)) return true;
@@ -866,41 +871,53 @@ async function pushSandboxToSpace(
     if (classified.kind === "binary") {
       const bytes = read.bytes;
       binaryWrites.push(async (): Promise<BashFileChange> => {
+        const change = existing ? "edited" : "created";
+        const failed = (message: string): BashFileChange => ({
+          change,
+          path: relPath,
+          failed: message,
+        });
+        const target = await threadContainerTarget(call.context.resolution, relPath);
+        if (!target) return failed("file destination not found");
+        const grant = await deps.fileAccess.authorize(call.principal, target, "edit");
+        if (isFileAccessDenied(grant)) return failed(grant.reason);
         const mimeType = await detectBinaryMime(relPath, bytes);
         const fileType = documentFileTypeFor({ filetype: null, mimeType }) ?? "binary";
         const key = `sandbox/${projectId}/${randomUUID()}`;
         const put = await deps.objectStore.put(key, bytes, mimeType);
-        if (!put.ok) {
-          return {
-            change: existing ? "edited" : "created",
-            path: relPath,
-            failed: put.error.message,
-          };
-        }
+        if (!put.ok) return failed(put.error.message);
         const storageUrl = createObjectStorageUrl(key);
         const basename = relPath.slice(relPath.lastIndexOf("/") + 1);
-        const written = await call.context.port.writeBinary(relPath, {
-          fileType,
-          storageUrl,
-          mimeType,
-          sizeBytes: bytes.byteLength,
-          filename: splitExtension(basename),
-        });
-        if (!written.ok) {
-          return {
-            change: existing ? "edited" : "created",
-            path: relPath,
-            failed: ("message" in written.error && written.error.message) || written.error.code,
-          };
-        }
+        const admitted = await runWithEditGrants(deps.fileAccess, [grant], () =>
+          call.context.port.writeBinary(relPath, {
+            fileType,
+            storageUrl,
+            mimeType,
+            sizeBytes: bytes.byteLength,
+            filename: splitExtension(basename),
+            origin: {
+              type: "agent",
+              agentSlug: ctx.agentSlug,
+              threadId: ctx.threadId,
+              turnId: ctx.turnId,
+            },
+          }),
+        );
+        if (!admitted.ok) return failed(admitted.refusal.refused[0]?.reason ?? "not saved");
+        const written = admitted.value;
+        if (!written.ok)
+          return failed(
+            ("message" in written.error && written.error.message) || written.error.code,
+          );
         succeededBinaries.set(relPath, {
           documentId: written.value.documentId,
           storageUrl,
           stat,
         });
         return {
-          change: existing ? "edited" : "created",
+          change,
           path: written.value.uri || relPath,
+          destination: written.value.placement,
         };
       });
     } else {
@@ -948,9 +965,10 @@ async function pushSandboxToSpace(
   for (const item of landed) {
     if (item.change.failed) continue;
     const diskPath = item.sourcePath ?? item.change.path;
-    if (item.change.change === "moved") {
+    if (item.change.change === "moved" || item.change.change === "copied") {
       const move = moveByTo.get(diskPath);
       if (move) {
+        // If Flow copied, the shell still removed the source. Clearing its entry lets the next pull restore it.
         delete manifest.entries[move.from];
         manifest.entries[move.to] = {
           ...move.entry,

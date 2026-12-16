@@ -1003,7 +1003,9 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     // Immediate work list (active) shows current Work handle + Write mode: draft
     const listActive = await callMcpTool(app, userId, "work", { chat, command: "list" });
     expect(listActive.isError).toBe(false);
-    expect(listActive.text).toContain(`Current Work: ${work.handle} · Write mode: draft`);
+    expect(listActive.text).toContain(
+      `Current Work: ${work.handle} · Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .mars/, .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)`,
+    );
 
     // Immediate work list (archived: true) still resolves and reports the active current Work handle!
     const listArchived = await callMcpTool(app, userId, "work", {

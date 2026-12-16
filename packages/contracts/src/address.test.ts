@@ -235,6 +235,6 @@ it.each<readonly [Mount, string]>([
   [{ kind: "scratch" }, "edit"],
   [{ kind: "uploads" }, "read"],
 ])("uses the mode of %j", (mount, mode) => {
-  expect(mountMode(mount)).toBe(mode);
+  expect(mountMode({ mount, path: "" })).toBe(mode);
   expect(sameMount(mount, { ...mount })).toBe(true);
 });

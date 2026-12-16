@@ -390,7 +390,7 @@ export function createPackageSaver(input: {
                   version: record.taken.version ?? null,
                   commit: record.taken.commit,
                   chosen: chosenImport(record),
-                  uploadName: record.upload?.name,
+                  ...(record.upload ? { uploadName: record.upload.name } : {}),
                   requiredBy: requiredBy.get(record.name) ?? [],
                   deleted: baseline
                     ? Object.keys(baseline)

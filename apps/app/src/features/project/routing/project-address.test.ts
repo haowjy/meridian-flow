@@ -6,7 +6,8 @@ import {
   withoutReview,
 } from "./project-address";
 
-const P = "/spaces/550e8400-e29b-41d4-a716-446655440000";
+const PID = "550e8400-e29b-41d4-a716-446655440000";
+const P = `/spaces/${PID}`;
 const WORK = "123e4567-e89b-42d3-a456-426614174000";
 const ROOT = "323e4567-e89b-42d3-a456-426614174000";
 
@@ -70,11 +71,14 @@ describe("readable project addresses", () => {
     ["space/.agents", "space"],
     ["agents", "space"],
     ["home/.agents", "home"],
-  ])("canonicalizes old Agent editor URLs (%s)", (legacy, scheme) => {
-    expect(parse(`${P}/editor/${legacy}/agents/critic.md?item=draft-one`)).toMatchObject({
+  ])("canonicalizes old Agent editor URLs without a draft pin (%s)", (legacy, scheme) => {
+    expect(parse(`${P}/editor/${legacy}/agents/critic.md?item=draft-one`)).toEqual({
       kind: "valid",
-      address: { destination: { scheme, path: ".mars/agents/critic.md" }, itemKey: "draft-one" },
-      href: `${P}/editor/${scheme}/.mars/agents/critic.md?item=draft-one`,
+      address: {
+        projectId: PID,
+        destination: { kind: "document", scheme, path: ".mars/agents/critic.md" },
+      },
+      href: `${P}/editor/${scheme}/.mars/agents/critic.md`,
     });
   });
 

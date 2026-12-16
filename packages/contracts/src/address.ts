@@ -123,7 +123,9 @@ function homePath(parts: string[], legacyUser = false): Address {
   );
 }
 
-export function mountMode(mount: Mount): MountMode {
+export function mountMode({ mount, path }: AddressParts): MountMode {
+  const root = readSegment(path.split("/", 1)[0] ?? "").name;
+  if (mount.kind === "space" && canonicalAgentsPath(root) === AGENTS_ROOT) return "edit";
   return MOUNT_MODES[mount.kind];
 }
 

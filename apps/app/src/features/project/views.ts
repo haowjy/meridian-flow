@@ -1,7 +1,11 @@
 import { type DocumentId, type DraftId, draftItemKey } from "@meridian/contracts";
 import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { DraftItem } from "@meridian/contracts/drafts";
-import { contextOwner, type ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import {
+  contextOwner,
+  type ProjectContextTreeScheme,
+  sourceMount,
+} from "@meridian/contracts/protocol";
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { useAccountId, useProjectStandings } from "@/client/account/account-context";
 import {
@@ -25,9 +29,11 @@ import type { DocumentStanding } from "@/core/tree-list/standing";
 import { type AddressedDocument, resolveRouteDocumentOwner } from "./context/route-document-owner";
 import { useDocumentStanding, useStandingProjectOf } from "./context/use-document-standing";
 import type { ProjectRouteIssue } from "./routing/ProjectRouteBoundary";
+import { canDraftContextDocument } from "./routing/project-address";
 import { useScopeDraftOwner } from "./use-work-scope";
 
 export type DocumentPaint = {
+  canSwitchVersion: boolean;
   draft: DraftPin | null;
   outOfScope: boolean;
   scopeDraftId: string | null;
@@ -101,18 +107,18 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const mountAlias = document?.kind !== "new" ? document?.mountAlias : undefined;
   const standing = useDocumentStanding(projectId, documentId, mountAlias);
   const owner = useScopeDraftOwner(projectId);
-  const liveOnly =
-    document?.kind !== "new" && (document?.scheme === "scratch" || document?.scheme === "home");
-  const scopeDraftId = liveOnly ? null : owner.draftId || null;
+  const draftable = !!document && document.kind !== "new" && canDraftContextDocument(document);
+  const canSwitchVersion = draftable && mountAlias == null;
+  const scopeDraftId = draftable ? owner.draftId || null : null;
   const choice = useTreeVersionChoice(accountId, projectId);
   const pin =
-    documentId && !liveOnly
+    documentId && draftable
       ? shownDraft({ documentView: stored, scopeDraftId, documentId, choice, standing })
       : undefined;
   const pinOwner = pin?.draftId;
   const pinItem = pin?.itemKey;
   return useMemo((): DocumentPaint => {
-    const base = { scopeDraftId };
+    const base = { canSwitchVersion, scopeDraftId };
     if (pinOwner && pinItem)
       return {
         ...base,
@@ -120,7 +126,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
         outOfScope: pinOwner !== scopeDraftId,
       };
     return { ...base, draft: null, outOfScope: false };
-  }, [scopeDraftId, pinOwner, pinItem]);
+  }, [canSwitchVersion, scopeDraftId, pinOwner, pinItem]);
 }
 
 export type Item =

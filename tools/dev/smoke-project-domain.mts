@@ -74,6 +74,7 @@ async function main(): Promise<void> {
       lineageScratch,
       db,
       projectionMutation: workProjectionMutation,
+      hints: { publishProjectWorksHint: () => {} },
       fileAccessChanges: createLocalFileAccessChanges(),
     });
     const repos = {

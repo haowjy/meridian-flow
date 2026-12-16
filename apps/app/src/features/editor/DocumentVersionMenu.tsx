@@ -26,9 +26,9 @@ export function DocumentVersionMenu({
   touch?: boolean;
 }) {
   const { documentId } = document;
-  const draftable = document.kind !== "new" && document.mountAlias == null;
   const accountId = useAccountId();
   const paint = useHostDocumentPaint();
+  const draftable = paint?.canSwitchVersion === true;
   const shell = useShellTreeVersion();
   const hints = useDocumentDraftHints(projectId, documentId, { enabled: draftable });
   const { works, nameOf } = useWorks(projectId);

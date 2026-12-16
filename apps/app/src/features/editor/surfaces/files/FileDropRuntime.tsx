@@ -19,7 +19,7 @@ export function FileDropRuntime({
 }) {
   const { projectId, workId, rootThreadId } = useEditorScope();
   const parsed = holderUri ? parseToolAddress(holderUri) : null;
-  const scheme = parsed && mountMode(parsed.mount) !== "read" && sourcePathOf(parsed)?.scheme;
+  const scheme = parsed && mountMode(parsed) !== "read" && sourcePathOf(parsed)?.scheme;
 
   useEffect(() => {
     if (!editor || !projectId || !scheme || rootThreadId) return;

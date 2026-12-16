@@ -29,7 +29,7 @@ export interface FlowTree {
   /** Whether this call may create, change or remove what is at `address`. */
   denial(address: string, entry: FlowEntry | null): Promise<FlowWriteDenial | null>;
   /** Whether a move between the two addresses stays in one file list (else Flow copies). */
-  sameList(from: string, to: string): Promise<boolean>;
+  samePlace(from: string, to: string): Promise<boolean>;
 }
 
 /** Structural changes in the order the command made them. */
@@ -455,7 +455,7 @@ class FlowDocumentFs implements IFileSystem {
     await this.#parentDir(dest, "rename");
     const from = flowAddress(src) as string;
     const to = flowAddress(dest) as string;
-    const copies = !(await this.#tree.sameList(from, to));
+    const copies = !(await this.#tree.samePlace(from, to));
     const real = found.real;
     const entry: FlowEntry =
       found.kind === "dir"

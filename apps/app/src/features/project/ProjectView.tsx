@@ -39,7 +39,7 @@ import type { ChatDisplay } from "./routing/chat-navigation";
 import type { MainReviewControls } from "./routing/main-review";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
 import type { ProjectRouteIssue, ProjectRouteMask } from "./routing/ProjectRouteBoundary";
-import type { ReviewTarget } from "./routing/project-address";
+import { canDraftContextDocument, type ReviewTarget } from "./routing/project-address";
 import type { ProjectTitleEdit } from "./shell/InlineProjectTitle";
 import { ChatDeleteProvider } from "./shell/sidebar/ChatDeleteProvider";
 import { SideViewProvider, useChatOnScreen, usePlaceChat } from "./side/SideView";
@@ -354,7 +354,12 @@ function HydratedReviewControllers({
     draftOwner: props.draftOwner ?? null,
     address: {
       itemKey: props.draftItemKey,
-      documentId: props.activeContextScheme === "space" ? main : undefined,
+      documentId:
+        props.activeContextScheme === "space" &&
+        props.activeContextPath &&
+        canDraftContextDocument({ scheme: "space", path: props.activeContextPath })
+          ? main
+          : undefined,
       admission: props.draftAddressAdmission,
       mountAlias: props.activeContextMountAlias,
     },

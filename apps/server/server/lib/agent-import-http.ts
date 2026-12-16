@@ -18,7 +18,7 @@ export async function withAgentImportEdit<T>(
   const target = await containerTarget(app.workRepo, {
     projectId: projectId ?? "",
     userId: user.userId,
-    scheme: agentsRootOf(level).scheme,
+    ...agentsRootOf(level),
     workId: null,
   });
   const grant = await requireFileGrant(app.fileAccess, user.userId, target, "edit");

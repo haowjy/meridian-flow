@@ -102,6 +102,7 @@ export type DocumentLineage = {
   inTrash: boolean;
   listId: TreeListId;
   folders: readonly FolderLink[];
+  liveRootSegment: string;
 };
 
 export interface TreeReader {
@@ -476,10 +477,11 @@ export function createTreeReader(db: Database): TreeReader {
       deleted: boolean;
       exists_only_in_draft: boolean;
       in_trash: boolean;
+      live_parent_id: FolderId | null;
     }>(sql`
       SELECT n.id::text AS id, n.list_id::text AS list_id,
         n.parent_id::text AS parent_id, n.segment, n.file_type, n.deleted, n.exists_only_in_draft,
-        lt.trash_record IS NOT NULL AS in_trash
+        lt.trash_record IS NOT NULL AS in_trash, lt.parent_id::text AS live_parent_id
       FROM ${placedNodesSql(view)} n LEFT JOIN tree_nodes lt ON lt.id = n.id
       WHERE n.kind = 'document' AND n.id IN (${sql.join(
         ids.map((id) => sql`${id}::uuid`),
@@ -497,6 +499,7 @@ export function createTreeReader(db: Database): TreeReader {
       deleted: row.deleted,
       existsOnlyInDraft: row.exists_only_in_draft,
       inTrash: row.in_trash,
+      liveParentId: row.live_parent_id,
     }));
   }
 
@@ -579,11 +582,19 @@ export function createTreeReader(db: Database): TreeReader {
   async function lineages(view: TreeView, documentIds: readonly DocumentId[]) {
     const out = new Map<DocumentId, DocumentLineage>();
     const placed = await placedDocuments(view, [...new Set(documentIds)].filter(isUuid));
-    const chains = await loadFolderChains(
-      tx(),
-      placed.map((row) => row.location.folderId),
-      view,
-    );
+    const [chains, liveChains] = await Promise.all([
+      loadFolderChains(
+        tx(),
+        placed.map((row) => row.location.folderId),
+        view,
+      ),
+      view.kind === "draft"
+        ? loadFolderChains(
+            tx(),
+            placed.map((row) => row.liveParentId),
+          )
+        : undefined,
+    ]);
     for (const row of placed) {
       const folderId = row.location.folderId;
       const chain = folderId === null ? [] : (chains.get(folderId) ?? []);
@@ -592,6 +603,10 @@ export function createTreeReader(db: Database): TreeReader {
         inTrash: row.inTrash,
         listId: row.location.listId,
         folders: chain,
+        liveRootSegment:
+          (liveChains
+            ? row.liveParentId && liveChains.get(row.liveParentId)?.at(-1)?.segment
+            : chain.at(-1)?.segment) ?? "",
       });
     }
     return out;

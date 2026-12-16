@@ -60,7 +60,7 @@ describe("renderWorkResult", () => {
     );
     expect(pendingSwitch).toContain("No archived Works.");
     expect(pendingSwitch).toContain(
-      "Current Work: None · Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live) (takes effect next reply)",
+      "Current Work: None · Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .mars/, .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live) (takes effect next reply)",
     );
   });
 });

@@ -32,7 +32,9 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   entire bash tool) and accumulate through delegation. Scoped bash grants don't
   give bash access. Flow can't enforce path or MCP scopes: a deny is broader
   than written, and a scoped grant doesn't widen access.
-- Only Save publishes. Preserve the last good file on an error, including
+- Only Save publishes. Space and account Agent files are Live in every mode; the
+  Live cut, not a Work draft, supplies unsaved changes. Preserve the last good file
+  on an error, including
   its skill support directory. A rejected manifest uses the last good one
   (or the default for a level root); an import with Agents or skills and no
   usable manifest can't publish yet, while a never-saved import with no

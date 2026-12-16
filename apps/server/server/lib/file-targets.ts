@@ -41,12 +41,13 @@ export async function containerTarget(
     projectId: string;
     userId: string;
     scheme: ProjectContextTreeScheme;
+    path: string;
     workId: string | null;
     chatId?: string | null;
   },
 ): Promise<FileTarget> {
   const at = sourceMount(input.scheme);
-  const mount = { kind: at.kind, mode: mountMode(at) };
+  const mount = { kind: at.kind, mode: mountMode({ mount: at, path: input.path }) };
   if (input.scheme === "uploads" && input.chatId) {
     return {
       kind: "container",
@@ -102,7 +103,7 @@ export async function threadContainerTarget(
       path: address.path,
     });
   const { mount: at } = address;
-  const mount = { kind: at.kind, mode: mountMode(at) };
+  const mount = { kind: at.kind, mode: mountMode(address) };
   const { thread, primaryWorkId, workAuthorities } = resolution;
   if (at.kind === "home")
     return {

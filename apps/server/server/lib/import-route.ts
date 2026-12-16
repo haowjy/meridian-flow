@@ -45,6 +45,7 @@ export async function resolveImportRoute(event: H3Event, limit?: UserLimit) {
               projectId,
               userId: user.userId,
               scheme,
+              path: "",
               workId: null,
             }),
             "edit",

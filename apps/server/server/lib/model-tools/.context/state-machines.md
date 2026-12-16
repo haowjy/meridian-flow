@@ -90,5 +90,9 @@ stateDiagram-v2
 
 - **Manifest is the baseline, serialized per chat.** `.flow-sync.json` lives on the sandbox disk beside `space/`, never in server memory alone. Pull and post-exec push both acquire a per-chat sync lock and reload `.flow-sync.json` before scanning so concurrent or background `bash` calls never clobber each other's baseline. Tracked paths are `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
 - **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, pre-detach aborts, and failed writes leave `.flow-sync.json` untouched for those paths so fixes on the next call still sync pending edits.
+- **Sandbox creates use the same address placement as tool writes.** The flush
+  discovers new files under the Space's `.mars/` root even though it normally
+  skips untracked dot folders. Text uses the document tools; binary intake
+  binds a container grant before storing and placing the file.
 - **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush validation failures (such as a >2 MiB UTF-8 text file) all run before deletes in `flush()`; any failure holds trailing deletes back.
 - **Detached tasks hold their lease until exit.** While a background task runs, `activeLeases > 0` keeps the sandbox awake and metered; `unmonitor` suppresses check-ins and completion wakes without stopping the process or lifting `maxTaskRuntimeMs`.

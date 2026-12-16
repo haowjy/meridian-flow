@@ -12,6 +12,7 @@ import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PhoneTakeover } from "@/components/ui/phone-shell";
 import { SectionLabel } from "@/components/ui/section-label";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
@@ -121,7 +122,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const catalog = useAgentCatalog(true, projectId);
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
   const registry = useDocumentSessionRegistry();
-  const entryActions = useEntryActions(projectId);
+  const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const openFile = useOpenAgentFile(projectId);
   const openInEditor = useOpenInEditor(projectId);
   const documentOf = useAgentFileDocument(projectId);

@@ -146,7 +146,14 @@ function flowTree(
         ? "EACCES"
         : "EROFS";
     },
-    sameList: async (from, to) => areaOfPath(from)?.area === areaOfPath(to)?.area,
+    samePlace: async (from, to) => {
+      const source = areaOfPath(from);
+      const destination = areaOfPath(to);
+      return (
+        source?.area === destination?.area &&
+        (call.execution.aiWriteMode !== "draft" || source?.draftable === destination?.draftable)
+      );
+    },
   };
 }
 

@@ -1,5 +1,5 @@
 import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
-import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
+import { mountMode, parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import { readActor } from "@meridian/project-tree";
 import { joinPath, sourceRootOf } from "../../domains/context/index.js";
 import {
@@ -42,13 +42,14 @@ export async function printedNames(
   return read.ok ? read.value : undefined;
 }
 
-export function areaOfPath(path: string): { area: string; rest: string; uri: string } | null {
+export function areaOfPath(path: string) {
   const parsed = parseToolAddress(path);
   if (!parsed) return null;
   const { path: rest } = parsed;
   const trailingSlash = rest && path.trimEnd().endsWith("/") ? "/" : "";
   return {
     area: sourceRootOf(parsed),
+    draftable: mountMode(parsed) === "draftable",
     rest: rest + trailingSlash,
     uri: parsed.normalized + trailingSlash,
   };
