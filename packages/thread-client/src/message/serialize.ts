@@ -15,6 +15,7 @@ import {
   parseReferenceNodeAttrs,
   referenceHtmlSpelling,
   referenceOccurrence,
+  referencePipeSpelling,
   skillOccurrence,
 } from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
@@ -131,7 +132,7 @@ export function serializeMessageDoc(
 
   const blocks: UserMessageBlock[] = [];
   const occurrences: (ReferenceOccurrence | SkillOccurrence)[] = [];
-  const occurrenceMeta = new Map<number, ParsedReferenceNode>();
+  const occurrenceMeta = new Map<number, { reference: ParsedReferenceNode; inTable: boolean }>();
   const references = new Map<string, SubmittedReference>();
   const activatedSkillSlugs: string[] = [];
   const seenSkillSlugs = new Set<string>();
@@ -216,7 +217,7 @@ export function serializeMessageDoc(
         const occurrence = referenceOccurrence(value);
         const id = occurrences.length;
         occurrences.push(occurrence);
-        occurrenceMeta.set(id, value);
+        occurrenceMeta.set(id, { reference: value, inTable });
         if (value.kind === "folder") {
           const key = `folder:${value.folderId}\0${value.uri}`;
           references.set(key, { kind: "folder", folderId: value.folderId, uri: value.uri });
@@ -349,16 +350,21 @@ export function serializeMessageDoc(
   for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
     const index = match.index;
     if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
-    const isHtmlLink = match[4] !== undefined;
-    const isCodeHtmlLink = match[5] !== undefined;
-    const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4]);
+    const isCodeMarkdownLink = match[2] !== undefined;
+    const isHtmlLink = match[5] !== undefined;
+    const isCodeHtmlLink = match[6] !== undefined;
+    const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5]);
     const occurrence = occurrences[id];
     if (occurrence) {
-      const reference = isHtmlLink ? occurrenceMeta.get(id) : undefined;
-      if (reference && occurrence.type === "reference") {
-        const htmlText = referenceHtmlSpelling(reference, { code: isCodeHtmlLink });
+      const meta = occurrenceMeta.get(id);
+      if (meta && occurrence.type === "reference" && isHtmlLink) {
+        const htmlText = referenceHtmlSpelling(meta.reference, { code: isCodeHtmlLink });
         blocks.push({ ...occurrence, text: htmlText });
         text += htmlText;
+      } else if (meta && occurrence.type === "reference" && (isCodeMarkdownLink || meta.inTable)) {
+        const pipeText = referencePipeSpelling(meta.reference, { code: isCodeMarkdownLink });
+        blocks.push({ ...occurrence, text: pipeText });
+        text += pipeText;
       } else {
         blocks.push(occurrence);
         text += occurrence.text;

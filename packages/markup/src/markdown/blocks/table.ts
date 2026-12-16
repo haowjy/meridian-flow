@@ -1,11 +1,14 @@
+import type { Node as PMNode } from "prosemirror-model";
 import {
+  inlineContentToMdast,
   type MdastInline,
   type MdastTable,
   type MdastTableCell,
   parseInlineChildren,
+  stringifyBlock,
 } from "../../helpers.js";
 import { originalSource, type PreparedSource } from "../../prepared-source.js";
-import type { BlockCodec } from "../../types.js";
+import type { BlockCodec, SerializeContext } from "../../types.js";
 import { isContainerBlockPrefix, stripIndentedQuotePrefix } from "../container.js";
 import { markdownSyntax } from "../syntax.js";
 import { parseHtmlTable, serializeHtmlTable } from "./table-html.js";
@@ -101,6 +104,10 @@ export const tableCodec: BlockCodec<MdastTable> = {
   name: "table",
 
   serialize(node, ctx) {
+    if (!ctx.inHtmlTable) {
+      const pipe = trySerializePipeTable(node, ctx);
+      if (pipe !== null) return pipe;
+    }
     return serializeHtmlTable(node, ctx);
   },
 
@@ -223,4 +230,112 @@ function tableLinePrefix(lines: readonly string[], index: number): string | null
   const prefix = line.slice(0, pipe);
   const { remainder } = stripIndentedQuotePrefix(lines, index, prefix);
   return isContainerBlockPrefix(lines, index, remainder) ? prefix : null;
+}
+
+type PipeAlign = "left" | "center" | "right" | null;
+const PIPE_ALIGNMENTS = new Set<string>(["left", "center", "right"]);
+
+function trySerializePipeTable(table: PMNode, ctx: SerializeContext): string | null {
+  const align = pipeTableAlignments(table);
+  if (!align) return null;
+
+  const rows: MdastTable["children"] = [];
+  for (let rowIndex = 0; rowIndex < table.childCount; rowIndex += 1) {
+    const row = table.child(rowIndex);
+    const cells: MdastTableCell[] = [];
+    for (let colIndex = 0; colIndex < row.childCount; colIndex += 1) {
+      const children = inlineContentToMdast(row.child(colIndex).child(0), ctx);
+      if (hasUnsafeRawPipeInline(children)) return null;
+      cells.push({ type: "tableCell", children });
+    }
+    rows.push({ type: "tableRow", children: cells });
+  }
+
+  return stringifyBlock(ctx, { type: "table", align, children: rows });
+}
+
+function pipeTableAlignments(table: PMNode): PipeAlign[] | null {
+  if (table.childCount === 0) return null;
+  const colCount = table.child(0).childCount;
+  if (colCount === 0) return null;
+
+  const alignments: PipeAlign[] = [];
+  for (let rowIndex = 0; rowIndex < table.childCount; rowIndex += 1) {
+    const row = table.child(rowIndex);
+    if (row.childCount !== colCount) return null;
+    const expectedType = rowIndex === 0 ? "table_header" : "table_cell";
+
+    for (let colIndex = 0; colIndex < colCount; colIndex += 1) {
+      const cell = row.child(colIndex);
+      if (cell.type.name !== expectedType) return null;
+      if ((cell.attrs.colspan ?? 1) !== 1 || (cell.attrs.rowspan ?? 1) !== 1) return null;
+      const rawAlign = cell.attrs.alignment;
+      if (rawAlign !== null && rawAlign !== undefined && !PIPE_ALIGNMENTS.has(String(rawAlign))) {
+        return null;
+      }
+      const alignment = (rawAlign ?? null) as PipeAlign;
+      if (rowIndex === 0) alignments.push(alignment);
+      else if (alignments[colIndex] !== alignment) return null;
+      if (!isPipeTableCell(cell)) return null;
+    }
+  }
+  return alignments;
+}
+
+function isPipeTableCell(cell: PMNode): boolean {
+  if (cell.childCount !== 1) return false;
+  const block = cell.child(0);
+  if (block.type.name !== "paragraph") return false;
+  if (
+    block.attrs.level != null ||
+    block.attrs.align != null ||
+    block.attrs.path != null ||
+    block.attrs.marker != null
+  ) {
+    return false;
+  }
+  // GFM trims leading and trailing whitespace around pipe cell content.
+  if (block.childCount > 0) {
+    const first = block.firstChild;
+    if (
+      first?.isText &&
+      /^\s/.test(first.text ?? "") &&
+      !first.marks.some((mark) => mark.type.name === "code")
+    ) {
+      return false;
+    }
+    const last = block.lastChild;
+    if (
+      last?.isText &&
+      /\s$/.test(last.text ?? "") &&
+      !last.marks.some((mark) => mark.type.name === "code")
+    ) {
+      return false;
+    }
+  }
+  let valid = true;
+  block.forEach((child) => {
+    if (!valid) return;
+    if (child.type.name === "hard_break") {
+      valid = false;
+      return;
+    }
+    if (child.isText && /[\r\n]/.test(child.text ?? "")) {
+      valid = false;
+    }
+  });
+  return valid;
+}
+
+function hasUnsafeRawPipeInline(nodes: readonly MdastInline[]): boolean {
+  for (const node of nodes) {
+    if (node.type === "html" || node.type === "inlineComment") {
+      const value = (node as { value?: unknown }).value;
+      if (typeof value === "string" && /[|\r\n]/.test(value)) return true;
+    }
+    if ("children" in node && Array.isArray(node.children)) {
+      if (hasUnsafeRawPipeInline(node.children as readonly MdastInline[])) return true;
+    }
+  }
+  return false;
 }

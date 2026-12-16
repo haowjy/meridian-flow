@@ -11,7 +11,7 @@ type InlinePlaceholder = {
   fallbackText: string;
 };
 
-function parseSpelledReference(text: string): { label: string; htmlCode: boolean } {
+function parseSpelledReference(text: string): { label: string; code: "html" | "markdown" | null } {
   if (text.startsWith("<a ")) {
     const start = text.indexOf(">");
     const end = text.lastIndexOf("</a>");
@@ -25,21 +25,34 @@ function parseSpelledReference(text: string): { label: string; htmlCode: boolean
           .replaceAll("&gt;", ">")
           .replaceAll("&quot;", '"')
           .replaceAll("&amp;", "&"),
-        htmlCode,
+        code: htmlCode ? "html" : null,
       };
     }
   }
-  if (!text.startsWith("[")) return { label: text, htmlCode: false };
+  if (!text.startsWith("[")) return { label: text, code: null };
+  const codeMatch = text.match(/^\[(`+)([\s\S]*?)\1\]\(/);
+  if (codeMatch) {
+    let inner = codeMatch[2] ?? "";
+    if (
+      inner.length >= 2 &&
+      inner.startsWith(" ") &&
+      inner.endsWith(" ") &&
+      inner.trim().length > 0
+    ) {
+      inner = inner.slice(1, -1);
+    }
+    return { label: inner.replaceAll("\\|", "|"), code: "markdown" };
+  }
   let label = "";
   for (let index = 1; index < text.length; index += 1) {
     const character = text[index] as string;
     if (character === "\\" && index + 1 < text.length) {
       index += 1;
       label += text[index];
-    } else if (character === "]") return { label, htmlCode: false };
+    } else if (character === "]") return { label, code: null };
     else label += character;
   }
-  return { label: text, htmlCode: false };
+  return { label: text, code: null };
 }
 
 function replaceSentinelsWithFallback(
@@ -157,11 +170,16 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   const sentinel = createSentinel(rawText);
   const placeholders: InlinePlaceholder[] = [];
   let markdown = "";
-  const pushPlaceholder = (node: MessageInlineNode, fallbackText: string, wrapCode = false) => {
+  const pushPlaceholder = (
+    node: MessageInlineNode,
+    fallbackText: string,
+    code: "html" | "markdown" | null = null,
+  ) => {
     const id = placeholders.length;
     placeholders.push({ node, fallbackText });
     const token = sentinel.format(id);
-    markdown += wrapCode ? `<code>${token}</code>` : token;
+    markdown +=
+      code === "html" ? `<code>${token}</code>` : code === "markdown" ? `\`${token}\`` : token;
   };
 
   for (const block of blocks) {
@@ -177,7 +195,7 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
       );
     } else if (block.kind === "folder") {
       if (parseRequestId(block.folderId)) {
-        const { label, htmlCode } = parseSpelledReference(block.text);
+        const { label, code } = parseSpelledReference(block.text);
         pushPlaceholder(
           referenceNode({
             kind: "folder",
@@ -186,13 +204,13 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
             label,
           }),
           block.text,
-          htmlCode,
+          code,
         );
       } else {
         markdown += block.text;
       }
     } else if (parseRequestId(block.documentId)) {
-      const { label, htmlCode } = parseSpelledReference(block.text);
+      const { label, code } = parseSpelledReference(block.text);
       pushPlaceholder(
         referenceNode({
           kind: "document",
@@ -201,7 +219,7 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
           label,
         }),
         block.text,
-        htmlCode,
+        code,
       );
     } else {
       markdown += block.text;
