@@ -391,13 +391,13 @@ function renderTurn(
 function searchScopeLabel(scope: HistorySearchScope): string {
   switch (scope) {
     case "user":
-      return "writer messages";
+      return "user messages";
     case "tools":
       return "tool calls";
     case "messages_and_tools":
-      return "writer and AI messages and tool calls";
+      return "messages and tool calls";
     case "messages":
-      return "writer and AI messages";
+      return "messages";
   }
 }
 
