@@ -8,10 +8,9 @@ import {
   type HandoffSeedRenderer,
   type ThreadRepositories,
 } from "../../threads/index.js";
+import { renderPageTurn } from "../spawn/history-result.js";
 import { readConversationExcerpt } from "../spawn/thread-history.js";
 import type { ToolRegistry } from "../tools/types.js";
-
-const HANDOFF_EXCERPT_TOKENS = 600;
 
 export interface HandoffSeedRendererDeps {
   repos: ThreadRepositories;
@@ -45,17 +44,11 @@ async function renderLastExchange(
     thread: input.owner,
     cutoffTurnId: input.cutoffTurn.id as TurnId,
     limit: 2,
-    maxTokensPerTurn: HANDOFF_EXCERPT_TOKENS,
+    pairAlternating: true,
     tokenizer: deps.tokenizerFor(input.destinationBinding.configuration.model),
-    ...(input.historyReadable ? { refForHints: input.sourceRef } : {}),
   });
 
-  const included =
-    excerpt.turns.length === 2 && excerpt.turns[0].role !== excerpt.turns[1].role
-      ? excerpt.turns
-      : excerpt.turns.slice(-1);
-
-  if (included.length === 0) {
+  if (excerpt.turns.length === 0) {
     return {
       cutoffOrdinal: null,
       totalTurns: excerpt.totalTurns,
@@ -65,28 +58,16 @@ async function renderLastExchange(
     };
   }
 
-  const body = included
-    .map((turn) => {
-      const heading = `[${turn.ordinal}] ${turn.label}`;
-      const truncationHint =
-        turn.truncatedTokens > 0 && input.historyReadable
-          ? `[+${turn.truncatedTokens.toLocaleString("en-US")} tokens: thread_history(${JSON.stringify({ ref: input.sourceRef, expand: turn.ordinal })})]`
-          : null;
-      return [
-        heading,
-        ...(turn.text ? [turn.text] : []),
-        ...(truncationHint ? [truncationHint] : []),
-      ].join("\n");
-    })
-    .join("\n\n");
+  const refForHints = input.historyReadable ? input.sourceRef : undefined;
+  const body = excerpt.turns.map((turn) => renderPageTurn(turn, refForHints)).join("\n\n");
 
-  const first = included[0];
-  const last = included[included.length - 1];
+  const first = excerpt.turns[0];
+  const last = excerpt.turns[excerpt.turns.length - 1];
   return {
-    cutoffOrdinal: last.ordinal,
+    cutoffOrdinal: last.number ?? null,
     totalTurns: excerpt.totalTurns,
     compactionCount: excerpt.compactionCount,
-    firstIncludedOrdinal: first.ordinal,
+    firstIncludedOrdinal: first.number ?? null,
     body,
   };
 }

@@ -825,13 +825,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         thread: owner,
         cutoffTurnId: a2Old,
         limit: 2,
-        maxTokensPerTurn: 600,
+        pairAlternating: true,
         tokenizer: "o200k",
-        refForHints: "c1",
       });
       expect(excerpt.totalTurns).toBe(4);
       expect(excerpt.compactionCount).toBe(0);
-      expect(excerpt.turns.map((t) => [t.ordinal, t.role, t.text])).toEqual([
+      expect(
+        excerpt.turns.map((t) => [
+          t.number,
+          t.role,
+          t.items.map((item) => (item.kind === "message" ? item.text : "")).join(""),
+        ]),
+      ).toEqual([
         [3, "user", "OLD_BRANCH_USER"],
         [4, "assistant", "OLD_BRANCH_REPLY"],
       ]);

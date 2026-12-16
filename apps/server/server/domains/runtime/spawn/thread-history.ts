@@ -569,6 +569,71 @@ function buildPageTurn(input: {
   };
 }
 
+function budgetPageTurns(input: {
+  entries: readonly ConversationWindowEntry[];
+  focusOrdinal: number | undefined;
+  target: Thread;
+  owners: readonly TranscriptOwner[];
+  registry: ToolRegistry;
+  include: ReadonlySet<HistoryInclude>;
+  reports: ReadonlyMap<string, SavedExecutionReport>;
+  overheadTokens: number;
+  cap: ReturnType<typeof capper>["cap"];
+  tokens: ReturnType<typeof capper>["tokens"];
+}) {
+  const { entries, focusOrdinal, target, owners, registry, include, reports, cap, tokens } = input;
+  const windowSize = entries.length;
+  const previewBudget =
+    windowSize > 11
+      ? Math.max(PREVIEW_FLOOR, Math.floor(PREVIEW_SHARE / (windowSize - 1)))
+      : PREVIEW_TOKENS;
+
+  const builtByTurnId = new Map<
+    string,
+    { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] }
+  >();
+  let previewsUsed = input.overheadTokens;
+
+  // Project non-focus turns first so the focus turn receives the remaining page budget.
+  for (const entry of entries) {
+    if (entry.ordinal !== undefined && entry.ordinal === focusOrdinal) continue;
+    const built = buildPageTurn({
+      entry,
+      target,
+      owners,
+      registry,
+      include,
+      reports,
+      budget: previewBudget,
+      isFocus: false,
+      cap,
+      tokens,
+    });
+    builtByTurnId.set(entry.turn.id, built);
+    previewsUsed += built.usedTokens;
+  }
+
+  const focusBudget = Math.min(PAGE_TOKENS, Math.max(PAGE_TOKENS - previewsUsed, FOCUS_FLOOR));
+  for (const entry of entries) {
+    if (entry.ordinal === undefined || entry.ordinal !== focusOrdinal) continue;
+    const built = buildPageTurn({
+      entry,
+      target,
+      owners,
+      registry,
+      include,
+      reports,
+      budget: focusBudget,
+      isFocus: true,
+      cap,
+      tokens,
+    });
+    builtByTurnId.set(entry.turn.id, built);
+  }
+
+  return { builtByTurnId, focusBudget };
+}
+
 async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   const { repos, target, include } = p;
   const { tokens, cap } = capper(p.tokenizer);
@@ -630,12 +695,6 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   const settledEntries = window.entries.filter((entry) => isTerminalTurnStatus(entry.turn.status));
   const liveEntries = window.entries.filter((entry) => !isTerminalTurnStatus(entry.turn.status));
 
-  const windowSize = settledEntries.length;
-  const previewBudget =
-    windowSize > 11
-      ? Math.max(PREVIEW_FLOOR, Math.floor(PREVIEW_SHARE / (windowSize - 1)))
-      : PREVIEW_TOKENS;
-
   const pendingCompactions = window.windowCompactions.map((c) => {
     const projected = projectCompactionSummary({
       turn: c.turn,
@@ -653,50 +712,22 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     };
   });
 
-  const builtByTurnId = new Map<
-    string,
-    { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] }
-  >();
-  let previewsUsed =
+  const overheadTokens =
     (systemPrompt ? tokens(systemPrompt) : 0) +
     pendingCompactions.reduce((sum, c) => sum + c.usedTokens, 0);
 
-  // Project non-focus settled turns first so the focus turn receives the remaining page budget.
-  for (const entry of settledEntries) {
-    if (entry.ordinal !== undefined && entry.ordinal === focusOrdinal) continue;
-    const built = buildPageTurn({
-      entry,
-      target,
-      owners: window.owners,
-      registry: p.registry,
-      include,
-      reports,
-      budget: previewBudget,
-      isFocus: false,
-      cap,
-      tokens,
-    });
-    builtByTurnId.set(entry.turn.id, built);
-    previewsUsed += built.usedTokens;
-  }
-
-  const focusBudget = Math.min(PAGE_TOKENS, Math.max(PAGE_TOKENS - previewsUsed, FOCUS_FLOOR));
-  for (const entry of settledEntries) {
-    if (entry.ordinal === undefined || entry.ordinal !== focusOrdinal) continue;
-    const built = buildPageTurn({
-      entry,
-      target,
-      owners: window.owners,
-      registry: p.registry,
-      include,
-      reports,
-      budget: focusBudget,
-      isFocus: true,
-      cap,
-      tokens,
-    });
-    builtByTurnId.set(entry.turn.id, built);
-  }
+  const { builtByTurnId, focusBudget } = budgetPageTurns({
+    entries: settledEntries,
+    focusOrdinal,
+    target,
+    owners: window.owners,
+    registry: p.registry,
+    include,
+    reports,
+    overheadTokens,
+    cap,
+    tokens,
+  });
 
   const documents: DocumentRevisionEvidence[] = [];
   const settled: HistoryTurn[] = [];
@@ -1046,24 +1077,15 @@ async function expandHistory(p: Projection, expand: number | string) {
   return { output: result, metadata: { documentRevisions: uniqueDocuments(docs) } };
 }
 
-export interface ProjectedHistoryTurn {
-  ordinal: number;
-  turn: Turn;
-  role: "user" | "assistant";
-  label: string;
-  text: string;
-  truncatedTokens: number;
-}
-
 export interface ConversationExcerpt {
   totalTurns: number;
   compactionCount: number;
-  turns: ProjectedHistoryTurn[];
+  turns: HistoryTurn[];
 }
 
 /**
- * Projects the last `limit` conversation turns up to `cutoffTurnId` using the same
- * default message-only projection and token truncation as `thread_history`.
+ * Projects the last `limit` conversation turns up to `cutoffTurnId` using the
+ * default `thread_history` page budget (cutoff turn as focus, earlier turns as previews).
  */
 export async function readConversationExcerpt(input: {
   repos: ThreadRepositories;
@@ -1071,52 +1093,46 @@ export async function readConversationExcerpt(input: {
   thread: Thread;
   cutoffTurnId?: TurnId | null;
   limit?: number;
-  maxTokensPerTurn: number;
+  pairAlternating?: boolean;
   tokenizer: TokenizerFamily;
-  refForHints?: string;
 }): Promise<ConversationExcerpt> {
-  const { cap } = capper(input.tokenizer);
-  const window = await readConversationWindow(input.repos, input.thread, {
-    mode: { kind: "tail", limit: input.limit ?? 2 },
-    leafTurnIdOverride: input.cutoffTurnId,
+  const { tokens, cap } = capper(input.tokenizer);
+  const [window, reports] = await Promise.all([
+    readConversationWindow(input.repos, input.thread, {
+      mode: { kind: "tail", limit: input.limit ?? 2 },
+      leafTurnIdOverride: input.cutoffTurnId,
+    }),
+    reportsByTurn(input.repos, input.thread),
+  ]);
+
+  const convEntries = window.entries.filter(
+    (entry) => entry.ordinal !== undefined && !describeTurn(entry.turn).system,
+  );
+  const selected =
+    input.pairAlternating &&
+    convEntries.length === 2 &&
+    describeTurn(convEntries[0].turn).role === describeTurn(convEntries[1].turn).role
+      ? convEntries.slice(-1)
+      : convEntries;
+
+  const focusOrdinal = selected.at(-1)?.ordinal;
+  const { builtByTurnId } = budgetPageTurns({
+    entries: selected,
+    focusOrdinal,
+    target: input.thread,
+    owners: window.owners,
+    registry: input.registry,
+    include: new Set(),
+    reports,
+    overheadTokens: 0,
+    cap,
+    tokens,
   });
 
-  const turns: ProjectedHistoryTurn[] = [];
-  for (const entry of window.entries) {
-    if (entry.ordinal === undefined) continue;
-    const heading = describeTurn(entry.turn);
-    if (heading.system) continue;
-    const { described } = projectTurnBlocks({
-      turn: entry.turn,
-      blocks: entry.blocks,
-      registry: input.registry,
-    });
-
-    const prose: string[] = [];
-    const toolNames: string[] = [];
-    for (const { item } of described) {
-      if (item.kind === "message") prose.push(item.text);
-      else if (item.kind === "tool") toolNames.push(item.tool);
-    }
-
-    let rawText = prose.join("\n").trim();
-    if (!rawText && toolNames.length > 0) {
-      const summary = summarizeToolNames(toolNames);
-      rawText = input.refForHints
-        ? `Tools: ${summary} (expand: thread_history(${JSON.stringify({ ref: input.refForHints, expand: entry.ordinal })}))`
-        : `Tools: ${summary}`;
-    }
-
-    const capped = cap(rawText, input.maxTokensPerTurn);
-    turns.push({
-      ordinal: entry.ordinal,
-      turn: entry.turn,
-      role: heading.role as "user" | "assistant",
-      label: heading.label,
-      text: capped.text,
-      truncatedTokens: capped.truncated ? Math.max(1, capped.totalTokens - capped.shownTokens) : 0,
-    });
-  }
+  const turns = selected.flatMap((entry) => {
+    const built = builtByTurnId.get(entry.turn.id);
+    return built ? [built.historyTurn] : [];
+  });
 
   return {
     totalTurns: window.totalTurns,

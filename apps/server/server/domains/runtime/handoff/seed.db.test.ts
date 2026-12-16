@@ -268,7 +268,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
     });
 
-    it("renders tool-only turns, truncates long turns at 600 tokens, and omits history hints when unreadable", async () => {
+    it("renders tool-only turns, budgets cutoff as focus and earlier turn as preview, and omits history hints when unreadable", async () => {
       const a1 = await appendTurn({
         role: "assistant",
         blocks: [
@@ -282,10 +282,27 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
-      const longBody = "alpha beta gamma delta epsilon ".repeat(220);
+      const mediumBody = `${"alpha beta gamma delta epsilon ".repeat(300)}END_OF_MEDIUM_REPLY`;
       const a2 = await appendTurn({
         role: "assistant",
-        blocks: [{ blockType: "text", modelText: longBody, content: { text: longBody } }],
+        blocks: [{ blockType: "text", modelText: mediumBody, content: { text: mediumBody } }],
+      });
+      const longUserPrompt = `${"north south east west horizon ".repeat(200)}END_OF_USER_PROMPT`;
+      await appendTurn({
+        role: "user",
+        blocks: [
+          { blockType: "text", modelText: longUserPrompt, content: { text: longUserPrompt } },
+        ],
+      });
+      const longPlanReply = `${"chapter beat tension pacing reveal ".repeat(350)}END_OF_PLAN_REPLY`;
+      const a4 = await appendTurn({
+        role: "assistant",
+        blocks: [{ blockType: "text", modelText: longPlanReply, content: { text: longPlanReply } }],
+      });
+      const hugeReply = `${"one two three four five six seven eight ".repeat(1100)}END_OF_HUGE_REPLY`;
+      const a5 = await appendTurn({
+        role: "assistant",
+        blocks: [{ blockType: "text", modelText: hugeReply, content: { text: hugeReply } }],
       });
 
       const owner = await requireOwner();
@@ -301,31 +318,60 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         '[1] assistant\nTools: edit (expand: thread_history({"ref":"c14","expand":1}))',
       );
 
-      // Two consecutive assistant turns: does not pair [1] with [2], truncates [2] with expand hint
-      const truncatedReadable = await renderer.renderSeed({
+      // Two consecutive assistant turns: does not pair [1] with [2], keeps [2] whole under focus budget
+      const consecutiveAssistant = await renderer.renderSeed({
         owner,
         cutoffTurn: a2,
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(truncatedReadable.modelText).not.toContain("[1] assistant");
-      expect(truncatedReadable.modelText).toContain("[2] assistant");
-      expect(truncatedReadable.modelText).toMatch(
-        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c14","expand":2\}\)\]/,
-      );
-      expect(truncatedReadable.modelText).toContain(
+      expect(consecutiveAssistant.modelText).not.toContain("[1] assistant");
+      expect(consecutiveAssistant.modelText).toContain("[2] assistant");
+      expect(consecutiveAssistant.modelText).toContain("END_OF_MEDIUM_REPLY");
+      expect(consecutiveAssistant.modelText).not.toMatch(/\[\+[\d,]+ tokens:/);
+      expect(consecutiveAssistant.modelText).toContain(
         '- Earlier turns: thread_history({"ref":"c14","before":2})',
       );
 
-      // historyReadable = false (tools excludes thread_history): omits nav block and expand hints
+      // Paired exchange: earlier turn [3] is previewed with around hint, long final reply [4] comes through whole
+      const pairedLongReply = await renderer.renderSeed({
+        owner,
+        cutoffTurn: a4,
+        destinationBinding: bindingWithTools(),
+        inheritedBake: null,
+      });
+      expect(pairedLongReply.modelText).toContain("[3] user");
+      expect(pairedLongReply.modelText).not.toContain("END_OF_USER_PROMPT");
+      expect(pairedLongReply.modelText).toMatch(
+        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c14","around":3\}\)\]/,
+      );
+      expect(pairedLongReply.modelText).toContain("[4] assistant");
+      expect(pairedLongReply.modelText).toContain("END_OF_PLAN_REPLY");
+      expect(pairedLongReply.modelText).not.toContain('"expand":"4.');
+
+      // Focus turn exceeding page budget truncates with item expand hint ("5.1")
+      const truncatedFocus = await renderer.renderSeed({
+        owner,
+        cutoffTurn: a5,
+        destinationBinding: bindingWithTools(),
+        inheritedBake: null,
+      });
+      expect(truncatedFocus.modelText).toContain("[5] assistant");
+      expect(truncatedFocus.modelText).not.toContain("END_OF_HUGE_REPLY");
+      expect(truncatedFocus.modelText).toMatch(
+        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c14","expand":"5\.1"\}\)\]/,
+      );
+
+      // historyReadable = false (tools excludes thread_history): omits nav block and all thread_history hints
       const unreadable = await renderer.renderSeed({
         owner,
-        cutoffTurn: a2,
+        cutoffTurn: a5,
         destinationBinding: bindingWithTools(["read"]),
         inheritedBake: null,
       });
       expect(unreadable.modelText).not.toContain("To read more of");
       expect(unreadable.modelText).not.toContain("thread_history(");
+      expect(unreadable.modelText).toMatch(/\[\+[\d,]+ tokens truncated\]/);
     });
   });
 }
