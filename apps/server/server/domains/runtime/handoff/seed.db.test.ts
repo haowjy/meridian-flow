@@ -156,8 +156,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         name: "Seed Test Space",
       });
+      const ownerDraft = newDraftId();
+      await db.insert(schema.drafts).values({
+        id: ownerDraft,
+        projectId: PROJECT_ID,
+        createdBy: USER_ID,
+      });
       await db.insert(schema.threads).values({
-        draftId: newDraftId(),
+        draftId: ownerDraft,
         id: OWNER_THREAD_ID,
         projectId: PROJECT_ID,
         rootThreadId: OWNER_THREAD_ID,

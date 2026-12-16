@@ -13,15 +13,17 @@ lives in a fork, over empty Live for a draft-only document. Scratch and uploads 
 A draft belongs to a Work or is No Work. No Work reach and liveness come from
 all chats naming it ([audience](../../threads/.context/CONTEXT.md#creation-and-derivation)).
 Purge keeps a No Work draft if a surviving chat still names it. Pending counts
-are keyed by draft, not by its naming chats. Moving a chat leaves named Work
-drafts behind and uses the destination draft. When the mover is the only chat
-naming a No Work draft, the draft comes into the named Work to keep its pending
-changes reachable.
+are keyed by draft, not by its naming chats. Moving a chat leaves named Work drafts behind
+and uses the destination draft. When the mover is the sole chat naming a No Work draft,
+moving into a named Work carries that draft into the destination Work (even with no pending
+edits) so its edits stay reachable instead of being stranded; the chat stays on the carried
+draft unless another draft is requested.
 
 Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
 only the owning Space. Review and draft listing add readable attachments; detaching hides
-pending changes without disposing of them. A write to an attachment notifies the owner after
-commit without rewriting the Work.
+pending changes without disposing of them. Space draft listing (`GET /api/projects/:id/drafts`)
+excludes No Work drafts because placement only targets named-Work drafts. A write to an
+attachment notifies the owner after commit without rewriting the Work.
 
 ## Transaction and lock contracts
 

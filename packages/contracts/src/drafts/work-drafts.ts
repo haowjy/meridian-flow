@@ -28,6 +28,8 @@ export type SetChatDraftResult = {
 export type ProjectDraft = Omit<WorkDraft, "workId"> & { workId: WorkId | null };
 export type ProjectDraftsResponse = { drafts: ProjectDraft[] };
 
+export const UNNAMED_DRAFT_LABEL = "Unnamed draft";
+
 export function workDraftName(draft: Pick<WorkDraft, "name" | "isDefault">): string {
   return draft.name ?? (draft.isDefault ? "Main draft" : "Untitled draft");
 }

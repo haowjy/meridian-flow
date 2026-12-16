@@ -75,10 +75,7 @@ export const threads = pgTable(
       .references((): PgColumn => promptBakes.id),
     parentThreadId: uuid("parent_thread_id").$type<ThreadId>(),
     rootThreadId: uuid("root_thread_id").$type<ThreadId>().notNull(),
-    draftId: text("draft_id")
-      .$type<DraftId>()
-      .notNull()
-      .references((): PgColumn => drafts.id),
+    draftId: text("draft_id").$type<DraftId>().notNull(),
     originTurnId: uuid("origin_turn_id")
       .$type<TurnId>()
       .references((): PgColumn => turns.id),
@@ -132,6 +129,11 @@ export const threads = pgTable(
     index("threads_mcp_changelog_active")
       .on(table.createdByUserId, table.projectId)
       .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),
+    foreignKey({
+      columns: [table.projectId, table.draftId],
+      foreignColumns: [drafts.projectId, drafts.id],
+      name: "threads_draft_same_project_fk",
+    }),
     foreignKey({
       columns: [table.projectId, table.rootThreadId],
       foreignColumns: [table.projectId, table.id],

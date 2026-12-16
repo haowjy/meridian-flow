@@ -96,7 +96,6 @@ export async function handoffThreadAgent(
   deps: ThreadAgentSwapDeps & { handoffSeedRenderer: HandoffSeedRenderer },
   input: {
     id: string;
-    draftId?: DraftId;
     threadId: string;
     userId: string;
     originTurnId: string;
@@ -149,10 +148,10 @@ export async function handoffThreadAgent(
         projectId: lockedSource.projectId,
         workId,
         aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
-        source: { ...owner, draftId: lockedSource.draftId },
+        source: owner,
         initialPromptBakeId: inheritedBake?.id ?? null,
         originType: "handoff",
-        draftId: input.draftId,
+        draftIntent: { kind: "inherit", draftId: lockedSource.draftId as DraftId },
         overrides: input.overrides,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Handoff from ${lockedSource.title ?? "thread"}`,
@@ -282,8 +281,9 @@ export async function forkThreadAgent(
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        inheritDraft: own,
-        draftId: own || input.draftId !== lockedSource.draftId ? input.draftId : undefined,
+        draftIntent: own
+          ? { kind: "inherit", draftId: lockedSource.draftId as DraftId }
+          : { kind: "workDefault", freshId: input.draftId },
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,

@@ -215,6 +215,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       overrides: NO_OVERRIDES,
       title: input.title,
       source: input.sourceThread,
+      draftIntent: { kind: "inherit", draftId: input.sourceThread.draftId },
       originTurnId: input.originTurnId,
       originType: "fork",
     });

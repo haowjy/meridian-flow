@@ -202,8 +202,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               projectId: input.parentThread.projectId,
               aiWriteMode: parent.aiWriteMode,
               workId: parentWorkId,
-              sourceDraftId: parent.draftId,
-              draft: input.draft,
+              draftIntent:
+                input.draft === "new"
+                  ? { kind: "fresh" }
+                  : { kind: "inherit", draftId: parent.draftId as DraftId },
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,

@@ -304,25 +304,6 @@ CREATE TRIGGER document_forks_delete_room_snapshots AFTER DELETE ON public.docum
 
 CREATE TRIGGER tree_lists_delete_room_snapshots AFTER DELETE ON public.tree_lists FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
 
-CREATE FUNCTION public.mint_named_draft() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-  draft_project uuid;
-BEGIN
-  INSERT INTO drafts (id, project_id, created_by)
-    VALUES (NEW.draft_id, NEW.project_id, NEW.created_by_user_id)
-    ON CONFLICT (id) DO NOTHING;
-  SELECT project_id INTO draft_project FROM drafts WHERE id = NEW.draft_id;
-  IF draft_project <> NEW.project_id THEN
-    RAISE EXCEPTION 'draft % belongs to another project', NEW.draft_id USING ERRCODE = 'check_violation';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER threads_mint_draft BEFORE INSERT ON public.threads FOR EACH ROW EXECUTE FUNCTION public.mint_named_draft();
-
 CREATE FUNCTION public.notify_work_file_access() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
