@@ -58,7 +58,7 @@ export function useNewDocument(
         parentId,
         name: "Untitled",
         node: documentId,
-        provisional: true,
+        ...(!folder ? { provisional: true as const } : {}),
         kind: "document",
       });
       const { path } = made;
