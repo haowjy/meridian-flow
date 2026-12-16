@@ -3,7 +3,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { waitForPostgresLock, waitForWrite } from "../../../../test-support/lock-interleave.js";
 import { createTestWorkProjectionMutation } from "../../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../../context/adapters/lineage-scratch-lifecycle.js";
-import { createLocalFileAccessChanges } from "../../../file-policy/index.js";
 import {
   resetThreadWorkRaceFixture,
   THREAD_WORK_RACE,
@@ -45,7 +44,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
       hints: { publishProjectWorksHint: () => {} },
       db,
-      fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
     });
 

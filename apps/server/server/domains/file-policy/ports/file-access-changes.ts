@@ -1,17 +1,16 @@
-import { CLOSED_OWNER_WHYS } from "@meridian/contracts/commands";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import { z } from "zod";
 
 const appChange = z.union([
-  z.object({ workId: z.string(), closed: z.enum(CLOSED_OWNER_WHYS).optional() }),
   z.object({ projectId: z.string(), userId: z.string().optional() }),
   z.object({ documentId: z.string() }),
   z.object({ mountOriginId: z.string(), mountTargetId: z.string() }),
 ]);
 
-// Lineage and draft keys are emitted by triggers in the database baseline.
+// Work, lineage and draft keys are emitted by triggers in the database baseline.
 const fileAccessChange = z.union([
   appChange,
+  z.object({ workId: z.string() }),
   z.object({ rootThreadId: z.string() }),
   z.object({ draftId: z.string() }),
 ]);

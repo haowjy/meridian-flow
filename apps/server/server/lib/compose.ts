@@ -878,7 +878,6 @@ export async function createProductionApp(input: {
   workRepo = createDrizzleProjectWorkRepository({
     db,
     projectionMutation: workProjectionMutation,
-    fileAccessChanges,
     lineageScratch,
     hints: projectHints,
     arrivals: linkAheadRegistry,

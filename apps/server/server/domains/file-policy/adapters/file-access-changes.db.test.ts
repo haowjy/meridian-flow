@@ -1,9 +1,9 @@
 import { once } from "node:events";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { drafts, projects, threads, users } from "@meridian/database/schema";
+import { drafts, projects, threads, users, works } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeTestDatabase, deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
 import { createNoopEventSink } from "../../observability/index.js";
 import { fileAccessChangeKey } from "../ports/file-access-changes.js";
@@ -18,18 +18,22 @@ if (!url) {
     beforeEach(() => deleteDrizzleRows(db, [users]));
     afterAll(() => closeTestDatabase(db));
 
-    it("delivers thread and draft trigger keys through the production listener", async () => {
+    it("delivers thread, draft and Work trigger keys through the production listener", async () => {
       const userId = crypto.randomUUID();
       const projectId = crypto.randomUUID();
       const rootThreadId = crypto.randomUUID();
+      const workId = crypto.randomUUID();
       const draftId = "fileaccess01";
       await db.insert(users).values(conformanceUserValues(userId, "access-changes"));
       await db.insert(projects).values({ id: projectId, userId, name: "Serial" });
+      await db
+        .insert(works)
+        .values({ id: workId, projectId, createdByUserId: userId, name: "Revision", handle: "w1" });
       const changes = createPgFileAccessChanges({ db, eventSink: createNoopEventSink() });
       const { unlisten } = await changes.listen();
       const keyed = new EventTarget();
       const unsubscribe = changes.subscribe((change) =>
-        keyed.dispatchEvent(new Event(fileAccessChangeKey(change))),
+        keyed.dispatchEvent(new MessageEvent(fileAccessChangeKey(change), { data: change })),
       );
       const receive = (key: string) =>
         once(keyed, key, { signal: AbortSignal.timeout(1500) }).catch((cause) => {
@@ -51,6 +55,11 @@ if (!url) {
           receive(`draft:${draftId}`),
           db.update(drafts).set({ deletedAt: new Date() }).where(eq(drafts.id, draftId)),
         ]);
+        const [[event]] = await Promise.all([
+          receive(`work:${workId}`),
+          db.update(works).set({ archivedAt: new Date() }).where(eq(works.id, workId)),
+        ]);
+        expect(event.data).toEqual({ workId });
       } finally {
         unsubscribe();
         await unlisten();

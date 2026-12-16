@@ -173,11 +173,6 @@ export const LORO_ROOM_ERROR = {
   SERVER_ERROR: { code: RoomErrorCode.RejoinSuggested, reason: "server-error" },
 } as const;
 
-export function loroAccessChangedReason(why?: ClosedOwnerWhy): string {
-  const { reason } = LORO_ROOM_ERROR.ACCESS_CHANGED;
-  return why ? `${reason}:${why}` : reason;
-}
-
 export type LoroJoinExtra = { readOnlyWhy?: ClosedOwnerWhy; list?: string };
 
 export function encodeLoroJoinExtra(extra: LoroJoinExtra): Uint8Array {
@@ -210,7 +205,5 @@ export function decodeLoroJoinExtra(bytes: Uint8Array | undefined): LoroJoinExtr
 }
 
 export function loroRoomErrorOf(message: string) {
-  return Object.values(LORO_ROOM_ERROR).find(
-    (entry) => message === entry.reason || message.startsWith(`${entry.reason}:`),
-  );
+  return Object.values(LORO_ROOM_ERROR).find((entry) => message === entry.reason);
 }
