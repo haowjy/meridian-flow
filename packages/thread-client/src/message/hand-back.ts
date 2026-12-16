@@ -11,30 +11,35 @@ type InlinePlaceholder = {
   fallbackText: string;
 };
 
-function spelledLabel(text: string): string {
+function parseSpelledReference(text: string): { label: string; htmlCode: boolean } {
   if (text.startsWith("<a ")) {
     const start = text.indexOf(">");
     const end = text.lastIndexOf("</a>");
     if (start !== -1 && end > start) {
-      return text
-        .slice(start + 1, end)
-        .replaceAll("&lt;", "<")
-        .replaceAll("&gt;", ">")
-        .replaceAll("&quot;", '"')
-        .replaceAll("&amp;", "&");
+      let inner = text.slice(start + 1, end);
+      const htmlCode = inner.startsWith("<code>") && inner.endsWith("</code>");
+      if (htmlCode) inner = inner.slice("<code>".length, -"</code>".length);
+      return {
+        label: inner
+          .replaceAll("&lt;", "<")
+          .replaceAll("&gt;", ">")
+          .replaceAll("&quot;", '"')
+          .replaceAll("&amp;", "&"),
+        htmlCode,
+      };
     }
   }
-  if (!text.startsWith("[")) return text;
+  if (!text.startsWith("[")) return { label: text, htmlCode: false };
   let label = "";
   for (let index = 1; index < text.length; index += 1) {
     const character = text[index] as string;
     if (character === "\\" && index + 1 < text.length) {
       index += 1;
       label += text[index];
-    } else if (character === "]") return label;
+    } else if (character === "]") return { label, htmlCode: false };
     else label += character;
   }
-  return text;
+  return { label: text, htmlCode: false };
 }
 
 function replaceSentinelsWithFallback(
@@ -152,10 +157,11 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   const sentinel = createSentinel(rawText);
   const placeholders: InlinePlaceholder[] = [];
   let markdown = "";
-  const pushPlaceholder = (node: MessageInlineNode, fallbackText: string) => {
+  const pushPlaceholder = (node: MessageInlineNode, fallbackText: string, wrapCode = false) => {
     const id = placeholders.length;
     placeholders.push({ node, fallbackText });
-    markdown += sentinel.format(id);
+    const token = sentinel.format(id);
+    markdown += wrapCode ? `<code>${token}</code>` : token;
   };
 
   for (const block of blocks) {
@@ -171,27 +177,31 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
       );
     } else if (block.kind === "folder") {
       if (parseRequestId(block.folderId)) {
+        const { label, htmlCode } = parseSpelledReference(block.text);
         pushPlaceholder(
           referenceNode({
             kind: "folder",
             folderId: block.folderId,
             uri: block.uri,
-            label: spelledLabel(block.text),
+            label,
           }),
           block.text,
+          htmlCode,
         );
       } else {
         markdown += block.text;
       }
     } else if (parseRequestId(block.documentId)) {
+      const { label, htmlCode } = parseSpelledReference(block.text);
       pushPlaceholder(
         referenceNode({
           kind: "document",
           documentId: block.documentId,
           uri: block.uri,
-          label: spelledLabel(block.text),
+          label,
         }),
         block.text,
+        htmlCode,
       );
     } else {
       markdown += block.text;

@@ -145,7 +145,11 @@ export function serializeMessageDoc(
     else blocks.push({ type: "text", text: value });
   };
 
-  const prepareInlines = (nodes: readonly MessageDoc[], inHeading: boolean): MessageDoc[] => {
+  const prepareInlines = (
+    nodes: readonly MessageDoc[],
+    inHeading: boolean,
+    inTable: boolean,
+  ): MessageDoc[] => {
     const out: MessageDoc[] = [];
     for (const node of nodes) {
       if (node.type === "text") {
@@ -223,7 +227,7 @@ export function serializeMessageDoc(
           }
         }
         const marks = normalizeMarks(node.marks, { allowLink: false });
-        if (marks?.some((mark) => mark.type === "code")) {
+        if (!inTable && marks?.some((mark) => mark.type === "code")) {
           out.push({
             type: "text",
             text: sentinel.formatCodePill(id, longestBacktickRun(occurrence.text)),
@@ -241,12 +245,12 @@ export function serializeMessageDoc(
         }
         continue;
       }
-      if (node.content?.length) out.push(...prepareInlines(node.content, inHeading));
+      if (node.content?.length) out.push(...prepareInlines(node.content, inHeading, inTable));
     }
     return out;
   };
 
-  const prepareBlocks = (node: MessageDoc): PMNode[] => {
+  const prepareBlocks = (node: MessageDoc, inTable = false): PMNode[] => {
     if (node.type === "horizontal_rule") {
       return [
         schema.nodeFromJSON({
@@ -271,7 +275,7 @@ export function serializeMessageDoc(
       const rawLevel = typeof node.attrs?.level === "number" ? node.attrs.level : null;
       const level = rawLevel !== null ? Math.max(1, Math.min(6, Math.round(rawLevel))) : null;
       if (level !== null) {
-        const content = prepareInlines(node.content ?? [], true);
+        const content = prepareInlines(node.content ?? [], true, inTable);
         if (content.length === 0) return [];
         return [
           schema.nodeFromJSON({
@@ -288,7 +292,7 @@ export function serializeMessageDoc(
       const continuationPath =
         typeof node.attrs?.path === "string" ? node.attrs.path.replace(/!/g, "") : node.attrs?.path;
       return groups.map((group, index) => {
-        const content = prepareInlines(group, false);
+        const content = prepareInlines(group, false, inTable);
         const attrs =
           index === 0
             ? { ...node.attrs, level: null }
@@ -309,7 +313,7 @@ export function serializeMessageDoc(
           if (cell.type !== "table_header" && cell.type !== "table_cell") continue;
           const cellBlocks: PMNode[] = [];
           for (const block of cell.content ?? []) {
-            cellBlocks.push(...prepareBlocks(block));
+            cellBlocks.push(...prepareBlocks(block, true));
           }
           cells.push(
             schema.node(
@@ -324,7 +328,7 @@ export function serializeMessageDoc(
       if (rows.length === 0) return [];
       return [schema.node("table", node.attrs ?? null, rows)];
     }
-    const content = prepareInlines([node], false);
+    const content = prepareInlines([node], false, inTable);
     return content.length > 0 ? [schema.nodeFromJSON({ type: "paragraph", content })] : [];
   };
 
@@ -346,12 +350,13 @@ export function serializeMessageDoc(
     const index = match.index;
     if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
     const isHtmlLink = match[4] !== undefined;
+    const isCodeHtmlLink = match[5] !== undefined;
     const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4]);
     const occurrence = occurrences[id];
     if (occurrence) {
       const reference = isHtmlLink ? occurrenceMeta.get(id) : undefined;
       if (reference && occurrence.type === "reference") {
-        const htmlText = referenceHtmlSpelling(reference);
+        const htmlText = referenceHtmlSpelling(reference, { code: isCodeHtmlLink });
         blocks.push({ ...occurrence, text: htmlText });
         text += htmlText;
       } else {

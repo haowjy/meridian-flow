@@ -274,7 +274,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       },
     });
     return createComposerEditorExtensions({
-      assetRenderContext: uploadProjectId ? { projectId: uploadProjectId } : undefined,
       atReferences: {
         catalog: () => {
           const catalog = referenceCatalogRef.current;
@@ -292,7 +291,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       },
       extraExtensions: [ComposerPasteExtension, ...(extraExtensions ?? [])],
     });
-  }, [entriesDoor, extraExtensions, filesDoor, skillDoor, uploadProjectId]);
+  }, [entriesDoor, extraExtensions, filesDoor, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({

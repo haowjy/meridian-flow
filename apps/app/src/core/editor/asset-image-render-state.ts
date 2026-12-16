@@ -24,6 +24,7 @@ import {
 } from "./images";
 import {
   type LinkAnswerCache,
+  type LinkAssignmentScope,
   type LinkKey,
   type LinkResolutionEntry,
   linkCacheKey,
@@ -110,7 +111,7 @@ function goneMessage(): string {
   return t`This image is no longer available.`;
 }
 
-function useLinkGeneration(resolution: LinkAnswerCache | null): unknown {
+function useLinkGeneration(resolution: LinkAnswerCache | null): LinkAssignmentScope | null {
   const subscribe = useMemo(() => resolution?.subscribe ?? noSubscription, [resolution]);
   return useSyncExternalStore(subscribe, () => resolution?.assignment ?? null);
 }
@@ -162,9 +163,11 @@ export function useAssetImageRenderState(input: {
   ref?: unknown;
   links?: MountedLinks | null;
 }): [AssetImageRenderState, AssetImageRenderActions] {
-  const { projectId, owner, src } = input;
+  const { owner, src } = input;
   const resolution = input.links?.resolution ?? null;
   const requester = input.links?.requester ?? null;
+  const generation = useLinkGeneration(resolution);
+  const projectId = generation?.projectId ?? input.projectId;
   const stored = pictureKeyOfNode({ ref: input.ref, src });
   const keyRef = stored?.ref ?? null;
   const keyLink = stored?.href ?? null;
@@ -191,7 +194,6 @@ export function useAssetImageRenderState(input: {
   const fileFactsRef = useRef<AssetFileFacts | null>(null);
   const undrawableRef = useRef<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
-  const generation = useLinkGeneration(resolution);
   const generationRef = useRef(generation);
   generationRef.current = generation;
   const [gone, setGone] = useState<{ picture: string; generation: unknown } | null>(null);

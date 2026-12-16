@@ -356,14 +356,12 @@ export function createProseCoreExtensions({
 }
 
 export type CreateComposerExtensionsOptions = {
-  assetRenderContext?: AssetRenderContext;
   atReferences?: AtReferenceExtensionOptions;
   landing?: CreateProseCoreOptions["landing"];
   extraExtensions?: Extensions;
 };
 
 export function createComposerEditorExtensions({
-  assetRenderContext,
   atReferences,
   landing,
   extraExtensions = [],
@@ -373,7 +371,6 @@ export function createComposerEditorExtensions({
       documentNode: ComposerDocument,
       localHistory: true,
       plainCodeBlock: true,
-      assetRenderContext,
       atReferences,
       landing,
     }),

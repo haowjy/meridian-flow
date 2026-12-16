@@ -65,9 +65,13 @@ export function referenceSpelling(value: SpelledReference): string {
 }
 
 /** The spelling of a reference inside a table, whose cells are stored as HTML. */
-export function referenceHtmlSpelling(value: SpelledReference): string {
+export function referenceHtmlSpelling(
+  value: SpelledReference,
+  options: { code?: boolean } = {},
+): string {
   const href = spellDocumentHref(null, { kind: value.kind, uri: value.uri });
-  return `<a href="${escapeHtmlText(href).replaceAll('"', "&quot;")}">${escapeHtmlText(value.label)}</a>`;
+  const label = escapeHtmlText(value.label);
+  return `<a href="${escapeHtmlText(href).replaceAll('"', "&quot;")}">${options.code ? `<code>${label}</code>` : label}</a>`;
 }
 
 function escapeHtmlText(value: string): string {
