@@ -35,7 +35,7 @@ export function createDrizzleThreadWorksRepository(
     draftId?: DraftId,
   ) {
     const carried = await moveChatDraft(db, threadId, workId, draftId);
-    if (carried) workCounts.recountAtCommit(projectId, { workIds: [workId], draftIds: [] });
+    if (carried) workCounts.recountAtCommit(projectId, { works: [workId] });
   }
 
   async function promote(threadId: ThreadId, workId: WorkId, projectId: ProjectId) {

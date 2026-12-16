@@ -356,10 +356,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           liveThreadIds: lockedTree.liveThreadIds,
           at: restoredAt,
         });
-        projectionMutation.recountAtCommit(existing.projectId, {
-          workIds: [id],
-          draftIds: [],
-        });
+        projectionMutation.recountAtCommit(existing.projectId, { works: [id] });
         await lineageScratch.reconcile(lockedTree.threadIds);
         if (arriving.length > 0) await deps.arrivals?.settleArrivals(arriving);
         lifecycleChanged(existing);

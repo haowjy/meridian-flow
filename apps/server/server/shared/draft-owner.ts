@@ -14,8 +14,6 @@ import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, desc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
-export type OwnerIds = { workIds: string[]; draftIds: DraftId[] };
-
 export type OwnerFate = ClosedOwnerWhy | "purged" | null;
 export type OwnerRequest = { draftId: DraftId } | { scratchOwner: DraftOwner };
 type WriteOwner = { projectId: string } & (OwnerRequest | { threadId: string });

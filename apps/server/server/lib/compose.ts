@@ -538,7 +538,7 @@ export async function createProductionApp(input: {
       readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
       summaries: (input) => documentSync.readChapterLinkSummaries(input),
     },
-    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
+    recountAtCommit: (project, set) => workProjectionMutation.recountAtCommit(project, set),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     onDocumentLocationsChanged: (documentIds) => {
       for (const id of documentIds) documentSync.documentDerivations.schedule(id);

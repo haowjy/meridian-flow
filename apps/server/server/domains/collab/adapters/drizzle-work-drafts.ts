@@ -239,10 +239,7 @@ export function createDrizzleWorkDrafts(
           .where(eq(threads.draftId, draftId))
           .returning({ id: threads.id });
         for (const { id } of repointed) deps.publishChatRow?.(id);
-        deps.workProjection.recountAtCommit(projectId, {
-          workIds: [workId],
-          draftIds: [],
-        });
+        deps.workProjection.recountAtCommit(projectId, { works: [workId] });
         deps.workProjection.liveChangedUnder([draftId]);
         return {
           draftId,
@@ -271,10 +268,7 @@ export function createDrizzleWorkDrafts(
             .returning({ id: threads.id });
           for (const { id } of movedBack) deps.publishChatRow?.(id);
         }
-        deps.workProjection.recountAtCommit(projectId, {
-          workIds: [workId],
-          draftIds: [],
-        });
+        deps.workProjection.recountAtCommit(projectId, { works: [workId] });
         deps.workProjection.liveChangedUnder([draftId]);
         return answer(restored);
       }),
