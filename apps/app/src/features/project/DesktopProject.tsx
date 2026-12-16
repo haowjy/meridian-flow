@@ -13,13 +13,13 @@ import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressComma
 import { focusMain } from "@/features/editor/focus-on-open";
 import { cn } from "@/lib/utils";
 import { ChatPaneController } from "./ChatPaneController";
+import { ChatHome } from "./chat/ChatHome";
 import { ChatSurface } from "./chat/ChatSurface";
-import { RecentChatsLanding } from "./chat/RecentChatsLanding";
 import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "./context/DocumentHost";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
 import { subscribeTreeReveal } from "./context/tree-reveal";
 import { useDocumentStanding } from "./context/use-document-standing";
-import { useNewDocument } from "./context/use-new-document";
+import { type NewDocumentSideMeta, useNewDocument } from "./context/use-new-document";
 import {
   NO_HELD_PANELS,
   type PanelSlotId,
@@ -146,6 +146,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const { canEditSpace } = useSpaceRole(projectId);
   const createDocument = useNewDocument(projectId, props.contextLive ? open : null);
   const onNewDocument = canEditSpace ? createDocument : undefined;
+  const onNewUnfiledDocument = onNewDocument ? () => onNewDocument() : undefined;
   const accountId = useAccountId();
   const showDocumentRecents = () => {
     navigateBrowse(accountId, projectId, null);
@@ -173,8 +174,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               kind="document"
               open={open}
               mainTab={{ kind: "document", document: tab }}
-              onShowRecents={showDocumentRecents}
-              onNew={onNewDocument}
+              onShowHome={showDocumentRecents}
+              onNew={onNewUnfiledDocument}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
@@ -193,8 +194,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const sideChat = side.item?.kind === "chat" ? side.item : null;
   const chatThread = useHostChatId();
   const chatOnScreen = useChatOnScreen();
-  const chatRecents = mainChat?.kind === "chat-recents";
-  const chatInMain = mainChat !== null && !chatRecents;
+  const chatHome = mainChat?.kind === "home";
+  const chatInMain = mainChat?.kind === "thread";
   const chatHost: SlotGridHost = {
     key: "chat",
     slot: chatInMain ? "center" : sideChat && sideOpen ? "side" : null,
@@ -217,7 +218,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               chatInMain ? (
                 <ChatPaneController
                   projectId={projectId}
-                  threadId={chatThread}
+                  threadId={mainChat.threadId}
                   open={open}
                   sidebarToggle={sidebarToggle}
                   contextToggle={sideToggle}
@@ -229,7 +230,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                   onOpenInMain={
                     chatThread
                       ? () => void chat.openChat(chatThread)
-                      : () => void chat.openNewChat()
+                      : () => void chat.openChatHome()
                   }
                 />
               )
@@ -271,20 +272,19 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     ...documentHosts,
     chatHost,
   ];
-  if (chatRecents || (!mainChat && !mainTab))
+  if (chatHome || (!mainChat && !mainTab))
     hosts.push({
       key: "main",
       slot: "center",
       children: (
         <main className="flex min-h-0 flex-1 flex-col">
-          {chatRecents ? (
+          {chatHome ? (
             <MainHeader
               projectId={projectId}
               kind="chat"
               open={open}
               landing
-              onShowRecents={() => void chat.openChatRecents()}
-              onNew={canEditSpace ? () => void chat.openNewChat() : undefined}
+              onShowHome={() => void chat.openChatHome()}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
@@ -309,15 +309,15 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                   />
                 ) : undefined
               }
-              onShowRecents={showDocumentRecents}
-              onNew={onNewDocument}
+              onShowHome={showDocumentRecents}
+              onNew={onNewUnfiledDocument}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
           )}
           <div className="page-sheet relative flex min-h-0 flex-1 flex-col">
-            {chatRecents ? (
-              <RecentChatsLanding projectId={projectId} />
+            {chatHome ? (
+              <ChatHome projectId={projectId} />
             ) : (
               <ProjectRouteBoundary {...mask}>
                 {!props.contextLive ? null : trashedId ? (
@@ -420,8 +420,8 @@ function SideEmpty({
   const folderId = useCurrentBrowseFolder(accountId, projectId);
   const place = usePlace();
   const openInSide = useCallback(
-    (documentId: string) => {
-      place({ kind: "document", documentId });
+    (documentId: string, meta?: NewDocumentSideMeta) => {
+      place({ kind: "document", documentId, ...meta });
     },
     [place],
   );

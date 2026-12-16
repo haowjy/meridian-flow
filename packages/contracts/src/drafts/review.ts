@@ -81,6 +81,7 @@ export interface DocumentDraftHintsResponse {
 }
 
 export interface DraftItemsResponse {
+  workId?: string | null;
   items: DraftItem[];
   folders: { id: string; listId: string }[];
   lists: DraftListScope[];

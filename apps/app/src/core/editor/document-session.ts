@@ -418,12 +418,18 @@ export class DocumentSession {
     this.transportProvider = provider;
     this.resolveTransportAttached();
     this.unsubscribers.push(
-      provider.subscribeStatus((state) => {
-        this.transportState = state;
-        if (state.kind === "unauthorized" || state.kind === "reset") this.stopTabs();
+      provider.subscribeState((next) => {
+        const { status } = next;
+        this.transportState = status;
+        this.transportAcknowledged = next.acknowledged;
+        if (next.access !== null) {
+          this.access = next.access;
+          this.readOnlyWhy = next.readOnlyWhy;
+        }
+        if (status.kind === "unauthorized" || status.kind === "reset") this.stopTabs();
         if (
-          state.kind === "reset" &&
-          state.reason === LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode
+          status.kind === "reset" &&
+          status.reason === LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode
         ) {
           requireReload();
           this.raiseSchemaFence({ reason: "client-superseded" });
@@ -431,27 +437,19 @@ export class DocumentSession {
         if (
           !this.discard &&
           this.onCopyRefused &&
-          ((state.kind === "reset" && state.disposition === "removed") ||
-            (state.kind === "terminal" && state.reason === LORO_ROOM_ERROR.CORRUPT_UPDATE.reason) ||
-            (state.kind === "unauthorized" &&
-              state.reason === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode &&
-              state.code === LORO_JOIN_ERROR.PERMISSION_DENIED.code))
+          ((status.kind === "reset" && status.disposition === "removed") ||
+            (status.kind === "terminal" &&
+              status.reason === LORO_ROOM_ERROR.CORRUPT_UPDATE.reason) ||
+            (status.kind === "unauthorized" &&
+              status.reason === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode &&
+              status.code === LORO_JOIN_ERROR.PERMISSION_DENIED.code))
         ) {
           this.discard = this.discardLocalCopy(this.onCopyRefused);
           void this.discard.catch(reportError);
         }
-        if (historyCutOff(state)) this.holdsUndeliverable = this.computeUndeliverable();
-        this.recomputeStatus();
-      }),
-      provider.subscribeAccess((access, readOnlyWhy) => {
-        this.access = access;
-        this.readOnlyWhy = readOnlyWhy;
-        this.holdsUndeliverable = access === "read" && this.computeUndeliverable();
-        this.recomputeStatus();
-        this.emit();
-      }),
-      provider.subscribeServerAcknowledgement((acknowledged) => {
-        this.transportAcknowledged = acknowledged;
+        if (next.access === "read" || historyCutOff(status))
+          this.holdsUndeliverable = this.computeUndeliverable();
+        else if (next.access === "edit") this.holdsUndeliverable = false;
         this.recomputeStatus();
       }),
       provider.subscribeSaved(() => {
@@ -844,7 +842,7 @@ export class DocumentSession {
     const acknowledged =
       next === "synced" &&
       (this.access === "read" ? !this.holdsUndeliverable : this.transportAcknowledged);
-    const key = `${next}|${acknowledged}|${this.saveFailed}|${this.holdsUndeliverable}|${this.hasUnsavedEdits()}`;
+    const key = `${next}|${acknowledged}|${this.access ?? ""}|${this.readOnlyWhy ?? ""}|${this.saveFailed}|${this.holdsUndeliverable}|${this.hasUnacknowledgedEdits()}|${this.hasUnsavedEdits()}`;
     if (key === this.emittedKey && this.transportState === this.lastEmittedState) return;
     this.emittedKey = key;
     this.lastEmittedState = this.transportState;

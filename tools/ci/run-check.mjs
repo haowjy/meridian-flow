@@ -80,10 +80,13 @@ function appendFailureLog(failedResults) {
 
 function runCheck(check) {
   const args = fullRun ? [] : (check.changedArgs ?? []);
+  const pnpmArgs = check.showOutput
+    ? ["run", "--silent", check.script, ...args]
+    : ["run", check.script, ...args];
   const startedAt = performance.now();
   return new Promise((resolve) => {
     const chunks = [];
-    const child = spawn("pnpm", ["run", check.script, ...args], {
+    const child = spawn("pnpm", pnpmArgs, {
       cwd: REPO_ROOT,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -118,6 +121,11 @@ const results = await Promise.all(
     const seconds = (result.durationMs / 1000).toFixed(2);
     const mark = result.code === 0 ? "✓" : "✗";
     console.log(`${mark} ${result.name} (${seconds}s)`);
+    if (result.code === 0 && check.showOutput && result.output.trim()) {
+      for (const line of result.output.trimEnd().split(/\r?\n/)) {
+        console.log(`  ${line}`);
+      }
+    }
     return result;
   }),
 );

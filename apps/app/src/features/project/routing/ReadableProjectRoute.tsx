@@ -94,7 +94,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       ? parsed.address
       : {
           projectId: project.id,
-          destination: { kind: "new-chat" },
+          destination: { kind: "chat-home" },
         };
   const destination = address.destination;
   const [navigation, setNavigation] = useState<ReturnType<typeof createProjectNavigation> | null>(
@@ -106,11 +106,9 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     mainChat:
       destination.kind === "chat"
         ? { kind: "thread", threadId: destination.chatId }
-        : destination.kind === "new-chat"
-          ? { kind: "new" }
-          : destination.kind === "chat-recents"
-            ? { kind: "chat-recents" }
-            : null,
+        : destination.kind === "chat-home"
+          ? { kind: "home" }
+          : null,
     go: (next, options) => go(toDestination(next), options),
   });
   const editorScope = useWorkScopeState(projectId);
@@ -621,15 +619,6 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
         if (!navigation || !address.review || address.changeId === changeId) return;
         void navigation.replaceIfCurrent(navigation.capture(), { ...address, changeId });
       },
-      retarget: (review) => {
-        const { navigation, address } = latest.current;
-        if (!navigation || !address.itemKey || address.review === review) return;
-        void navigation.replaceIfCurrent(navigation.capture(), {
-          ...address,
-          review,
-          changeId: undefined,
-        });
-      },
     }),
     [history],
   );
@@ -732,7 +721,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
             activeContextChat={locatorOwner.rootThreadId ?? null}
             draftItemKey={itemKey}
             draftOwner={draftOwner}
-            reviewTarget={address.review}
+            reviewing={address.review}
             reviewChangeId={address.changeId}
             reviewControls={reviewControls}
             mainAddressDocumentId={addressDocumentId}

@@ -56,7 +56,7 @@ export const projects = pgTable(
       .on(table.userId)
       .where(sql`${table.isPersonal} = true AND ${table.deletedAt} IS NULL`),
     index("projects_user_last_activity_active")
-      .on(table.userId, table.lastActivityAt.desc())
+      .on(table.userId, table.lastActivityAt.desc().nullsFirst())
       .where(sql`${table.deletedAt} IS NULL`),
   ],
 );
@@ -121,7 +121,7 @@ export const works = pgTable(
   },
   (table) => [
     index("works_project_updated_active")
-      .on(table.projectId, table.updatedAt.desc())
+      .on(table.projectId, table.updatedAt.desc().nullsFirst())
       .where(sql`${table.deletedAt} IS NULL`),
     uniqueIndex("works_project_handle")
       .on(table.projectId, table.handle)

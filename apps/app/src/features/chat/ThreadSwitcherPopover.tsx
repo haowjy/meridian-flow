@@ -10,13 +10,14 @@ import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
+import { MatchSnippet } from "@/components/ui/match-snippet";
 import {
   focusPickerOnOpen,
   Picker,
   PickerResults,
-  PickerSearch,
   PickerSection,
   PickerSeparator,
+  SettledPickerSearch,
 } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
@@ -41,15 +42,14 @@ export function ThreadSwitcherPopover({
   onRename?: () => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
-  const { openChat: onSelectThread, openNewChat } = useChatNavigation();
+  const { openChat: onSelectThread, openChatHome } = useChatNavigation();
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const contentRef = useRef<HTMLDivElement>(null);
   const focusHandoff = useRef(false);
   const now = useClock(30_000);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const search = query.trim();
-  const feed = useProjectChatFeed(projectId, { search: search || null, enabled: open });
+  const [search, setSearch] = useState<string | null>(null);
+  const feed = useProjectChatFeed(projectId, { search, enabled: open });
 
   const { workGroups, ungrouped, showGroupHeaders } = useMemo(() => {
     const byWork = new Map<string, { id: string; name: string; items: ProjectChatItem[] }>();
@@ -77,7 +77,7 @@ export function ThreadSwitcherPopover({
   const changeOpen = (nextOpen: boolean) => {
     if (nextOpen) focusHandoff.current = false;
     setOpen(nextOpen);
-    if (!nextOpen) setQuery("");
+    if (!nextOpen) setSearch(null);
   };
 
   const selectThread = (threadId: string) => {
@@ -101,6 +101,7 @@ export function ThreadSwitcherPopover({
           current={active ? "page" : false}
           onOpen={() => selectThread(thread.id)}
           title={displayThreadTitle(thread.title)}
+          detail={thread.match ? <MatchSnippet {...thread.match} /> : undefined}
           meta={
             <>
               <span className="font-medium">
@@ -154,9 +155,9 @@ export function ThreadSwitcherPopover({
         }}
       >
         <Picker label={t`Switch chat`} busy={feed.isFetching}>
-          <PickerSearch
-            value={query}
-            onChange={setQuery}
+          <SettledPickerSearch
+            value={search}
+            onSettle={setSearch}
             count={feed.items.length}
             hasMore={feed.hasNextPage}
             onSubmit={() => {
@@ -197,7 +198,7 @@ export function ThreadSwitcherPopover({
                   onOpen={() => {
                     focusHandoff.current = true;
                     changeOpen(false);
-                    void openNewChat();
+                    void openChatHome();
                   }}
                 />
               </li>

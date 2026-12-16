@@ -23,6 +23,7 @@ export const TOOL_CATALOG = [
   "thread_message",
   "thread_report",
   "thread_ls",
+  "thread_search",
   "thread_history",
   "return_result",
   "mcp_describe",

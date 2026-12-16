@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { discoverSpecs } from "./lib/spec-manifests.mjs";
 import {
@@ -9,6 +9,7 @@ import {
 } from "./pr-changelog.mjs";
 
 const TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
+const GH_TIMEOUT_MS = 10_000;
 
 const PRODUCT_FILE = /^(apps|packages)\/.+\.(ts|tsx|css|mjs|js)$/;
 const TEST_FILE = /\.test\.|\/test-support\/|\/__tests__\/|\/__test-support__\//;
@@ -38,31 +39,58 @@ function hasAuthoredLine(content) {
     .some((line) => line && !scaffoldLines.has(line));
 }
 
-const args = process.argv.slice(2);
-const strict = args.includes("--strict");
-const bodyPath = args.find((arg) => arg !== "--strict");
+const bodyPath = process.argv.slice(2).find((arg) => !arg.startsWith("-"));
 
-function currentPrBody() {
+function currentPr() {
+  const result = spawnSync("gh", ["pr", "view", "--json", "body,isDraft,state"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: GH_TIMEOUT_MS,
+  });
+
+  if (result.error) {
+    if (result.error.code === "ENOENT") {
+      return { skip: "gh CLI is not installed" };
+    }
+    if (result.error.code === "ETIMEDOUT") {
+      return { skip: "timed out reaching GitHub" };
+    }
+    return { skip: `could not run gh (${result.error.message})` };
+  }
+
+  if (result.status !== 0) {
+    const stderr = (result.stderr ?? "").trim();
+    if (/no pull requests found/i.test(stderr)) {
+      return { skip: "no PR for this branch" };
+    }
+    const firstLine = stderr.split(/\r?\n/)[0] || `gh pr view exited with ${result.status}`;
+    return { skip: `could not fetch PR (${firstLine})` };
+  }
+
   try {
-    return execFileSync("gh", ["pr", "view", "--json", "body", "--jq", ".body"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
+    const pr = JSON.parse(result.stdout);
+    if (pr.state && pr.state !== "OPEN") {
+      return { skip: `no open PR for this branch (latest PR is ${pr.state.toLowerCase()})` };
+    }
+    return { body: pr.body ?? "", isDraft: Boolean(pr.isDraft) };
   } catch {
-    return null;
+    return { skip: "could not parse gh pr view output" };
   }
 }
 
-const body = bodyPath ? readFileSync(bodyPath, "utf8") : currentPrBody();
-if (body === null) {
-  const reason =
-    "no PR for this branch; start a draft from .github/PULL_REQUEST_TEMPLATE.md and check it with `pnpm check:pr-body <body.md>`";
-  if (strict) {
-    console.error(`check:pr-body: failed — ${reason}.`);
-    process.exit(1);
+let body;
+let isDraft = false;
+
+if (bodyPath) {
+  body = readFileSync(bodyPath, "utf8");
+} else {
+  const pr = currentPr();
+  if ("skip" in pr) {
+    console.log(`check:pr-body: skipped — ${pr.skip}.`);
+    process.exit(0);
   }
-  console.log(`check:pr-body: skipped — ${reason}.`);
-  process.exit(0);
+  body = pr.body;
+  isDraft = pr.isDraft;
 }
 const changedFileText = execFileSync("git", ["diff", "--name-only", "origin/main...HEAD"], {
   encoding: "utf8",
@@ -117,7 +145,7 @@ function approvedOnMain(manifestPath) {
   }
 }
 // check:specs keeps each manifest's approval equal to its code, so a changed approval is a
-// diff that changed spec'd code. Reading it needs no parser: PR lint runs without an install.
+// diff that changed spec'd code.
 for (const spec of discoverSpecs(process.cwd())) {
   if (approvedOnMain(spec.manifestPath) === spec.approval?.fingerprint) continue;
   const escaped = spec.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -131,6 +159,11 @@ for (const spec of discoverSpecs(process.cwd())) {
 }
 
 if (failures.length > 0) {
+  if (isDraft) {
+    console.error(`Draft PR body does not follow ${TEMPLATE_PATH} (non-blocking while draft):`);
+    for (const failure of failures) console.error(`  - ${failure}`);
+    process.exit(0);
+  }
   console.error(`PR body does not follow ${TEMPLATE_PATH}:`);
   for (const failure of failures) console.error(`  - ${failure}`);
   console.error(

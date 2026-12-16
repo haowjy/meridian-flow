@@ -132,7 +132,7 @@ export function mapPromptBake(row: typeof schema.promptBakes.$inferSelect): Prom
   };
 }
 
-export function mapBlock(row: typeof schema.turnBlocks.$inferSelect): Block {
+export function mapBlock(row: schema.TurnBlockRow): Block {
   const modelText = row.modelText ?? "";
   const textContent = modelText.length > 0 ? modelText : null;
   return {

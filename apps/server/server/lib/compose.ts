@@ -1203,7 +1203,6 @@ export async function createProductionApp(input: {
     repos: threadRepos,
     statusReader: rawRunClaim,
     registry: toolRegistry,
-    chatFiles: contextPorts.chatFiles,
     async tokenizer(caller) {
       const modelId = await threadModelId({
         thread: caller,

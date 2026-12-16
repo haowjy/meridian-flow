@@ -136,7 +136,7 @@ export class ChatDeletes {
       const work = restored.keptWith;
       held.notice = { ...held.notice, status: "kept", keptWith: work };
       this.publish();
-      announce(t`${title} comes back when ${work} is restored`);
+      announce(t`Couldn't restore ${title} because ${work} was deleted`);
       return false;
     }
     this.update(held, "failed");
@@ -221,7 +221,7 @@ export class ChatDeletes {
       current: readLastShownChat(accountId, projectId) === threadId,
     };
     navigation.forgetChat(threadId);
-    if (taken.main) void navigation.openNewChat({ replace: true, focus: false });
+    if (taken.main) void navigation.openChatHome({ replace: true, focus: false });
     return taken;
   }
 
@@ -230,7 +230,7 @@ export class ChatDeletes {
     const navigation = this.ports.navigation();
     if (taken.current && readLastShownChat(accountId, projectId) === null)
       writeLastShownChat(accountId, projectId, threadId);
-    if (taken.main && navigation.display?.kind === "new")
+    if (taken.main && navigation.display?.kind === "home")
       void navigation.openChat(threadId, { replace: true });
   }
 

@@ -30,8 +30,10 @@ function thread(input: {
 function repo(threads: Thread[]) {
   const byId = new Map(threads.map((entry) => [entry.id, entry]));
   return {
-    async findLiveByProjectRef(projectId: string, ref: string) {
-      return threads.find((entry) => entry.projectId === projectId && entry.ref === ref) ?? null;
+    async findReadableByRef(reader: { projectId: string }, ref: string) {
+      return (
+        threads.find((entry) => entry.projectId === reader.projectId && entry.ref === ref) ?? null
+      );
     },
     async findById(id: ThreadId) {
       return byId.get(id) ?? null;

@@ -242,7 +242,7 @@ function closedUndoMessage(command: "undo" | "revert", why: ClosedOwnerWhy | und
     case "chat_frozen":
       return "The change stayed because undo would write into a chat in Trash. Restore the chat before undoing the change.";
     case "work_deleted":
-      return "The change stayed because undo would write into a deleted Work. Restore the Work before undoing the change.";
+      return "The change stayed because undo would write into a deleted Work.";
     case "work_archived":
       return "The change stayed because undo would write into an archived Work. Unarchive the Work before undoing the change.";
     default:

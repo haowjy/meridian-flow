@@ -54,13 +54,13 @@ async function draftOfProject(
   deps: DraftRouteServices,
   input: { projectId: ProjectId; draft: string; userId: UserId },
   minimum: SpaceRole = "read",
-): Promise<{ draft: DraftId; stored: boolean }> {
+): Promise<{ draft: DraftId; stored: boolean; workId: string | null }> {
   await requireSpaceRole(deps, input.projectId, input.userId, minimum);
   if (!isDraftId(input.draft)) throw createError({ statusCode: 400, message: "Invalid draft" });
   const found = await deps.documentSync.drafts.ownerOf(input.draft);
   if (found && found.draft.projectId !== input.projectId)
     throw createError({ statusCode: 404, message: "Draft not found" });
-  return { draft: input.draft, stored: found !== null };
+  return { draft: input.draft, stored: found !== null, workId: found?.draft.workId ?? null };
 }
 
 const PressBody = z.union([
@@ -107,8 +107,8 @@ export async function handleDraftListRequest(
   deps: DraftRouteServices,
   input: { projectId: ProjectId; draft: string; userId: UserId; listId?: string },
 ): Promise<DraftItemsResponse> {
-  const { draft, stored } = await draftOfProject(deps, input);
-  if (!stored) return { items: [], folders: [], lists: [] };
+  const { draft, stored, workId } = await draftOfProject(deps, input);
+  if (!stored) return { workId: null, items: [], folders: [], lists: [] };
   const listed = await deps.documentSync.draftReview.listItems({
     draft,
     accountId: input.userId,
@@ -133,6 +133,7 @@ export async function handleDraftListRequest(
     (item) => readable.has(item.documentId) || liveReadable.has(item.documentId),
   );
   return {
+    workId,
     items: visible.map((item) => toWireItem(item, listed.threadTitles)),
     folders: listed.folders,
     lists: listed.lists,

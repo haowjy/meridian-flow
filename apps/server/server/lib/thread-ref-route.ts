@@ -3,32 +3,22 @@ import { parseThreadRef, type Thread } from "@meridian/contracts/threads";
 import { createError } from "nitro/h3";
 import { type ProjectRepository, requireSpaceRole } from "../domains/projects/index.js";
 import type { ThreadRepository } from "../domains/threads/index.js";
-import { canViewChat } from "../shared/space-visibility.js";
 
 export async function handleGetThreadByRef(
   deps: {
     projectRepo: Pick<ProjectRepository, "findForMember">;
-    threads: Pick<ThreadRepository, "findLiveByProjectRef">;
+    threads: Pick<ThreadRepository, "findReadableByRef">;
   },
   input: { projectId: string; userId: UserId; ref: string },
 ): Promise<Thread> {
-  const { role } = await requireSpaceRole(
-    { projects: deps.projectRepo },
-    input.projectId,
-    input.userId,
-    "read",
-  );
+  await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
   const notFound = () =>
     createError({ statusCode: 404, message: `No live thread ${input.ref} in this project` });
   if (!parseThreadRef(input.ref)) throw notFound();
-  const thread = await deps.threads.findLiveByProjectRef(input.projectId as ProjectId, input.ref);
-  if (
-    !thread ||
-    !canViewChat(
-      { role, userId: input.userId },
-      { visibility: thread.visibility, createdByUserId: thread.userId },
-    )
-  )
-    throw notFound();
+  const thread = await deps.threads.findReadableByRef(
+    { projectId: input.projectId as ProjectId, userId: input.userId },
+    input.ref,
+  );
+  if (!thread) throw notFound();
   return thread;
 }

@@ -6,12 +6,13 @@ import { DraftNoticeLine, useDocumentNotice } from "@/features/draft-review/Comm
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useOpenInEditor } from "./context/open-project-document";
+import type { ProjectMenuFolder } from "./context/use-project-menu-source";
 import { DocumentChoices } from "./side/DocumentChoices";
 
 type RecentDocumentsLandingProps = {
   projectId: string;
   editorWorkId?: string | null;
-  onNewDocument?: () => void;
+  onNewDocument?: (folder?: ProjectMenuFolder | null) => void;
   toolbarLeading?: ReactNode;
 };
 

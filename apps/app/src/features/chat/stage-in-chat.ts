@@ -73,7 +73,7 @@ export function useStageInChat(projectId: string | null) {
       const targetThreadId = typeof showingChat === "string" ? showingChat : null;
       const pane = place?.({ kind: "chat", chatId: targetThreadId }) ?? "main";
       if (pane === "main" && showingChat === undefined) {
-        void chatNav?.openNewChat();
+        void chatNav?.openChatHome();
       }
       const scope: ComposerDraftScope = targetThreadId
         ? { kind: "chat", id: targetThreadId }

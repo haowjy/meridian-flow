@@ -1,12 +1,9 @@
 import type { Work } from "@meridian/contracts/works";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
-import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { usePressCommands, type WorkDraftCommands } from "./usePressCommands";
 
 export type DraftReviewContextValue = {
   controller: WorkDraftCommands;
-  fileForDocument: (documentId: string | null | undefined) => ReviewFileTarget | null;
 };
 
 const DraftReviewContext = createContext<DraftReviewContextValue | null>(null);
@@ -32,7 +29,6 @@ export function useDraftReviewScopeValue({
   draftId: string;
   threadId?: string | null;
 }): DraftReviewContextValue {
-  const { fileForDocument } = useOwnerDrafts(projectId, draftId || null);
   const drafts = useMemo(() => (draftId ? [draftId] : []), [draftId]);
   const controller = usePressCommands({
     projectId: projectId ?? "",
@@ -41,7 +37,7 @@ export function useDraftReviewScopeValue({
     threadId,
     surface: "page",
   });
-  return useMemo(() => ({ controller, fileForDocument }), [controller, fileForDocument]);
+  return useMemo(() => ({ controller }), [controller]);
 }
 
 export function useDraftReview(): DraftReviewContextValue {

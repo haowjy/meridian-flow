@@ -27,7 +27,7 @@ import type {
   ThreadWorkBinding,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import { sql } from "drizzle-orm";
+import { getTableColumns, sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
@@ -47,7 +47,14 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { createdAt, idColumn, jsonbDefault, softDeleteAt, updatedAt } from "./_shared";
+import {
+  createdAt,
+  idColumn,
+  jsonbDefault,
+  searchNormalizedSql,
+  softDeleteAt,
+  updatedAt,
+} from "./_shared";
 import { commands } from "./collab";
 import { documents, projects, works } from "./content";
 import { drafts } from "./drafts";
@@ -68,6 +75,9 @@ export const threads = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     visibility: text("visibility").$type<ThreadVisibility>().notNull().default("private"),
     title: text("title").notNull().default(""),
+    searchTitle: text("search_title")
+      .notNull()
+      .generatedAlwaysAs(searchNormalizedSql(sql.raw("title"))),
     ref: text("ref"),
     kind: text("kind").notNull().default("primary"),
     initialPromptBakeId: uuid("initial_prompt_bake_id")
@@ -108,16 +118,16 @@ export const threads = pgTable(
       .on(table.projectId, table.ref)
       .where(sql`${table.ref} IS NOT NULL`),
     index("threads_project_updated_active")
-      .on(table.projectId, table.updatedAt.desc())
+      .on(table.projectId, table.updatedAt.desc().nullsFirst())
       .where(sql`${table.deletedAt} IS NULL`),
     index("threads_project_activity_primary_active")
-      .on(table.projectId, table.lastActivityAt.desc(), table.id.desc())
+      .on(table.projectId, table.lastActivityAt.desc().nullsFirst(), table.id.desc().nullsFirst())
       .where(sql`${table.kind} = 'primary' AND ${table.deletedAt} IS NULL`),
     index("threads_created_by_active")
       .on(table.createdByUserId)
       .where(sql`${table.deletedAt} IS NULL`),
     index("threads_parent_created_active")
-      .on(table.parentThreadId, table.createdAt.desc())
+      .on(table.parentThreadId, table.createdAt.desc().nullsFirst())
       .where(sql`${table.parentThreadId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
     index("threads_lineage_derivations")
       .on(table.rootThreadId)
@@ -389,7 +399,7 @@ export const turns = pgTable(
       .on(table.threadId, table.executionId)
       .where(sql`${table.executionId} IS NOT NULL`),
     index("turns_parent_position")
-      .on(table.parentTurnId, table.position.desc())
+      .on(table.parentTurnId, table.position.desc().nullsFirst())
       .where(sql`${table.parentTurnId} IS NOT NULL`),
     index("turns_pending_placeholders")
       .on(table.id)
@@ -518,6 +528,9 @@ export const turnBlocks = pgTable(
     provider: text("provider"),
     providerData: jsonb("provider_data"),
     modelText: text("model_text"),
+    searchText: text("search_text").generatedAlwaysAs(
+      sql`CASE WHEN block_type = 'text' THEN ${searchNormalizedSql(sql.raw("model_text"))} END`,
+    ),
     content: jsonb("content"),
     compact: text("compact"),
     executionSide: text("execution_side"),
@@ -533,6 +546,11 @@ export const turnBlocks = pgTable(
     ),
   ],
 );
+
+// Block reads leave out `search_text`: a second copy of the text that only search predicates use.
+const { searchText: _searchText, ...turnBlockReadColumnSet } = getTableColumns(turnBlocks);
+export const turnBlockReadColumns = turnBlockReadColumnSet;
+export type TurnBlockRow = Omit<typeof turnBlocks.$inferSelect, "searchText">;
 
 export const threadMediaInclusions = pgTable(
   "thread_media_inclusions",

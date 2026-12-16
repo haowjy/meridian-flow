@@ -131,7 +131,7 @@ async function loadTurnsAndBlocks(
   const [turnRows, blockRows] = await Promise.all([
     db.select().from(schema.turns).where(inArray(schema.turns.id, uniqueIds)),
     db
-      .select()
+      .select(schema.turnBlockReadColumns)
       .from(schema.turnBlocks)
       .where(inArray(schema.turnBlocks.turnId, uniqueIds))
       .orderBy(asc(schema.turnBlocks.sequence)),
@@ -209,13 +209,13 @@ export function createDrizzleTranscriptReader(
       const blockRows =
         input.unit === "turn"
           ? await turns()
-              .select()
+              .select(schema.turnBlockReadColumns)
               .from(schema.turnBlocks)
               .where(inArray(schema.turnBlocks.turnId, turnIds))
           : blockIds.length === 0
             ? []
             : await turns()
-                .select()
+                .select(schema.turnBlockReadColumns)
                 .from(schema.turnBlocks)
                 .where(inArray(schema.turnBlocks.id, blockIds));
       const turnById = new Map(turnRows.map((row) => [row.id, mapTurn(row)]));
@@ -293,11 +293,15 @@ export function createDrizzleTranscriptReader(
         );
       }
       if (input.query !== undefined) {
+        // Text blocks match exactly as chat search does. Other blocks only prefilter the
+        // rendered-entry matcher, so their JSON may over-match.
         conditions.push(
-          sql`(
-            strpos(lower(COALESCE(${schema.turnBlocks.modelText}, '')), lower(${input.query})) > 0
-            OR strpos(lower(COALESCE(${schema.turnBlocks.content}::text, '')), lower(${input.query})) > 0
-          )`,
+          sql`CASE WHEN ${schema.turnBlocks.blockType} = 'text'
+            THEN ${schema.turnBlocks.searchText} LIKE ${schema.searchLikePatternSql(input.query)}
+            ELSE strpos(
+              ${schema.searchNormalizedSql(sql`COALESCE(${schema.turnBlocks.modelText}, '') || ' ' || COALESCE(${schema.turnBlocks.content}::text, '')`)},
+              ${schema.searchNormalizedSql(sql`${input.query}::text`)}
+            ) > 0 END`,
         );
       }
       const rows = await turns()
