@@ -174,7 +174,10 @@ export function useDefinitionView({
   }, []);
 
   const effectiveKind = inReview ? "source" : state.kind;
-  const shouldFold = effectiveKind === "fields" || effectiveKind === "fields-held";
+  const shouldFold =
+    effectiveKind === "fields" ||
+    effectiveKind === "fields-held" ||
+    (effectiveKind === "pending" && preference === "fields");
 
   const fold = useCallback<SourcePrefixFold>(
     (node, mappedPrevious) => {

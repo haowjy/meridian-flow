@@ -12,7 +12,7 @@ import YAML, {
 } from "yaml";
 import { type TextSplice, textSplice } from "./text-splice";
 
-export type PropertyPath = readonly [string] | readonly [string, string];
+export type PropertyPath = readonly [string, ...string[]];
 
 export type PropertyChange =
   | { kind: "set"; path: PropertyPath; value: JsonValue }
@@ -75,15 +75,13 @@ export function spliceYamlBlock(
     if (change.kind === "rename") {
       splice = spliceRename(root, change.from, change.to, emit);
     } else {
-      const [key, child] = change.path;
-      let map = root;
-      let field = key;
-      if (child !== undefined) {
-        const node = pairOf(root, key)?.value;
+      let map: YAMLMap<Node, Node | null> | null = root;
+      for (let i = 0; i < change.path.length - 1; i += 1) {
+        const node = pairOf(map, change.path[i])?.value;
         if (!isMap<Node, Node | null>(node)) return null;
         map = node;
-        field = child;
       }
+      const field = change.path[change.path.length - 1];
       splice = splicePair(
         block,
         map,
@@ -142,18 +140,43 @@ export function applyPropertyChanges(
       if (change.kind === "remove") wanted.delete(key);
       else wanted.set(key, change.value);
     } else {
-      const [key, child] = change.path;
-      const parent = wanted.get(key);
-      if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) return null;
-      if (parent == null && change.kind === "remove") continue;
-      const childEntries = new Map(Object.entries(parent ?? {}));
-      if (change.kind === "remove") childEntries.delete(child);
-      else childEntries.set(child, change.value);
-      wanted.set(key, Object.fromEntries(childEntries));
+      const [key, ...rest] = change.path;
+      const updated = applyNestedChange(
+        wanted.get(key),
+        rest,
+        change.kind === "set" ? { kind: "set", value: change.value } : { kind: "remove" },
+      );
+      if (updated === INVALID_NESTED) return null;
+      if (updated !== UNCHANGED_NESTED) wanted.set(key, updated);
     }
   }
 
   return wanted;
+}
+
+const INVALID_NESTED = Symbol("invalid-nested");
+const UNCHANGED_NESTED = Symbol("unchanged-nested");
+
+function applyNestedChange(
+  parent: JsonValue | undefined,
+  path: readonly string[],
+  op: { kind: "set"; value: JsonValue } | { kind: "remove" },
+): JsonValue | typeof INVALID_NESTED | typeof UNCHANGED_NESTED {
+  if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) {
+    return INVALID_NESTED;
+  }
+  if (parent == null && op.kind === "remove") return UNCHANGED_NESTED;
+  const [head, ...tail] = path;
+  const entries = new Map<string, JsonValue>(Object.entries(parent ?? {}));
+  if (tail.length === 0) {
+    if (op.kind === "remove") entries.delete(head);
+    else entries.set(head, op.value);
+    return Object.fromEntries(entries);
+  }
+  const nextChild = applyNestedChange(entries.get(head), tail, op);
+  if (nextChild === INVALID_NESTED || nextChild === UNCHANGED_NESTED) return nextChild;
+  entries.set(head, nextChild);
+  return Object.fromEntries(entries);
 }
 
 export function writeFrontmatterProperties(

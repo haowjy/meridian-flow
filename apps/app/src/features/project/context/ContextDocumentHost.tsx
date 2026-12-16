@@ -14,15 +14,17 @@ import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import { definitionTargetOf } from "@/features/agents/definition/definition-target";
 import type { EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
+import { loadMars } from "@/lib/mars-schema";
 
 const editorViewLazy = retryableLazy(() =>
   import("@/features/editor/EditorView").then((m) => ({ default: m.EditorView })),
 );
-const definitionEditorViewLazy = retryableLazy(() =>
-  import("@/features/agents/definition/DefinitionDocumentHost").then((m) => ({
+const definitionEditorViewLazy = retryableLazy(() => {
+  void loadMars();
+  return import("@/features/agents/definition/DefinitionDocumentHost").then((m) => ({
     default: m.DefinitionEditorView,
-  })),
-);
+  }));
+});
 const LazyEditorView = editorViewLazy.Component;
 const LazyDefinitionEditorView = definitionEditorViewLazy.Component;
 

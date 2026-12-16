@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createEditorConfig, type EditorUser } from "./config";
 import type { DocumentSession } from "./document-session";
 import type { AtReferenceCatalog } from "./extensions/at-reference";
+import { refreshMarkdownLivePreview } from "./extensions/markdown-live-preview";
 import type { ReferenceDropOptions } from "./extensions/reference-drop";
 import type { SlashCommandCatalog } from "./extensions/slash";
 import { refreshSourcePrefixFold, type SourcePrefixFold } from "./extensions/source-prefix-fold";
@@ -52,6 +53,7 @@ export type EditorSurfaceOptions = {
   editorProps: NonNullable<EditorOptions["editorProps"]>;
   publishPresence: boolean;
   fold?: SourcePrefixFold | null;
+  livePreview?: boolean;
 };
 
 export function editorMountKey(identity: EditorMountIdentity): string {
@@ -91,6 +93,7 @@ export function useMountedEditor({
   const wikilinkPasteCatalogRef = useRef(wikilinkPasteCatalog);
   wikilinkPasteCatalogRef.current = wikilinkPasteCatalog;
   const foldRef = useRef(surface.fold ?? null);
+  const livePreviewRef = useRef(surface.livePreview ?? false);
   const publishPresenceRef = useRef(surface.publishPresence);
   publishPresenceRef.current = surface.publishPresence;
   // Frozen on first render: identity is constant for the mount by construction
@@ -105,6 +108,7 @@ export function useMountedEditor({
       schemaType: identity.schemaType,
       filetype: identity.filetype,
       fold: () => foldRef.current,
+      livePreview: () => livePreviewRef.current,
       assetRenderContext: { projectId: identity.projectId, owner: identity.viewingOwner },
       showCollaborationDecorations: identity.collaborationDecorations,
       user,
@@ -179,10 +183,15 @@ export function useMountedEditor({
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const fold = surface.fold ?? null;
-    if (foldRef.current === fold) return;
+    const livePreview = surface.livePreview ?? false;
+    const foldChanged = foldRef.current !== fold;
+    const livePreviewChanged = livePreviewRef.current !== livePreview;
+    if (!foldChanged && !livePreviewChanged) return;
     foldRef.current = fold;
-    refreshSourcePrefixFold(editor);
-  }, [editor, surface.fold]);
+    livePreviewRef.current = livePreview;
+    if (foldChanged) refreshSourcePrefixFold(editor);
+    if (livePreviewChanged || foldChanged) refreshMarkdownLivePreview(editor);
+  }, [editor, surface.fold, surface.livePreview]);
 
   return editor;
 }

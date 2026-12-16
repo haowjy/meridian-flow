@@ -18,7 +18,6 @@ export type EntryCapabilities = readonly Exclude<
   | "new-note"
   | "import-folder"
   | "import-files"
-  | "edit-copy"
   | "original-file"
   | "extract-to-space"
 >[];
@@ -31,12 +30,10 @@ function entryActions(
   create?: EntryCreation,
   importHere?: ImportHere,
   canExtract?: boolean,
-  canEditCopy?: boolean,
   canNewNote?: boolean,
   canOriginalFile?: boolean,
 ): readonly EntryAction[] {
   const manage: EntryAction[] = [
-    ...(canEditCopy ? (["edit-copy"] as const) : []),
     ...capabilities,
     ...(canOriginalFile ? (["original-file"] as const) : []),
     ...(canExtract ? (["extract-to-space"] as const) : []),
@@ -64,7 +61,6 @@ export function useEntryInteraction({
   arriving,
   onArrived,
   importHere,
-  onEditCopy,
   onExtractToSpace,
   onNewNote,
   onOriginalFile,
@@ -79,7 +75,6 @@ export function useEntryInteraction({
   arriving?: boolean;
   onArrived?: () => void;
   importHere?: ImportHere;
-  onEditCopy?: () => void;
   onExtractToSpace?: (dir: TreeDirectory) => void;
   onNewNote?: () => void;
   onOriginalFile?: () => void;
@@ -122,7 +117,6 @@ export function useEntryInteraction({
     create,
     node.kind === "dir" ? importHere : undefined,
     node.kind === "dir" && Boolean(onExtractToSpace),
-    Boolean(onEditCopy),
     node.kind === "file" && Boolean(onNewNote),
     node.kind === "file" && Boolean(onOriginalFile),
   );
@@ -130,7 +124,6 @@ export function useEntryInteraction({
     if (!actions.includes(action)) return;
     if (action === "rename") setRenaming(true);
     else if (action === "move" || action === "copy") setPicking(action);
-    else if (action === "edit-copy") onEditCopy?.();
     else if (action === "original-file") onOriginalFile?.();
     else if (action === "extract-to-space" && node.kind === "dir") onExtractToSpace?.(node);
     else if (action === "new-note") onNewNote?.();

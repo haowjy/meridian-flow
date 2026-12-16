@@ -17,8 +17,9 @@ import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "../agent-file-document";
 import type { AnchoredFindings } from "./anchored-findings";
-import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { summarizeSkills, summarizeSubagents } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 type PickableEntry = {
@@ -275,9 +276,10 @@ export function AgentSkillsField({
   findings,
   editable,
   held,
+  open,
+  onToggle,
   flashed,
   write,
-  onRevealKey,
 }: {
   projectId: string;
   reading: ReadableDefinitionReading;
@@ -285,9 +287,10 @@ export function AgentSkillsField({
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  open: boolean;
+  onToggle: () => void;
   flashed: boolean;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const fields = reading.fields as MarsAgentFields;
   const openAgentFile = useOpenAgentFile(projectId);
@@ -382,10 +385,28 @@ export function AgentSkillsField({
     setUnaddressable(!ok);
   };
 
+  const summary = summarizeSkills(fields.skills.load, fields.skills.available);
+  const fieldFindings = findings.get("field:skills");
+  const allFindings: AgentFinding[] = [
+    ...(fieldFindings ?? []),
+    ...fields.skills.load.flatMap((name) => findings.get(`skills.load:${name}`) ?? []),
+    ...fields.skills.available.flatMap((name) => findings.get(`skills.available:${name}`) ?? []),
+  ];
+
   return (
-    <DefinitionRow label={<Trans>Skills</Trans>} fieldId="skills" flashed={flashed}>
+    <PropertyFieldRow
+      label={<Trans>Skills</Trans>}
+      summary={summary.text}
+      mutedSummary={summary.muted}
+      fieldId="skills"
+      open={open}
+      onToggle={onToggle}
+      findings={fieldFindings}
+      badgeFindings={allFindings}
+      flashed={flashed}
+    >
       <div>
-        <div className="mt-1 mb-0.5 text-xs text-muted-foreground">
+        <div className="mb-0.5 text-xs text-muted-foreground">
           <Trans>Loaded at the start</Trans>
         </div>
         <TokenList
@@ -427,10 +448,9 @@ export function AgentSkillsField({
           onRemove={(name, occ) => removeSkill("available", name, occ)}
         />
 
-        {unaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("skills")} /> : null}
-        <FieldFindings findings={findings.get("field:skills")} />
+        {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
-    </DefinitionRow>
+    </PropertyFieldRow>
   );
 }
 
@@ -442,9 +462,10 @@ export function AgentSubagentsField({
   findings,
   editable,
   held,
+  open,
+  onToggle,
   flashed,
   write,
-  onRevealKey,
 }: {
   projectId: string;
   slug: string;
@@ -453,9 +474,10 @@ export function AgentSubagentsField({
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  open: boolean;
+  onToggle: () => void;
   flashed: boolean;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const fields = reading.fields as MarsAgentFields;
   const openAgentFile = useOpenAgentFile(projectId);
@@ -518,8 +540,25 @@ export function AgentSubagentsField({
     setUnaddressable(!ok);
   };
 
+  const summary = summarizeSubagents(fields.subagents);
+  const fieldFindings = findings.get("field:subagents");
+  const allFindings: AgentFinding[] = [
+    ...(fieldFindings ?? []),
+    ...fields.subagents.flatMap((name) => findings.get(`subagents:${name}`) ?? []),
+  ];
+
   return (
-    <DefinitionRow label={<Trans>Can call</Trans>} fieldId="subagents" flashed={flashed}>
+    <PropertyFieldRow
+      label={<Trans>Can call</Trans>}
+      summary={summary.text}
+      mutedSummary={summary.muted}
+      fieldId="subagents"
+      open={open}
+      onToggle={onToggle}
+      findings={fieldFindings}
+      badgeFindings={allFindings}
+      flashed={flashed}
+    >
       <TokenList
         names={fields.subagents}
         findingPrefix="subagents"
@@ -535,8 +574,7 @@ export function AgentSubagentsField({
         onAdd={addAgent}
         onRemove={removeAgent}
       />
-      {unaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("subagents")} /> : null}
-      <FieldFindings findings={findings.get("field:subagents")} />
-    </DefinitionRow>
+      {unaddressable ? <UnaddressableRowNotice /> : null}
+    </PropertyFieldRow>
   );
 }

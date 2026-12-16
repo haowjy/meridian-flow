@@ -42,11 +42,7 @@ import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
-import {
-  editCopyOf,
-  isRemovedImport,
-  visibleAgentPackages,
-} from "@/features/agents/agent-entry-actions";
+import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
 import {
   copyBuiltinToProject,
   findAgentFolder,
@@ -77,8 +73,6 @@ import { EntryNameField } from "../../context/EntryNameField";
 import { startSkillDrag } from "../../context/entry-drag/drag-session";
 import { dragEntry } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
-import { useCopyEntries } from "../../context/entry-drag/execute-copy";
-import type { ReadyCopy } from "../../context/entry-drag/move-plan";
 import { revealFolderInSidebar } from "../../context/tree-reveal";
 import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { type SourceDrop, SourcePane } from "./SourcePane";
@@ -120,7 +114,6 @@ export function AgentsSource({
   const deleteEntries = useDeleteContextEntries(projectId);
   const entryActions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
-  const copyEntries = useCopyEntries(projectId);
   const takeUpstream = useTakeUpstreamFile(projectId);
 
   const [search, setSearch] = useState("");
@@ -249,61 +242,9 @@ export function AgentsSource({
     (row: FlatAgentRow) => {
       if (!writable || !projectTree) return null;
       if (row.level === "builtin") return () => setBuiltinCopy(row.fileStatus);
-      const sourceTree = treeFor(row.level);
-      const { treeFile, scheme } = row;
-      if (!sourceTree || !treeFile || (scheme !== "space" && scheme !== "home")) return null;
-      const target = editCopyOf(sourceTree, projectTree, scheme, treeFile);
-      if (!target) return null;
-      return () => {
-        if (target.kind === "open") {
-          if (target.file) {
-            onSelectFile("space", target.file, { focus: true });
-            onPicked?.();
-          } else {
-            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't open` });
-          }
-          return;
-        }
-        const { ref, name, view } = dragEntry(target.sourceEntry);
-        const plan: ReadyCopy = {
-          kind: "ready",
-          destinationName: target.destinationName,
-          scheme: "space",
-          area: {
-            scheme: "space",
-            owner: { workId: editorWorkId },
-            tree: projectTree,
-            writable: true,
-          },
-          into: target.into,
-          createFolders: target.createFolders,
-          copies: [
-            {
-              entry: ref,
-              name,
-              view,
-              place: { scheme, owner: { workId: editorWorkId }, path: target.sourceEntry.path },
-            },
-          ],
-        };
-        void copyEntries(plan)
-          .then((copied) => {
-            if (copied === undefined) return;
-            const file =
-              copied === false
-                ? undefined
-                : copied.find(
-                    ({ kind, copiedFrom }) => kind === "file" && copiedFrom === target.openFromId,
-                  );
-            if (!file) throw new Error("Copy did not place the Agent file");
-            setPendingOpen({ level: "project", nodeId: file.id });
-          })
-          .catch((detail) => {
-            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't copy`, detail });
-          });
-      };
+      return null;
     },
-    [writable, projectTree, treeFor, editorWorkId, onSelectFile, onPicked, copyEntries],
+    [writable, projectTree],
   );
 
   const copyBuiltin = useCallback(

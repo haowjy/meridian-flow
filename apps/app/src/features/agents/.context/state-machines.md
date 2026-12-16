@@ -77,29 +77,31 @@ abort. Keep the last successful review visible during a new check so a failed
 one doesn't erase the choices. Retry an unanswered import against the same
 pin; the server merges into one package per name at the destination level.
 
-## Definition view (Fields / Source)
+## Definition view (Properties / Raw)
 
 No remote edit ever switches views.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending: text is empty
+  [*] --> Pending: text is empty or Mars loading
   Pending --> Fields: first text, readable, prefers fields
-  Pending --> Source: first text, prefers source
+  Pending --> Source: first text, prefers raw
   Pending --> SourceOnOpen: first text, unreadable, prefers fields
-  Fields --> Source: toggle
-  Source --> Fields: toggle (while readable)
+  Fields --> Source: toggle Raw
+  Source --> Fields: toggle Raw (while readable)
   Fields --> FieldsHeld: text stops being readable
   FieldsHeld --> Fields: readable again
-  FieldsHeld --> Source: Show Markdown, or toggle
-  SourceOnOpen --> Fields: toggle (while readable)
+  FieldsHeld --> Source: Show Raw, or toggle
+  SourceOnOpen --> Fields: toggle Raw (while readable)
   SourceOnOpen --> Fields: Add settings
 ```
 
-Held fields stay read-only, not disabled, so a focused field doesn't blur.
-For YAML-only errors, keep the last mapped body start to avoid a jump;
-a missing or unclosed fence instead exposes all text. Draft review forces
-Source so frontmatter change marks remain visible.
+While `Pending` with the fields preference, paint is held (`usePaintPending`) in
+reading presentation and the fold refreshes synchronously when Mars finishes
+loading — Raw is never used as a loading state. Held fields stay read-only, not
+disabled, so a focused field doesn't blur. For YAML-only errors, keep the last
+mapped body start to avoid a jump; a missing or unclosed fence instead exposes
+all text. Draft review forces Raw so frontmatter change marks remain visible.
 
 ## Package Update
 

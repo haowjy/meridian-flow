@@ -81,7 +81,6 @@ export function PropertiesForm({
   onRemoveLast,
   onExitDown,
   onExitEscape,
-  onRevealKey,
   write,
 }: {
   editor: Editor;
@@ -97,7 +96,6 @@ export function PropertiesForm({
   onRemoveLast?: () => void;
   onExitDown?: () => void;
   onExitEscape?: () => void;
-  onRevealKey?: (key: string) => void;
   write: PropertiesWrite;
 }) {
   const [adding, setAdding] = useState(false);
@@ -249,7 +247,6 @@ export function PropertiesForm({
               });
             }}
             onPaste={pasteProperties}
-            onRevealKey={onRevealKey}
             write={write}
           />
         );
@@ -427,7 +424,6 @@ function PropertyRow({
   bindValueRef,
   onRemove,
   onPaste,
-  onRevealKey,
   write,
 }: {
   editor: Editor;
@@ -444,32 +440,26 @@ function PropertyRow({
   bindValueRef: (el: HTMLElement | null) => void;
   onRemove: () => void;
   onPaste: () => void;
-  onRevealKey?: (key: string) => void;
   write: PropertiesWrite;
 }) {
   // A text field keeps its control while the writer types, even once the text reads as a date.
   const [typingText, setTypingText] = useState(false);
   const kind = typingText && typeof value === "string" ? "text" : inferPropertyKind(value);
-  const [unaddressable, setUnaddressable] = useState(false);
   const [duplicateRename, setDuplicateRename] = useState(false);
   const duplicateId = useId();
 
   const commitValue = (nextValue: JsonValue): boolean => {
     if (held || !editable) return false;
-    const ok = write(() => [{ kind: "set", path: [fieldKey], value: nextValue }], {
+    return write(() => [{ kind: "set", path: [fieldKey], value: nextValue }], {
       discrete: true,
     });
-    if (onRevealKey) setUnaddressable(!ok);
-    return ok;
   };
 
   const commitRename = (nextKey: string): boolean => {
     if (held || !editable || !allowRename) return false;
-    const ok = write(() => [{ kind: "rename", from: fieldKey, to: nextKey }], {
+    return write(() => [{ kind: "rename", from: fieldKey, to: nextKey }], {
       discrete: true,
     });
-    if (onRevealKey) setUnaddressable(!ok);
-    return ok;
   };
 
   const copy = () => navigator.clipboard.writeText(propertyAsYaml(fieldKey, value));
@@ -508,16 +498,6 @@ function PropertyRow({
               onDuplicateChange={setDuplicateRename}
               onCommit={commitRename}
             />
-          ) : onRevealKey ? (
-            <button
-              ref={firstFocusRef}
-              type="button"
-              onClick={() => onRevealKey(fieldKey)}
-              title={t`Edit ${fieldKey} in Markdown`}
-              className="focus-ring max-w-full truncate rounded-sm text-left font-mono text-xs text-muted-foreground hover:text-foreground max-md:min-h-10 coarse:min-h-10"
-            >
-              {fieldKey}
-            </button>
           ) : (
             <span className="truncate px-1.5 text-xs text-muted-foreground">{fieldKey}</span>
           )}
@@ -575,19 +555,7 @@ function PropertyRow({
               inputRef={bindValueRef}
               write={write}
               onTypingChange={setTypingText}
-              onUnaddressable={onRevealKey ? setUnaddressable : undefined}
             />
-          ) : onRevealKey ? (
-            <button
-              type="button"
-              onClick={() => onRevealKey(fieldKey)}
-              className="focus-ring flex w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-transparent px-1.5 py-1 text-left font-mono text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground max-md:min-h-10 coarse:min-h-10"
-            >
-              <span className="truncate">{JSON.stringify(value)}</span>
-              <span className="shrink-0 font-sans text-[0.6875rem] underline decoration-border underline-offset-2">
-                <Trans>Edit in Markdown</Trans>
-              </span>
-            </button>
           ) : (
             <span className="block truncate px-1.5 py-1 text-xs text-muted-foreground">
               <Trans>An Agent can change this</Trans>
@@ -603,18 +571,6 @@ function PropertyRow({
           className="mt-0.5 pl-5 text-xs leading-4 text-warning-ink"
         >
           <Trans>Already used</Trans>
-        </p>
-      ) : null}
-
-      {unaddressable && onRevealKey ? (
-        <p className="mt-0.5 pl-5 text-xs leading-4 text-warning-ink">
-          <button
-            type="button"
-            onClick={() => onRevealKey(fieldKey)}
-            className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground"
-          >
-            <Trans>Edit in Markdown</Trans>
-          </button>
         </p>
       ) : null}
     </div>

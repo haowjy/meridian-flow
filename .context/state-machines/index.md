@@ -88,7 +88,7 @@ have it:
 | A reply’s Undo and Redo | The card names one Undo across Live and drafts; the stored command ID lets reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-replys-undo-and-redo) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |
 | Save Undo | One package Save’s Undo offer and its settlement | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#save-undo) |
-| Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-fields--source) |
+| Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-properties--raw) |
 | Agent import | One Agent package import, surviving dialog close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |
 | Package Update | One import package's in-flight Update or Undo update and its last result, surviving dialog close | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#package-update) |
 | Sidebar version | Whether the sidebar and its actions show live or the picked Work's tree, and the focus-scoped sidebar Undo shortcut | [features/project](../../apps/app/src/features/project/.context/tree-version-state-machine.md) |

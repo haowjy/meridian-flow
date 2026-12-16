@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { AgentFinding } from "@meridian/contracts/agents";
 import { isAgentTool, isDocumentEditCapability, TOOL_CATALOG } from "@meridian/contracts/agents";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -8,11 +9,10 @@ import { ResponsivePicker } from "@/components/ui/responsive-menu";
 import { loadedMars } from "@/lib/mars-schema";
 import { cn } from "@/lib/utils";
 import type { AnchoredFindings } from "./anchored-findings";
-import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { readAgentToolRules, summarizeTools, type ToolAction } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
-
-type ToolAction = "allow" | "deny" | "ask";
 
 function toolLabel(toolKey: string): string | null {
   switch (toolKey) {
@@ -85,41 +85,38 @@ function isFlowToolKey(capability: string, action: ToolAction): boolean {
   }
 }
 
-function readToolRules(reading: ReadableDefinitionReading): [string, ToolAction][] {
-  const raw = reading.frontmatter.find(([key]) => key === "tools")?.[1];
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
-  const rules: [string, ToolAction][] = [];
-  for (const [key, value] of Object.entries(raw)) {
-    if (value === "allow" || value === "deny" || value === "ask") {
-      rules.push([key, value]);
-    }
-  }
-  return rules;
-}
-
 export function AgentToolsField({
   reading,
   findings,
   editable,
   held,
+  open,
+  onToggle,
   flashed,
   write,
-  onRevealKey,
 }: {
   reading: ReadableDefinitionReading;
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  open: boolean;
+  onToggle: () => void;
   flashed: boolean;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
-  const rules = readToolRules(reading);
+  const rules = readAgentToolRules(reading);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [unaddressable, setUnaddressable] = useState(false);
 
   const existingKeys = new Set(rules.map(([key]) => key));
   const pickableTools = ["*", ...TOOL_CATALOG].filter((key) => !existingKeys.has(key));
+  const summary = summarizeTools(rules);
+
+  const fieldFindings = findings.get("field:tools");
+  const allFindings: AgentFinding[] = [
+    ...(fieldFindings ?? []),
+    ...rules.flatMap(([key]) => findings.get(`tools:${key}`) ?? []),
+  ];
 
   const setRuleAction = (ruleKey: string, action: ToolAction) => {
     if (held || !editable) return;
@@ -136,7 +133,7 @@ export function AgentToolsField({
   const removeRule = (ruleKey: string) => {
     if (held || !editable) return;
     const ok = write((latest) => {
-      const current = readToolRules(latest);
+      const current = readAgentToolRules(latest);
       const remaining = current.filter(([key]) => key !== ruleKey);
       if (remaining.length === 0) return [{ kind: "remove", path: ["tools"] }];
       return [{ kind: "remove", path: ["tools", ruleKey] }];
@@ -145,7 +142,17 @@ export function AgentToolsField({
   };
 
   return (
-    <DefinitionRow label={<Trans>Tools</Trans>} fieldId="tools" flashed={flashed}>
+    <PropertyFieldRow
+      label={<Trans>Tools</Trans>}
+      summary={summary.text}
+      mutedSummary={summary.muted}
+      fieldId="tools"
+      open={open}
+      onToggle={onToggle}
+      findings={fieldFindings}
+      badgeFindings={allFindings}
+      flashed={flashed}
+    >
       <div className="flex flex-col">
         {rules.map(([key, action]) => {
           const base = key.replace(/\(.*$/, "");
@@ -229,7 +236,7 @@ export function AgentToolsField({
         })}
 
         {rules.length === 0 ? (
-          <p className="pt-1 text-[0.8125rem] text-muted-foreground">
+          <p className="py-0.5 text-xs text-muted-foreground">
             <Trans>All tools allowed</Trans>
           </p>
         ) : null}
@@ -279,9 +286,8 @@ export function AgentToolsField({
           </ResponsivePicker>
         </div>
 
-        {unaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("tools")} /> : null}
-        <FieldFindings findings={findings.get("field:tools")} />
+        {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
-    </DefinitionRow>
+    </PropertyFieldRow>
   );
 }

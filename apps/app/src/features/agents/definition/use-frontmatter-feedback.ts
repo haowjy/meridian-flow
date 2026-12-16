@@ -4,7 +4,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { isMap, isScalar, parseDocument } from "yaml";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import type { TextRange } from "@/core/editor/passage-resolution";
-import { AGENT_OWNED_KEYS, SKILL_OWNED_KEYS } from "./anchored-findings";
+import { AGENT_OWNED_KEYS } from "./anchored-findings";
 import {
   type DefinitionKind,
   definitionReading,
@@ -16,9 +16,9 @@ const PASSAGE_META = "passage-highlight";
 
 function fieldIdForKey(key: string, kind: DefinitionKind): string {
   if (kind === "skill") {
-    return SKILL_OWNED_KEYS.has(key) ? key : "other";
+    return key;
   }
-  if (!AGENT_OWNED_KEYS.has(key)) return "other";
+  if (!AGENT_OWNED_KEYS.has(key)) return key;
   if (key === "user-invocable") return "mode";
   if (key === "model") return "models";
   return key;
@@ -66,11 +66,13 @@ export function useFrontmatterFeedback({
   kind,
   slug,
   containerRef,
+  onJumpToField,
 }: {
   editor: Editor;
   kind: DefinitionKind;
   slug: string;
-  containerRef: RefObject<HTMLDivElement | null>;
+  containerRef: RefObject<HTMLElement | null>;
+  onJumpToField?: (fieldId: string) => void;
 }): ReadonlySet<string> {
   const [flashed, setFlashed] = useState<ReadonlySet<string>>(() => new Set());
   const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -138,7 +140,8 @@ export function useFrontmatterFeedback({
         const offset = passageRanges[0].from - 1;
         if (offset >= 0 && offset < afterReading.bodyStart) {
           const key = keyAtFrontmatterOffset(afterNode.textContent, afterReading.bodyStart, offset);
-          const fieldId = key ? fieldIdForKey(key, kind) : "other";
+          const fieldId = key ? fieldIdForKey(key, kind) : "name";
+          onJumpToField?.(fieldId);
           requestAnimationFrame(() => {
             if (focusFieldElement(containerRef.current, fieldId)) {
               flashField(fieldId);
@@ -152,7 +155,7 @@ export function useFrontmatterFeedback({
     return () => {
       editor.off("transaction", onTransaction);
     };
-  }, [containerRef, editor, flashField, kind, slug]);
+  }, [containerRef, editor, flashField, kind, onJumpToField, slug]);
 
   return flashed;
 }
