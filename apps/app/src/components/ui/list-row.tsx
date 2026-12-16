@@ -27,9 +27,10 @@ type FrameProps = Omit<HTMLAttributes<HTMLDivElement>, "className" | "style" | "
   [key: `data-${string}`]: string | number | boolean | undefined;
 };
 
-function controlClassName(density: Density): string {
+function controlClassName(density: Density, multiline = false): string {
   return cn(
-    "flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-md text-left text-sm text-inherit no-underline outline-none select-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "flex min-w-0 flex-1 gap-2 self-stretch rounded-md text-left text-sm text-inherit no-underline outline-none select-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    multiline ? "items-start" : "items-center",
     density === "list"
       ? "min-h-7 py-1 pr-1.5 [@media(hover:none)]:min-h-11 coarse:min-h-11"
       : "min-h-8 py-0.5 pr-2 coarse:min-h-11 [&_svg]:size-4",
@@ -131,7 +132,10 @@ export function ListRow({
     "aria-current": current || undefined,
     "aria-describedby": describedBy,
     style: { paddingLeft: contentInset(depth, density) },
-    className: cn(controlClassName(density), disabled && "pointer-events-none opacity-50"),
+    className: cn(
+      controlClassName(density, Boolean(detail)),
+      disabled && "pointer-events-none opacity-50",
+    ),
   } as const;
   const content = (
     <>
