@@ -39,7 +39,7 @@ export function RecentDocumentsLanding({
           folderId={folderId}
           onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
           toolbarLeading={toolbarLeading}
-          contentClassName="mx-auto w-full max-w-2xl gap-3 p-4 sm:p-6"
+          contentClassName="w-full gap-3 px-3 py-2"
           notice={discarded ? <DraftNoticeLine notice={discarded} className="px-0" /> : null}
           onNewDocument={canEditSpace ? onNewDocument : undefined}
           choose={(documentId) => {
