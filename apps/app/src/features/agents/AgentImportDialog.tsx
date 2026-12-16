@@ -151,7 +151,10 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
         if (!open) close();
       }}
     >
-      <DialogContent size="form" className="flex max-h-[85svh] flex-col">
+      <DialogContent
+        size={phase.kind === "paste" || phase.kind === "inspecting" ? "form" : "manager"}
+        className="flex max-h-[85svh] flex-col"
+      >
         <DialogHeader>
           <div className="flex items-center gap-1.5">
             {canGoBack ? (

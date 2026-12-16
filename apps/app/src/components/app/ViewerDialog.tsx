@@ -35,7 +35,7 @@ export function ViewerDialog({
         showCloseButton={false}
         size="viewer"
         padding="none"
-        className="flex h-[min(52rem,calc(100svh-3rem))] flex-col gap-0 overflow-hidden"
+        className="flex h-[min(54rem,calc(100svh-3rem))] flex-col gap-0 overflow-hidden"
       >
         <div className="flex items-center gap-2 border-b border-border-subtle py-1.5 pr-3 pl-4">
           <DialogTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">

@@ -99,7 +99,7 @@ export function CreationDialog({
                     }
                   }}
                   placeholder={details.placeholder}
-                  className={`min-h-32 flex-1 resize-none ${fieldClass}`}
+                  className={`min-h-40 flex-1 resize-none ${fieldClass}`}
                 />
               </div>
             ) : null}
