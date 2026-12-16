@@ -155,7 +155,7 @@ export function ResizeHandle({
         onKeyDown={onKeyDown}
         className={cn(
           "group absolute z-20 flex touch-none select-none items-center justify-center focus-ring",
-          "top-0 left-1/2 h-full w-3 -translate-x-1/2 cursor-col-resize",
+          "top-0 left-0 h-full w-2 cursor-col-resize",
           className,
         )}
         style={{ touchAction: "none" }}

@@ -13,7 +13,11 @@ import {
   SlotGrid,
   type SlotGridHost,
 } from "../layout";
-import { DESKTOP_PROJECT_SLOTS, getDesktopGridTemplate } from "../layout/desktop-layout";
+import {
+  DESKTOP_PROJECT_SLOTS,
+  getDesktopGridTemplate,
+  MAIN_PANE_MIN_PX,
+} from "../layout/desktop-layout";
 
 export type ProjectShellProps = {
   panels: DesktopPanels;
@@ -103,9 +107,12 @@ export function ProjectShell({
             minWidthPx={SLOT_WIDTH_BOUNDS.side.min}
             maxWidthPx={SLOT_WIDTH_BOUNDS.side.max}
             measure={() => {
-              const half = Math.floor(((gridRef.current?.clientWidth ?? 0) - leftWidth) / 2);
-              const { min } = SLOT_WIDTH_BOUNDS.side;
-              return { value: Math.min(sideWidth, half), min, max: Math.max(min, half) };
+              const available = Math.floor(
+                (gridRef.current?.clientWidth ?? 0) - leftWidth - MAIN_PANE_MIN_PX,
+              );
+              const { min, max: boundMax } = SLOT_WIDTH_BOUNDS.side;
+              const max = Math.min(boundMax, Math.max(min, available));
+              return { value: Math.min(sideWidth, max), min, max };
             }}
             onCommit={(px) => onSetSlotWidth("side", px)}
             ariaLabel={t`Resize side panel`}
