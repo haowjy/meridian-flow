@@ -17,7 +17,11 @@ import {
   isNotesStepHeldResult,
   toolContentText,
 } from "@meridian/contracts/threads";
-import { classifyHistoryItem } from "../../threads/index.js";
+import {
+  classifyHistoryItem,
+  isHistoryEntryTurn,
+  isWriteModeSwitchTurn,
+} from "../../threads/index.js";
 import { componentHistoryText } from "../loop/prompt/component-model-text.js";
 import { elideReferenceRead } from "../loop/prompt/reference-context.js";
 import type { ToolRegistry } from "../tools/types.js";
@@ -72,7 +76,11 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
         ? `system: child ${metadata?.handle} finished (${metadata?.outcome})`
         : kind.kind === "system_notification"
           ? `system: ${kind.source}`
-          : `system: ${kind.kind}`,
+          : isWriteModeSwitchTurn(turn)
+            ? "system: write mode"
+            : kind.kind === "work_update"
+              ? "system: Work update"
+              : `system: ${kind.kind}`,
   };
 }
 
@@ -193,9 +201,9 @@ export function describeBlock(input: {
   const metadata = turn.metadata as JsonObject | null;
   if (classifyHistoryItem(turn).kind === "compaction" && typeof metadata?.instructions === "string")
     text = `instructions: ${metadata.instructions}${text ? `\n${text}` : ""}`;
-  return cardKind
-    ? { kind: "system", label: `system: ${cardKind}`, text }
-    : { kind: "message", text };
+  if (cardKind) return { kind: "system", label: `system: ${cardKind}`, text };
+  if (!isHistoryEntryTurn(turn)) return { kind: "system", label: describeTurn(turn).label, text };
+  return { kind: "message", text };
 }
 
 const jsonObject = (value: JsonValue | undefined) =>

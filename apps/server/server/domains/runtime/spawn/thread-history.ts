@@ -368,8 +368,8 @@ async function hydrateEntries(
       const hydrated = hydratedById.get(id);
       if (hydrated) segments.push(hydrated);
     }
-    const last = segments.at(-1);
-    return last ? [{ header, turn: last.turn, segments }] : [];
+    const primaryTurn = hydratedById.get(header.tail.id as TurnId)?.turn ?? segments.at(-1)?.turn;
+    return primaryTurn ? [{ header, turn: primaryTurn, segments }] : [];
   });
 }
 
@@ -943,26 +943,58 @@ function extractSnippet(text: string, queryLower: string): string | null {
   return `${start > 0 ? "…" : ""}${slice}${end < normalized.length ? "…" : ""}`;
 }
 
-function searchableParts(
+function matchSearchEntry(
   historyTurn: HistoryTurn,
+  queryLower: string,
   toolFilter: { all: boolean; names: ReadonlySet<string> } | null,
-): string[] {
-  const parts: string[] = [];
+): { snippet: string; itemIndex?: number } | null {
   if (toolFilter) {
     for (const item of historyTurn.items) {
-      if (item.kind === "tool" && matchesToolFilter(toolFilter, item.tool)) {
-        parts.push(callLine(item));
+      if (item.kind !== "tool" || !matchesToolFilter(toolFilter, item.tool)) continue;
+      const snippet = extractSnippet(callLine(item), queryLower);
+      if (snippet !== null) {
+        return { snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) };
       }
     }
-    return parts;
+    return null;
   }
-  for (const item of historyTurn.items) {
-    if (item.kind === "message" && item.text) parts.push(item.text);
-    else if (item.kind === "tool") parts.push(callLine(item));
+
+  let lastAssistantMsgIdx = -1;
+  if (historyTurn.role === "assistant") {
+    for (let i = historyTurn.items.length - 1; i >= 0; i -= 1) {
+      const item = historyTurn.items[i];
+      if (item?.kind === "message" && item.text?.trim()) {
+        lastAssistantMsgIdx = i;
+        break;
+      }
+    }
   }
-  if (historyTurn.toolsSummary) parts.push(historyTurn.toolsSummary);
-  if (historyTurn.report?.content) parts.push(historyTurn.report.content);
-  return parts;
+
+  const turnParts: string[] = [];
+  for (let i = 0; i < historyTurn.items.length; i += 1) {
+    const item = historyTurn.items[i];
+    if (item?.kind !== "message" || !item.text) continue;
+    if (historyTurn.role === "assistant" && i !== lastAssistantMsgIdx) continue;
+    turnParts.push(item.text);
+  }
+  if (historyTurn.toolsSummary) turnParts.push(historyTurn.toolsSummary);
+  if (historyTurn.report?.content) turnParts.push(historyTurn.report.content);
+  const turnSnippet = extractSnippet(turnParts.join("\n"), queryLower);
+  if (turnSnippet !== null) return { snippet: turnSnippet };
+
+  for (let i = 0; i < historyTurn.items.length; i += 1) {
+    const item = historyTurn.items[i];
+    if (!item) continue;
+    let text: string | null = null;
+    if (item.kind === "tool") text = callLine(item);
+    else if (item.kind === "message" && item.text && i !== lastAssistantMsgIdx) text = item.text;
+    if (!text) continue;
+    const snippet = extractSnippet(text, queryLower);
+    if (snippet !== null) {
+      return { snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) };
+    }
+  }
+  return null;
 }
 
 async function searchHistory(p: Projection, input: ThreadHistoryInput) {
@@ -1038,9 +1070,8 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         reports,
         measure: UNBOUNDED_MEASURE,
       });
-      const parts = searchableParts(built.historyTurn, toolFilter);
-      const snippet = extractSnippet(parts.join("\n"), queryLower);
-      if (snippet === null) continue;
+      const matched = matchSearchEntry(built.historyTurn, queryLower, toolFilter);
+      if (matched === null) continue;
 
       if (matches.length >= limit) {
         hasMore = true;
@@ -1048,10 +1079,11 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
       }
       matches.push({
         number: entry.header.ordinal,
+        ...(matched.itemIndex !== undefined ? { itemIndex: matched.itemIndex } : {}),
         label: built.historyTurn.label,
         ...(built.historyTurn.from ? { from: built.historyTurn.from } : {}),
         ...(built.historyTurn.at ? { at: built.historyTurn.at } : {}),
-        snippet,
+        snippet: matched.snippet,
       });
       documents.push(...built.docs);
     }

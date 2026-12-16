@@ -151,6 +151,7 @@ export {
   isCompactionNotesTurn,
   isCompactionSummaryTurn,
   isHistoryEntryTurn,
+  isInformationalSystemTurn,
   isPromptEpochMetadata,
   isSystemUpdateMetadata,
   isWriteModeSwitchTurn,

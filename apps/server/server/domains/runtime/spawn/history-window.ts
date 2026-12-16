@@ -1,6 +1,10 @@
 import type { TurnId } from "@meridian/contracts/runtime";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
-import { isHistoryEntryTurn, type LineageTurnHeader } from "../../threads/index.js";
+import {
+  isHistoryEntryTurn,
+  isInformationalSystemTurn,
+  type LineageTurnHeader,
+} from "../../threads/index.js";
 
 export interface HistoryEntryHeader {
   ordinal: number;
@@ -20,38 +24,68 @@ export type HistoryWindowMode =
 
 export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): HistoryEntryHeader[] {
   const entries: HistoryEntryHeader[] = [];
+  let pendingInfo: TurnId[] = [];
+
   for (const header of headers) {
-    if (!isHistoryEntryTurn(header)) continue;
+    if (!isHistoryEntryTurn(header)) {
+      if (isInformationalSystemTurn(header)) {
+        pendingInfo.push(header.id as TurnId);
+      }
+      continue;
+    }
+
     if (header.role === "compaction") {
+      if (pendingInfo.length > 0 && entries.length > 0) {
+        entries.at(-1)?.turnIds.push(...pendingInfo);
+        pendingInfo = [];
+      }
+      const leading = entries.length === 0 ? pendingInfo : [];
+      if (leading.length > 0) pendingInfo = [];
       entries.push({
         ordinal: entries.length + 1,
         kind: "compaction",
         role: "system",
-        turnIds: [header.id as TurnId],
+        turnIds: [...leading, header.id as TurnId],
         head: header,
         tail: header,
         settled: true,
       });
       continue;
     }
+
     const prev = entries.at(-1);
     if (header.role === "assistant" && prev?.kind === "assistant") {
+      if (pendingInfo.length > 0) {
+        prev.turnIds.push(...pendingInfo);
+        pendingInfo = [];
+      }
       prev.turnIds.push(header.id as TurnId);
       prev.tail = header;
       prev.settled = prev.settled && isTerminalTurnStatus(header.status);
       continue;
     }
+
     const kind =
       header.role === "assistant" ? "assistant" : header.role === "user" ? "user" : "system";
+    if (pendingInfo.length > 0 && entries.length > 0 && kind !== "assistant") {
+      prev?.turnIds.push(...pendingInfo);
+      pendingInfo = [];
+    }
+    const leading = pendingInfo.length > 0 ? pendingInfo : [];
+    if (leading.length > 0) pendingInfo = [];
     entries.push({
       ordinal: entries.length + 1,
       kind,
       role: kind,
-      turnIds: [header.id as TurnId],
+      turnIds: [...leading, header.id as TurnId],
       head: header,
       tail: header,
       settled: isTerminalTurnStatus(header.status),
     });
+  }
+
+  if (pendingInfo.length > 0 && entries.length > 0) {
+    entries.at(-1)?.turnIds.push(...pendingInfo);
   }
   return entries;
 }

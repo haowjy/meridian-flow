@@ -379,6 +379,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("merges consecutive assistant turns into one entry, shows only the last message block by default, and aligns expand N / N.K and search", async () => {
+      // Informational turn before entry 1 attaches to entry 1's expand (never numbered, never on page)
+      await appendTurn({
+        role: "system",
+        origin: "system",
+        metadata: { kind: "system_update", section: "notices" },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "LEADING_NOTICE_BEFORE_ENTRY_1",
+            content: { text: "LEADING_NOTICE_BEFORE_ENTRY_1" },
+          },
+        ],
+      });
       // Entry 1: user
       await appendTurn({
         role: "user",
@@ -652,13 +665,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if (!("output" in defaultRes)) return;
       const defaultText = renderHistoryResult(defaultRes.output);
       expect(defaultText).toContain("Conversation c1 · 10 turns · showing 1–10");
+      expect(defaultText).not.toContain("LEADING_NOTICE_BEFORE_ENTRY_1");
+      expect(defaultText).toContain("(1 injected message: expand: 1)");
       expect(defaultText).toContain("Done checking chapter 1.");
       expect(defaultText).not.toContain("INFO_WORK_UPDATE_HIDDEN");
       expect(defaultText).not.toContain("Switched to draft mode");
       expect(defaultText).not.toContain("secret thinking");
       expect(defaultText).not.toContain("Let me read chapter 1 first.");
       expect(defaultText).not.toContain("Found the mismatch; applying edit.");
-      expect(defaultText).toContain("(2 earlier messages, 2 tool calls, thinking: expand: 2)");
+      expect(defaultText).toContain(
+        "(2 earlier messages, 2 tool calls, thinking, 2 injected messages: expand: 2)",
+      );
       expect(defaultText).toContain(
         'Tools: edit ch1.md · write ch2.md (expand: thread_history({"ref":"c1","expand":4}))',
       );
@@ -702,11 +719,27 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(toolsText).toContain("Let me read chapter 1 first.");
       expect(toolsText).toContain("2.3 read");
       expect(toolsText).toContain("Found the mismatch; applying edit.");
-      expect(toolsText).toContain("2.5 edit (failed)");
+      expect(toolsText).toContain("2.7 edit (failed)");
       expect(toolsText).toContain("Done checking chapter 1.");
-      expect(toolsText).toContain("(thinking: expand: 2)");
+      expect(toolsText).toContain("(thinking, 2 injected messages: expand: 2)");
 
-      // expand: 2 lists all items in order with 2.K numbers
+      // expand: 1 shows the leading informational turn before entry 1
+      const expandEntry1 = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { expand: 1 },
+        tokenizer: "o200k",
+      });
+      expect("output" in expandEntry1).toBe(true);
+      if ("output" in expandEntry1) {
+        const expand1Text = renderHistoryResult(expandEntry1.output);
+        expect(expand1Text).toContain("1.1 system: notice");
+        expect(expand1Text).toContain("LEADING_NOTICE_BEFORE_ENTRY_1");
+        expect(expand1Text).toContain("1.2 Edit chapter 1");
+      }
+
+      // expand: 2 lists all items in order with 2.K numbers, including injected informational turns
       const expandTurnRes = await readThreadHistory({
         repos,
         registry,
@@ -720,9 +753,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(expandTurnText).toContain("2.1 thinking");
       expect(expandTurnText).toContain("2.2 Let me read chapter 1 first.");
       expect(expandTurnText).toContain("2.3 read");
-      expect(expandTurnText).toContain("2.4 Found the mismatch; applying edit.");
-      expect(expandTurnText).toContain("2.5 edit");
-      expect(expandTurnText).toContain("2.6 Done checking chapter 1.");
+      expect(expandTurnText).toContain("2.4 system: Work update");
+      expect(expandTurnText).toContain("INFO_WORK_UPDATE_HIDDEN");
+      expect(expandTurnText).toContain("2.5 system: write mode");
+      expect(expandTurnText).toContain("Switched to draft mode");
+      expect(expandTurnText).toContain("2.6 Found the mismatch; applying edit.");
+      expect(expandTurnText).toContain("2.7 edit");
+      expect(expandTurnText).toContain("2.8 Done checking chapter 1.");
 
       // expand: "2.2" opens the earlier message in full
       const expandMsgRes = await readThreadHistory({
@@ -737,17 +774,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(renderHistoryResult(expandMsgRes.output)).toContain("2.2 message");
       expect(renderHistoryResult(expandMsgRes.output)).toContain("Let me read chapter 1 first.");
 
-      // expand: "2.5" opens the exact failed edit item and emits documentRevisions
+      // expand: "2.7" opens the exact failed edit item and emits documentRevisions
       const expandRes = await readThreadHistory({
         repos,
         registry,
         caller,
-        input: { expand: "2.5" },
+        input: { expand: "2.7" },
         tokenizer: "o200k",
       });
       expect("output" in expandRes).toBe(true);
       if (!("output" in expandRes)) return;
-      expect(renderHistoryResult(expandRes.output)).toContain("2.5 edit");
+      expect(renderHistoryResult(expandRes.output)).toContain("2.7 edit");
       expect(renderHistoryResult(expandRes.output)).toContain("match not found");
       expect(expandRes.metadata.documentRevisions.length).toBeGreaterThan(0);
 
@@ -775,8 +812,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(
         "output" in toolsFirstTurnSearch &&
           toolsFirstTurnSearch.output.view === "search" &&
-          toolsFirstTurnSearch.output.matches.map((m) => m.number),
-      ).toEqual([2]);
+          toolsFirstTurnSearch.output.matches.map((m) => [m.number, m.itemIndex]),
+      ).toEqual([[2, 2]]);
+      if ("output" in toolsFirstTurnSearch && toolsFirstTurnSearch.output.view === "search") {
+        const renderedItemHit = renderHistoryResult(toolsFirstTurnSearch.output);
+        expect(renderedItemHit).toContain("[2] assistant (item 2.2):");
+        expect(renderedItemHit).toContain('Open: thread_history({"ref":"c1","expand":"2.2"})');
+      }
 
       const defaultInBetweenSearch = await readThreadHistory({
         repos,
@@ -876,7 +918,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if ("output" in pagedTools && pagedTools.output.view === "tools") {
         expect(pagedTools.output.calls.map((c) => `${c.turn}.${c.index} ${c.tool}`)).toEqual([
           "2.3 read",
-          "2.5 edit",
+          "2.7 edit",
         ]);
         expect(pagedTools.output.windowStart).toBe(1);
         expect(pagedTools.output.windowEnd).toBe(2);
@@ -900,7 +942,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if ("output" in filteredToolsRes && filteredToolsRes.output.view === "tools") {
         const renderedTools = renderHistoryResult(filteredToolsRes.output);
         expect(renderedTools).toContain("Tool calls in c1, turns 1–4");
-        expect(renderedTools).toContain("2.5 edit ch1.md (failed: not_found)");
+        expect(renderedTools).toContain("2.7 edit ch1.md (failed: not_found)");
         expect(renderedTools).toContain("4.1 edit ch1.md");
         expect(renderedTools).toContain("4.2 write ch2.md");
         expect(renderedTools).not.toContain("2.3 read");
@@ -923,7 +965,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if ("output" in allToolsRes && allToolsRes.output.view === "tools") {
         expect(allToolsRes.output.calls.map((c) => `${c.turn}.${c.index} ${c.tool}`)).toEqual([
           "2.3 read",
-          "2.5 edit",
+          "2.7 edit",
           "4.1 edit",
           "4.2 write",
           "6.2 read",
@@ -953,8 +995,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(
         "output" in queryToolsWrite &&
           queryToolsWrite.output.view === "search" &&
-          queryToolsWrite.output.matches.map((m) => m.number),
-      ).toEqual([4]);
+          queryToolsWrite.output.matches.map((m) => [m.number, m.itemIndex]),
+      ).toEqual([[4, 2]]);
+      if ("output" in queryToolsWrite && queryToolsWrite.output.view === "search") {
+        const renderedToolHit = renderHistoryResult(queryToolsWrite.output);
+        expect(renderedToolHit).toContain("[4] assistant (item 4.2):");
+        expect(renderedToolHit).toContain('Open: thread_history({"ref":"c1","expand":"4.2"})');
+      }
 
       const queryToolsNoMsg = await readThreadHistory({
         repos,
@@ -1094,7 +1141,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(pathToolsSearch.output.matches.map((m) => m.number)).toContain(2);
       }
 
-      // Real message match works and renders Open: around
+      // Real message match works and renders (turn N) + Open: around
       const kaelSearch = await readThreadHistory({
         repos,
         registry,
@@ -1106,6 +1153,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if ("output" in kaelSearch) {
         const text = renderHistoryResult(kaelSearch.output);
         expect(text).toContain('Search "salt-marsh" in c1 — 1 match');
+        expect(text).toContain("[2] assistant (turn 2):");
         expect(text).toContain('Open: thread_history({"ref":"c1","around":2})');
       }
 

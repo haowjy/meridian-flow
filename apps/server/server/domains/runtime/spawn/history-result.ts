@@ -77,6 +77,7 @@ export interface HistoryTurn {
 
 export interface HistorySearchMatch {
   number: number;
+  itemIndex?: number;
   label: string;
   from?: string;
   at?: string;
@@ -290,7 +291,7 @@ function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
     parts.push(hidden.thinking === 1 ? "thinking" : `${hidden.thinking} thinking blocks`);
   }
   if (hidden.system) {
-    parts.push(hidden.system === 1 ? "1 system item" : `${hidden.system} system items`);
+    parts.push(hidden.system === 1 ? "1 injected message" : `${hidden.system} injected messages`);
   }
   return parts.length > 0 ? parts.join(", ") : null;
 }
@@ -352,8 +353,16 @@ function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>):
   const blocks = [`Search ${JSON.stringify(result.query)} in ${result.ref} — ${countText}`];
   for (const match of result.matches) {
     const meta = `${match.from ? ` (from ${match.from})` : ""}${match.at ? `  ${match.at}` : ""}`;
+    const where =
+      match.itemIndex !== undefined
+        ? `item ${match.number}.${match.itemIndex}`
+        : `turn ${match.number}`;
+    const openCall =
+      match.itemIndex !== undefined
+        ? call({ ref: result.ref, expand: `${match.number}.${match.itemIndex}` })
+        : call({ ref: result.ref, around: match.number });
     blocks.push(
-      `[${match.number}] ${match.label}${meta}: ${match.snippet}\n  Open: ${call({ ref: result.ref, around: match.number })}`,
+      `[${match.number}] ${match.label}${meta} (${where}): ${match.snippet}\n  Open: ${openCall}`,
     );
   }
   return blocks.join("\n\n");

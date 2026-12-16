@@ -534,6 +534,13 @@ export function isHistoryEntryTurn(
   return kind === "child_completion" || kind === "system_notification";
 }
 
+export function isInformationalSystemTurn(
+  turn: Pick<Turn, "role" | "origin" | "status" | "metadata">,
+): boolean {
+  if (turn.role !== "system" || isHistoryEntryTurn(turn)) return false;
+  return classifyHistoryItem(turn).kind !== "fork_or_handoff_seed";
+}
+
 export function activeCompaction(turns: readonly Turn[]): Turn | null {
   return (
     [...turns]
