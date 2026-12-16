@@ -1,9 +1,6 @@
 import type { ComponentBlockContent } from "@meridian/contracts/components";
 import { deferredCallTarget } from "@meridian/contracts/mcp";
-import {
-  type DocumentRevisionEvidence,
-  userTextBlockModelText,
-} from "@meridian/contracts/protocol";
+import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type {
   Block,
   JsonObject,
@@ -174,8 +171,6 @@ export function describeBlock(input: {
       : null;
   let text: string;
   if (modelText) text = modelText;
-  else if (block.blockType === "text")
-    text = userTextBlockModelText(block) ?? block.textContent ?? stringify(block.content);
   else if (block.blockType === "media")
     text = `[media: ${(block.content as JsonObject)?.name ?? (block.content as JsonObject)?.uri ?? "attachment"}]`;
   else text = block.textContent ?? stringify(block.content);

@@ -27,11 +27,25 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
   const parts: CanonicalPart[] = [];
   const includedRefs = new Set<string>();
 
+  // A writer message is stored as one text block per chip; the harness joins parts with
+  // newlines, so adjacent user text blocks become one part to keep the message on one line.
+  let userText: { type: "text"; text: string } | null = null;
+
   for (const block of ordered) {
+    if (block.blockType !== "text") userText = null;
     switch (block.blockType) {
       case "text": {
-        const value = turn.role === "user" ? userTextBlockModelText(block) : block.textContent;
-        if (value) parts.push({ type: "text", text: value });
+        if (turn.role !== "user") {
+          if (block.textContent) parts.push({ type: "text", text: block.textContent });
+          break;
+        }
+        const value = userTextBlockModelText(block);
+        if (!value) break;
+        if (userText) userText.text += value;
+        else {
+          userText = { type: "text", text: value };
+          parts.push(userText);
+        }
         break;
       }
       case "media": {
