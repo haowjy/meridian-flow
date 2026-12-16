@@ -1,11 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentPackageStatus } from "@meridian/contracts/agents";
-import { FileDiff } from "lucide-react";
+import { FileDiff, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 import { useAgentFileDocument } from "./agent-file-document";
 import { FindingsChip } from "./FindingsChip";
+import { usePackageReverts } from "./package-revert";
 import type { PackageRef } from "./package-save";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 
@@ -15,14 +17,17 @@ export function PackageChanges({
   status,
   word,
   showLabel = false,
+  writable = false,
 }: {
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus;
   word?: ReactNode;
   showLabel?: boolean;
+  writable?: boolean;
 }) {
   const [opened, setOpened] = useState<AgentFileChange | null>(null);
+  const reverts = usePackageReverts(projectId);
   const documentOf = useAgentFileDocument(projectId);
   const { changes } = status;
   const count = !status.saveId
@@ -53,10 +58,10 @@ export function PackageChanges({
         {(close) => (
           <ul className="flex max-h-80 flex-col overflow-y-auto">
             {changes.map((change) => (
-              <li key={change.path}>
+              <li key={change.path} className="flex items-center">
                 <button
                   type="button"
-                  className="focus-ring flex w-full min-w-0 items-baseline gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-ink-fill coarse:min-h-11 coarse:items-center"
+                  className="focus-ring flex min-w-0 flex-1 items-baseline gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-ink-fill coarse:min-h-11 coarse:items-center"
                   onClick={() => {
                     close();
                     setOpened(change);
@@ -72,6 +77,19 @@ export function PackageChanges({
                   </span>
                   <ChangeWord change={change.change} />
                 </button>
+                {writable ? (
+                  <IconButton
+                    size="xs"
+                    label={t`Discard changes to ${change.path}`}
+                    disabled={reverts.isPending(pkg)}
+                    onClick={() => {
+                      close();
+                      void reverts.revert(pkg, "saved", [change.path]);
+                    }}
+                  >
+                    <X aria-hidden />
+                  </IconButton>
+                ) : null}
               </li>
             ))}
           </ul>

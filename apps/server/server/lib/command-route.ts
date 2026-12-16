@@ -1,4 +1,5 @@
 import type { CommandId, ProjectId, UserId } from "@meridian/contracts";
+import { revertPackageResponseSchema } from "@meridian/contracts/agents";
 import {
   COMMAND_CONFLICT_CODE,
   COMMAND_KINDS,
@@ -26,9 +27,8 @@ export async function handleCommandLookup(
   const id = CommandIdSchema.safeParse(input.commandId);
   if (!id.success) return { status: "none" };
   const found = await store.lookup({ commandId: id.data as CommandId, accountId: input.userId });
-  return found.kind === "stored"
-    ? { status: "stored", kind: found.commandKind, outcome: found.outcome }
-    : { status: "none" };
+  if (found.kind !== "stored") return { status: "none" };
+  return { status: "stored", kind: found.commandKind, outcome: publicOutcome(found) };
 }
 
 export async function handleCommandResolve(
@@ -46,7 +46,19 @@ export async function handleCommandResolve(
     kind: kind as CommandKind,
   });
   if (found.kind !== "stored") return throwCommandConflict();
-  return { commandId, outcome: found.outcome };
+  return { commandId, outcome: publicOutcome(found) };
+}
+
+function publicOutcome(
+  found: Extract<Awaited<ReturnType<CommandStore["lookup"]>>, { kind: "stored" }>,
+) {
+  const { commandKind, outcome } = found;
+  if (commandKind !== "agent_revert" || outcome.status !== "done") return outcome;
+  // Undo needs pre-revert text, which must not be readable after Space access is lost.
+  return {
+    status: "done" as const,
+    result: revertPackageResponseSchema.parse(outcome.result) as typeof outcome.result,
+  };
 }
 
 export function throwCommandConflict(): never {

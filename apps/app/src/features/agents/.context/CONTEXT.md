@@ -58,6 +58,8 @@ restores files. The sidebar uses package status for recoverable removed packages
 not tab memory. The AI's Save receipt uses the same content and Undo as the writer.
 
 Read upstream identity from the manifest summary, not a path.
-Take upstream's replaces existing text through the editor session's Undo
-history; a deleted file needs recreation. Every surface shares one action
-per file. [State machines](state-machines.md) cover Save, Undo and package update.
+Discard and Take upstream's send one server Revert per package, optionally
+limited to named files. Let the rooms and tree deliver the result; never
+also write it through the editor. Their notice offers Undo of the changes
+that landed, even if some files were kept. Retry reuses the command ID.
+[State machines](state-machines.md) cover Save, Undo and package update.

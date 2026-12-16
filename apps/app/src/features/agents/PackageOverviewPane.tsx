@@ -24,11 +24,11 @@ import {
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
 import { PackageSave } from "./PackageSave";
+import { usePackageReverts } from "./package-revert";
 import { type PackageRef, packageImportOf, packageLabel, packageTitleOf } from "./package-save";
 import { usePackageUpdates } from "./package-update";
 import { ErrorGroups, FileLink, FileList, NoteGroups } from "./ResultLists";
 import { SaveResult } from "./SaveResult";
-import { useTakeUpstreamFile } from "./take-upstream-file";
 import { UndoUpdate, UpdateResult } from "./UpdateResult";
 
 export type DiffTarget = {
@@ -128,7 +128,7 @@ export function PackageOverviewPane({
   onOpenDiff: (target: DiffTarget) => void;
 }) {
   const updates = usePackageUpdates(projectId);
-  const takeUpstream = useTakeUpstreamFile(projectId);
+  const takeUpstream = usePackageReverts(projectId);
 
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
@@ -162,7 +162,7 @@ export function PackageOverviewPane({
   return (
     <PaneScrollBody>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3 @[40rem]/agents-manager:pr-8">
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 @[40rem]/agents-manager:w-auto @[40rem]/agents-manager:flex-1">
           <h2 className={cn(role.sectionHeading, "break-words")}>{title}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {importInfo?.url ? (
@@ -337,7 +337,7 @@ export function PackageOverviewPane({
             <ul className="flex max-h-40 flex-col overflow-y-auto rounded-lg border border-border-subtle bg-chrome p-1">
               {deletedUpstream.map((file) => {
                 const levelPath = `${pkg.folder}${file}`;
-                const pending = takeUpstream.isPending(pkg.level, levelPath);
+                const pending = takeUpstream.isPending(pkg);
                 return (
                   <li
                     key={file}
@@ -353,9 +353,7 @@ export function PackageOverviewPane({
                         size="meta"
                         className="shrink-0"
                         disabled={pending}
-                        onClick={() =>
-                          void takeUpstream.take({ level: pkg.level, path: levelPath })
-                        }
+                        onClick={() => void takeUpstream.revert(pkg, "upstream", [levelPath])}
                       >
                         {pending ? <Trans>Restoring…</Trans> : <Trans>Take upstream's</Trans>}
                       </Button>

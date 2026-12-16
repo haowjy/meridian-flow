@@ -11,9 +11,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { usePackageReverts } from "./package-revert";
 import type { PackageRef } from "./package-save";
 import { SavedDiffDialog } from "./SavedDiffDialog";
-import { useTakeUpstreamFile } from "./take-upstream-file";
 
 export function UpstreamFileActions({
   projectId,
@@ -32,9 +32,9 @@ export function UpstreamFileActions({
   writable: boolean;
   touch?: boolean;
 }) {
-  const takeUpstream = useTakeUpstreamFile(projectId);
+  const takeUpstream = usePackageReverts(projectId);
   const [compareOpen, setCompareOpen] = useState(false);
-  const takingUpstream = takeUpstream.isPending(pkg.level, path);
+  const takingUpstream = takeUpstream.isPending(pkg);
   return (
     <>
       {!touch ? (
@@ -48,7 +48,7 @@ export function UpstreamFileActions({
               variant="quiet"
               size="xs"
               disabled={takingUpstream}
-              onClick={() => void takeUpstream.take({ level: pkg.level, path })}
+              onClick={() => void takeUpstream.revert(pkg, "upstream", [path])}
             >
               {takingUpstream ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>}
             </Button>
@@ -73,7 +73,7 @@ export function UpstreamFileActions({
             {writable ? (
               <DropdownMenuItem
                 disabled={takingUpstream}
-                onSelect={() => void takeUpstream.take({ level: pkg.level, path })}
+                onSelect={() => void takeUpstream.revert(pkg, "upstream", [path])}
               >
                 <RotateCcw aria-hidden />
                 {takingUpstream ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>}
