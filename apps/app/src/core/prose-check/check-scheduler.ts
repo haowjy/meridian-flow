@@ -357,7 +357,7 @@ class DocumentCheckScheduler {
         block.lookup = "pending";
         this.setResult(block);
       }
-      this.lookUp();
+      if (backend) this.lookUp();
     }
     this.flush();
     this.pump();

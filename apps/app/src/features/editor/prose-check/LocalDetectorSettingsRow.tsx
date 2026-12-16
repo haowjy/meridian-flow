@@ -42,6 +42,7 @@ export function LocalDetectorSettingsRow() {
 
   switch (state.kind) {
     case "unsupported": {
+      if (state.reason === "language") return null;
       subtitle = <Trans>Not available in this browser</Trans>;
       controls = state.cached ? removeButton : null;
       break;

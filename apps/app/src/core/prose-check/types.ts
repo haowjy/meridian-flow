@@ -51,7 +51,11 @@ export function isParagraphFlagged(
 }
 
 export type DetectorState =
-  | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute"; cached: boolean }
+  | {
+      kind: "unsupported";
+      reason: "mobile" | "low_memory" | "no_fast_compute" | "language";
+      cached: boolean;
+    }
   | { kind: "not_downloaded"; backend: "gpu" | "cpu"; lastError?: "storage" | "network" | "verify" }
   | { kind: "downloading"; backend: "gpu" | "cpu"; receivedBytes: number; totalBytes: number }
   | {
