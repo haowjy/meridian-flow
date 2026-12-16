@@ -79,13 +79,14 @@ export function EditorSurfaceFrame({
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto",
-          hasBottomDock ? "scroll-pb-32 pb-32" : "scroll-pb-14",
+          hasBottomDock ? "scroll-pb-32" : "scroll-pb-14",
           scrollClassName,
         )}
         data-stable-layout-scroll
         onScroll={onScroll}
       >
         {children}
+        {hasBottomDock ? <div aria-hidden className="h-32 shrink-0" /> : null}
       </div>
       {bottomNotices || bottomDock || bottomTrailing ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">

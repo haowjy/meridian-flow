@@ -58,6 +58,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
 
   const startAddingOnMount = node.textContent.trim() === "" && uiState.uiAction === "add";
   const [open, setOpen] = useState(startAddingOnMount);
+  const [formFocused, setFormFocused] = useState(false);
   const lastTokenRef = useRef(uiState.uiToken);
   const pendingActionRef = useRef<FrontmatterUiAction | null>(startAddingOnMount ? "add" : null);
   const formHandleRef = useRef<PropertiesFormHandle | null>(null);
@@ -90,12 +91,13 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
   );
 
   const hasReviewDiff = uiState.inReview && uiState.reviewParagraph !== null;
-  const effectiveOpen = open || hasReviewDiff;
-  const editable = uiState.isEditable && !uiState.inReview;
+  const showReviewDiff = hasReviewDiff && !formFocused;
+  const effectiveOpen = open || showReviewDiff || formFocused;
+  const editable = uiState.isEditable && !showReviewDiff;
 
   const suggestions = useSpaceProperties(projectId, effectiveOpen && editable);
 
-  const formShows = read.readable && !hasReviewDiff;
+  const formShows = read.readable && !showReviewDiff;
 
   useEffect(() => {
     if (uiState.uiToken === lastTokenRef.current || !uiState.uiAction) return;
@@ -190,7 +192,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
         type="button"
         aria-expanded={effectiveOpen}
         onClick={() => {
-          if (!hasReviewDiff) setOpen((current) => !current);
+          if (!showReviewDiff) setOpen((current) => !current);
         }}
         className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
@@ -210,8 +212,16 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       </button>
 
       {effectiveOpen ? (
-        <div className="max-h-72 overflow-y-auto border-t border-border-subtle px-2.5 py-2 max-md:max-h-none max-md:overflow-visible @max-sm/frontmatter:max-h-none @max-sm/frontmatter:overflow-visible">
-          {hasReviewDiff ? (
+        <fieldset
+          className="m-0 min-w-0 max-h-72 overflow-y-auto border-0 border-t border-border-subtle px-2.5 py-2 max-md:max-h-none max-md:overflow-visible @max-sm/frontmatter:max-h-none @max-sm/frontmatter:overflow-visible"
+          onFocus={() => setFormFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setFormFocused(false);
+            }
+          }}
+        >
+          {showReviewDiff ? (
             <PropertiesReviewView beforeText={reviewBeforeText} afterText={node.textContent} />
           ) : !read.readable ? (
             <p className="px-1 py-1 text-xs text-muted-foreground">
@@ -232,7 +242,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
               write={writeProperties}
             />
           )}
-        </div>
+        </fieldset>
       ) : null}
     </NodeViewWrapper>
   );

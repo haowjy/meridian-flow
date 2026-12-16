@@ -50,7 +50,8 @@ export function useDocumentReview(
       : (works?.find((work) => work.id === activeWorkId) ?? null));
   const value = useDraftReviewScopeValue({ projectId, work: reviewWork, draftId });
 
-  const mode = useHostReviewMode(projectId, documentId, paint);
+  const [surface] = useState(() => new ReviewSurface());
+  const mode = useHostReviewMode(projectId, documentId, paint, surface);
   const pin = paint.draft;
   const page = useMemo(
     () =>
@@ -65,7 +66,6 @@ export function useDocumentReview(
     () => (documentId && pageDraftId ? notices.showPage(documentId, pageDraftId) : undefined),
     [notices, documentId, pageDraftId],
   );
-  const [surface] = useState(() => new ReviewSurface());
   return { value, paint, mode, page, surface };
 }
 

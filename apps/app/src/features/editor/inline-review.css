@@ -6,7 +6,6 @@
   --review-del-strike: color-mix(in oklab, var(--color-destructive) 48%, transparent);
   --review-focus-wash: color-mix(in oklab, var(--color-foreground) 2.5%, transparent);
   --review-empty-stripe: color-mix(in oklab, var(--color-foreground) 5%, transparent);
-  padding-top: 2rem;
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg {
@@ -254,6 +253,8 @@
 
 .meridian-review-side-header {
   --review-centring: max(0px, (100% - var(--review-side-max)) / 2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   padding-inline: calc(var(--review-centring) + var(--review-side-inset));
   column-gap: var(--review-side-gutter);
 }
