@@ -22,9 +22,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { useAgentCommandRecords, useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles, useSavedAgentFile } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -58,14 +60,13 @@ import {
 } from "@/features/agents/agents-flat-list";
 import { openAgentImport, openAgentsManager } from "@/features/agents/agents-manager-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
+import { usePackageReverts } from "@/features/agents/PackageRevertAction";
 import { PackageSave } from "@/features/agents/PackageSave";
-import { usePackageReverts } from "@/features/agents/package-revert";
 import {
   type PackageRef,
   packageImportOf,
   packageTitleOf,
-  usePackageSaves,
-} from "@/features/agents/package-save";
+} from "@/features/agents/package-reference";
 import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,6 @@ type CreationRequest = {
 
 export function AgentsSource({
   projectId,
-  editorWorkId,
   activeDocumentId,
   onSelectFile,
   onPicked,
@@ -97,7 +97,6 @@ export function AgentsSource({
   drop,
 }: {
   projectId: string;
-  editorWorkId: string | null;
   activeDocumentId: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
@@ -110,12 +109,21 @@ export function AgentsSource({
   drop: SourceDrop;
 }) {
   const files = useAgentFiles(projectId);
-  const saves = usePackageSaves(projectId);
+  const saves = useAgentCommands(projectId, "save-all");
+  const commands = useAgentCommandRecords(projectId);
+  const latestSaves = new Map(
+    commands
+      .filter((record) => record.kind === "agent_save")
+      .map((record) => [`${record.body.ref.level}:${record.body.ref.folder}`, record]),
+  );
+  const failedSaves = [...latestSaves.values()].filter(
+    (record) => record.body.surface === "save-all" && record.state === "never",
+  );
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId);
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const registry = useDocumentSessionRegistry();
-  const takeUpstream = usePackageReverts(projectId);
+  const takeUpstream = usePackageReverts(projectId, "agents-menu");
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("agent");
@@ -195,9 +203,17 @@ export function AgentsSource({
     const removedKeys = new Set(removedPackages.map((item) => `${item.level}|${item.folder}`));
     return (packages ?? []).filter((item) => {
       if (removedKeys.has(`${item.level}|${item.folder}`)) return false;
-      return item.state !== "saved" || saves.wordOf(item, item) !== null;
+      return (
+        item.state !== "saved" ||
+        commands.some(
+          (r) =>
+            r.body.surface === "package" &&
+            r.body.ref.level === item.level &&
+            r.body.ref.folder === item.folder,
+        )
+      );
     });
-  }, [packages, removedPackages, saves]);
+  }, [packages, removedPackages, commands]);
 
   const openFolderAt = useCallback(
     (level: AgentsLevel, relativePath?: string) => {
@@ -322,12 +338,20 @@ export function AgentsSource({
           },
         ];
         if (writable) {
-          const taking = takeUpstream.isPending({ level: row.level, folder: row.folder });
+          const action = takeUpstream({ level: row.level, folder: row.folder }, "upstream", [
+            row.path,
+          ]);
           upstreamGroup.push({
             id: "take-upstream",
-            label: taking ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>,
+            label: action.failure ? (
+              <Trans>Retry</Trans>
+            ) : action.undoable ? (
+              <Trans>Undo</Trans>
+            ) : (
+              action.label
+            ),
             icon: RotateCcw,
-            disabled: taking,
+            disabled: action.pending,
           });
         }
         groups.push(upstreamGroup);
@@ -356,9 +380,7 @@ export function AgentsSource({
               commit: row.pkgStatus?.import?.commit ?? null,
             });
           } else if (id === "take-upstream" && row.level !== "builtin") {
-            void takeUpstream.revert({ level: row.level, folder: row.folder }, "upstream", [
-              row.path,
-            ]);
+            takeUpstream({ level: row.level, folder: row.folder }, "upstream", [row.path]).act();
           } else if (id === "package-details") {
             openAgentsManager(
               projectId,
@@ -390,7 +412,16 @@ export function AgentsSource({
 
   const headerActions = (
     <>
-      {writable && dirtyPackages.length > 1 ? (
+      {writable && failedSaves.length ? (
+        <RowWord
+          tone="warning"
+          word={<Trans>Retry</Trans>}
+          sentence={t`Couldn't save all packages`}
+          onAction={() => {
+            for (const record of failedSaves) saves.retry(record.id);
+          }}
+        />
+      ) : writable && dirtyPackages.length > 1 ? (
         <span className="inline-flex items-center">
           <Button
             type="button"

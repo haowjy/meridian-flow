@@ -1,7 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type AgentFinding, type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BookOpen,
@@ -12,7 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { type DragEvent, useId, useRef } from "react";
-import { useAccountId } from "@/client/account/account-context";
+import { useAgentCommands } from "@/client/query/agent-commands";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import {
@@ -63,8 +62,7 @@ export function PackageImportPane({
   canEditSpace: boolean;
   phase: AgentImportPhase;
 }) {
-  const queryClient = useQueryClient();
-  const accountId = useAccountId();
+  const commands = useAgentCommands(projectId, "import");
   const folderPicker = useRef<HTMLInputElement>(null);
   const archivePicker = useRef<HTMLInputElement>(null);
   const urlId = useId();
@@ -267,7 +265,11 @@ export function PackageImportPane({
           </div>
           <Button
             disabled={checking || (phase.review.items.length > 0 && phase.selected.size === 0)}
-            onClick={() => runAgentImport(projectId, queryClient, accountId)}
+            onClick={() =>
+              void runAgentImport(projectId, (ref, request, title) =>
+                commands.submit("agent_import", ref, request, title),
+              )
+            }
           >
             <Trans>Import</Trans>
           </Button>

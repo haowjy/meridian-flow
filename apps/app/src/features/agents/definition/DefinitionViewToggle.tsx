@@ -7,20 +7,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 export function DefinitionViewToggle({
   inSource,
   canReturnToFields,
-  draftReview = false,
   onToggle,
 }: {
   inSource: boolean;
   canReturnToFields: boolean;
-  draftReview?: boolean;
   onToggle: () => void;
 }) {
   useLingui();
-  const pressed = draftReview || inSource;
-  const locked = draftReview || (inSource && !canReturnToFields);
-  const tooltip = draftReview
-    ? t`Raw file is shown while reviewing AI changes`
-    : t`View and edit the raw file (YAML properties and Markdown)`;
+  const locked = inSource && !canReturnToFields;
+  const tooltip = t`View and edit the raw file (YAML properties and Markdown)`;
 
   return (
     <Tooltip>
@@ -30,7 +25,7 @@ export function DefinitionViewToggle({
           variant="quiet"
           size="xs"
           data-definition-view-toggle=""
-          aria-pressed={pressed}
+          aria-pressed={inSource}
           aria-disabled={locked || undefined}
           onClick={(event) => {
             if (locked) {

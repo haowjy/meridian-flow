@@ -62,7 +62,9 @@ const fixturePaths: string[] = [];
 const saveFixture = () => {
   const saved = http("POST", "/api/agents/save", {
     projectId,
-    packages: [{ level: "project", folder }],
+    commandId: randomUUID(),
+    level: "project",
+    folder,
   });
   assert.equal(saved.status, 200, saved.body);
   const [outcome] = value(saved.body).outcomes;
@@ -102,7 +104,9 @@ try {
     try {
       const saved = http("POST", "/api/agents/save", {
         projectId,
-        packages: [{ level: "project", folder: "" }],
+        commandId: randomUUID(),
+        level: "project",
+        folder: "",
       });
       assert.equal(saved.status, 200, "a Save is a result, never an HTTP error");
       const [outcome] = value(saved.body).outcomes;

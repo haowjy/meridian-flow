@@ -13,7 +13,7 @@ import type { OpenDocument } from "@/client/stores";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageSave } from "./PackageSave";
-import { packageFolderOf, statusOf } from "./package-save";
+import { packageFolderOf, statusOf } from "./package-reference";
 import { UpstreamFileActions } from "./UpstreamFileActions";
 
 export function agentFileAt(
@@ -117,7 +117,7 @@ function LevelFileState({
           touch={touch}
         />
       ) : null}
-      <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" />
+      <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" filePath={at.path} />
     </span>
   );
 }

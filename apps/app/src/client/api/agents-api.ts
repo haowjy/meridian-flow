@@ -3,37 +3,20 @@ import type {
   AgentFiles,
   AgentLevel,
   AgentsLevel,
-  ImportPackageRequest,
-  ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
-  RevertPackageRequest,
-  SaveAgentsRequest,
-  SaveOutcome,
   ThreadAgent,
   UndoImportRequest,
   UndoImportResponse,
-  UndoRevertRequest,
-  UndoUpdateRequest,
-  UndoUpdateResponse,
-  UpdateImportRequest,
-  UpdateImportResponse,
   UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import {
   agentCatalogSchema,
   agentFilesSchema,
-  importPackageResponseSchema,
   inspectImportResponseSchema,
-  revertPackageResponseSchema,
-  saveAgentsResponseSchema,
   savedAgentFileSchema,
   threadAgentSchema,
   undoImportResponseSchema,
-  undoRevertResponseSchema,
-  undoSaveResponseSchema,
-  undoUpdateResponseSchema,
-  updateImportResponseSchema,
   upstreamFileResponseSchema,
 } from "@meridian/contracts/agents";
 import { apiThreadAgentPath } from "@meridian/contracts/protocol";
@@ -50,22 +33,6 @@ export async function listAgentCatalog(
 export async function listAgentFiles(signal: AbortSignal, projectId: string): Promise<AgentFiles> {
   const query = new URLSearchParams({ projectId });
   return getJson(`/api/agents/files?${query}`, { signal, schema: agentFilesSchema });
-}
-
-export async function saveAgentPackages(
-  projectId: string,
-  packages: SaveAgentsRequest["packages"],
-): Promise<SaveOutcome[]> {
-  const body: SaveAgentsRequest = { projectId, packages };
-  return (await postJson("/api/agents/save", body, { schema: saveAgentsResponseSchema })).outcomes;
-}
-
-export async function undoAgentSave(projectId: string, level: AgentsLevel, saveId: string) {
-  return postJson(
-    "/api/agents/save/undo",
-    { projectId, level, saveId },
-    { schema: undoSaveResponseSchema },
-  );
 }
 
 export async function readSavedAgentFile(
@@ -94,22 +61,13 @@ export function inspectAgentImport(
   });
 }
 
-export function importAgentPackage(
-  request: ImportPackageRequest,
-  archive?: Blob,
-): Promise<ImportPackageResponse> {
-  return postImport("/api/agents/imports", request, archive, {
-    schema: importPackageResponseSchema,
-  });
-}
-
 export function undoAgentImport(request: UndoImportRequest): Promise<UndoImportResponse> {
   return postJson("/api/agents/imports/undo", request, { schema: undoImportResponseSchema });
 }
 
 function postImport<T>(
   url: string,
-  request: InspectImportRequest | ImportPackageRequest,
+  request: InspectImportRequest,
   archive: Blob | undefined,
   options: Parameters<typeof postJson<T>>[2],
 ) {
@@ -118,14 +76,6 @@ function postImport<T>(
   body.set("request", JSON.stringify(request));
   body.set("archive", archive, "package.zip");
   return postBody(url, body, options);
-}
-
-export function updateAgentImport(request: UpdateImportRequest): Promise<UpdateImportResponse> {
-  return postJson("/api/agents/imports/update", request, { schema: updateImportResponseSchema });
-}
-
-export function undoAgentUpdate(request: UndoUpdateRequest): Promise<UndoUpdateResponse> {
-  return postJson("/api/agents/imports/update/undo", request, { schema: undoUpdateResponseSchema });
 }
 
 export function readUpstreamAgentFile(
@@ -138,12 +88,4 @@ export function readUpstreamAgentFile(
     signal,
     schema: upstreamFileResponseSchema,
   });
-}
-
-export function revertAgentPackage(request: RevertPackageRequest, signal: AbortSignal) {
-  return postJson("/api/agents/revert", request, { schema: revertPackageResponseSchema, signal });
-}
-
-export function undoAgentRevert(request: UndoRevertRequest, signal: AbortSignal) {
-  return postJson("/api/agents/revert/undo", request, { schema: undoRevertResponseSchema, signal });
 }

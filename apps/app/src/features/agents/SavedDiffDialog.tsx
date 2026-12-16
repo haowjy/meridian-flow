@@ -9,7 +9,7 @@ import { ViewerDialog } from "@/components/app/ViewerDialog";
 import { Chip } from "@/components/ui/chip";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
-import type { PackageRef } from "./package-save";
+import type { PackageRef } from "./package-reference";
 import { type DiffCell, type DiffRow, diffRows, foldRows } from "./saved-diff";
 
 export function SavedDiffDialog({

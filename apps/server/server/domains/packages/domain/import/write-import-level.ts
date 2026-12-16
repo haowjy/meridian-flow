@@ -8,7 +8,7 @@ import type {
 import { agentSlugOf, skillSlugOf } from "../mars.js";
 import { dependenciesOf, levelImports } from "./level-imports.js";
 
-export type RunWrite = <T>(operation: () => Promise<T>) => Promise<T>;
+export type RunWrite<T> = <R extends T | undefined>(operation: () => Promise<R>) => Promise<R>;
 export type ImportScope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
 export type ImportLevel = ReturnType<typeof levelImports>;
 
@@ -50,7 +50,7 @@ type WritePlan<T> = Pick<ApplyFilesInput, "files" | "pruneFolders"> & {
 export async function writeImportLevel<T>(
   levelFiles: AgentLevelFiles,
   scope: ImportScope,
-  runWrite: RunWrite,
+  runWrite: RunWrite<T>,
   plan: (here: ImportLevel, live: LevelFiles) => Promise<WritePlan<T> | { answer: T }>,
   { dependencies = false } = {},
 ): Promise<T | ReturnType<typeof failImport>> {
@@ -69,9 +69,9 @@ export async function writeImportLevel<T>(
       if (dependencies && !isDeepStrictEqual(dependenciesAt(here), dependenciesAt(current))) return;
       if (recheck && !(await recheck(current, live))) return;
       const answer = await beforeApply?.();
-      return { answer: answer ?? (await finish(await prepared.applyFiles())) };
+      return answer ?? (await finish(await prepared.applyFiles()));
     });
-    if (outcome) return outcome.answer;
+    if (outcome !== undefined) return outcome;
   }
   return failImport("level-changed", "The import graph kept changing. Try again.");
 }

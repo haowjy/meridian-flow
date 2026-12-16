@@ -9,13 +9,12 @@ import {
   FIELD_WRITE_META,
   refreshSourcePrefixFold,
 } from "@/core/editor/extensions/source-prefix-fold";
-import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentToolbarPortal } from "@/features/editor/document-state-slot";
 import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
 import { loadedMars, loadMars } from "@/lib/mars-schema";
 import { agentFrontmatterTemplate } from "../agent-file-template";
 import { findingsOfFile } from "../findings";
-import { packageFolderOf, statusOf } from "../package-save";
+import { packageFolderOf, statusOf } from "../package-reference";
 import { DefinitionFields, DefinitionFieldsSkeleton } from "./DefinitionFields";
 import { DefinitionUnreadableNotice } from "./DefinitionUnreadableNotice";
 import { DefinitionViewToggle } from "./DefinitionViewToggle";
@@ -39,8 +38,6 @@ export function DefinitionEditorView({
   editorProps: EditorViewProps;
 }) {
   const accountId = useAccountId();
-  const reviewMode = useReviewMode();
-  const inReview = reviewMode?.documentId === editorProps.documentId;
   const [editor, setEditor] = useState<Editor | null>(null);
   const hadMarsRef = useRef(Boolean(loadedMars()));
 
@@ -53,7 +50,6 @@ export function DefinitionEditorView({
     slug: target.slug,
     text,
     reading,
-    inReview,
   });
 
   // When Mars finishes loading after editor mount, refresh the fold and live preview
@@ -68,7 +64,6 @@ export function DefinitionEditorView({
   }, [editor, reading]);
 
   const pendingFields =
-    !inReview &&
     view.preference === "fields" &&
     view.state.kind === "pending" &&
     (!loadedMars() || text.length > 0);
@@ -111,13 +106,10 @@ export function DefinitionEditorView({
   }, [editor, target.kind, target.slug, view.enterFieldsIfReadable]);
 
   const notice =
-    !inReview && view.state.kind !== "pending" && text.length > 0
-      ? unreadableNoticeOf(reading)
-      : null;
+    view.state.kind !== "pending" && text.length > 0 ? unreadableNoticeOf(reading) : null;
 
   const lead = useCallback(
     (mountedEditor: Editor, effectiveEditable: boolean) => {
-      if (inReview) return null;
       if (view.state.kind === "pending") {
         return view.preference === "fields" ? <DefinitionFieldsSkeleton /> : null;
       }
@@ -159,7 +151,6 @@ export function DefinitionEditorView({
       target.levelPath,
       fileFindings,
       filesQuery,
-      inReview,
       projectId,
       status,
       target.kind,
@@ -187,9 +178,9 @@ export function DefinitionEditorView({
   );
 
   const inFieldsPresentation =
-    view.effectiveKind === "fields" ||
-    view.effectiveKind === "fields-held" ||
-    (view.effectiveKind === "pending" && view.preference === "fields");
+    view.state.kind === "fields" ||
+    view.state.kind === "fields-held" ||
+    (view.state.kind === "pending" && view.preference === "fields");
 
   const inSource = !inFieldsPresentation;
   const bodyStyle = inFieldsPresentation ? "reading" : "raw";
@@ -201,7 +192,6 @@ export function DefinitionEditorView({
           <DefinitionViewToggle
             inSource={inSource}
             canReturnToFields={view.readable}
-            draftReview={inReview}
             onToggle={() => view.selectView(inSource ? "fields" : "source")}
           />
         </DocumentToolbarPortal>

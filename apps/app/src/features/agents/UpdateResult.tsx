@@ -1,13 +1,23 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { UpdateImportResponse } from "@meridian/contracts/agents";
 import { X } from "lucide-react";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { importName, type PackageRef, packageLabel } from "./package-save";
-import type { PackageUpdateEntry, PackageUpdateState } from "./package-update";
+import { importName, type PackageRef, packageLabel } from "./package-reference";
 import { FileLink, FileList } from "./ResultLists";
+
+type PackageUpdateEntry = Extract<
+  UpdateImportResponse,
+  { ok: true; status: "updated" }
+>["packages"][number];
+export type PackageUpdateState =
+  | { kind: "updating" }
+  | { kind: "up-to-date" }
+  | { kind: "undoing" }
+  | { kind: "updated"; packages: PackageUpdateEntry[] }
+  | { kind: "undone"; packages: string[] };
 
 export function UndoUpdate({ pkg, onUndo }: { pkg: PackageRef; onUndo: () => void }) {
   const label = packageLabel(pkg);
@@ -98,9 +108,6 @@ export function UpdateResult({
         <Trans>Up to date</Trans>
       </p>
     );
-  }
-  if (state.kind === "failed") {
-    return <InlineErrorRow message={state.message} />;
   }
   if (state.kind === "undoing") {
     return (

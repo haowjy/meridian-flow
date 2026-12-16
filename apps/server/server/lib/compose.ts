@@ -116,6 +116,8 @@ import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  createAgentCommands,
+  createAgentUploadStaging,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
@@ -325,6 +327,8 @@ import { createWebContent } from "./web/content.js";
 import { createWebFromEnv } from "./web/create-from-env.js";
 import { resolveWorkMembership } from "./work-attachment.js";
 
+type ImportWrite<T> = <R extends T | undefined>(operation: () => Promise<R>) => Promise<R>;
+
 export type AppServices = {
   projectExport: ProjectExport;
   outputs: Outputs;
@@ -368,6 +372,8 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  agentCommands: ReturnType<typeof createAgentCommands>;
+  agentUploadStaging: ReturnType<typeof createAgentUploadStaging>;
   packageReverts: ReturnType<typeof createPackageReverts>;
   previewThreadSwap: (
     thread: Parameters<typeof previewThreadSwap>[1],
@@ -383,11 +389,20 @@ export type AppServices = {
     import(
       userId: string,
       request: ImportPackageRequest,
-      upload?: PackageUpload,
+      upload: PackageUpload | undefined,
+      runWrite: ImportWrite<ImportPackageResponse>,
     ): Promise<ImportPackageResponse>;
-    update(userId: string, request: UpdateImportRequest): Promise<UpdateImportResponse>;
+    update(
+      userId: string,
+      request: UpdateImportRequest,
+      runWrite: ImportWrite<UpdateImportResponse>,
+    ): Promise<UpdateImportResponse>;
     undoImport(userId: string, request: UndoImportRequest): Promise<UndoImportResponse>;
-    undoUpdate(userId: string, request: UndoUpdateRequest): Promise<UndoUpdateResponse>;
+    undoUpdate(
+      userId: string,
+      request: UndoUpdateRequest,
+      runWrite: ImportWrite<UndoUpdateResponse>,
+    ): Promise<UndoUpdateResponse>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -851,13 +866,14 @@ export async function createProductionApp(input: {
     request: ImportPackageRequest,
     fetcher: PackageFetcher,
     upload?: PackageUpload,
+    runWrite: ImportWrite<ImportPackageResponse> = agentFilesWrite("agent.import", userId, request),
   ) =>
     agentCatalog.importPackage({
       fetcher,
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
-      runWrite: agentFilesWrite("agent.import", userId, request),
+      runWrite,
     });
   const agentImports: AppServices["agentImports"] = {
     inspect: (userId, request, upload) =>
@@ -867,14 +883,14 @@ export async function createProductionApp(input: {
         request,
         ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
       }),
-    import: (userId, request, upload) =>
-      importAgentPackage(userId, request, packageFetcherFor(userId), upload),
-    update: (userId, request) =>
+    import: (userId, request, upload, runWrite) =>
+      importAgentPackage(userId, request, packageFetcherFor(userId), upload, runWrite),
+    update: (userId, request, runWrite) =>
       agentCatalog.updateImport({
         userId,
         request,
         fetcher: packageFetcherFor(userId),
-        runWrite: agentFilesWrite("agent.import.update", userId, request),
+        runWrite,
       }),
     undoImport: (userId, request) =>
       agentCatalog.undoImport(
@@ -882,11 +898,11 @@ export async function createProductionApp(input: {
         request,
         agentFilesWrite("agent.import.undo", userId, request),
       ),
-    undoUpdate: (userId, request) =>
+    undoUpdate: (userId, request, runWrite) =>
       agentCatalog.undoImportUpdate({
         userId,
         request,
-        runWrite: agentFilesWrite("agent.import.undo-update", userId, request),
+        runWrite,
       }),
   };
   const ensureWritingPack = createWritingPackInstaller({
@@ -1616,6 +1632,8 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
+    agentCommands: createAgentCommands(db),
+    agentUploadStaging: createAgentUploadStaging(db),
     packageReverts: createPackageReverts(db, agentCatalog),
     previewThreadSwap: (thread, candidate, actorId) => {
       const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;

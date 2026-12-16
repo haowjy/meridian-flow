@@ -1,23 +1,21 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { AgentPackageStatus } from "@meridian/contracts/agents";
-import { agentsLocationOf } from "@meridian/contracts/agents";
+import {
+  type AgentPackageStatus,
+  agentsLocationOf,
+  saveOutcomeSchema,
+} from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
+import { useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { LabelNote } from "@/components/ui/marks";
 import { FindingsChip } from "./FindingsChip";
 import { PackageChanges } from "./PackageChanges";
-import { usePackageReverts } from "./package-revert";
-import {
-  type PackageRef,
-  packageFolderOf,
-  packageLabel,
-  statusOf,
-  usePackageSaves,
-} from "./package-save";
+import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
+import { type PackageRef, packageFolderOf, packageLabel, statusOf } from "./package-reference";
 import { notSavedCount, SaveResult, saveResultHeading } from "./SaveResult";
 import { UndoSave } from "./UndoSave";
 
@@ -28,6 +26,8 @@ export function PackageSave({
   look = "package",
   before,
   onOpenFile,
+  filePath,
+  surface: atSurface,
 }: {
   projectId: string;
   pkg: PackageRef;
@@ -35,21 +35,31 @@ export function PackageSave({
   look?: "package" | "file" | "overview";
   before?: ReactNode;
   onOpenFile?: () => void;
+  filePath?: string;
+  surface?: string;
 }) {
-  const saves = usePackageSaves(projectId);
-  const reverts = usePackageReverts(projectId);
-  const word = saves.wordOf(pkg, status);
-  const saveId = status?.undoable?.saveId;
+  const surface = atSurface ?? (filePath ? `file:${filePath}` : look);
+  const saves = useAgentCommands(projectId, surface);
+  const record = saves.record("agent_save", pkg);
+  const outcome =
+    record?.state === "done" && (record.body.editDigest === status?.editDigest || !status)
+      ? saveOutcomeSchema
+          .optional()
+          .parse((record.outcome?.result as { outcomes?: unknown[] } | undefined)?.outcomes?.[0])
+      : undefined;
+  const reverts = usePackageReverts(projectId, surface);
+  const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
+  const saveId =
+    status?.undoable?.saveId ?? saves.record("agent_save_undo", pkg)?.body.request.saveId;
   const label = packageLabel(pkg);
   const unsaved = status && status.state !== "saved";
-  if (!unsaved && !word && !saveId) return null;
-  const count = word?.kind === "answered" ? notSavedCount(word.outcome) : 0;
+  const count = outcome ? notSavedCount(outcome) : 0;
   const notSaved = count ? plural(count, { one: "# not saved", other: "# not saved" }) : null;
   const compact = Boolean(notSaved && look === "package");
   return (
     <span className="flex min-w-0 shrink-0 items-center gap-1" data-package-save>
       {before}
-      {unsaved && word?.kind !== "answered" ? (
+      {unsaved ? (
         status.changes.length ? (
           <PackageChanges
             projectId={projectId}
@@ -65,28 +75,28 @@ export function PackageSave({
           </LabelNote>
         )
       ) : null}
-      {word?.kind === "saving" ? (
+      {record?.state === "sending" ? (
         <span role="status" className="px-1 text-muted-foreground text-xs">
           <Trans>Saving…</Trans>
         </span>
       ) : null}
-      {word?.kind === "answered" ? (
+      {outcome ? (
         <FindingsChip
           tone={count ? "destructive" : "neutral"}
-          heading={saveResultHeading(word.outcome)}
+          heading={saveResultHeading(outcome)}
           label={compact ? (notSaved ?? undefined) : undefined}
           word={
             compact ? (
               <span className="tabular-nums">{count}</span>
             ) : (
-              (notSaved ?? (word.outcome.outcome === "saved" ? t`Saved` : t`No changes`))
+              (notSaved ?? (outcome.outcome === "saved" ? t`Saved` : t`No changes`))
             )
           }
         >
           {(close) => (
             <div className="max-h-[min(24rem,calc(100dvh-5rem))] overflow-y-auto">
               <SaveResult
-                outcome={word.outcome}
+                outcome={outcome}
                 projectId={projectId}
                 onOpen={() => {
                   close();
@@ -97,17 +107,14 @@ export function PackageSave({
           )}
         </FindingsChip>
       ) : null}
-      {(look === "file" || look === "overview") && word?.kind === "undone" ? (
-        <RowWord tone="done" word={<Trans>Undone</Trans>} sentence={t`Undone`} />
-      ) : null}
-      {status && (unsaved || word?.kind === "unreached") ? (
-        word?.kind === "unreached" ? (
+      {(status && unsaved && record?.state !== "sending") || record?.state === "never" ? (
+        record?.state === "never" ? (
           <RowWord
             tone="warning"
             word={<Trans>Retry</Trans>}
             label={t`Retry saving ${label}`}
             sentence={t`Couldn't save`}
-            onAction={() => void saves.save([status])}
+            onAction={() => saves.retry(record.id)}
           />
         ) : (
           <Button
@@ -118,29 +125,24 @@ export function PackageSave({
             className="text-jade-text"
             onClick={(event) => {
               event.stopPropagation();
-              void saves.save([status]);
+              if (status) saves.save([status]);
             }}
           >
             <Trans>Save</Trans>
           </Button>
         )
       ) : null}
-      {look !== "file" && status && status.changes.length > 0 ? (
-        <Button
-          type="button"
-          variant="quiet"
-          size="xs"
-          aria-label={t`Discard changes in ${label}`}
-          disabled={reverts.isPending(pkg)}
-          onClick={(event) => {
-            event.stopPropagation();
-            void reverts.revert(pkg, "saved");
-          }}
-        >
-          <Trans>Discard</Trans>
-        </Button>
+      <PackageRevertAction
+        action={discard}
+        available={
+          Boolean(status?.changes.some(({ path }) => !filePath || path === filePath)) &&
+          (look !== "file" || Boolean(filePath))
+        }
+        label={filePath ? t`Discard changes to ${filePath}` : t`Discard changes in ${label}`}
+      />
+      {saveId ? (
+        <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} surface={surface} />
       ) : null}
-      {saveId ? <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} /> : null}
     </span>
   );
 }

@@ -4,7 +4,6 @@ import { documents } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
 import { chunks } from "../../../shared/chunks.js";
 import {
-  assertOutsideCommandTransaction,
   currentDrizzleDb,
   isInDrizzleTransaction,
   runInRootDrizzleReadSnapshot,
@@ -47,7 +46,6 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
     prepareFiles: (input) => prepareLevelFiles(deps, input),
 
     read(input): Promise<LevelFiles> {
-      assertOutsideCommandTransaction("An Agent files read");
       const inWrite = isInDrizzleTransaction();
       const read = async () => {
         const files: Record<string, string> = {};

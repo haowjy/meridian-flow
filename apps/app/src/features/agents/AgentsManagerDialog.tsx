@@ -29,6 +29,7 @@ import {
   dismissRecentImport,
   sameManagerSelection,
   selectAgentsManagerItem,
+  useAgentImportJobs,
   useAgentsManagerState,
 } from "./agents-manager-store";
 import { BuiltinAgentFileDialog } from "./BuiltinAgentFileDialog";
@@ -46,7 +47,7 @@ import {
   packageImportOf,
   packageTitleOf,
   statusOf,
-} from "./package-save";
+} from "./package-reference";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
@@ -113,6 +114,7 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
 function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const state = useAgentsManagerState(projectId);
   const accountId = useAccountId();
+  const jobs = useAgentImportJobs(projectId, state.selection);
   const isPhone = usePhoneShell();
   const files = useAgentFiles(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
@@ -189,11 +191,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const activeSelection: AgentsManagerSelection = useMemo(() => {
     if (
       state.selection?.kind !== "pending" ||
-      state.imports.some(
-        (job) =>
-          job.accountId === accountId &&
-          job.request.operationId === (state.selection?.kind === "pending" && state.selection.id),
-      )
+      jobs.some((job) => job.id === (state.selection?.kind === "pending" && state.selection.id))
     ) {
       if (state.selection) return state.selection;
     }
@@ -202,7 +200,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       return { kind: "package", pkg: { level: first.level, folder: first.folder } };
     }
     return { kind: "builtin" };
-  }, [accountId, state.imports, state.selection, projectPackages, userPackages]);
+  }, [jobs, state.selection, projectPackages, userPackages]);
 
   const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
 
@@ -245,20 +243,21 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       ["project", projectPackages],
       ["user", userPackages],
     ] as const) {
-      const jobs = state.imports.filter(
-        (job) => job.accountId === accountId && job.request.level === level,
-      );
-      const optimistic: RailItem[] = jobs.map((job) => ({
-        key: job.request.operationId,
-        selection: { kind: "pending", id: job.request.operationId },
-        label: job.title,
-        subtitle: job.status.kind === "pending" ? t`Importing…` : t`Couldn't import`,
+      const ownJobs = jobs.filter((job) => job.body.ref.level === level);
+      const optimistic: RailItem[] = ownJobs.map((job) => ({
+        key: job.id,
+        selection: { kind: "pending", id: job.id },
+        label: job.body.title ?? "",
+        subtitle: job.state !== "never" ? t`Importing…` : t`Couldn't import`,
         icon: Package,
-        indicator: job.status.kind === "pending" ? undefined : "error",
+        indicator: job.state !== "never" ? undefined : "error",
       }));
       const items = [
         ...packages
-          .filter((pkg) => !jobs.some((job) => job.folder === pkg.folder))
+          .filter(
+            (pkg) =>
+              !ownJobs.some((job) => job.state !== "never" && job.body.ref.folder === pkg.folder),
+          )
           .map((pkg) =>
             makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES),
           ),
@@ -291,7 +290,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       ],
     });
     return groups;
-  }, [accountId, state.imports, projectPackages, userPackages, filesByPackageKey, builtinFiles]);
+  }, [jobs, projectPackages, userPackages, filesByPackageKey, builtinFiles]);
 
   const phoneItems = useMemo(
     () => [
@@ -308,9 +307,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   const activeJob =
     activeSelection.kind === "pending"
-      ? state.imports.find(
-          (job) => job.accountId === accountId && job.request.operationId === activeSelection.id,
-        )
+      ? jobs.find((job) => job.id === activeSelection.id)
       : undefined;
   const rightPane =
     activeSelection.kind === "import" ? (

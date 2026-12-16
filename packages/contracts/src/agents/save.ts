@@ -108,21 +108,21 @@ export const agentsProjectIdSchema = z
   .refine((value): boolean => isUuid(value), "must be a canonical UUID")
   .toLowerCase();
 
-export const saveAgentsRequestSchema = z.strictObject({
-  projectId: agentsProjectIdSchema.optional(),
-  packages: z.union([
-    z.literal("all"),
-    z.array(z.strictObject({ level: agentsLevelSchema, folder: z.string() })),
-  ]),
-});
-export type SaveAgentsRequest = z.infer<typeof saveAgentsRequestSchema>;
-export const saveAgentsResponseSchema = z.object({ outcomes: z.array(saveOutcomeSchema) });
+export const saveAgentPackageRequestSchema = z
+  .strictObject({
+    projectId: agentsProjectIdSchema.optional(),
+    level: agentsLevelSchema,
+    folder: z.string(),
+  })
+  .refine(({ level, projectId }) => level !== "project" || projectId !== undefined);
 
-export const undoSaveRequestSchema = z.strictObject({
-  projectId: agentsProjectIdSchema.optional(),
-  level: agentsLevelSchema,
-  saveId: z.string().refine((value): boolean => isUuid(value), "must be a canonical UUID"),
-});
+export const undoSaveRequestSchema = z
+  .strictObject({
+    projectId: agentsProjectIdSchema.optional(),
+    level: agentsLevelSchema,
+    saveId: z.string().refine((value): boolean => isUuid(value), "must be a canonical UUID"),
+  })
+  .refine(({ level, projectId }) => level !== "project" || projectId !== undefined);
 export const undoSaveResponseSchema = z.object({
   undone: z.boolean(),
   reason: z.enum(["already-undone", "later-save", "not-undoable", "not-found"]).nullable(),

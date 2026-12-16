@@ -14,7 +14,7 @@ import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import { chosenImport, IMPORT_RECORD_PATH, readPackageImport } from "./import-record.js";
 import { dependenciesOf, levelImports, reachableDependencies } from "./level-imports.js";
-import { failImport, type ImportScope, type RunWrite } from "./write-import-level.js";
+import { failImport, type ImportScope } from "./write-import-level.js";
 
 type Response = Extract<ImportPackageResponse, { ok: true }>;
 type Inverse = { documentId: string } & ({ digest: string } | { base: string; target: string });
@@ -76,7 +76,7 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
     async undo(
       userId: string,
       request: UndoImportRequest,
-      runWrite: RunWrite,
+      runWrite: (operation: () => Promise<UndoImportResponse>) => Promise<UndoImportResponse>,
       onSaved?: (
         userId: string,
         projectId: string | undefined,

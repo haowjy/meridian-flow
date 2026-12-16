@@ -1,16 +1,20 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type {
-  AgentFileChange,
-  AgentFileStatus,
-  AgentFinding,
-  AgentPackageStatus,
-  AgentsLevel,
+import {
+  type AgentFileChange,
+  type AgentFileStatus,
+  type AgentFinding,
+  type AgentPackageStatus,
+  type AgentsLevel,
+  undoUpdateResponseSchema,
+  updateImportResponseSchema,
 } from "@meridian/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Bot, ChevronRight, GitBranch, RefreshCw, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { useAgentCommands } from "@/client/query/agent-commands";
+import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
@@ -26,13 +30,17 @@ import {
 } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
+import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
-import { usePackageReverts } from "./package-revert";
-import { type PackageRef, packageImportOf, packageLabel, packageTitleOf } from "./package-save";
-import { usePackageUpdates } from "./package-update";
+import {
+  type PackageRef,
+  packageImportOf,
+  packageLabel,
+  packageTitleOf,
+} from "./package-reference";
 import { ErrorGroups, FileLink, FileList, NoteGroups } from "./ResultLists";
 import { SaveResult } from "./SaveResult";
-import { UndoUpdate, UpdateResult } from "./UpdateResult";
+import { type PackageUpdateState, UndoUpdate, UpdateResult } from "./UpdateResult";
 
 export type DiffTarget = {
   pkg: PackageRef;
@@ -132,8 +140,8 @@ export function PackageOverviewPane({
 }) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
-  const updates = usePackageUpdates(projectId);
-  const takeUpstream = usePackageReverts(projectId);
+  const updates = useAgentCommands(projectId, "overview");
+  const takeUpstream = usePackageReverts(projectId, "deleted-upstream");
 
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
@@ -147,16 +155,41 @@ export function PackageOverviewPane({
     status?.state !== "removed" &&
     !hasDuplicateImport &&
     (Boolean(importInfo?.url) || hasUnreadableImport);
-  const updateState = updates.stateOf(pkg);
+  const update = updates.record("agent_update", pkg);
+  const undoUpdate = updates.record("agent_update_undo", pkg);
+  const latest =
+    update && undoUpdate
+      ? update.seq > undoUpdate.seq
+        ? update
+        : undoUpdate
+      : (update ?? undoUpdate);
+  const outcome =
+    latest?.state === "done"
+      ? latest.kind === "agent_update"
+        ? updateImportResponseSchema.parse(latest.outcome?.result)
+        : undoUpdateResponseSchema.parse(latest.outcome?.result)
+      : null;
+  const updateState: PackageUpdateState | null =
+    latest?.state === "sending"
+      ? { kind: latest.kind === "agent_update" ? "updating" : "undoing" }
+      : outcome?.ok
+        ? "status" in outcome
+          ? outcome.status === "updated"
+            ? { kind: "updated", packages: outcome.packages }
+            : { kind: "up-to-date" }
+          : { kind: "undone", packages: outcome.packages }
+        : null;
+  const undoUpdateAction = () =>
+    latest === undoUpdate && undoUpdate?.state === "never"
+      ? updates.retry(undoUpdate.id)
+      : void updates.submit("agent_update_undo", pkg, pkg);
   const undoableUpdate =
     writable &&
-    (updateState?.kind === "updated"
-      ? true
-      : updateState?.kind === "updating" ||
-          updateState?.kind === "undoing" ||
-          updateState?.kind === "undone"
-        ? false
-        : Boolean(importInfo?.undoable));
+    (updateState?.kind === "updated" ||
+      (updateState?.kind !== "updating" &&
+        updateState?.kind !== "undone" &&
+        updateState?.kind !== "undoing" &&
+        Boolean(importInfo?.undoable)));
 
   const deletedUpstream = importInfo?.url ? importInfo.deleted : [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
@@ -207,11 +240,25 @@ export function PackageOverviewPane({
             <PackageChanges projectId={projectId} pkg={pkg} status={status} showLabel />
           ) : null}
 
-          {undoableUpdate && updateState?.kind !== "updated" ? (
-            <UndoUpdate pkg={pkg} onUndo={() => void updates.undo(pkg)} />
+          {latest === undoUpdate && undoUpdate?.state === "never" ? (
+            <RowWord
+              tone="warning"
+              word={<Trans>Retry</Trans>}
+              sentence={t`Couldn't undo`}
+              onAction={undoUpdateAction}
+            />
+          ) : undoableUpdate && updateState?.kind !== "updated" ? (
+            <UndoUpdate pkg={pkg} onUndo={undoUpdateAction} />
           ) : null}
 
-          {canUpdate ? (
+          {latest === update && update?.state === "never" ? (
+            <RowWord
+              tone="warning"
+              word={<Trans>Retry</Trans>}
+              sentence={t`Couldn't update`}
+              onAction={() => updates.retry(update.id)}
+            />
+          ) : canUpdate ? (
             <Button
               type="button"
               variant="outline"
@@ -222,7 +269,7 @@ export function PackageOverviewPane({
                   onOpenFile(pkg.level, `${pkg.folder}import.toml`);
                   return;
                 }
-                void updates.update(pkg);
+                void updates.submit("agent_update", pkg, pkg);
               }}
             >
               <RefreshCw
@@ -373,8 +420,8 @@ export function PackageOverviewPane({
             pkg={pkg}
             state={updateState}
             undoable={undoableUpdate}
-            onUndo={() => void updates.undo(pkg)}
-            onDismiss={() => updates.dismiss(pkg)}
+            onUndo={undoUpdateAction}
+            onDismiss={() => latest && updates.dismiss(latest.id)}
             onOpenFile={(levelPath) => onOpenFile(pkg.level, levelPath)}
             onCompareFile={(folder, levelPath) =>
               onOpenDiff({
@@ -394,7 +441,7 @@ export function PackageOverviewPane({
             <ul className="flex max-h-40 flex-col overflow-y-auto rounded-lg border border-border-subtle bg-chrome p-1">
               {deletedUpstream.map((file) => {
                 const levelPath = `${pkg.folder}${file}`;
-                const pending = takeUpstream.isPending(pkg);
+
                 return (
                   <li
                     key={file}
@@ -404,16 +451,10 @@ export function PackageOverviewPane({
                       {file}
                     </span>
                     {writable ? (
-                      <Button
-                        type="button"
-                        variant="quiet"
-                        size="meta"
-                        className="shrink-0"
-                        disabled={pending}
-                        onClick={() => void takeUpstream.revert(pkg, "upstream", [levelPath])}
-                      >
-                        {pending ? <Trans>Restoring…</Trans> : <Trans>Take upstream's</Trans>}
-                      </Button>
+                      <PackageRevertAction
+                        available
+                        action={takeUpstream(pkg, "upstream", [levelPath])}
+                      />
                     ) : null}
                   </li>
                 );

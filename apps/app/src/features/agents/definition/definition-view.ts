@@ -124,14 +124,12 @@ export function useDefinitionView({
   slug,
   text,
   reading,
-  inReview,
 }: {
   accountId: string;
   kind: DefinitionKind;
   slug: string;
   text: string;
   reading: DefinitionReading | null;
-  inReview: boolean;
 }) {
   const preference = useDefinitionViewPreference(accountId);
   const [choice, setChoice] = useState<ViewChoice | null>(null);
@@ -173,11 +171,10 @@ export function useDefinitionView({
     }
   }, []);
 
-  const effectiveKind = inReview ? "source" : state.kind;
   const shouldFold =
-    effectiveKind === "fields" ||
-    effectiveKind === "fields-held" ||
-    (effectiveKind === "pending" && preference === "fields");
+    state.kind === "fields" ||
+    state.kind === "fields-held" ||
+    (state.kind === "pending" && preference === "fields");
 
   const fold = useCallback<SourcePrefixFold>(
     (node, mappedPrevious) => {
@@ -192,7 +189,6 @@ export function useDefinitionView({
 
   return {
     state,
-    effectiveKind,
     preference,
     readable,
     fold: shouldFold ? fold : null,

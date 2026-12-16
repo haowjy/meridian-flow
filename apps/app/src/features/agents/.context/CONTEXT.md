@@ -53,15 +53,14 @@ field fails typecheck until classified.
 
 ## Save and upstream
 
-One Save state comes from the files query; edits land in files immediately.
+The files query is authoritative. Package commands project unsettled work over it; edits land in Live immediately.
 Errors can prevent a file publishing, not wipe its last working revision.
 Warnings don't block publication. “Unavailable” is a runtime verdict, not a
-rejected edit. Save that publishes nothing is an answer; Retry is for no usable
-answer. Keep diagnostics attached to the file (manifest included). Name warnings
+rejected edit. Save that publishes nothing is an answer; An unanswered request replays; Retry is for a definite refusal. Keep diagnostics attached to the file (manifest included). Name warnings
 come from the current project's catalog even for all-projects files.
 
 Undo belongs to the last Save, not the current edit state. Reload restores the
-offer, not the request. Undo merges against the current files so it preserves
+offer and resumes any journaled Undo. Undo merges against the current files so it preserves
 subsequent edits. The projected tree overrides a stale removal read when Undo
 restores files. The sidebar uses package status for recoverable removed packages,
 not tab memory. The AI's Save receipt uses the same content and Undo as the writer.
@@ -70,5 +69,5 @@ Read upstream identity from the manifest summary, not a path.
 Discard and Take upstream's send one server Revert per package, optionally
 limited to named files. Let the rooms and tree deliver the result; never
 also write it through the editor. Their notice offers Undo of the changes
-that landed, even if some files were kept. Retry reuses the command ID.
+that landed, even if some files were kept. Unanswered requests reuse the command ID.
 [State machines](state-machines.md) cover Save, Undo and package update.

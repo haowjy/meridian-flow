@@ -5,7 +5,7 @@ import { useOpenAgentFile } from "./agent-file-document";
 import { openAgentImport } from "./agents-manager-store";
 import { SentenceList } from "./FindingsChip";
 import { groupedFindings } from "./findings";
-import { packageLabel } from "./package-save";
+import { packageLabel } from "./package-reference";
 import { ErrorGroups, FileList, NoteGroups } from "./ResultLists";
 
 export function saveResultHeading(outcome: SaveOutcome): string {

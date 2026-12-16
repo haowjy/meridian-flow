@@ -44,15 +44,12 @@ No instance follows every rule. Before copying one, check what it does:
 
 | Instance | Survives a reload | Retries by itself | Retry after a refusal |
 |---|---|---|---|
-| Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
+| Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore, Agent package Save, Revert, Update, their inverses and Import) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
 | Chat submission | Yes, in the account's localStorage journal | Yes, its submission driver replays | New submission id |
 | Fork and handoff | Yes, same tab (`sessionStorage`) | Re-posts after a reload only | Same id; a refusal and no answer are both `failed` |
-| Agent package import | No, memory only | No | Same reviewed source and operation ID |
 | Import creation | No, memory only | No | Same import id |
 | Queued control | No, memory only | No | Same id; a refusal and no answer are both `failed` |
 | Hand-back and Stop | Yes, in the host's command store | No; Retry or resume | None: a refusal drops the command |
-| Package Save word | No, memory only | No; Retry | None: a failed check is a result, not a refusal |
-| Package Revert and Undo | No, memory only | No; Retry reuses the id | Conflicts are not reissued under a new id |
 
 Before copying an instance, check how it treats uncertainty. Fork and handoff
 and queued control can show failure without a definite refusal. In-memory
@@ -65,11 +62,8 @@ binding when the request ends rather than replaying an unanswered move.
 |---|---|---|
 | [Command driver](../../packages/command-driver/.context/state-machines.md) | package | `sending`, delivered until the server's stored outcome is known |
 | [Chat submission](../../apps/app/src/client/chat-submissions/.context/state-machines.md) | App | `posted`, with no answer |
-| [Agent package import](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) | App | Retry on the pending package; an operation ID replays its receipt |
 | [Import creation](../../apps/app/src/features/import/.context/state-machines.md) | App | `uncertain` |
 | [Queued control](../../apps/app/src/features/chat/.context/state-machines.md) | App | `failed`, retried under the same id |
 | [Hand-back and Stop](../../packages/thread-client/.context/state-machines.md) | thread-client | `ambiguous` |
-| [Package Save word](../../apps/app/src/features/agents/.context/state-machines.md) | App | `unreached`; a resent Save or Undo is matched by content or `saveId`, not an id |
-| [Package Revert and Undo](../../apps/app/src/features/agents/.context/CONTEXT.md#save-and-upstream) | App | the request's Retry notice; the server stores one outcome per id |
 | [User-turn admission](../../apps/server/server/domains/runtime/.context/state-machines.md) | Server | no record until the server commits a decision |
 | Command (every kind) | Server | no machine: one `commands` row, written first in the effect transaction with its final outcome; `POST /api/commands/:id/resolve` settles an id the sender cannot account for |

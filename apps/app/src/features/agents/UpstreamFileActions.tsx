@@ -11,8 +11,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { usePackageReverts } from "./package-revert";
-import type { PackageRef } from "./package-save";
+import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
+import type { PackageRef } from "./package-reference";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 
 export function UpstreamFileActions({
@@ -32,9 +32,8 @@ export function UpstreamFileActions({
   writable: boolean;
   touch?: boolean;
 }) {
-  const takeUpstream = usePackageReverts(projectId);
+  const action = usePackageReverts(projectId, `upstream:${path}`)(pkg, "upstream", [path]);
   const [compareOpen, setCompareOpen] = useState(false);
-  const takingUpstream = takeUpstream.isPending(pkg);
   if (status.import?.uploadName)
     return (
       <Chip>
@@ -48,17 +47,7 @@ export function UpstreamFileActions({
           <Button type="button" variant="quiet" size="xs" onClick={() => setCompareOpen(true)}>
             <Trans>Compare with upstream</Trans>
           </Button>
-          {writable ? (
-            <Button
-              type="button"
-              variant="quiet"
-              size="xs"
-              disabled={takingUpstream}
-              onClick={() => void takeUpstream.revert(pkg, "upstream", [path])}
-            >
-              {takingUpstream ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>}
-            </Button>
-          ) : null}
+          {writable ? <PackageRevertAction available action={action} /> : null}
         </span>
       ) : null}
       <span className={touch ? "inline-flex" : "inline-flex sm:hidden"}>
@@ -77,12 +66,15 @@ export function UpstreamFileActions({
               <Trans>Compare with upstream</Trans>
             </DropdownMenuItem>
             {writable ? (
-              <DropdownMenuItem
-                disabled={takingUpstream}
-                onSelect={() => void takeUpstream.revert(pkg, "upstream", [path])}
-              >
+              <DropdownMenuItem disabled={action.pending} onSelect={action.act}>
                 <RotateCcw aria-hidden />
-                {takingUpstream ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>}
+                {action.failure ? (
+                  <Trans>Retry</Trans>
+                ) : action.undoable ? (
+                  <Trans>Undo</Trans>
+                ) : (
+                  action.label
+                )}
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>

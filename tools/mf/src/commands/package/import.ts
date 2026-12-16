@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { importPackageResponseSchema } from "@meridian/contracts/agents";
 import { CliError } from "../../core/cli-error";
 import { type CommandSpec, requirePositional } from "../../core/command";
@@ -22,7 +23,7 @@ export const packageImportCommand: CommandSpec = {
     const result = await session.request(
       "POST",
       "/api/agents/imports",
-      { url, pin, ...scope },
+      { commandId: randomUUID(), source: { kind: "github", url, pin }, ...scope },
       {
         timeoutMs: 120_000,
         decode: jsonResponse(importPackageResponseSchema),

@@ -7,7 +7,7 @@ import {
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import { type DragEntry, dragEntry } from "@/features/project/context/entry-drag/entry";
-import { statusOf } from "./package-save";
+import { statusOf } from "./package-reference";
 
 export function isRemovedImport(pkg: AgentPackageStatus): boolean {
   return (

@@ -5,6 +5,7 @@ import { useAccountId } from "@/client/account/account-context";
 import { getNoteChapterLink } from "@/client/api/note-links-api";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
+import { invalidateAgentReads } from "./agent-files-cache";
 import {
   patchChatRow,
   patchDraftToReview,
@@ -14,7 +15,6 @@ import {
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
 import { threadQueryKeys, threadSetupQueryKeys } from "./thread-query-keys";
-import { hasPendingAgentWrite, invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { useIsProjectPendingCreation } from "./useProjectCreation";
@@ -254,7 +254,7 @@ export function useProjectWake(projectId: string): void {
         if (hint.note) refreshNoteChapterLink({ noteId: hint.note, draftId: hint.draft });
         else refreshNotes();
       } else if (hint.type === "agent-files-hint") {
-        if (!hasPendingAgentWrite(projectId)) refreshAgents();
+        refreshAgents();
       } else if (hint.type === "mcp-connections-hint") {
         void invalidateMcpConnections(queryClient, accountId);
       }

@@ -1,7 +1,7 @@
 import { undoImportRequestSchema } from "@meridian/contracts/agents";
 import { serializeTransport } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, readBody } from "nitro/h3";
-import { withAgentImportEdit } from "../../../../lib/agent-import-http.js";
+import { withAgentImportEdit } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 
 export default defineEventHandler(async (event) => {
