@@ -36,9 +36,14 @@ import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestion
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import { projectAddressHref } from "../routing/project-address";
 import {
+  BrowseColumnBar,
+  BrowseColumnButton,
+  type ColumnSort,
+  compareBrowseNames,
   SideExplorerBreadcrumbs,
   SideExplorerHeader,
   SideExplorerList,
+  toggleBrowseSort,
   useSideExplorer,
 } from "./SideExplorer";
 
@@ -47,6 +52,9 @@ const FIND_LIMIT = 24;
 const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
 const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
 const NONE: readonly EntryAction[] = [];
+
+type RecentSort = ColumnSort<"opened" | "name">;
+const DEFAULT_RECENT_SORT: RecentSort = { by: "opened", dir: "desc" };
 
 function recentDocumentHref(item: AccountRecentItem, projectId: string | undefined): string | null {
   if (!projectId || item.address.kind !== "document") return null;
@@ -104,6 +112,8 @@ export function DocumentChoices({
       ? "loading"
       : "ready";
   const [query, setQuery] = useState("");
+  const [recentSort, setRecentSort] = useState<RecentSort>(DEFAULT_RECENT_SORT);
+  const showColumns = Boolean(toolbarLeading);
   const search = query.trim();
   const found = search
     ? matchFileSuggestions(
@@ -122,10 +132,23 @@ export function DocumentChoices({
         ({ document }) => !editableOnly || document.kind === "new" || document.editable,
       )
     : [];
-  const openIds = new Set(tabs.map((tab) => tab.document.documentId));
-  const recents = recent.documents
-    .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))
-    .slice(0, RECENT_LIMIT);
+  const recents = useMemo(() => {
+    const openIds = new Set(tabs.map((tab) => tab.document.documentId));
+    const filtered = recent.documents
+      .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))
+      .slice(0, RECENT_LIMIT);
+    if (!showColumns) return filtered;
+    const sign = recentSort.dir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (recentSort.by === "name") {
+        return sign * compareBrowseNames(a.name, b.name);
+      }
+      const ta = Date.parse(a.openedAt);
+      const tb = Date.parse(b.openedAt);
+      if (ta !== tb) return sign * (ta - tb);
+      return compareBrowseNames(a.name, b.name);
+    });
+  }, [editableOnly, recent.documents, recentSort, showColumns, tabs]);
   const row = (
     documentId: string,
     name: string,
@@ -192,6 +215,12 @@ export function DocumentChoices({
               )}
             </PickerSection>
           ) : null}
+          <SideExplorerList
+            explorer={explorer}
+            current={current}
+            onPick={choose}
+            showColumns={showColumns}
+          />
           {!inFolder &&
           (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
             <PickerSection
@@ -206,6 +235,27 @@ export function DocumentChoices({
                     message={<Trans>Couldn't load recent documents.</Trans>}
                     onRetry={recent.refetch}
                   />
+                ) : showColumns && recents.length > 0 ? (
+                  <BrowseColumnBar>
+                    <BrowseColumnButton
+                      align="left"
+                      active={recentSort.by === "name"}
+                      dir={recentSort.dir}
+                      onClick={() => setRecentSort((prev) => toggleBrowseSort(prev, "name", "asc"))}
+                    >
+                      <Trans>Name</Trans>
+                    </BrowseColumnButton>
+                    <BrowseColumnButton
+                      active={recentSort.by === "opened"}
+                      dir={recentSort.dir}
+                      onClick={() =>
+                        setRecentSort((prev) => toggleBrowseSort(prev, "opened", "desc"))
+                      }
+                      className="w-24"
+                    >
+                      <Trans>Opened</Trans>
+                    </BrowseColumnButton>
+                  </BrowseColumnBar>
                 ) : undefined
               }
             >
@@ -218,6 +268,7 @@ export function DocumentChoices({
                     now={now}
                     projectId={project?.id}
                     linkable={recentLinks}
+                    showColumns={showColumns}
                     onChoose={choose}
                     onDelete={deleteEntries}
                   />
@@ -225,12 +276,6 @@ export function DocumentChoices({
               </RecentChoiceSelection>
             </PickerSection>
           ) : null}
-          <SideExplorerList
-            explorer={explorer}
-            label={t`Browse`}
-            current={current}
-            onPick={choose}
-          />
         </>
       )}
     </PickerResults>
@@ -263,7 +308,7 @@ export function DocumentChoices({
     );
   }
   return (
-    <Picker label={t`Documents`}>
+    <Picker label={t`Documents`} className="gap-0">
       <div className="@container flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11">
         {toolbarLeading}
         <ToolbarDivider />
@@ -292,7 +337,12 @@ export function DocumentChoices({
           ) : null}
         </div>
       </div>
-      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col p-2", contentClassName)}>
+      <div
+        className={cn(
+          "@container flex min-h-0 min-w-0 flex-1 flex-col px-2 pt-0 pb-2",
+          contentClassName,
+        )}
+      >
         {notice}
         {results}
       </div>
@@ -361,6 +411,7 @@ function RecentChoiceRow({
   now,
   projectId,
   linkable,
+  showColumns = false,
   onChoose,
   onDelete,
 }: {
@@ -369,6 +420,7 @@ function RecentChoiceRow({
   now: number;
   projectId: string | undefined;
   linkable: boolean;
+  showColumns?: boolean;
   onChoose: (documentId: string) => void;
   onDelete: (entries: readonly DragEntry[]) => void;
 }) {
@@ -399,6 +451,8 @@ function RecentChoiceRow({
   });
   const Icon = fileKindIcon(item.name);
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
+  const place = address ? documentPlace(address.scheme, address.path) : null;
+  const elapsed = formatElapsed(item.openedAt, now);
   const rowNode = (
     <ListRow
       density="menu"
@@ -410,19 +464,29 @@ function RecentChoiceRow({
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       title={item.name}
       suffix={address ? twinSuffix(address.path) : undefined}
+      trailing={
+        showColumns ? (
+          <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+            {place ? (
+              <span className="hidden max-w-64 truncate text-right @md:inline-block">{place}</span>
+            ) : null}
+            <span className="inline-block w-24 truncate text-right tabular-nums">{elapsed}</span>
+          </span>
+        ) : undefined
+      }
       meta={
-        address ? (
+        showColumns ? undefined : place ? (
           <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
-            <span className="min-w-0 truncate">{documentPlace(address.scheme, address.path)}</span>
+            <span className="min-w-0 truncate">{place}</span>
             <span aria-hidden className="shrink-0">
               ·
             </span>
             <span aria-hidden className="shrink-0 tabular-nums">
-              {formatElapsed(item.openedAt, now)}
+              {elapsed}
             </span>
           </span>
         ) : (
-          formatElapsed(item.openedAt, now)
+          elapsed
         )
       }
     />
