@@ -195,7 +195,8 @@
 }
 
 @utility surface-float {
-  @apply border border-border-subtle bg-card text-foreground shadow-float;
+  @apply border border-border-subtle bg-card text-foreground;
+  box-shadow: var(--shadow-float);
 }
 
 @property --state-layer {
