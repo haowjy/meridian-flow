@@ -260,7 +260,7 @@ export function MainTabMenu({
         <DropdownMenuItem
           onSelect={() => {
             focusAfter.current = () =>
-              window.document.querySelector<HTMLElement>("[data-recents-door]");
+              window.document.querySelector<HTMLElement>("[data-home-door]");
             void commands.closeAll({ keepMain });
           }}
         >

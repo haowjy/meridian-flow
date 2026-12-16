@@ -8,6 +8,7 @@ import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
+import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -66,7 +67,7 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
     () => (search ? feed.items : feed.items.slice(0, CONTINUE_LIMIT)),
     [feed.items, search],
   );
-  const showShelf = searchOpen || Boolean(search) || visible.length > 0;
+  const showShelf = searchOpen || Boolean(search) || feed.isError || visible.length > 0;
 
   const openChat = (chatId: string) => {
     focusMain();
@@ -128,7 +129,13 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
                 )}
               </div>
 
-              {search && visible.length === 0 && !feed.isFetching ? (
+              {feed.isError && visible.length === 0 ? (
+                <InlineErrorRow
+                  className="-mx-2"
+                  message={<Trans>Couldn't load chats.</Trans>}
+                  onRetry={() => void feed.refetch()}
+                />
+              ) : search && visible.length === 0 && !feed.isFetching && !feed.hasNextPage ? (
                 <p className={cn("py-3", role.rowSecondary)}>
                   <Trans>No chats match “{search}”.</Trans>
                 </p>
@@ -154,7 +161,13 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
                 </ul>
               )}
 
-              {search && feed.hasNextPage ? (
+              {search && feed.isFetchNextPageError ? (
+                <InlineErrorRow
+                  className="-mx-2"
+                  message={<Trans>Couldn't load more chats.</Trans>}
+                  onRetry={() => void feed.fetchNextPage()}
+                />
+              ) : search && feed.hasNextPage ? (
                 <div className="pt-1">
                   <Button
                     variant="quiet"

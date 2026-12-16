@@ -18,7 +18,7 @@ export function MainHeader({
   mainTab,
   landing = false,
   current,
-  onShowRecents,
+  onShowHome,
   onNew,
   sidebarToggle,
   sideToggle,
@@ -30,7 +30,7 @@ export function MainHeader({
   mainTab?: MainTab;
   landing?: boolean;
   current?: ReactNode;
-  onShowRecents: () => void;
+  onShowHome: () => void;
   onNew?: () => void;
   sidebarToggle: PaneHeaderRailToggle;
   sideToggle: PaneHeaderRailToggle;
@@ -43,7 +43,7 @@ export function MainHeader({
       leading={
         <>
           <ModeLabel kind={kind} />
-          <RecentlyOpenedDoor kind={kind} active={landing} onClick={onShowRecents} />
+          <HomeDoor kind={kind} active={landing} onClick={onShowHome} />
         </>
       }
       title={
@@ -88,7 +88,7 @@ function ModeLabel({ kind }: { kind: MainTabKind }) {
   );
 }
 
-function RecentlyOpenedDoor({
+function HomeDoor({
   kind,
   active,
   onClick,
@@ -101,11 +101,11 @@ function RecentlyOpenedDoor({
     <BandIconButton
       label={kind === "chat" ? t`Chat home` : t`Browse files`}
       active={active}
-      data-recents-door
+      data-home-door
       onClick={(event) => {
         const focused = event.currentTarget === document.activeElement;
         onClick();
-        if (focused) holdFocus(() => document.querySelector("[data-recents-door][aria-current]"));
+        if (focused) holdFocus(() => document.querySelector("[data-home-door][aria-current]"));
       }}
     >
       <Home aria-hidden />

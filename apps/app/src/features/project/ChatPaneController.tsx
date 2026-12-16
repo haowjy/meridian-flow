@@ -33,7 +33,7 @@ export function ChatPaneController({
       open={open}
       kind="chat"
       mainTab={{ kind: "chat", chatId: threadId }}
-      onShowRecents={() => void chat.openChatHome()}
+      onShowHome={() => void chat.openChatHome()}
       sidebarToggle={sidebarToggle}
       sideToggle={contextToggle}
       actions={

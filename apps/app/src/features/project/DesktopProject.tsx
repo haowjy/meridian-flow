@@ -173,7 +173,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               kind="document"
               open={open}
               mainTab={{ kind: "document", document: tab }}
-              onShowRecents={showDocumentRecents}
+              onShowHome={showDocumentRecents}
               onNew={onNewDocument}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
@@ -283,7 +283,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               kind="chat"
               open={open}
               landing
-              onShowRecents={() => void chat.openChatHome()}
+              onShowHome={() => void chat.openChatHome()}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
@@ -308,7 +308,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                   />
                 ) : undefined
               }
-              onShowRecents={showDocumentRecents}
+              onShowHome={showDocumentRecents}
               onNew={onNewDocument}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
