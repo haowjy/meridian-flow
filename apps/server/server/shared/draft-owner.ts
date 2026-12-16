@@ -120,13 +120,27 @@ export async function workDraftLabels(db: DrizzleDb, workId: WorkId) {
   return rows.map((row) => ({ id: row.id, label: workDraftName(row) }));
 }
 
+export function draftLabel(draft: {
+  workId: WorkId | null;
+  name: string | null;
+  isDefault: boolean;
+  chatTitle?: string | null;
+}): string {
+  if (draft.workId) return workDraftName(draft);
+  return draft.chatTitle?.trim() || "A chat";
+}
+
 export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<string> {
   const [draft] = await currentDrizzleDb(db)
-    .select(draftLabelColumns)
+    .select({
+      ...draftLabelColumns,
+      workId: drafts.workId,
+      chatTitle: draftLabelSql(draftsIdColumn, "title"),
+    })
     .from(drafts)
     .where(eq(drafts.id, draftId));
   if (!draft) throw new Error(`Draft not found: ${draftId}`);
-  return workDraftName(draft);
+  return draftLabel(draft);
 }
 
 export async function resolveChatDraft(
