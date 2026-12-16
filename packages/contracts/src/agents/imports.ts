@@ -93,6 +93,25 @@ const itemSchema = z.object({
   description: z.string(),
   sourcePath: z.string(),
 });
+const dependencySchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  url: z.string().optional(),
+  version: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        kind: itemSchema.shape.kind,
+        name: z.string(),
+        description: z.string(),
+      }),
+    )
+    .default([]),
+});
+const levelTargetSchema = z.object({
+  folder: z.string(),
+  dependencies: z.array(dependencySchema),
+});
 
 export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
   importFetchFailureSchema,
@@ -108,23 +127,11 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
     items: z.array(itemSchema),
     leftOut: z.array(leftOutSchema),
     findings: z.array(agentFindingSchema),
-    dependencies: z.array(
-      z.object({
-        name: z.string(),
-        title: z.string(),
-        url: z.string().optional(),
-        version: z.string().optional(),
-        items: z
-          .array(
-            z.object({
-              kind: itemSchema.shape.kind,
-              name: z.string(),
-              description: z.string(),
-            }),
-          )
-          .default([]),
-      }),
-    ),
+    dependencies: z.array(dependencySchema),
+    levels: z.object({
+      user: levelTargetSchema,
+      project: levelTargetSchema.optional(),
+    }),
     taken: z.array(z.object({ kind: itemSchema.shape.kind, name: z.string() })),
     tree: z
       .object({

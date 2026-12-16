@@ -98,12 +98,43 @@ export function createPackageImporter(deps: {
             ? "project"
             : preferred;
       const live = level === "project" && space ? space : account;
-      const { focus, dropped } = importSelection(tree, source, live.held, {
-        upload: "upload" in request ? request.upload : undefined,
-      });
-      const planned = await planImport(fetcher, budget, live, focus, loadBaseline);
-      const { plans } = planned;
-      const [root, ...dependencies] = plans;
+      const upload = "upload" in request ? request.upload : undefined;
+      const planAt = async (target: typeof account) => {
+        const { focus, dropped } = importSelection(tree, source, target.held, { upload });
+        const { plans } = await planImport(fetcher, budget, target, focus, loadBaseline);
+        const [root, ...dependencies] = plans;
+        return {
+          plans,
+          root,
+          dropped,
+          dependencies,
+          summary: {
+            folder: folderOf(root.folderName),
+            dependencies: dependencies
+              .filter(({ record }) => !target.held.has(record.name))
+              .map(({ record, title, items }) => ({
+                name: record.name,
+                title,
+                ...(record.taken.url ? { url: record.taken.url } : {}),
+                ...(record.taken.version ? { version: record.taken.version } : {}),
+                items: (items ?? []).map(({ kind, name, description }) => ({
+                  kind,
+                  name,
+                  description,
+                })),
+              })),
+          },
+        };
+      };
+      const primary = await planAt(live);
+      const { plans, root, dropped, dependencies } = primary;
+      const userSummary = level === "user" ? primary.summary : (await planAt(account)).summary;
+      const projectSummary =
+        level === "project"
+          ? primary.summary
+          : space && canEditSpace
+            ? (await planAt(space)).summary
+            : undefined;
       const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
       const predicted = new Map<string, Files>();
       for (const [path, { target }] of Object.entries(changes)) {
@@ -146,7 +177,7 @@ export function createPackageImporter(deps: {
             ? [{ level: "project" as const, version: inSpace.taken.version ?? null }]
             : []),
         ],
-        folder: folderOf(root.folderName),
+        folder: primary.summary.folder,
         plugin: source.plugin?.name ?? null,
         plugins: source.plugins,
         items: source.items.filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath))),
@@ -157,19 +188,11 @@ export function createPackageImporter(deps: {
           losesRestriction(finding) ? { ...finding, restrictionLost: true } : finding,
         ),
         taken,
-        dependencies: dependencies
-          .filter(({ record }) => !live.held.has(record.name))
-          .map(({ record, title, items }) => ({
-            name: record.name,
-            title,
-            ...(record.taken.url ? { url: record.taken.url } : {}),
-            ...(record.taken.version ? { version: record.taken.version } : {}),
-            items: (items ?? []).map(({ kind, name, description }) => ({
-              kind,
-              name,
-              description,
-            })),
-          })),
+        dependencies: primary.summary.dependencies,
+        levels: {
+          user: userSummary,
+          ...(projectSummary ? { project: projectSummary } : {}),
+        },
         ...(request.includeTree
           ? {
               tree: {

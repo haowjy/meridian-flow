@@ -328,6 +328,13 @@ export function cancelImportInspect(projectId: string) {
     write(projectId, { ...current, phase: { ...phase, checking: false } });
 }
 
+export function setImportLevel(projectId: string, level: AgentsLevel) {
+  const current = read(projectId);
+  if (current.phase.kind !== "review" || current.phase.checking) return;
+  if (current.phase.level === level) return;
+  write(projectId, { ...current, phase: { ...current.phase, level } });
+}
+
 export function toggleImportItem(projectId: string, sourcePath: string) {
   const current = read(projectId);
   if (current.phase.kind !== "review" || current.phase.checking) return;
@@ -353,8 +360,9 @@ export async function runAgentImport(
     ...(selected.size !== review.items.length ? { selection: [...selected] } : {}),
     ...(review.plugin ? { hint: { plugin: review.plugin } } : {}),
   };
+  const folder = review.levels[level]?.folder ?? review.folder;
   const record = await submit(
-    { level, folder: review.folder },
+    { level, folder },
     "upload" in source
       ? {
           ...request,

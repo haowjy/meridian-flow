@@ -49,6 +49,7 @@ import {
   inspectImportSource,
   leftOutReason,
   runAgentImport,
+  setImportLevel,
   setImportUrl,
   toggleImportItem,
 } from "./agents-manager-store";
@@ -100,7 +101,7 @@ export function PackageImportPane({
   const copyChoice = (level: AgentsLevel, other: AgentsLevel) =>
     !existingAt(level) && existingAt(other) ? separateCopyLabel(level) : scopeLabelOf(level);
 
-  const check = (source: ImportSource, options?: { level?: AgentsLevel; plugin?: string }) =>
+  const check = (source: ImportSource, options?: { plugin?: string }) =>
     void inspectImportSource(projectId, source, { ...options, canEditSpace });
 
   function checkZip(file: File) {
@@ -173,8 +174,7 @@ export function PackageImportPane({
                   <DropdownMenuRadioGroup
                     value={phase.level}
                     onValueChange={(value) => {
-                      if (value === "project" || value === "user")
-                        check(phase.source, { level: value });
+                      if (value === "project" || value === "user") setImportLevel(projectId, value);
                     }}
                   >
                     <DropdownMenuRadioItem value="project" disabled={!projectId || !canEditSpace}>
@@ -335,6 +335,7 @@ function ImportReviewPage({
   onToggle: (path: string) => void;
 }) {
   const { review, selected, source } = phase;
+  const dependencies = review.levels[phase.level]?.dependencies ?? review.dependencies;
   const restrictions = shownFindings(review.findings).filter((finding) => finding.restrictionLost);
   const notCarriedOver = [
     ...new Set(
@@ -475,8 +476,8 @@ function ImportReviewPage({
         </p>
       )}
 
-      {review.dependencies.length > 0 ? (
-        <AlsoInstallsSection packageTitle={review.title} dependencies={review.dependencies} />
+      {dependencies.length > 0 ? (
+        <AlsoInstallsSection packageTitle={review.title} dependencies={dependencies} />
       ) : null}
 
       {review.leftOut.length > 0 ? (
