@@ -24,7 +24,6 @@ export function workAssociationCandidatesSql(input: {
           : sql`AND ${chatVisibleToSql(sql`p.id`, input.actorUserId, {
               visibility: sql`t.visibility`,
               createdByUserId: sql`t.created_by_user_id`,
-              draftId: sql`t.draft_id`,
             })}`
       }
       AND t.kind = 'primary' AND t.deleted_at IS NULL

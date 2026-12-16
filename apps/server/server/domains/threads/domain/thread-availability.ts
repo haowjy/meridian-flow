@@ -15,7 +15,7 @@ export function threadAvailabilityCode(
   if (
     !canViewChat(
       { role: project.role, userId },
-      { visibility: thread.visibility, createdByUserId: thread.userId, draftId: thread.draftId },
+      { visibility: thread.visibility, createdByUserId: thread.userId },
     )
   )
     return "thread_not_found";

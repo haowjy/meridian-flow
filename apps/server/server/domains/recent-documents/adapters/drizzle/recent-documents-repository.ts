@@ -15,7 +15,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { spaceAccessFor } from "../../../../shared/space-membership.js";
-import { chatVisibleToSql, workVisibleToSql } from "../../../../shared/space-visibility.js";
+import { chatVisibleToSql, spaceMemberSql } from "../../../../shared/space-visibility.js";
 import { classifyAuthoritativeIdentity } from "../../../context/index.js";
 import {
   LIVE_TREE,
@@ -45,7 +45,6 @@ function visibleIdentity(userId: UserId): SQL {
         chatVisibleToSql(projects.id, userId, {
           visibility: threads.visibility,
           createdByUserId: threads.createdByUserId,
-          draftId: threads.draftId,
         }),
       ),
     ),
@@ -54,7 +53,7 @@ function visibleIdentity(userId: UserId): SQL {
       and(
         isNull(works.deletedAt),
         isNull(works.archivedAt),
-        or(eq(works.isNoWork, true), workVisibleToSql(projects.id, userId)),
+        or(eq(works.isNoWork, true), spaceMemberSql(projects.id, userId)),
       ),
     ),
   );

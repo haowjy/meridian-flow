@@ -4,7 +4,6 @@ import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { draftVisibleRoleSql } from "../../../shared/space-visibility.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
 
@@ -145,7 +144,6 @@ export async function readableDraftCounts(
       JOIN projects origin ON origin.id = d.project_id
       JOIN space_members member ON member.space_id = origin.id AND member.user_id = ${actor}::uuid
       WHERE ${filter} AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
-        AND ${draftVisibleRoleSql(sql`member.role`)}
       ${options.activeOnly ? sql`AND w.archived_at IS NULL AND w.deleted_at IS NULL` : sql``}
     )
     SELECT p.draft_id, d.work_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders

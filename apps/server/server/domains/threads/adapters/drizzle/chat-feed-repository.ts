@@ -103,7 +103,6 @@ export function createDrizzleProjectChatFeedRepository(
             {
               visibility: sql`t.visibility`,
               createdByUserId: sql`t.created_by_user_id`,
-              draftId: sql`t.draft_id`,
             },
           )}
           AND t.kind = 'primary'
@@ -138,7 +137,6 @@ export function createDrizzleProjectChatFeedRepository(
             AND ${chatVisibleToSql(sql`t.project_id`, input.userId, {
               visibility: sql`t.visibility`,
               createdByUserId: sql`t.created_by_user_id`,
-              draftId: sql`t.draft_id`,
             })}
           ORDER BY t.created_at ASC, t.id ASC
         `)) as unknown as Iterable<RunningHelperSqlRow>,

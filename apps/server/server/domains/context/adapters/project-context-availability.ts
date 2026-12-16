@@ -22,7 +22,7 @@ import {
   runInRootDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { memberRoleSql } from "../../../shared/space-membership.js";
-import { canViewChat, canViewWork } from "../../../shared/space-visibility.js";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import { isUuid } from "../../../shared/uuid.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -439,7 +439,6 @@ async function readPlacedNodes(
       const live = (row: SourceFacts) =>
         (!row.ownerThread ||
           canViewChat({ role: requestProject.role, userId: actor.userId }, row.ownerThread)) &&
-        (!row.work || row.work.isNoWork || canViewWork(requestProject.role)) &&
         row.lineageLive !== false &&
         !row.work?.deletedAt &&
         !row.sourceProject?.deletedAt;
@@ -626,8 +625,7 @@ async function resolveHeldContextNode(input: {
   if (
     !found ||
     (found.ownerThread &&
-      !canViewChat({ role: project.role, userId: input.userId }, found.ownerThread)) ||
-    (found.work && !found.work.isNoWork && !canViewWork(project.role))
+      !canViewChat({ role: project.role, userId: input.userId }, found.ownerThread))
   )
     return null;
   const foldersById = new Map(

@@ -10,7 +10,7 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import { memberRoleSql, spaceAccessFor } from "../../../shared/space-membership.js";
-import { canViewChat, canViewWork } from "../../../shared/space-visibility.js";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import type { DocumentAddressStore } from "../ports/document-address.js";
 import type { AheadHolder } from "../ports/link-ahead-registry.js";
 import type { TreeOwner } from "../ports/tree-list-store.js";
@@ -230,7 +230,6 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
           (input.workId || input.rootThreadId || input.scheme !== "uploads")
         )
           return null;
-        if (input.workId && !canViewWork(project.role)) return null;
         if (input.scheme === "uploads") {
           if (!input.chatThreadId) return null;
           const [row] = await loadChatUploadRows(db, {

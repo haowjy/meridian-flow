@@ -5,7 +5,6 @@ import type {
   NoWorkCatalogEntry,
   WorksSnapshot,
 } from "@meridian/contracts/works";
-import { canViewWork } from "../../shared/space-visibility.js";
 import type { ProjectRepository } from "./ports/project-repository.js";
 import type { WorkRepository } from "./ports/work-repository.js";
 import { requireSpaceRole } from "./project-access.js";
@@ -26,18 +25,10 @@ export async function listWorkCatalog(
   requestId = crypto.randomUUID(),
 ): Promise<WorksSnapshot> {
   return deps.works.readSnapshot(async () => {
-    const { role } = await requireSpaceRole(
-      { projects: deps.projects },
-      input.projectId,
-      input.userId,
-      "read",
-    );
+    await requireSpaceRole({ projects: deps.projects }, input.projectId, input.userId, "read");
     const identity = await deps.works.snapshotIdentity(input.projectId);
-    const showWorks = canViewWork(role);
     const [works, noWork] = await Promise.all([
-      showWorks
-        ? deps.works.listByProject(input.projectId, { includeDeleted: true, lifecycle: "all" })
-        : Promise.resolve([]),
+      deps.works.listByProject(input.projectId, { includeDeleted: true, lifecycle: "all" }),
       deps.works.findNoWork(input.projectId),
     ]);
     if (!noWork) throw new Error(`Project ${input.projectId} is missing No Work`);

@@ -25,7 +25,6 @@ import {
   commandDigest,
   replay,
 } from "../shared/commands/command-record.js";
-import { canViewDraft } from "../shared/space-visibility.js";
 import type { AppServices } from "./app.js";
 import { throwCommandConflict } from "./command-route.js";
 import { workReceiptPress } from "./work-receipt-reversal.js";
@@ -56,8 +55,7 @@ async function draftOfProject(
   input: { projectId: ProjectId; draft: string; userId: UserId },
   minimum: SpaceRole = "read",
 ): Promise<{ draft: DraftId; stored: boolean }> {
-  const { role } = await requireSpaceRole(deps, input.projectId, input.userId, minimum);
-  if (!canViewDraft(role)) throw createError({ statusCode: 404, message: "Draft not found" });
+  await requireSpaceRole(deps, input.projectId, input.userId, minimum);
   if (!isDraftId(input.draft)) throw createError({ statusCode: 400, message: "Invalid draft" });
   const found = await deps.documentSync.drafts.ownerOf(input.draft);
   if (found && found.draft.projectId !== input.projectId)
@@ -145,8 +143,7 @@ export async function handleDocumentDraftHintsRequest(
   deps: DraftRouteServices,
   input: { projectId: ProjectId; documentId: DocumentId; userId: UserId },
 ): Promise<DocumentDraftHintsResponse> {
-  const { role } = await requireSpaceRole(deps, input.projectId, input.userId, "read");
-  if (!canViewDraft(role)) return { items: [] };
+  await requireSpaceRole(deps, input.projectId, input.userId, "read");
   const readable = await deps.fileAccess.listAccess({ accountId: input.userId }, [
     input.documentId,
   ]);

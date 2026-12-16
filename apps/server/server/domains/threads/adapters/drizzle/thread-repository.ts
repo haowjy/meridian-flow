@@ -437,7 +437,6 @@ export function createDrizzleThreadRepository(
             chatVisibleToSql(schema.projects.id, userId, {
               visibility: schema.threads.visibility,
               createdByUserId: schema.threads.createdByUserId,
-              draftId: schema.threads.draftId,
             }),
           ),
         )
@@ -464,7 +463,6 @@ export function createDrizzleThreadRepository(
             chatVisibleToSql(schema.projects.id, actorUserId, {
               visibility: schema.threads.visibility,
               createdByUserId: schema.threads.createdByUserId,
-              draftId: schema.threads.draftId,
             }),
           ),
         )

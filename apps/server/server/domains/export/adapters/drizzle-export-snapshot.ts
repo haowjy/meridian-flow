@@ -7,7 +7,7 @@ import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
-import { chatVisibleToSql, workVisibleToSql } from "../../../shared/space-visibility.js";
+import { chatVisibleToSql, spaceMemberSql } from "../../../shared/space-visibility.js";
 import { sourceAuthority } from "../../tree/index.js";
 import type { ExportSnapshotStore, ExportSourceRoot } from "../ports/export-snapshot.js";
 import { loadLiveProjectExportEntries } from "./export-inventory.js";
@@ -42,13 +42,12 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
                 chatVisibleToSql(linkAheadRefs.projectId, accountId, {
                   visibility: threads.visibility,
                   createdByUserId: threads.createdByUserId,
-                  draftId: threads.draftId,
                 }),
               ),
               or(
                 isNull(linkAheadRefs.workId),
                 eq(works.isNoWork, true),
-                workVisibleToSql(linkAheadRefs.projectId, accountId),
+                spaceMemberSql(linkAheadRefs.projectId, accountId),
               ),
             ),
           );

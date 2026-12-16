@@ -62,7 +62,6 @@ async function readReservation(
               chatVisibleToSql(uploadIntakes.projectId, viewerUserId, {
                 visibility: sql`coalesce(${threads.visibility}, 'private')`,
                 createdByUserId: uploadIntakes.actorUserId,
-                draftId: threads.draftId,
               }),
             ),
       ),

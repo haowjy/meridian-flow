@@ -15,7 +15,7 @@ export async function scopeAccess(db: Database, origin: ProjectId, actor: UserId
     contextSpaceMounts(db, origin, actor),
   ]);
   const access = new Map<ProjectId, ScopeAccess>();
-  if (!role || !canViewDraft(role)) return access;
+  if (!canViewDraft(role)) return access;
   const canDiscard = hasSpaceRole(role, "edit");
   for (const { targetSpaceId, writable } of mounts) {
     access.set(targetSpaceId, {

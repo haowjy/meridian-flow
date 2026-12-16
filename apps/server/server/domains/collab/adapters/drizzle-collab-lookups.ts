@@ -25,7 +25,6 @@ export function createDrizzleCollabLookups(db: Database) {
               : chatVisibleToSql(threads.projectId, accountId, {
                   visibility: threads.visibility,
                   createdByUserId: threads.createdByUserId,
-                  draftId: threads.draftId,
                 }),
           ),
         );

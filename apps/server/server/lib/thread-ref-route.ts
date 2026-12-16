@@ -26,7 +26,7 @@ export async function handleGetThreadByRef(
     !thread ||
     !canViewChat(
       { role, userId: input.userId },
-      { visibility: thread.visibility, createdByUserId: thread.userId, draftId: thread.draftId },
+      { visibility: thread.visibility, createdByUserId: thread.userId },
     )
   )
     throw notFound();

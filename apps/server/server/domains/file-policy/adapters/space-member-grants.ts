@@ -1,7 +1,7 @@
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { hasSpaceRole, readSpaceRole } from "../../../shared/space-membership.js";
-import { canViewChat, canViewDraft, canViewWork } from "../../../shared/space-visibility.js";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import { ownerNode } from "../domain/types.js";
 import type { FileGrantsPort } from "../ports/file-grants.js";
 
@@ -29,8 +29,6 @@ export function createSpaceMemberGrants(db: Database): FileGrantsPort {
           origin ? roleFor(origin) : ("owner" as const),
         ]);
         if (!role || !originRole) return [];
-        if (facts.draftOwner && !canViewDraft(originRole)) return [];
-        if (facts.ownerWork && !facts.ownerWork.isNoWork && !canViewWork(role)) return [];
         const thread = facts.ownerThread;
         if (thread && !canViewChat({ role, userId: accountId }, thread)) return [];
         const threadIsOthers = thread !== undefined && thread.createdByUserId !== accountId;

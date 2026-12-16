@@ -504,7 +504,7 @@ async function requireSourceThread(
   const project = await deps.projects.findForMember(thread.projectId, userId);
   const visible = canViewChat(
     { role: project?.role, userId },
-    { visibility: thread.visibility, createdByUserId: thread.userId, draftId: thread.draftId },
+    { visibility: thread.visibility, createdByUserId: thread.userId },
   );
   if (!visible || (derivation !== "fork" && thread.userId !== userId))
     throw new DerivedSourceNotFoundError();
