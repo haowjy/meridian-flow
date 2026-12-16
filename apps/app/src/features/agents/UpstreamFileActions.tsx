@@ -11,7 +11,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import type { PackageRef } from "./package-save";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 import { useTakeUpstreamFile } from "./take-upstream-file";
@@ -59,7 +58,7 @@ export function UpstreamFileActions({
       <span className={touch ? "inline-flex" : "inline-flex sm:hidden"}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Chip asChild tone="neutral" interactive className={cn(touch && "h-11")}>
+            <Chip asChild tone="neutral" interactive>
               <button type="button" aria-label={t`Upstream actions`}>
                 <FileDiff aria-hidden className="size-3" />
                 <Trans>Upstream</Trans>

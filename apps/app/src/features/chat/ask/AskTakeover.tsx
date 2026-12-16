@@ -438,7 +438,7 @@ export function AskBar({
       aria-label={t`Minimized question`}
       onClick={onExpand}
       className={cn(
-        "interactive flex w-full cursor-pointer items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2.5 shadow-xs",
+        "interactive flex w-full cursor-pointer items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2.5 shadow-raise",
         hasError ? "border-destructive/50" : "border-border",
       )}
     >

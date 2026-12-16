@@ -1,5 +1,4 @@
 import { CircleAlert } from "lucide-react";
-import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 
@@ -19,8 +18,7 @@ export function EditorNoticePill({
       role="status"
       data-editor-notice={notice.tone}
       className={cn(
-        "pointer-events-none flex max-w-[min(24rem,100%)] animate-in items-center gap-2 px-3 py-1.5 fade-in-0",
-        dropdownPanelClass,
+        "surface-float pointer-events-none flex max-w-[min(24rem,100%)] animate-in items-center gap-2 rounded-lg px-3 py-1.5 fade-in-0",
         role.row,
         className,
       )}

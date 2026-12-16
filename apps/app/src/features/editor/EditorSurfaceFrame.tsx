@@ -40,7 +40,12 @@ export function EditorSurfaceFrame({
   onScroll,
 }: EditorSurfaceFrameProps) {
   return (
-    <div className="@container relative flex min-h-0 flex-1 flex-col">
+    <div
+      className={cn(
+        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:5rem]",
+        hasBottomDock ? "[--editor-dock-clearance:8rem]" : "[--editor-dock-clearance:3.5rem]",
+      )}
+    >
       {notices ? (
         <div className={cn(editorColumnChrome, "flex shrink-0 flex-col gap-1.5 pt-2 empty:hidden")}>
           {notices}
@@ -78,19 +83,21 @@ export function EditorSurfaceFrame({
         ref={scrollRef}
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
-          "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto",
-          hasBottomDock ? "scroll-pb-32 pb-32" : "scroll-pb-14",
+          "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-(--editor-dock-clearance)",
           scrollClassName,
         )}
         data-stable-layout-scroll
         onScroll={onScroll}
       >
         {children}
+        {hasBottomDock ? (
+          <div aria-hidden className="h-(--editor-dock-clearance) shrink-0" />
+        ) : null}
       </div>
       {bottomNotices || bottomDock || bottomTrailing ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
           {bottomNotices || bottomDock ? (
-            <div className="flex flex-col items-center gap-2 px-3 pb-20">
+            <div className="flex flex-col items-center gap-2 px-3 pb-(--editor-dock-offset)">
               {bottomNotices}
               {bottomDock}
             </div>

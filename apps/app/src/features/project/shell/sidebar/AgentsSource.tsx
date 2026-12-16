@@ -592,7 +592,7 @@ export function AgentsSource({
               className={cn(
                 "focus-ring flex h-6 flex-1 items-center justify-center gap-1 rounded-sm px-1.5 text-xs font-medium transition-colors",
                 active
-                  ? "bg-card text-foreground shadow-xs"
+                  ? "bg-card text-foreground shadow-raise"
                   : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
               )}
             >

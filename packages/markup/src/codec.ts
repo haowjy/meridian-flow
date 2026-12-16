@@ -102,7 +102,7 @@ function buildMarkupCodec(
         ...MARKDOWN_STRINGIFY_OPTIONS,
         handlers: { ...attentionHandlers, text },
       })
-      .use(remarkGfm)
+      .use(remarkGfm, { tablePipeAlign: false })
       .use(remarkPlugins)
       .freeze();
     return (root: MdastRoot): string =>
@@ -147,13 +147,21 @@ function buildMarkupCodec(
     // A list item's first line can become a task checkbox, so check it under a marker.
     const sample = (value: string) => (inListItem ? prefixListItem(value) : value);
     try {
-      const parsedMinimal = parseMarkdown(sample(minimal));
+      const minimalSample = sample(minimal);
+      const parsedMinimal = parseMarkdown(minimalSample);
       const candidate = inListItem ? unwrapListItem(parsedMinimal) : parsedMinimal;
       if (candidate !== null && sameMdast(candidate, root)) {
         return minimal;
       }
       const full = stringifyFull(root);
       if (minimal === full) return minimal;
+      if (
+        hasLiteralFallbackNode(parsedMinimal, schema) &&
+        !hasMdastNodeType(parsedMinimal, "definition") &&
+        sameParsedBlocks(minimalSample, sample(full))
+      ) {
+        return minimal;
+      }
       if (scan.canonical) return full;
       if (sameMdast(parsedMinimal, parseMarkdown(sample(full)))) {
         return minimal;
@@ -163,6 +171,23 @@ function buildMarkupCodec(
       // Minimal escaping that triggers a parse error (e.g. MDX) falls back to full escaping.
       return stringifyFull(root);
     }
+  };
+
+  const sameParsedBlocks = (minimalSample: string, fullSample: string): boolean => {
+    let sentinel = "meridian_block_sentinel";
+    while (minimalSample.includes(sentinel) || fullSample.includes(sentinel)) {
+      sentinel += "_x";
+    }
+    const suffix = `\n\n**${sentinel}**`;
+    const minimalBlocks = parseBlocks(minimalSample + suffix, { schema });
+    const fullBlocks = parseBlocks(fullSample + suffix, { schema });
+    return (
+      minimalBlocks.length === fullBlocks.length &&
+      minimalBlocks.every((block, index) => {
+        const expected = fullBlocks[index];
+        return expected !== undefined && block.eq(expected);
+      })
+    );
   };
 
   const parseBlocks = (content: string, baseCtx: ParseContext): PMNode[] =>
@@ -488,8 +513,21 @@ function trimOneTrailingNewline(value: string): string {
 
 // Relaxing a character means isProvablySafeMinimal must reject every construct it can open,
 // and scanRelaxedRoot must set a RELAX_* bit wherever it occurs.
-const RELAXED_PHRASING_CHARS = new Set(["*", "_", "~", "[", "!", "(", "&", "`", "@", ".", ":"]);
-const RELAXED_AT_BREAK_CHARS = new Set(["[", "_", "~"]);
+const RELAXED_PHRASING_CHARS = new Set([
+  "*",
+  "_",
+  "~",
+  "[",
+  "!",
+  "(",
+  "&",
+  "`",
+  "@",
+  ".",
+  ":",
+  "<",
+]);
+const RELAXED_AT_BREAK_CHARS = new Set(["[", "_", "~", "<"]);
 const RELAXED_AUTOLINK = /@|www\.|[ps]:\//i;
 const RELAXED_BRACKET = /\[|!$|(?:^|\])\(/;
 const CANONICAL_INLINE_TYPES = new Set(["strong", "emphasis", "delete", "inlineCode"]);
@@ -502,6 +540,7 @@ const RELAX_TICK = 1 << 3;
 const RELAX_BRACKET = 1 << 4;
 const RELAX_AMP = 1 << 5;
 const RELAX_AUTOLINK = 1 << 6;
+const RELAX_LT = 1 << 7;
 
 function minimalTextHandler(baseText: Handle): Handle {
   let minimal: Unsafe[] | undefined;
@@ -569,6 +608,7 @@ function scanRelaxedRoot(
       if (RELAXED_BRACKET.test(value)) mask |= RELAX_BRACKET;
       if (value.includes("&")) mask |= RELAX_AMP;
       if (RELAXED_AUTOLINK.test(value)) mask |= RELAX_AUTOLINK;
+      if (value.includes("<")) mask |= RELAX_LT;
       return;
     }
     if (!isTopBlock) {
@@ -601,6 +641,34 @@ function scanRelaxedRoot(
     }
   }
   return { mask, hasInlineMarkup, canonical };
+}
+
+function hasMdastNodeType(node: unknown, targetType: string): boolean {
+  if (!node || typeof node !== "object") return false;
+  const record = node as { type?: unknown; children?: unknown[] };
+  if (record.type === targetType) return true;
+  if (Array.isArray(record.children)) {
+    return record.children.some((child) => hasMdastNodeType(child, targetType));
+  }
+  return false;
+}
+
+function hasLiteralFallbackNode(node: unknown, schema: Schema): boolean {
+  if (!node || typeof node !== "object") return false;
+  const record = node as { type?: unknown; children?: unknown[] };
+  if (
+    record.type === "html" ||
+    record.type === "footnoteDefinition" ||
+    record.type === "footnoteReference" ||
+    (record.type === "commentBlock" && !schema.nodes.comment_block) ||
+    (record.type === "inlineComment" && !schema.marks.inline_comment)
+  ) {
+    return true;
+  }
+  if (Array.isArray(record.children)) {
+    return record.children.some((child) => hasLiteralFallbackNode(child, schema));
+  }
+  return false;
 }
 
 function sameMdast(a: unknown, b: unknown): boolean {

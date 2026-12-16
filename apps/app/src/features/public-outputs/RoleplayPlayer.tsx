@@ -240,7 +240,7 @@ export function RoleplayPlayer({
                 key={`${turn.role}-${index}`}
                 className={
                   turn.role === "user"
-                    ? "ml-auto max-w-[85%] rounded-2xl bg-ink-fill-strong px-4 py-2.5 text-sm text-foreground"
+                    ? "ml-auto max-w-[85%] rounded-xl bg-ink-fill-strong px-4 py-2.5 text-sm text-foreground"
                     : "prose-tokens document-prose max-w-none text-foreground"
                 }
               >

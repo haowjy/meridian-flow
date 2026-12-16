@@ -51,6 +51,7 @@ export function landed(pane: PanePlace, documentId: string): void {
 export class ReviewSurface {
   private rowsNow: readonly ReviewRow[] | null = null;
   private wideNow = false;
+  private cleanKeyNow: string | null = null;
   private readonly listeners = new Set<() => void>();
 
   get rows(): readonly ReviewRow[] | null {
@@ -59,6 +60,10 @@ export class ReviewSurface {
 
   get wide(): boolean {
     return this.wideNow;
+  }
+
+  get cleanKey(): string | null {
+    return this.cleanKeyNow;
   }
 
   publishRows(rows: readonly ReviewRow[] | null): void {
@@ -70,6 +75,12 @@ export class ReviewSurface {
   setWide(wide: boolean): void {
     if (wide === this.wideNow) return;
     this.wideNow = wide;
+    this.notify();
+  }
+
+  setCleanKey(cleanKey: string | null): void {
+    if (cleanKey === this.cleanKeyNow) return;
+    this.cleanKeyNow = cleanKey;
     this.notify();
   }
 

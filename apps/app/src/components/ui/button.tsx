@@ -5,7 +5,7 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "focus-ring inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color] disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "focus-ring inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color] disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -17,7 +17,7 @@ const buttonVariants = cva(
         secondary: "interactive bg-ink-fill text-foreground",
         ghost: "interactive",
         quiet:
-          "interactive text-muted-foreground hover:text-foreground aria-pressed:text-foreground popup-open:text-foreground",
+          "interactive text-muted-foreground not-aria-disabled:hover:text-foreground aria-pressed:text-foreground popup-open:text-foreground",
       },
       size: {
         default: "h-8 px-4 has-[>svg]:px-3 coarse:min-h-11",
@@ -26,7 +26,7 @@ const buttonVariants = cva(
         sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 coarse:min-h-11",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4 coarse:min-h-11",
         "icon-xs":
-          "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3.5 coarse:not-data-[touch=dense]:size-11",
+          "size-(--control-dense) rounded-md [&_svg:not([class*='size-'])]:size-3.5 coarse:not-data-[touch=dense]:size-11",
         "icon-sm": "size-8 coarse:not-data-[touch=dense]:size-11",
       },
     },

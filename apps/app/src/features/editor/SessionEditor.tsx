@@ -73,7 +73,7 @@ import {
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor-column";
+import { editorColumnFill, editorProseClass, editorProseHorizontalInset } from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
@@ -858,7 +858,7 @@ function EditorCanvas({
     >
       {referencesPanel}
       {editor && lead ? (
-        <div className={cn(editorColumnChrome, "shrink-0 pt-5")}>{lead}</div>
+        <div className={cn(editorProseHorizontalInset, "shrink-0 pt-5")}>{lead}</div>
       ) : null}
       {editor ? (
         <EditorContent

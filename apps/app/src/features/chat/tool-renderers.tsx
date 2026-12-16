@@ -173,7 +173,7 @@ function GrepHit({ row }: { row: GrepHitRow }) {
             {moreMatchesLabel(rest.length)}
           </FoldToggle>
           {open ? (
-            <div className="mt-[var(--chat-space-inline)] ml-[var(--chat-tool-list-indent)] space-y-[var(--chat-space-inline)] border-border-subtle border-l pl-2.5">
+            <div className="mt-[var(--chat-space-inline)] ml-[13px] space-y-[var(--chat-space-inline)] border-border-subtle border-l pl-2.5">
               {rest.map((passage, index) => (
                 <PassageDoor
                   key={`${index}:${passage.excerpt.match}${passage.excerpt.trail}`}

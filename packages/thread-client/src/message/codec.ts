@@ -1,10 +1,9 @@
 import { type MarkupCodec, markdownCodec } from "@meridian/markup";
-import { buildDocumentSchema } from "@meridian/prosemirror-schema";
-import type { MessageDoc } from "./types";
+import { buildComposerSchema } from "@meridian/prosemirror-schema";
 
-type DocumentSchema = ReturnType<typeof buildDocumentSchema>;
+type MessageSchema = ReturnType<typeof buildComposerSchema>;
 
-let cachedSchema: DocumentSchema | null = null;
+let cachedSchema: MessageSchema | null = null;
 let cachedCodec: MarkupCodec | null = null;
 
 export const COMPOSER_MARKS: ReadonlySet<string> = new Set([
@@ -15,14 +14,8 @@ export const COMPOSER_MARKS: ReadonlySet<string> = new Set([
   "link",
 ]);
 
-export function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (node?.type !== "paragraph") return false;
-  if (node.attrs?.level != null) return false;
-  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
-}
-
-export function messageDocumentSchema(): DocumentSchema {
-  if (!cachedSchema) cachedSchema = buildDocumentSchema();
+export function messageDocumentSchema(): MessageSchema {
+  if (!cachedSchema) cachedSchema = buildComposerSchema();
   return cachedSchema;
 }
 
@@ -52,7 +45,7 @@ export function createSentinel(rawText: string): Sentinel {
       `\uE000${tag}:${id}${"`".repeat(backtickRun)}\uE001`,
     re: new RegExp(`\uE000${tag}:(\\d+)\uE001`, "g"),
     occurrenceRe: new RegExp(
-      `\\[\uE000${tag}:(\\d+)\uE001\\]\\(\uE000${tag}:\\1\uE001\\)|\\/\uE000${tag}:(\\d+)\uE001|\uE000${tag}:(\\d+)\`*\uE001`,
+      `\\[\uE000${tag}:(\\d+)\uE001\\]\\(\uE000${tag}:\\1\uE001\\)|\\[\`\uE000${tag}:(\\d+)\uE001\`\\]\\(\uE000${tag}:\\2\uE001\\)|\\/\uE000${tag}:(\\d+)\uE001|\uE000${tag}:(\\d+)\`*\uE001|<a href="\uE000${tag}:(\\d+)\uE001">(?:(<code>)\uE000${tag}:\\5\uE001<\\/code>|\uE000${tag}:\\5\uE001)<\\/a>`,
       "g",
     ),
   };

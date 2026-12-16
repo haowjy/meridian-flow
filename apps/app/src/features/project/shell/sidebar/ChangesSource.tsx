@@ -29,7 +29,7 @@ import {
   noticeAction,
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
-import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
+import { ChangeKindBadge, DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { workDraftName } from "@/features/draft-review/draft-names";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
@@ -40,7 +40,11 @@ import {
   landingFaultSentence,
   type WorkTreeChanges,
 } from "@/features/draft-review/tree-groups";
-import { folderChangeLine, hasApply } from "@/features/draft-review/tree-line";
+import {
+  folderChangeBadge,
+  folderChangeTooltip,
+  hasApply,
+} from "@/features/draft-review/tree-line";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
@@ -544,22 +548,25 @@ function FolderGroupRow({
 }) {
   const { name, change } = folder;
   const isCommentFolder = readSegment(name).name === COMMENT_FOLDER;
+  const badgeKind = folderChangeBadge(change);
+  const trailing =
+    badgeKind || files.length > 0 ? (
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <ChangeKindBadge kind={badgeKind} />
+        {files.length > 0 ? <DisclosureMark open={open} /> : null}
+      </span>
+    ) : undefined;
   return (
     <li data-change-folder={folder.id}>
       <ListRow
         icon={isCommentFolder ? MessageSquare : FolderIcon}
         depth={depth}
         onOpen={onToggle}
+        crossedOut={change.kind === "deleted"}
+        tooltip={folderChangeTooltip(change) ?? undefined}
         controlProps={files.length > 0 ? { "aria-expanded": open } : undefined}
-        trailing={files.length > 0 ? <DisclosureMark open={open} /> : undefined}
-        title={
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className={cn("truncate", change.kind === "deleted" && "line-through")}>
-              {isCommentFolder ? t`Comments` : name}
-            </span>
-          </span>
-        }
-        detail={folderChangeLine(change)}
+        trailing={trailing}
+        title={isCommentFolder ? t`Comments` : name}
         below={
           folder.fault ? (
             <div className="pl-1">

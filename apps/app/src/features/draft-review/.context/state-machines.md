@@ -6,18 +6,24 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Review changes
 
-The host reads its address or side slot; the editor supplies its current rows.
+A draft page with changes reviews against Live unless the writer chose the
+clean view; an address or side slot names any other target and the focused
+change. The editor supplies its current rows.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> plain: a draft page
-  plain --> reviewing: Review N changes (push)
+  [*] --> reviewing: a draft page with changes
+  [*] --> plain: a draft page without changes
+  plain --> reviewing: the first change arrives
   reviewing --> reviewing: the stepper, a press, Retarget (replace)
-  reviewing --> plain: Close (where Review N changes was), or Esc (Back, or replace)
+  reviewing --> clean: Changes N, or Esc (an addressed review also goes Back, or replace)
+  clean --> reviewing: Changes N, or an addressed review opens
   reviewing --> plain: the last change pressed (at once)
   reviewing --> plain: a read finds no change and the list agrees
+  clean --> plain: no change is left
   reviewing --> other_chapter: a step past either end
   other_chapter --> reviewing: that chapter opens at its first change, or its last after ‹
+  clean --> reviewing: another document or draft opens
   plain --> [*]: Live
 ```
 

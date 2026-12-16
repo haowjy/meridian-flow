@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { FilePen, Plus, Radio, Trash2 } from "lucide-react";
 import { type ReactNode, type Ref, useState } from "react";
+import { Chip } from "@/components/ui/chip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,9 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { handleListKeys } from "@/components/ui/list-keys";
-import { DisclosureMark } from "@/components/ui/marks";
+import { ChooserMark, DisclosureMark } from "@/components/ui/marks";
 import { PickerRow, PickerSeparator } from "@/components/ui/picker";
-import { DraftChipFace, draftChipHitClass } from "./DraftChip";
+import { cn } from "@/lib/utils";
 
 export type DraftVersion = {
   key: string;
@@ -52,22 +53,33 @@ export function DraftSwitcher({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        data-version-chip
-        title={showing === "draft" && currentDraftName ? t`Draft: ${currentDraftName}` : undefined}
-        className={draftChipHitClass(touch)}
-      >
-        <span className="sr-only">
-          {label}
-          {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
-        </span>
-        <DraftChipFace
-          state={showing === "draft" ? "draft" : drafts.length > 0 ? "pending" : "live"}
-          menu
-          touch={touch}
+      <DropdownMenuTrigger asChild>
+        <Chip
+          asChild
+          interactive
+          dense
+          tone={showing === "draft" ? "jade" : "neutral"}
+          className={cn(
+            "min-w-[4.25rem] justify-between",
+            touch &&
+              "h-8 px-2.5 text-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']",
+          )}
         >
-          {showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>}
-        </DraftChipFace>
+          <button
+            type="button"
+            data-version-chip
+            title={
+              showing === "draft" && currentDraftName ? t`Draft: ${currentDraftName}` : undefined
+            }
+          >
+            <span className="sr-only">
+              {label}
+              {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
+            </span>
+            <span>{showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>}</span>
+            <ChooserMark className="-mr-0.5" />
+          </button>
+        </Chip>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

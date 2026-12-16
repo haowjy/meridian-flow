@@ -28,7 +28,7 @@ export function PageNotice({
       {notice ? (
         <DraftNoticeLine
           notice={notice}
-          className="pointer-events-auto max-w-full rounded-full border border-border-subtle bg-card pr-1 pl-3 shadow-float"
+          className="surface-float pointer-events-auto max-w-full rounded-full pr-1 pl-3"
         />
       ) : null}
     </div>

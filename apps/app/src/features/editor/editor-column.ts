@@ -4,8 +4,9 @@
  * Every editor surface (tracked and temp) shares a centered 43.75rem (700px)
  * prose column when no comment margin is active. The document toolbar row spans
  * the full pane width (every tab in a pane has the same width, so nothing shifts
- * between tabs); notices, document properties, and lead content align to the
- * prose column via `editorColumnChrome`.
+ * between tabs); notices align to the prose column via `editorColumnChrome`,
+ * while document properties (`lead`) and chapter comments inside the scroll
+ * container share `editorProseHorizontalInset` with `.ProseMirror`.
  *
  * The ProseMirror node spans the whole canvas, so every press, sweep and drag
  * in the pane is inside `view.dom`. Its own padding is the whole margin: the
@@ -141,18 +142,24 @@ export const editorColumnChrome =
   "mx-auto w-full max-w-[51.75rem] px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
 
 /**
- * Shared horizontal column alignment for `.ProseMirror` and the chapter
- * comments section below it, responding to `[data-comments-margin]` on the
- * scroll pane.
+ * Shared horizontal column alignment for `.ProseMirror`, document frontmatter
+ * (`lead`), and the chapter comments section below it, responding to
+ * `[data-comments-margin]` on the scroll pane.
+ *
+ * Feature CSS (note popouts, definition source prose, side-by-side review)
+ * changes column padding by setting `--prose-lead`, `--prose-trail`, or
+ * `--prose-pad-inline`, never `padding-*`. `editor.css` stays unlayered on
+ * purpose: it refines the `prose-tokens` utility's descendant typography, and
+ * inside `@layer components` those utility rules would win.
  */
 export const editorProseHorizontalInset = cn(
-  "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
+  "[--prose-lead-default:3rem] [--prose-trail-default:2rem] @2xl:[--prose-lead-default:3.5rem] @2xl:[--prose-trail-default:3.5rem] @3xl:[--prose-lead-default:4rem] @3xl:[--prose-trail-default:4rem]",
   "[--prose-max:43.75rem]",
-  "pl-[max(var(--prose-lead),calc((100%-var(--prose-max))/2))]",
-  "pr-[max(var(--prose-trail),calc((100%-var(--prose-max))/2))]",
+  "pl-[var(--prose-pad-inline,max(var(--prose-lead,var(--prose-lead-default)),calc((100%-var(--prose-max))/2)))]",
+  "pr-[var(--prose-pad-inline,max(var(--prose-trail,var(--prose-trail-default)),calc((100%-var(--prose-max))/2)))]",
   "[[data-comments-margin=open]_&]:[--comment-reserve:clamp(9.5rem,38cqi,19rem)]",
-  "[[data-comments-margin=open]_&]:pl-[max(3rem,min(calc((100%-var(--prose-max))/2),calc(100%-var(--prose-max)-var(--comment-reserve))))]",
-  "[[data-comments-margin=open]_&]:pr-[max(var(--comment-reserve),calc((100%-var(--prose-max))/2))]",
+  "[[data-comments-margin=open]_&]:pl-[var(--prose-pad-inline,max(3rem,min(calc((100%-var(--prose-max))/2),calc(100%-var(--prose-max)-var(--comment-reserve)))))]",
+  "[[data-comments-margin=open]_&]:pr-[var(--prose-pad-inline,max(var(--comment-reserve),calc((100%-var(--prose-max))/2)))]",
 );
 
 /**
@@ -168,7 +175,7 @@ export const editorProseHorizontalInset = cn(
  */
 export const editorColumnFill = "flex min-h-full flex-[1_0_auto] flex-col";
 
-export const editorProseScrollPastEnd = "pb-24";
+export const editorProseScrollPastEnd = "pb-[var(--prose-pb,6rem)]";
 
 /**
  * ProseMirror node classes (TipTap `editorProps.attributes.class`).
@@ -189,6 +196,8 @@ export function editorProseClass(toolbar: "docked" | "none"): string {
     "prose-tokens document-prose min-h-full shrink-0 cursor-text",
     editorProseHorizontalInset,
     editorProseScrollPastEnd,
-    toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",
+    toolbar === "docked"
+      ? "pt-[var(--prose-pt,1.25rem)]"
+      : "pt-[var(--prose-pt,1.5rem)] md:pt-[var(--prose-pt,2rem)]",
   );
 }

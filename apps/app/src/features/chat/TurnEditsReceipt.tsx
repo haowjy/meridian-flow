@@ -173,7 +173,7 @@ export function TurnEditsReceipt({
             <ul className="flex flex-col">
               {reversibleWorkReceipts.map((workRow, index) => (
                 <li key={`${index}:${workRow.operation}:${workRow.workId}`}>
-                  <span className="flex min-h-6 items-center truncate px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground">
+                  <span className="flex min-h-6 items-center truncate px-[var(--chat-card-pad-x)] pl-9 text-foreground">
                     {workReceiptLine(workRow, names)}
                   </span>
                 </li>
@@ -272,7 +272,7 @@ function DocumentRow({
     return (
       <span
         {...drag}
-        className="flex min-h-6 min-w-0 flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground"
+        className="flex min-h-6 min-w-0 flex-wrap items-center px-[var(--chat-card-pad-x)] pl-9 text-foreground"
       >
         <DocumentRowLabel document={document} />
       </span>
@@ -286,7 +286,7 @@ function DocumentRow({
       onAuxClick={(event) => {
         if (event.button === MIDDLE_BUTTON) open();
       }}
-      className="focus-ring flex min-h-6 w-full flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-left transition-colors hover:bg-ink-fill"
+      className="focus-ring flex min-h-6 w-full flex-wrap items-center px-[var(--chat-card-pad-x)] pl-9 text-left transition-colors hover:bg-ink-fill"
     >
       <DocumentRowLabel document={document} />
     </button>

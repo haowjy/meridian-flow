@@ -23,7 +23,6 @@ import {
   isWriteModeSwitchTurn,
 } from "../../threads/index.js";
 import { componentHistoryText } from "../loop/prompt/component-model-text.js";
-import { elideReferenceRead } from "../loop/prompt/reference-context.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { orderLikeSchema } from "./history-call-line.js";
 import type { HistoryTurn } from "./history-result.js";
@@ -87,6 +86,7 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
 export type DescribedBlock =
   | { kind: "merged" }
   | { kind: "message"; text: string }
+  | { kind: "reference"; uri: string; text: string; unavailable?: true }
   | { kind: "thinking"; text: string }
   | { kind: "system"; label: string; text: string }
   | { kind: "card"; label: string; text: string }
@@ -184,19 +184,21 @@ export function describeBlock(input: {
       ? componentHistoryText(block.content as ComponentBlockContent)
       : null;
   const reference = referenceOccurrenceContent(block);
+  if (reference) {
+    const text = reference.unavailable ? unavailableReferenceModelText(reference) : reference.uri;
+    if (!isHistoryEntryTurn(turn)) {
+      return { kind: "system", label: describeTurn(turn).label, text };
+    }
+    return {
+      kind: "reference",
+      uri: reference.uri,
+      text,
+      ...(reference.unavailable ? { unavailable: true as const } : {}),
+    };
+  }
   let text: string;
   if (modelText) text = modelText;
-  else if (reference) {
-    if (reference.unavailable) {
-      text = unavailableReferenceModelText(reference);
-    } else {
-      const elidedRead =
-        reference.kind === "document" && reference.read
-          ? ((elideReferenceRead(reference, "history") as JsonObject).read as JsonObject)
-          : null;
-      text = `${reference.text}${elidedRead ? `\n${stringify({ result: elidedRead.result })}` : ""}`;
-    }
-  } else if (block.blockType === "media")
+  else if (block.blockType === "media")
     text = `[media: ${(block.content as JsonObject)?.name ?? (block.content as JsonObject)?.uri ?? "attachment"}]`;
   else text = block.textContent ?? stringify(block.content);
   const metadata = turn.metadata as JsonObject | null;

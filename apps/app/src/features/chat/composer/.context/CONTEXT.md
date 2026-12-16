@@ -9,6 +9,25 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - [composer copy](../placeholders.ts)
 - [pane drop](../../use-chat-pane-drop.ts)
 
+- **One Markdown across composer, model, chat, and documents.** What the writer sees in the
+  composer, what the model receives in its prompt and reads in `thread_history`, what chat
+  renders back, and what the document editor saves are the same Markdown (`@meridian/markup`),
+  in both directions. Composer blocks join with `@meridian/markup`'s supplied gaps (`\n\n`
+  between paragraphs), blank-line break runs (whitespace-only lines count as blank) split into
+  paragraphs rather than emitting `&#xA;`, trailing whitespace on a line is dropped rather than
+  spelled `&#x20;`,
+  and `Shift+Enter` in the collapsed composer splits blocks and continues lists so lists and
+  blank lines serialize cleanly without added escapes. The composer shares the document editor's
+  `MeridianTable` and `MeridianImage` nodes (`createProseCoreExtensions`): pasted tables save in
+  the same GFM pipe-table form documents use (staying HTML `<table>` when a cell needs multi-line
+  or block content, spans, or no header row); pasted `![alt](url)` pointing at a project file
+  becomes a `reference` chip (not a new upload) while external image URLs stay `image` nodes
+  saved as `![alt](url)`; raw HTML, HTML comments, and footnotes stay literal text with no added
+  escapes and never render as live HTML. First trip canonicalizes equivalent
+  spellings (`* item` → `- item`, HTML `<table>` → pipe table when it fits); from the second trip on, paste →
+  send → echo → copy → paste is character-for-character identical. Reason: escape noise wastes
+  tokens, models copy escapes into chapters, and differing block or escaping rules between
+  composer, chat, and documents break round-trips.
 - A reference's destination is `spellDocumentHref(null, uri)`, not the raw URI, so
   `#` or `%` in a name stays part of the address. A copied occurrence doesn't own
   the source draft's upload lifecycle.

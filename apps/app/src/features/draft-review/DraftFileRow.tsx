@@ -6,17 +6,39 @@ import { useState } from "react";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { commentFileLabel } from "@/components/comments/comment-file-label";
+import { Chip } from "@/components/ui/chip";
 import { ListRow } from "@/components/ui/list-row";
 import { fileKindIcon } from "@/features/project/context/context-file-icon";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { useItemLauncher } from "@/features/project/review-launch";
-import { cn } from "@/lib/utils";
 import { draftCopyView } from "./copy-view";
 import { DraftImagePreview } from "./DraftImagePreview";
 import { ReviewActions } from "./ReviewActions";
 import { landingFaultSentence } from "./tree-groups";
-import { fileChangeLine, opensAsDocument } from "./tree-line";
+import {
+  type ChangeBadgeKind,
+  fileChangeBadge,
+  fileChangeLine,
+  opensAsDocument,
+} from "./tree-line";
 import type { WorkDraftCommands } from "./usePressCommands";
+
+export function ChangeKindBadge({ kind }: { kind: ChangeBadgeKind | null }) {
+  if (!kind) return null;
+  const spec =
+    kind === "new"
+      ? { tone: "jade" as const, label: t`New` }
+      : kind === "deleted"
+        ? { tone: "destructive" as const, label: t`Del` }
+        : kind === "renamed"
+          ? { tone: "neutral" as const, label: t`Renamed` }
+          : { tone: "neutral" as const, label: t`Moved` };
+  return (
+    <Chip kind="count" tone={spec.tone} className="rounded-sm">
+      {spec.label}
+    </Chip>
+  );
+}
 
 export function DraftFileRow({
   projectId,
@@ -82,6 +104,8 @@ export function DraftFileRow({
     } else if (imageOpenable) setPreviewing(true);
   };
   const deleted = file.item.tree?.deleted === true;
+  const badgeKind = fileChangeBadge(file.item);
+  const tooltip = badgeKind ? (fileChangeLine(file.item) ?? undefined) : undefined;
   return (
     <li data-change-row={file.documentId}>
       <ListRow
@@ -89,14 +113,17 @@ export function DraftFileRow({
         depth={depth}
         current={active}
         disabled={!opens}
+        crossedOut={deleted}
+        tooltip={tooltip}
+        revealActions={!active && !touch}
         controlProps={drag}
         icon={
           comment
             ? MessageSquare
             : fileKindIcon(file.item.contextLocation?.path ?? file.openLocation?.path ?? name)
         }
-        title={<span className={cn("truncate", deleted && "line-through")}>{name}</span>}
-        detail={fileChangeLine(file.item)}
+        title={name}
+        trailing={badgeKind ? <ChangeKindBadge kind={badgeKind} /> : undefined}
         actions={
           canDiscard || canApply ? (
             <ReviewActions

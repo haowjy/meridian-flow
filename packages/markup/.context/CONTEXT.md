@@ -66,11 +66,19 @@ See [image wire format](image-wire-format.md) for the exact-once HTML entity bou
 - Layout is a wrapper, not a node. Put it inside list or quote prefixes and
   preserve raw HTML table source so wrapping cannot change entity spelling.
   Unstyled content must remain ordinary Markdown.
-- HTML is the canonical table wire format; pipe tables are ingress only.
-  When a cell cannot express a block in HTML, delegate to the ordinary
-  codec with a fresh source context, checking the declared kind. A nested
-  table's visible body is authoritative; do not duplicate it in a carrier
-  attribute.
+- A table whose every cell is one line of inline content (header row, body
+  rows, no spans, uniform per-column alignment, single plain paragraph per
+  cell with no hard breaks or leading/trailing whitespace) serializes as a
+  compact GFM pipe table (`tablePipeAlign: false`); any table that cannot
+  fit (headerless, spans, multi-paragraph cells, lists, hard breaks, nested
+  tables, or a table nested inside `<meridian-block kind="table">`) stays
+  HTML `<table>`. Reason: models re-read tables on every turn and indented
+  HTML costs ~4–5× more tokens while adding entity-escape noise. The format
+  follows solely from the table's content, so the same table always
+  serializes the same way. When an HTML cell cannot express a block in HTML,
+  delegate to the ordinary codec with a fresh source context, checking the
+  declared kind. A nested table's visible body is authoritative; do not
+  duplicate it in a carrier attribute.
 - Table widths count grid columns, not child indexes. A zero means unset,
   not malformed. Fractional pixels can result from resizing across spans;
   the wire rounds them.

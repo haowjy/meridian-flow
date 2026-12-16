@@ -22,6 +22,7 @@
   --color-border: color-mix(in oklab, var(--color-foreground) 15%, transparent);
   --color-border-subtle: color-mix(in oklab, var(--color-foreground) 9%, transparent);
   --color-page-edge: color-mix(in oklab, var(--color-foreground) 9%, var(--color-background));
+  --color-scrim: oklch(0.18 0.006 60 / 0.28);
   /* Keyboard focus must hold 3:1 against every surface in a current row */
   --color-focus: oklch(0.52 0.1 165);
 
@@ -32,6 +33,7 @@
   --color-brand-vscode: #007acc;
   --color-primary: oklch(0.52 0.1 165);
   --color-primary-foreground: oklch(1 0 0);
+  --color-primary-tint: color-mix(in oklab, var(--color-primary) 12%, transparent);
   --color-jade-text: oklch(0.44 0.088 165);
 
   --color-destructive: oklch(0.475 0.18 25);
@@ -44,8 +46,14 @@
 
   --color-selection: oklch(0.88 0.06 250);
   /* Comment passage highlight (yellow) */
-  --color-comment-bg: oklch(0.955 0.072 96);
   --color-comment-bg-active: oklch(0.91 0.12 94);
+
+  /* Semantic diff highlights (shared by inline review and frontmatter review) */
+  --color-diff-add: color-mix(in oklab, var(--color-primary) 11%, transparent);
+  --color-diff-add-strong: color-mix(in oklab, var(--color-primary) 18%, transparent);
+  --color-diff-del: color-mix(in oklab, var(--color-destructive) 10%, transparent);
+  --color-diff-del-strong: color-mix(in oklab, var(--color-destructive) 17%, transparent);
+  --color-diff-del-strike: color-mix(in oklab, var(--color-destructive) 48%, transparent);
 
   /* Inline Markdown comments (cool pencil-slate; ink holds >=4.5:1 on both paper and bg) */
   --color-inline-comment-ink: oklch(0.42 0.016 245);

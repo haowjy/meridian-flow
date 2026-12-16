@@ -172,8 +172,9 @@ function serializeDelegatedCellBlock(
   ctx: SerializeContext,
   indent: string,
 ): string[] {
+  const childCtx = block.type.name === "table" ? { ...ctx, inHtmlTable: true } : ctx;
   const source = getRuntime(ctx)
-    .serializeBlock(withNesting(block, NOT_NESTED), ctx)
+    .serializeBlock(withNesting(block, NOT_NESTED), childCtx)
     .replace(/\n+$/, "");
   const kind = escapeHtmlAttribute(block.type.name);
   if (block.type.name !== "table") {

@@ -24,6 +24,15 @@ export type HistoryItem =
       truncatedTokens?: number;
     }
   | {
+      kind: "reference";
+      index?: number;
+      uri: string;
+      text?: string;
+      tokens: number;
+      truncated?: true;
+      truncatedTokens?: number;
+    }
+  | {
       kind: "thinking";
       index?: number;
       text?: string;
@@ -79,6 +88,7 @@ export interface HistoryTurn {
   from?: string;
   at?: string;
   items: HistoryItem[];
+  attachments?: string[];
   toolsSummary?: string;
   hidden?: HiddenTurnCounts;
   report?: SavedReportView;
@@ -103,6 +113,9 @@ export interface HistoryToolCallEntry {
   summary?: string;
 }
 
+export type HistoryPageOptions = Pick<ThreadHistoryInput, "user_only" | "include">;
+export type HistorySearchScope = "messages" | "user" | "messages_and_tools" | "tools";
+
 export type HistoryResult =
   | {
       ref: string;
@@ -111,7 +124,7 @@ export type HistoryResult =
       windowStart?: number;
       windowEnd?: number;
       compactions: number[];
-      userOnly?: true;
+      options?: HistoryPageOptions;
       note?: string;
       systemPrompt?: string;
       turns: HistoryTurn[];
@@ -143,6 +156,7 @@ export type HistoryResult =
       ref: string;
       view: "search";
       query: string;
+      scope: HistorySearchScope;
       matches: HistorySearchMatch[];
       hasMore: boolean;
     };
@@ -169,9 +183,11 @@ function sized(line: string, tokens: number | undefined) {
 function itemLabel(item: HistoryItem) {
   return item.kind === "system" || item.kind === "card"
     ? item.label
-    : item.kind === "thinking"
-      ? "thinking"
-      : "message";
+    : item.kind === "reference"
+      ? "attached"
+      : item.kind === "thinking"
+        ? "thinking"
+        : "message";
 }
 
 function compactToolBadge(turn: HistoryTurn, item: Extract<HistoryItem, { kind: "tool" }>): string {
@@ -192,6 +208,8 @@ function pageItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem)
   switch (item.kind) {
     case "message":
       return `${item.text ?? ""}${truncated}`;
+    case "reference":
+      return `Attached: ${item.text ?? item.uri}`;
     case "thinking":
       return `Thinking:\n${item.text ?? ""}${truncated}`;
     case "system":
@@ -229,6 +247,7 @@ function renderPageItems(result: { ref: string }, turn: HistoryTurn): string[] {
 function turnItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem) {
   const key = `${turn.number}.${item.index}`;
   if (item.kind === "tool") return `${key} ${sized(callLine(item), item.resultTokens)}`;
+  if (item.kind === "reference") return `${key} attached ${item.text ?? item.uri}`;
   if (item.text === undefined) return `${key} ${sized(itemLabel(item), item.tokens)}`;
   const truncated = itemTruncation(result, turn, item);
   const head = item.kind === "message" ? `${key} ` : `${key} ${itemLabel(item)}\n`;
@@ -313,6 +332,10 @@ function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
 
 export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
   const items = renderPageItems({ ref: ref ?? "" }, turn);
+  const attachedLine =
+    turn.attachments && turn.attachments.length > 0
+      ? [`Attached: ${turn.attachments.join(", ")}`]
+      : [];
   const toolsSummary =
     turn.toolsSummary !== undefined && ref !== undefined
       ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref, expand: turn.number })})`]
@@ -332,6 +355,7 @@ export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
   const cancelled = turn.cancelled ? ["cancelled"] : [];
   return [
     ...items,
+    ...attachedLine,
     ...toolsSummary,
     ...hiddenLine,
     ...cancelled,
@@ -364,11 +388,26 @@ function renderTurn(
   ].join("\n");
 }
 
+function searchScopeLabel(scope: HistorySearchScope): string {
+  switch (scope) {
+    case "user":
+      return "user messages";
+    case "tools":
+      return "tool calls";
+    case "messages_and_tools":
+      return "messages and tool calls";
+    case "messages":
+      return "messages";
+  }
+}
+
 function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>): string {
   const matchCount = `${result.matches.length} ${result.matches.length === 1 ? "match" : "matches"}`;
   const countText = result.hasMore
     ? `showing first ${result.matches.length} matches (more exist; narrow query or pass from/before)`
-    : matchCount;
+    : result.matches.length === 0
+      ? `0 matches in ${searchScopeLabel(result.scope)} (chapter text is not searched; read the chapter directly)`
+      : matchCount;
   const blocks = [`Search ${JSON.stringify(result.query)} in ${result.ref} — ${countText}`];
   for (const match of result.matches) {
     const meta = `${match.from ? ` (from ${match.from})` : ""}${match.at ? `  ${match.at}` : ""}`;
@@ -396,7 +435,7 @@ function renderPageHeader(result: Extract<HistoryResult, { view: "page" }>): str
         : `showing ${result.windowStart}–${result.windowEnd}`,
     );
   }
-  if (result.userOnly) parts.push("user messages only");
+  if (result.options?.user_only) parts.push("user messages only");
   let header = parts.join(" · ");
   if (result.note) header += ` (${result.note})`;
   if (result.compactions.length > 0) {
@@ -447,6 +486,15 @@ function renderToolsResult(result: Extract<HistoryResult, { view: "tools" }>): s
   return footer.length > 0 ? `${body}\n\n${footer.join("\n")}` : body;
 }
 
+function renderPageAlso(options?: HistoryPageOptions): string {
+  const parts: string[] = [];
+  if (!options?.user_only) parts.push("user_only: true");
+  parts.push('query: "..."');
+  if (!options?.include?.includes("tools")) parts.push('include: ["tools"]');
+  parts.push("expand: N");
+  return `Also: ${parts.join(" · ")}`;
+}
+
 export function renderHistoryResult(result: HistoryResult): string {
   if (result.view === "search") return renderSearchResult(result);
   if (result.view === "tools") return renderToolsResult(result);
@@ -487,9 +535,7 @@ export function renderHistoryResult(result: HistoryResult): string {
     const footer: string[] = [];
     if (result.earlier) footer.push(`Earlier: ${call(result.earlier)}`);
     if (result.later) footer.push(`Later: ${call(result.later)}`);
-    footer.push(
-      `Also: ${result.userOnly ? "" : "user_only: true · "}query: "..." · include: ["tools"] · expand: N`,
-    );
+    footer.push(renderPageAlso(result.options));
     blocks.push(footer.join("\n"));
   }
 

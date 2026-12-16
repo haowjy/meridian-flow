@@ -61,15 +61,52 @@ export function parseReferenceNodeAttrs(
   return null;
 }
 
-export function referenceSpelling(value: {
-  kind: "document" | "folder";
-  uri: string;
-  label: string;
-}): string {
+type SpelledReference = { kind: "document" | "folder"; uri: string; label: string };
+
+export function referenceSpelling(value: SpelledReference): string {
   return formatMarkdownLink(
     value.label,
     spellDocumentHref(null, { kind: value.kind, uri: value.uri }),
   );
+}
+
+/** The spelling of a reference inside a pipe table cell, where `|` splits columns. */
+export function referencePipeSpelling(
+  value: SpelledReference,
+  options: { code?: boolean } = {},
+): string {
+  const href = spellDocumentHref(null, { kind: value.kind, uri: value.uri }).replaceAll("|", "%7C");
+  if (!options.code) {
+    return formatMarkdownLink(value.label, href).replaceAll("|", "\\|");
+  }
+  const label = value.label.replaceAll("|", "\\|");
+  let maxRun = 0;
+  for (const match of label.matchAll(/`+/g)) {
+    if (match[0].length > maxRun) maxRun = match[0].length;
+  }
+  const fence = "`".repeat(maxRun + 1);
+  const pad =
+    label.startsWith("`") ||
+    label.endsWith("`") ||
+    (label.startsWith(" ") && label.endsWith(" ") && label.trim().length > 0)
+      ? " "
+      : "";
+  const formattedHref = /[\s()<>]/.test(href) ? `<${href}>` : href;
+  return `[${fence}${pad}${label}${pad}${fence}](${formattedHref})`;
+}
+
+/** The spelling of a reference inside an HTML table cell. */
+export function referenceHtmlSpelling(
+  value: SpelledReference,
+  options: { code?: boolean } = {},
+): string {
+  const href = spellDocumentHref(null, { kind: value.kind, uri: value.uri });
+  const label = escapeHtmlText(value.label);
+  return `<a href="${escapeHtmlText(href).replaceAll('"', "&quot;")}">${options.code ? `<code>${label}</code>` : label}</a>`;
+}
+
+function escapeHtmlText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 export function referenceOccurrence(value: ParsedReferenceNode): ReferenceOccurrence {

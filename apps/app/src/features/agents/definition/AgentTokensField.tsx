@@ -174,7 +174,7 @@ function TokenList({
                   type="button"
                   title={description || undefined}
                   onClick={() => onOpenFile(file)}
-                  className="focus-ring rounded-xs hover:underline"
+                  className="focus-ring rounded-sm hover:underline"
                 >
                   {name}
                 </button>
@@ -190,7 +190,7 @@ function TokenList({
                     type="button"
                     disabled={!editable}
                     aria-label={t`${name}: more`}
-                    className="focus-ring grid size-5 place-items-center rounded-xs text-muted-foreground hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-9 coarse:size-9"
+                    className="focus-ring grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-9 coarse:size-9"
                   >
                     <ChevronDown aria-hidden className="size-3" />
                   </button>

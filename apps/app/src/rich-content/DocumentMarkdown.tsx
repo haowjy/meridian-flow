@@ -85,8 +85,16 @@ const MARK_RENDERERS: Record<DocumentMarkName, (content: ReactNode) => ReactNode
   strike: (content) => <s>{content}</s>,
   link: (content) => content,
   comment: (content) => content,
-  inline_comment: (content) => <span className="text-muted-foreground">{content}</span>,
+  inline_comment: (content) => content,
 };
+
+function formatLiteralComment(text: string, syntax: unknown, block: boolean): string {
+  const open = syntax === "obsidian" ? "%%" : "<!--";
+  const close = syntax === "obsidian" ? "%%" : "-->";
+  if (text.length === 0) return `${open} ${close}`;
+  if (block && text.includes("\n")) return `${open}\n${text}\n${close}`;
+  return `${open} ${text} ${close}`;
+}
 
 type NodeRenderContext = {
   node: PMNode;
@@ -162,7 +170,9 @@ const NODE_RENDERERS: Record<
     </td>
   ),
   comment_block: ({ node }) => (
-    <p className="text-muted-foreground whitespace-pre-wrap">{node.textContent}</p>
+    <p className="text-muted-foreground whitespace-pre-wrap">
+      {formatLiteralComment(node.textContent, node.attrs.syntax, true)}
+    </p>
   ),
   jsx_container: ({ content }) => content(),
   jsx_leaf: ({ node }) => (
@@ -392,6 +402,14 @@ function renderDocumentNode(
       if (mark.type.name === "link") continue;
       if (mark.type.name === "code" && codeTarget) {
         content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
+        continue;
+      }
+      if (mark.type.name === "inline_comment") {
+        content = (
+          <span className="text-muted-foreground">
+            {formatLiteralComment(node.text ?? "", mark.attrs.syntax, false)}
+          </span>
+        );
         continue;
       }
       const render = MARK_RENDERERS[mark.type.name as DocumentMarkName];
