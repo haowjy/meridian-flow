@@ -76,7 +76,7 @@ export interface SaveOutcome {
   // Stored chat receipts can still contain "failed".
   outcome: "saved" | "failed" | "unchanged";
   saveId?: string;
-  commandId?: string;
+  undo?: { commandId: string; actorId: string };
   changes: AgentFileChange[];
   findings: AgentFinding[];
   kept: string[];
@@ -88,7 +88,7 @@ export const saveOutcomeSchema = z.object({
   folder: z.string(),
   outcome: z.enum(["saved", "failed", "unchanged"]),
   saveId: z.string().optional(),
-  commandId: z.uuid().optional(),
+  undo: z.object({ commandId: z.uuid(), actorId: z.uuid() }).optional(),
   changes: z.array(agentFileChangeSchema),
   findings: z.array(agentFindingSchema),
   kept: z.array(z.string()),

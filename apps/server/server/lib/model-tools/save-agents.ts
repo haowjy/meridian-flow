@@ -158,7 +158,11 @@ export function createSaveAgentsRegistration(
               })),
           );
           for (const outcome of action.response.outcomes)
-            outcomes.push(action.inverse ? { ...outcome, commandId } : outcome);
+            outcomes.push(
+              action.inverse
+                ? { ...outcome, undo: { commandId, actorId: thread.userId } }
+                : outcome,
+            );
         }
         return { output: { outcomes }, metadata: { agentsSaved: outcomes } };
       },

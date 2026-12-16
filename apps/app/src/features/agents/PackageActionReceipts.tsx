@@ -11,6 +11,7 @@ import {
 } from "@meridian/contracts/agents";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import {
   type AgentCommand,
   canUndo,
@@ -18,9 +19,12 @@ import {
   useAgentCommands,
 } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
+import { scopeLabelOf } from "./agents-flat-list";
+
 import {
   closeAgentsManager,
   firstImportedFile,
@@ -156,14 +160,18 @@ export function PublishedPackageReceipt({
   outcome: SaveOutcome;
 }) {
   const status = statusOf(useAgentFiles(projectId)?.packages, outcome);
-  if (!outcome.commandId) return null;
+  const accountId = useAccountId();
+  const { canEditSpace } = useSpaceRole(projectId);
+  if (outcome.undo?.actorId !== accountId || (outcome.level === "project" && !canEditSpace))
+    return null;
   return (
     <PackageReceipt
       projectId={projectId}
-      commandId={outcome.commandId}
+      commandId={outcome.undo.commandId}
       pkg={outcome}
       target={packageLabel(outcome)}
-      label={t`Saved`}
+      label=""
+      undoLabel={t`Undo save in ${scopeLabelOf(outcome.level)}`}
       undoable={Boolean(status && status.saveId === outcome.saveId)}
       showTarget={false}
     />
@@ -180,6 +188,7 @@ function PackageReceipt({
   showTarget,
   originalFailure,
   undoable,
+  undoLabel,
   detail,
   manager,
 }: {
@@ -192,6 +201,7 @@ function PackageReceipt({
   showTarget: boolean;
   originalFailure?: string;
   undoable: boolean;
+  undoLabel?: string;
   detail?: ReactNode;
   manager?: boolean;
 }) {
@@ -237,6 +247,7 @@ function PackageReceipt({
           variant="quiet"
           className="shrink-0 whitespace-nowrap"
           disabled={pending}
+          aria-label={!pending && !failure ? undoLabel : undefined}
           onClick={(event) => {
             event.stopPropagation();
             if (failure) actions.retry(failure);
