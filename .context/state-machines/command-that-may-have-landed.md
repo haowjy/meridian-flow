@@ -54,8 +54,7 @@ No instance follows every rule. Before copying one, check what it does:
 
 Before copying an instance, check how it treats uncertainty. Fork and handoff
 and queued control can show failure without a definite refusal. In-memory
-commands cannot recover after reload. A composer Work move rereads the
-binding when the request ends rather than replaying an unanswered move.
+commands cannot recover after reload.
 
 ## Instances
 
