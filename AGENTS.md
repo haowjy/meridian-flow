@@ -164,12 +164,13 @@ wanted on a branch.
 
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,
 so anyone can see the work's state from the PR. Run `pnpm check` on the draft as you work and
-again before marking it ready: non-draft PRs run only the light `PR Lint` workflow (PR-body
-validation, no unit or DB tests). The pre-commit hook still checks staged files on commit.
-Mark it ready when it's complete.
+again after marking it ready: `pnpm check` validates the branch's PR body against the template
+(skipping when there is no PR, printing failures without failing on a draft PR, and failing on
+a ready PR). The pre-commit hook still checks staged files on commit. Mark it ready when it's
+complete.
 
 Write a PR body for a reader who knows nothing about the area, from the
-[template](.github/PULL_REQUEST_TEMPLATE.md), and check it with
+[template](.github/PULL_REQUEST_TEMPLATE.md), and check a draft file before posting with
 `pnpm check:pr-body <body.md>`. Its `## Changelog` section is the changelog; never
 edit `CHANGELOG.md`.
 
