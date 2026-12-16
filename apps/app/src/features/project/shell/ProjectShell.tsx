@@ -14,8 +14,8 @@ import {
   type SlotGridHost,
 } from "../layout";
 import {
+  DESKTOP_GRID_TEMPLATE,
   DESKTOP_PROJECT_SLOTS,
-  getDesktopGridTemplate,
   MAIN_PANE_MIN_PX,
 } from "../layout/desktop-layout";
 
@@ -42,7 +42,6 @@ export function ProjectShell({
   const railWidth = panels["rail-l"].width;
   const leftWidth = railOpen && !sidebarOver ? railWidth : 0;
   const sideWidth = sideOpen ? panels.side.width : 0;
-  const desktopGridTemplate = getDesktopGridTemplate();
 
   const toggleRef = useRef({ railOpen, sideOpen, onSetSlotOpen });
   toggleRef.current = { railOpen, sideOpen, onSetSlotOpen };
@@ -71,15 +70,12 @@ export function ProjectShell({
       slots={sidebarOver ? sidebarOverSlots(railWidth) : DESKTOP_PROJECT_SLOTS}
       hosts={hosts}
       className="relative h-full w-full bg-chrome"
-      gridTemplateAreas={desktopGridTemplate.areas}
-      gridTemplateColumns={desktopGridTemplate.columns}
-      gridTemplateRows={desktopGridTemplate.rows}
+      gridTemplateAreas={DESKTOP_GRID_TEMPLATE.areas}
+      gridTemplateColumns={DESKTOP_GRID_TEMPLATE.columns}
       style={
         {
           "--chrome-corner": leftWidth > 0 ? undefined : "0px",
           "--project-left-width": `${leftWidth}px`,
-          "--project-left-handle-width": "0px",
-          "--project-side-handle-width": "0px",
           "--project-side-width": `${sideWidth}px`,
         } as CSSProperties
       }

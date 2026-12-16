@@ -124,15 +124,17 @@ export function ResizeHandle({
       )
         return;
       beginMeasured();
-      if (event.key === "ArrowLeft") nextWidth = liveWidthRef.current - keyboardStepPx;
-      if (event.key === "ArrowRight") nextWidth = liveWidthRef.current + keyboardStepPx;
+      if (event.key === "ArrowLeft")
+        nextWidth = liveWidthRef.current - keyboardStepPx * dragDirection;
+      if (event.key === "ArrowRight")
+        nextWidth = liveWidthRef.current + keyboardStepPx * dragDirection;
       if (event.key === "Home") nextWidth = boundsRef.current.min;
       if (event.key === "End") nextWidth = boundsRef.current.max;
       if (nextWidth === null) return;
       event.preventDefault();
       onCommit(writeWidth(nextWidth));
     },
-    [beginMeasured, keyboardStepPx, onCommit, writeWidth],
+    [beginMeasured, dragDirection, keyboardStepPx, onCommit, writeWidth],
   );
 
   return (
