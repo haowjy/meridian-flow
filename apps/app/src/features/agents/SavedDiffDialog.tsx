@@ -228,6 +228,15 @@ function Row({
 }) {
   const both = sides.saved && sides.now;
   const same = row.kind === "same";
+  const endingOnly = Boolean(
+    !same &&
+      row.saved &&
+      row.now &&
+      !row.saved.empty &&
+      !row.now.empty &&
+      row.saved.text === row.now.text &&
+      row.saved.ending !== row.now.ending,
+  );
   return (
     <>
       {sides.saved ? (
@@ -235,6 +244,7 @@ function Row({
           cell={row.saved}
           labelNarrow={both ? leftLabel : null}
           tone={same ? null : "removed"}
+          endingOnly={endingOnly}
           hideNarrow={both && (same || row.saved === null)}
         />
       ) : null}
@@ -243,6 +253,7 @@ function Row({
           cell={row.now}
           labelNarrow={both ? rightLabel : null}
           tone={same ? null : "added"}
+          endingOnly={endingOnly}
           divider={both}
           hideNarrow={both && row.now === null}
         />
@@ -254,12 +265,14 @@ function Row({
 function Cell({
   cell,
   tone,
+  endingOnly,
   divider,
   hideNarrow,
   labelNarrow,
 }: {
   cell: DiffCell | null;
   tone: "added" | "removed" | null;
+  endingOnly: boolean;
   divider?: boolean;
   hideNarrow: boolean;
   labelNarrow: string | null;
@@ -312,15 +325,15 @@ function Cell({
               : cell.text || " "}
           </>
         )}
-        {cell && !cell.empty && tone !== null && cell.ending === "none" ? (
+        {endingOnly && cell && !cell.empty && tone !== null && cell.ending === "none" ? (
           <span className="block text-muted-foreground">
             <Trans>No newline at end of file</Trans>
           </span>
-        ) : cell && tone !== null && cell.ending === "CRLF" ? (
+        ) : endingOnly && cell && tone !== null && cell.ending === "CRLF" ? (
           <span className="block text-muted-foreground">
             <Trans>CRLF line ending</Trans>
           </span>
-        ) : cell && tone !== null && cell.ending === "LF" ? (
+        ) : endingOnly && cell && tone !== null && cell.ending === "LF" ? (
           <span className="block text-muted-foreground">
             <Trans>LF line ending</Trans>
           </span>

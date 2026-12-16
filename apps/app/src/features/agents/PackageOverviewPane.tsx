@@ -7,7 +7,7 @@ import type {
   AgentPackageStatus,
   AgentsLevel,
 } from "@meridian/contracts/agents";
-import { BookOpen, Bot, ChevronRight, FolderOpen, GitBranch, RefreshCw, X } from "lucide-react";
+import { BookOpen, Bot, ChevronRight, GitBranch, RefreshCw, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -113,7 +113,6 @@ export function PackageOverviewPane({
   skillMetaBySlug,
   onDismissRecentImport,
   onOpenFile,
-  onOpenFolder,
   onOpenDiff,
 }: {
   projectId: string;
@@ -126,7 +125,6 @@ export function PackageOverviewPane({
   skillMetaBySlug: ItemMetaMap;
   onDismissRecentImport: () => void;
   onOpenFile: (level: AgentsLevel, path: string) => void;
-  onOpenFolder?: () => void;
   onOpenDiff: (target: DiffTarget) => void;
 }) {
   const updates = usePackageUpdates(projectId);
@@ -224,12 +222,6 @@ export function PackageOverviewPane({
               />
               {updateState?.kind === "updating" ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}
             </Button>
-          ) : null}
-
-          {onOpenFolder ? (
-            <IconButton size="sm" label={t`Open folder`} onClick={onOpenFolder}>
-              <FolderOpen aria-hidden />
-            </IconButton>
           ) : null}
         </div>
       </header>

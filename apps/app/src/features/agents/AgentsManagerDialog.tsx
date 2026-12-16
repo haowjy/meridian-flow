@@ -14,13 +14,11 @@ import { PhoneTakeover } from "@/components/ui/phone-shell";
 import { SectionLabel } from "@/components/ui/section-label";
 import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
-import { revealFolderInSidebar } from "@/features/project/context/tree-reveal";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
 import {
   copyBuiltinToProject,
-  findAgentFolder,
   useAgentFileDocument,
   useOpenAgentFile,
 } from "./agent-file-document";
@@ -279,14 +277,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     activeSelection.kind === "package" ? statusOf(visiblePackages, activeSelection.pkg) : undefined;
   const activePackageImport =
     activeSelection.kind === "package" ? packageImportOf(activePackageStatus) : null;
-  const activeFolder =
-    activeSelection.kind === "package"
-      ? findAgentFolder(
-          activeSelection.pkg.level === "project" ? projectTree : userTree,
-          activeSelection.pkg.level,
-          activeSelection.pkg.folder,
-        )
-      : null;
 
   const rightPane =
     activeSelection.kind === "import" ? (
@@ -324,14 +314,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
           close();
           openFile(level, path);
         }}
-        onOpenFolder={
-          activeFolder
-            ? () => {
-                close();
-                revealFolderInSidebar(activeFolder.entryId, { inFiles: true });
-              }
-            : undefined
-        }
         onOpenDiff={setDiffTarget}
       />
     );
