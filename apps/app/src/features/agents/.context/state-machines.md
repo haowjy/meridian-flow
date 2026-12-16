@@ -73,7 +73,7 @@ stateDiagram-v2
 
 ## Package navigation
 
-On a phone, entering a package or Import replaces the installed list. Back
+At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back
 returns to that list without closing the manager. Leaving Import cancels only
 the read-only check. File actions and their result use the editor subheader so they never compete
 with formatting controls for width.

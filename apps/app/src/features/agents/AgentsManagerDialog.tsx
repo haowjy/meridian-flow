@@ -22,7 +22,7 @@ import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
-import { usePhoneShell } from "@/hooks/use-phone-shell";
+import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
 import {
@@ -131,7 +131,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       ),
     [commands],
   );
-  const isPhone = usePhoneShell();
+  const isPhone = usePhoneSheet();
   const phoneDetail = isPhone && state.selection !== null;
   const files = useAgentFiles(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
