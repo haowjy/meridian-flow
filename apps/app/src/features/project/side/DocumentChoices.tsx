@@ -132,23 +132,19 @@ export function DocumentChoices({
         ({ document }) => !editableOnly || document.kind === "new" || document.editable,
       )
     : [];
-  const recents = useMemo(() => {
-    const openIds = new Set(tabs.map((tab) => tab.document.documentId));
-    const filtered = recent.documents
-      .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))
-      .slice(0, RECENT_LIMIT);
-    if (!showColumns) return filtered;
+  const openIds = new Set(tabs.map((tab) => tab.document.documentId));
+  const recents = recent.documents
+    .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))
+    .slice(0, RECENT_LIMIT);
+  if (showColumns) {
     const sign = recentSort.dir === "asc" ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      if (recentSort.by === "name") {
-        return sign * compareBrowseNames(a.name, b.name);
-      }
-      const ta = Date.parse(a.openedAt);
-      const tb = Date.parse(b.openedAt);
-      if (ta !== tb) return sign * (ta - tb);
-      return compareBrowseNames(a.name, b.name);
+    recents.sort((a, b) => {
+      const byName = compareBrowseNames(a.name, b.name);
+      if (recentSort.by === "name") return sign * byName;
+      const opened = Date.parse(a.openedAt) - Date.parse(b.openedAt);
+      return opened !== 0 ? sign * opened : byName;
     });
-  }, [editableOnly, recent.documents, recentSort, showColumns, tabs]);
+  }
   const row = (
     documentId: string,
     name: string,

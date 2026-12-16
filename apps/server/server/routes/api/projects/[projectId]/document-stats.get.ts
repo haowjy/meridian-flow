@@ -9,17 +9,7 @@ export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const projectId = requireRequestId(getRouterParam(event, "projectId"), "projectId");
   await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
-  const [projectRows, accountRows] = await Promise.all([
-    app.documentSync.readListDocumentStats({
-      kind: "project",
-      projectId,
-    }),
-    app.documentSync.readListDocumentStats({
-      kind: "account",
-      userId: user.userId,
-    }),
-  ]);
-  const rows = [...projectRows, ...accountRows];
+  const rows = await app.documentSync.readListDocumentStats({ kind: "project", projectId });
   if (rows.length === 0) {
     return serializeTransport<SpaceDocumentStatsResponse>({ stats: {} });
   }

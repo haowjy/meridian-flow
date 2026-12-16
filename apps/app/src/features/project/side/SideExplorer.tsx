@@ -11,8 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { useBrowseDocumentStats } from "@/client/query/useBrowseDocumentStats";
 import { useProject } from "@/client/query/useProjectList";
-import { useSpaceDocumentStats } from "@/client/query/useSpaceDocumentStats";
 import { type DrillNode, type DrillTree, useDrill } from "@/components/app/DrillInMenu";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -278,28 +278,29 @@ function formatModified(timestampMs: number | null): string {
   });
 }
 
-function latestDescendantModified(
-  tree: DrillTree,
-  folderId: string,
-  stats: Record<string, SpaceDocumentStat>,
-  seen = new Set<string>(),
-): number | null {
-  if (seen.has(folderId)) return null;
-  seen.add(folderId);
-  let latest: number | null = null;
-  for (const child of tree.children(folderId)) {
-    const candidate = child.folder
-      ? latestDescendantModified(tree, child.id, stats, seen)
-      : (() => {
-          const stat = stats[child.documentId ?? child.id];
-          if (!stat) return null;
-          const ms = Date.parse(stat.updatedAt);
-          return Number.isNaN(ms) ? null : ms;
-        })();
-    if (candidate !== null && (latest === null || candidate > latest)) {
-      latest = candidate;
+function statModifiedMs(stat: SpaceDocumentStat | undefined): number | null {
+  if (!stat) return null;
+  const ms = Date.parse(stat.updatedAt);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Latest edit under a folder, cached per tree and stats so a root folder walks the tree once. */
+function folderModifiedLookup(tree: DrillTree, stats: Record<string, SpaceDocumentStat>) {
+  const cache = new Map<string, number | null>();
+  const latest = (folderId: string): number | null => {
+    const cached = cache.get(folderId);
+    if (cached !== undefined) return cached;
+    cache.set(folderId, null);
+    let result: number | null = null;
+    for (const child of tree.children(folderId)) {
+      const candidate = child.folder
+        ? latest(child.id)
+        : statModifiedMs(stats[child.documentId ?? child.id]);
+      if (candidate !== null && (result === null || candidate > result)) result = candidate;
     }
-  }
+    cache.set(folderId, result);
+    return result;
+  };
   return latest;
 }
 
@@ -322,83 +323,51 @@ export function SideExplorerList({
 }) {
   const { scopeRef, tree, projectId, folder, entries, listState, enter, back } = explorer;
   const [sort, setSort] = useState<BrowseSort>(DEFAULT_SORT);
-  const columnsActive = showColumns;
-  const stats = useSpaceDocumentStats(projectId, columnsActive);
+  const stats = useBrowseDocumentStats(projectId, showColumns);
+  const folderModified = useMemo(() => folderModifiedLookup(tree, stats), [tree, stats]);
 
-  const metaById = useMemo(() => {
-    const map = new Map<string, RowMeta>();
-    if (!columnsActive) return map;
-    for (const { node } of entries) {
-      if (node.folder) {
-        const count = tree.children(node.id).length;
-        map.set(node.id, {
-          modifiedMs: latestDescendantModified(tree, node.id, stats),
-          sizeValue: count,
-          sizeLabel: count === 1 ? t`1 item` : t`${count} items`,
-        });
-      } else {
-        const stat = stats[node.documentId ?? node.id];
-        const modifiedMs = stat ? Date.parse(stat.updatedAt) : null;
-        if (stat?.wordCount !== undefined) {
-          const formatted = NUMBER_FORMAT.format(stat.wordCount);
-          map.set(node.id, {
-            modifiedMs,
-            sizeValue: stat.wordCount,
-            sizeLabel: stat.wordCount === 1 ? t`1 word` : t`${formatted} words`,
-          });
-        } else if (stat?.sizeBytes !== undefined) {
-          map.set(node.id, {
-            modifiedMs,
-            sizeValue: stat.sizeBytes,
-            sizeLabel: formatBytes(stat.sizeBytes),
-          });
-        } else {
-          map.set(node.id, {
-            modifiedMs,
-            sizeValue: -1,
-            sizeLabel: "—",
-          });
-        }
-      }
+  const rowMeta = (node: DrillNode): RowMeta => {
+    if (node.folder) {
+      const count = tree.children(node.id).length;
+      return {
+        modifiedMs: folderModified(node.id),
+        sizeValue: count,
+        sizeLabel: count === 1 ? t`1 item` : t`${count} items`,
+      };
     }
-    return map;
-  }, [columnsActive, entries, stats, tree]);
-
-  const orderedEntries = useMemo(() => {
-    if (!columnsActive) return entries;
+    const stat = stats[node.documentId ?? node.id];
+    const modifiedMs = statModifiedMs(stat);
+    if (stat?.wordCount !== undefined) {
+      const formatted = NUMBER_FORMAT.format(stat.wordCount);
+      return {
+        modifiedMs,
+        sizeValue: stat.wordCount,
+        sizeLabel: stat.wordCount === 1 ? t`1 word` : t`${formatted} words`,
+      };
+    }
+    if (stat?.sizeBytes !== undefined)
+      return { modifiedMs, sizeValue: stat.sizeBytes, sizeLabel: formatBytes(stat.sizeBytes) };
+    return { modifiedMs, sizeValue: -1, sizeLabel: "—" };
+  };
+  const rows = entries.map((entry) => ({
+    ...entry,
+    meta: showColumns ? rowMeta(entry.node) : null,
+  }));
+  if (showColumns) {
     const sign = sort.dir === "asc" ? 1 : -1;
-    return [...entries].sort((a, b) => {
+    rows.sort((a, b) => {
       if (a.node.folder !== b.node.folder) return a.node.folder ? -1 : 1;
-      if (sort.by === "name") {
-        return sign * NAME_COLLATOR.compare(a.node.name, b.node.name);
-      }
-      const metaA = metaById.get(a.node.id);
-      const metaB = metaById.get(b.node.id);
-      if (sort.by === "modified") {
-        const ma = metaA?.modifiedMs ?? -1;
-        const mb = metaB?.modifiedMs ?? -1;
-        if (ma !== mb) return sign * (ma - mb);
-      } else if (sort.by === "size") {
-        const sa = metaA?.sizeValue ?? -1;
-        const sb = metaB?.sizeValue ?? -1;
-        if (sa !== sb) return sign * (sa - sb);
-      }
-      return NAME_COLLATOR.compare(a.node.name, b.node.name);
+      const byName = compareBrowseNames(a.node.name, b.node.name);
+      if (sort.by === "name") return sign * byName;
+      const va = (sort.by === "modified" ? a.meta?.modifiedMs : a.meta?.sizeValue) ?? -1;
+      const vb = (sort.by === "modified" ? b.meta?.modifiedMs : b.meta?.sizeValue) ?? -1;
+      return va !== vb ? sign * (va - vb) : byName;
     });
-  }, [columnsActive, entries, metaById, sort]);
+  }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls.
-    <div
-      ref={scopeRef}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowLeft" && folder) {
-          event.preventDefault();
-          back();
-        }
-      }}
-    >
-      {columnsActive && orderedEntries.length > 0 ? (
+    <div>
+      {showColumns ? (
         <BrowseColumnBar>
           <BrowseColumnButton
             align="left"
@@ -426,24 +395,32 @@ export function SideExplorerList({
           </BrowseColumnButton>
         </BrowseColumnBar>
       ) : null}
-      <PickerSection
-        state={
-          folder && orderedEntries.length === 0 ? (
-            <ListLine density="menu" iconSlot status={listState === "loading"}>
-              {listState === "loading" ? (
-                <Trans>Loading…</Trans>
-              ) : listState === "failed" ? (
-                <Trans>Couldn't open this folder.</Trans>
-              ) : (
-                <Trans>This folder is empty.</Trans>
-              )}
-            </ListLine>
-          ) : undefined
-        }
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls. */}
+      <div
+        ref={scopeRef}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft" && folder) {
+            event.preventDefault();
+            back();
+          }
+        }}
       >
-        {orderedEntries.map(({ node, here, disabled }) => {
-          const meta = columnsActive ? metaById.get(node.id) : undefined;
-          return (
+        <PickerSection
+          state={
+            folder && rows.length === 0 ? (
+              <ListLine density="menu" iconSlot status={listState === "loading"}>
+                {listState === "loading" ? (
+                  <Trans>Loading…</Trans>
+                ) : listState === "failed" ? (
+                  <Trans>Couldn't open this folder.</Trans>
+                ) : (
+                  <Trans>This folder is empty.</Trans>
+                )}
+              </ListLine>
+            ) : undefined
+          }
+        >
+          {rows.map(({ node, here, disabled, meta }) => (
             <li key={node.id}>
               <ListRow
                 density="menu"
@@ -457,13 +434,13 @@ export function SideExplorerList({
                 title={node.name}
                 suffix={node.suffix}
                 trailing={
-                  columnsActive ? (
+                  meta ? (
                     <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
                       <span className="hidden w-36 truncate text-right @md:inline-block">
-                        {formatModified(meta?.modifiedMs ?? null)}
+                        {formatModified(meta.modifiedMs)}
                       </span>
                       <span className="inline-block w-24 truncate text-right">
-                        {meta?.sizeLabel ?? "—"}
+                        {meta.sizeLabel}
                       </span>
                     </span>
                   ) : node.folder ? (
@@ -472,9 +449,9 @@ export function SideExplorerList({
                 }
               />
             </li>
-          );
-        })}
-      </PickerSection>
+          ))}
+        </PickerSection>
+      </div>
     </div>
   );
 }
