@@ -43,7 +43,6 @@ function sourceOf(record: ImportRecord) {
   if (!url) return;
   return {
     url: url.startsWith("https://") ? url : `https://${url}`,
-    version: record.version,
     subpath: record.subpath ?? (record.url ? undefined : record.taken.subpath),
     hint: record.plugin
       ? { plugin: record.plugin }
@@ -98,7 +97,7 @@ export function createPackageUpdater({
             baseline: ({ taken }) => load(taken.baseline),
             held: here.held,
             focus: { record, files: old ?? target.entry.files },
-            refresh: [record.name],
+            update: true,
           });
 
           let upstream: Files;
@@ -141,7 +140,7 @@ export function createPackageUpdater({
             upstream = translated.build(record.items).files;
             taken = {
               url: translated.upstream,
-              version: fetched.tree.ref ?? undefined,
+              version: fetched.tree.version,
               commit: fetched.tree.commit,
               subpath: translated.subpath,
               content: translated.plugin?.content,

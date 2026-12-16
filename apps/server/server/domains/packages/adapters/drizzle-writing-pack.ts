@@ -8,8 +8,6 @@ import {
   runDetachedAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import type { PackageFetcher } from "../ports/package-fetcher.js";
-import { createBundlePackageFetcher, writingPackSource } from "./bundle-package-fetcher.js";
 
 export function createWritingPackInstaller({
   db,
@@ -17,11 +15,7 @@ export function createWritingPackInstaller({
   onFailure,
 }: {
   db: Database;
-  importPackage: (
-    userId: string,
-    request: ImportPackageRequest,
-    fetcher: PackageFetcher,
-  ) => Promise<ImportPackageResponse>;
+  importPackage: (userId: string, request: ImportPackageRequest) => Promise<ImportPackageResponse>;
   onFailure: (userId: UserId, error: unknown) => void;
 }) {
   return function ensureWritingPack(user: { id: UserId; writingPackGivenAt: string | null }) {
@@ -47,13 +41,19 @@ export function createWritingPackInstaller({
           },
         );
         if (!claimed) return;
-        const result = await importPackage(
+        const result = await importPackage(userId, {
+          url: "https://github.com/haowjy/creative-writing-skills",
+          level: "user",
+        }).catch((error: unknown) => ({ ok: false as const, thrown: error }));
+        if (result.ok) return;
+        // The pack comes from GitHub; release the claim so the next sign-in tries again.
+        await db.update(users).set({ writingPackGivenAt: null }).where(eq(users.id, userId));
+        onFailure(
           userId,
-          { ...writingPackSource, level: "user" },
-          createBundlePackageFetcher(),
+          "thrown" in result
+            ? result.thrown
+            : new Error(`${result.error.code}: ${result.error.message}`),
         );
-        if (!result.ok)
-          onFailure(userId, new Error(`${result.error.code}: ${result.error.message}`));
       } catch (error) {
         onFailure(userId, error);
       }

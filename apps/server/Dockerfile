@@ -41,5 +41,4 @@ WORKDIR /app
 COPY --from=build /repo/apps/server/.output /app
 COPY --from=build /migrate/migrate.mjs /app/migrate.mjs
 COPY --from=build /repo/packages/database/src/migrations /app/migrations
-COPY --from=build /repo/apps/server/server/domains/packages/builtin/pack /app/builtin/pack
 CMD ["node", "/app/server/index.mjs"]

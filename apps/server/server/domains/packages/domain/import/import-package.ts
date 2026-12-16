@@ -44,7 +44,7 @@ async function readTree(
   if ("url" in request) return fetchForImport(fetcher, request, budget);
   if (!uploadedTree) return failImport("bad-archive", "Expected an uploaded ZIP.");
   const fetched = await uploadedTree(budget);
-  if (fetched.ok && request.pin && request.pin.commit !== fetched.tree.commit)
+  if (fetched.ok && request.digest && request.digest !== fetched.tree.commit)
     return failImport("upload-changed", "The upload no longer matches the reviewed ZIP.");
   return fetched;
 }
@@ -85,14 +85,13 @@ export function createPackageImporter(deps: {
             ? prior.upload
             : { name: request.upload, digest: tree.commit, importedAt: new Date().toISOString() }
           : undefined,
-      version: source.explicitRef,
       subpath: source.plugin ? undefined : source.subpath,
       plugin: source.plugin?.name,
       dialect: source.plugin ? undefined : source.dialect,
       items,
       taken: {
         url: source.upstream,
-        version: tree.ref ?? undefined,
+        version: tree.version,
         commit: tree.commit,
         subpath: source.subpath,
         content: source.plugin?.content,
@@ -241,7 +240,7 @@ export function createPackageImporter(deps: {
       const absent = new Set(dropped.map(({ path }) => path));
       return {
         ok: true,
-        pin: { commit: tree.commit, ref: tree.ref, path: tree.path },
+        revision: { commit: tree.commit, version: tree.version, path: tree.path },
         title: source.name,
         level,
         existing: [

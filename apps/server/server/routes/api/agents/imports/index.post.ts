@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
       if (source.kind === "github") {
         return auth.app.agentImports.import(
           userId,
-          { ...fields, url: source.url, pin: source.pin },
+          { ...fields, url: source.url, revision: source.revision },
           undefined,
           write,
         );
@@ -36,10 +36,9 @@ export default defineEventHandler(async (event) => {
             error: { code: "upload-expired", message: "The reviewed ZIP is no longer available." },
           },
         };
-      const pin = { commit: source.digest, ref: null, path: "" } as const;
       return auth.app.agentImports.import(
         userId,
-        { ...fields, upload: uploadName, pin },
+        { ...fields, upload: uploadName, digest: source.digest },
         { name: uploadName, bytes },
         write,
       );

@@ -87,7 +87,7 @@ Keep delivered notice bytes stable to preserve the cached prefix.
 
 Agent definitions and skills, loaded from packages.
 
-An invalid Agent or skill keeps its last saved version. Inspect does not write; Update and re-import advance the Live copy without publishing. Undo reads the original command outcome, not the package folder. A starter grant uses pinned archives in the image, not GitHub. Keep the GitHub API credential out of archive requests.
+An invalid Agent or skill keeps its last saved version. Inspect does not write; Update and re-import advance the Live copy without publishing. Undo reads the original command outcome, not the package folder. The starter grant imports the latest writing pack from GitHub after sign-in. Release notices query GitHub separately from listing Agents and never install anything. Keep the GitHub API credential out of archive requests.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`

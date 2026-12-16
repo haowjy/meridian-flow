@@ -175,7 +175,10 @@ const fakeGithub: typeof fetch = async (input, init) => {
 
 const fetcher = createGithubPackageFetcher({ fetch: fakeGithub });
 
-const whole = await fetcher.fetchTree({ url }, createFetchBudget());
+const whole = await fetcher.fetchTree(
+  { url, revision: { commit: sha, path: "" } },
+  createFetchBudget(),
+);
 assert.equal(whole.commit, sha);
 assert.equal(Object.keys(whole.files).length, FILES);
 console.log(`unlimited: ${FILES} files at ${sha.slice(0, 7)}`);
@@ -200,7 +203,7 @@ for (const [name, limits] of trips) {
     { ...FETCH_LIMITS, ...limits },
     name === "wall-time" ? tickingClock() : Date.now,
   );
-  const error = await fetcher.fetchTree({ url }, budget).then(
+  const error = await fetcher.fetchTree({ url, revision: { commit: sha, path: "" } }, budget).then(
     () => undefined,
     (caught: unknown) => caught,
   );
@@ -241,7 +244,7 @@ const inspect = (repo: string, plugin?: string) =>
   });
 const tagged = await inspect("tagged");
 assert.ok(tagged.ok);
-assert.deepEqual(tagged.pin, { commit: latest, ref: "v2.10.0", path: "" });
+assert.deepEqual(tagged.revision, { commit: latest, version: "v2.10.0", path: "" });
 assert.deepEqual(
   tagged.items.map(({ sourcePath }) => sourcePath),
   [one, two],
@@ -279,7 +282,7 @@ async function bring(
       userId,
       request: {
         url: source(repo),
-        pin: review.pin,
+        revision: review.revision,
         level,
         selection,
         ...(level === "project" && { projectId }),
@@ -338,7 +341,6 @@ assert.equal(final.files[`${first.folder}skills/two/extra.txt`], "payload");
 const record = readImportRecord(final.files[`${first.folder}import.toml`]);
 assert.ok("record" in record);
 assert.deepEqual(record.record.items, [one, two]);
-assert.equal(record.record.version, undefined);
 assert.equal(record.record.taken.version, "v2.10.0");
 assert.deepEqual(
   (await store.readSaved({ projectId })).map(({ folder }) => folder),
@@ -370,12 +372,12 @@ assert.deepEqual(
 );
 assert.equal(taggedDownloads, 1);
 await cache(fetcher, "writer-two").fetchTree(
-  { url: source("tagged"), pin: tagged.pin },
+  { url: source("tagged"), revision: tagged.revision },
   createFetchBudget(),
 );
 assert.equal(taggedDownloads, 2);
 console.log(
-  "inspect selected v2.10.0 without writes; pinned Import reused the credential's cached tree",
+  "inspect selected v2.10.0 without writes; reviewed Import reused the credential's cached tree",
 );
 console.log(
   "project Import kept a hand-made folder, converged on one package, and added the second skill",
@@ -499,7 +501,7 @@ repos.set(
 repos.set(
   "conflict",
   fakeRepo({
-    "mars.toml": manifest("conflict") + declares("base", "base", "^2", ["two"], "nested"),
+    "mars.toml": manifest("conflict") + declares("base", "spare", "^2", ["two"], "nested"),
   }),
 );
 repos.set(
@@ -538,7 +540,7 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
     await catalog.importPackage({
       fetcher: tracing,
       userId,
-      request: { projectId, url, level: "project", pin: review.pin },
+      request: { projectId, url, level: "project", revision: review.revision },
       runWrite,
     })
   ).response;
@@ -553,7 +555,7 @@ const homeC = (
   await catalog.importPackage({
     fetcher: tracing,
     userId,
-    request: { url: source("c"), level: "user", pin: userReview.pin },
+    request: { url: source("c"), level: "user", revision: userReview.revision },
     runWrite,
   })
 ).response;
@@ -692,7 +694,7 @@ const take = async (repo: string, hint?: { plugin: string }) => {
   const { response: result } = await changeCatalog.importPackage({
     fetcher: tracing,
     userId,
-    request: { ...request, pin: review.pin },
+    request: { ...request, revision: review.revision },
     runWrite,
   });
   assert.ok(result.ok);
@@ -767,7 +769,7 @@ assert.deepEqual(retake.packages[0].replaced, []);
 assert.equal((await recordAt(formatFolder)).taken.translator, formatted.taken.translator);
 assert.equal((await read())[formatFolder + formatPath], canonicalSkill);
 console.log(
-  "Formatting-only Update advanced the pin without replacing the room; a translator change retook the same commit",
+  "Formatting-only Update advanced the baseline without replacing the room; a translator change retook the same commit",
 );
 
 const pathFor = (name: string) => `skills/${name}/SKILL.md`;
@@ -1077,7 +1079,9 @@ console.log(
   "Updating one requester moved the shared dependency once, added and retired dependencies, and undid the whole group",
 );
 
-release("blocker", "v1.0.0", older, { "mars.toml": manifest("blocker") + shared("^2") });
+release("blocker", "v1.0.0", older, {
+  "mars.toml": manifest("blocker") + declares("shared", "new-dep", "^2", ["one"]),
+});
 const blocker = await take("blocker");
 assert.ok(
   (await packageStatus(blocker))?.findings.some(

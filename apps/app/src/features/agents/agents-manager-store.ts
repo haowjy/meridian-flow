@@ -279,11 +279,9 @@ export async function inspectImportSource(
       ? {
           ...fields,
           upload: source.upload,
-          ...(previous && {
-            pin: { commit: previous.review.pin.commit, ref: null, path: "" as const },
-          }),
+          ...(previous && { digest: previous.review.revision.commit }),
         }
-      : { ...fields, url, ...(previous && { pin: previous.review.pin }) };
+      : { ...fields, url, ...(previous && { revision: previous.review.revision }) };
   abortInspect(projectId);
   const controller = new AbortController();
   inspectControllers.set(projectId, controller);
@@ -366,7 +364,6 @@ export async function runAgentImport(
   if (current.phase.kind !== "review" || current.phase.checking) return;
   const { source, url, review, selected, level } = current.phase;
   if (review.items.length && !selected.size) return;
-  const pin = review.pin;
   const request = {
     ...(selected.size !== review.items.length ? { selection: [...selected] } : {}),
     ...(review.plugin ? { hint: { plugin: review.plugin } } : {}),
@@ -374,8 +371,12 @@ export async function runAgentImport(
   const record = await submit(
     { level, folder: review.folder },
     "upload" in source
-      ? { ...request, source: { kind: "upload", digest: pin.commit }, uploadName: source.upload }
-      : { ...request, source: { kind: "github", url, pin } },
+      ? {
+          ...request,
+          source: { kind: "upload", digest: review.revision.commit },
+          uploadName: source.upload,
+        }
+      : { ...request, source: { kind: "github", url, revision: review.revision } },
     review.title,
   );
   const latest = read(projectId);

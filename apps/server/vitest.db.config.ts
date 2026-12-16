@@ -47,7 +47,6 @@ export default defineProject({
       "**/tools/ci/vitest-shared.ts",
       "**/__fixtures__/**",
       "**/fixtures/**",
-      "**/apps/server/server/domains/packages/builtin/pack/**",
     ],
     setupFiles: [
       fileURLToPath(new URL("../../tools/ci/db-test-worker-setup.ts", import.meta.url)),

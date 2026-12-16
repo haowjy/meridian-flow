@@ -69,7 +69,7 @@ export const packageInspectCommand: CommandSpec = {
   },
   examples: [
     "./mf package inspect https://github.com/anthropics/skills",
-    "./mf package inspect https://github.com/haowjy/creative-writing-skills/tree/v0.9.1",
+    "./mf package inspect https://github.com/haowjy/creative-writing-skills",
   ],
   async run(ctx) {
     const depth = Number(stringOption(ctx, "depth") ?? 2);
@@ -82,10 +82,10 @@ export const packageInspectCommand: CommandSpec = {
     });
     const { tree } = review;
     if (!tree) throw new CliError("http_error", "The server left the file tree out of the review.");
-    ctx.out.result(review, ({ pin, title, items, leftOut, findings }) =>
+    ctx.out.result(review, ({ revision, title, items, leftOut, findings }) =>
       [
-        `${tree.repo} @ ${pin.commit}`,
-        `ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`,
+        `${tree.repo} @ ${revision.commit}`,
+        `release: ${revision.version ?? "(none)"}  path: ${revision.path || "(root)"}`,
         `${tree.files.length} files, ${tree.files.reduce((sum, file) => sum + file.bytes, 0)} bytes`,
         `used: download ${tree.used.downloadBytes}, expanded ${tree.used.expandedBytes}, entries ${tree.used.entries}, ${tree.used.elapsedMs} ms`,
         ...(flag(ctx, "files")

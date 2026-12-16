@@ -19,6 +19,6 @@ export default defineEventHandler(async (event) => {
     !!project && hasSpaceRole(project.role, "edit"),
   );
   if (result.ok && upload)
-    await app.agentUploadStaging.keep(user.userId, result.pin.commit, upload.bytes);
+    await app.agentUploadStaging.keep(user.userId, result.revision.commit, upload.bytes);
   return serializeTransport(result);
 });

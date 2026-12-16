@@ -22,7 +22,6 @@ const recordSchema = z
     name: named,
     url: named.optional(),
     upload: z.object({ name: named, digest: named, importedAt: named }).optional(),
-    version: named.optional(),
     subpath: named.optional(),
     plugin: named.optional(),
     dialect: importDialectSchema.optional(),

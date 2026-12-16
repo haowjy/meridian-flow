@@ -112,7 +112,6 @@ export async function readUploadedPackage(
     tree: {
       repo: name.replace(/\.zip$/i, "") || name,
       commit: createHash("sha256").update(bytes).digest("hex"),
-      ref: null,
       path: "",
       files: Object.fromEntries(
         [...files].map(([path, contents]) => [path.slice(prefix.length), contents]),
