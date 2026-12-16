@@ -99,7 +99,8 @@ export function agentCommandDomain(
       onSettled: (record) => onSettled?.(record),
       retireEarlier: (record, earlier) =>
         isAgentCommand(earlier) && earlier.lanes[0] === record.lanes[0],
-      retain: (record) => record.body.surface !== "chat",
+      retain: (record) =>
+        record.body.surface !== "chat" && (record.state === "never" || canUndo(record)),
     };
   }
   return {

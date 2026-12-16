@@ -40,9 +40,9 @@ draft commands. Reloading or closing a surface does not dismiss its receipt.
 Only the package's latest settled action can offer Undo. The server's package
 head makes a Save from chat and a write from another browser supersede the
 same offer as a local command; the publication pointer is not an Undo stack.
-An Undo result says what it changed, or that it did nothing. The card already
-gets its offer from the package head, so its successful Undo record ages out
-after the read observes it rather than becoming a persistent receipt.
+An Undo result says what it changed, or that it did nothing. Results without
+an Undo offer age out after observation; failures can be retried. A chat card
+gets its offer from the package head and never retains a settled Undo in the journal.
 
 ## One file
 

@@ -172,12 +172,10 @@ export class CommandDriver {
     }));
   }
 
-  dismiss(id: string, related: readonly string[] = []): Promise<void> {
+  dismiss(id: string): Promise<void> {
     return this.mutate(({ records }) => {
       const record = records.find((candidate) => candidate.id === id);
-      const linked = related.map((id) => records.find((record) => record.id === id));
-      if (!record || [record, ...linked].some((r) => r?.state === "sending"))
-        return { change: {}, result: undefined };
+      if (!record || record.state === "sending") return { change: {}, result: undefined };
       const waiting =
         record.state === "never" && this.ports.kinds[record.kind]?.holdsLane === true
           ? records.filter(
@@ -189,7 +187,7 @@ export class CommandDriver {
             )
           : [];
       return {
-        change: { remove: [id, ...related, ...waiting.map((other) => other.id)] },
+        change: { remove: [id, ...waiting.map((other) => other.id)] },
         result: undefined,
       };
     });

@@ -94,7 +94,7 @@ export function PackageActionReceipts({
   const { canEditSpace } = useSpaceRole(projectId);
   const latest = new Map<string, AgentCommand>();
   for (const record of actions.records) latest.set(record.lanes[0], record);
-  const receipts = [...latest.values()].filter((record) => {
+  const receipts = [...latest.values()].reverse().filter((record) => {
     const { ref } = record.body;
     return (
       record.body.surface === surface &&
