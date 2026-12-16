@@ -45,14 +45,14 @@ function DialogOverlay({
 }
 
 const DIALOG_SIZES = {
-  compact: "max-w-sm",
-  form: "max-w-md",
-  manager: "max-w-xl",
-  viewer: "max-w-[min(56rem,calc(100vw-2rem))]",
+  compact: "max-w-md",
+  form: "max-w-lg",
+  manager: "max-w-2xl",
+  viewer: "max-w-[min(60rem,calc(100vw-2rem))]",
 } as const;
 
 const DIALOG_PADDING = {
-  default: "p-5",
+  default: "p-5 sm:p-6",
   none: "p-0",
 } as const;
 
