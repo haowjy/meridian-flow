@@ -79,7 +79,7 @@ export function EditorSurfaceFrame({
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto",
-          hasBottomDock ? "scroll-pb-24 pb-24 @max-xl:scroll-pb-28 @max-xl:pb-28" : "scroll-pb-14",
+          hasBottomDock ? "scroll-pb-32 pb-32" : "scroll-pb-14",
           scrollClassName,
         )}
         data-stable-layout-scroll
@@ -90,12 +90,7 @@ export function EditorSurfaceFrame({
       {bottomNotices || bottomDock || bottomTrailing ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
           {bottomNotices || bottomDock ? (
-            <div
-              className={cn(
-                "flex flex-col items-center gap-2 px-3 pb-10",
-                bottomTrailing && "@max-xl:pb-12",
-              )}
-            >
+            <div className="flex flex-col items-center gap-2 px-3 pb-20">
               {bottomNotices}
               {bottomDock}
             </div>
