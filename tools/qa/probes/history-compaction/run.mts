@@ -282,7 +282,7 @@ try {
   );
 
   const emptyDraft = "probe0000002";
-  await raw`insert into drafts(id,project_id,created_by) values (${emptyDraft},${project},${user})`;
+  await raw`insert into drafts(id,project_id,work_id,created_by) values (${emptyDraft},${project},${work},${user})`;
   const emptyFork = { kind: "fork", draftId: emptyDraft, documentId } as const;
   const writer = await rooms.read(emptyFork, { peer: freshPeerId() });
   const writerBase = writer.version();
