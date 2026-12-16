@@ -2,15 +2,12 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { FieldDef, SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { type AnchoredFindings, SKILL_OWNED_KEYS } from "./anchored-findings";
-import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
-import {
-  DefinitionDescriptionInput,
-  DefinitionNameInput,
-  InlineBooleanField,
-} from "./DefinitionTextField";
+import { PropertyFieldRow, PropertyInlineRow, UnaddressableRowNotice } from "./DefinitionRow";
+import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
 import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
 import {
   initialValueForShape,
@@ -50,6 +47,8 @@ export function SkillFields({
   write: WriteField;
 }) {
   const fields = reading.fields as MarsSkillFields;
+  const modelId = useId();
+  const userId = useId();
   const [modelUnaddressable, setModelUnaddressable] = useState(false);
   const [userUnaddressable, setUserUnaddressable] = useState(false);
 
@@ -146,45 +145,45 @@ export function SkillFields({
         />
       </PropertyFieldRow>
 
-      <PropertyFieldRow
+      <PropertyInlineRow
         label={<Trans>Agents can load it</Trans>}
-        summary={fields["model-invocable"] ? t`Yes` : t`No`}
+        labelHtmlFor={modelId}
         fieldId="model-invocable"
-        open={openFieldId === "model-invocable"}
-        onToggle={() => onToggleField("model-invocable")}
         findings={findings.get("field:model-invocable")}
         flashed={flashedFields.has("model-invocable")}
       >
-        <InlineBooleanField
-          value={fields["model-invocable"]}
-          ariaLabel={t`Agents can load it`}
-          editable={editable}
-          held={held}
-          onCommit={(checked) => toggleSwitch("model-invocable", checked, setModelUnaddressable)}
-          onClose={(opts) => onCloseField("model-invocable", opts)}
+        <Switch
+          id={modelId}
+          aria-label={t`Agents can load it`}
+          checked={fields["model-invocable"]}
+          disabled={!editable}
+          aria-readonly={held || undefined}
+          onCheckedChange={(checked) =>
+            toggleSwitch("model-invocable", checked, setModelUnaddressable)
+          }
         />
         {modelUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyFieldRow>
+      </PropertyInlineRow>
 
-      <PropertyFieldRow
+      <PropertyInlineRow
         label={<Trans>In the / menu</Trans>}
-        summary={fields["user-invocable"] ? t`Yes` : t`No`}
+        labelHtmlFor={userId}
         fieldId="user-invocable"
-        open={openFieldId === "user-invocable"}
-        onToggle={() => onToggleField("user-invocable")}
         findings={findings.get("field:user-invocable")}
         flashed={flashedFields.has("user-invocable")}
       >
-        <InlineBooleanField
-          value={fields["user-invocable"]}
-          ariaLabel={t`In the / menu`}
-          editable={editable}
-          held={held}
-          onCommit={(checked) => toggleSwitch("user-invocable", checked, setUserUnaddressable)}
-          onClose={(opts) => onCloseField("user-invocable", opts)}
+        <Switch
+          id={userId}
+          aria-label={t`In the / menu`}
+          checked={fields["user-invocable"]}
+          disabled={!editable}
+          aria-readonly={held || undefined}
+          onCheckedChange={(checked) =>
+            toggleSwitch("user-invocable", checked, setUserUnaddressable)
+          }
         />
         {userUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyFieldRow>
+      </PropertyInlineRow>
 
       {catalogRows.map(({ def, value }) => (
         <GenericFieldRow

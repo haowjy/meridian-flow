@@ -5,7 +5,7 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import type { FieldDef, FieldShape } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { Plus, Trash2 } from "lucide-react";
-import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { PropertyListField } from "@/components/properties/PropertyListField";
 import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
 import {
@@ -15,13 +15,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { isPrimitiveList } from "@/core/properties/property-kind";
 import type { PropertyPath } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
-import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import { PropertyFieldRow, PropertyInlineRow, UnaddressableRowNotice } from "./DefinitionRow";
 import {
   type CloseField,
-  InlineBooleanField,
   InlineNumberField,
   InlineTextField,
   isStayingInFieldRow,
@@ -123,6 +123,7 @@ export function GenericFieldRow({
 }) {
   const fieldKey = String(path[path.length - 1]);
   const fieldId = path.join(".");
+  const switchId = useId();
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [unaddressable, setUnaddressable] = useState(false);
   const resolvedShape = shape ?? inferFieldShape(value);
@@ -153,6 +154,49 @@ export function GenericFieldRow({
     const ok = write([{ kind: "remove", path }], { discrete: true });
     setUnaddressable(!ok);
   };
+
+  if (
+    (resolvedShape.type === "bool" || resolvedShape.type === "any") &&
+    typeof value === "boolean"
+  ) {
+    return (
+      <PropertyInlineRow
+        rowRef={rowRef}
+        label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
+        labelHtmlFor={switchId}
+        fieldId={fieldId}
+        findings={findings}
+        flowUse={flowUse}
+        ignoredTooltip={ignoredTooltip}
+        unknownMark={unknownMark}
+        flashed={flashed}
+        indent={indent}
+        trailing={
+          editable ? (
+            <button
+              type="button"
+              disabled={held}
+              aria-label={t`Remove ${fieldKey}`}
+              onClick={removeField}
+              className="focus-ring grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive-tint hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-9 max-md:opacity-100 coarse:size-9 coarse:opacity-100"
+            >
+              <Trash2 aria-hidden className="size-3" />
+            </button>
+          ) : null
+        }
+      >
+        <Switch
+          id={switchId}
+          aria-label={t`Value of ${fieldKey}`}
+          checked={value}
+          disabled={!editable}
+          aria-readonly={held || undefined}
+          onCheckedChange={(checked) => commitValue(checked)}
+        />
+        {unaddressable ? <UnaddressableRowNotice /> : null}
+      </PropertyInlineRow>
+    );
+  }
 
   return (
     <PropertyFieldRow
@@ -231,21 +275,6 @@ function GenericValueEditor({
   const fieldKey = String(path[path.length - 1]);
 
   switch (shape.type) {
-    case "bool":
-      if (typeof value === "boolean") {
-        return (
-          <InlineBooleanField
-            value={value}
-            ariaLabel={t`Value of ${fieldKey}`}
-            editable={editable}
-            held={held}
-            onCommit={(checked) => onCommit(checked)}
-            onClose={onClose}
-          />
-        );
-      }
-      break;
-
     case "enum":
       if (typeof value === "string" || value === null) {
         return (

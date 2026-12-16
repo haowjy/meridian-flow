@@ -135,6 +135,79 @@ export function PropertyFieldRow({
   );
 }
 
+export function PropertyInlineRow({
+  label,
+  labelHtmlFor,
+  fieldId,
+  findings,
+  flowUse,
+  ignoredTooltip,
+  unknownMark,
+  flashed = false,
+  rowRef,
+  indent = false,
+  trailing,
+  children,
+}: {
+  label: ReactNode;
+  labelHtmlFor?: string;
+  fieldId: string;
+  findings?: readonly AgentFinding[];
+  flowUse?: FlowUse;
+  ignoredTooltip?: string;
+  unknownMark?: string;
+  flashed?: boolean;
+  rowRef?: Ref<HTMLDivElement>;
+  indent?: boolean;
+  trailing?: ReactNode;
+  children: ReactNode;
+}) {
+  const ignored = flowUse === "ignores";
+  const statusMark = ignored ? (
+    <span
+      title={ignoredTooltip ?? t`It applies when this Agent runs in another tool.`}
+      className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
+    >
+      <Trans>Flow doesn't use this</Trans>
+    </span>
+  ) : unknownMark ? (
+    <span
+      title={unknownMark}
+      className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
+    >
+      <Trans>Mars doesn't read this</Trans>
+    </span>
+  ) : null;
+
+  return (
+    <div
+      ref={rowRef}
+      data-definition-field={fieldId}
+      style={flashed ? FLASH_STYLE : undefined}
+      className={cn("group rounded-sm", indent && "pl-3", flashed && "meridian-agent-flash")}
+    >
+      <div className="flex w-full items-center gap-3 rounded-sm px-2 py-0.5 text-xs transition-colors hover:bg-ink-fill max-md:min-h-10 coarse:min-h-10">
+        {labelHtmlFor ? (
+          <label
+            htmlFor={labelHtmlFor}
+            className="w-28 shrink-0 cursor-pointer truncate py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-24"
+          >
+            {label}
+          </label>
+        ) : (
+          <span className="w-28 shrink-0 truncate py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-24">
+            {label}
+          </span>
+        )}
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-0.5">{children}</div>
+        {statusMark}
+        {trailing}
+      </div>
+      <FieldFindings findings={findings} className="px-2 pb-1" />
+    </div>
+  );
+}
+
 export function FieldFindings({
   findings,
   className,

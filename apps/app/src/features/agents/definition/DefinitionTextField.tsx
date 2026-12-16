@@ -1,15 +1,12 @@
-import { t } from "@lingui/core/macro";
 import {
   type FocusEvent,
   type KeyboardEvent,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { Switch } from "@/components/ui/switch";
 import { isEditorUndoKey } from "@/core/properties/use-synced-text-field";
 import { cn } from "@/lib/utils";
 import { UnaddressableRowNotice } from "./DefinitionRow";
@@ -265,74 +262,6 @@ export function InlineNumberField({
         className,
       )}
     />
-  );
-}
-
-export function InlineBooleanField({
-  value,
-  ariaLabel,
-  editable,
-  held,
-  onCommit,
-  onClose,
-}: {
-  value: boolean;
-  ariaLabel: string;
-  editable: boolean;
-  held: boolean;
-  onCommit: (next: boolean) => boolean;
-  onClose: CloseField;
-}) {
-  const switchId = useId();
-  const initialValueRef = useRef(value);
-  const switchRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    switchRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (value !== initialValueRef.current && editable && !held) {
-        onCommit(initialValueRef.current);
-      }
-      onClose({ restoreFocus: true });
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      onClose({ restoreFocus: true });
-    }
-  };
-
-  const handleBlur = (event: FocusEvent<HTMLButtonElement>) => {
-    if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
-      onClose({ restoreFocus: false });
-    }
-  };
-
-  return (
-    <div className="flex min-h-7 items-center gap-2 px-2 py-0.5 max-md:min-h-10 coarse:min-h-10">
-      <Switch
-        ref={switchRef}
-        id={switchId}
-        aria-label={ariaLabel}
-        checked={value}
-        disabled={!editable}
-        aria-readonly={held || undefined}
-        onCheckedChange={(checked) => {
-          if (held || !editable) return;
-          onCommit(checked);
-        }}
-        onKeyDown={handleKeyDown}
-        onBlur={handleBlur}
-      />
-      <label htmlFor={switchId} className="text-xs text-foreground">
-        {value ? t`Yes` : t`No`}
-      </label>
-    </div>
   );
 }
 
