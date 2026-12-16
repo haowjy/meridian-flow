@@ -58,6 +58,7 @@ export interface SerializeContext {
   links: DocumentLinkScope;
   leadsQuote?: boolean;
   leadsListItem?: boolean;
+  inHtmlTable?: boolean;
 }
 
 export interface ParseContext {

@@ -19,11 +19,12 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   and `Shift+Enter` in the collapsed composer splits blocks and continues lists so lists and
   blank lines serialize cleanly without added escapes. The composer shares the document editor's
   `MeridianTable` and `MeridianImage` nodes (`createProseCoreExtensions`): pasted tables save in
-  the same HTML `<table>` form documents use; pasted `![alt](url)` pointing at a project file
+  the same GFM pipe-table form documents use (staying HTML `<table>` when a cell needs multi-line
+  or block content, spans, or no header row); pasted `![alt](url)` pointing at a project file
   becomes a `reference` chip (not a new upload) while external image URLs stay `image` nodes
   saved as `![alt](url)`; raw HTML, HTML comments, and footnotes stay literal text with no added
   escapes and never render as live HTML. First trip canonicalizes equivalent
-  spellings (`* item` → `- item`, pipe tables → HTML `<table>`); from the second trip on, paste →
+  spellings (`* item` → `- item`, HTML `<table>` → pipe table when it fits); from the second trip on, paste →
   send → echo → copy → paste is character-for-character identical. Reason: escape noise wastes
   tokens, models copy escapes into chapters, and differing block or escaping rules between
   composer, chat, and documents break round-trips.

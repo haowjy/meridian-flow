@@ -56,7 +56,7 @@ describe("tables and Layout round-trip corpus", () => {
     ).toBe('<Layout align="right">\n  ## Dateline\n</Layout>');
     const serializedTable = codec.serializeBlock(styledTable, UNSCOPED_DOCUMENT_LINKS);
     expect(serializedTable).toContain('<Layout align="center" widths="120,,80">');
-    expect(serializedTable).toContain("<table>");
+    expect(serializedTable).toContain("| Stat | Description | Value |");
     expect(firstParsedBlock(codec, serializedTable).toJSON()).toEqual(styledTable.toJSON());
   });
 

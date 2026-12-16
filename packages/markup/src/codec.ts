@@ -102,7 +102,7 @@ function buildMarkupCodec(
         ...MARKDOWN_STRINGIFY_OPTIONS,
         handlers: { ...attentionHandlers, text },
       })
-      .use(remarkGfm)
+      .use(remarkGfm, { tablePipeAlign: false })
       .use(remarkPlugins)
       .freeze();
     return (root: MdastRoot): string =>

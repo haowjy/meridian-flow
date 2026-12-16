@@ -45,7 +45,7 @@ export function createSentinel(rawText: string): Sentinel {
       `\uE000${tag}:${id}${"`".repeat(backtickRun)}\uE001`,
     re: new RegExp(`\uE000${tag}:(\\d+)\uE001`, "g"),
     occurrenceRe: new RegExp(
-      `\\[\uE000${tag}:(\\d+)\uE001\\]\\(\uE000${tag}:\\1\uE001\\)|\\/\uE000${tag}:(\\d+)\uE001|\uE000${tag}:(\\d+)\`*\uE001|<a href="\uE000${tag}:(\\d+)\uE001">(?:(<code>)\uE000${tag}:\\4\uE001<\\/code>|\uE000${tag}:\\4\uE001)<\\/a>`,
+      `\\[\uE000${tag}:(\\d+)\uE001\\]\\(\uE000${tag}:\\1\uE001\\)|\\[\`\uE000${tag}:(\\d+)\uE001\`\\]\\(\uE000${tag}:\\2\uE001\\)|\\/\uE000${tag}:(\\d+)\uE001|\uE000${tag}:(\\d+)\`*\uE001|<a href="\uE000${tag}:(\\d+)\uE001">(?:(<code>)\uE000${tag}:\\5\uE001<\\/code>|\uE000${tag}:\\5\uE001)<\\/a>`,
       "g",
     ),
   };
