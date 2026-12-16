@@ -1,16 +1,18 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Editor } from "@tiptap/core";
-import type { Transaction } from "@tiptap/pm/state";
+import { useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { editorChromeAttributes, getEditorChrome, hoverOwner } from "@/core/editor/chrome";
 import {
+  documentCheckSource,
   type FlaggedSpan,
   isParagraphFlagged,
   type ParagraphCheckResult,
 } from "@/core/prose-check";
+import { useStageFindings } from "@/features/chat/stage-in-chat";
 import { cn } from "@/lib/utils";
 import {
   EditorPopover,
@@ -20,22 +22,15 @@ import {
   useFadeHold,
   useHintPosition,
 } from "../chrome";
-import { touchedBlocks } from "./extract-blocks";
 import {
   type FindingRef,
+  getProseCheckState,
+  openFindingCard,
   proseCheckFindingAt,
-  syncProseCheckDecorations,
 } from "./ProseCheckExtension";
-import {
-  useDocumentCheck,
-  useProseCheckBridge,
-  useProseCheckViewKey,
-  useStageFindings,
-} from "./prose-check-bridge";
-import { useShowInText } from "./useShowInText";
 
 /** One underlined finding with the paragraph result it belongs to. */
-export type FindingView = {
+type FindingView = {
   blockId: string;
   result: ParagraphCheckResult;
   finding: FlaggedSpan;
@@ -46,7 +41,7 @@ type FindingActions = {
   onIgnore: () => void;
 };
 
-export function findingSelector(findingId: string): string {
+function findingSelector(findingId: string): string {
   return `[data-prose-check-finding="${CSS.escape(findingId)}"]`;
 }
 
@@ -84,77 +79,41 @@ type FindingCardHostProps = {
   projectId: string | null;
   documentId: string;
   holderUri: string | null;
-  cleanMode: boolean;
 };
 
-/** Owns underline decorations and the hover/pinned finding card lifecycle. */
+/** Renders the hover hint and pinned finding card from plugin state and the chrome kernel. */
 export function FindingCardHost({
   editor,
   projectId,
   documentId,
   holderUri,
-  cleanMode,
 }: FindingCardHostProps) {
-  const bridge = useProseCheckBridge();
-  const viewKey = useProseCheckViewKey();
-  const documentCheck = useDocumentCheck(viewKey);
-  const [showInText] = useShowInText();
+  const pluginState =
+    useEditorState({
+      editor,
+      selector: ({ editor: current }) => getProseCheckState(current),
+      equalityFn: Object.is,
+    }) ?? null;
+  const marks = pluginState?.marks ?? false;
+  const results = pluginState?.results;
+  const pinnedFinding = pluginState?.pinnedFinding ?? null;
   const stageFindings = useStageFindings(projectId, documentId, holderUri);
 
-  // Hovering an underline shows its card; a click, Alt+Enter, or bubble row jump pins it.
-  const [card, setCard] = useState<(FindingRef & { pinned: boolean }) | null>(null);
-  const cardStateRef = useRef(card);
-  cardStateRef.current = card;
+  const [hoverRef, setHoverRef] = useState<FindingRef | null>(null);
   const hintRef = useRef<HTMLDivElement | null>(null);
   const setHint = useCallback((element: HTMLDivElement | null) => {
     hintRef.current = element;
   }, []);
 
-  const marks = Boolean(viewKey) && showInText && !cleanMode;
-
-  const resultsRef = useRef(documentCheck.results);
-  resultsRef.current = documentCheck.results;
-  const cardView = useMemo(
-    () => (card && marks ? findingView(documentCheck.results, card) : null),
-    [card, marks, documentCheck.results],
+  const pinnedView = useMemo(
+    () => (pinnedFinding && marks && results ? findingView(results, pinnedFinding) : null),
+    [pinnedFinding, marks, results],
   );
-
-  // Close the card once its finding is no longer underlined.
-  useEffect(() => {
-    if (card && !cardView) setCard(null);
-  }, [card, cardView]);
-
-  // Allow bubble row jumps to open a pinned card directly.
-  useEffect(
-    () =>
-      bridge.registerOpenCard((ref) => {
-        setCard({ ...ref, pinned: true });
-      }),
-    [bridge],
+  const hoverView = useMemo(
+    () => (!pinnedView && hoverRef && marks && results ? findingView(results, hoverRef) : null),
+    [pinnedView, hoverRef, marks, results],
   );
-
-  useEffect(() => {
-    if (!viewKey || !editor || editor.isDestroyed) return;
-    syncProseCheckDecorations(editor, {
-      marks,
-      results: documentCheck.results,
-      activeFindingId: card?.pinned ? card.findingId : null,
-    });
-  }, [editor, viewKey, marks, documentCheck.results, card?.pinned, card?.findingId]);
-
-  // Dismiss the open card if the writer edits its paragraph.
-  useEffect(() => {
-    if (!editor || editor.isDestroyed || !marks) return;
-    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
-      if (!transaction.docChanged) return;
-      const open = cardStateRef.current;
-      if (open && touchedBlocks(transaction).has(open.blockId)) setCard(null);
-    };
-    editor.on("transaction", onTransaction);
-    return () => {
-      editor.off("transaction", onTransaction);
-    };
-  }, [editor, marks]);
+  const activeView = pinnedView ?? hoverView;
 
   // The kernel's hover lane opens the card after the editor's hover delay and
   // holds it while the pointer crosses from the underline into the card.
@@ -162,13 +121,6 @@ export function FindingCardHost({
     if (!editor || editor.isDestroyed || !marks) return;
     const chrome = getEditorChrome(editor);
     const view = editor.view;
-    const show = (ref: FindingRef | null, pinned: boolean) =>
-      setCard((current) => {
-        if (current?.pinned && !pinned) return current;
-        if (!ref) return null;
-        if (current?.findingId === ref.findingId && current.pinned === pinned) return current;
-        return findingView(resultsRef.current, ref) ? { ...ref, pinned } : null;
-      });
 
     const releaseHover = chrome?.registerHoverAnchor<FindingRef>({
       id: "prose-check-finding",
@@ -182,7 +134,7 @@ export function FindingCardHost({
         const anchor = view.dom.querySelector(findingSelector(ref.findingId));
         return Boolean(hint && anchor && betweenBoxes(anchor, hint, at.x, at.y));
       },
-      onSettle: (ref) => show(ref, false),
+      onSettle: (ref) => setHoverRef(ref),
     });
 
     const releaseKeymap = chrome?.registerKeymap({
@@ -192,7 +144,8 @@ export function FindingCardHost({
         "Alt-Enter": (state) => {
           const ref = proseCheckFindingAt(state);
           if (!ref) return false;
-          show(ref, true);
+          setHoverRef(null);
+          openFindingCard(editor, ref);
           return true;
         },
       },
@@ -202,7 +155,8 @@ export function FindingCardHost({
       const ref = event.target instanceof Element ? findingRefOf(event.target) : null;
       if (!ref) return;
       event.stopPropagation();
-      show(ref, true);
+      setHoverRef(null);
+      openFindingCard(editor, ref);
     };
     view.dom.addEventListener("click", onClick);
 
@@ -210,30 +164,36 @@ export function FindingCardHost({
       releaseHover?.();
       releaseKeymap?.();
       view.dom.removeEventListener("click", onClick);
+      setHoverRef(null);
     };
   }, [editor, marks]);
 
+  const closeCard = useCallback(() => {
+    setHoverRef(null);
+    if (editor) openFindingCard(editor, null);
+  }, [editor]);
+
   const handleAskAi = useCallback(() => {
-    if (!cardView) return;
-    const block = bridge.blocksRef.current.find((b) => b.blockId === cardView.blockId);
+    if (!activeView || !editor) return;
+    const block = getProseCheckState(editor)?.blocks.find((b) => b.blockId === activeView.blockId);
     if (!block) return;
     stageFindings([
       {
         paragraphNumber: block.paragraphNumber,
         blockNumber: block.blockNumber,
         text: block.text,
-        result: cardView.result,
-        focusFinding: cardView.finding,
+        result: activeView.result,
+        focusFinding: activeView.finding,
       },
     ]);
-    setCard(null);
-  }, [bridge.blocksRef, cardView, stageFindings]);
+    closeCard();
+  }, [activeView, closeCard, editor, stageFindings]);
 
   const handleIgnore = useCallback(() => {
-    if (!cardView) return;
-    documentCheck.ignore(cardView.blockId, cardView.finding.id);
-    setCard(null);
-  }, [cardView, documentCheck]);
+    if (!activeView) return;
+    documentCheckSource.getSnapshot().ignore(activeView.blockId, activeView.finding.id);
+    closeCard();
+  }, [activeView, closeCard]);
 
   if (!editor) return null;
 
@@ -241,18 +201,18 @@ export function FindingCardHost({
     <>
       <FindingHint
         editor={editor}
-        view={card?.pinned ? null : cardView}
+        view={hoverView}
         cardRef={setHint}
         onAskAi={handleAskAi}
         onIgnore={handleIgnore}
       />
-      {card?.pinned && cardView ? (
+      {pinnedView ? (
         <FindingPopover
           editor={editor}
-          view={cardView}
+          view={pinnedView}
           onAskAi={handleAskAi}
           onIgnore={handleIgnore}
-          onClose={() => setCard(null)}
+          onClose={closeCard}
         />
       ) : null}
     </>
@@ -265,7 +225,7 @@ export function FindingCardHost({
  * must not do that. Marked as editor chrome so the pointer resting on it keeps
  * the hover answer.
  */
-export function FindingHint({
+function FindingHint({
   editor,
   view,
   cardRef,
@@ -309,7 +269,7 @@ export function FindingHint({
 }
 
 /** The card a click or Alt+Enter opens: a layer that takes focus and stays until dismissed. */
-export function FindingPopover({
+function FindingPopover({
   editor,
   view,
   onClose,

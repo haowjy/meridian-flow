@@ -1,7 +1,9 @@
 import type { Editor } from "@tiptap/core";
+import { useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FlaggedSpan, isParagraphFlagged, useLocalDetector } from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { useStageFindings } from "@/features/chat/stage-in-chat";
 import {
   AiCheckBubble,
   type ElevatedParagraphItem,
@@ -10,13 +12,8 @@ import {
 } from "./AiCheckBubble";
 import { AiCheckPill } from "./AiCheckPill";
 import { snippetForBlock, snippetForFinding, strongestFinding } from "./finding-snippets";
-import { jumpToProseCheckTarget } from "./ProseCheckExtension";
-import {
-  useDocumentCheck,
-  useProseCheckBridge,
-  useProseCheckViewKey,
-  useStageFindings,
-} from "./prose-check-bridge";
+import { getProseCheckState, jumpToProseCheckTarget, openFindingCard } from "./ProseCheckExtension";
+import { useDocumentCheck } from "./ProseCheckRuntime";
 import { useHoverOpen } from "./useHoverOpen";
 import { useShowInText } from "./useShowInText";
 
@@ -36,10 +33,17 @@ export function AiCheckStatus({
   holderUri,
   cleanMode,
 }: AiCheckStatusProps) {
-  const bridge = useProseCheckBridge();
-  const viewKey = useProseCheckViewKey();
+  const pluginState =
+    useEditorState({
+      editor,
+      selector: ({ editor: current }) => getProseCheckState(current),
+      equalityFn: Object.is,
+    }) ?? null;
+  const owned = pluginState !== null;
+  const marks = pluginState?.marks ?? false;
+  const blocks = pluginState?.blocks;
   const detector = useLocalDetector();
-  const documentCheck = useDocumentCheck(viewKey);
+  const documentCheck = useDocumentCheck(owned);
   const [showInText, setShowInText] = useShowInText();
   const [listView, setListView] = useState<FindingListView>({ band: null, sort: "order" });
   const settingsNav = useSettingsNavigation();
@@ -51,7 +55,6 @@ export function AiCheckStatus({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const bubbleOpen = hover.open || pinned;
-  const marks = Boolean(viewKey) && showInText && !cleanMode;
 
   const closeBubble = useCallback(() => {
     setPinned(false);
@@ -87,7 +90,7 @@ export function AiCheckStatus({
     let moderate = 0;
     let ignored = 0;
 
-    for (const block of bridge.blocksRef.current) {
+    for (const block of blocks ?? []) {
       const result = documentCheck.results.get(block.blockId);
       if (!result) continue;
       if (result.status === "scoring" || result.status === "queued") {
@@ -118,7 +121,7 @@ export function AiCheckStatus({
       moderateCount: moderate,
       ignoredCount: ignored,
     };
-  }, [bridge.blocksRef, documentCheck.results]);
+  }, [blocks, documentCheck.results]);
 
   const handleTogglePin = useCallback(() => {
     setPinned((current) => {
@@ -139,10 +142,10 @@ export function AiCheckStatus({
         instant: openCard,
       });
       if (openCard && finding) {
-        bridge.openFindingCard({ blockId, findingId: finding.id });
+        openFindingCard(editor, { blockId, findingId: finding.id });
       }
     },
-    [bridge, closeBubble, editor, marks],
+    [closeBubble, editor, marks],
   );
 
   const handleSendFindings = useCallback(
@@ -190,7 +193,7 @@ export function AiCheckStatus({
     settingsNav.open("preferences");
   }, [closeBubble, settingsNav]);
 
-  if (!viewKey || cleanMode || !detector || detector.state.kind === "unsupported") {
+  if (!owned || cleanMode || !detector || detector.state.kind === "unsupported") {
     return null;
   }
 

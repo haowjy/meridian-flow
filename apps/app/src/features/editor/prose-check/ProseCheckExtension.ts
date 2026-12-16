@@ -10,31 +10,45 @@ import {
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { isParagraphFlagged, type ParagraphCheckResult } from "@/core/prose-check";
 import {
+  type ExtractedBlock,
   extractEligibleBlocks,
   isEligibleProseParagraph,
   mapRawSpanToPmRanges,
+  touchedBlocks,
 } from "./extract-blocks";
 
-type DisplayInput = {
+export type FindingRef = { blockId: string; findingId: string };
+
+type SyncInput = {
   /** Show in text is on and the view isn't Clean prose. */
   marks: boolean;
   results: ReadonlyMap<string, ParagraphCheckResult>;
-  activeFindingId: string | null;
 };
 
-type ProseCheckPluginState = DisplayInput & {
+export type ProseCheckPluginState = SyncInput & {
+  blocks: readonly ExtractedBlock[];
+  pinnedFinding: FindingRef | null;
   flashedBlockId: string | null;
   decorations: DecorationSet;
 };
 
-type ProseCheckMeta = ({ type: "sync" } & DisplayInput) | { type: "flash"; blockId: string | null };
+type ProseCheckMeta =
+  | ({ type: "sync" } & SyncInput)
+  | { type: "pin"; ref: FindingRef | null }
+  | { type: "flash"; blockId: string | null };
 
 const proseCheckPluginKey = new PluginKey<ProseCheckPluginState>("prose-check");
 
 const FLASH_DURATION_MS = 1_400;
 const flashTimers = new WeakMap<Editor, ReturnType<typeof setTimeout>>();
 
-type ExtractedBlock = ReturnType<typeof extractEligibleBlocks>[number];
+function isFindingActive(
+  results: ReadonlyMap<string, ParagraphCheckResult>,
+  ref: FindingRef,
+): boolean {
+  const result = results.get(ref.blockId);
+  return isParagraphFlagged(result) && result.findings.some((f) => f.id === ref.findingId);
+}
 
 function blockDecorations(
   block: ExtractedBlock,
@@ -84,10 +98,11 @@ function buildDecorations(
   doc: PMNode,
   state: Omit<ProseCheckPluginState, "decorations">,
 ): DecorationSet {
-  const { marks, results, activeFindingId, flashedBlockId } = state;
+  const { blocks, marks, results, pinnedFinding, flashedBlockId } = state;
   if (!marks && !flashedBlockId) return DecorationSet.empty;
+  const activeFindingId = pinnedFinding?.findingId ?? null;
   const decorations: Decoration[] = [];
-  for (const block of extractEligibleBlocks(doc)) {
+  for (const block of blocks) {
     const result = marks ? results.get(block.blockId) : undefined;
     decorations.push(
       ...blockDecorations(block, result, activeFindingId, flashedBlockId === block.blockId),
@@ -99,12 +114,14 @@ function buildDecorations(
 /** Rebuilds only paragraphs whose result changed and clears blocks that left the eligible set. */
 function patchDecorations(
   doc: PMNode,
+  blocks: readonly ExtractedBlock[],
   prior: ProseCheckPluginState,
   results: ReadonlyMap<string, ParagraphCheckResult>,
 ): DecorationSet {
   let decorations = prior.decorations;
+  const activeFindingId = prior.pinnedFinding?.findingId ?? null;
   const eligibleIds = new Set<string>();
-  for (const block of extractEligibleBlocks(doc)) {
+  for (const block of blocks) {
     eligibleIds.add(block.blockId);
     const result = results.get(block.blockId);
     if (result === prior.results.get(block.blockId)) continue;
@@ -112,12 +129,7 @@ function patchDecorations(
     decorations = decorations.remove(decorations.find(block.pos + 1, block.endPos - 1));
     decorations = decorations.add(
       doc,
-      blockDecorations(
-        block,
-        result,
-        prior.activeFindingId,
-        prior.flashedBlockId === block.blockId,
-      ),
+      blockDecorations(block, result, activeFindingId, prior.flashedBlockId === block.blockId),
     );
   }
   let removedIds: Set<string> | null = null;
@@ -162,43 +174,74 @@ function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
   return new Plugin<ProseCheckPluginState>({
     key: proseCheckPluginKey,
     state: {
-      init: (): ProseCheckPluginState => ({
+      init: (_config, state): ProseCheckPluginState => ({
+        blocks: extractEligibleBlocks(state.doc),
         marks: false,
         results: new Map(),
-        activeFindingId: null,
+        pinnedFinding: null,
         flashedBlockId: null,
         decorations: DecorationSet.empty,
       }),
       apply(tr, prior): ProseCheckPluginState {
+        const blocks = tr.docChanged ? extractEligibleBlocks(tr.doc) : prior.blocks;
         const meta = tr.getMeta(proseCheckPluginKey) as ProseCheckMeta | undefined;
-        if (
-          meta?.type === "sync" &&
-          meta.marks &&
-          prior.marks &&
-          meta.activeFindingId === prior.activeFindingId
-        ) {
-          return {
-            ...prior,
-            results: meta.results,
-            decorations: patchDecorations(tr.doc, prior, meta.results),
-          };
-        }
+
         if (meta) {
-          const next =
-            meta.type === "sync"
-              ? {
-                  marks: meta.marks,
-                  results: meta.results,
-                  activeFindingId: meta.activeFindingId,
-                  flashedBlockId: prior.flashedBlockId,
-                }
-              : { ...prior, flashedBlockId: meta.blockId };
+          if (meta.type === "sync") {
+            const pinnedFinding =
+              meta.marks &&
+              prior.pinnedFinding &&
+              isFindingActive(meta.results, prior.pinnedFinding)
+                ? prior.pinnedFinding
+                : null;
+            if (
+              meta.marks &&
+              prior.marks &&
+              !tr.docChanged &&
+              pinnedFinding === prior.pinnedFinding
+            ) {
+              return {
+                ...prior,
+                blocks,
+                results: meta.results,
+                pinnedFinding,
+                decorations: patchDecorations(tr.doc, blocks, prior, meta.results),
+              };
+            }
+            const next = {
+              blocks,
+              marks: meta.marks,
+              results: meta.results,
+              pinnedFinding,
+              flashedBlockId: prior.flashedBlockId,
+            };
+            return { ...next, decorations: buildDecorations(tr.doc, next) };
+          }
+
+          if (meta.type === "pin") {
+            const pinnedFinding =
+              meta.ref && prior.marks && isFindingActive(prior.results, meta.ref) ? meta.ref : null;
+            const next = { ...prior, blocks, pinnedFinding };
+            return { ...next, decorations: buildDecorations(tr.doc, next) };
+          }
+
+          const next = { ...prior, blocks, flashedBlockId: meta.blockId };
           return { ...next, decorations: buildDecorations(tr.doc, next) };
         }
-        if (!tr.docChanged || prior.decorations === DecorationSet.empty) return prior;
-        // The edited paragraph's marks map with it until the scheduler sends its new result.
-        const mapped = prior.decorations.map(tr.mapping, tr.doc);
-        return { ...prior, decorations: stripIneligibleTouched(tr, mapped) };
+
+        if (!tr.docChanged) return prior;
+
+        // Close the pinned card when the writer edits its paragraph; keep marks mapped
+        // until the scheduler sends the paragraph's new result.
+        const pinnedFinding =
+          prior.pinnedFinding && touchedBlocks(tr).has(prior.pinnedFinding.blockId)
+            ? null
+            : prior.pinnedFinding;
+        const decorations =
+          prior.decorations === DecorationSet.empty
+            ? prior.decorations
+            : stripIneligibleTouched(tr, prior.decorations.map(tr.mapping, tr.doc));
+        return { ...prior, blocks, pinnedFinding, decorations };
       },
     },
     props: {
@@ -208,9 +251,23 @@ function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
   });
 }
 
+function notifyPluginChange(editor: Editor): void {
+  if (editor.isDestroyed) return;
+  const tr = editor.state.tr.setMeta("addToHistory", false);
+  editor.view.dispatch(tr);
+}
+
+export function getProseCheckState(editor: Editor | null): ProseCheckPluginState | null {
+  if (!editor || editor.isDestroyed) return null;
+  return proseCheckPluginKey.getState(editor.state) ?? null;
+}
+
 export function attachProseCheckPlugin(editor: Editor): () => void {
   if (!proseCheckPluginKey.get(editor.state)) {
     editor.registerPlugin(createProseCheckPlugin());
+    // registerPlugin calls view.updateState without emitting Tiptap's transaction event,
+    // which useEditorState subscribes to.
+    notifyPluginChange(editor);
   }
   return () => {
     const timer = flashTimers.get(editor);
@@ -220,11 +277,10 @@ export function attachProseCheckPlugin(editor: Editor): () => void {
     }
     if (!editor.isDestroyed && proseCheckPluginKey.get(editor.state)) {
       editor.unregisterPlugin(proseCheckPluginKey);
+      notifyPluginChange(editor);
     }
   };
 }
-
-export type FindingRef = { blockId: string; findingId: string };
 
 /** The underlined finding the caret sits in, if any. */
 export function proseCheckFindingAt(state: EditorState): FindingRef | null {
@@ -234,16 +290,32 @@ export function proseCheckFindingAt(state: EditorState): FindingRef | null {
   return hit ? { blockId: hit.spec.blockId, findingId: hit.spec.findingId } : null;
 }
 
-/** Dispatches only when what the marks show changed; with Show in text off nothing is dispatched. */
-export function syncProseCheckDecorations(editor: Editor, input: DisplayInput): void {
+/** Pins or closes the editor's active finding card in plugin state. */
+export function openFindingCard(editor: Editor, ref: FindingRef | null): void {
   if (editor.isDestroyed) return;
   const prior = proseCheckPluginKey.getState(editor.state);
   if (!prior) return;
-  const unchanged = input.marks
-    ? prior.marks &&
-      prior.results === input.results &&
-      prior.activeFindingId === input.activeFindingId
-    : !prior.marks;
+  const next = ref && prior.marks && isFindingActive(prior.results, ref) ? ref : null;
+  if (
+    prior.pinnedFinding?.blockId === next?.blockId &&
+    prior.pinnedFinding?.findingId === next?.findingId
+  ) {
+    return;
+  }
+  const tr = editor.state.tr.setMeta(proseCheckPluginKey, {
+    type: "pin",
+    ref: next,
+  } satisfies ProseCheckMeta);
+  tr.setMeta("addToHistory", false);
+  editor.view.dispatch(tr);
+}
+
+/** Dispatches only when what the marks show changed; with Show in text off nothing is dispatched. */
+export function syncProseCheckDecorations(editor: Editor, input: SyncInput): void {
+  if (editor.isDestroyed) return;
+  const prior = proseCheckPluginKey.getState(editor.state);
+  if (!prior) return;
+  const unchanged = input.marks ? prior.marks && prior.results === input.results : !prior.marks;
   if (unchanged) return;
   const tr = editor.state.tr.setMeta(proseCheckPluginKey, {
     type: "sync",
@@ -267,7 +339,8 @@ export function jumpToProseCheckTarget(
   blockId: string,
   options?: JumpTargetOptions,
 ): void {
-  if (editor.isDestroyed || !proseCheckPluginKey.get(editor.state)) return;
+  const pluginState = getProseCheckState(editor);
+  if (!pluginState) return;
   const prior = flashTimers.get(editor);
   if (prior) clearTimeout(prior);
 
@@ -278,7 +351,7 @@ export function jumpToProseCheckTarget(
   tr.setMeta("addToHistory", false);
   editor.view.dispatch(tr);
 
-  const target = extractEligibleBlocks(editor.state.doc).find((b) => b.blockId === blockId);
+  const target = pluginState.blocks.find((b) => b.blockId === blockId);
   if (target) {
     const reduceMotion =
       typeof window !== "undefined" &&

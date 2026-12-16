@@ -8,7 +8,7 @@ export type FindingSnippet = { before: string; phrase: string; after: string };
  */
 const SNIPPET_CHARS = 64;
 
-export function clipWords(text: string, budget: number): string {
+function clipWords(text: string, budget: number): string {
   if (budget <= 0 || text.length === 0) return "";
   if (text.length <= budget) return text;
   const cut = text.slice(0, budget);

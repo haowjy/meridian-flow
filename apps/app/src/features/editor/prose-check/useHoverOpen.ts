@@ -32,12 +32,7 @@ export function useHoverOpen(closeDelayMs = DEFAULT_CLOSE_DELAY_MS) {
     setOpen(false);
   }, [cancelClose]);
 
-  const toggle = useCallback(() => {
-    cancelClose();
-    setOpen((value) => !value);
-  }, [cancelClose]);
-
   useEffect(() => cancelClose, [cancelClose]);
 
-  return { open, openNow, scheduleClose, closeNow, toggle };
+  return { open, openNow, scheduleClose, closeNow };
 }

@@ -49,7 +49,7 @@ the caret or clicking prose while closed never unfolds the margin.
 
 ## AI check finding card
 
-Owned by [`FindingCardHost`](../prose-check/FindingCard.tsx). An underlined
+Owned by [`ProseCheckExtension`](../prose-check/ProseCheckExtension.ts) (pinned card in plugin state, cleared on paragraph edit or unflagged sync) and [`FindingCardHost`](../prose-check/FindingCard.tsx) (hover hint and popovers). An underlined
 phrase is the only AI check mark in the prose; its card carries the paragraph's score.
 
 ```mermaid
@@ -59,6 +59,7 @@ stateDiagram-v2
   hover --> hover: lane settles on another underline
   hover --> closed: lane settles on nothing
   closed --> pinned: click on an underline, or Alt+Enter with the caret in one
+  closed --> pinned: bubble row jump
   hover --> pinned: click on an underline
   pinned --> closed: Escape, pointer outside, Close, Ask AI, or Ignore
   hover --> closed: Ask AI or Ignore

@@ -77,12 +77,7 @@ import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
-import {
-  AiCheckStatus,
-  FindingCardHost,
-  ProseCheckProvider,
-  ProseCheckRuntime,
-} from "./prose-check";
+import { AiCheckStatus, FindingCardHost, ProseCheckRuntime } from "./prose-check";
 import { EditorReferencesPanel } from "./references/EditorReferencesPanel";
 import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
@@ -613,169 +608,166 @@ function ActiveSessionEditorView({
       holderUri={holderUri}
     >
       <EditorCommentActionsProvider value={editorComments.actions}>
-        <ProseCheckProvider>
-          <section
-            className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
-            data-hide-internal-links={!showInternalLinksInProse || undefined}
-            data-hide-comments={!showCommentsInProse || undefined}
-            data-inline-comments={editorComments.effectiveInlineComments}
-          >
-            <EditorCanvas
-              editor={editor}
-              active={active}
-              commentMargin={editorComments.rightColumnOpen}
-              hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
-              notices={
+        <section
+          className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
+          data-hide-internal-links={!showInternalLinksInProse || undefined}
+          data-hide-comments={!showCommentsInProse || undefined}
+          data-inline-comments={editorComments.effectiveInlineComments}
+        >
+          <EditorCanvas
+            editor={editor}
+            active={active}
+            commentMargin={editorComments.rightColumnOpen}
+            hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
+            notices={
+              <>
+                <SchemaNotices fence={snapshot.schemaFence} />
+                {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
+              </>
+            }
+            lead={editor && lead ? lead(editor, effectiveEditable) : null}
+            toolbar={
+              showToolbar ? (
+                <DocumentToolbar
+                  editor={editor}
+                  editable={effectiveEditable}
+                  schemaType={identity.schemaType}
+                  onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
+                  uploadAvailable={Boolean(projectId)}
+                  viewMode={
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.viewMode
+                      : undefined
+                  }
+                  onViewModeChange={
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.setViewMode
+                      : undefined
+                  }
+                  inlineCommentDisplay={
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.effectiveInlineComments
+                      : undefined
+                  }
+                  onInlineCommentDisplayChange={
+                    showCommentsBar && identity.schemaType === "document"
+                      ? (next) => {
+                          editorComments.setInlineCommentDisplay(next);
+                          if (editor && !editor.isDestroyed) setInlineCommentDisplay(editor, next);
+                        }
+                      : undefined
+                  }
+                />
+              ) : undefined
+            }
+            commentsBar={
+              showCommentsBar && showRightColumnBar ? (
+                <EditorCommentsBar
+                  showComments={showCommentsToggle}
+                  showReferences={showReferencesToggle}
+                  documentKind={documentKind}
+                  openCommentCount={editorComments.openCount}
+                  hasPassageComments={editorComments.hasOpenPassageComments}
+                  referenceCount={chapterReferences.counts.all}
+                  rightColumnMode={editorComments.rightColumnMode}
+                  onToggleComments={editorComments.toggleMargin}
+                  onToggleReferences={editorComments.toggleReferences}
+                  onPrefetchReferences={prefetchReferences}
+                  onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
+                />
+              ) : null
+            }
+            referencesPanel={
+              editorComments.rightColumnMode === "references" && editor && active ? (
+                <EditorReferencesPanel
+                  editor={editor}
+                  scrollRef={scrollContainerRef}
+                  references={chapterReferences.references}
+                  counts={chapterReferences.counts}
+                />
+              ) : null
+            }
+            comments={
+              chapterComments || commentsOverlay ? (
+                <CommentSurfaceProvider
+                  holderUri={holderUri}
+                  index={linkableDocuments}
+                  referenceCatalog={sharedReferenceCatalog}
+                  active={active && editorComments.hasCommentSurface}
+                >
+                  {chapterComments}
+                  {commentsOverlay}
+                </CommentSurfaceProvider>
+              ) : null
+            }
+            bottomNotices={
+              active ? (
                 <>
-                  <SchemaNotices fence={snapshot.schemaFence} />
-                  {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
+                  <DocumentBottomNoticeSlotHost />
+                  {editorComments.deleted ? (
+                    <ActionNotice
+                      sentence={t`Comment deleted`}
+                      action={{
+                        label: t`Undo`,
+                        onClick: () => void editorComments.undoDelete(),
+                        pending: editorComments.undoPending,
+                      }}
+                      onDismiss={() => editorComments.setDeleted(null)}
+                      className={cn(dropdownPanelClass, "pointer-events-auto")}
+                    />
+                  ) : null}
                 </>
-              }
-              lead={editor && lead ? lead(editor, effectiveEditable) : null}
-              toolbar={
-                showToolbar ? (
-                  <DocumentToolbar
-                    editor={editor}
-                    editable={effectiveEditable}
-                    schemaType={identity.schemaType}
-                    onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
-                    uploadAvailable={Boolean(projectId)}
-                    viewMode={
-                      showCommentsBar && identity.schemaType === "document"
-                        ? editorComments.viewMode
-                        : undefined
-                    }
-                    onViewModeChange={
-                      showCommentsBar && identity.schemaType === "document"
-                        ? editorComments.setViewMode
-                        : undefined
-                    }
-                    inlineCommentDisplay={
-                      showCommentsBar && identity.schemaType === "document"
-                        ? editorComments.effectiveInlineComments
-                        : undefined
-                    }
-                    onInlineCommentDisplayChange={
-                      showCommentsBar && identity.schemaType === "document"
-                        ? (next) => {
-                            editorComments.setInlineCommentDisplay(next);
-                            if (editor && !editor.isDestroyed)
-                              setInlineCommentDisplay(editor, next);
-                          }
-                        : undefined
-                    }
-                  />
-                ) : undefined
-              }
-              commentsBar={
-                showCommentsBar && showRightColumnBar ? (
-                  <EditorCommentsBar
-                    showComments={showCommentsToggle}
-                    showReferences={showReferencesToggle}
-                    documentKind={documentKind}
-                    openCommentCount={editorComments.openCount}
-                    hasPassageComments={editorComments.hasOpenPassageComments}
-                    referenceCount={chapterReferences.counts.all}
-                    rightColumnMode={editorComments.rightColumnMode}
-                    onToggleComments={editorComments.toggleMargin}
-                    onToggleReferences={editorComments.toggleReferences}
-                    onPrefetchReferences={prefetchReferences}
-                    onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
-                  />
-                ) : null
-              }
-              referencesPanel={
-                editorComments.rightColumnMode === "references" && editor && active ? (
-                  <EditorReferencesPanel
-                    editor={editor}
-                    scrollRef={scrollContainerRef}
-                    references={chapterReferences.references}
-                    counts={chapterReferences.counts}
-                  />
-                ) : null
-              }
-              comments={
-                chapterComments || commentsOverlay ? (
-                  <CommentSurfaceProvider
-                    holderUri={holderUri}
-                    index={linkableDocuments}
-                    referenceCatalog={sharedReferenceCatalog}
-                    active={active && editorComments.hasCommentSurface}
-                  >
-                    {chapterComments}
-                    {commentsOverlay}
-                  </CommentSurfaceProvider>
-                ) : null
-              }
-              bottomNotices={
-                active ? (
-                  <>
-                    <DocumentBottomNoticeSlotHost />
-                    {editorComments.deleted ? (
-                      <ActionNotice
-                        sentence={t`Comment deleted`}
-                        action={{
-                          label: t`Undo`,
-                          onClick: () => void editorComments.undoDelete(),
-                          pending: editorComments.undoPending,
-                        }}
-                        onDismiss={() => editorComments.setDeleted(null)}
-                        className={cn(dropdownPanelClass, "pointer-events-auto")}
-                      />
-                    ) : null}
-                  </>
-                ) : null
-              }
-              bottomTrailing={
-                <>
-                  <AiCheckStatus
-                    editor={editor}
-                    projectId={projectId ?? null}
-                    documentId={documentId}
-                    holderUri={holderUri}
-                    cleanMode={cleanMode}
-                  />
-                  {projectId && documentInTrash ? (
-                    <InTrashStatus documentId={documentId} />
-                  ) : (
-                    <SyncStatus session={session} />
-                  )}
-                  {editor && showWordCount ? <WordCount editor={editor} /> : null}
-                </>
-              }
-              scrollRef={scrollContainerRef}
-            />
-            <ProseCheckRuntime
-              editor={editor}
-              scrollRef={scrollContainerRef}
-              documentId={documentId}
-              draftId={draftId}
-              active={active}
-              canOwn={inPane}
-              eligibleDocument={eligibleProseCheckDocument}
-            />
-            <FindingCardHost
-              editor={editor}
-              projectId={projectId ?? null}
-              documentId={documentId}
-              holderUri={holderUri}
-              cleanMode={cleanMode}
-            />
-            <EditorChromeHost editor={editor} active={active} />
-            <span id={leaveHintId} hidden>
-              <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
-            </span>
-            <ProjectLinkRuntime
-              editor={editor}
-              documentId={documentId}
-              baseUri={holderUri}
-              index={linkableDocuments}
-              active={active}
-            />
-            <ImageIngressRuntime editor={editor} projectId={projectId} holderUri={holderUri} />
-            <FileDropRuntime editor={editor} documentId={documentId} holderUri={holderUri} />
-          </section>
-        </ProseCheckProvider>
+              ) : null
+            }
+            bottomTrailing={
+              <>
+                <AiCheckStatus
+                  editor={editor}
+                  projectId={projectId ?? null}
+                  documentId={documentId}
+                  holderUri={holderUri}
+                  cleanMode={cleanMode}
+                />
+                {projectId && documentInTrash ? (
+                  <InTrashStatus documentId={documentId} />
+                ) : (
+                  <SyncStatus session={session} />
+                )}
+                {editor && showWordCount ? <WordCount editor={editor} /> : null}
+              </>
+            }
+            scrollRef={scrollContainerRef}
+          />
+          <ProseCheckRuntime
+            editor={editor}
+            scrollRef={scrollContainerRef}
+            documentId={documentId}
+            draftId={draftId}
+            active={active}
+            canOwn={inPane}
+            eligibleDocument={eligibleProseCheckDocument}
+            cleanMode={cleanMode}
+          />
+          <FindingCardHost
+            editor={editor}
+            projectId={projectId ?? null}
+            documentId={documentId}
+            holderUri={holderUri}
+          />
+          <EditorChromeHost editor={editor} active={active} />
+          <span id={leaveHintId} hidden>
+            <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
+          </span>
+          <ProjectLinkRuntime
+            editor={editor}
+            documentId={documentId}
+            baseUri={holderUri}
+            index={linkableDocuments}
+            active={active}
+          />
+          <ImageIngressRuntime editor={editor} projectId={projectId} holderUri={holderUri} />
+          <FileDropRuntime editor={editor} documentId={documentId} holderUri={holderUri} />
+        </section>
       </EditorCommentActionsProvider>
     </EditorScopeProvider>
   );

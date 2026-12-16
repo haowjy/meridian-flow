@@ -1,7 +1,7 @@
 import { FOLDED_SUMMARY_MAX_LENGTH } from "@meridian/contracts/protocol";
 import type { MessageDoc, ReferenceNodeInput } from "@meridian/thread-client";
 import type { JSONContent } from "@tiptap/core";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import {
   type ComposerFoldedAttrs,
@@ -12,8 +12,10 @@ import {
   type ComposerDraftScope,
   composerSessionDraft,
 } from "@/client/chat-submissions/composer-drafts";
+import { formatPreliminaryCheckTurn, type PreliminaryCheckParagraph } from "@/core/prose-check";
 import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
 import { useOptionalPlace, useOptionalShowingChat } from "@/features/project/side/SideView";
+import { documentDisplayName } from "./document-display-name";
 
 type FoldedMessageInput = {
   reference: ReferenceNodeInput;
@@ -79,5 +81,32 @@ export function useStageInChat(projectId: string | null) {
       return composerSessionDraft(accountId, scope).appendDoc(doc, { focus: true });
     },
     [accountId, chatNav, place, projectId, showingChat],
+  );
+}
+
+/** Stages AI check findings as a collapsed preliminary-check turn in the chat composer. */
+export function useStageFindings(
+  projectId: string | null,
+  documentId: string,
+  holderUri: string | null,
+) {
+  const documentTitle = useMemo(
+    () => (holderUri ? documentDisplayName(holderUri) : "this document"),
+    [holderUri],
+  );
+  const stageInChat = useStageInChat(projectId);
+  return useCallback(
+    (paragraphs: readonly PreliminaryCheckParagraph[]) => {
+      if (paragraphs.length === 0 || !holderUri) return;
+      const folded = formatPreliminaryCheckTurn({ documentTitle, paragraphs });
+      const reference: ReferenceNodeInput = {
+        kind: "document",
+        documentId,
+        uri: holderUri,
+        label: documentTitle,
+      };
+      stageInChat({ reference, folded });
+    },
+    [documentId, documentTitle, holderUri, stageInChat],
   );
 }
