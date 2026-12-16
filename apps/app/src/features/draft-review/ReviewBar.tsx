@@ -10,10 +10,9 @@ import { noticeAction } from "./CommandNotice";
 import { useOptionalDraftReview } from "./DraftReviewProvider";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStepper } from "./ReviewStepper";
-import { ReviewTargetPicker } from "./ReviewTargetPicker";
 import { landOnLast, useReviewMode, useReviewRows } from "./review-mode";
 
-export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boolean }) {
+export function ReviewBar() {
   const mode = useReviewMode();
   const review = useOptionalDraftReview();
   const rows = useReviewRows() ?? [];
@@ -88,12 +87,6 @@ export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boo
       data-review-bar={mode.documentId}
       className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border border-border bg-card px-1.5 py-1 shadow-float"
     >
-      {showNarrowTarget ? (
-        <span className="flex min-w-0 items-center gap-1 @[480px]:hidden">
-          <ReviewTargetPicker mode={mode} />
-          <ToolbarDivider />
-        </span>
-      ) : null}
       <ReviewStepper
         count={total}
         crosses={elsewhere}
@@ -104,7 +97,7 @@ export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boo
       />
       {live && (canDiscardDocument || canApplyDocument) ? (
         <>
-          <ToolbarDivider className={showNarrowTarget ? "hidden @[480px]:block" : undefined} />
+          <ToolbarDivider />
           <ReviewActions
             scope="document"
             named

@@ -7,7 +7,7 @@ import type {
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpRight, Columns2, FileDown, Link2 } from "lucide-react";
+import { ArrowUpRight, Columns2, FileDown, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { documentOriginalUrl } from "@/client/api/document-originals-api";
@@ -24,7 +24,6 @@ import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
 import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
-import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
 import {
   setReviewLayout,
   useChosenReviewLayout,
@@ -104,10 +103,10 @@ export function DocumentIdentityBar({
       {mode ? (
         <>
           <DocumentSubheaderPortal>
-            <ReviewSideHeader mode={mode} projectId={projectId} document={document} />
+            <ReviewSideHeader />
           </DocumentSubheaderPortal>
           <DocumentBottomDockPortal>
-            <ReviewBar showNarrowTarget />
+            <ReviewBar />
           </DocumentBottomDockPortal>
         </>
       ) : null}
@@ -159,12 +158,6 @@ export function DocumentIdentityBar({
           />
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
-          ) : null}
-          {mode ? (
-            <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
-              <ReviewTargetPicker mode={mode} />
-              <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-            </span>
           ) : null}
           <DocumentVersionMenu projectId={projectId} document={document} />
           {mode && fitsSide ? (

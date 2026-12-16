@@ -1,31 +1,17 @@
-import type { OpenDocument } from "@/client/stores";
-import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
-import { ReviewTargetPicker } from "./ReviewTargetPicker";
-import { type ReviewMode, useReviewLayout } from "./review-mode";
+import { t } from "@lingui/core/macro";
+import { useReviewLayout } from "./review-mode";
 
-export function ReviewSideHeader({
-  mode,
-  projectId,
-  document,
-}: {
-  mode: ReviewMode;
-  projectId: string;
-  document: OpenDocument;
-}) {
+export function ReviewSideHeader() {
   const layout = useReviewLayout();
   if (layout !== "side") return null;
 
   return (
     <div
       data-review-side-header
-      className="grid grid-cols-2 items-center gap-x-[2.75rem] border-b border-border-subtle bg-paper py-1.5 pl-[calc(max(0px,(100%-76rem)/2)+3rem)] pr-[calc(max(0px,(100%-76rem)/2)+3rem)]"
+      className="grid grid-cols-2 items-center gap-x-[2.75rem] border-b border-border-subtle bg-paper py-1.5 pl-[calc(max(0px,(100%-76rem)/2)+3rem)] pr-[calc(max(0px,(100%-76rem)/2)+3rem)] text-xs font-medium tracking-wider uppercase select-none"
     >
-      <div className="flex min-w-0 items-center">
-        <ReviewTargetPicker mode={mode} />
-      </div>
-      <div className="flex min-w-0 items-center">
-        <DocumentVersionMenu projectId={projectId} document={document} />
-      </div>
+      <span className="truncate text-muted-foreground">{t`Live`}</span>
+      <span className="truncate text-jade-text">{t`Draft`}</span>
     </div>
   );
 }
