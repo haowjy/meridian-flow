@@ -1507,7 +1507,6 @@ export async function createProductionApp(input: {
   const handoffSeedRenderer = createHandoffSeedRenderer({
     repos: threadRepos,
     registry: toolRegistry,
-    tokenizerFor: (modelId) => modelInfo(gateway, modelId)?.tokenizer ?? "o200k",
   });
 
   const app: AppServices = {

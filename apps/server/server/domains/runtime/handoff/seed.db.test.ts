@@ -75,7 +75,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const renderer = createHandoffSeedRenderer({
       repos,
       registry,
-      tokenizerFor: () => "o200k",
     });
 
     let nextPosition = 1;
@@ -268,7 +267,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
     });
 
-    it("renders tool-only turns, budgets cutoff as focus and earlier turn as preview, and omits history hints when unreadable", async () => {
+    it("renders tool-only turns, includes the last exchange whole without truncation, and omits history hints when unreadable", async () => {
       const a1 = await appendTurn({
         role: "assistant",
         blocks: [
@@ -282,27 +281,21 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
-      const mediumBody = `${"alpha beta gamma delta epsilon ".repeat(300)}END_OF_MEDIUM_REPLY`;
+      const longUserPrompt = `${"north south east west horizon ".repeat(300)}END_OF_USER_PROMPT`;
+      const longPlanReply = `${"one two three four five six seven eight ".repeat(1100)}END_OF_LONG_REPLY`;
       const a2 = await appendTurn({
         role: "assistant",
-        blocks: [{ blockType: "text", modelText: mediumBody, content: { text: mediumBody } }],
+        blocks: [{ blockType: "text", modelText: longPlanReply, content: { text: longPlanReply } }],
       });
-      const longUserPrompt = `${"north south east west horizon ".repeat(200)}END_OF_USER_PROMPT`;
       await appendTurn({
         role: "user",
         blocks: [
           { blockType: "text", modelText: longUserPrompt, content: { text: longUserPrompt } },
         ],
       });
-      const longPlanReply = `${"chapter beat tension pacing reveal ".repeat(350)}END_OF_PLAN_REPLY`;
       const a4 = await appendTurn({
         role: "assistant",
         blocks: [{ blockType: "text", modelText: longPlanReply, content: { text: longPlanReply } }],
-      });
-      const hugeReply = `${"one two three four five six seven eight ".repeat(1100)}END_OF_HUGE_REPLY`;
-      const a5 = await appendTurn({
-        role: "assistant",
-        blocks: [{ blockType: "text", modelText: hugeReply, content: { text: hugeReply } }],
       });
 
       const owner = await requireOwner();
@@ -318,7 +311,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         '[1] assistant\nTools: edit (expand: thread_history({"ref":"c14","expand":1}))',
       );
 
-      // Two consecutive assistant turns: does not pair [1] with [2], keeps [2] whole under focus budget
+      // Two consecutive assistant turns: does not pair [1] with [2], includes [2] whole
       const consecutiveAssistant = await renderer.renderSeed({
         owner,
         cutoffTurn: a2,
@@ -327,51 +320,35 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect(consecutiveAssistant.modelText).not.toContain("[1] assistant");
       expect(consecutiveAssistant.modelText).toContain("[2] assistant");
-      expect(consecutiveAssistant.modelText).toContain("END_OF_MEDIUM_REPLY");
-      expect(consecutiveAssistant.modelText).not.toMatch(/\[\+[\d,]+ tokens:/);
+      expect(consecutiveAssistant.modelText).toContain("END_OF_LONG_REPLY");
+      expect(consecutiveAssistant.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
       expect(consecutiveAssistant.modelText).toContain(
         '- Earlier turns: thread_history({"ref":"c14","before":2})',
       );
 
-      // Paired exchange: earlier turn [3] is previewed with around hint, long final reply [4] comes through whole
-      const pairedLongReply = await renderer.renderSeed({
+      // Paired exchange: both the long user message and huge final reply come through whole
+      const pairedLongExchange = await renderer.renderSeed({
         owner,
         cutoffTurn: a4,
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(pairedLongReply.modelText).toContain("[3] user");
-      expect(pairedLongReply.modelText).not.toContain("END_OF_USER_PROMPT");
-      expect(pairedLongReply.modelText).toMatch(
-        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c14","around":3\}\)\]/,
-      );
-      expect(pairedLongReply.modelText).toContain("[4] assistant");
-      expect(pairedLongReply.modelText).toContain("END_OF_PLAN_REPLY");
-      expect(pairedLongReply.modelText).not.toContain('"expand":"4.');
+      expect(pairedLongExchange.modelText).toContain("[3] user");
+      expect(pairedLongExchange.modelText).toContain("END_OF_USER_PROMPT");
+      expect(pairedLongExchange.modelText).toContain("[4] assistant");
+      expect(pairedLongExchange.modelText).toContain("END_OF_LONG_REPLY");
+      expect(pairedLongExchange.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
 
-      // Focus turn exceeding page budget truncates with item expand hint ("5.1")
-      const truncatedFocus = await renderer.renderSeed({
+      // historyReadable = false (tools excludes thread_history): omits nav block and expand hints
+      const unreadableToolOnly = await renderer.renderSeed({
         owner,
-        cutoffTurn: a5,
-        destinationBinding: bindingWithTools(),
-        inheritedBake: null,
-      });
-      expect(truncatedFocus.modelText).toContain("[5] assistant");
-      expect(truncatedFocus.modelText).not.toContain("END_OF_HUGE_REPLY");
-      expect(truncatedFocus.modelText).toMatch(
-        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c14","expand":"5\.1"\}\)\]/,
-      );
-
-      // historyReadable = false (tools excludes thread_history): omits nav block and all thread_history hints
-      const unreadable = await renderer.renderSeed({
-        owner,
-        cutoffTurn: a5,
+        cutoffTurn: a1,
         destinationBinding: bindingWithTools(["read"]),
         inheritedBake: null,
       });
-      expect(unreadable.modelText).not.toContain("To read more of");
-      expect(unreadable.modelText).not.toContain("thread_history(");
-      expect(unreadable.modelText).toMatch(/\[\+[\d,]+ tokens truncated\]/);
+      expect(unreadableToolOnly.modelText).toContain("[1] assistant\nTools: edit");
+      expect(unreadableToolOnly.modelText).not.toContain("To read more of");
+      expect(unreadableToolOnly.modelText).not.toContain("thread_history(");
     });
   });
 }

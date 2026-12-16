@@ -1,21 +1,18 @@
 import { projectToolPolicy } from "@meridian/contracts/agents";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { PromptBake, Thread, Turn } from "@meridian/contracts/threads";
-import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import {
   bakedToolSurface,
   continuesFromLine,
   type HandoffSeedRenderer,
   type ThreadRepositories,
 } from "../../threads/index.js";
-import { renderPageTurn } from "../spawn/history-result.js";
 import { readConversationExcerpt } from "../spawn/thread-history.js";
 import type { ToolRegistry } from "../tools/types.js";
 
 export interface HandoffSeedRendererDeps {
   repos: ThreadRepositories;
   registry: ToolRegistry;
-  tokenizerFor: (modelId: string | undefined) => TokenizerFamily;
 }
 
 type DestinationBinding = Parameters<HandoffSeedRenderer["renderSeed"]>[0]["destinationBinding"];
@@ -33,7 +30,6 @@ async function renderLastExchange(
   input: {
     owner: Thread;
     cutoffTurn: Turn;
-    destinationBinding: DestinationBinding;
     sourceRef: string;
     historyReadable: boolean;
   },
@@ -44,11 +40,15 @@ async function renderLastExchange(
     thread: input.owner,
     cutoffTurnId: input.cutoffTurn.id as TurnId,
     limit: 2,
-    pairAlternating: true,
-    tokenizer: deps.tokenizerFor(input.destinationBinding.configuration.model),
+    ...(input.historyReadable ? { refForHints: input.sourceRef } : {}),
   });
 
-  if (excerpt.turns.length === 0) {
+  const included =
+    excerpt.turns.length === 2 && excerpt.turns[0].role !== excerpt.turns[1].role
+      ? excerpt.turns
+      : excerpt.turns.slice(-1);
+
+  if (included.length === 0) {
     return {
       cutoffOrdinal: null,
       totalTurns: excerpt.totalTurns,
@@ -58,16 +58,20 @@ async function renderLastExchange(
     };
   }
 
-  const refForHints = input.historyReadable ? input.sourceRef : undefined;
-  const body = excerpt.turns.map((turn) => renderPageTurn(turn, refForHints)).join("\n\n");
+  const body = included
+    .map((turn) => {
+      const heading = `[${turn.ordinal}] ${turn.label}`;
+      return turn.text ? `${heading}\n${turn.text}` : heading;
+    })
+    .join("\n\n");
 
-  const first = excerpt.turns[0];
-  const last = excerpt.turns[excerpt.turns.length - 1];
+  const first = included[0];
+  const last = included[included.length - 1];
   return {
-    cutoffOrdinal: last.number ?? null,
+    cutoffOrdinal: last.ordinal,
     totalTurns: excerpt.totalTurns,
     compactionCount: excerpt.compactionCount,
-    firstIncludedOrdinal: first.number ?? null,
+    firstIncludedOrdinal: first.ordinal,
     body,
   };
 }
@@ -94,7 +98,6 @@ export function createHandoffSeedRenderer(deps: HandoffSeedRendererDeps): Handof
       const exchange = await renderLastExchange(deps, {
         owner,
         cutoffTurn,
-        destinationBinding,
         sourceRef,
         historyReadable,
       });

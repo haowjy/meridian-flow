@@ -123,11 +123,11 @@ const call = (input: ThreadHistoryInput) => `thread_history(${JSON.stringify(inp
 const formatNumber = (value: number) => value.toLocaleString("en-US");
 const formatTokens = (tokens: number) => `${formatNumber(tokens)} tokens`;
 
-function itemTruncation(result: { ref?: string }, turn: HistoryTurn, item: HistoryItem): string {
+function itemTruncation(result: { ref: string }, turn: HistoryTurn, item: HistoryItem): string {
   if (!item.truncated) return "";
   const extra =
     item.truncatedTokens !== undefined ? `+${formatNumber(item.truncatedTokens)} tokens` : null;
-  if (result.ref !== undefined && turn.number !== undefined && item.index !== undefined) {
+  if (turn.number !== undefined && item.index !== undefined) {
     const expandCall = call({ ref: result.ref, expand: `${turn.number}.${item.index}` });
     return extra ? `\n[${extra}: ${expandCall}]` : `\n(truncated: ${expandCall})`;
   }
@@ -156,7 +156,7 @@ function compactToolBadge(turn: HistoryTurn, item: Extract<HistoryItem, { kind: 
   return `${key}${item.tool}${suffix}`;
 }
 
-function pageItem(result: { ref?: string }, turn: HistoryTurn, item: HistoryItem): string {
+function pageItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem): string {
   const truncated = itemTruncation(result, turn, item);
   switch (item.kind) {
     case "message":
@@ -173,7 +173,7 @@ function pageItem(result: { ref?: string }, turn: HistoryTurn, item: HistoryItem
   }
 }
 
-function renderPageItems(result: { ref?: string }, turn: HistoryTurn): string[] {
+function renderPageItems(result: { ref: string }, turn: HistoryTurn): string[] {
   const lines: string[] = [];
   let compactBatch: string[] = [];
   const flushCompact = () => {
@@ -194,7 +194,7 @@ function renderPageItems(result: { ref?: string }, turn: HistoryTurn): string[] 
   return lines;
 }
 
-function turnItem(result: { ref?: string }, turn: HistoryTurn, item: HistoryItem) {
+function turnItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem) {
   const key = `${turn.number}.${item.index}`;
   if (item.kind === "tool") return `${key} ${sized(callLine(item), item.resultTokens)}`;
   if (item.text === undefined) return `${key} ${sized(itemLabel(item), item.tokens)}`;
@@ -249,14 +249,12 @@ export function renderReportBlock(report: SavedReportView, truncated?: string): 
   ].join("\n");
 }
 
-function reportBlock(result: { ref?: string }, turn: HistoryTurn, report: SavedReportView) {
+function reportBlock(result: { ref: string }, turn: HistoryTurn, report: SavedReportView) {
   return renderReportBlock(
     report,
-    report.truncated && result.ref !== undefined && turn.number !== undefined
+    report.truncated && turn.number !== undefined
       ? `(report truncated: ${call({ ref: result.ref, expand: turn.number })})`
-      : report.truncated
-        ? "(report truncated)"
-        : undefined,
+      : undefined,
   );
 }
 
@@ -274,7 +272,7 @@ function renderCompactionSummary(result: { ref: string }, summary: CompactionSum
 }
 
 function renderTurn(
-  result: { view: "page" | "turn" | "item"; ref?: string },
+  result: Extract<HistoryResult, { view: "page" | "turn" | "item" }>,
   turn: HistoryTurn,
   live: boolean,
 ): string {
@@ -293,19 +291,17 @@ function renderTurn(
           result.view === "turn" ? turnItem(result, turn, item) : singleItem(turn, item),
         );
   const toolsSummary =
-    turn.toolsSummary !== undefined && result.ref !== undefined && turn.number !== undefined
+    turn.toolsSummary !== undefined && turn.number !== undefined
       ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref: result.ref, expand: turn.number })})`]
       : turn.toolsSummary !== undefined
         ? [`Tools: ${turn.toolsSummary}`]
         : [];
   const cancelled = turn.cancelled ? ["cancelled"] : [];
   const turnTruncated =
-    turn.truncatedTokens !== undefined
-      ? result.ref !== undefined && turn.number !== undefined
-        ? [
-            `[+${formatNumber(turn.truncatedTokens)} tokens: ${call({ ref: result.ref, around: turn.number })}]`,
-          ]
-        : [`[+${formatNumber(turn.truncatedTokens)} tokens truncated]`]
+    turn.truncatedTokens !== undefined && turn.number !== undefined
+      ? [
+          `[+${formatNumber(turn.truncatedTokens)} tokens: ${call({ ref: result.ref, around: turn.number })}]`,
+        ]
       : [];
   return [
     heading,
@@ -315,10 +311,6 @@ function renderTurn(
     ...(turn.report ? [reportBlock(result, turn, turn.report)] : []),
     ...turnTruncated,
   ].join("\n");
-}
-
-export function renderPageTurn(turn: HistoryTurn, ref?: string): string {
-  return renderTurn({ view: "page", ref }, turn, false);
 }
 
 function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>): string {
