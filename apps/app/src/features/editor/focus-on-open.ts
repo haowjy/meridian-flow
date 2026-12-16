@@ -45,7 +45,12 @@ function focusTarget(target: HTMLElement) {
 
 let stopMainFocus: (() => void) | null = null;
 
+/**
+ * Gives main the focus, so the writer's first keys land in its text rather than in the side
+ * panel's chat; not on a touch screen, where focusing a text opens the on-screen keyboard over it.
+ */
 export function focusMain(): void {
+  if (window.matchMedia?.("(pointer: coarse)").matches) return;
   stopMainFocus?.();
   stopMainFocus = holdFocus(
     mainTarget,
@@ -56,12 +61,7 @@ export function focusMain(): void {
   );
 }
 
-/**
- * A page load gives main the focus, so the writer's first keys land in its text rather than in
- * the side panel's chat; not on a touch screen, where focusing a text opens the on-screen
- * keyboard over it.
- */
-if (typeof window !== "undefined" && !window.matchMedia?.("(pointer: coarse)").matches) focusMain();
+if (typeof window !== "undefined") focusMain();
 
 export function joinMain(surface: HTMLElement, { text }: { text: boolean }): () => void {
   mainSurfaces.set(surface, { text });
