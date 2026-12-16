@@ -973,14 +973,14 @@ describe("replay rules 9 to 13", () => {
     expect(t.w.view(LIVE).skipped.map((skip) => skip.reason)).toEqual(["type-across-schemas"]);
   });
 
-  it("13. a record's name is shown as normalEntryName of it, whoever wrote it", () => {
+  it("13. replay normalizes unsafe names but keeps an explicit Markdown filename", () => {
     const t = start();
     const folder = t.folder("Arc");
     const ch = t.chapter("Chapter");
     t.w.author(LIVE, CHAT, { type: "rename", node: folder, name: "1/2", fromName: "Arc" });
     t.w.author(LIVE, CHAT, { type: "rename", node: ch, name: "notes.md", fromName: "Chapter" });
     expect(t.at(folder)?.name).toBe("1∕2");
-    expect(t.at(ch)?.name).toBe("notes");
+    expect(t.at(ch)?.name).toBe("notes.md");
   });
 
   it("a create the server stamped dropped is in no view and is listed", () => {

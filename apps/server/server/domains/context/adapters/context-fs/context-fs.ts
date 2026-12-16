@@ -4,6 +4,7 @@ import {
   searchableProsePath,
   visibleMountedPath,
 } from "@meridian/contracts/address";
+import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   canonicalLeaf,
   classifyFiletype,
@@ -258,6 +259,8 @@ export class ContextFS implements ContextSchemeAdapter {
   }
 
   private holderUri(path: string): string {
+    const address = sourceAddress(this.scheme, path, this.holder.authority);
+    if (agentsLocationOf(address)) return address.normalized;
     const { dir, filename } = splitPath(path);
     return sourceAddress(
       this.scheme,

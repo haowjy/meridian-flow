@@ -929,12 +929,16 @@ export async function createProductionApp(input: {
       if (inverse?.publication) agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
     },
-    onFailure: (userId, error) =>
+    onFailure: (userId, error, code) =>
       emitEvent(eventSink, {
         level: "warn",
         source: "agent.writing-pack",
         name: "install.failed",
-        payload: { userId, ...unknownToEventPayload(error) },
+        payload: {
+          userId,
+          ...unknownToEventPayload(error),
+          ...(code ? { failureCode: code } : {}),
+        },
       }),
   });
   const users = createDrizzleUserRepository({ db });

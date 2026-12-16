@@ -42,11 +42,11 @@ export async function putDocument(
   const parsedName = documentFilenameAt(sourceAddress(target.scheme, target.path));
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const kept = parsedName.value.filetype === "source";
-  if (!kept && parsedName.value.extension)
+  if (!kept && parsedName.value.filetype !== "markdown")
     throw usageError(
       `doc put creates markdown documents: drop .${parsedName.value.extension} from ${target.uri}`,
     );
-  const stem = renderFilename(parsedName.value.name, parsedName.value.extension);
+  const filename = renderFilename(parsedName.value.name, parsedName.value.extension);
   const trees = new Trees(session, input.projectId);
   try {
     const opened = await trees.at(target);
@@ -73,7 +73,7 @@ export async function putDocument(
               return input;
             }),
             {
-              name: stem,
+              name: filename,
               parent: at,
               kind: "document" as const,
               filetype: kept ? "source" : "markdown",
