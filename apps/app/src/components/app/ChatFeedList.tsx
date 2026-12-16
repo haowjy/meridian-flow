@@ -1,9 +1,10 @@
 import { Trans } from "@lingui/react/macro";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
+import { focusIsFree, lastInputWasKeyboard, moveFocus } from "@/lib/focus-follow";
 
 export type ChatFeedState = {
   data: unknown;
@@ -17,6 +18,12 @@ export type ChatFeedState = {
   fetchNextPage: () => unknown;
 };
 
+function listItems(container: HTMLElement, exclude: HTMLElement | null): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>("[data-list-item]")].filter(
+    (item) => item !== exclude && !item.matches(":disabled"),
+  );
+}
+
 export function ChatFeedList({
   feed,
   isEmpty,
@@ -25,7 +32,6 @@ export function ChatFeedList({
   iconSlot = false,
   mode = "list",
   label,
-  onLoadMore,
   children,
 }: {
   feed: ChatFeedState;
@@ -35,9 +41,33 @@ export function ChatFeedList({
   iconSlot?: boolean;
   mode?: "list" | "picker-section" | "picker-sections";
   label?: string;
-  onLoadMore?: () => void;
   children: ReactNode;
 }) {
+  const showMoreRef = useRef<HTMLButtonElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<{ container: HTMLElement; count: number; started: boolean } | null>(
+    null,
+  );
+
+  // When Show more finishes, move focus onto the first newly loaded row (or Retry on error)
+  // before the unmounted button drops focus to body and breaks Escape / keyboard navigation.
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    if (feed.isFetchingNextPage) {
+      pending.started = true;
+      return;
+    }
+    const items = listItems(pending.container, showMoreRef.current);
+    if (!pending.started && !feed.isFetchNextPageError && items.length <= pending.count) return;
+    pendingFocus.current = null;
+    if (document.activeElement !== showMoreRef.current && !focusIsFree()) return;
+    const target = feed.isFetchNextPageError
+      ? retryRef.current
+      : (items[pending.count] ?? items[items.length - 1] ?? showMoreRef.current);
+    if (target) moveFocus(target, { ring: lastInputWasKeyboard() });
+  }, [feed.isFetchingNextPage, feed.isFetchNextPageError, feed.hasNextPage, feed.data]);
+
   const state =
     feed.isPending && !feed.data ? (
       <ListLine density={density} iconSlot={iconSlot} status>
@@ -67,14 +97,29 @@ export function ChatFeedList({
   const busy = feed.isFetchingNextPage || feed.isPlaceholderData;
   const loadMore = () => {
     if (busy) return;
-    onLoadMore?.();
+    const button = showMoreRef.current;
+    const container =
+      mode === "picker-section"
+        ? button?.closest("ul")
+        : mode === "picker-sections"
+          ? button?.closest("ul")?.parentElement
+          : button?.closest("[data-list-row]")?.parentElement;
+    if (container) {
+      pendingFocus.current = {
+        container,
+        count: listItems(container, button).length,
+        started: false,
+      };
+    }
     void feed.fetchNextPage();
   };
   const showMoreRow = (
     <ListRow
+      ref={showMoreRef}
       density={density}
       onOpen={loadMore}
-      disabled={busy}
+      dimmed={busy}
+      controlProps={{ "aria-disabled": busy || undefined }}
       title={
         <span className={role.secondary}>
           {feed.isFetchingNextPage ? <Trans>Loading more…</Trans> : <Trans>Show more</Trans>}
@@ -84,6 +129,7 @@ export function ChatFeedList({
   );
   const moreError = (
     <InlineErrorRow
+      retryRef={retryRef}
       message={<Trans>More chats couldn't load.</Trans>}
       onRetry={() => void feed.fetchNextPage()}
     />

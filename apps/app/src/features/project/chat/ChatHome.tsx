@@ -2,15 +2,14 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquare, Pin, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { effectiveChatState, usePendingSendThreadIds } from "@/client/query/chat-state";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
+import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Picker } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
@@ -44,9 +43,6 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
   const [search, setSearch] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
-  const pickerRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const pendingShowMoreFocus = useRef<number | null>(null);
   const feed = useProjectChatFeed(projectId, { search });
   const { noWork } = useWorks(projectId);
   const noWorkId = noWork?.id ?? null;
@@ -61,7 +57,6 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
     requestAnimationFrame(() => searchInputRef.current?.focus());
   };
   const closeSearch = () => {
-    pendingShowMoreFocus.current = null;
     setSearch(null);
     setSearchOpen(false);
     requestAnimationFrame(() => searchTriggerRef.current?.focus());
@@ -72,29 +67,7 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
     [feed.items, search],
   );
   const showShelf = searchOpen || Boolean(search) || feed.isError || visible.length > 0;
-  const loadingMore = feed.isFetchingNextPage || feed.isPlaceholderData;
-
-  // When Show more loads the final page (or errors), the button unmounts and focus drops to body;
-  // keep focus inside Picker so Escape and keyboard navigation keep working.
-  useEffect(() => {
-    const targetIndex = pendingShowMoreFocus.current;
-    if (targetIndex === null || feed.isFetchingNextPage) return;
-    pendingShowMoreFocus.current = null;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const items = listRef.current?.querySelectorAll<HTMLElement>("[data-list-item]");
-    const target =
-      items?.[targetIndex] ??
-      items?.[items.length - 1] ??
-      pickerRef.current?.querySelector<HTMLElement>("button") ??
-      searchInputRef.current;
-    target?.focus({ preventScroll: true });
-  }, [feed.isFetchingNextPage, visible.length, feed.hasNextPage, feed.isFetchNextPageError]);
-
-  const loadMore = () => {
-    if (loadingMore) return;
-    pendingShowMoreFocus.current = visible.length;
-    void feed.fetchNextPage();
-  };
+  const shelfFeed = search ? feed : { ...feed, hasNextPage: false, isFetchNextPageError: false };
 
   const openChat = (chatId: string) => {
     focusMain();
@@ -124,7 +97,6 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
         {showShelf ? (
           <div className={cn("mx-auto w-full max-w-xl", canEditSpace && "mt-7")}>
             <Picker
-              ref={pickerRef}
               busy={feed.isFetching}
               label={t`Recent chats`}
               onEscape={searchOpen ? closeSearch : undefined}
@@ -157,23 +129,12 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
                 )}
               </div>
 
-              {feed.isError && visible.length === 0 ? (
-                <InlineErrorRow
-                  className="-mx-2"
-                  message={<Trans>Couldn't load chats.</Trans>}
-                  onRetry={() => void feed.refetch()}
-                />
-              ) : search && visible.length === 0 && !feed.isFetching && !feed.hasNextPage ? (
-                <p className={cn("py-3", role.rowSecondary)}>
-                  <Trans>No chats match “{search}”.</Trans>
-                </p>
-              ) : (
-                <ul
-                  ref={listRef}
-                  className={cn(
-                    "flex flex-col gap-0.5 transition-opacity",
-                    feed.isPlaceholderData && "opacity-60",
-                  )}
+              <div className={cn("transition-opacity", feed.isPlaceholderData && "opacity-60")}>
+                <ChatFeedList
+                  feed={shelfFeed}
+                  mode="picker-section"
+                  isEmpty={visible.length === 0}
+                  empty={search ? <Trans>No chats match “{search}”.</Trans> : undefined}
                 >
                   {visible.map((item) => (
                     <li key={item.id}>
@@ -187,32 +148,8 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
                       />
                     </li>
                   ))}
-                </ul>
-              )}
-
-              {search && feed.isFetchNextPageError ? (
-                <InlineErrorRow
-                  className="-mx-2"
-                  message={<Trans>Couldn't load more chats.</Trans>}
-                  onRetry={() => void feed.fetchNextPage()}
-                />
-              ) : search && feed.hasNextPage ? (
-                <div className="pt-1">
-                  <Button
-                    variant="quiet"
-                    size="xs"
-                    onClick={loadMore}
-                    aria-disabled={loadingMore || undefined}
-                    className={role.secondary}
-                  >
-                    {feed.isFetchingNextPage ? (
-                      <Trans>Loading more…</Trans>
-                    ) : (
-                      <Trans>Show more</Trans>
-                    )}
-                  </Button>
-                </div>
-              ) : null}
+                </ChatFeedList>
+              </div>
             </Picker>
           </div>
         ) : !canEditSpace && !feed.isPending ? (
