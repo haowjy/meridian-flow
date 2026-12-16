@@ -47,8 +47,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         name: "Transcript transaction",
       });
+      const threadDraft = newDraftId();
+      await db.insert(schema.drafts).values({
+        id: threadDraft,
+        projectId: PROJECT_ID,
+        createdBy: USER_ID,
+      });
       await db.insert(schema.threads).values({
-        draftId: newDraftId(),
+        draftId: threadDraft,
         rootThreadId: THREAD_ID,
         id: THREAD_ID,
         projectId: PROJECT_ID,

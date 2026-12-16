@@ -122,8 +122,10 @@ const resolved = async (slug: string) => {
 try {
   await db.insert(schema.users).values(conformanceUserValues(USER, "probe-owner"));
   await db.insert(schema.projects).values({ id: PROJECT, userId: USER, name: "P" });
+  const threadDraft = newDraftId();
+  await db.insert(schema.drafts).values({ id: threadDraft, projectId: PROJECT, createdBy: USER });
   await db.insert(schema.threads).values({
-    draftId: newDraftId(),
+    draftId: threadDraft,
     rootThreadId: THREAD,
     id: THREAD,
     projectId: PROJECT,

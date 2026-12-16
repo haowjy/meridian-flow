@@ -29,6 +29,7 @@ if (!url) {
       await db
         .insert(works)
         .values({ id: workId, projectId, createdByUserId: userId, name: "Revision", handle: "w1" });
+      await db.insert(drafts).values({ id: draftId, projectId, createdBy: userId });
       const changes = createPgFileAccessChanges({ db, eventSink: createNoopEventSink() });
       const { unlisten } = await changes.listen();
       const keyed = new EventTarget();

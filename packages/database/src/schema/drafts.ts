@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -37,6 +38,7 @@ export const drafts = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    unique("drafts_project_id_unique").on(table.projectId, table.id),
     index("drafts_project").on(table.projectId),
     index("drafts_work").on(table.workId).where(sql`${table.workId} IS NOT NULL`),
     uniqueIndex("drafts_work_default").on(table.workId).where(sql`${table.isDefault}`),

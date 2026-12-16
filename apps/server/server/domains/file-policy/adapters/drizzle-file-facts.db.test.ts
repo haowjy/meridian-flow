@@ -66,8 +66,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           draftId: "filefactsa01",
         },
       ]);
+      const rootDraft = newDraftId();
+      await db.insert(drafts).values({ id: rootDraft, projectId: p, createdBy: u });
       await db.insert(threads).values({
-        draftId: newDraftId(),
+        draftId: rootDraft,
         id: rootThread,
         projectId: p,
         rootThreadId: rootThread,

@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import type {
   ProjectId,
   PromptBakeId,
@@ -9,6 +8,7 @@ import type {
 } from "@meridian/contracts/runtime";
 import type { Thread, ThreadOriginType, ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
+import type { ChatDraftIntent } from "../../../shared/draft-owner.js";
 import { toIsoString } from "./contract-serialization.js";
 
 export interface CreateDerivedPrimaryThreadInput {
@@ -17,10 +17,9 @@ export interface CreateDerivedPrimaryThreadInput {
   projectId: ProjectId;
   workId: WorkId | null;
   aiWriteMode: AiWriteMode;
-  source: Pick<Thread, "parentThreadId" | "rootThreadId" | "spawnDepth" | "draftId">;
+  source: Pick<Thread, "parentThreadId" | "rootThreadId" | "spawnDepth">;
   originType: Extract<ThreadOriginType, "handoff" | "fork">;
-  draftId?: DraftId;
-  inheritDraft?: boolean;
+  draftIntent: ChatDraftIntent;
   originTurnId?: TurnId | null;
   overrides: ThreadOverrides;
   title?: string | null;

@@ -143,16 +143,19 @@ export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<s
   return draftLabel(draft);
 }
 
+export type ChatDraftIntent =
+  | { kind: "inherit"; draftId: DraftId }
+  | { kind: "pick"; draftId: DraftId }
+  | { kind: "fresh"; draftId?: DraftId }
+  | { kind: "workDefault"; freshId?: DraftId };
+
 export async function resolveChatDraft(
   db: DrizzleDb,
   input: {
     workId?: string | null;
     projectId: ProjectId;
     userId: UserId;
-    requested?: DraftId | null;
-    source?: DraftId | null;
-    selection?: "new";
-    useWorkDefault?: boolean;
+    intent: ChatDraftIntent;
   },
 ): Promise<DraftId> {
   const tx = currentDrizzleDb(db);
@@ -162,9 +165,14 @@ export async function resolveChatDraft(
     FROM works w WHERE w.id = ${input.workId}::uuid AND w.project_id = ${input.projectId}::uuid`)
     : [];
   const namedWork = work && !work.is_no_work ? work : null;
-  const fresh = input.selection === "new";
-  const requested = input.requested ?? input.source ?? null;
-  const [named] = requested
+  const { intent } = input;
+  const lookupId =
+    intent.kind === "inherit" || intent.kind === "pick"
+      ? intent.draftId
+      : intent.kind === "fresh"
+        ? intent.draftId
+        : intent.freshId;
+  const [existing] = lookupId
     ? await tx
         .select({
           id: drafts.id,
@@ -173,38 +181,28 @@ export async function resolveChatDraft(
           deletedAt: drafts.deletedAt,
         })
         .from(drafts)
-        .where(eq(drafts.id, requested))
+        .where(eq(drafts.id, lookupId))
     : [];
-  if (!fresh) {
-    if (namedWork) {
-      if (!input.useWorkDefault && named && named.workId === namedWork.id && !named.deletedAt)
-        return named.id;
-      if (namedWork.default_id) return namedWork.default_id;
-    } else if (
-      named &&
-      named.projectId === input.projectId &&
-      !named.workId &&
-      !named.deletedAt &&
-      named.id === input.source
+  if (namedWork) {
+    if (
+      (intent.kind === "inherit" || intent.kind === "pick") &&
+      existing &&
+      existing.workId === namedWork.id &&
+      !existing.deletedAt
     ) {
-      return named.id;
+      return existing.id;
     }
+    if (intent.kind !== "fresh" && namedWork.default_id) return namedWork.default_id;
+  } else if (
+    intent.kind === "inherit" &&
+    existing &&
+    existing.projectId === input.projectId &&
+    !existing.workId &&
+    !existing.deletedAt
+  ) {
+    return existing.id;
   }
-  if (!fresh && !namedWork && named && input.source && requested !== input.source) {
-    const [source] = await tx
-      .select({ id: drafts.id })
-      .from(drafts)
-      .where(
-        and(
-          eq(drafts.id, input.source),
-          eq(drafts.projectId, input.projectId),
-          isNull(drafts.workId),
-          isNull(drafts.deletedAt),
-        ),
-      );
-    if (source) return source.id;
-  }
-  const id = !named && !fresh && !namedWork && requested ? requested : newDraftId();
+  const id = !namedWork && lookupId && !existing ? lookupId : newDraftId();
   await tx.insert(drafts).values({
     id,
     projectId: input.projectId,
@@ -249,7 +247,7 @@ export async function moveChatDraft(
     workId,
     projectId: row.project_id,
     userId: row.created_by,
-    requested,
+    intent: requested ? { kind: "pick", draftId: requested } : { kind: "workDefault" },
   });
   if (draftId !== row.draft_id)
     await tx.update(threads).set({ draftId }).where(eq(threads.id, threadId));
