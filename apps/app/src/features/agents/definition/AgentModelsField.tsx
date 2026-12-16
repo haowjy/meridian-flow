@@ -35,10 +35,19 @@ import type { AnchoredFindings } from "./anchored-findings";
 import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import { summarizeModels, summarizeReasoning } from "./property-summaries";
+import { definitionFieldCatalog, flowEffortOptions, initialValueForShape } from "./field-catalog";
+import { modelEntryFlowUseOf } from "./flow-use";
+import { NestedObjectFieldsEditor } from "./GenericFieldRow";
+import { isPlainObject, summarizeModels, summarizeReasoning } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 const DEFAULT_EFFORT_SENTINEL = "__default__";
+const OWNED_MODEL_ENTRY_KEYS: ReadonlySet<string> = new Set([
+  "model",
+  "when",
+  "no-fallback",
+  "effort",
+]);
 
 type NormalizedModelEntry = Record<string, JsonValue | undefined> & {
   model: string;
@@ -116,6 +125,51 @@ function buildModelsWriteChanges(
   return hasLoneModel ? [modelsChange, { kind: "remove", path: ["model"] }] : [modelsChange];
 }
 
+function rawModelsArray(reading: ReadableDefinitionReading): readonly JsonValue[] | null {
+  if (reading.frontmatter.some(([key]) => key === "model")) return null;
+  const entry = reading.frontmatter.find(([key]) => key === "models")?.[1];
+  return Array.isArray(entry) ? entry : null;
+}
+
+function buildModelFieldWriteChanges(
+  reading: ReadableDefinitionReading,
+  index: number,
+  key: string,
+  value: JsonValue | undefined,
+): PropertyChange[] {
+  const raw = rawModelsArray(reading);
+  if (raw && index >= 0 && index < raw.length) {
+    const item = raw[index];
+    if (isPlainObject(item)) {
+      if (value === undefined) {
+        if (!(key in item)) return [];
+        const remainingKeys = Object.keys(item).filter((k) => k !== key);
+        if (
+          remainingKeys.length === 1 &&
+          remainingKeys[0] === "model" &&
+          typeof item.model === "string"
+        ) {
+          return [{ kind: "set", path: ["models", index], value: item.model }];
+        }
+        return [{ kind: "remove", path: ["models", index, key] }];
+      }
+      return [{ kind: "set", path: ["models", index, key], value }];
+    }
+    if (typeof item === "string") {
+      if (value === undefined) return [];
+      return [{ kind: "set", path: ["models", index], value: { model: item, [key]: value } }];
+    }
+  }
+  const current = readModelEntries(reading);
+  if (index < 0 || index >= current.length) return [];
+  const next = [...current];
+  const copy = { ...next[index] };
+  if (value === undefined) delete copy[key];
+  else copy[key] = value;
+  next[index] = copy;
+  return buildModelsWriteChanges(reading, next);
+}
+
 function resolveModelOption(
   written: string,
   modelList: ModelList | undefined,
@@ -173,8 +227,15 @@ export function AgentModelsField({
   const [modelsUnaddressable, setModelsUnaddressable] = useState(false);
   const [effortUnaddressable, setEffortUnaddressable] = useState(false);
   const [pendingFocusWhenKey, setPendingFocusWhenKey] = useState<string | null>(null);
+  const [openExtra, setOpenExtra] = useState<{ rowKey: string; key: string } | null>(null);
   const reasoningId = useId();
   const experimentalNoteId = useId();
+
+  const modelsDef = definitionFieldCatalog("agent").find((def) => def.key === "models");
+  const extraModelFields =
+    modelsDef?.shape.type === "list" && modelsDef.shape.of.type === "object"
+      ? modelsDef.shape.of.fields.filter((def) => !OWNED_MODEL_ENTRY_KEYS.has(def.key))
+      : [];
 
   const agentEffort = fields.effort;
   const hasAgentEffort = agentEffort !== null && agentEffort !== "auto";
@@ -196,6 +257,30 @@ export function AgentModelsField({
           const next = updater(current);
           if (!next) return [];
           return buildModelsWriteChanges(latest, next);
+        },
+        { discrete },
+      );
+      setModelsUnaddressable(!ok);
+      return ok;
+    },
+    [editable, held, write],
+  );
+
+  const mutateModelField = useCallback(
+    (
+      model: string,
+      occurrence: number,
+      key: string,
+      value: JsonValue | undefined,
+      discrete = true,
+    ): boolean => {
+      if (held || !editable) return false;
+      const ok = write(
+        (latest) => {
+          const current = readModelEntries(latest);
+          const idx = findEntryIndex(current, model, occurrence);
+          if (idx < 0) return [];
+          return buildModelFieldWriteChanges(latest, idx, key, value);
         },
         { discrete },
       );
@@ -248,21 +333,24 @@ export function AgentModelsField({
         onOpen={() => {
           const name = preferredWrittenName(option, modelList?.aliases ?? {});
           setPickerOpen(false);
-          mutateModels((current) => [...current, { model: name }]);
+          if (held || !editable) return;
+          const ok = write((latest) => {
+            const raw = rawModelsArray(latest);
+            if (raw) return [{ kind: "set", path: ["models", raw.length], value: name }];
+            return buildModelsWriteChanges(latest, [...readModelEntries(latest), { model: name }]);
+          });
+          setModelsUnaddressable(!ok);
         }}
       />
     </li>
   );
 
-  const reasoningLevels = modelList?.reasoningLevels ?? [
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-  ];
+  const effortChoices = flowEffortOptions();
+  const effortSummaryByValue = new Map<string, string>(
+    effortChoices.map((option) => [option.value, option.summary]),
+  );
+  const autoEffortSummary = effortSummaryByValue.get("auto");
+  const selectableEffortOptions = effortChoices.filter((option) => option.value !== "auto");
   const agentEffortValue = !agentEffort || agentEffort === "auto" ? "" : agentEffort;
 
   return (
@@ -344,16 +432,12 @@ export function AgentModelsField({
                   ? undefined
                   : t`Skipped unless a chat or caller names it`,
                 onSelect: () =>
-                  mutateModels((current) => {
-                    const idx = findEntryIndex(current, entry.model, occurrence);
-                    if (idx < 0) return null;
-                    const next = [...current];
-                    const copy = { ...next[idx] };
-                    if (copy["no-fallback"]) delete copy["no-fallback"];
-                    else copy["no-fallback"] = true;
-                    next[idx] = copy;
-                    return next;
-                  }),
+                  mutateModelField(
+                    entry.model,
+                    occurrence,
+                    "no-fallback",
+                    entry["no-fallback"] ? undefined : true,
+                  ),
               },
               {
                 id: "when",
@@ -364,32 +448,53 @@ export function AgentModelsField({
                     : t`A line that tells a caller when to pick this model`,
                 onSelect: () => {
                   const adding = !("when" in entry);
-                  const ok = mutateModels((current) => {
-                    const idx = findEntryIndex(current, entry.model, occurrence);
-                    if (idx < 0) return null;
-                    const next = [...current];
-                    const copy = { ...next[idx] };
-                    if ("when" in copy) delete copy.when;
-                    else copy.when = "";
-                    next[idx] = copy;
-                    return next;
-                  });
+                  const ok = mutateModelField(
+                    entry.model,
+                    occurrence,
+                    "when",
+                    adding ? "" : undefined,
+                  );
                   if (ok && adding) setPendingFocusWhenKey(rowKey);
                 },
               },
+              ...extraModelFields
+                .filter((def) => def.status === "current" && !(def.key in entry))
+                .map((def, extraIdx) => ({
+                  id: `extra:${def.key}`,
+                  label: def.key,
+                  detail: def.summary,
+                  separatorBefore: extraIdx === 0,
+                  onSelect: () => {
+                    const ok = mutateModelField(
+                      entry.model,
+                      occurrence,
+                      def.key,
+                      initialValueForShape(def.shape, def.default),
+                    );
+                    if (ok) setOpenExtra({ rowKey, key: def.key });
+                  },
+                })),
               {
                 id: "remove",
                 label: t`Remove`,
                 tone: "destructive",
                 separatorBefore: true,
-                onSelect: () =>
-                  mutateModels((current) => {
+                onSelect: () => {
+                  if (held || !editable) return;
+                  const ok = write((latest) => {
+                    const current = readModelEntries(latest);
                     const idx = findEntryIndex(current, entry.model, occurrence);
-                    if (idx < 0) return null;
+                    if (idx < 0) return [];
+                    const raw = rawModelsArray(latest);
+                    if (raw && raw.length > 1) {
+                      return [{ kind: "remove", path: ["models", idx] }];
+                    }
                     const next = [...current];
                     next.splice(idx, 1);
-                    return next;
-                  }),
+                    return buildModelsWriteChanges(latest, next);
+                  });
+                  setModelsUnaddressable(!ok);
+                },
               },
             ];
 
@@ -440,17 +545,9 @@ export function AgentModelsField({
                     value={currentEffort || DEFAULT_EFFORT_SENTINEL}
                     disabled={!canEditEffort}
                     onValueChange={(nextValue) => {
-                      const nextEffort = nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue;
-                      mutateModels((current) => {
-                        const idx = findEntryIndex(current, entry.model, occurrence);
-                        if (idx < 0) return null;
-                        const next = [...current];
-                        const copy = { ...next[idx] };
-                        if (nextEffort) copy.effort = nextEffort;
-                        else delete copy.effort;
-                        next[idx] = copy;
-                        return next;
-                      });
+                      const nextEffort =
+                        nextValue === DEFAULT_EFFORT_SENTINEL ? undefined : nextValue;
+                      mutateModelField(entry.model, occurrence, "effort", nextEffort);
                     }}
                   >
                     <SelectTrigger
@@ -461,14 +558,23 @@ export function AgentModelsField({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent align="end">
-                      <SelectItem value={DEFAULT_EFFORT_SENTINEL}>
+                      <SelectItem
+                        value={DEFAULT_EFFORT_SENTINEL}
+                        note={hasAgentEffort ? undefined : autoEffortSummary}
+                      >
                         {hasAgentEffort ? t`Same as the Agent` : t`The model's own`}
                       </SelectItem>
                       {hasAgentEffort || currentEffort === "auto" ? (
-                        <SelectItem value="auto">{t`The model's own`}</SelectItem>
+                        <SelectItem value="auto" note={autoEffortSummary}>
+                          {t`The model's own`}
+                        </SelectItem>
                       ) : null}
                       {efforts.map((level) => (
-                        <SelectItem key={level} value={level}>
+                        <SelectItem
+                          key={level}
+                          value={level}
+                          note={effortSummaryByValue.get(level)}
+                        >
                           {reasoningName(level)}
                         </SelectItem>
                       ))}
@@ -508,6 +614,30 @@ export function AgentModelsField({
                     write={write}
                     onUnaddressable={setModelsUnaddressable}
                   />
+                ) : null}
+
+                {Object.keys(entry).some((key) => !OWNED_MODEL_ENTRY_KEYS.has(key)) ? (
+                  <div className="mb-1 pl-6">
+                    <NestedObjectFieldsEditor
+                      editor={editor}
+                      path={["models", index]}
+                      objectValue={Object.fromEntries(
+                        Object.entries(entry).filter(
+                          (pair): pair is [string, JsonValue] => pair[1] !== undefined,
+                        ),
+                      )}
+                      fields={extraModelFields}
+                      ownedKeys={OWNED_MODEL_ENTRY_KEYS}
+                      flowUseForKey={modelEntryFlowUseOf}
+                      showUnsetButtons={false}
+                      openChild={openExtra?.rowKey === rowKey ? openExtra.key : null}
+                      onOpenChildChange={(key) => setOpenExtra(key ? { rowKey, key } : null)}
+                      editable={editable}
+                      held={held}
+                      write={write}
+                      onUnaddressable={setModelsUnaddressable}
+                    />
+                  </div>
                 ) : null}
 
                 <FieldFindings findings={rowFindings} className="mb-1 pl-6" />
@@ -621,13 +751,16 @@ export function AgentModelsField({
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="start">
-              <SelectItem value={DEFAULT_EFFORT_SENTINEL}>{t`The model's own`}</SelectItem>
-              {reasoningLevels.map((level) => (
-                <SelectItem key={level} value={level}>
-                  {reasoningName(level)}
+              <SelectItem value={DEFAULT_EFFORT_SENTINEL} note={autoEffortSummary}>
+                {t`The model's own`}
+              </SelectItem>
+              {selectableEffortOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value} note={option.summary}>
+                  {reasoningName(option.value)}
                 </SelectItem>
               ))}
-              {agentEffortValue && !reasoningLevels.includes(agentEffortValue) ? (
+              {agentEffortValue &&
+              !selectableEffortOptions.some((option) => option.value === agentEffortValue) ? (
                 <SelectItem value={agentEffortValue}>{agentEffortValue}</SelectItem>
               ) : null}
             </SelectContent>
@@ -677,8 +810,7 @@ function ModelWhenInput({
       const entries = readModelEntries(latest);
       const index = findEntryIndex(entries, model, occurrence);
       if (index < 0) return [];
-      entries[index] = { ...entries[index], when: next };
-      return buildModelsWriteChanges(latest, entries);
+      return buildModelFieldWriteChanges(latest, index, "when", next);
     },
     value,
     write,
