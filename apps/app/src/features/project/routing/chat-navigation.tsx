@@ -176,3 +176,7 @@ export function useChatNavigation(): ChatNavigation {
   if (!navigation) throw new Error("Chat navigation requires a project route");
   return navigation;
 }
+
+export function useOptionalChatNavigation(): ChatNavigation | null {
+  return useContext(ChatNavigationContext);
+}

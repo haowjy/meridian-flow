@@ -13,6 +13,7 @@
     "i18n:sync": "lingui extract"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
     "@lingui/core": "^6.12.0",
     "@lingui/message-utils": "^6.12.0",
     "@lingui/react": "^6.12.0",
@@ -28,6 +29,7 @@
     "@meridian/project-tree": "workspace:*",
     "@meridian/prosemirror-schema": "workspace:*",
     "@meridian/thread-client": "workspace:*",
+    "@noble/hashes": "^2.4.0",
     "@tanstack/react-query": "^5.108.5",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.170.0",
@@ -63,6 +65,7 @@
     "lucide-react": "^1.88.0",
     "mermaid": "12.4.1",
     "nitro": "catalog:",
+    "onnxruntime-web": "1.31.1",
     "radix-ui": "^1.8.2",
     "react": "catalog:",
     "react-dom": "catalog:",

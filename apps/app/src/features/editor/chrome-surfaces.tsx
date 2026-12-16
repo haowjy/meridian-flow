@@ -1,6 +1,5 @@
 import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
-
 import { BLOCK_MOVEMENT_SURFACE_ID, BlockMovementSurface } from "./surfaces/blocks";
 import { FormattingMenu } from "./surfaces/formatting";
 import { ImageIngressOverlay } from "./surfaces/images";

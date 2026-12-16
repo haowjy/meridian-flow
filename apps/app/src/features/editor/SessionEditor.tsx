@@ -48,6 +48,7 @@ import {
   type NoteReference,
   useRegisterPageNotes,
 } from "@/features/project/note-popout/note-popout-context";
+import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,7 @@ import { editorColumnFill, editorProseClass, editorProseHorizontalInset } from "
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
+import { AiCheckStatus, FindingCardHost, ProseCheckRuntime } from "./prose-check";
 import { EditorReferencesPanel } from "./references/EditorReferencesPanel";
 import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
@@ -559,6 +561,12 @@ function ActiveSessionEditorView({
   const isNote = Boolean(holderUri && classifyDocumentKind(holderUri) === "note");
   const documentKind = isNote ? "note" : "chapter";
 
+  // The Notepad popout renders outside any pane.
+  const inPane = useOptionalPanePlace() !== null;
+  const eligibleProseCheckDocument =
+    identity.schemaType === "document" && !isNote && !documentInTrash && showWordCount;
+  const cleanMode = editorComments.viewMode === "clean";
+
   const chapterComments =
     editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
       <ChapterCommentsSection
@@ -713,6 +721,13 @@ function ActiveSessionEditorView({
             }
             bottomTrailing={
               <>
+                <AiCheckStatus
+                  editor={editor}
+                  projectId={projectId ?? null}
+                  documentId={documentId}
+                  holderUri={holderUri}
+                  cleanMode={cleanMode}
+                />
                 {projectId && documentInTrash ? (
                   <InTrashStatus documentId={documentId} />
                 ) : (
@@ -722,6 +737,22 @@ function ActiveSessionEditorView({
               </>
             }
             scrollRef={scrollContainerRef}
+          />
+          <ProseCheckRuntime
+            editor={editor}
+            scrollRef={scrollContainerRef}
+            documentId={documentId}
+            draftId={draftId}
+            active={active}
+            canOwn={inPane}
+            eligibleDocument={eligibleProseCheckDocument}
+            cleanMode={cleanMode}
+          />
+          <FindingCardHost
+            editor={editor}
+            projectId={projectId ?? null}
+            documentId={documentId}
+            holderUri={holderUri}
           />
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>

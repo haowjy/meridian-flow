@@ -1,8 +1,10 @@
-import type {
-  ReferenceOccurrence,
-  SkillOccurrence,
-  SubmittedReference,
-  UserMessageBlock,
+import {
+  FOLDED_SUMMARY_MAX_LENGTH,
+  type FoldedOccurrence,
+  type ReferenceOccurrence,
+  type SkillOccurrence,
+  type SubmittedReference,
+  type UserMessageBlock,
 } from "@meridian/contracts/protocol";
 import { type MarkupCodec, type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import { formatMarkdownLink } from "@meridian/markup/links";
@@ -14,6 +16,7 @@ import {
   type Sentinel,
 } from "./codec";
 import {
+  foldedOccurrence,
   parseReferenceNodeAttrs,
   referenceHtmlSpelling,
   referenceOccurrence,
@@ -30,7 +33,13 @@ function collectRawText(node: MessageDoc): string {
 
 function hasAuthoredContent(node: MessageDoc): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.length > 0);
-  if (node.type === "reference" || node.type === "composerSkill") return true;
+  if (
+    node.type === "reference" ||
+    node.type === "composerSkill" ||
+    node.type === "composerFolded"
+  ) {
+    return true;
+  }
   if (node.type === "horizontal_rule") return true;
   if (node.type === "image")
     return typeof node.attrs?.src === "string" && node.attrs.src.length > 0;
@@ -241,7 +250,7 @@ export function serializeMessageDoc(
   const sentinel = createSentinel(collectRawText(doc));
 
   const blocks: UserMessageBlock[] = [];
-  const occurrences: (ReferenceOccurrence | SkillOccurrence)[] = [];
+  const occurrences: (ReferenceOccurrence | SkillOccurrence | FoldedOccurrence)[] = [];
   const occurrenceMeta = new Map<number, { reference: ParsedReferenceNode; inTable: boolean }>();
   const references = new Map<string, SubmittedReference>();
   const activatedSkillSlugs: string[] = [];
@@ -305,6 +314,26 @@ export function serializeMessageDoc(
               ? { type: "text", text: placeholder, marks }
               : { type: "text", text: placeholder },
           );
+        }
+        continue;
+      }
+      if (node.type === "composerFolded") {
+        const rawSummary = node.attrs?.summary;
+        const foldedText = node.attrs?.text;
+        if (
+          typeof rawSummary === "string" &&
+          rawSummary.trim().length > 0 &&
+          typeof foldedText === "string" &&
+          foldedText.trim().length > 0
+        ) {
+          const summary =
+            rawSummary.length > FOLDED_SUMMARY_MAX_LENGTH
+              ? rawSummary.slice(0, FOLDED_SUMMARY_MAX_LENGTH)
+              : rawSummary;
+          const occurrence = foldedOccurrence({ summary, text: foldedText });
+          const id = occurrences.length;
+          occurrences.push(occurrence);
+          out.push({ type: "text", text: sentinel.format(id) });
         }
         continue;
       }

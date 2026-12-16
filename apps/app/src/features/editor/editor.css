@@ -1,4 +1,5 @@
 @import "./inline-review.css";
+@import "./prose-check/prose-check.css";
 
 .meridian-editor-shell {
   --editor-cursor-label-offset: 0.25rem;

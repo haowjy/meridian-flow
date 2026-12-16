@@ -1,0 +1,68 @@
+/* Prose check — ephemeral in-editor marks: wavy underlines on flagged phrases,
+   like a spellchecker. Shown only when "Show in text" is on and never in Clean
+   prose mode; hovering or clicking one opens its finding card. */
+
+.meridian-editor .ProseMirror .prose-check-flash {
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--color-primary) 13%, transparent);
+  transition: background-color 180ms ease-out;
+}
+
+/* Inline MELD hotspot underlines — shared by editor marks and bubble rows.
+   Wavy underline only, never background fill so Flow's yellow comment
+   highlights (--color-comment-bg) stay distinct. */
+.prose-check-squiggle {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.prose-check-squiggle-high {
+  text-decoration-color: color-mix(in oklab, var(--color-cinnabar) 72%, transparent);
+}
+
+.prose-check-squiggle-moderate {
+  text-decoration-color: color-mix(in oklab, var(--color-warning) 82%, transparent);
+}
+
+.meridian-editor .ProseMirror .prose-check-squiggle {
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color var(--default-transition-duration) ease-out;
+}
+
+.meridian-editor .ProseMirror .prose-check-squiggle-high:hover,
+.meridian-editor .ProseMirror .prose-check-squiggle-high.is-active {
+  background: color-mix(in oklab, var(--color-cinnabar) 10%, transparent);
+}
+
+.meridian-editor .ProseMirror .prose-check-squiggle-moderate:hover,
+.meridian-editor .ProseMirror .prose-check-squiggle-moderate.is-active {
+  background: color-mix(in oklab, var(--color-warning) 14%, transparent);
+}
+
+.prose-check-pill-pulse {
+  animation: proseCheckPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes proseCheckPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose-check-pill-pulse {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

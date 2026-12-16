@@ -69,6 +69,7 @@ have it:
 | Tree list connection | One tab's view of its list's connection | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
 | Right margin and view mode | Which margin panel is open (comments, references, or closed) under the active view mode | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md#right-margin-and-view-mode) |
+| AI check finding card | Whether an underline's card is closed, shown on hover, or pinned by a click or Alt+Enter | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md#ai-check-finding-card) |
 | Upload store | One file being sent from the editor or composer, plus server-status checks for foreign tokens | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
 | Foreign upload status | What an editor learns about an upload token owned elsewhere | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md#foreign-token-server-check) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
@@ -93,6 +94,7 @@ have it:
 | Sidebar version | Whether the sidebar and its actions show live or the picked Work's tree, and the focus-scoped sidebar Undo shortcut | [features/project](../../apps/app/src/features/project/.context/tree-version-state-machine.md) |
 | Panes | What main and the side show, and where an opened item lands | [features/project](../../apps/app/src/features/project/.context/pane-state-machine.md) |
 | Live document binding | One editor pane's hold on an open document | [features/project/context](../../apps/app/src/features/project/context/.context/state-machines.md) |
+| Local detector | Device state shared across tabs (Cache API install, On/Off, failure record), one worker start attempt per lock, and the owning editor's single-drain scoring queue | [core/prose-check](../../apps/app/src/core/prose-check/.context/state-machines.md) |
 | Server feed | The debug overlay's event stream | [features/debug](../../apps/app/src/features/debug/.context/state-machines.md) |
 
 ## Site

@@ -143,12 +143,28 @@ export function useChromeLayer(
       // one included, opened since: reopened by the same click, it keeps focus.
       if (chrome?.layers.length) return;
       if (editor.view.dom.closest('[aria-hidden="true"], [inert]')) return;
+      // If focus already moved to another surface (e.g. Add to chat / Ask AI
+      // focusing the chat composer, or clicking away into another pane), don't
+      // yank it back.
+      const active = document.activeElement;
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        !editor.view.dom.contains(active) &&
+        !active.closest('[role="menu"], [role="dialog"]')
+      ) {
+        return;
+      }
       const lane = returnFocusRef.current;
       if (lane) {
         lane();
         return;
       }
-      editor.commands.focus();
+      // Focus synchronously rather than via TipTap's deferred `commands.focus()`, so
+      // an action that schedules focus onto another surface next frame (e.g. Add to chat / Ask AI)
+      // isn't overwritten by a late rAF from this close.
+      editor.view.focus();
     },
     [chrome, editor, layerId],
   );

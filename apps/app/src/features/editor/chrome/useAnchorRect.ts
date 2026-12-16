@@ -7,9 +7,13 @@ import { manuscriptOverlay, type OverlayBox, overlayRect } from "./manuscript-ov
 
 export type AnchorRect = OverlayBox;
 
+/**
+ * `anchor` as a selector inside the editor is looked up again on every
+ * measure, for an anchor a decoration redraw replaces while it is shown.
+ */
 export function useAnchorRect(
   editor: Editor | null,
-  anchor: HTMLElement | null,
+  anchor: HTMLElement | string | null,
 ): AnchorRect | null {
   const [rect, setRect] = useState<AnchorRect | null>(null);
 
@@ -21,7 +25,13 @@ export function useAnchorRect(
 
     const measure = () => {
       const overlay = manuscriptOverlay(editor);
-      const box = overlay && overlayRect(overlay, anchor);
+      const element =
+        typeof anchor === "string"
+          ? editor && !editor.isDestroyed
+            ? editor.view.dom.querySelector(anchor)
+            : null
+          : anchor;
+      const box = overlay && element && overlayRect(overlay, element);
       setRect((previous) => {
         if (!box) return null;
         return previous && sameRect(previous, box) ? previous : box;
@@ -29,7 +39,7 @@ export function useAnchorRect(
     };
 
     measure();
-    return watchManuscriptLayout(editor, [anchor], measure);
+    return watchManuscriptLayout(editor, typeof anchor === "string" ? [] : [anchor], measure);
   }, [anchor, editor]);
 
   return rect;

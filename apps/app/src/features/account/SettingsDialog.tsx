@@ -53,6 +53,7 @@ import { ByoUsageList } from "@/features/billing/ByoUsageList";
 import { UsageCard } from "@/features/billing/UsageCard";
 import { ConnectedAppsSection } from "@/features/connected-apps/ConnectedAppsSection";
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
+import { LocalDetectorSettingsRow } from "@/features/editor/prose-check/LocalDetectorSettingsRow";
 import { AiAccountsSection } from "@/features/providers/AiAccountsSection";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { useTextSize } from "@/hooks/use-text-size";
@@ -351,11 +352,11 @@ function PreferencesSection({ presentation = "desktop" }: { presentation?: Secti
         description={<Trans>Appearance and behavior settings.</Trans>}
       />
 
-      <section className="space-y-4" aria-label={t`All your devices`}>
-        <PreferenceGroupHeading
-          title={<Trans>All your devices</Trans>}
-          description={<Trans>Saved to your account</Trans>}
-        />
+      <section
+        className="space-y-4 rounded-lg border border-border-subtle p-4"
+        aria-label={t`Synced`}
+      >
+        <PreferenceGroupHeading title={<Trans>Synced</Trans>} />
         <div className={rowClassName}>
           <span className={labelClassName}>
             <Trans>Theme</Trans>
@@ -408,13 +409,10 @@ function PreferencesSection({ presentation = "desktop" }: { presentation?: Secti
         <StatsForNerdsRow />
       </section>
       <section
-        className="mt-6 space-y-4 border-t border-border-subtle pt-5"
-        aria-label={t`This device`}
+        className="mt-4 space-y-4 rounded-lg border border-border-subtle p-4"
+        aria-label={t`This browser only`}
       >
-        <PreferenceGroupHeading
-          title={<Trans>This device</Trans>}
-          description={<Trans>Saved on this device only</Trans>}
-        />
+        <PreferenceGroupHeading title={<Trans>This browser only</Trans>} />
         <div className={rowClassName}>
           <span className={labelClassName}>
             <Trans>Text size</Trans>
@@ -435,6 +433,7 @@ function PreferencesSection({ presentation = "desktop" }: { presentation?: Secti
             </SelectContent>
           </Select>
         </div>
+        <LocalDetectorSettingsRow />
       </section>
     </div>
   );
@@ -488,19 +487,8 @@ function UsageSection() {
   );
 }
 
-function PreferenceGroupHeading({
-  title,
-  description,
-}: {
-  title: ReactNode;
-  description: ReactNode;
-}) {
-  return (
-    <header>
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-    </header>
-  );
+function PreferenceGroupHeading({ title }: { title: ReactNode }) {
+  return <h3 className="text-sm font-semibold text-foreground">{title}</h3>;
 }
 function PreferenceError<K extends SettingKey>({
   preference,

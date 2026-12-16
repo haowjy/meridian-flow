@@ -49,6 +49,7 @@ import { useOpenInEditor } from "@/features/project/context/open-project-documen
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { cn } from "@/lib/utils";
 import { ComposerAttachmentTray, registerLocalUploadPreview } from "../attachments";
+import { ComposerFoldedAtom, ComposerFoldedNode } from "./ComposerFoldedAtom";
 import { ComposerSkillAtom, ComposerSkillNode } from "./ComposerSkillAtom";
 import { ConnectionLine } from "./ConnectionLine";
 import {
@@ -87,7 +88,7 @@ export type ComposerUploadPort = Readonly<{
 
 export type ComposerProps = {
   initialDraft?: ComposerDraftSnapshot | null;
-  externalChange?: { seq: number; draft: ComposerDraftSnapshot | null };
+  externalChange?: { seq: number; draft: ComposerDraftSnapshot | null; focus?: boolean };
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onOpenReference?: (reference: { documentId: string; uri: string }) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
@@ -197,6 +198,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
           }),
       }),
+      ComposerFoldedNode.extend({
+        addNodeView: () =>
+          ReactNodeViewRenderer(ComposerFoldedAtom, {
+            className:
+              "max-w-full align-baseline [&:has([data-expanded])]:block [&:has([data-expanded])]:w-full",
+            attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
+            update: ({ oldNode, newNode }) => oldNode.eq(newNode),
+            stopEvent: ({ event }) => {
+              if (!(event.target instanceof Element)) return false;
+              if (event.type === "keydown") {
+                return Boolean(event.target.closest("[data-folded-toggle]"));
+              }
+              return Boolean(
+                event.target.closest("[data-folded-toggle], [data-folded-block-body]"),
+              );
+            },
+          }),
+      }),
       ComposerCommandExtension.configure({
         catalog: () => {
           const skills = availableSkillsRef.current;
@@ -301,7 +320,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   useLayoutEffect(() => {
     if (!editor || !external || external.seq === appliedChange.current) return;
     appliedChange.current = external.seq;
-    const { draft } = external;
+    const { draft, focus } = external;
     queueMicrotask(() => {
       if (editor.isDestroyed) return;
       const { state } = editor;
@@ -316,6 +335,21 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       if (draft && !(above && editor.isFocused))
         tr.setSelection(TextSelection.create(tr.doc, draft.selection.anchor, draft.selection.head));
       runSilent(() => editor.view.dispatch(tr), draft?.revision);
+      if (draft && focus) {
+        // Wait a frame so a closing popover or opening side panel finishes releasing focus/inert.
+        const focusEnd = () => {
+          if (editor.isDestroyed) return;
+          if (editor.view.dom.closest("[inert]")) {
+            requestAnimationFrame(() => {
+              if (!editor.isDestroyed) editor.commands.focus("end", { scrollIntoView: false });
+            });
+            return;
+          }
+          editor.commands.focus("end", { scrollIntoView: false });
+        };
+        requestAnimationFrame(focusEnd);
+        return;
+      }
       const active = document.activeElement;
       const focusFree =
         !active || active === document.body || !!regionRef.current?.contains(active);

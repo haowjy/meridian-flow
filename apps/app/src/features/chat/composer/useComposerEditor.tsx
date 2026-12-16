@@ -31,6 +31,7 @@ import {
   composerSelection,
   pickedRowReference,
   plainComposerDoc,
+  serializeComposerText,
   snapshotComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
@@ -302,6 +303,29 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const editorProps = useMemo<EditorProps>(
     () => ({
       handleDOMEvents,
+      clipboardTextSerializer: (copied, view) => {
+        const schema = view.state.schema;
+        let content = copied.content;
+        if (content.firstChild?.type.spec.tableRole === "row") {
+          if (content.childCount === 1 && content.firstChild.childCount === 1) {
+            content = content.firstChild.firstChild?.content ?? Fragment.empty;
+          } else {
+            content = Fragment.from(schema.nodes.table.create(null, content));
+          }
+        }
+        const blocks: PMNode[] = [];
+        if (content.firstChild?.isInline) {
+          blocks.push(schema.nodes.paragraph.create(null, content));
+        } else {
+          content.forEach((node) => {
+            blocks.push(node);
+          });
+        }
+        return serializeComposerText({
+          type: "doc",
+          content: blocks.map((node) => node.toJSON()),
+        });
+      },
       transformPastedHTML: (html) => transformComposerPastedHTML(sanitizePastedHTML(html)),
       attributes: {
         "aria-label": ariaLabel,

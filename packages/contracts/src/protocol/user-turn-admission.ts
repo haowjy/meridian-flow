@@ -30,10 +30,19 @@ export type SkillOccurrence = {
   description: string;
 };
 
+export const FOLDED_SUMMARY_MAX_LENGTH = 240;
+
+export type FoldedOccurrence = {
+  type: "folded";
+  summary: string;
+  text: string;
+};
+
 export type UserMessageBlock =
   | { type: "text"; text: string }
   | ReferenceOccurrence
-  | SkillOccurrence;
+  | SkillOccurrence
+  | FoldedOccurrence;
 
 export type AdmittedMessageBlock =
   | Exclude<UserMessageBlock, ReferenceOccurrence>
@@ -127,6 +136,10 @@ export function unavailableReferenceModelText(
   }
 }
 
+function assertNever(value: never): never {
+  throw new Error(`Unexpected block variant: ${JSON.stringify(value)}`);
+}
+
 export function userMessageTurnBlock(block: AdmittedMessageBlock): {
   blockType: "text" | "media";
   content: JsonValue;
@@ -148,8 +161,12 @@ export function userMessageTurnBlock(block: AdmittedMessageBlock): {
           ...(block.previewDimensions ? { previewDimensions: block.previewDimensions } : {}),
         } satisfies StoredMediaPart,
       };
-    default:
+    case "reference":
+    case "skill":
+    case "folded":
       return { blockType: "text", content: { ...block } };
+    default:
+      return assertNever(block);
   }
 }
 
@@ -175,6 +192,8 @@ export function userMessageBlocksFromTurn(
     }
     const skill = skillOccurrenceContent(block);
     if (skill) return [skill];
+    const folded = foldedOccurrenceContent(block);
+    if (folded) return [folded];
     return typeof block.textContent === "string" && block.textContent.length > 0
       ? [{ type: "text", text: block.textContent }]
       : [];
@@ -351,4 +370,33 @@ export function skillOccurrenceContent(block: {
     return null;
   }
   return content as SkillOccurrence;
+}
+
+export function foldedOccurrenceContent(block: {
+  blockType: unknown;
+  content: unknown;
+}): FoldedOccurrence | null {
+  if (
+    block.blockType !== "text" ||
+    !block.content ||
+    typeof block.content !== "object" ||
+    Array.isArray(block.content)
+  ) {
+    return null;
+  }
+  const content = block.content as Record<string, unknown>;
+  const keys = Object.keys(content).sort();
+  if (
+    keys.length !== 3 ||
+    !["summary", "text", "type"].every((key, index) => keys[index] === key) ||
+    content.type !== "folded" ||
+    typeof content.summary !== "string" ||
+    content.summary.trim().length === 0 ||
+    content.summary.length > FOLDED_SUMMARY_MAX_LENGTH ||
+    typeof content.text !== "string" ||
+    content.text.trim().length === 0
+  ) {
+    return null;
+  }
+  return content as FoldedOccurrence;
 }

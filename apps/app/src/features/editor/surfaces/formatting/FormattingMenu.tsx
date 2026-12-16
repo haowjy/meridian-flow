@@ -9,12 +9,16 @@ import {
   Link as LinkIcon,
   MessageSquareDashed,
   MessageSquarePlus,
+  MessageSquareQuote,
   Repeat,
   Strikethrough,
 } from "lucide-react";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { openLinkForm } from "@/core/editor/links/editor";
+import { documentDisplayName } from "@/features/chat/document-display-name";
+import { formatPassageFoldedText, useStageInChat } from "@/features/chat/stage-in-chat";
 import { cn } from "@/lib/utils";
 import {
   EditorMenu,
@@ -25,6 +29,7 @@ import {
   EditorMenuSubTrigger,
 } from "../../chrome";
 import { useEditorCommentActions } from "../../comments";
+import { useEditorScope } from "../../editor-scope";
 import { highlightRange } from "../../range-highlight";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
@@ -59,6 +64,44 @@ const menuSelectionKey = new PluginKey<DecorationSet>("formatting-menu-selection
 export function FormattingMenu({ editor }: { editor: Editor }) {
   const [anchor, setAnchor] = useState<FormattingMenuPoint | null>(null);
   const commentActions = useEditorCommentActions();
+  const scope = useEditorScope();
+  const { canEditSpace } = useSpaceRole(scope.projectId ?? "");
+  const canAddToChat = Boolean(
+    scope.projectId && scope.documentId && scope.holderUri && canEditSpace,
+  );
+  const stageInChat = useStageInChat(scope.projectId);
+
+  const handleAddToChat = () => {
+    if (!scope.documentId || !scope.holderUri) return;
+    const { state } = editor;
+    let { from, to } = state.selection;
+    if (from === to) {
+      const { $from } = state.selection;
+      if ($from.parent.isTextblock) {
+        from = $from.start();
+        to = $from.end();
+      }
+    }
+    const passage = state.doc.textBetween(from, to, "\n\n").trim();
+    const docTitle = documentDisplayName(scope.holderUri);
+    const reference = {
+      kind: "document" as const,
+      documentId: scope.documentId,
+      uri: scope.holderUri,
+      label: docTitle,
+    };
+    if (!passage) {
+      stageInChat({ reference });
+      return;
+    }
+    stageInChat({
+      reference,
+      folded: {
+        summary: t`Passage from ${docTitle}`,
+        text: formatPassageFoldedText(docTitle, passage),
+      },
+    });
+  };
 
   useFormattingMenuDoors(editor, setAnchor);
 
@@ -112,6 +155,12 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
             <EditorMenuItem onSelect={commentActions.openCommentComposer}>
               <MessageSquarePlus />
               {t`Add comment`}
+            </EditorMenuItem>
+          ) : null}
+          {canAddToChat ? (
+            <EditorMenuItem onSelect={handleAddToChat}>
+              <MessageSquareQuote />
+              {t`Add to chat`}
             </EditorMenuItem>
           ) : null}
           {model.inTable ? (

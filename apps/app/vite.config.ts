@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lingui } from "@lingui/vite-plugin";
@@ -5,11 +6,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { resolveReleaseId } from "../../tools/release/release-id.mjs";
 
 import { apiHttpDevProxyPlugin } from "./dev/api-http-dev-proxy-plugin";
 import { readOptionalEnvString } from "./src/core/env";
+import { MELD_MODEL_SPEC } from "./src/core/prose-check/model-spec";
 import { APP_SSR_NO_EXTERNAL } from "./src/server/ssr-no-external";
 
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +19,78 @@ const repoRoot = path.resolve(appRoot, "../..");
 const loroBrowserShim = path.resolve(appRoot, "src/core/transport/loro-crdt-browser.ts");
 const repoLogsDir = path.join(repoRoot, "logs");
 const linguiConfigPath = fileURLToPath(new URL("./lingui.config.ts", import.meta.url));
+
+const ortPackageDir = path.resolve(appRoot, "node_modules/onnxruntime-web");
+const ortDistDir = path.join(ortPackageDir, "dist");
+/** The `onnxruntime-web` entries `meld.worker.ts` imports, one per tier. */
+const ORT_ENTRIES = ["./jspi", "./webgpu", "./wasm"] as const;
+
+/**
+ * The runtime files the pinned ORT entries fetch from `wasmPaths`, read from
+ * the entries themselves so a version bump can't silently drop one (the
+ * non-JSPI WebGPU entry wants `asyncify`, not `jsep`). Throws if one is missing.
+ */
+function requiredOrtRuntimeFiles(): string[] {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ortPackageDir, "package.json"), "utf8")) as {
+    version: string;
+    exports: Record<string, { import: Record<string, string> }>;
+  };
+  if (`/assets/ort-${pkg.version}/` !== MELD_MODEL_SPEC.ortWasmBasePath) {
+    throw new Error(
+      `onnxruntime-web ${pkg.version} does not match MELD_MODEL_SPEC.ortWasmBasePath ${MELD_MODEL_SPEC.ortWasmBasePath}`,
+    );
+  }
+  const files = new Set<string>();
+  for (const entry of ORT_ENTRIES) {
+    for (const target of Object.values(pkg.exports[entry]?.import ?? {})) {
+      const source = fs.readFileSync(path.join(ortPackageDir, target), "utf8");
+      for (const [name] of source.matchAll(/ort-wasm-simd-threaded[\w.]*\.mjs/g)) {
+        files.add(name);
+        files.add(name.replace(/\.mjs$/, ".wasm"));
+      }
+    }
+  }
+  const missing = [...files].filter((name) => !fs.existsSync(path.join(ortDistDir, name)));
+  if (files.size === 0 || missing.length > 0) {
+    throw new Error(`onnxruntime-web runtime files missing: ${missing.join(", ") || "none found"}`);
+  }
+  return [...files].sort();
+}
+
+function ortStaticAssetsPlugin(): Plugin {
+  const runtimeFiles = requiredOrtRuntimeFiles();
+  const allowedFiles = new Set(runtimeFiles);
+  const publicPrefix = MELD_MODEL_SPEC.ortWasmBasePath;
+
+  return {
+    name: "ort-static-assets",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqPath = (req.url ?? "").split("?")[0] ?? "";
+        if (!reqPath.startsWith(publicPrefix)) return next();
+        const fileName = reqPath.slice(publicPrefix.length);
+        if (!allowedFiles.has(fileName)) return next();
+        res.setHeader(
+          "Content-Type",
+          fileName.endsWith(".wasm") ? "application/wasm" : "text/javascript; charset=utf-8",
+        );
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+        fs.createReadStream(path.join(ortDistDir, fileName)).pipe(res);
+      });
+    },
+    generateBundle() {
+      if (this.environment.name !== "client") return;
+      for (const fileName of runtimeFiles) {
+        this.emitFile({
+          type: "asset",
+          fileName: `${publicPrefix.slice(1)}${fileName}`,
+          source: fs.readFileSync(path.join(ortDistDir, fileName)),
+        });
+      }
+    },
+  };
+}
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, repoRoot, "");
@@ -55,9 +129,13 @@ export default defineConfig(({ command, mode, isPreview }) => {
       tsconfigPaths: true,
     },
     optimizeDeps: {
-      exclude: ["loro-crdt", "loro-crdt/web"],
+      // The dependency scan doesn't crawl worker entries: found late, the detector worker's
+      // tokenizer makes Vite re-optimize and reload the page right after the model download.
+      include: ["@huggingface/tokenizers"],
+      exclude: ["loro-crdt", "loro-crdt/web", "onnxruntime-web"],
     },
     plugins: [
+      ortStaticAssetsPlugin(),
       {
         name: "loro-crdt-client-wasm",
         enforce: "pre",

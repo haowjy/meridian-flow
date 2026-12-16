@@ -13,6 +13,7 @@
       "!**/.output",
       "!logs",
       "!tools/atlas/vendor",
+      "!tools/meld-export",
       "!**/.mars",
       "!**/.meridian",
       "!**/.meridian-work",

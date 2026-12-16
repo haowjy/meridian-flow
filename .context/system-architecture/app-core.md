@@ -11,6 +11,7 @@ flowchart LR
   core-project-tree["core-project-tree<br/><small>the tree's rows, sidebar Undo and bounced records</small>"]:::module
   core-uploads["core-uploads<br/><small>the upload store</small>"]:::module
   core-completion["core-completion<br/><small>what a suggestion menu offers</small>"]:::module
+  core-prose-check["core-prose-check<br/><small>browser MELD detector, worker, cache and scheduler</small>"]:::module
   documents["documents<br/><small>editor and draft review</small>"]:::context
   server["server<br/><small>the document socket</small>"]:::context
   documents -->|"1. opens a document session"| core-editor
@@ -24,12 +25,14 @@ flowchart LR
   core-project-tree -.->|"takes a TreeListSession from the caller"| core-tree-list
   core-editor -->|"tracks uploads in"| core-uploads
   core-editor -->|"offers suggestions from"| core-completion
+  documents -->|"checks open prose with"| core-prose-check
   %% at documents 0 170
   %% at core-editor 310 170
   %% at core-transport 675 170
   %% at server 1000 170
   %% at core-completion 0 0
   %% at core-uploads 0 365
+  %% at core-prose-check 0 555
   %% at core-project-tree 675 555
   %% at core-tree-list 675 365
   %% at core-local-copy 310 365
@@ -105,6 +108,17 @@ Keep it headless so the editor and composer share it.
 - Kind: module
 - Paths: `apps/app/src/core/completion`
 - Docs: [CONTEXT](../../apps/app/src/core/completion/.context/CONTEXT.md), [AGENTS](../../apps/app/src/core/completion/AGENTS.md)
+
+## core-prose-check
+
+Browser-only local MELD AI detector: device eligibility check, streaming download and Cache API storage, content-addressed IndexedDB score cache, WebGPU/DIP-WASM Web Worker lifecycle, and active-document scoring scheduler.
+
+Only `index.ts` crosses into the editor UI.
+
+- Kind: module
+- Paths: `apps/app/src/core/prose-check`
+- Docs: [CONTEXT](../../apps/app/src/core/prose-check/.context/CONTEXT.md)
+- Machines: [local detector](../../apps/app/src/core/prose-check/.context/state-machines.md)
 
 ## documents
 

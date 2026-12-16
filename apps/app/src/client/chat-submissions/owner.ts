@@ -8,7 +8,7 @@ import {
   nextOccurrence,
   type Occurrence,
   occurrenceKey,
-  projectWriterText,
+  writerTurnPreview,
 } from "@meridian/thread-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
@@ -376,7 +376,7 @@ export class ChatSubmissionOwner {
               ? {
                   kind: "message" as const,
                   turnId: targetTurn.id,
-                  preview: oneLinePreview(projectWriterText(targetTurn).text),
+                  preview: oneLinePreview(writerTurnPreview(targetTurn)),
                 }
               : null;
           if (!target.recoverEdit(editTarget, entry.draft, entry.recordId)) return false;

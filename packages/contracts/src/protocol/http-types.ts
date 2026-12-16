@@ -349,7 +349,12 @@ const userMessageBlockSchema = z.union([
     name: z.string(),
     description: z.string(),
   }),
-]);
+  z.object({
+    type: z.literal("folded"),
+    summary: z.string(),
+    text: z.string(),
+  }),
+]) satisfies z.ZodType<UserMessageBlock>;
 
 const handBackResultShape = {
   handedBack: z.array(

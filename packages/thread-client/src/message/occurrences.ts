@@ -1,7 +1,13 @@
 import { resolveDocumentHref, spellDocumentHref, storedHref } from "@meridian/contracts";
-import type { ReferenceOccurrence, SkillOccurrence } from "@meridian/contracts/protocol";
+import type {
+  FoldedOccurrence,
+  ReferenceOccurrence,
+  SkillOccurrence,
+} from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
 import type {
+  MessageFolded,
+  MessageFoldedNode,
   MessageReferenceAttrs,
   MessageReferenceNode,
   MessageSkill,
@@ -105,5 +111,20 @@ export function skillOccurrence(skill: MessageSkill): SkillOccurrence {
     slug: skill.slug,
     name: skill.name,
     description: skill.description,
+  };
+}
+
+export function foldedNode(folded: MessageFolded): MessageFoldedNode {
+  return {
+    type: "composerFolded",
+    attrs: { summary: folded.summary, text: folded.text },
+  };
+}
+
+export function foldedOccurrence(folded: MessageFolded): FoldedOccurrence {
+  return {
+    type: "folded",
+    summary: folded.summary,
+    text: folded.text,
   };
 }
