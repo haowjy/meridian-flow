@@ -153,33 +153,6 @@ export function importFetchErrorMessage(code: string): string {
   }
 }
 
-export function firstImportedFile(
-  packages: readonly ImportedPackage[],
-): { level: AgentsLevel; path: string } | null {
-  const candidates: { level: AgentsLevel; path: string }[] = [];
-  for (const pkg of packages) {
-    for (const entry of pkg.outcome.changes) {
-      if (entry.change !== "deleted") {
-        candidates.push({ level: pkg.level, path: entry.path });
-      }
-    }
-    if (pkg.outcome.changes.length === 0) {
-      for (const file of pkg.textFiles ?? []) {
-        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
-      }
-      for (const file of pkg.outcome.leftOut) {
-        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
-      }
-    }
-  }
-  const skill = candidates.find(({ path }) => /(?:^|\/)SKILL\.md$/.test(path));
-  if (skill) return skill;
-  const agent = candidates.find(({ path }) => /(?:^|\/)agents\/[^/]+\.md$/.test(path));
-  if (agent) return agent;
-  const content = candidates.find(({ path }) => !/(?:^|\/)(?:import|mars)\.toml$/.test(path));
-  return content ?? candidates[0] ?? null;
-}
-
 export function openAgentsManager(
   projectId: string,
   selection?: Extract<AgentsManagerSelection, { kind: "builtin" | "package" }>,

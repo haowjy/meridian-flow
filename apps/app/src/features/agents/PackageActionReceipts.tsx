@@ -8,6 +8,7 @@ import {
   saveOutcomeSchema,
   undoAgentPackageResponseSchema,
 } from "@meridian/contracts/agents";
+import { Info } from "lucide-react";
 import { useAccountId } from "@/client/account/account-context";
 import {
   type AgentActionSurface,
@@ -19,15 +20,11 @@ import {
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { ActionNotice } from "@/components/app/ActionNotice";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
-import {
-  closeAgentsManager,
-  firstImportedFile,
-  type ImportedPackage,
-} from "./agents-manager-store";
-import { FindingsChip } from "./FindingsChip";
+import { closeAgentsManager, type ImportedPackage } from "./agents-manager-store";
 import { type PackageRef, packageLabel } from "./package-reference";
 import { FileLink, FileList } from "./ResultLists";
 import { notSavedCount, SaveResult } from "./SaveResult";
@@ -198,9 +195,20 @@ export function PackageActionReceipts({
               onDismiss={pending ? undefined : dismiss}
             >
               {detail ? (
-                <FindingsChip tone="neutral" heading={sentence} word={<Trans>Details</Trans>}>
-                  {() => detail}
-                </FindingsChip>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <IconButton label={t`Details`} className="shrink-0">
+                      <Info aria-hidden />
+                    </IconButton>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    className="z-[60] w-80 max-w-[calc(100vw-1rem)] p-2"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {detail}
+                  </PopoverContent>
+                </Popover>
               ) : null}
             </ActionNotice>
             {dependencies.length > 0 ? (
@@ -293,14 +301,8 @@ function ImportDetails({
   projectId: string;
   onOpenFile: OpenFile;
 }) {
-  const open = firstImportedFile(packages);
   return (
-    <div className="flex max-h-80 flex-col gap-1 overflow-y-auto p-2 text-xs">
-      {open ? (
-        <Button variant="quiet" size="xs" onClick={() => onOpenFile(open.level, open.path)}>
-          <Trans>Open file</Trans>
-        </Button>
-      ) : null}
+    <div className="flex max-h-80 flex-col gap-2 overflow-y-auto p-1 text-xs">
       {packages.map((entry) => {
         const textFiles = entry.textFiles;
         const textOnly = Boolean(textFiles?.length);
@@ -317,7 +319,7 @@ function ImportDetails({
         return (
           <section
             key={`${entry.level}:${entry.folder}`}
-            className="flex flex-col gap-1 border-t border-border-subtle pt-2"
+            className="flex flex-col gap-1 border-t border-border-subtle pt-2 first:border-t-0 first:pt-0"
           >
             <h3 className="wrap-anywhere font-medium text-foreground">{label}</h3>
             {textOnly && textFiles ? (

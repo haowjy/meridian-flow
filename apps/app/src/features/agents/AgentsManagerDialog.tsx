@@ -8,6 +8,7 @@ import {
 } from "@meridian/contracts/agents";
 import { ArrowLeft, Feather, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
@@ -20,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneTakeover } from "@/components/ui/phone-shell";
+import { usePortalContainer } from "@/components/ui/portal-container";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -162,7 +164,9 @@ function ManagerFloatingReceipts({
   onOpenFile: (level: PackageRef["level"], path: string) => void;
 }) {
   const deleteNotice = useDraftNotice(deleteNoticeKey(projectId));
-  return (
+  const portalContainer = usePortalContainer();
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div
       data-floating-notice
       className="pointer-events-none fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 empty:hidden"
@@ -184,7 +188,8 @@ function ManagerFloatingReceipts({
         className="flex max-w-full flex-col items-center gap-2"
         itemClassName={FLOATING_RECEIPT_PILL}
       />
-    </div>
+    </div>,
+    portalContainer ?? document.body,
   );
 }
 
