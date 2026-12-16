@@ -71,11 +71,6 @@ async function createAppServices(): Promise<AppServices> {
         run: createImportObjectSweeper(db, app.objectStore, app.documentSync),
       },
       {
-        name: "agent-upload-purge",
-        delayMs: RETENTION_PURGE_INTERVAL_MS,
-        run: app.agentUploadStaging.purge,
-      },
-      {
         name: "upload-sweep",
         delayMs: RETENTION_PURGE_INTERVAL_MS,
         run: () => app.uploadIntake.sweepAbandoned(),

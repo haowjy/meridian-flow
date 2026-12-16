@@ -33,8 +33,10 @@ support a draft must not land in Live.
 Live ancestry decides whether a Space file is inside `.mars/`; a draft move
 cannot change its write mode. A document operation gets its destination from the decision or grant, never
 from the chat's write mode. Once the destination is a draft, no fallback to
-Live: absence in that draft matters. A move across places copies, leaving the
-source's placement and owner unchanged. A reader of a fork needs grants to
+Live: absence in that draft matters. Choose the mode of each move from the
+source and the path it lands at, not the containing folder: a source named
+`.mars` moved into `/` lands in Live even in an array of ordinary draft moves.
+A move across places copies, leaving the source's placement and owner unchanged. A reader of a fork needs grants to
 the draft's origin and its document.
 
 A through-mount read needs access in both Spaces; its edit cap applies to the

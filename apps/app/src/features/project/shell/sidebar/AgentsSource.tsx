@@ -327,7 +327,7 @@ export function AgentsSource({
       const groups: RowMenuEntry[][] = [primary];
       if (
         row.level !== "builtin" &&
-        row.pkgStatus?.import?.url &&
+        row.pkgStatus?.import &&
         row.fileStatus?.upstream === "edited"
       ) {
         const upstreamGroup: RowMenuEntry[] = [
@@ -343,13 +343,7 @@ export function AgentsSource({
           ]);
           upstreamGroup.push({
             id: "take-upstream",
-            label: action.failure ? (
-              <Trans>Retry</Trans>
-            ) : action.undoable ? (
-              <Trans>Undo</Trans>
-            ) : (
-              action.label
-            ),
+            label: action.label,
             icon: RotateCcw,
             disabled: action.pending,
           });
@@ -380,7 +374,7 @@ export function AgentsSource({
               commit: row.pkgStatus?.import?.commit ?? null,
             });
           } else if (id === "take-upstream" && row.level !== "builtin") {
-            takeUpstream({ level: row.level, folder: row.folder }, "upstream", [row.path]).act();
+            takeUpstream({ level: row.level, folder: row.folder }, "upstream", [row.path]).apply();
           } else if (id === "package-details") {
             openAgentsManager(
               projectId,

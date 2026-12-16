@@ -221,4 +221,10 @@ export const undoImportResponseSchema = z.discriminatedUnion("ok", [
 export type UndoImportRequest = z.infer<typeof undoImportRequestSchema>;
 export type UndoImportResponse = z.infer<typeof undoImportResponseSchema>;
 
+export const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "build",
+]);
 export const MAX_IMPORT_UPLOAD_BYTES = 50 * 1024 * 1024;

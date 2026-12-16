@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import type { UserId } from "@meridian/contracts";
-import type { AgentsLevel } from "@meridian/contracts/agents";
+import type { CommandId, UserId } from "@meridian/contracts";
+import {
+  type AgentsLevel,
+  type RevertPackageRequest,
+  revertPackageResponseSchema,
+  type UndoRevertRequest,
+  undoRevertResponseSchema,
+} from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { runMigrations } from "@meridian/database/migration-runner";
@@ -308,18 +314,42 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   });
   const command = { commandId: randomUUID(), ...scope, folder: undoFolder, to: "saved" as const };
   const accountId = userId as UserId;
-  const authorize = async (id: string) => assert.equal(id, projectId);
-  const binaryResult = await app.packageReverts.revert(
-    accountId,
-    { ...command, folder, paths: [binary], commandId: randomUUID() },
-    authorize,
-  );
+  const submitRevert = async ({ commandId, ...body }: RevertPackageRequest) =>
+    revertPackageResponseSchema.parse(
+      await app.agentCommands(
+        { accountId, commandId: commandId as CommandId, scope, kind: "agent_revert", body },
+        async (write) => write(await app.agentCommandHistory.prepareRevert(accountId, body)),
+      ),
+    );
+  const submitUndo = async ({ commandId, revertCommandId }: UndoRevertRequest) => {
+    const receipt = await app.agentCommandHistory.revert(accountId, revertCommandId);
+    assert.ok(receipt);
+    return undoRevertResponseSchema.parse(
+      await app.agentCommands(
+        {
+          accountId,
+          commandId: commandId as CommandId,
+          scope,
+          kind: "agent_revert_undo",
+          body: { ...scope, revertCommandId },
+        },
+        (write) =>
+          write(() => app.agentCommandHistory.undoRevert(accountId, revertCommandId, receipt)),
+      ),
+    );
+  };
+  const binaryResult = await submitRevert({
+    ...command,
+    folder,
+    paths: [binary],
+    commandId: randomUUID(),
+  });
   assert.deepEqual(binaryResult, {
     undoable: false,
     reverted: [{ path: binary, change: "added", outcome: "kept" }],
   });
   assert.match((await read()).problems[binary], /stored file/);
-  const revert = () => app.packageReverts.revert(accountId, command, authorize);
+  const revert = () => submitRevert(command);
   const clear = setTestHook("command.beforeClaim", async () => {
     await apply({ [modified]: { base: edit, target: typing } });
   });
@@ -349,14 +379,14 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   assert.ok(deletedId);
   assert.deepEqual(await revert(), reverted);
   const undo = { commandId: randomUUID(), revertCommandId: command.commandId };
-  const undoRevert = () => app.packageReverts.undo(accountId, undo, authorize);
+  const undoRevert = () => submitUndo(undo);
   const restored = await undoRevert();
   assert.deepEqual(restored, { restored: [missing, extraPath], kept: [] });
   assert.deepEqual(await undoRevert(), restored);
-  assert.deepEqual(
-    await app.packageReverts.undo(accountId, { ...undo, commandId: randomUUID() }, authorize),
-    { restored: [], kept: [] },
-  );
+  assert.deepEqual(await submitUndo({ ...undo, commandId: randomUUID() }), {
+    restored: [],
+    kept: [],
+  });
   const afterUndoRevert = await read();
   assert.equal(afterUndoRevert.files[missing], undefined);
   assert.equal(afterUndoRevert.files[modified], typing);
@@ -368,17 +398,13 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   assert.ok(afterUndoTree.trash.some(({ node }) => node === recreatedId));
   // A second, scoped press changes text; its inverse restores exactly the text it replaced.
   const textCommand = { ...command, commandId: randomUUID(), paths: [modified] };
-  assert.deepEqual(await app.packageReverts.revert(accountId, textCommand, authorize), {
+  assert.deepEqual(await submitRevert(textCommand), {
     undoable: true,
     reverted: [{ path: modified, change: "changed", outcome: "reverted" }],
   });
   assert.equal((await read()).files[modified], fixture[modified]);
   assert.deepEqual(
-    await app.packageReverts.undo(
-      accountId,
-      { ...undo, revertCommandId: textCommand.commandId, commandId: randomUUID() },
-      authorize,
-    ),
+    await submitUndo({ ...undo, revertCommandId: textCommand.commandId, commandId: randomUUID() }),
     { restored: [modified], kept: [] },
   );
   assert.equal((await read()).files[modified], typing);

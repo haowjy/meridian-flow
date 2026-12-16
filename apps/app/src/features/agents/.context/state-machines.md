@@ -7,8 +7,8 @@ status, not draft review, reports what still needs a Save.
 
 ## Package commands
 
-Save, Discard, Take upstream's, Update, Import and the Save, Revert and
-Update inverses run on the [command driver](../../../../../../packages/command-driver/.context/state-machines.md).
+Save, Discard, Take upstream's, Update, Import and their
+inverses run on the [command driver](../../../../../../packages/command-driver/.context/state-machines.md).
 The lane is the level owner and package folder, shared by every surface.
 Save all journals one command per package in a single write. A missing answer
 is not a failure: the driver retries with the same identity after a reload.
@@ -20,6 +20,11 @@ each active command in journal order: Save hides changes, except files with
 Errors; Revert hides just the affected paths; Undo Save consumes its offer.
 Update has no predictable file result, so it displays progress only. Undo
 offers for Save and Update come from the files query when nothing is pending.
+Import and Revert keep their outcomes and inverses' outcomes in the account
+journal until dismissed together. Observation retires the optimistic overlay,
+not the receipt. A fresh files read started after settlement never projects
+old receipts, even on the first load of the journal. A per-file action can remove the row that submitted it; its
+receipt lives in the package toolbar or manager frame instead.
 Only the server changes room text: an optimistic write of that text by a
 browser would merge a second copy into the shared room.
 
@@ -34,12 +39,17 @@ stateDiagram-v2
   review --> review: recheck destination or plugin
   review --> source: edit the URL
   review --> pending: journal Import
-  pending --> receipt: command done and files read catches up
+  pending --> receipt: command done; files read retires the projection
   pending --> refused: command never landed
   refused --> pending: Retry the same reviewed source
   receipt --> undoing: Undo import
   undoing --> undone: files and Save reversed, later edits kept
-  undoing --> receipt: no usable answer or later Save
+  undoing --> undoing: unanswered, replay same command
+  undoing --> receipt: definite failure, Retry
+  undoing --> laterSave: later Save already in use
+  receipt --> [*]: dismiss
+  undone --> [*]: dismiss
+  laterSave --> [*]: dismiss
 ```
 
 Closing cancels the read-only check, not a journaled Import. Local review

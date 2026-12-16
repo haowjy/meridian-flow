@@ -172,10 +172,12 @@ export class CommandDriver {
     }));
   }
 
-  dismiss(id: string): Promise<void> {
+  dismiss(id: string, related: readonly string[] = []): Promise<void> {
     return this.mutate(({ records }) => {
       const record = records.find((candidate) => candidate.id === id);
-      if (!record || record.state === "sending") return { change: {}, result: undefined };
+      const linked = related.map((id) => records.find((record) => record.id === id));
+      if (!record || [record, ...linked].some((r) => r?.state === "sending"))
+        return { change: {}, result: undefined };
       const waiting =
         record.state === "never" && this.ports.kinds[record.kind]?.holdsLane === true
           ? records.filter(
@@ -187,7 +189,7 @@ export class CommandDriver {
             )
           : [];
       return {
-        change: { remove: [id, ...waiting.map((other) => other.id)] },
+        change: { remove: [id, ...related, ...waiting.map((other) => other.id)] },
         result: undefined,
       };
     });
@@ -378,7 +380,7 @@ export class CommandDriver {
         void this.deliver(record, delivery);
       else if (at > now) next = Math.min(next, at);
     }
-    for (const record of this.records) next = Math.min(next, expiry(record));
+    for (const record of this.records) next = Math.min(next, this.expiry(record));
     // Clamp long timers below 2^31 ms; larger setTimeout delays fire immediately
     if (next < Number.POSITIVE_INFINITY)
       this.wakeTimer = setTimeout(
@@ -405,11 +407,21 @@ export class CommandDriver {
     );
   }
 
+  private expiry(record: CommandRecord): number {
+    if (record.settledAt === undefined || this.ports.kinds[record.kind]?.retain?.(record))
+      return Number.POSITIVE_INFINITY;
+    if (record.state === "done" && record.observed) return record.settledAt + DONE_KEPT_MS;
+    if (record.state === "never") return record.settledAt + NEVER_KEPT_MS;
+    return Number.POSITIVE_INFINITY;
+  }
+
   private prune(now: number): void {
-    if (!this.records.some((record) => expiry(record) <= now)) return;
+    if (!this.records.some((record) => this.expiry(record) <= now)) return;
     this.mutate(({ records }) => ({
       change: {
-        remove: records.filter((record) => expiry(record) <= Date.now()).map((record) => record.id),
+        remove: records
+          .filter((record) => this.expiry(record) <= Date.now())
+          .map((record) => record.id),
       },
       result: undefined,
     })).then(undefined, (cause) =>
@@ -559,13 +571,6 @@ export class CommandDriver {
     });
     this.retryAt.delete(record.id);
   }
-}
-
-function expiry(record: CommandRecord): number {
-  if (record.settledAt === undefined) return Number.POSITIVE_INFINITY;
-  if (record.state === "done" && record.observed) return record.settledAt + DONE_KEPT_MS;
-  if (record.state === "never") return record.settledAt + NEVER_KEPT_MS;
-  return Number.POSITIVE_INFINITY;
 }
 
 function settled(record: CommandRecord, outcome: Outcome): CommandRecord {

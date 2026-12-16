@@ -78,7 +78,6 @@ export function PackageChanges({
                 </button>
                 {writable ? (
                   <PackageRevertAction
-                    available
                     action={reverts(pkg, "saved", [change.path])}
                     label={t`Discard changes to ${change.path}`}
                   />

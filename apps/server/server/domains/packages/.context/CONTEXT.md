@@ -30,7 +30,8 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   Project file mutations (including `save_agents` and Work edits) through
   one document-edit capability. Scoped bash denies apply to commands (not the
   entire bash tool) and accumulate through delegation. Scoped bash grants don't
-  give bash access. Flow can't enforce path or MCP scopes: a deny is broader
+  give bash access. Scoped Bash matching is a guardrail, not a security
+  boundary; the sandbox and file grants remain the boundary. Flow can't enforce path or MCP scopes: a deny is broader
   than written, and a scoped grant doesn't widen access.
 - Only Save publishes. Space and account Agent files are Live in every mode; the
   Live cut, not a Work draft, supplies unsaved changes. Preserve the last good file
@@ -56,7 +57,9 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   files (including binaries), and touch only the proposed document identities.
   New files go to Trash; missing files are recreated. Undo merges back what
   Revert actually wrote and restores its exact Trash delete IDs; it never
-  reconstructs those files from text or deletes an edited recreation.
+  reconstructs those files from text or deletes an edited recreation. The
+  original outcome is immutable; a done Undo that names it consumes the inverse
+  under that same owner key.
 
 ## Resolution and bindings
 
@@ -115,12 +118,15 @@ Import, dependency, baseline and Update behavior lives in
   fetches. Oversized entries are noted without inflating them; actual
   inflation is budgeted too. The SHA-256 pins the archive bytes. The ZIP is
   sent for review, where a successful check stages the bytes under the acting
-  account and digest for seven days. Import then needs only a JSON reference.
+  account and digest in the import object store. Import needs only that JSON reference.
+  The import sweep expires the bytes after seven days, rounded up to a day;
+  re-inspecting the same ZIP refreshes availability without racing deletion.
   Staging expires independently of retained baselines and command outcomes. An upload is a chosen import, not an upstream or a dependency.
   Its resolver-only identity answers from the supplied tree or retained baseline
   and is never fetched. The baseline still marks which files changed.
 - A receipt is scoped by actor, destination, and operation ID and committed
-  alongside its effects. Replay returns the stored outcome. Undo restores the
+  alongside its effects. The command outcome alone answers replay; the receipt
+  only holds the inverse. Undo restores the
   previous published revision (or none), and reverses actual file writes in
   one tree change. Delete only untouched created files of the same identity;
   merge replaced provenance, keep edited drafts and their manifest, and skip

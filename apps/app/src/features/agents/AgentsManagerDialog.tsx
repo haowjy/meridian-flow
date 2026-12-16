@@ -1,9 +1,14 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { AgentFileStatus, AgentPackageStatus } from "@meridian/contracts/agents";
+import {
+  type AgentFileStatus,
+  type AgentPackageStatus,
+  importPackageResponseSchema,
+} from "@meridian/contracts/agents";
 import { Feather, FileText, Package, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { useAccountId, useDocumentSessionRegistry } from "@/client/account/account-context";
+import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -26,14 +31,13 @@ import {
 import {
   type AgentsManagerSelection,
   closeAgentsManager,
-  dismissRecentImport,
   sameManagerSelection,
   selectAgentsManagerItem,
-  useAgentImportJobs,
   useAgentsManagerState,
 } from "./agents-manager-store";
 import { BuiltinAgentFileDialog } from "./BuiltinAgentFileDialog";
 import { ImportJobPane } from "./ImportJobPane";
+import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageImportPane } from "./PackageImportPane";
 import {
   BuiltinOverviewPane,
@@ -113,8 +117,15 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
 
 function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const state = useAgentsManagerState(projectId);
-  const accountId = useAccountId();
-  const jobs = useAgentImportJobs(projectId, state.selection);
+  const commands = useAgentCommandRecords(projectId);
+  const jobs = useMemo(
+    () =>
+      commands.filter(
+        (record): record is AgentCommand<"agent_import"> =>
+          record.kind === "agent_import" && (record.state !== "done" || !record.observed),
+      ),
+    [commands],
+  );
   const isPhone = usePhoneShell();
   const files = useAgentFiles(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
@@ -189,20 +200,30 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   }, [skillsQuery.skills]);
 
   const activeSelection: AgentsManagerSelection = useMemo(() => {
-    if (
-      state.selection?.kind !== "pending" ||
-      jobs.some((job) => job.id === (state.selection?.kind === "pending" && state.selection.id))
-    ) {
-      if (state.selection) return state.selection;
+    const selection = state.selection;
+    if (selection && selection.kind !== "pending") return selection;
+    if (selection?.kind === "pending") {
+      if (jobs.some((job) => job.id === selection.id)) return selection;
+      const record = commands.find((command) => command.id === selection.id);
+      if (record?.state === "done") {
+        const result = importPackageResponseSchema.parse(record.outcome?.result);
+        const first = result.ok && result.packages[0];
+        if (first) return { kind: "package", pkg: { level: first.level, folder: first.folder } };
+      }
     }
     const first = projectPackages[0] ?? userPackages[0];
     if (first) {
       return { kind: "package", pkg: { level: first.level, folder: first.folder } };
     }
     return { kind: "builtin" };
-  }, [jobs, state.selection, projectPackages, userPackages]);
+  }, [jobs, commands, state.selection, projectPackages, userPackages]);
 
   const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
+
+  const openManagerFile = (level: PackageRef["level"], path: string) => {
+    close();
+    openFile(level, path);
+  };
 
   const select = useCallback(
     (next: AgentsManagerSelection) => {
@@ -330,25 +351,23 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         status={activePackageStatus}
         files={filesByPackageKey.get(packageKey(activeSelection.pkg)) ?? EMPTY_PACKAGE_FILES}
         writable={activeSelection.pkg.level === "user" || canEditSpace}
-        recentImport={
-          state.recentImport?.accountId === accountId &&
-          state.recentImport.packages.some(
-            (p) => p.level === activeSelection.pkg.level && p.folder === activeSelection.pkg.folder,
-          )
-            ? state.recentImport
-            : null
-        }
         agentMetaByKey={agentMetaByKey}
         skillMetaBySlug={skillMetaBySlug}
-        onDismissRecentImport={() => dismissRecentImport(projectId)}
-        onOpenFile={(level, path) => {
-          close();
-          openFile(level, path);
-        }}
+        onOpenFile={openManagerFile}
         onOpenDiff={setDiffTarget}
       />
     );
 
+  const pane = (
+    <>
+      <PackageActionReceipts
+        projectId={projectId}
+        canEditSpace={canEditSpace}
+        onOpenFile={openManagerFile}
+      />
+      {rightPane}
+    </>
+  );
   const diffStatus = diffTarget ? statusOf(visiblePackages, diffTarget.pkg) : undefined;
   const diffImportInfo = diffTarget ? packageImportOf(diffStatus) : activePackageImport;
 
@@ -400,7 +419,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
               </nav>
             }
           >
-            <div className="flex min-h-0 flex-1 flex-col">{rightPane}</div>
+            <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
           </PhoneTakeover>
         ) : (
           <DialogContent
@@ -453,7 +472,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                 </nav>
               </aside>
 
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">{rightPane}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">{pane}</div>
             </div>
           </DialogContent>
         )}

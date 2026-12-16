@@ -74,14 +74,18 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
         ),
       );
       readSignal.throwIfAborted();
-      return listAgentFiles(readSignal, projectId);
+      const startedAt = Date.now();
+      return { files: await listAgentFiles(readSignal, projectId), startedAt };
     },
     enabled: projectReadEnabled(Boolean(projectId)),
     placeholderData: keepPreviousData,
     ...HINT_BACKED_QUERY,
   });
   const commands = useAgentCommandRecords(projectId);
-  return useMemo(() => projectAgentFiles(query.data ?? null, commands), [query.data, commands]);
+  return useMemo(
+    () => projectAgentFiles(query.data?.files ?? null, commands, query.data?.startedAt ?? 0),
+    [query.data, commands],
+  );
 }
 
 export function useSavedAgentFile(

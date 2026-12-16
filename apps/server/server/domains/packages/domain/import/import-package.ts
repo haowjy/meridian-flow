@@ -236,7 +236,7 @@ export function createPackageImporter(deps: {
     undoImport: (
       userId: string,
       request: UndoImportRequest,
-      runWrite: <T>(operation: () => Promise<T>) => Promise<T>,
+      runWrite: Parameters<typeof receipts.undo>[2],
     ) => receipts.undo(userId, request, runWrite, deps.onSaved),
     async inspectImport({
       fetcher,
@@ -344,10 +344,6 @@ export function createPackageImporter(deps: {
     }): Promise<ImportPackageResponse> {
       const { level, projectId, operationId } = request;
       const scope: ImportScope = { level, userId, projectId };
-      const replay = async () =>
-        operationId ? (await receipts.read(scope, operationId))?.response : undefined;
-      const prior = await replay();
-      if (prior) return prior;
       const budget = createFetchBudget();
       const fetched = await readTree(fetcher, request, budget, uploadedTree);
       if (!fetched.ok) return fetched;
@@ -364,7 +360,6 @@ export function createPackageImporter(deps: {
           const { changes, writes } = writesFor(here, live, plans);
           return {
             files: changes,
-            beforeApply: replay,
             recheck: (current, live) =>
               isDeepStrictEqual({ changes, writes }, writesFor(current, live, plans)),
             finish: async (written) => {

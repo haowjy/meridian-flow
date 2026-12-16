@@ -1,18 +1,13 @@
 import { t } from "@lingui/core/macro";
-import {
-  type AgentsLevel,
-  type ImportCommandRequest,
-  type ImportPackageResponse,
-  type InspectImportRequest,
-  type InspectImportResponse,
-  importPackageResponseSchema,
+import type {
+  AgentsLevel,
+  ImportCommandRequest,
+  ImportPackageResponse,
+  InspectImportRequest,
+  InspectImportResponse,
 } from "@meridian/contracts/agents";
-import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
-import { useAccountId } from "@/client/account/account-context";
-import { inspectAgentImport, undoAgentImport } from "@/client/api/agents-api";
-import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
-import { invalidateAgentReads } from "@/client/query/agent-files-cache";
+import { useSyncExternalStore } from "react";
+import { inspectAgentImport } from "@/client/api/agents-api";
 import type { PackageRef } from "./package-reference";
 import { ImportUploadError } from "./package-upload";
 
@@ -24,17 +19,6 @@ export type AgentsManagerSelection =
   | { kind: "pending"; id: string }
   | { kind: "package"; pkg: PackageRef }
   | { kind: "builtin" };
-
-type UndoState =
-  | { kind: "ready" | "pending" | "failed" | "later-save"; id: string }
-  | { kind: "undone"; keptEdits: boolean };
-
-export type RecentImportReceipt = {
-  accountId: string;
-  title: string;
-  packages: readonly ImportedPackage[];
-  undo: UndoState | null;
-};
 
 export type ImportSource = { url: string } | { upload: string; archive: Promise<Blob> };
 
@@ -59,8 +43,6 @@ export type AgentsManagerState = {
   selection: AgentsManagerSelection | null;
   defaultLevel: AgentsLevel;
   phase: AgentImportPhase;
-  recentImport: RecentImportReceipt | null;
-  shownImportId?: string;
 };
 
 const INITIAL_PASTE: AgentImportPhase = { kind: "paste", url: "", error: null };
@@ -69,7 +51,6 @@ const DEFAULT_STATE: AgentsManagerState = {
   selection: null,
   defaultLevel: "project",
   phase: INITIAL_PASTE,
-  recentImport: null,
 };
 
 const states = new Map<string, AgentsManagerState>();
@@ -237,11 +218,6 @@ export function selectAgentsManagerItem(
   write(projectId, { ...current, selection, defaultLevel: defaultLevel ?? current.defaultLevel });
 }
 
-export function dismissRecentImport(projectId: string) {
-  const current = read(projectId);
-  if (current.recentImport) write(projectId, { ...current, recentImport: null });
-}
-
 export function openAgentImport(
   projectId: string,
   defaultLevel: AgentsLevel = "project",
@@ -400,93 +376,6 @@ export async function runAgentImport(
       selection: { kind: "pending", id: record.id },
       phase: INITIAL_PASTE,
     });
-}
-
-export function useAgentImportJobs(projectId: string, selected: AgentsManagerSelection | null) {
-  const commands = useAgentCommandRecords(projectId);
-  const accountId = useAccountId();
-  const id = selected?.kind === "pending" ? selected.id : undefined;
-  const completed = commands.findLast(
-    (record) =>
-      record.kind === "agent_import" &&
-      record.body.projectId === projectId &&
-      (id === undefined || record.id === id) &&
-      record.state === "done" &&
-      record.observed,
-  );
-  useEffect(() => {
-    if (!completed) return;
-    const latest = read(projectId);
-    if (latest.shownImportId === completed.id) return;
-    const result = importPackageResponseSchema.parse(completed.outcome?.result);
-    const first = result.ok ? result.packages[0] : undefined;
-    const selected = latest.selection?.kind === "pending" && latest.selection.id === completed.id;
-    if (!first || !result.ok) {
-      if (selected) write(projectId, { ...latest, selection: { kind: "import" } });
-      return;
-    }
-    write(projectId, {
-      ...latest,
-      selection:
-        selected || latest.selection === null
-          ? { kind: "package", pkg: { level: first.level, folder: first.folder } }
-          : latest.selection,
-      shownImportId: completed.id,
-      recentImport: {
-        accountId,
-        title: completed.body.title ?? "",
-        packages: result.packages,
-        undo: result.undo ? { kind: "ready", id: result.undo } : null,
-      },
-    });
-  }, [completed, accountId, projectId]);
-  return commands.filter(
-    (r): r is AgentCommand<"agent_import"> =>
-      r.kind === "agent_import" && (r.state !== "done" || !r.observed || r.id === id),
-  );
-}
-
-export async function undoRecentImport(
-  projectId: string,
-  queryClient: QueryClient,
-  accountId: string,
-) {
-  const current = read(projectId);
-  const receipt = current.recentImport;
-  const state = receipt?.undo;
-  if (
-    !receipt ||
-    receipt.accountId !== accountId ||
-    (state?.kind !== "ready" && state?.kind !== "failed")
-  )
-    return;
-  const { id } = state;
-  const { level } = receipt.packages[0];
-  const update = (undo: UndoState) => {
-    const latest = read(projectId);
-    if (
-      latest.recentImport?.undo &&
-      "id" in latest.recentImport.undo &&
-      latest.recentImport.undo.id === id
-    )
-      write(projectId, { ...latest, recentImport: { ...latest.recentImport, undo } });
-  };
-  update({ kind: "pending", id });
-  try {
-    const result = await undoAgentImport({
-      level,
-      undo: id,
-      ...(level === "project" && { projectId }),
-    });
-    if (!result.ok) {
-      update({ kind: result.error.code === "later-save" ? "later-save" : "failed", id });
-      return;
-    }
-    update({ kind: "undone", keptEdits: result.keptEdits });
-    await invalidateAgentReads(queryClient, projectId, accountId);
-  } catch {
-    update({ kind: "failed", id });
-  }
 }
 
 export function useAgentsManagerState(projectId: string): AgentsManagerState {

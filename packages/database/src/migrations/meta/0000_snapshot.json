@@ -4,81 +4,6 @@
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.agent_upload_staging": {
-      "name": "agent_upload_staging",
-      "schema": "",
-      "columns": {
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "digest": {
-          "name": "digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bytes": {
-          "name": "bytes",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "agent_upload_staging_expiry": {
-          "name": "agent_upload_staging_expiry",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agent_upload_staging_account_id_users_id_fk": {
-          "name": "agent_upload_staging_account_id_users_id_fk",
-          "tableFrom": "agent_upload_staging",
-          "tableTo": "users",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "agent_upload_staging_account_id_digest_pk": {
-          "name": "agent_upload_staging_account_id_digest_pk",
-          "columns": [
-            "account_id",
-            "digest"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.agent_definition_revisions": {
       "name": "agent_definition_revisions",
       "schema": "",
@@ -4162,6 +4087,34 @@
           ],
           "isUnique": false,
           "where": "\"commands\".\"thread_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commands_undo_origin": {
+          "name": "commands_undo_origin",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"outcome\"->'result'->>'undid')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commands\".\"outcome\"->'result'->>'undid' IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

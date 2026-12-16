@@ -19,7 +19,6 @@ import { failImport, type ImportScope } from "./write-import-level.js";
 type Response = Extract<ImportPackageResponse, { ok: true }>;
 type Inverse = { documentId: string } & ({ digest: string } | { base: string; target: string });
 type Receipt = {
-  response: Response;
   root: string;
   packages: { folder: string; at: string | null; save: string | null }[];
   inverse: Record<string, Inverse>;
@@ -39,7 +38,6 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
   }
 
   return {
-    read,
     async keep(
       scope: ImportScope,
       operationId: string,
@@ -66,12 +64,12 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
           ? [{ folder, at: saves.get(folder)?.id ?? null, save: outcome.saveId ?? null }]
           : [],
       );
-      const reply = packages.length ? { ...response, undo: operationId } : response;
-      const receipt: Receipt = { response: reply, root, packages, inverse };
+      if (!packages.length) return response;
+      const receipt: Receipt = { root, packages, inverse };
       await store.keepSource(coordinateOf(scope, operationId), {
         receipt: JSON.stringify(receipt),
       });
-      return reply;
+      return { ...response, undo: operationId };
     },
     async undo(
       userId: string,
@@ -86,16 +84,13 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
       const { undo, ...target } = request;
       const scope = { ...target, userId };
       const owner = ownerOf(scope);
-      const coordinate = `${coordinateOf(scope, undo)}/undone`;
       return runWrite(async () => {
-        const [receipt, undone, live, saves] = await Promise.all([
+        const [receipt, live, saves] = await Promise.all([
           read(scope, undo),
-          store.readSourceAt(coordinate),
           levelFiles.read(scope),
           store.readSaved(owner),
         ]);
-        if (!receipt?.response.undo) return failImport("not-found", "Import receipt not found.");
-        if (undone) return { ok: true, keptEdits: undone.files.keptEdits === "true" };
+        if (!receipt?.packages.length) return failImport("not-found", "Import receipt not found.");
 
         const { held } = levelImports(scope.level, live);
         const retainedNames = new Set<string>();
@@ -158,7 +153,6 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
           const undone = await store.undoSave(owner, save, async () => {}, { allowFirst: true });
           if (!undone?.undone) throw new Error("The import receipt no longer holds its Save");
         }
-        await store.keepSource(coordinate, { keptEdits: String(keptEdits) });
         onSaved?.(userId, scope.projectId, scope.level);
         return { ok: true, keptEdits };
       });

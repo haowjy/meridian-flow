@@ -14,6 +14,8 @@ import { createContextImportTreeWriter } from "./adapters/context-tree-writer.js
 import { createDrizzleDocxImportFinishing } from "./adapters/drizzle-docx-finishing.js";
 import { createDrizzleImportRepository } from "./adapters/drizzle-import-repository.js";
 import { createDrizzleOrganizeQueue } from "./adapters/drizzle-organize-queue.js";
+import { sweepAgentUploads } from "./domain/agent-upload-staging.js";
+import { IMPORT_MAINTENANCE } from "./domain/maintenance-policy.js";
 import { sweepImportObjects } from "./domain/object-sweep.js";
 import {
   createImportOrganizer,
@@ -23,6 +25,7 @@ import { createImportAdmission } from "./domain/receive-admission.js";
 import { createImportUploadService, queryOpenImports } from "./domain/upload-service.js";
 import type { OrganizeWake } from "./ports/organize-wake.js";
 
+export { createAgentUploadStaging } from "./domain/agent-upload-staging.js";
 export { IMPORT_LIMITS, ImportError } from "./domain/manifest.js";
 export type { ImportPart } from "./domain/receipt.js";
 
@@ -121,17 +124,27 @@ export function createImportObjectSweeper(
   documents: CollabDomain,
 ) {
   const repository = createDrizzleImportRepository(db);
+  let nextAgentSweep = 0;
+  async function expiredAgentUploads() {
+    if (Date.now() < nextAgentSweep) return 0;
+    const swept = await sweepAgentUploads(objects);
+    nextAgentSweep = Date.now() + IMPORT_MAINTENANCE.resweepDelayMs;
+    return swept;
+  }
   return async () => {
-    const result = await sweepImportObjects(repository, objects, {
-      texts: {
-        discardUnborn: (documentIds) => documents.endDocumentRooms(documentIds as DocumentId[]),
-      },
-    });
+    const [result, sweptUploads] = await Promise.all([
+      sweepImportObjects(repository, objects, {
+        texts: {
+          discardUnborn: (documentIds) => documents.endDocumentRooms(documentIds as DocumentId[]),
+        },
+      }),
+      expiredAgentUploads(),
+    ]);
     if (result.failed.length)
       throw new AggregateError(
         result.failed.map((f) => f.cause),
         "Import sweep failed",
       );
-    return result.swept;
+    return result.swept + sweptUploads;
   };
 }

@@ -31,6 +31,7 @@ export const COMMAND_KINDS = [
   "agent_save",
   "agent_save_undo",
   "agent_import",
+  "agent_import_undo",
   "agent_update",
   "agent_update_undo",
   "agent_revert",

@@ -1,17 +1,39 @@
-import { undoImportRequestSchema } from "@meridian/contracts/agents";
-import { serializeTransport } from "@meridian/contracts/protocol";
+import { type UndoImportResponse, undoImportRequestSchema } from "@meridian/contracts/agents";
 import { createError, defineEventHandler, readBody } from "nitro/h3";
-import { withAgentImportEdit } from "../../../../lib/agent-package-http.js";
+import { runAgentPackageCommand } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
+import { splitCommandBody } from "../../../../lib/command-route.js";
 
 export default defineEventHandler(async (event) => {
   const auth = await requireAppUser(event);
-  const parsed = undoImportRequestSchema.safeParse(await readBody(event));
+  const { commandId, body } = splitCommandBody(await readBody(event));
+  const parsed = undoImportRequestSchema.safeParse(body);
   if (!parsed.success)
     throw createError({ statusCode: 400, message: "Invalid import undo request" });
-  return serializeTransport(
-    await withAgentImportEdit(auth, parsed.data, () =>
-      auth.app.agentImports.undoImport(auth.user.userId, parsed.data),
-    ),
+  const {
+    app,
+    user: { userId },
+  } = auth;
+  const request = parsed.data;
+  return runAgentPackageCommand<UndoImportResponse & { undid?: string }>(
+    event,
+    auth,
+    "agent_import_undo",
+    commandId,
+    request,
+    (write) =>
+      app.agentImports.undoImport(userId, request, (effect) =>
+        write(async () => {
+          const prior = await app.agentCommandHistory.undoOf(
+            userId,
+            "agent_import_undo",
+            request.undo,
+          );
+          if (prior) return prior;
+          const result = await effect();
+          return !result.ok ? result : { ...result, undid: request.undo };
+        }),
+      ),
+    (result) => (result.ok ? "done" : "refused"),
   );
 });

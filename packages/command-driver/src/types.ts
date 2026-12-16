@@ -55,6 +55,7 @@ export type CommandKind<Body = unknown> = {
   holdsLane?: boolean;
   ready?(record: CommandRecord<Body>, signal: AbortSignal): Promise<boolean> | Promise<void>;
   onSettled?(record: CommandRecord<Body>): void;
+  retain?(record: CommandRecord<Body>): boolean;
 };
 
 export type JournalState = { records: readonly CommandRecord[]; nextSeq: number };

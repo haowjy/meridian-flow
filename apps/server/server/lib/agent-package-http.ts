@@ -40,6 +40,7 @@ export async function runAgentPackageCommand<R>(
   body: AgentCommand["scope"],
   plan: Parameters<typeof auth.app.agentCommands<R>>[1],
   outcomeOf?: (result: R) => "done" | "refused",
+  publicResult: (result: R) => unknown = (result) => result,
 ) {
   try {
     const answer = await withAgentImportEdit(auth, body, () =>
@@ -56,7 +57,7 @@ export async function runAgentPackageCommand<R>(
       ),
     );
     if (outcomeOf?.(answer) === "refused") setResponseStatus(event, 422);
-    return serializeTransport(answer);
+    return serializeTransport(publicResult(answer));
   } catch (cause) {
     if (cause instanceof CommandConflictError) return throwCommandConflict();
     throw cause;

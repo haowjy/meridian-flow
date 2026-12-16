@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { MAX_IMPORT_UPLOAD_BYTES } from "@meridian/contracts/agents";
+import { MAX_IMPORT_UPLOAD_BYTES, SKIPPED_DIRECTORIES } from "@meridian/contracts/agents";
 import { zipSync } from "fflate";
 
 const tooLarge = () => new ImportUploadError(t`This package is too large to import.`);
@@ -17,6 +17,13 @@ async function pack(files: AsyncIterable<{ path: string; file: File }>) {
   let size = 0;
   let count = 0;
   for await (const { path, file } of files) {
+    if (
+      path
+        .split("/")
+        .slice(0, -1)
+        .some((part) => SKIPPED_DIRECTORIES.has(part))
+    )
+      continue;
     size += file.size;
     if (size > MAX_IMPORT_UPLOAD_BYTES) throw tooLarge();
     if (++count > 20_000)
@@ -57,8 +64,10 @@ async function* walk(
     if (children.length === 0) return;
     for (const entry of children) {
       const path = `${prefix}${entry.name}`;
-      if (entry.isDirectory) yield* walk(entry as FileSystemDirectoryEntry, `${path}/`);
-      else if (entry.isFile) {
+      if (entry.isDirectory) {
+        if (!SKIPPED_DIRECTORIES.has(entry.name))
+          yield* walk(entry as FileSystemDirectoryEntry, `${path}/`);
+      } else if (entry.isFile) {
         const file = await new Promise<File>((resolve, reject) =>
           (entry as FileSystemFileEntry).file(resolve, reject),
         );
