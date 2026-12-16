@@ -113,7 +113,9 @@ export function useAgentPackageUpdates(projectId: string, files: AgentFiles | nu
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
   const installed = (files?.packages ?? []).flatMap(({ level, folder, state, import: source }) =>
-    state !== "removed" && source?.url ? [`${level}|${folder}|${source.url}|${source.commit}`] : [],
+    state !== "removed" && source?.chosen && source.url
+      ? [`${level}|${folder}|${source.url}|${source.commit}`]
+      : [],
   );
   const { data } = useQuery({
     queryKey: ["agent-package-updates", accountId, projectId, installed.sort()],
@@ -125,7 +127,7 @@ export function useAgentPackageUpdates(projectId: string, files: AgentFiles | nu
     retry: false,
   });
   return (pkg: AgentPackageStatus | undefined) =>
-    pkg?.import && pkg.state !== "removed"
+    pkg?.import?.chosen && pkg.state !== "removed"
       ? data?.find(
           ({ level, folder, fromCommit }) =>
             level === pkg.level && folder === pkg.folder && fromCommit === pkg.import?.commit,

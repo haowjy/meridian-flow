@@ -12,13 +12,11 @@ export function PackageUpdate({
   pkg: { level, folder },
   surface,
   version,
-  onOpenRecord,
 }: {
   projectId: string;
   pkg: PackageRef;
   surface: "manager" | "sidebar";
   version?: string;
-  onOpenRecord?: () => void;
 }) {
   const pkg = { level, folder };
   const updates = useAgentCommands(projectId, surface);
@@ -33,10 +31,6 @@ export function PackageUpdate({
       className={compact ? "max-w-full text-jade-text" : "max-w-full"}
       disabled={updating}
       onClick={() => {
-        if (onOpenRecord) {
-          onOpenRecord();
-          return;
-        }
         if (surface === "manager") selectAgentsManagerItem(projectId, { kind: "package", pkg });
         void updates.submit("agent_update", pkg, pkg);
       }}

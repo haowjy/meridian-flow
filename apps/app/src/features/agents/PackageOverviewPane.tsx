@@ -118,10 +118,7 @@ export function PackageOverviewPane({
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
   const importInfo = packageImportOf(status);
-  const hasUnreadableImport =
-    status?.findings.some((finding) => finding.code === "flow.import-record-unreadable") ?? false;
-  const canUpdate =
-    writable && status?.state !== "removed" && (Boolean(importInfo?.url) || hasUnreadableImport);
+  const canUpdate = writable && status?.state !== "removed" && importInfo?.chosen && importInfo.url;
   const deletedUpstream = importInfo?.deleted ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
   const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
@@ -173,11 +170,6 @@ export function PackageOverviewPane({
               pkg={pkg}
               surface="manager"
               version={updateVersion}
-              onOpenRecord={
-                hasUnreadableImport
-                  ? () => onOpenFile(pkg.level, `${pkg.folder}import.toml`)
-                  : undefined
-              }
             />
           ) : null}
         </div>

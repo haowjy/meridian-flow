@@ -28,7 +28,7 @@ export function createPackageUpdateCheck() {
     }
     const updates = await Promise.all(
       packages.map(async ({ level, folder, state, import: installed }) => {
-        if (state === "removed" || !installed?.url) return;
+        if (state === "removed" || !installed?.chosen || !installed.url) return;
         try {
           const { owner, repo } = parseGithubUrl(
             installed.url.startsWith("https://") ? installed.url : `https://${installed.url}`,

@@ -154,7 +154,7 @@ Import, dependency, baseline and Update behavior lives in
   Use the newest version tag or, if there is none, the default branch.
   Flow excludes dependency version selectors from Mars graph inputs without
   changing upstream files. Already-installed dependencies stay where they
-  are until Update; Update also refreshes the dependencies it reaches.
+  are until their chosen import updates; dependencies do not update on their own.
   The reviewed commit identifies exactly what the writer saw; the taken
   commit and baseline support comparison and Undo, not release selection.
 - The starter writing pack uses the same GitHub import as any other package.

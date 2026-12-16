@@ -102,7 +102,6 @@ export function createPackageImporter(deps: {
         upload: "upload" in request ? request.upload : undefined,
       });
       const planned = await planImport(fetcher, budget, live, focus, loadBaseline);
-      if (!planned.ok) return planned;
       const { plans } = planned;
       const [root, ...dependencies] = plans;
       const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
@@ -214,7 +213,6 @@ export function createPackageImporter(deps: {
             upload: "upload" in request ? request.upload : undefined,
           });
           const planned = await planImport(fetcher, budget, here, focus, loadBaseline);
-          if (!planned.ok) return { answer: { response: planned } };
           const { plans, reachable } = planned;
           const [root] = plans;
           const group = await planVersionWrites(
