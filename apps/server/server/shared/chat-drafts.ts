@@ -10,7 +10,7 @@ import {
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { matchDraftReference, modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import { type AiWriteMode, settledWriteMode, workLifecycleState } from "@meridian/contracts/works";
-import { drafts, threadInboxMessages, threads, works } from "@meridian/database/schema";
+import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
@@ -221,21 +221,6 @@ export async function resolveChatDraft(
   return id;
 }
 
-async function clearQueuedWriteModeControls(tx: DrizzleDb, threadId: ThreadId): Promise<void> {
-  await tx
-    .update(threadInboxMessages)
-    .set({ deliveredAt: sql`now()` })
-    .where(
-      and(
-        eq(threadInboxMessages.threadId, threadId),
-        eq(threadInboxMessages.intent, "control"),
-        sql`${threadInboxMessages.body}->>'kind' = 'write_mode'`,
-        isNull(threadInboxMessages.deliveredAt),
-        isNull(threadInboxMessages.handedBackBy),
-      ),
-    );
-}
-
 export async function moveChatDraft(
   db: DrizzleDb,
   threadId: ThreadId,
@@ -248,14 +233,12 @@ export async function moveChatDraft(
     draft_work: WorkId | null;
     dest: WorkId | null;
     dest_mode: AiWriteMode;
-    ai_write_mode: AiWriteMode;
     project_id: ProjectId;
     created_by: UserId;
   }>(sql`
     SELECT t.draft_id, d.work_id AS draft_work,
       CASE WHEN w.is_no_work THEN NULL ELSE w.id END AS dest,
       w.default_ai_write_mode AS dest_mode,
-      t.ai_write_mode,
       t.project_id, t.created_by_user_id AS created_by
     FROM threads t LEFT JOIN drafts d ON d.id = t.draft_id, works w
     WHERE t.id = ${threadId}::uuid AND w.id = ${workId}::uuid
@@ -268,7 +251,6 @@ export async function moveChatDraft(
       .update(threads)
       .set({ draftId: null, aiWriteMode: "direct" })
       .where(eq(threads.id, threadId));
-    await clearQueuedWriteModeControls(tx, threadId);
     return;
   }
   const draftId = await resolveChatDraft(db, {
@@ -277,22 +259,9 @@ export async function moveChatDraft(
     userId: row.created_by,
     intent,
   });
-  const set: Partial<typeof threads.$inferInsert> = {};
-  if (draftId !== row.draft_id) set.draftId = draftId;
-  // Choosing a specific draft (named or new) means writing into it.
-  const nextMode =
-    intent.kind === "use" || intent.kind === "fresh"
-      ? settledWriteMode("draft", draftId)
-      : !row.draft_id
-        ? settledWriteMode(row.dest_mode, draftId)
-        : undefined;
-  if (nextMode !== undefined && nextMode !== row.ai_write_mode) {
-    set.aiWriteMode = nextMode;
-  }
-  if (Object.keys(set).length > 0) {
+  const set: Partial<typeof threads.$inferInsert> = { draftId };
+  if (!row.draft_id) set.aiWriteMode = settledWriteMode(row.dest_mode, draftId);
+  if (draftId !== row.draft_id || set.aiWriteMode !== undefined) {
     await tx.update(threads).set(set).where(eq(threads.id, threadId));
-  }
-  if (nextMode !== undefined) {
-    await clearQueuedWriteModeControls(tx, threadId);
   }
 }

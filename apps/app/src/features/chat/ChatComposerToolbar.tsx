@@ -1,5 +1,5 @@
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
-import { useHasPendingChatDraftPick, useSetChatDraft } from "@/client/query/draft-commands";
+import { useSetChatDraft } from "@/client/query/draft-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import {
   type ComposerAgentControlProps,
@@ -30,7 +30,6 @@ export function ChatComposerToolbar({
   const agent = useComposerAgentToolbarControl(agentProps);
   const thread = useDisplayedThread(projectId, threadId);
   const setChatDraft = useSetChatDraft(projectId, work.id);
-  const hasPendingDraftPick = useHasPendingChatDraftPick(threadId);
   const drafts = useComposerDrafts({
     projectId,
     work: thread ? work : null,
@@ -40,7 +39,7 @@ export function ChatComposerToolbar({
     },
   });
   const writeModeControl = useWriteModeToolbarControl({
-    value: hasPendingDraftPick ? "draft" : writeMode,
+    value: writeMode,
     onChoose: onWriteModeChange,
     drafts,
   });

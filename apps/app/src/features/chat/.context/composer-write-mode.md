@@ -29,10 +29,10 @@ composer keeps the mode on screen.
 
 The same menu chooses the chat's draft: Auto-apply, then the Work's drafts, then
 New draft. Drafts exist only in Works, so a No Work chat writes with Auto-apply
-and its composer has no Auto-apply/Draft chip. Choosing a specific draft (named
-or new) means writing into it: the server moves the chat and switches it to Draft
-mode in one `PUT /threads/:id/draft` command, so the composer does not send a
-second `write_mode` command. Composer choices
+and its composer has no Auto-apply/Draft chip. Choosing a draft is not a mode
+switch: picking a draft or New draft while on Auto-apply sends the writer's
+`write_mode: draft` control beside `PUT /threads/:id/draft`, which goes through
+the runtime's switch boundary and updates the Work default. Composer choices
 never change the sidebar's Work, draft or Live/Draft choice: what the writer looks
 at and where a chat writes are separate choices, so switching chats never moves
 the editor. The Versions menus tag the on-screen chat's draft "This chat" instead,

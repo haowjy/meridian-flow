@@ -60,12 +60,16 @@ export function useWriteModeToolbarControl({
         ? workDraftName(current)
         : t`Draft`;
   const label = t`AI writes to: ${localizedValue}`;
+  const toDraft = () => {
+    if (value !== "draft") onChoose("draft");
+  };
   const rows = drafts
     ? workDraftVersions(
         list,
         (id) => value === "draft" && id === drafts.currentId,
         (id) => {
-          if (value !== "draft" || id !== drafts.currentId) drafts.onPick(id);
+          toDraft();
+          if (id !== drafts.currentId) drafts.onPick(id);
         },
       )
     : [];
@@ -129,6 +133,7 @@ export function useWriteModeToolbarControl({
               <PickerSeparator />
               <PickerRow
                 onSelect={() => {
+                  toDraft();
                   drafts.onNew();
                   terminalClose();
                 }}

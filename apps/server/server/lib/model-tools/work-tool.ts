@@ -363,8 +363,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       };
     }
     if (resolved.kind === "matched") {
-      const alreadyOnDraft = resolved.draft.id === thread.draftId;
-      if (alreadyOnDraft && thread.effectiveAiWriteMode === "draft") {
+      if (resolved.draft.id === thread.draftId) {
         return {
           outcome: "unchanged",
           draftId: resolved.draft.id,
@@ -384,7 +383,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         };
       }
       return {
-        outcome: alreadyOnDraft ? "unchanged" : "switched",
+        outcome: "switched",
         draftId: resolved.draft.id,
         draftNumber: resolved.draft.number,
         draftLabel: resolved.draftLabel,

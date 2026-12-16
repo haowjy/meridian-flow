@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
         thread.projectId,
         selection,
       );
-      if (aiWriteMode !== thread.aiWriteMode || "draftId" in selection || workId === null) {
+      if (aiWriteMode !== thread.aiWriteMode) {
         await app.delivery.withThreadLock(thread.id as ThreadId, (tx) => tx.publishRunState());
       }
       return { status: "done", threadId: thread.id as ThreadId, draftId, workId };
