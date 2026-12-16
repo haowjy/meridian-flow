@@ -122,7 +122,7 @@ export function AiCheckPill({
   const { dotClass, label } = getPillPresentation(detector, documentCheck, flaggedCount, highCount);
 
   return (
-    <span className="inline-flex items-center gap-2.5 not-first:before:h-3 not-first:before:w-px not-first:before:bg-border not-first:before:content-['']">
+    <span className="inline-flex items-center gap-2.5 not-last:after:h-3 not-last:after:w-px not-last:after:bg-border not-last:after:content-['']">
       <button
         ref={triggerRef}
         type="button"
