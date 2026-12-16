@@ -14,7 +14,7 @@ export type OpenContextOptions = {
   focus?: true;
   afterCommit?: () => void;
   itemKey?: string | null;
-  review?: boolean;
+  review?: true;
   changeId?: string;
   isCurrent?: () => boolean;
   canCommit?: () => boolean;

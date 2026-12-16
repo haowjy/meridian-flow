@@ -85,7 +85,7 @@ export type DraftItemRef = {
   contextLocation: TreeLocation;
   documentName?: string;
   draftOnly?: boolean;
-  review?: boolean;
+  review?: true;
   changeId?: string;
 };
 
@@ -104,7 +104,7 @@ export type DocumentPlacementPort = (
     rootThreadId?: string;
     mount?: ShownMount;
   },
-  draft?: DraftPin & { review?: boolean; changeId?: string },
+  draft?: DraftPin & { review?: true; changeId?: string },
 ) => PanePlace;
 
 export type OpenInEditorRequest = {
@@ -462,7 +462,7 @@ export class ProjectDocumentNavigationAdapter {
       rootThreadId?: string;
       mount?: ShownMount;
     };
-    placementDraft?: DraftPin & { review?: boolean; changeId?: string };
+    placementDraft?: DraftPin & { review?: true; changeId?: string };
     isCurrent: () => boolean;
     commitMain: () => Promise<OpenDocumentOutcome>;
   }): Promise<OpenDocumentOutcome> {

@@ -169,7 +169,7 @@ export function prepareEditorDestination(
   address: ProjectAddress,
   target: ContextRouteRequest,
   itemKey?: string,
-  review?: boolean,
+  review?: true,
   changeId?: string,
 ) {
   const destination: ProjectDestination = target.path
@@ -188,7 +188,7 @@ export function prepareEditorDestination(
       : undefined;
   const owner = target.path ? scratchOwner : undefined;
   const item = target.path ? itemKey : undefined;
-  const reviewing = item && review ? true : undefined;
+  const reviewing = item ? review : undefined;
   const { owner: _previousOwner, ...previous } = address;
   return {
     ...previous,

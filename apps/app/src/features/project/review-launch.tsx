@@ -16,7 +16,7 @@ export type ItemLaunchTarget = {
   contextLocation: TreeLocation;
   documentName?: string;
   draftOnly?: boolean;
-  review?: boolean;
+  review?: true;
   focus?: { id: string };
   made?: true;
   replace?: true;

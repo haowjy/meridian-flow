@@ -184,6 +184,7 @@ export function reviewRows(
       (a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity),
     );
     const first = sorted[0];
+    if (!first) continue;
     const at = order.get(first.id) ?? Infinity;
     rows.push({
       id: first.id,

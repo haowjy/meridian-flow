@@ -472,7 +472,7 @@ export type PlacedItem =
 
 export type Place = (
   item: PlacedItem,
-  draft?: DraftPin & { review?: boolean; changeId?: string },
+  draft?: DraftPin & { review?: true; changeId?: string },
 ) => PanePlace;
 
 export function usePlace(): Place {
