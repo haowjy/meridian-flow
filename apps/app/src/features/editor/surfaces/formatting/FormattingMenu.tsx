@@ -10,8 +10,8 @@ import {
   Link as LinkIcon,
   MessageSquareDashed,
   MessageSquarePlus,
+  MessageSquareQuote,
   Repeat,
-  Sparkles,
   Strikethrough,
 } from "lucide-react";
 import { type ComponentType, useEffect, useRef, useState } from "react";
@@ -67,11 +67,13 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
   const commentActions = useEditorCommentActions();
   const scope = useEditorScope();
   const { canEditSpace } = useSpaceRole(scope.projectId ?? "");
-  const canAskAi = Boolean(scope.projectId && scope.documentId && scope.holderUri && canEditSpace);
+  const canAddToChat = Boolean(
+    scope.projectId && scope.documentId && scope.holderUri && canEditSpace,
+  );
   const stageInChat = useStageInChat(scope.projectId);
   const skipReturnFocus = useRef(false);
 
-  const handleAskAi = () => {
+  const handleAddToChat = () => {
     if (!scope.documentId || !scope.holderUri) return;
     skipReturnFocus.current = true;
     const { state } = editor;
@@ -165,10 +167,10 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
               {t`Add comment`}
             </EditorMenuItem>
           ) : null}
-          {canAskAi ? (
-            <EditorMenuItem onSelect={handleAskAi}>
-              <Sparkles />
-              {t`Ask AI`}
+          {canAddToChat ? (
+            <EditorMenuItem onSelect={handleAddToChat}>
+              <MessageSquareQuote />
+              {t`Add to chat`}
             </EditorMenuItem>
           ) : null}
           {model.inTable ? (

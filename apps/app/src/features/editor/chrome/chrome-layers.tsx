@@ -143,8 +143,9 @@ export function useChromeLayer(
       // one included, opened since: reopened by the same click, it keeps focus.
       if (chrome?.layers.length) return;
       if (editor.view.dom.closest('[aria-hidden="true"], [inert]')) return;
-      // If focus already moved to another surface (e.g. Ask AI focusing the
-      // chat composer, or clicking away into another pane), don't yank it back.
+      // If focus already moved to another surface (e.g. Add to chat / Ask AI
+      // focusing the chat composer, or clicking away into another pane), don't
+      // yank it back.
       const active = document.activeElement;
       if (
         active &&
