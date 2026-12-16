@@ -1,4 +1,4 @@
-import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
+import { type DocumentRevisionEvidence, userTurnRuns } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import {
@@ -454,10 +454,18 @@ function projectEntryBlocks(input: { segments: readonly TurnSegment[]; registry:
   for (const { turn, blocks } of input.segments) {
     const toolPairs = toolPairMap(blocks);
     const sorted = [...blocks].sort((left, right) => left.sequence - right.sequence);
-    for (const block of sorted) {
+    const runs =
+      turn.role === "user"
+        ? userTurnRuns(sorted)
+        : sorted.map((block) => ({ kind: "block" as const, block }));
+    for (const run of runs) {
+      if (run.kind === "text") {
+        described.push({ index: ++nextIndex, turn, item: { kind: "message", text: run.text } });
+        continue;
+      }
       const item = describeBlock({
         turn,
-        block,
+        block: run.block,
         registry: input.registry,
         toolPairs,
       });
@@ -500,8 +508,6 @@ function buildPageTurn(input: {
   const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
 
   const toolCalls: Tool[] = [];
-  const attachments: string[] = [];
-  const seenAttachments = new Set<string>();
   const items: HistoryItem[] = [];
   let usedTokens = 10;
   let hiddenEarlierMessages = 0;
@@ -520,15 +526,6 @@ function buildPageTurn(input: {
     }
 
     if (item.kind === "card") {
-      continue;
-    }
-
-    if (item.kind === "reference") {
-      const label = item.unavailable ? item.text : item.uri;
-      if (!seenAttachments.has(label)) {
-        seenAttachments.add(label);
-        attachments.push(label);
-      }
       continue;
     }
 
@@ -568,17 +565,13 @@ function buildPageTurn(input: {
     });
   }
 
-  if (attachments.length > 0) {
-    usedTokens += measure.tokens(`Attached: ${attachments.join(", ")}`) + 4;
-  }
-
   const saved = reportForSegments(segments, reports);
   const report = saved ? reportView(saved, REPORT_LINES) : undefined;
   if (report) usedTokens += measure.tokens(report.content) + 20;
 
-  const hasVisibleContent =
-    items.some((item) => item.kind !== "message" || Boolean(item.text?.trim())) ||
-    attachments.length > 0;
+  const hasVisibleContent = items.some(
+    (item) => item.kind !== "message" || Boolean(item.text?.trim()),
+  );
   const toolsSummary =
     !showTools && !hasVisibleContent && !report && toolCalls.length > 0
       ? summarizeToolCalls(toolCalls)
@@ -602,7 +595,6 @@ function buildPageTurn(input: {
       ...(from ? { from } : {}),
       ...(include.has("timestamps") ? { at: historyTime(turn) } : {}),
       items,
-      ...(attachments.length > 0 ? { attachments } : {}),
       ...(toolsSummary !== undefined ? { toolsSummary } : {}),
       ...(hasHidden ? { hidden } : {}),
       ...(report ? { report } : {}),
@@ -947,9 +939,6 @@ function matchSearchEntry(
     if (historyTurn.role === "assistant" && i !== lastAssistantMsgIdx) continue;
     turnParts.push(item.text);
   }
-  if (historyTurn.attachments?.length) {
-    turnParts.push(`Attached: ${historyTurn.attachments.join(", ")}`);
-  }
   if (historyTurn.toolsSummary) turnParts.push(historyTurn.toolsSummary);
   if (historyTurn.report?.content) turnParts.push(historyTurn.report.content);
   const turnSnippet = extractSnippet(turnParts.join("\n"), queryLower);
@@ -1153,14 +1142,6 @@ async function expandHistory(p: Projection, expand: number | string) {
         ...(result ? { result: result.text } : {}),
         ...(args.truncated || result?.truncated ? { truncated: true as const } : {}),
       };
-    } else if (item.kind === "reference") {
-      full = {
-        kind: "reference",
-        index: k,
-        uri: item.uri,
-        text: item.text,
-        tokens: tokens(item.text),
-      };
     } else {
       const capped = cap(item.text, budget);
       full = {
@@ -1194,17 +1175,6 @@ async function expandHistory(p: Projection, expand: number | string) {
       budget -= tokens(JSON.stringify(line)) + 5;
       docs.push(...lineEvidence(item));
       return line;
-    }
-    if (item.kind === "reference") {
-      const size = tokens(item.text);
-      budget -= size + 5;
-      return {
-        kind: "reference" as const,
-        index,
-        uri: item.uri,
-        text: item.text,
-        tokens: size,
-      };
     }
     const size = tokens(item.text);
     if (item.kind === "thinking" || budget < Math.min(size, ITEM_TOKENS)) {

@@ -1,10 +1,6 @@
 import type { ComponentBlockContent } from "@meridian/contracts/components";
 import { deferredCallTarget } from "@meridian/contracts/mcp";
-import {
-  type DocumentRevisionEvidence,
-  referenceOccurrenceContent,
-  unavailableReferenceModelText,
-} from "@meridian/contracts/protocol";
+import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type {
   Block,
   JsonObject,
@@ -78,7 +74,6 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
 export type DescribedBlock =
   | { kind: "merged" }
   | { kind: "message"; text: string }
-  | { kind: "reference"; uri: string; text: string; unavailable?: true }
   | { kind: "thinking"; text: string }
   | { kind: "card"; label: string; text: string }
   | {
@@ -174,16 +169,6 @@ export function describeBlock(input: {
     block.blockType === "custom"
       ? componentHistoryText(block.content as ComponentBlockContent)
       : null;
-  const reference = referenceOccurrenceContent(block);
-  if (reference) {
-    const text = reference.unavailable ? unavailableReferenceModelText(reference) : reference.uri;
-    return {
-      kind: "reference",
-      uri: reference.uri,
-      text,
-      ...(reference.unavailable ? { unavailable: true as const } : {}),
-    };
-  }
   let text: string;
   if (modelText) text = modelText;
   else if (block.blockType === "media")

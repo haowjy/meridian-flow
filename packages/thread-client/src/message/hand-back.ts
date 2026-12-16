@@ -97,17 +97,20 @@ function normalizeInlines(
     }
     if (node.type === "reference") {
       const href = typeof node.attrs?.href === "string" ? node.attrs.href : "";
-      const label = typeof node.attrs?.label === "string" ? node.attrs.label : href;
+      const rawLabel = typeof node.attrs?.label === "string" ? node.attrs.label : href;
       const title = typeof node.attrs?.title === "string" ? node.attrs.title : null;
-      if (label) {
-        out.push(
-          ...expandText(
-            label,
-            placeholders,
-            sentinel,
-            href ? [{ type: "link", attrs: { href, title } }] : undefined,
-          ),
-        );
+      const marks = node.marks?.filter(
+        (mark) => COMPOSER_MARKS.has(mark.type) && mark.type !== "link" && mark.type !== "code",
+      );
+      if (href) {
+        const label = replaceSentinelsWithFallback(rawLabel, placeholders, sentinel) || href;
+        out.push({
+          type: "reference",
+          attrs: { href, ref: null, title, label },
+          ...(marks?.length ? { marks } : {}),
+        });
+      } else if (rawLabel) {
+        out.push(...expandText(rawLabel, placeholders, sentinel, marks));
       }
       continue;
     }

@@ -234,13 +234,13 @@ function validateReferenceNode(attrs: Record<string, unknown> | undefined): JSON
   const target = href ? classifyLinkTarget(href) : null;
   if (!target || !isInternalLinkTarget(target)) return null;
   const parsedRef = parseLinkRef(attrs.ref);
-  if (parsedRef?.kind !== "doc" && parsedRef?.kind !== "folder") return null;
+  const ref = parsedRef?.kind === "doc" || parsedRef?.kind === "folder" ? attrs.ref : null;
   if (typeof attrs.label !== "string") return null;
   return {
     type: "reference",
     attrs: {
       href,
-      ref: attrs.ref,
+      ref,
       title: typeof attrs.title === "string" ? attrs.title : null,
       label: attrs.label,
     },
