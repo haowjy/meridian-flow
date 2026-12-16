@@ -43,6 +43,10 @@ against the same mount identity, not just the same alias.
 
 ## Write seams
 
+Who reaches a No Work draft comes from every root chat naming it
+(`DraftAudience`, [threads](../../threads/.context/CONTEXT.md#creation-and-derivation)),
+never from the root that labels it.
+
 Take the owner keys before confirming facts and the Agent chain for the
 bound destination. Do not reuse a preflight grant across a switch or move.
 A new agent write enters through `modelEdits().write` or a container grant.
