@@ -56,7 +56,9 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   files (including binaries), and touch only the proposed document identities.
   New files go to Trash; missing files are recreated. Undo merges back what
   Revert actually wrote and restores its exact Trash delete IDs; it never
-  reconstructs those files from text or deletes an edited recreation.
+  reconstructs those files from text or deletes an edited recreation. The
+  original outcome is immutable; a done Undo that names it consumes the inverse
+  under that same owner key.
 
 ## Resolution and bindings
 
@@ -122,7 +124,8 @@ Import, dependency, baseline and Update behavior lives in
   Its resolver-only identity answers from the supplied tree or retained baseline
   and is never fetched. The baseline still marks which files changed.
 - A receipt is scoped by actor, destination, and operation ID and committed
-  alongside its effects. Replay returns the stored outcome. Undo restores the
+  alongside its effects. The command outcome alone answers replay; the receipt
+  only holds the inverse. Undo restores the
   previous published revision (or none), and reverses actual file writes in
   one tree change. Delete only untouched created files of the same identity;
   merge replaced provenance, keep edited drafts and their manifest, and skip

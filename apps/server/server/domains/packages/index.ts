@@ -1,6 +1,6 @@
+export { createAgentCommandHistory } from "./adapters/drizzle-agent-command-history.js";
 export { type AgentCommand, createAgentCommands } from "./adapters/drizzle-agent-commands.js";
 export { createDrizzleAgentRevisionStore } from "./adapters/drizzle-agent-revision-store.js";
-export { createPackageReverts } from "./adapters/drizzle-package-reverts.js";
 export { createWritingPackInstaller } from "./adapters/drizzle-writing-pack.js";
 export { createGithubPackageFetcher } from "./adapters/github-package-fetcher.js";
 export {

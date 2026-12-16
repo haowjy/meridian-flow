@@ -1309,6 +1309,7 @@ CREATE INDEX "credit_refunds_stripe_grant" ON "credit_refunds" USING btree ("use
 CREATE INDEX "credit_transactions_user_created" ON "credit_transactions" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "credit_transactions_consumption_group" ON "credit_transactions" USING btree ("consumption_group_id") WHERE "credit_transactions"."consumption_group_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id") WHERE "commands"."thread_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "commands_undo_origin" ON "commands" USING btree ("account_id","kind",("outcome"->'result'->>'undid')) WHERE "commands"."outcome"->'result'->>'undid' IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "document_block_rooms_document" ON "document_block_rooms" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "pending_notices_thread" ON "pending_notices" USING btree ("thread_id","created_at","id");--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_project" ON "tree_lists" USING btree ("project_id") WHERE "tree_lists"."project_id" IS NOT NULL;--> statement-breakpoint

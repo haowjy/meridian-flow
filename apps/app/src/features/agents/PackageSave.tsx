@@ -13,6 +13,7 @@ import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { LabelNote } from "@/components/ui/marks";
 import { FindingsChip } from "./FindingsChip";
+import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { type PackageRef, packageFolderOf, packageLabel, statusOf } from "./package-reference";
@@ -132,14 +133,14 @@ export function PackageSave({
           </Button>
         )
       ) : null}
-      <PackageRevertAction
-        action={discard}
-        available={
-          Boolean(status?.changes.some(({ path }) => !filePath || path === filePath)) &&
-          (look !== "file" || Boolean(filePath))
-        }
-        label={filePath ? t`Discard changes to ${filePath}` : t`Discard changes in ${label}`}
-      />
+      {status?.changes.some(({ path }) => !filePath || path === filePath) &&
+      (look !== "file" || Boolean(filePath)) ? (
+        <PackageRevertAction
+          action={discard}
+          label={filePath ? t`Discard changes to ${filePath}` : t`Discard changes in ${label}`}
+        />
+      ) : null}
+      {look !== "overview" ? <PackageActionReceipts projectId={projectId} pkg={pkg} /> : null}
       {saveId ? (
         <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} surface={surface} />
       ) : null}

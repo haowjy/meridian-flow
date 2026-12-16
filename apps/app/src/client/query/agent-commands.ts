@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import type { CommandKind, CommandRecord } from "@meridian/command-driver";
-import type {
-  AgentFiles,
-  AgentPackageStatus,
-  AgentsLevel,
-  ImportCommandRequest,
-  RevertPackageRequest,
+import {
+  type AgentFiles,
+  type AgentPackageStatus,
+  type AgentsLevel,
+  type ImportCommandRequest,
+  type RevertPackageRequest,
+  undoImportResponseSchema,
 } from "@meridian/contracts/agents";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -26,6 +27,7 @@ const PATHS = {
   agent_update: "/imports/update",
   agent_update_undo: "/imports/update/undo",
   agent_import: "/imports",
+  agent_import_undo: "/imports/undo",
 } as const;
 
 export type AgentCommandKind = keyof typeof PATHS;
@@ -38,6 +40,7 @@ type Request = {
   agent_update: Ref;
   agent_update_undo: Ref;
   agent_import: Omit<ImportCommandRequest, "level" | "projectId">;
+  agent_import_undo: { undo: string };
 };
 
 type AgentCommandBody<K extends AgentCommandKind> = {
@@ -79,31 +82,56 @@ export function agentCommandDomain(client: QueryClient): CommandDomain {
               },
       }),
       onSettled: (record) => onSettled?.(record),
+      retain: (record) => {
+        if (kind === "agent_revert") return true;
+        if (kind === "agent_import" || kind === "agent_revert_undo") return record.state === "done";
+        if (kind !== "agent_import_undo") return false;
+        const result = undoImportResponseSchema.safeParse(record.outcome?.result);
+        return (
+          record.state === "done" ||
+          (result.success && !result.data.ok && result.data.error.code === "later-save")
+        );
+      },
     };
   }
   return {
     kinds: kinds as Record<string, CommandKind>,
     bind(driver, accountId) {
+      const pending = new Map<string | null, AgentCommand[]>();
       const settled = (record: CommandRecord) => {
         if (!isAgentCommand(record)) return;
-        const { ref, projectId } = record.body;
-        const filters =
-          ref.level === "user"
-            ? {
-                queryKey: ["projects"],
-                predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
-                  queryKey[2] === "agent-files" && queryKey[3] === accountId,
-              }
-            : { queryKey: [...agentFilesKey(projectId), accountId] };
-        void client.cancelQueries(filters).then(() => {
-          if (onSettled !== settled) return;
-          const seen = whenRead(client, filters, { cached: true });
-          void client.invalidateQueries({ ...filters, refetchType: "all" });
-          if (record.state === "done")
-            void seen.then(() => driver.observe((item) => item.id === record.id));
-        });
-        void invalidateAgentReads(client, projectId, accountId, { files: false });
+        const needsFlush = pending.size === 0;
+        const scope = record.body.ref.level === "user" ? null : record.body.projectId;
+        const batch = pending.get(scope);
+        if (batch) batch.push(record);
+        else pending.set(scope, [record]);
+        if (needsFlush) queueMicrotask(flush);
       };
+      function flush() {
+        if (onSettled !== settled) return;
+        const affected = new Set<string>();
+        for (const [scope, batch] of pending) {
+          const filters =
+            scope === null
+              ? {
+                  queryKey: ["projects"],
+                  predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+                    queryKey[2] === "agent-files" && queryKey[3] === accountId,
+                }
+              : { queryKey: [...agentFilesKey(scope), accountId] };
+          const done = new Set(batch.filter(({ state }) => state === "done").map(({ id }) => id));
+          void client.cancelQueries(filters).then(() => {
+            if (onSettled !== settled) return;
+            const seen = whenRead(client, filters, { cached: true });
+            void client.invalidateQueries({ ...filters, refetchType: "all" });
+            if (done.size) void seen.then(() => driver.observe(({ id }) => done.has(id)));
+          });
+          for (const { body } of batch) affected.add(body.projectId);
+        }
+        pending.clear();
+        for (const projectId of affected)
+          void invalidateAgentReads(client, projectId, accountId, { files: false });
+      }
       onSettled = settled;
       return () => {
         onSettled = undefined;
@@ -125,7 +153,7 @@ export function useAgentCommandRecords(projectId: string) {
   );
 }
 
-const sameRef = (a: Ref, b: Ref) => a.level === b.level && a.folder === b.folder;
+export const sameAgentPackage = (a: Ref, b: Ref) => a.level === b.level && a.folder === b.folder;
 
 export function useAgentCommands(projectId: string, surface: string) {
   const driver = useCommandDriver();
@@ -148,7 +176,7 @@ export function useAgentCommands(projectId: string, surface: string) {
         (r) =>
           r.kind === kind &&
           r.body.surface === surface &&
-          sameRef(ref, r.body.ref) &&
+          sameAgentPackage(ref, r.body.ref) &&
           (!match || match(r.body.request as Request[K])),
       ) as AgentCommand<K> | undefined;
     },
@@ -169,15 +197,21 @@ export function useAgentCommands(projectId: string, surface: string) {
         .catch(report);
     },
     retry: (id: string) => void driver?.retry(id).catch(report),
-    dismiss: (id: string) => void driver?.dismiss(id).catch(report),
+    dismiss: (id: string, related?: readonly string[]) =>
+      void driver?.dismiss(id, related).catch(report),
   };
 }
 
-export function projectAgentFiles(files: AgentFiles | null, records: readonly AgentCommand[]) {
+export function projectAgentFiles(
+  files: AgentFiles | null,
+  records: readonly AgentCommand[],
+  readStartedAt: number,
+) {
   if (!files) return null;
   const overlays = records.filter(
     (r) =>
-      (r.state === "sending" || (r.state === "done" && !r.observed)) &&
+      (r.state === "sending" ||
+        (r.state === "done" && !r.observed && readStartedAt <= (r.settledAt ?? 0))) &&
       (r.kind === "agent_save" || r.kind === "agent_revert" || r.kind === "agent_save_undo"),
   );
   if (!overlays.length) return files;
@@ -188,7 +222,7 @@ export function projectAgentFiles(files: AgentFiles | null, records: readonly Ag
 }
 
 function projectPackage(pkg: AgentPackageStatus, command: AgentCommand): AgentPackageStatus {
-  if (!sameRef(pkg, command.body.ref)) return pkg;
+  if (!sameAgentPackage(pkg, command.body.ref)) return pkg;
   if (command.kind === "agent_save_undo") {
     const { saveId } = command.body.request as Request["agent_save_undo"];
     if (pkg.undoable?.saveId !== saveId) return pkg;

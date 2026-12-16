@@ -117,12 +117,12 @@ import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  createAgentCommandHistory,
   createAgentCommands,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
-  createPackageReverts,
   createWritingPackInstaller,
   type PackageFetcher,
   type PackageUpload,
@@ -374,7 +374,7 @@ export type AppServices = {
   agentCatalog: BoundAgentCatalog;
   agentCommands: ReturnType<typeof createAgentCommands>;
   agentUploadStaging: ReturnType<typeof createAgentUploadStaging>;
-  packageReverts: ReturnType<typeof createPackageReverts>;
+  agentCommandHistory: ReturnType<typeof createAgentCommandHistory>;
   previewThreadSwap: (
     thread: Parameters<typeof previewThreadSwap>[1],
     candidate: Parameters<typeof previewThreadSwap>[2],
@@ -397,7 +397,11 @@ export type AppServices = {
       request: UpdateImportRequest,
       runWrite: ImportWrite<UpdateImportResponse>,
     ): Promise<UpdateImportResponse>;
-    undoImport(userId: string, request: UndoImportRequest): Promise<UndoImportResponse>;
+    undoImport(
+      userId: string,
+      request: UndoImportRequest,
+      runWrite: (effect: () => Promise<UndoImportResponse>) => Promise<UndoImportResponse>,
+    ): Promise<UndoImportResponse>;
     undoUpdate(
       userId: string,
       request: UndoUpdateRequest,
@@ -892,12 +896,7 @@ export async function createProductionApp(input: {
         fetcher: packageFetcherFor(userId),
         runWrite,
       }),
-    undoImport: (userId, request) =>
-      agentCatalog.undoImport(
-        userId,
-        request,
-        agentFilesWrite("agent.import.undo", userId, request),
-      ),
+    undoImport: (userId, request, runWrite) => agentCatalog.undoImport(userId, request, runWrite),
     undoUpdate: (userId, request, runWrite) =>
       agentCatalog.undoImportUpdate({
         userId,
@@ -1634,7 +1633,7 @@ export async function createProductionApp(input: {
     agentCatalog,
     agentCommands: createAgentCommands(db),
     agentUploadStaging: createAgentUploadStaging(objectStore),
-    packageReverts: createPackageReverts(db, agentCatalog),
+    agentCommandHistory: createAgentCommandHistory(db, agentCatalog),
     previewThreadSwap: (thread, candidate, actorId) => {
       const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
       const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;

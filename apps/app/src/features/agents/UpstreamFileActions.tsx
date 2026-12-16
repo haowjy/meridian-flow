@@ -34,12 +34,6 @@ export function UpstreamFileActions({
 }) {
   const action = usePackageReverts(projectId, `upstream:${path}`)(pkg, "upstream", [path]);
   const [compareOpen, setCompareOpen] = useState(false);
-  if (status.import?.uploadName)
-    return (
-      <Chip>
-        <Trans>Edited since import</Trans>
-      </Chip>
-    );
   return (
     <>
       {!touch ? (
@@ -47,7 +41,7 @@ export function UpstreamFileActions({
           <Button type="button" variant="quiet" size="xs" onClick={() => setCompareOpen(true)}>
             <Trans>Compare with upstream</Trans>
           </Button>
-          {writable ? <PackageRevertAction available action={action} /> : null}
+          {writable ? <PackageRevertAction action={action} /> : null}
         </span>
       ) : null}
       <span className={touch ? "inline-flex" : "inline-flex sm:hidden"}>
@@ -66,15 +60,9 @@ export function UpstreamFileActions({
               <Trans>Compare with upstream</Trans>
             </DropdownMenuItem>
             {writable ? (
-              <DropdownMenuItem disabled={action.pending} onSelect={action.act}>
+              <DropdownMenuItem disabled={action.pending} onSelect={action.apply}>
                 <RotateCcw aria-hidden />
-                {action.failure ? (
-                  <Trans>Retry</Trans>
-                ) : action.undoable ? (
-                  <Trans>Undo</Trans>
-                ) : (
-                  action.label
-                )}
+                {action.label}
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>

@@ -76,5 +76,8 @@ Read upstream identity from the manifest summary, not a path.
 Discard and Take upstream's send one server Revert per package, optionally
 limited to named files. Let the rooms and tree deliver the result; never
 also write it through the editor. Their notice offers Undo of the changes
-that landed, even if some files were kept. Unanswered requests reuse the command ID.
+that landed, even if some files were kept. The package toolbar or manager frame
+owns the receipt, not the row that disappears. Imports keep the same offer in
+the manager even if the dialog was closed when the command settled. Unanswered
+requests reuse the command ID.
 [State machines](state-machines.md) cover Save, Undo and package update.

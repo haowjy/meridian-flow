@@ -6,8 +6,6 @@ import type {
   InspectImportRequest,
   InspectImportResponse,
   ThreadAgent,
-  UndoImportRequest,
-  UndoImportResponse,
   UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import {
@@ -16,7 +14,6 @@ import {
   inspectImportResponseSchema,
   savedAgentFileSchema,
   threadAgentSchema,
-  undoImportResponseSchema,
   upstreamFileResponseSchema,
 } from "@meridian/contracts/agents";
 import { apiThreadAgentPath } from "@meridian/contracts/protocol";
@@ -59,10 +56,6 @@ export function inspectAgentImport(
     signal,
     schema: inspectImportResponseSchema,
   });
-}
-
-export function undoAgentImport(request: UndoImportRequest): Promise<UndoImportResponse> {
-  return postJson("/api/agents/imports/undo", request, { schema: undoImportResponseSchema });
 }
 
 function postImport<T>(
