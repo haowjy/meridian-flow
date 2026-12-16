@@ -6,4 +6,5 @@ export {
   selectionIsQuoted,
   selectionListKind,
 } from "./nesting-commands";
+export { nestingAttrs } from "./nesting-draw";
 export { afterList, landAt, landSlice, moveUnder } from "./nesting-landing";

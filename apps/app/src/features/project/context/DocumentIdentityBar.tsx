@@ -7,7 +7,7 @@ import type {
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpRight, FileDown, Link2 } from "lucide-react";
+import { ArrowUpRight, Columns2, FileDown, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { documentOriginalUrl } from "@/client/api/document-originals-api";
@@ -16,18 +16,25 @@ import { useTreeList } from "@/client/query/useProjectTree";
 import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
-import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
-import { useReviewMode } from "@/features/draft-review/review-mode";
+import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
+import {
+  setReviewLayout,
+  useChosenReviewLayout,
+  useReviewFitsSide,
+  useReviewMode,
+} from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
   DocumentBottomDockPortal,
   DocumentStatePortal,
+  DocumentSubheaderPortal,
 } from "@/features/editor/document-state-slot";
 import { ManuscriptStateSlot, useManuscriptState } from "@/features/editor/ManuscriptStateNotice";
 import { escapeCssIdent } from "@/lib/css-selector";
@@ -78,6 +85,8 @@ export function DocumentIdentityBar({
   });
 
   const mode = useReviewMode();
+  const chosenLayout = useChosenReviewLayout();
+  const fitsSide = useReviewFitsSide();
   const draftItemKey = mode?.documentId === document.documentId ? mode.itemKey : null;
   const showChip =
     !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
@@ -92,9 +101,14 @@ export function DocumentIdentityBar({
   return (
     <>
       {mode ? (
-        <DocumentBottomDockPortal>
-          <ReviewBar showNarrowTarget />
-        </DocumentBottomDockPortal>
+        <>
+          <DocumentSubheaderPortal>
+            <ReviewSideHeader />
+          </DocumentSubheaderPortal>
+          <DocumentBottomDockPortal>
+            <ReviewBar />
+          </DocumentBottomDockPortal>
+        </>
       ) : null}
       <PageNotice projectId={projectId} documentId={document.documentId} />
       <DocumentStatePortal>
@@ -145,13 +159,18 @@ export function DocumentIdentityBar({
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          {mode ? (
-            <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
-              <ReviewTargetPicker mode={mode} />
-              <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-            </span>
-          ) : null}
           <DocumentVersionMenu projectId={projectId} document={document} />
+          {mode && fitsSide ? (
+            <IconButton
+              size="xs"
+              variant="quiet"
+              label={chosenLayout === "side" ? t`Show inline` : t`Show side by side`}
+              aria-pressed={chosenLayout === "side"}
+              onClick={() => setReviewLayout(chosenLayout === "side" ? "inline" : "side")}
+            >
+              <Columns2 aria-hidden />
+            </IconButton>
+          ) : null}
           <ReviewChangesButton document={document} />
         </div>
       </DocumentStatePortal>

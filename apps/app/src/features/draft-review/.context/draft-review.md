@@ -15,11 +15,7 @@ Close and Escape go Back only if the entry belongs to that review, otherwise
 replace. Stepper and target changes replace, so Back doesn't visit every
 change. An inner menu, dialog or field gets Escape before the review.
 
-The formatting toolbar stays intact in Review mode: `[<target> ⌄ ←]` expands directly left of the version chip while the version chip, `Review N` / `Done` toggle, and comments/references toggles stay anchored at the same horizontal position. Stepper, inline/side-by-side toggle, and whole-file actions float in a bottom-center review dock (`EditorSurfaceFrame`'s bottom overlay stack) so transient notices stack cleanly above it. A pane too narrow for split view offers Inline without closing a neighboring
-panel; layout is a device preference, not an address. Keep old text in
-decorations so Undo and the binding see only the draft; step count and margin
-rows use the same change groups. A draft-only document can be inspected per
-change but applied or discarded only as a chapter.
+The formatting toolbar stays intact in Review mode: `[Draft ⌄] [⊞] [Done]` keeps the version chip, side-by-side toggle, and Done control anchored horizontally while review always compares the active Draft against Live. Stepper and whole-file actions float in a bottom-center review dock (`EditorSurfaceFrame`) aligned with the resting chat composer. Layout is a device preference, not an address. Inline mode draws deleted word runs as non-editable `Decoration.widget` spans at the exact draft offset inside same-type edited textblocks, falling back to block-level widgets for removed blocks, type/attribute changes, notes, and frontmatter. Side-by-side serializes the reference column through `DOMSerializer` with `nestingAttrs` for lists/quotes, paired with a static `LIVE` / `DRAFT` `ReviewSideHeader` in `EditorSurfaceFrame`'s subheader slot. Per-change `Discard`/`Apply` pills appear on focus or hover. Keep old text in decorations so Undo and Loro see only the draft. A draft-only document can be inspected per change but applied or discarded only as a chapter.
 
 ProseMirror reuses a widget's click handlers along with its DOM. Its key
 must include the comparison target and actions as well as drawn content,

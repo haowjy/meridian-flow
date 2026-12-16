@@ -59,7 +59,6 @@ export function DocumentChoices({
   projectId,
   current,
   choose,
-  lead,
   onNewDocument,
   editableOnly = true,
   showOpenTabs = true,
@@ -69,7 +68,6 @@ export function DocumentChoices({
   projectId: string;
   current: string | null;
   choose: (documentId: string) => void;
-  lead?: ReactNode;
   onNewDocument?: () => void;
   editableOnly?: boolean;
   showOpenTabs?: boolean;
@@ -186,7 +184,6 @@ export function DocumentChoices({
           </PickerSection>
         ) : (
           <>
-            {inFolder ? null : lead}
             {!inFolder && tabs.length > 0 ? (
               <PickerSection>
                 {tabs.map(({ document }) =>

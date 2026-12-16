@@ -1,10 +1,8 @@
-import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OpenDocument } from "@/client/stores";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
-import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
@@ -38,8 +36,6 @@ export function MobileDocumentReview({
             }}
           >
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              <ReviewTargetPicker mode={mode} />
-              <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
               <DocumentVersionMenu projectId={projectId} document={document} touch />
             </div>
             <ReviewChangesButton document={document} />
