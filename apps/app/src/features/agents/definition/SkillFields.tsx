@@ -95,7 +95,7 @@ export function SkillFields({
     const option: AddFieldOption = {
       id: def.key,
       icon: fieldIconComponentForShape(def.shape),
-      label: <span className="font-mono text-xs">{def.key}</span>,
+      label: def.key,
       searchText: def.key,
       summary: def.summary,
       onSelect: () => addCatalogField(def),
