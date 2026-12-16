@@ -20,8 +20,7 @@ export type ImportedPackage = Extract<
 export type AgentsManagerSelection =
   | { kind: "import" }
   | { kind: "pending"; id: string }
-  | { kind: "package"; pkg: PackageRef }
-  | { kind: "builtin" };
+  | { kind: "package"; pkg: PackageRef };
 
 export type ImportSource = { url: string } | { upload: string; archive: Promise<Blob> };
 
@@ -155,7 +154,7 @@ export function importFetchErrorMessage(code: string): string {
 
 export function openAgentsManager(
   projectId: string,
-  selection?: Extract<AgentsManagerSelection, { kind: "builtin" | "package" }>,
+  selection?: Extract<AgentsManagerSelection, { kind: "package" }>,
 ) {
   const current = read(projectId);
   write(projectId, { ...current, open: true, selection: selection ?? null });

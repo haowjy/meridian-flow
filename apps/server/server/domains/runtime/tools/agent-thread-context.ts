@@ -22,7 +22,7 @@ import { deferredToolDefinition } from "./tool-registry.js";
 import type { ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
-  agentSlug: string;
+  agentSlug: string | null;
   agent: PromptBakeAgent | null;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   tools: Tool[];
@@ -104,7 +104,8 @@ export async function resolveAgentThreadTurnContext(
   const tools = advertiseTools([...resolvedBaseTools, ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
-    agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
+    agentSlug:
+      binding.revision?.slug ?? (input.thread.kind === "subagent" ? GENERIC_SUBAGENT_SLUG : null),
     agent: boundAgentIdentity(binding),
     gatewayParams: agentGatewayMetaToGenerateParams({
       model: binding.configuration.model,

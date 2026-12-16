@@ -1,15 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {
-  type AgentFileStatus,
   type AgentPackageStatus,
   agentsRootOf,
   importPackageResponseSchema,
 } from "@meridian/contracts/agents";
-import { ArrowLeft, Feather, FileText, Package, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
@@ -27,16 +25,10 @@ import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/CommandNotice";
 import { dragEntry } from "@/features/project/context/entry-drag/entry";
-import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
-import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { visibleAgentPackages } from "./agent-entry-actions";
-import {
-  copyBuiltinToProject,
-  useAgentFileDocument,
-  useOpenAgentFile,
-} from "./agent-file-document";
+import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
 import {
   type AgentsManagerSelection,
   backToAgentsManagerList,
@@ -46,16 +38,10 @@ import {
   selectAgentsManagerItem,
   useAgentsManagerState,
 } from "./agents-manager-store";
-import { BuiltinAgentFileDialog } from "./BuiltinAgentFileDialog";
 import { ImportJobPane } from "./ImportJobPane";
 import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageImportPane } from "./PackageImportPane";
-import {
-  BuiltinOverviewPane,
-  type DiffTarget,
-  type PackageFiles,
-  PackageOverviewPane,
-} from "./PackageOverviewPane";
+import { type DiffTarget, type PackageFiles, PackageOverviewPane } from "./PackageOverviewPane";
 import {
   type PackageRef,
   packageFolderOf,
@@ -241,12 +227,8 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const userTree = trees.home.tree;
   const catalog = useAgentCatalog(true, projectId);
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
-  const registry = useDocumentSessionRegistry();
-  const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const deleteEntries = useDeleteContextEntries(projectId, "packages", LIVE_VERSION);
   const openFile = useOpenAgentFile(projectId);
-  const openInEditor = useOpenInEditor(projectId);
-  const [builtinFile, setBuiltinFile] = useState<AgentFileStatus | null>(null);
 
   const visiblePackages = useMemo(
     () => visibleAgentPackages(files?.packages, projectTree, userTree),
@@ -262,15 +244,9 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     [visiblePackages],
   );
 
-  const { filesByPackageKey, builtinFiles } = useMemo(() => {
+  const filesByPackageKey = useMemo(() => {
     const byKey = new Map<string, PackageFiles>();
-    const builtin: PackageFiles = { agents: [], skills: [] };
     for (const file of files?.files ?? []) {
-      if (file.level === "builtin") {
-        if (file.kind === "agent") builtin.agents.push(file);
-        else builtin.skills.push(file);
-        continue;
-      }
       const key = packageKey({ level: file.level, folder: packageFolderOf(file.path) });
       let bucket = byKey.get(key);
       if (!bucket) {
@@ -280,7 +256,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       if (file.kind === "agent") bucket.agents.push(file);
       else bucket.skills.push(file);
     }
-    return { filesByPackageKey: byKey, builtinFiles: builtin };
+    return byKey;
   }, [files]);
 
   const agentMetaByKey = useMemo(() => {
@@ -305,7 +281,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     return map;
   }, [skillsQuery.skills]);
 
-  const activeSelection: AgentsManagerSelection = useMemo(() => {
+  const activeSelection: AgentsManagerSelection | null = useMemo(() => {
     const selection = state.selection;
     if (selection && selection.kind !== "pending") return selection;
     if (selection?.kind === "pending") {
@@ -321,7 +297,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     if (first) {
       return { kind: "package", pkg: { level: first.level, folder: first.folder } };
     }
-    return { kind: "builtin" };
+    return null;
   }, [jobs, commands, state.selection, projectPackages, userPackages]);
 
   const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
@@ -335,33 +311,12 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     (next: AgentsManagerSelection) => {
       if (state.selection && sameManagerSelection(state.selection, next)) return;
       const level =
-        next.kind === "import" && activeSelection.kind === "package"
+        next.kind === "import" && activeSelection?.kind === "package"
           ? activeSelection.pkg.level
           : undefined;
       selectAgentsManagerItem(projectId, next, level);
     },
     [activeSelection, projectId, state.selection],
-  );
-
-  const copyBuiltin = useCallback(
-    (file: AgentFileStatus, text: string) => {
-      setBuiltinFile(null);
-      if (!canEditSpace || !projectTree) return;
-      const result = copyBuiltinToProject({
-        file,
-        text,
-        projectId,
-        projectTree,
-        actions: entryActions.project,
-        registry,
-      });
-      close();
-      void openInEditor({
-        documentId: result.kind === "existing" ? result.file.documentId : result.documentId,
-        focus: true,
-      });
-    },
-    [canEditSpace, projectTree, projectId, entryActions.project, registry, close, openInEditor],
   );
 
   const railGroups = useMemo<RailGroupData[]>(() => {
@@ -397,55 +352,31 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
           items,
         });
     }
-    const builtinSubtitle =
-      builtinFiles.agents.length === 1 &&
-      builtinFiles.skills.length === 0 &&
-      builtinFiles.agents[0]?.slug === "general"
-        ? t`General`
-        : countSummary(builtinFiles.agents.length, builtinFiles.skills.length);
-    groups.push({
-      key: "builtin",
-      label: <Trans>Built in</Trans>,
-      items: [
-        {
-          key: "builtin",
-          selection: { kind: "builtin" },
-          label: t`Flow`,
-          subtitle: builtinSubtitle,
-          icon: Feather,
-        },
-      ],
-    });
     return groups;
-  }, [jobs, projectPackages, userPackages, filesByPackageKey, builtinFiles]);
+  }, [jobs, projectPackages, userPackages, filesByPackageKey]);
 
   const activePackageStatus =
-    activeSelection.kind === "package" ? statusOf(visiblePackages, activeSelection.pkg) : undefined;
+    activeSelection?.kind === "package"
+      ? statusOf(visiblePackages, activeSelection.pkg)
+      : undefined;
 
   const activeJob =
-    activeSelection.kind === "pending"
+    activeSelection?.kind === "pending"
       ? jobs.find((job) => job.id === activeSelection.id)
       : undefined;
   const rightPane =
-    activeSelection.kind === "import" ? (
+    activeSelection?.kind === "import" ? (
       <PackageImportPane
         projectId={projectId}
         canEditSpace={canEditSpace}
         phase={state.phase}
         isPhone={Boolean(isPhone)}
       />
-    ) : activeSelection.kind === "pending" ? (
+    ) : activeSelection?.kind === "pending" ? (
       activeJob ? (
         <ImportJobPane job={activeJob} projectId={projectId} />
       ) : null
-    ) : activeSelection.kind === "builtin" ? (
-      <BuiltinOverviewPane
-        files={builtinFiles}
-        agentMetaByKey={agentMetaByKey}
-        skillMetaBySlug={skillMetaBySlug}
-        onOpenBuiltin={setBuiltinFile}
-      />
-    ) : (
+    ) : activeSelection ? (
       <PackageOverviewPane
         projectId={projectId}
         pkg={activeSelection.pkg}
@@ -457,7 +388,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         skillMetaBySlug={skillMetaBySlug}
         onOpenFile={openManagerFile}
       />
-    );
+    ) : null;
 
   function deleteMenu(selection: AgentsManagerSelection): RowMenu | undefined {
     if (selection.kind !== "package" || !selection.pkg.folder) return;
@@ -477,7 +408,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       <ListRow
         icon={Plus}
         title={t`Import`}
-        current={!isPhone && activeSelection.kind === "import" ? "page" : undefined}
+        current={!isPhone && activeSelection?.kind === "import" ? "page" : undefined}
         onOpen={() => select({ kind: "import" })}
       />
       <nav className="flex flex-col gap-4" aria-label={t`Installed packages`}>
@@ -489,7 +420,11 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                 <RailItemButton
                   key={item.key}
                   item={item}
-                  active={!isPhone && sameManagerSelection(activeSelection, item.selection)}
+                  active={
+                    !isPhone &&
+                    activeSelection !== null &&
+                    sameManagerSelection(activeSelection, item.selection)
+                  }
                   menu={deleteMenu(item.selection)}
                   onSelect={() => select(item.selection)}
                 />
@@ -521,12 +456,12 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                 <IconButton
                   size="sm"
                   label={
-                    activeSelection.kind === "import" && state.phase.kind === "review"
+                    activeSelection?.kind === "import" && state.phase.kind === "review"
                       ? t`Back to import`
                       : t`Back to packages`
                   }
                   onClick={() => {
-                    if (activeSelection.kind === "import" && state.phase.kind === "review") {
+                    if (activeSelection?.kind === "import" && state.phase.kind === "review") {
                       backToImportSource(projectId);
                     } else {
                       backToAgentsManagerList(projectId);
@@ -567,12 +502,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
           </DialogContent>
         )}
       </Dialog>
-
-      <BuiltinAgentFileDialog
-        file={builtinFile}
-        onClose={() => setBuiltinFile(null)}
-        onEditCopy={canEditSpace && projectTree ? copyBuiltin : undefined}
-      />
     </>
   );
 }

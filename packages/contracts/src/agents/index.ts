@@ -22,8 +22,6 @@ export * from "./revert.js";
 export * from "./save.js";
 export * from "./tool-policy.js";
 
-export const DEFAULT_AGENT_SLUG = "general";
-
 export const agentSelectionSchema = z.strictObject({
   slug: z.string().min(1),
   definitionRevisionId: z
@@ -40,7 +38,7 @@ export function sameAgent(
   return left?.definitionRevisionId === right?.definitionRevisionId && left?.slug === right?.slug;
 }
 
-export type AgentLevel = "builtin" | "user" | "project";
+export type AgentLevel = "user" | "project";
 const agentModelDefaultSchema = z.object({
   model: z.string(),
   effort: reasoningLevelSchema.nullable(),
@@ -67,7 +65,7 @@ export interface AgentCatalog {
   agents: AgentCatalogItem[];
 }
 
-const agentLevelSchema = z.enum(["builtin", "user", "project"]);
+const agentLevelSchema = z.enum(["user", "project"]);
 export const agentCatalogSchema = z.object({
   agents: z.array(
     z.object({

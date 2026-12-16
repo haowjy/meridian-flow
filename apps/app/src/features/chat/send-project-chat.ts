@@ -19,7 +19,7 @@ export type SendProjectChatArgs = {
   submissionId: string;
   draft?: ComposerDraftSnapshot;
   activatedSkillSlugs?: readonly string[];
-  agent: CreationAgent;
+  agent: CreationAgent | null;
   overrides: ThreadOverrides;
   workId: string;
   workAiWriteMode: AiWriteMode;
@@ -81,9 +81,9 @@ export function sendProjectChat({
         workAiWriteMode,
         ...(aiWriteMode ? { aiWriteMode } : {}),
         overrides,
-        agentSelection: agent.selection,
-        agentName: agent.name,
-        agentSlug: agent.slug,
+        agentSelection: agent?.selection ?? null,
+        agentName: agent?.name ?? null,
+        agentSlug: agent?.slug ?? null,
       },
     };
     if (!recordAndProjectSubmission(accountId, submission, threadActions, draftScope)) return null;

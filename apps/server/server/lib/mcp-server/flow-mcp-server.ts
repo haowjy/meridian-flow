@@ -474,13 +474,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     clientLabel: string,
     title?: string,
   ): Promise<Thread> {
-    const catalog = await deps.agentCatalog.list(userId, { projectId });
-    const defaultAgent =
-      catalog.agents.find((agent) => agent.slug === "general" && agent.selection) ??
-      catalog.agents.find((agent) => agent.selection);
-    if (!defaultAgent?.selection) {
-      throw new Error("No primary agent available for MCP change log");
-    }
     const trimmedTitle = title?.trim();
     const resolvedTitle =
       trimmedTitle && trimmedTitle.length > 0
@@ -503,7 +496,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         projectId,
         userId,
         title: resolvedTitle,
-        agentSelection: defaultAgent.selection,
         overrides: NO_OVERRIDES,
         metadata: {
           mcpChangeLog: {

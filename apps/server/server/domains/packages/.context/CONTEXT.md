@@ -173,7 +173,7 @@ Import, dependency, baseline and Update behavior lives in
   sign-in. A failed grant releases the claim and retries at most once an hour
   per server process: every authenticated request provisions the user, and a
   retry per request would spend the GitHub rate limit every Import shares.
-  General still works when the grant fails.
+  A chat with No Agent does not depend on the grant.
 - Release checks run separately from the Agent files read and never write.
   Notices and automatic signup grants share release lookups by repository and
   credential scope: three hours after success, one hour after a failed lookup.

@@ -36,8 +36,6 @@ function whose(level: AgentLevel, slug: string): string {
       return t`this space's ${slug}`;
     case "user":
       return t`your ${slug}`;
-    case "builtin":
-      return t`the built-in ${slug}`;
   }
 }
 

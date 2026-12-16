@@ -445,7 +445,7 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
             description: "",
             model: null,
             primary: true,
-            level: "builtin",
+            level: "user",
             shadows: [],
             unavailableReasons: [],
             selection: { slug: "general", definitionRevisionId: DOCUMENT_ID },

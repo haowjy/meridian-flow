@@ -6,7 +6,7 @@ export type PickableAgent = AgentCatalogItem & { selection: AgentSelection };
 export type CreationAgent = Pick<PickableAgent, "selection" | "slug" | "name">;
 export type CreationChoices = {
   workId?: string;
-  agent?: CreationAgent;
+  agent?: CreationAgent | null;
   overrides?: ThreadOverrides;
   aiWriteMode?: AiWriteMode;
 };

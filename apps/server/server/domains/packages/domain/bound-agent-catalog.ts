@@ -6,7 +6,6 @@ import {
   type AgentLevel,
   type AgentSelection,
   type AgentsLevel,
-  DEFAULT_AGENT_SLUG,
   type ResolvedAgentConfiguration,
   type RetainedSkillReference,
   sameAgent,
@@ -41,7 +40,6 @@ import {
 import { resolveInvocationConfiguration } from "./apply-invocation-patch.js";
 import type { Combined, Layered } from "./combine-agents.js";
 import {
-  type AgentSourceSnapshot,
   type CompiledAgent,
   type CompiledAgentDefinition,
   type CompiledPackage,
@@ -104,17 +102,18 @@ export interface CatalogSkill extends SkillListing {
   level: AgentLevel;
 }
 
+type PrimaryResolution<R extends AgentRevision | null> =
+  | { ok: true; revision: R; configuration: ResolvedAgentConfiguration }
+  | { ok: false; reason: "not-found" | "unavailable"; details: string[] };
+
 export interface BoundAgentCatalog extends PackageSaver {
   list(userId: string, input: { projectId?: string }): Promise<AgentCatalog>;
   resolvePrimary(
     userId: string,
-    selection: AgentSelection | undefined,
+    selection: AgentSelection | null | undefined,
     projectId?: string,
     revision?: "selected",
-  ): Promise<
-    | { ok: true; revision: AgentRevision; configuration: ResolvedAgentConfiguration }
-    | { ok: false; reason: "not-found" | "unavailable"; details: string[] }
-  >;
+  ): Promise<PrimaryResolution<AgentRevision | null>>;
   selectThreadAgent(
     thread: Thread,
     selection?: AgentSelection | null,
@@ -174,22 +173,13 @@ export function createBoundAgentCatalog(
     modelsForUser?: (userId: string) => Promise<AgentModels>;
     store: AgentRevisionStore;
     levelFiles: AgentLevelFiles;
-    builtins: AgentSourceSnapshot[];
   },
 ) {
   const { store } = input;
   const resolveModels = (userId: string) =>
     input.modelsForUser ? input.modelsForUser(userId) : Promise.resolve(input);
   const levels: PackageLevels = createPackageLevels(input);
-  const { builtinPackages, install } = levels;
-  const builtinShown = new Map(
-    builtinPackages.flatMap(({ package: pkg }) =>
-      pkg.agents.map((agent) => [
-        agentRevisionId(pkg, agent.slug, GRAMMAR_VERSION),
-        { package: pkg, slug: agent.slug },
-      ]),
-    ),
-  );
+  const { install } = levels;
   const rowOf = async (pkg: CompiledPackage, slug: string) =>
     (await install(pkg)).definitions.find((definition) => definition.slug === slug);
 
@@ -271,22 +261,16 @@ export function createBoundAgentCatalog(
   const primaryIn = async (
     saved: SavedLevels,
     userId: string,
-    selection: AgentSelection | undefined,
+    selection: AgentSelection,
     projectId: string | undefined,
     models: AgentModels,
     previous?: AgentRevisionBinding,
     exact?: "selected",
-  ): ReturnType<BoundAgentCatalog["resolvePrimary"]> => {
-    const slug = selection?.slug ?? DEFAULT_AGENT_SLUG;
+  ): Promise<PrimaryResolution<AgentRevision>> => {
+    const { slug, definitionRevisionId } = selection;
     const current = winnerIn(saved, slug);
     const newest = current ? await rowOf(current.package, current.agent.slug) : undefined;
-    const shown = async () => {
-      if (!selection) return;
-      const builtin = builtinShown.get(selection.definitionRevisionId);
-      return builtin
-        ? rowOf(builtin.package, builtin.slug)
-        : store.readSavedRevision(userId, projectId, selection.definitionRevisionId);
-    };
+    const shown = () => store.readSavedRevision(userId, projectId, definitionRevisionId);
     const runs = (candidate: CatalogRevision | undefined) =>
       Boolean(candidate?.definition) &&
       reasonsOf(candidate as CatalogRevision, models).length === 0;
@@ -294,7 +278,7 @@ export function createBoundAgentCatalog(
     if (exact && row?.slug !== slug && newest?.id !== row?.id) {
       return { ok: false, reason: "not-found", details: [] };
     }
-    if (selection && !exact && !runs(row)) {
+    if (!exact && !runs(row)) {
       const fallback = await shown();
       row = runs(fallback) ? fallback : (row ?? fallback);
     }
@@ -413,6 +397,26 @@ export function createBoundAgentCatalog(
     },
 
     async resolvePrimary(userId, selection, projectId, exact) {
+      if (!selection) {
+        const model = (await resolveModels(userId)).modelFor();
+        return model
+          ? {
+              ok: true,
+              revision: null,
+              configuration: {
+                model,
+                permission: "edit",
+                skills: { load: [], available: [] },
+                namedTargets: [],
+                agents: {},
+              },
+            }
+          : {
+              ok: false,
+              reason: "unavailable",
+              details: ["No configured default model is available."],
+            };
+      }
       const [saved, models] = await Promise.all([
         levels.saved(userId, projectId),
         resolveModels(userId),
@@ -423,12 +427,19 @@ export function createBoundAgentCatalog(
     async selectThreadAgent(thread, selection, actorId = thread.userId) {
       const retained = await store.readThreadBinding(thread.id);
       if (!retained) throw new Error("Conversation has no retained Agent binding");
-      if (!selection || sameAgent(selection, boundAgentIdentity(retained))) return retained;
+      if (selection === undefined || sameAgent(selection, boundAgentIdentity(retained)))
+        return retained;
 
-      if (thread.kind !== "primary") throw new AgentSelectionError(selection.definitionRevisionId);
+      if (thread.kind !== "primary")
+        throw new AgentSelectionError(selection?.definitionRevisionId ?? "No Agent");
       const next = await catalog.resolvePrimary(actorId, selection, thread.projectId, "selected");
-      if (!next.ok) throw new AgentSelectionError(selection.definitionRevisionId);
-      return { ...retained, revision: next.revision, configuration: next.configuration };
+      if (!next.ok) throw new AgentSelectionError(selection?.definitionRevisionId ?? "No Agent");
+      return {
+        revision: next.revision,
+        configuration: next.configuration,
+        invocationOverlay: null,
+        invokedSkills: {},
+      };
     },
 
     async previewThreadAgent(thread, selection, actorId) {
@@ -451,10 +462,7 @@ export function createBoundAgentCatalog(
         resolveModels(userId),
       ]);
       const { packages, baselines } = await statuses(live, saves, models);
-      const all: PackageLevel[] = [
-        { level: "builtin", root: null, imports: builtinPackages },
-        ...live,
-      ];
+
       const savedLevels = await levels.fromSaves(saves);
       const savedAgents = new Map<string, Layered<AgentEntry>>(
         agentsOf(savedLevels).flatMap((entry) =>
@@ -503,9 +511,9 @@ export function createBoundAgentCatalog(
         const upstream = fileAt(baseline, file);
         return upstream === undefined ? "added" : upstream === files[file] ? "same" : "edited";
       };
-      const currentNames = nameCatalog(all);
+      const currentNames = nameCatalog(live);
       const savedNames = nameCatalog(savedLevels);
-      const agents = agentsOf(all).flatMap((entry) => {
+      const agents = agentsOf(live).flatMap((entry) => {
         if (!entry.value) return [];
         const file = agentPath(entry.value.agent.slug);
         const path = `${entry.value.folder}${file}`;
@@ -533,7 +541,7 @@ export function createBoundAgentCatalog(
           },
         ];
       });
-      const skills = skillsOf(all).flatMap((entry) => {
+      const skills = skillsOf(live).flatMap((entry) => {
         if (!entry.value) return [];
         const file = skillPath(entry.value.slug);
         const path = `${entry.value.folder}${file}`;
@@ -561,14 +569,11 @@ export function createBoundAgentCatalog(
 
     async savedFile(userId, { projectId, level, path }) {
       const folder = /^packages\/[^/]+\//.exec(path)?.[0] ?? "";
-      const owner = level === "builtin" ? null : levels.ownerOf(level, userId, projectId);
+      const owner = levels.ownerOf(level, userId, projectId);
       const save = owner && (await store.readSaved(owner)).find((row) => row.folder === folder);
-      const pkg =
-        level === "builtin"
-          ? builtinPackages.find((item) => folderOf(item.name) === folder)?.package
-          : save?.packageRevisionId
-            ? await levels.savedPackage(save.packageRevisionId)
-            : undefined;
+      const pkg = save?.packageRevisionId
+        ? await levels.savedPackage(save.packageRevisionId)
+        : undefined;
       const file = path.slice(folder.length);
       return pkg && Object.hasOwn(pkg.files, file) ? pkg.files[file] : undefined;
     },
@@ -730,7 +735,12 @@ export function createBoundAgentCatalog(
         saved ?? levels.saved(userId, projectId),
       );
     }
-    if (!revision) return undefined;
+    if (!revision) {
+      const model = models.modelFor();
+      return model && model !== bound.configuration.model
+        ? { ...bound, configuration: { ...bound.configuration, model } }
+        : undefined;
+    }
     saved ??= await levels.saved(userId, projectId);
     const newest = await primaryIn(
       saved,

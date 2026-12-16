@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { formatAddress } from "@meridian/contracts/address";
 import type {
   AgentCatalogItem,
+  AgentLevel,
   AgentModelDefault,
   ReasoningLevel,
 } from "@meridian/contracts/agents";
@@ -28,19 +29,19 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { dropdownRowVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
-import { ListLine } from "@/components/ui/list-row";
+import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerSearch } from "@/components/ui/picker";
 import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-store";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "./agent-file-document";
 import { openAgentImport } from "./agents-manager-store";
-import { type CreationAgent, creationAgentOf, isPickable as pickable } from "./creation-agent";
+import type { CreationAgent } from "./creation-agent";
 import { findingSentence } from "./findings";
 import { ModelMark } from "./ModelMark";
 import { ThreadAgentDefinition } from "./ThreadAgentDefinition";
 
-export type AgentChoice = { agent: CreationAgent; overrides: ThreadOverrides };
+export type AgentChoice = { agent: CreationAgent | null; overrides: ThreadOverrides };
 
 export type AgentPickerMode =
   | {
@@ -51,14 +52,14 @@ export type AgentPickerMode =
   | {
       kind: "chat";
       threadId: string;
-      onChoose: (choice: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
+      onChoose: (choice: { overrides: ThreadOverrides; agent?: CreationAgent | null }) => void;
       onHandoff?: (choice: AgentChoice) => void;
     }
   | { kind: "turn"; onHandoff: (choice: AgentChoice) => void };
 
 type AgentPickerPanelProps = {
   status: AgentCatalogStatus;
-  current: { slug: string | null; overrides: ThreadOverrides };
+  current: { slug: string | null; overrides: ThreadOverrides; hasAgent?: boolean };
   mode: AgentPickerMode;
   modelQuery: ReturnType<typeof useModelOptions>;
   projectId: string;
@@ -68,6 +69,19 @@ type AgentPickerPanelProps = {
     retry: RefObject<HTMLButtonElement | null>;
   };
 };
+
+type PickerAgent = Omit<AgentCatalogItem, "level"> & { level?: AgentLevel };
+const NO_AGENT_KEY = "";
+
+function pickable(agent: PickerAgent): boolean {
+  return (
+    agent.slug === NO_AGENT_KEY || (!!agent.selection && agent.unavailableReasons.length === 0)
+  );
+}
+
+function choiceOf({ selection, slug, name }: PickerAgent): CreationAgent | null {
+  return selection ? { selection, slug, name } : null;
+}
 
 const PICKER_FOOTER_ACTION =
   "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:bg-ink-fill focus-visible:text-foreground focus-visible:outline-none";
@@ -103,18 +117,18 @@ export function AgentPickerPanel({
   const bound = useThreadAgent(mode.kind === "chat" ? mode.threadId : null);
 
   const currentSlug =
-    mode.kind === "chat" ? (current.slug ?? bound.data?.selection.slug ?? null) : current.slug;
+    current.slug ?? (current.hasAgent ? bound.data?.selection.slug : undefined) ?? NO_AGENT_KEY;
   const catalogAgents = status.agents ?? [];
   const catalogOwn = catalogAgents.find((agent) => agent.slug === currentSlug);
   const boundMatchesCurrent =
     mode.kind === "chat" && bound.data && bound.data.selection.slug === currentSlug;
 
-  const own: AgentCatalogItem | undefined =
+  const own: PickerAgent | undefined =
     mode.kind !== "chat"
       ? undefined
       : boundMatchesCurrent && bound.data
         ? {
-            ...(catalogOwn ?? { path: null, level: "builtin", shadows: [] }),
+            ...(catalogOwn ?? { path: null, shadows: [] }),
             selection: bound.data.selection,
             slug: bound.data.selection.slug,
             name: bound.data.name,
@@ -129,7 +143,20 @@ export function AgentPickerPanel({
           }
         : catalogOwn;
 
+  const noAgent: PickerAgent = {
+    slug: NO_AGENT_KEY,
+    selection: null,
+    path: null,
+    name: t`No Agent`,
+    description: "",
+    model: options?.defaultModelId ?? null,
+    effort: null,
+    primary: true,
+    shadows: [],
+    unavailableReasons: [],
+  };
   const agents = [
+    noAgent,
     ...(own ? [own] : []),
     ...catalogAgents.filter((agent) => agent.primary && agent.slug !== own?.slug),
   ];
@@ -148,29 +175,6 @@ export function AgentPickerPanel({
     accountSettings.preference("favoriteModels").change(next);
   };
 
-  if (status.status !== "ready" || agents.length === 0)
-    return (
-      <Picker>
-        <div className="p-2">
-          {status.status === "loading" || status.status === "disabled" ? (
-            <ListLine density="menu" status>
-              <Trans>Loading Agents…</Trans>
-            </ListLine>
-          ) : status.status === "error" ? (
-            <InlineErrorRow
-              message={t`Couldn't load Agents.`}
-              onRetry={status.refetch}
-              retryRef={focusRefs.retry}
-            />
-          ) : (
-            <ListLine density="menu">
-              <Trans>No Agents available.</Trans>
-            </ListLine>
-          )}
-        </div>
-      </Picker>
-    );
-
   const needle = query.trim().toLowerCase();
   const filtered = agents.filter(
     (agent) =>
@@ -178,9 +182,13 @@ export function AgentPickerPanel({
       agent.name.toLowerCase().includes(needle) ||
       agent.description.toLowerCase().includes(needle),
   );
-  const starredAgents = filtered.filter((agent) => favAgents.has(agent.slug));
-  const regularAgents = filtered.filter((agent) => !favAgents.has(agent.slug));
-  const orderedAgents = [...starredAgents, ...regularAgents];
+  const starredAgents = filtered.filter((agent) => agent !== noAgent && favAgents.has(agent.slug));
+  const regularAgents = filtered.filter((agent) => agent !== noAgent && !favAgents.has(agent.slug));
+  const orderedAgents = [
+    ...(filtered.includes(noAgent) ? [noAgent] : []),
+    ...starredAgents,
+    ...regularAgents,
+  ];
 
   const activeSlug =
     mode.kind === "turn"
@@ -193,18 +201,18 @@ export function AgentPickerPanel({
     agents.map((agent) => agent.name).filter((name, index, names) => names.indexOf(name) !== index),
   );
 
-  const overridesFor = (agent: AgentCatalogItem): ThreadOverrides => {
+  const overridesFor = (agent: PickerAgent): ThreadOverrides => {
     if (mode.kind === "turn") {
       return turnDraft?.slug === agent.slug ? turnDraft.overrides : NO_OVERRIDES;
     }
     if (agent.slug === currentSlug) return current.overrides;
-    if (mode.kind === "new" && mode.rememberedOverrides) {
+    if (mode.kind === "new" && agent !== noAgent && mode.rememberedOverrides) {
       return mode.rememberedOverrides(agent.slug);
     }
     return NO_OVERRIDES;
   };
 
-  const selectAgent = (agent: AgentCatalogItem) => {
+  const selectAgent = (agent: PickerAgent) => {
     if (mode.kind === "turn") {
       setInspectedSlug(agent.slug);
       setTurnDraft((prev) =>
@@ -220,15 +228,22 @@ export function AgentPickerPanel({
     setInspectedSlug(null);
     if (agent.slug === currentSlug) return;
     if (mode.kind === "new") {
-      const nextOverrides = mode.rememberedOverrides?.(agent.slug) ?? NO_OVERRIDES;
-      mode.onChoose({ agent: creationAgentOf(agent), overrides: nextOverrides });
+      const nextOverrides =
+        agent === noAgent
+          ? { model: current.overrides.model, effort: null }
+          : (mode.rememberedOverrides?.(agent.slug) ?? NO_OVERRIDES);
+      mode.onChoose({ agent: choiceOf(agent), overrides: nextOverrides });
       return;
     }
     // Open chat: swap Agent in-place cleanly (lazy rebake happens only on Send).
-    mode.onChoose({ agent: creationAgentOf(agent), overrides: NO_OVERRIDES });
+    mode.onChoose({
+      agent: choiceOf(agent),
+      overrides:
+        agent === noAgent ? { model: current.overrides.model, effort: null } : NO_OVERRIDES,
+    });
   };
 
-  const adjustOverrides = (agent: AgentCatalogItem, next: ThreadOverrides) => {
+  const adjustOverrides = (agent: PickerAgent, next: ThreadOverrides) => {
     if (mode.kind === "turn") {
       setTurnDraft({ slug: agent.slug, overrides: next });
       return;
@@ -236,7 +251,7 @@ export function AgentPickerPanel({
     if (mode.kind === "new") {
       if (!pickable(agent)) return;
       if (agent.slug === currentSlug && sameOverrides(next, current.overrides)) return;
-      mode.onChoose({ agent: creationAgentOf(agent), overrides: next });
+      mode.onChoose({ agent: choiceOf(agent), overrides: next });
       return;
     }
     // Open chat: allow editing model/effort even if the currently bound Agent is unavailable (#1626).
@@ -245,7 +260,7 @@ export function AgentPickerPanel({
     if (isCurrentBound && sameOverrides(next, current.overrides)) return;
     mode.onChoose({
       overrides: next,
-      ...(!isCurrentBound && pickable(agent) ? { agent: creationAgentOf(agent) } : {}),
+      ...(!isCurrentBound && pickable(agent) ? { agent: choiceOf(agent) } : {}),
     });
   };
 
@@ -253,7 +268,7 @@ export function AgentPickerPanel({
   const startNewChatWithShown =
     onHandoff && pickable(shown)
       ? () => {
-          onHandoff({ agent: creationAgentOf(shown), overrides: overridesFor(shown) });
+          onHandoff({ agent: choiceOf(shown), overrides: overridesFor(shown) });
           onClose();
         }
       : undefined;
@@ -289,9 +304,23 @@ export function AgentPickerPanel({
 
   const canEditModels = pickable(shown) || (mode.kind === "chat" && shown.slug === currentSlug);
 
-  const renderAgentRow = (agent: AgentCatalogItem) => {
+  const renderAgentRow = (agent: PickerAgent) => {
     const isSelected = agent.slug === shown.slug;
     const isCurrent = agent.slug === currentSlug;
+    if (agent === noAgent) {
+      return (
+        <li key={agent.slug} data-agent={agent.slug}>
+          <ListRow
+            density="menu"
+            controlProps={{ role: "option", "aria-selected": isSelected }}
+            title={agent.name}
+            current={isCurrent}
+            selected={isSelected}
+            onOpen={() => selectAgent(agent)}
+          />
+        </li>
+      );
+    }
     const fav = favAgents.has(agent.slug);
     const firstWarning = agent.nameWarnings?.[0];
     const unusable = !pickable(agent);
@@ -401,12 +430,24 @@ export function AgentPickerPanel({
             </div>
 
             <div className="app-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+              {status.status === "error" ? (
+                <InlineErrorRow
+                  message={t`Couldn't load Agents.`}
+                  onRetry={status.refetch}
+                  retryRef={focusRefs.retry}
+                />
+              ) : status.status === "loading" ? (
+                <ListLine density="menu" status>
+                  <Trans>Loading Agents…</Trans>
+                </ListLine>
+              ) : null}
               {orderedAgents.length === 0 ? (
                 <ListLine density="menu" status>
                   {t`No Agents match “${query.trim()}”.`}
                 </ListLine>
               ) : (
                 <ul aria-label={t`Agents`} className="flex flex-col gap-0.5">
+                  {filtered.includes(noAgent) ? renderAgentRow(noAgent) : null}
                   {starredAgents.map(renderAgentRow)}
                   {starredAgents.length > 0 && regularAgents.length > 0 ? (
                     <li aria-hidden className="mx-1.5 my-1.5 h-px bg-border-subtle" />
@@ -455,11 +496,11 @@ export function AgentPickerPanel({
               thisChat={mode.kind === "chat" && shown === own ? mode.threadId : null}
               onStartNewChat={startNewChatWithShown}
               onOpenFile={
-                shown.path && shown.level !== "builtin"
+                shown.path && shown.level
                   ? () => {
                       const level = shown.level;
                       const path = shown.path;
-                      if (level === "builtin" || !path) return;
+                      if (!level || !path) return;
                       onClose();
                       openAgentFile(level, path);
                     }
@@ -540,7 +581,7 @@ export function AgentPickerPanel({
                 <Unusable
                   agent={shown}
                   onOpenFile={() => {
-                    if (!shown.path || shown.level === "builtin") return;
+                    if (!shown.path || !shown.level) return;
                     onClose();
                     openAgentFile(shown.level, shown.path);
                   }}
@@ -569,7 +610,7 @@ function AgentDetailHeader({
   onStartNewChat,
   onOpenFile,
 }: {
-  agent: AgentCatalogItem;
+  agent: PickerAgent;
   thisChat: string | null;
   onStartNewChat: (() => void) | undefined;
   onOpenFile: (() => void) | null;
@@ -581,7 +622,7 @@ function AgentDetailHeader({
   return (
     <div
       className="shrink-0 border-b border-border-subtle px-3.5 pt-3 pb-2.5"
-      title={agent.path && agent.level !== "builtin" ? fileAddress(agent) : undefined}
+      title={agent.path && agent.level ? fileAddress(agent) : undefined}
     >
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex min-w-0 items-baseline gap-2.5">
@@ -663,7 +704,7 @@ function AgentDetailHeader({
   );
 }
 
-function Unusable({ agent, onOpenFile }: { agent: AgentCatalogItem; onOpenFile: () => void }) {
+function Unusable({ agent, onOpenFile }: { agent: PickerAgent; onOpenFile: () => void }) {
   return (
     <div id={`agent-unusable-${agent.slug}`} className="flex flex-col gap-1.5 px-3.5 pt-3 text-sm">
       <p className="text-muted-foreground">
@@ -674,7 +715,7 @@ function Unusable({ agent, onOpenFile }: { agent: AgentCatalogItem; onOpenFile: 
           <li key={reason}>{reason}</li>
         ))}
       </ul>
-      {agent.path && agent.level !== "builtin" ? (
+      {agent.path && agent.level ? (
         <button
           type="button"
           className="self-start text-xs font-medium text-jade-text underline-offset-2 hover:underline"
@@ -697,10 +738,7 @@ function sortStarredFirst<T>(items: readonly T[], isFav: (item: T) => boolean): 
   return [...items.filter(isFav), ...items.filter((item) => !isFav(item))];
 }
 
-function buildOwnModelEntries(
-  agent: AgentCatalogItem,
-  models: readonly ModelOption[],
-): ModelEntry[] {
+function buildOwnModelEntries(agent: PickerAgent, models: readonly ModelOption[]): ModelEntry[] {
   const byId = new Map(models.map((m) => [m.id, m]));
   const rawDefaults: AgentModelDefault[] = agent.modelDefaults ?? [];
   const entries: ModelEntry[] = [];
@@ -738,7 +776,7 @@ function ModelChoices({
   onExperimentalOpen,
   onChoose,
 }: {
-  agent: AgentCatalogItem;
+  agent: PickerAgent;
   runsOn: string | null;
   models: ModelOption[] | null;
   favoriteModels: ReadonlySet<string>;
@@ -795,6 +833,7 @@ function ModelChoices({
   const ownEntries = sortStarredFirst(buildOwnModelEntries(agent, models), (entry) =>
     favoriteModels.has(entry.option.id),
   );
+  const defaultLabel = agent.slug === NO_AGENT_KEY ? t`Flow default` : t`${agent.name} models`;
   const ownIds = new Set(ownEntries.map((entry) => entry.option.id));
   const pinned = (option: ModelOption) => option.id === agent.model || option.id === runsOn;
   const remaining = models.filter(
@@ -890,7 +929,7 @@ function ModelChoices({
     <div className="flex min-h-0 flex-1 flex-col">
       <section
         ref={listRef}
-        aria-label={t`Model for ${agent.name}`}
+        aria-label={t`Models`}
         onScroll={updateScrollCue}
         className="app-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-2 pb-4"
       >
@@ -903,9 +942,9 @@ function ModelChoices({
         {ownEntries.length > 0 ? (
           <>
             <div className="px-2 pt-0.5 pb-1 text-[11px] font-semibold text-muted-foreground">
-              {t`${agent.name} models`}
+              {defaultLabel}
             </div>
-            <ul aria-label={t`${agent.name} models`} className="flex flex-col gap-0.5">
+            <ul aria-label={defaultLabel} className="flex flex-col gap-0.5">
               {ownEntries.map((entry) => renderModelRow(entry.option, entry.when, entry.isDefault))}
             </ul>
             {otherPrimary.length > 0 ? (
@@ -1094,12 +1133,12 @@ export function modelName(models: readonly ModelOption[] | null, id: string): st
   return models?.find((option) => option.id === id)?.name ?? id;
 }
 
-function fileName(agent: AgentCatalogItem): string {
+function fileName(agent: PickerAgent): string {
   return agent.path?.split("/").pop() ?? agent.slug;
 }
 
-function fileAddress(agent: AgentCatalogItem): string {
-  if (agent.level === "builtin" || !agent.path) return fileName(agent);
+function fileAddress(agent: PickerAgent): string {
+  if (!agent.level || !agent.path) return fileName(agent);
   const root = agentsRootOf(agent.level);
   return formatAddress({ mount: { kind: root.scheme }, path: `${root.path}/${agent.path}` });
 }

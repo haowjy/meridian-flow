@@ -132,7 +132,7 @@ function TokenList({
               ? "warning"
               : null;
           const file = filesBySlug.get(name);
-          const canOpen = Boolean(file && file.level !== "builtin");
+          const canOpen = Boolean(file);
           const description = descriptions.get(name);
 
           const menuItems: ActionMenuItem[] = [
@@ -333,7 +333,7 @@ export function AgentSkillsField({
   );
 
   const openFile = (file: AgentFileStatus) => {
-    if (file.level !== "builtin") openAgentFile(file.level, file.path);
+    openAgentFile(file.level, file.path);
   };
 
   const addSkill = (bucket: "load" | "available", skillSlug: string) => {
@@ -539,7 +539,7 @@ export function AgentSubagentsField({
   );
 
   const openFile = (file: AgentFileStatus) => {
-    if (file.level !== "builtin") openAgentFile(file.level, file.path);
+    openAgentFile(file.level, file.path);
   };
 
   const addAgent = (agentSlug: string) => {

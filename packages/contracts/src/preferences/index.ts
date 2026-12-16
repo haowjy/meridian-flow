@@ -23,7 +23,6 @@ const favorites = z.array(preferenceId).transform((items) => [...new Set(items)]
 export const accountSettingsSchema = accountAppearanceSchema.extend({
   composerSetup: z
     .strictObject({
-      lastAgentSlug: preferenceId.nullable().optional(),
       perAgent: z
         .record(
           preferenceId,

@@ -19,7 +19,6 @@ import {
   PickerSeparator,
 } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
 import { PaneTitle } from "@/features/project/PaneTitle";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { titleChipClass } from "@/features/project/shell/tab-chip";
@@ -107,7 +106,7 @@ export function ThreadSwitcherPopover({
                 <span className="sr-only">
                   <Trans>Agent:</Trans>{" "}
                 </span>
-                {thread.agentName ?? DEFAULT_AGENT_NAME}
+                {thread.agentName ?? t`No Agent`}
               </span>{" "}
               {formatElapsed(thread.lastActivityAt, now)}
             </>

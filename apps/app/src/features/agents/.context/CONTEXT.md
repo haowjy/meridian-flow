@@ -4,10 +4,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Selection
 
-New-chat Send reserves the exact saved Agent revision and display snapshot.
-Catalog changes cannot replace that choice. If the remembered Agent isn't
-pickable, prefer the latest primary chat's Agent, then General. AI-started chats
-don't inherit the writer's setup. Subagents keep their spawn selection (each
+A new chat starts with No Agent. If the writer picks an Agent, Send reserves
+the exact saved revision and display snapshot. Catalog changes cannot replace
+that choice. Clearing the Agent is an explicit change; editing model or reasoning
+alone leaves the binding intact. Subagents keep their spawn selection (each
 subagent's file chose its settings for its own job); no replacement Agent picker
 or swap preview.
 

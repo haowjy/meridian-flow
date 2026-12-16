@@ -182,7 +182,7 @@ export function useSavedAgentFile(
     queryFn: ({ signal }) =>
       readSavedAgentFile(
         AbortSignal.any([accountSignal, signal]),
-        file ?? { level: "builtin", path: "" },
+        file ?? { level: "user", path: "" },
       ),
     enabled: file !== null,
     staleTime: Number.POSITIVE_INFINITY,

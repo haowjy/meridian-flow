@@ -36,7 +36,7 @@ export function useCreationComposer(projectId: string) {
         workAiWriteMode: AiWriteMode;
         workDraftId: string | null;
         aiWriteMode?: AiWriteMode;
-        agent: CreationAgent;
+        agent: CreationAgent | null;
         overrides: ThreadOverrides;
       },
     ) {

@@ -220,7 +220,6 @@ const store = createInMemoryAgentRevisionStore({ threadExists: async () => false
 const catalog = createBoundAgentCatalog({
   store,
   levelFiles,
-  builtins: [],
   modelFor: () => undefined,
   offeredModels: [],
   modelUnavailable: () => [],
@@ -691,7 +690,6 @@ const changeStore = createInMemoryAgentRevisionStore({ threadExists: async () =>
 const changeCatalog = createBoundAgentCatalog({
   store: changeStore,
   levelFiles: changeFiles,
-  builtins: [],
   modelFor: () => undefined,
   offeredModels: [],
   modelUnavailable: () => [],

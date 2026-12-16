@@ -18,7 +18,7 @@
   (`findings.ts`). Save diagnostics attach to the file that owns them, including the manifest.
 - A package's Save state is the files query's with the command journal projected over it; `PackageSave` (`PackageSave.tsx`) is its
   one look, wherever it shows.
-- Writer-facing UI names scopes `This Space`, `All my Spaces`, and `Built in`. Do not display `.mars/` or `~/.mars/` directory paths in writer-facing UI.
+- Writer-facing UI names scopes `This Space`, and `All my Spaces`. Do not display `.mars/` or `~/.mars/` directory paths in writer-facing UI.
 - Agents are identified by name; avatar imagery is for humans.
 
 Selection, identity and Agent-file surfaces: [`.context/CONTEXT.md`](.context/CONTEXT.md).

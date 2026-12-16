@@ -1,6 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
-import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
+import type { AgentSelection } from "@meridian/contracts/agents";
 import type { HandoffSeedProps } from "@meridian/contracts/components";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
@@ -99,7 +99,7 @@ export async function handoffThreadAgent(
     threadId: string;
     userId: string;
     originTurnId: string;
-    agentSelection: AgentSelection;
+    agentSelection: AgentSelection | null;
     overrides: ThreadOverrides;
   },
 ): Promise<{ thread: Thread; created: boolean }> {
@@ -348,18 +348,21 @@ async function resolveDerivedBinding(
   deps: ThreadAgentSwapDeps,
   source: Thread,
   userId: string,
-  selection?: AgentSelection,
+  selection?: AgentSelection | null,
 ): Promise<AgentRevisionBinding> {
   const retained = await deps.agentRevisions.readThreadBinding(source.id);
   if (!retained) throw new Error("Source thread has no Agent binding");
-  if (!selection || selection.definitionRevisionId === retained.revision?.id) {
-    if (!retained.revision || !canStartChat(retained.revision.definition.metadata)) {
-      throw new AgentSelectionError(retained.revision?.id ?? "generic subagent");
+  if (
+    selection === undefined ||
+    (selection?.definitionRevisionId ?? null) === (retained.revision?.id ?? null)
+  ) {
+    if (retained.revision && !canStartChat(retained.revision.definition.metadata)) {
+      throw new AgentSelectionError(retained.revision.id);
     }
     return retained;
   }
   const selected = await deps.agentCatalog.resolvePrimary(userId, selection, source.projectId);
-  if (!selected.ok) throw new AgentSelectionError(selection.definitionRevisionId);
+  if (!selected.ok) throw new AgentSelectionError(selection?.definitionRevisionId ?? "No Agent");
   return {
     revision: selected.revision,
     configuration: selected.configuration,
@@ -518,8 +521,7 @@ async function resolveCollaboratorBinding(
   selection?: AgentSelection,
 ): Promise<AgentRevisionBinding> {
   const selected = await deps.agentCatalog.resolvePrimary(userId, selection, projectId);
-  if (!selected.ok)
-    throw new AgentSelectionError(selection?.definitionRevisionId ?? DEFAULT_AGENT_SLUG);
+  if (!selected.ok) throw new AgentSelectionError(selection?.definitionRevisionId ?? "No Agent");
   return {
     revision: selected.revision,
     configuration: selected.configuration,

@@ -12,7 +12,8 @@ export function parseOptionalRequestId(value: unknown, field: string): ParsedReq
   return value === undefined ? undefined : requireRequestId(value, field);
 }
 
-export function requireAgentSelection(value: unknown): AgentSelection {
+export function parseAgentSelection(value: unknown): AgentSelection | null {
+  if (value == null) return null;
   const parsed = agentSelectionSchema.safeParse(value);
   if (parsed.success) return parsed.data;
   throw createError({

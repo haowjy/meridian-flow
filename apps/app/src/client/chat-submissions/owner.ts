@@ -132,10 +132,9 @@ export function recordAndProjectSubmission(
           workId: entry.creation.workId,
           aiWriteMode: entry.creation.aiWriteMode ?? entry.creation.workAiWriteMode,
           overrides: entry.creation.overrides,
-          agent: {
-            name: entry.creation.agentName,
-            selection: entry.creation.agentSelection,
-          },
+          agent: entry.creation.agentSelection
+            ? { name: entry.creation.agentName, selection: entry.creation.agentSelection }
+            : null,
         }),
       );
     projectRow(accountId, entry, actions).fresh = true;

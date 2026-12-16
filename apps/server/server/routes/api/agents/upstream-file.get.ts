@@ -9,11 +9,7 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const projectId = parseOptionalRequestId(query.projectId, "projectId");
   const file = savedAgentFileQuerySchema.safeParse(query);
-  if (
-    !file.success ||
-    file.data.level === "builtin" ||
-    (file.data.level === "project" && !projectId)
-  )
+  if (!file.success || (file.data.level === "project" && !projectId))
     throw createError({
       statusCode: 400,
       message: "level and path are required; project level needs projectId",
