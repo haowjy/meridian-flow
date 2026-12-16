@@ -1,5 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import type { AgentPackageStatus } from "@meridian/contracts/agents";
+import { openAgentsManager } from "../agents-manager-store";
 import type { PackageRef } from "../package-reference";
 import { UpstreamFileActions } from "../UpstreamFileActions";
 
@@ -23,15 +24,23 @@ export function ImportedFileHeader({
   const summary = status?.import;
   if (!status?.folder || !summary) return null;
 
-  const label = summary.version ? `${summary.title} ${summary.version}` : summary.title;
-
   return (
     <div
       data-definition-origin=""
       className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground"
     >
       <span>
-        <Trans>From {label}</Trans>
+        <Trans>
+          From{" "}
+          <button
+            type="button"
+            className="focus-ring cursor-pointer rounded-sm text-foreground underline decoration-border underline-offset-2 transition-colors hover:decoration-foreground"
+            onClick={() => openAgentsManager(projectId, { kind: "package", pkg })}
+          >
+            {summary.title}
+          </button>
+          {summary.version ? ` ${summary.version}` : ""}
+        </Trans>
       </span>
       {editedFromUpstream ? (
         <UpstreamFileActions
