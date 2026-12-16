@@ -1,4 +1,3 @@
-import { t } from "@lingui/core/macro";
 import type { MessageDoc, ReferenceNodeInput } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
@@ -23,13 +22,14 @@ import {
   type DocumentCheckSeat,
   formatPreliminaryCheckTurn,
   type ParagraphCheckResult,
+  type PreliminaryCheckParagraph,
 } from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
 import { buildFoldedMessageDoc } from "@/features/chat/send-to-open-chat";
 import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
 import { useOptionalPlace, useOptionalShowingChat } from "@/features/project/side/SideView";
-import { clampFoldedSummary, openAskAiComposer } from "../surfaces/ask-ai";
+import { clampFoldedSummary } from "../surfaces/ask-ai";
 import {
   AiCheckBubble,
   type ElevatedParagraphItem,
@@ -37,12 +37,7 @@ import {
   type PendingParagraphItem,
 } from "./AiCheckBubble";
 import { AiCheckPill } from "./AiCheckPill";
-import {
-  type ExtractedBlock,
-  extractEligibleBlocks,
-  mapRawSpanToPmRanges,
-  touchedBlocks,
-} from "./extract-blocks";
+import { type ExtractedBlock, extractEligibleBlocks, touchedBlocks } from "./extract-blocks";
 import { FindingHint, FindingPopover, type FindingView, findingSelector } from "./FindingCard";
 import {
   attachProseCheckPlugin,
@@ -422,6 +417,13 @@ export function useProseCheckController({
     () => (holderUri ? documentDisplayName(holderUri) : "this document"),
     [holderUri],
   );
+  const stageInChat = useStageInChat({
+    projectId,
+    documentId,
+    documentTitle,
+    holderUri,
+    backend: documentCheck.backend,
+  });
 
   const handleCloseBubble = useCallback(() => {
     setPinned(false);
@@ -429,41 +431,35 @@ export function useProseCheckController({
   }, []);
 
   const handlePopoverAskAi = useCallback(() => {
-    if (!editor || editor.isDestroyed || !cardView) return;
+    if (!cardView) return;
     const block = blocksRef.current.find((b) => b.blockId === cardView.blockId);
     if (!block) return;
-    const foldedTurn = formatPreliminaryCheckTurn({
-      documentTitle,
-      backend: documentCheck.backend,
-      paragraphs: [
-        {
-          paragraphNumber: block.paragraphNumber,
-          blockNumber: block.blockNumber,
-          text: block.text,
-          result: cardView.result,
-          focusFinding: cardView.finding,
-        },
-      ],
-    });
-    const findingRanges = mapRawSpanToPmRanges(block, cardView.finding.start, cardView.finding.end);
-    const fallbackRange =
-      block.endPos - 1 > block.pos + 1
-        ? { from: block.pos + 1, to: block.endPos - 1 }
-        : { from: block.pos, to: block.endPos };
-    const range =
-      findingRanges.length > 0
-        ? { from: findingRanges[0].from, to: findingRanges[findingRanges.length - 1].to }
-        : fallbackRange;
-    openAskAiComposer(editor, {
-      range,
-      folded: {
-        summary: clampFoldedSummary(foldedTurn.summary),
-        text: foldedTurn.text,
+    stageInChat([
+      {
+        paragraphNumber: block.paragraphNumber,
+        blockNumber: block.blockNumber,
+        text: block.text,
+        result: cardView.result,
+        focusFinding: cardView.finding,
       },
-      placeholder: t`Add a note, or press Enter to send preliminary check`,
-    });
+    ]);
     setCard(null);
-  }, [cardView, documentCheck.backend, documentTitle, editor]);
+  }, [cardView, stageInChat]);
+
+  const handleSendFindings = useCallback(
+    (items: readonly ElevatedParagraphItem[]) => {
+      stageInChat(
+        items.map((item) => ({
+          paragraphNumber: item.block.paragraphNumber,
+          blockNumber: item.block.blockNumber,
+          text: item.block.text,
+          result: item.result,
+        })),
+      );
+      handleCloseBubble();
+    },
+    [stageInChat, handleCloseBubble],
+  );
 
   const handlePopoverIgnore = useCallback(() => {
     if (!cardView) return;
@@ -498,11 +494,7 @@ export function useProseCheckController({
   const bubble =
     showPillSegment && detector && bubbleOpen ? (
       <div className="pb-2" onPointerEnter={handlePointerEnter} onPointerLeave={handlePointerLeave}>
-        <ProseCheckBubblePanel
-          projectId={projectId}
-          documentId={documentId}
-          documentTitle={documentTitle}
-          holderUri={holderUri}
+        <AiCheckBubble
           detector={detector}
           documentCheck={documentCheck}
           elevated={elevated}
@@ -514,7 +506,7 @@ export function useProseCheckController({
           listView={listView}
           onListViewChange={setListView}
           onJumpToParagraph={handleJumpToParagraph}
-          onSent={handleCloseBubble}
+          onSendFindings={handleSendFindings}
           onOpenSettings={handleOpenSettings}
         />
       </div>
@@ -551,61 +543,29 @@ export function useProseCheckController({
   };
 }
 
-function ProseCheckBubblePanel({
+/** Stages an AI check chip in the composer of the chat on screen; the writer sends it. */
+function useStageInChat({
   projectId,
   documentId,
   documentTitle,
   holderUri,
-  detector,
-  documentCheck,
-  elevated,
-  pending,
-  highCount,
-  moderateCount,
-  showInText,
-  onShowInTextChange,
-  listView,
-  onListViewChange,
-  onJumpToParagraph,
-  onSent,
-  onOpenSettings,
+  backend,
 }: {
   projectId: string | null;
   documentId: string;
   documentTitle: string;
   holderUri: string | null;
-  detector: NonNullable<ReturnType<typeof useProseCheckDetector>>;
-  documentCheck: DocumentCheck;
-  elevated: readonly ElevatedParagraphItem[];
-  pending: readonly PendingParagraphItem[];
-  highCount: number;
-  moderateCount: number;
-  showInText: boolean;
-  onShowInTextChange: (next: boolean) => void;
-  listView: FindingListView;
-  onListViewChange: (next: FindingListView) => void;
-  onJumpToParagraph: (blockId: string) => void;
-  onSent: () => void;
-  onOpenSettings: () => void;
+  backend: DocumentCheck["backend"];
 }) {
   const accountId = useAccountId();
   const showingChat = useOptionalShowingChat();
   const place = useOptionalPlace();
   const chatNav = useOptionalChatNavigation();
 
-  const handleSendFindings = useCallback(
-    (items: readonly ElevatedParagraphItem[]) => {
-      if (!projectId || items.length === 0 || !holderUri) return;
-      const foldedTurn = formatPreliminaryCheckTurn({
-        documentTitle,
-        backend: documentCheck.backend,
-        paragraphs: items.map((item) => ({
-          paragraphNumber: item.block.paragraphNumber,
-          blockNumber: item.block.blockNumber,
-          text: item.block.text,
-          result: item.result,
-        })),
-      });
+  return useCallback(
+    (paragraphs: readonly PreliminaryCheckParagraph[]) => {
+      if (!projectId || paragraphs.length === 0 || !holderUri) return;
+      const foldedTurn = formatPreliminaryCheckTurn({ documentTitle, backend, paragraphs });
       const reference: ReferenceNodeInput = {
         kind: "document",
         documentId,
@@ -626,37 +586,17 @@ function ProseCheckBubblePanel({
         ? { kind: "chat", id: targetThreadId }
         : { kind: pane === "side" ? "side-new-chat" : "new-chat", id: projectId };
       composerSessionDraft(accountId, scope).appendDoc(doc, { focus: true });
-      onSent();
     },
     [
       accountId,
+      backend,
       chatNav,
-      documentCheck.backend,
       documentId,
       documentTitle,
       holderUri,
-      onSent,
       place,
       projectId,
       showingChat,
     ],
-  );
-
-  return (
-    <AiCheckBubble
-      detector={detector}
-      documentCheck={documentCheck}
-      elevated={elevated}
-      pending={pending}
-      highCount={highCount}
-      moderateCount={moderateCount}
-      showInText={showInText}
-      onShowInTextChange={onShowInTextChange}
-      listView={listView}
-      onListViewChange={onListViewChange}
-      onJumpToParagraph={onJumpToParagraph}
-      onSendFindings={handleSendFindings}
-      onOpenSettings={onOpenSettings}
-    />
   );
 }
