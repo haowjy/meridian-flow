@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { LinkShowing, ObservationFrontier } from "@meridian/agent-edit/integration";
 import type { DocumentId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import { isReservedCommentPath } from "@meridian/contracts/address";
+import { AGENTS_ROOT, LEGACY_AGENTS_ROOT } from "@meridian/contracts/agents";
 import { documentFileTypeFor, splitExtension } from "@meridian/contracts/protocol";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
@@ -323,9 +324,11 @@ for (const rel of trackedKeys) {
 }
 
 const rules = loadFlowIgnore(root);
+const agentRoots = new Set(${JSON.stringify([AGENTS_ROOT, LEGACY_AGENTS_ROOT])});
 function isIgnored(rel, name, isDir) {
   if (IGNORED_NAMES.has(name)) return true;
-  if (isDir && name.startsWith(".") && name !== ".context" && name !== ".meridian") return true;
+  const agentRoot = rel === name && agentRoots.has(name);
+  if (isDir && name.startsWith(".") && !agentRoot && name !== ".context" && name !== ".meridian") return true;
   for (const r of rules) {
     if (r.dirOnly && !isDir) continue;
     if (r.hasSlash ? r.re.test(rel) : r.re.test(name)) return true;
