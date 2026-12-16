@@ -143,10 +143,18 @@ export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<s
   return draftLabel(draft);
 }
 
+/**
+ * How a new or moved chat gets its draft.
+ * - `inherit`: server-read source draft (own fork, Handoff, subagent); may reuse an existing No Work draft.
+ * - `pick`: client-named draft (plain chat create or move); reuses an existing draft only inside the named Work,
+ *   never an existing No Work draft (otherwise naming any draft id would grant write access to it).
+ * - `fresh`: always mints a new draft (e.g. `draft: "new"` subagent).
+ * - `workDefault`: the named Work's default draft, or a fresh No Work draft (optionally using `freshId`).
+ */
 export type ChatDraftIntent =
   | { kind: "inherit"; draftId: DraftId }
   | { kind: "pick"; draftId: DraftId }
-  | { kind: "fresh"; draftId?: DraftId }
+  | { kind: "fresh" }
   | { kind: "workDefault"; freshId?: DraftId };
 
 export async function resolveChatDraft(
@@ -169,9 +177,9 @@ export async function resolveChatDraft(
   const lookupId =
     intent.kind === "inherit" || intent.kind === "pick"
       ? intent.draftId
-      : intent.kind === "fresh"
-        ? intent.draftId
-        : intent.freshId;
+      : intent.kind === "workDefault"
+        ? intent.freshId
+        : undefined;
   const [existing] = lookupId
     ? await tx
         .select({
