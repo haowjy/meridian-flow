@@ -19,17 +19,13 @@ const hintSchema = z.union([
   z.strictObject({ dialect: importDialectSchema }),
   z.strictObject({ plugin: z.string().min(1) }),
 ]);
-const githubPinSchema = z.object({
-  commit: z.string().regex(/^[0-9a-f]{40}$/),
-  ref: z.string().min(1).nullable(),
+const gitCommit = z.string().regex(/^[0-9a-f]{40}$/);
+const uploadDigest = z.string().regex(/^[0-9a-f]{64}$/);
+const githubRevision = z.strictObject({
+  commit: gitCommit,
   path: z.string(),
+  version: z.string().min(1).optional(),
 });
-const localPinSchema = z.object({
-  commit: z.string().regex(/^[0-9a-f]{64}$/),
-  ref: z.null(),
-  path: z.literal(""),
-});
-const pinSchema = z.union([githubPinSchema, localPinSchema]);
 const githubSource = { url: z.string().min(1) };
 const localSource = { upload: z.string().min(1).max(255) };
 const importTargetFields = {
@@ -54,14 +50,14 @@ const importFields = {
 };
 export const inspectImportRequestSchema = z
   .union([
-    z.strictObject({ ...inspectFields, ...githubSource, pin: githubPinSchema.optional() }),
-    z.strictObject({ ...inspectFields, ...localSource, pin: localPinSchema.optional() }),
+    z.strictObject({ ...inspectFields, ...githubSource, revision: githubRevision.optional() }),
+    z.strictObject({ ...inspectFields, ...localSource, digest: uploadDigest.optional() }),
   ])
   .refine(projectLevelCheck, projectLevelError);
 export const importPackageRequestSchema = z
   .union([
-    z.strictObject({ ...importFields, ...githubSource, pin: githubPinSchema }),
-    z.strictObject({ ...importFields, ...localSource, pin: localPinSchema }),
+    z.strictObject({ ...importFields, ...githubSource, revision: githubRevision.optional() }),
+    z.strictObject({ ...importFields, ...localSource, digest: uploadDigest }),
   ])
   .refine(projectLevelCheck, projectLevelError);
 
@@ -70,8 +66,12 @@ export const importCommandRequestSchema = z
     ...importTargetFields,
     selection: importFields.selection,
     source: z.discriminatedUnion("kind", [
-      z.strictObject({ kind: z.literal("github"), url: githubSource.url, pin: githubPinSchema }),
-      z.strictObject({ kind: z.literal("upload"), digest: localPinSchema.shape.commit }),
+      z.strictObject({
+        kind: z.literal("github"),
+        url: githubSource.url,
+        revision: githubRevision,
+      }),
+      z.strictObject({ kind: z.literal("upload"), digest: uploadDigest }),
     ]),
     uploadName: localSource.upload.optional(),
   })
@@ -109,7 +109,7 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
   importFetchFailureSchema,
   z.object({
     ok: z.literal(true),
-    pin: pinSchema,
+    revision: githubRevision.extend({ commit: z.union([gitCommit, uploadDigest]) }),
     title: z.string(),
     level: agentsLevelSchema,
     existing: z.array(z.object({ level: agentsLevelSchema, version: z.string().nullable() })),

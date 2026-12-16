@@ -19,12 +19,12 @@ export const packageImportCommand: CommandSpec = {
     const url = requirePositional(ctx, 0, "<url>");
     const session = await ctx.session();
     const scope = await packageScope(ctx, session);
-    const { pin, level } = await inspect(session, { url, ...scope });
+    const { revision, level } = await inspect(session, { url, ...scope });
     const commandId = randomUUID();
     const result = await session.request(
       "POST",
       "/api/agents/imports",
-      { commandId, source: { kind: "github", url, pin }, ...scope, level },
+      { commandId, source: { kind: "github", url, revision }, ...scope, level },
       {
         timeoutMs: 120_000,
         decode: jsonResponse(importPackageResponseSchema),

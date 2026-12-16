@@ -11,8 +11,6 @@ export function importSource(
   request: { url?: string; hint?: InspectImportRequest["hint"] },
 ) {
   const location = request.url ? parseGithubUrl(request.url) : undefined;
-  const explicitRef =
-    location && location.segments.length > 0 ? (tree.ref ?? undefined) : undefined;
   const dialect = request.hint && "dialect" in request.hint ? request.hint.dialect : undefined;
   const pluginName = request.hint && "plugin" in request.hint ? request.hint.plugin : undefined;
   const hint = dialect ? { dialect } : undefined;
@@ -77,7 +75,6 @@ export function importSource(
   const source = {
     name: location?.repo ?? tree.repo,
     url: upstream,
-    requested_ref: explicitRef,
     resolved_commit: tree.commit,
     subpath,
   };
@@ -138,7 +135,6 @@ export function importSource(
     name: name || tree.repo,
     upstream,
     subpath,
-    explicitRef,
     plugin: plugin && {
       name: plugin.entry.name,
       content: upstream

@@ -86,7 +86,7 @@ latest Undo.
 stateDiagram-v2
   [*] --> Source: open Import
   Source --> Inspecting: check URL or upload
-  Inspecting --> Review: reviewed source and pin
+  Inspecting --> Review: reviewed source revision
   Inspecting --> Source: failure or Cancel
   Review --> Review: recheck for another destination or plugin
   Review --> Source: edit URL

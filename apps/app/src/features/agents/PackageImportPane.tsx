@@ -323,7 +323,7 @@ function Review({
           <span className="wrap-anywhere">
             {"upload" in source ? source.upload : compactSourceLabel(phase.url)}
           </span>
-          {review.pin.ref ? <span>{review.pin.ref}</span> : null}
+          {review.revision.version ? <span>{review.revision.version}</span> : null}
         </p>
         {review.existing.map(({ level, version }) => (
           <p key={level} className="mt-1 text-xs text-muted-foreground">
