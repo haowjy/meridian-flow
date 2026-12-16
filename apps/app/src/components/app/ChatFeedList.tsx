@@ -18,12 +18,6 @@ export type ChatFeedState = {
   fetchNextPage: () => unknown;
 };
 
-function listItems(container: HTMLElement, exclude: HTMLElement | null): HTMLElement[] {
-  return [...container.querySelectorAll<HTMLElement>("[data-list-item]")].filter(
-    (item) => item !== exclude && !item.matches(":disabled"),
-  );
-}
-
 export function ChatFeedList({
   feed,
   isEmpty,
@@ -43,14 +37,17 @@ export function ChatFeedList({
   label?: string;
   children: ReactNode;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const showMoreRef = useRef<HTMLButtonElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
-  const pendingFocus = useRef<{ container: HTMLElement; count: number; started: boolean } | null>(
-    null,
-  );
+  const pendingFocus = useRef<{ before: Set<HTMLElement>; started: boolean } | null>(null);
+  const rows = () =>
+    [...(root.current?.querySelectorAll<HTMLElement>("[data-list-item]") ?? [])].filter(
+      (item) => item !== showMoreRef.current && !item.matches(":disabled"),
+    );
 
-  // When Show more finishes, move focus onto the first newly loaded row (or Retry on error)
-  // before the unmounted button drops focus to body and breaks Escape / keyboard navigation.
+  // Show more and Retry unmount when the page lands, which drops focus to body and breaks
+  // Escape and arrow keys in a picker: move it to the first row the page added.
   useEffect(() => {
     const pending = pendingFocus.current;
     if (!pending) return;
@@ -58,13 +55,15 @@ export function ChatFeedList({
       pending.started = true;
       return;
     }
-    const items = listItems(pending.container, showMoreRef.current);
-    if (!pending.started && !feed.isFetchNextPageError && items.length <= pending.count) return;
+    const loaded = rows();
+    const added = loaded.find((item) => !pending.before.has(item));
+    if (!pending.started && !added) return;
     pendingFocus.current = null;
-    if (document.activeElement !== showMoreRef.current && !focusIsFree()) return;
+    const active = document.activeElement;
+    if (active !== showMoreRef.current && active !== retryRef.current && !focusIsFree()) return;
     const target = feed.isFetchNextPageError
       ? retryRef.current
-      : (items[pending.count] ?? items[items.length - 1] ?? showMoreRef.current);
+      : (added ?? showMoreRef.current ?? loaded.at(-1));
     if (target) moveFocus(target, { ring: lastInputWasKeyboard() });
   }, [feed.isFetchingNextPage, feed.isFetchNextPageError, feed.hasNextPage, feed.data]);
 
@@ -97,20 +96,7 @@ export function ChatFeedList({
   const busy = feed.isFetchingNextPage || feed.isPlaceholderData;
   const loadMore = () => {
     if (busy) return;
-    const button = showMoreRef.current;
-    const container =
-      mode === "picker-section"
-        ? button?.closest("ul")
-        : mode === "picker-sections"
-          ? button?.closest("ul")?.parentElement
-          : button?.closest("[data-list-row]")?.parentElement;
-    if (container) {
-      pendingFocus.current = {
-        container,
-        count: listItems(container, button).length,
-        started: false,
-      };
-    }
+    pendingFocus.current = { before: new Set(rows()), started: false };
     void feed.fetchNextPage();
   };
   const showMoreRow = (
@@ -131,25 +117,27 @@ export function ChatFeedList({
     <InlineErrorRow
       retryRef={retryRef}
       message={<Trans>More chats couldn't load.</Trans>}
-      onRetry={() => void feed.fetchNextPage()}
+      onRetry={loadMore}
     />
   );
 
   if (mode === "picker-section") {
     return (
-      <PickerSection label={label}>
-        {children}
-        {feed.isFetchNextPageError ? (
-          <li>{moreError}</li>
-        ) : feed.hasNextPage ? (
-          <li>{showMoreRow}</li>
-        ) : null}
-      </PickerSection>
+      <div ref={root} className="contents">
+        <PickerSection label={label}>
+          {children}
+          {feed.isFetchNextPageError ? (
+            <li>{moreError}</li>
+          ) : feed.hasNextPage ? (
+            <li>{showMoreRow}</li>
+          ) : null}
+        </PickerSection>
+      </div>
     );
   }
 
   return (
-    <>
+    <div ref={root} className="contents">
       {children}
       {feed.isFetchNextPageError ? (
         moreError
@@ -162,6 +150,6 @@ export function ChatFeedList({
           showMoreRow
         )
       ) : null}
-    </>
+    </div>
   );
 }
