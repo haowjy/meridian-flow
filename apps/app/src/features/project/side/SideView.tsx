@@ -333,9 +333,9 @@ export function SideViewProvider({
 
   const mainChat = main.kind === "chat" ? main.chatId : null;
   const sideChat = side.item?.kind === "chat" ? side.item : null;
-  const chatOnScreen = mainChat ?? (main.kind === "new-chat" ? null : (sideChat?.chatId ?? null));
+  const chatOnScreen = mainChat ?? (main.kind === "chat-home" ? null : (sideChat?.chatId ?? null));
   const showing: string | null | undefined =
-    mainChat ?? (main.kind === "new-chat" ? null : sideChat ? sideChat.chatId : undefined);
+    mainChat ?? (main.kind === "chat-home" ? null : sideChat ? sideChat.chatId : undefined);
   const [hostChatId, setHostChatId] = useState<string | null>(showing ?? lastShownChatId);
   if (showing !== undefined && showing !== hostChatId) setHostChatId(showing);
 

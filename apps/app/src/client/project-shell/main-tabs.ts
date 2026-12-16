@@ -268,6 +268,16 @@ export function closeMainTab(
   return next;
 }
 
+export function clearMainTabSelection(
+  accountId: string,
+  projectId: string,
+  kind: MainTabKind,
+): void {
+  const current = readMainTabs(accountId, projectId)[kind];
+  if (current.selected === null) return;
+  writeLane(accountId, projectId, kind, { ...current, selected: null });
+}
+
 export function closeAllMainTabs(accountId: string, projectId: string, kind: MainTabKind): void {
   if (readMainTabs(accountId, projectId)[kind].tabs.length > 0)
     writeLane(accountId, projectId, kind, EMPTY_LANE);

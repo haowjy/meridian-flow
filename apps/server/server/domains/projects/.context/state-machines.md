@@ -22,12 +22,12 @@ stateDiagram-v2
   state "deletedAt" as D {
     [*] --> present
     present --> deleted: softDelete under the write keys, ending its threads' runs
-    deleted --> present: restore, whatever the deleted time
+    deleted --> present: restore (immediate Undo, turn-receipt Undo, or ops recovery)
     deleted --> deleted: arrived write kept in draft
     deleted --> [*]: purge, 30 days after the delete
   }
 ```
 
-Restore does not read the clock; it stays available until purge. Restore and purge both take the project key, so there is no half restore. A repeated lifecycle action settles against the state it finds.
+Restore backs immediate delete Undo, turn-receipt Undo, and 30-day backend/ops recovery; once the immediate Undo window closes, no writer-facing UI shows deleted Works or offers Restore. Restore does not read the clock; it stays available until purge. Restore and purge both take the project key, so there is no half restore. A repeated lifecycle action settles against the state it finds.
 
 Archive stops new edit sessions, not metadata or draft writes already sent. Deleted metadata writes return without changing the row; arrived draft writes may be kept. No Work never archives. Names may repeat: model lookups and Undo use handles rather than guessing between matches.

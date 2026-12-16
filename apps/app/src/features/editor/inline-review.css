@@ -87,7 +87,7 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-del-inline {
-  margin-right: 0.15em;
+  margin-right: 0.25em;
   padding-inline: 0.1em;
   user-select: none;
   -webkit-user-select: none;

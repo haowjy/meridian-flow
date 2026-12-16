@@ -3,7 +3,7 @@ import { DIFF_DELETE, DIFF_EQUAL } from "@sanity/diff-match-patch";
 import { Fragment, Mark } from "prosemirror-model";
 import type { Block } from "../codec-types.js";
 import { correspond } from "../diff/correspond.js";
-import { diffKeys, segmentText, wordDiff } from "../diff/tokens.js";
+import { diffKeys, segmentText, wordEdits } from "../diff/tokens.js";
 import type { EditOp, EditorOf, FormatRange, TextSplice } from "../model/types.js";
 import type { TextWindow } from "./find.js";
 
@@ -485,7 +485,7 @@ function wordHunks(a: string, b: string): Hunk[] {
   let base = 0;
   let model = 0;
   let open: Hunk | undefined;
-  for (const { kind, text } of wordDiff(a, b)) {
+  for (const { kind, text } of wordEdits(a, b)) {
     if (kind === "same") {
       open = undefined;
       base += text.length;

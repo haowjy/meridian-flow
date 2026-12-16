@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro";
-import { FilePlus2, FolderInput, Trash2 } from "lucide-react";
+import { FolderInput, Trash2 } from "lucide-react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { DocumentNotice } from "@/components/app/DocumentNotice";
 import { useReviewMode } from "./review-mode";
@@ -10,7 +10,7 @@ export function ReviewTreeRow({ documentId }: { documentId: string }) {
   if (!mode || mode.documentId !== documentId || mode.target !== "live") return null;
   const row = rows.find((file) => file.documentId === documentId)?.item;
   const tree = row?.tree;
-  if (!row || !(tree?.deleted || tree?.movedFrom || row.isNew)) return null;
+  if (!row || !(tree?.deleted || tree?.movedFrom)) return null;
   const moved = tree?.movedFrom?.path;
   return (
     <div className="px-4 pt-3" data-review-tree-row>
@@ -18,20 +18,12 @@ export function ReviewTreeRow({ documentId }: { documentId: string }) {
         icon={
           tree?.deleted ? (
             <Trash2 aria-hidden className="size-4" />
-          ) : row.isNew ? (
-            <FilePlus2 aria-hidden className="size-4" />
           ) : (
             <FolderInput aria-hidden className="size-4" />
           )
         }
       >
-        {tree?.deleted ? (
-          <Trans>Deleted in this draft</Trans>
-        ) : row.isNew ? (
-          <Trans>New in this draft</Trans>
-        ) : (
-          <Trans>Was {moved}</Trans>
-        )}
+        {tree?.deleted ? <Trans>Deleted in this draft</Trans> : <Trans>Was {moved}</Trans>}
       </DocumentNotice>
     </div>
   );

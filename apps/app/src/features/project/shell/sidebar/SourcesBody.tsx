@@ -442,7 +442,7 @@ const SOURCES: Record<SidebarSection, Source> = {
           noWorkId={noWork?.id ?? null}
           currentThreadId={chatThreadId}
           onOpenChat={(threadId) => void chat.openChat(threadId).then(() => onPicked?.())}
-          onNewChat={() => void chat.openNewChat().then(() => onPicked?.())}
+          onNewChat={() => void chat.openChatHome().then(() => onPicked?.())}
         />
       );
     },

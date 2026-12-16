@@ -10,15 +10,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { WorkCommandFailureRow } from "./WorkCommandFailureRow";
 
-const WAYS_BACK = ["unarchive", "restore"] as const;
-
-export function useBringWorkBack(projectId: string) {
-  const { unarchive, restore } = useWorkMutations(projectId);
-  return (work: Work) =>
-    workLifecycleState(work) === "deleted"
-      ? restore({ workId: work.id })
-      : unarchive({ workId: work.id });
-}
+const WAYS_BACK = ["unarchive"] as const;
 
 export function EndedWorkNotice({
   projectId,
@@ -34,14 +26,14 @@ export function EndedWorkNotice({
   className?: string;
 }) {
   const { canEditSpace } = useSpaceRole(projectId);
-  const bringBack = useBringWorkBack(projectId);
+  const { unarchive } = useWorkMutations(projectId);
   const failure = useWorkCommandFailures(projectId, WAYS_BACK).get(work.id);
   const strip = variant === "strip";
   const lifecycle = workLifecycleState(work);
   const deleted = lifecycle === "deleted";
   const Icon = WORK_LIFECYCLE_ICON[lifecycle];
   const sentence = workEndedState(deleted ? "work_deleted" : "work_archived");
-  const action = deleted ? <Trans>Restore</Trans> : <Trans>Unarchive</Trans>;
+  const canUnarchive = !deleted && canEditSpace;
   return (
     <div className={cn("min-w-0", className)}>
       {strip ? (
@@ -51,14 +43,14 @@ export function EndedWorkNotice({
         >
           <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <p className="min-w-0 flex-1 text-muted-foreground">{sentence}</p>
-          {canEditSpace ? (
+          {canUnarchive ? (
             <Button
               size="xs"
               variant="quiet"
-              onClick={() => void bringBack(work)}
+              onClick={() => void unarchive({ workId: work.id })}
               className="shrink-0"
             >
-              {action}
+              <Trans>Unarchive</Trans>
             </Button>
           ) : null}
         </div>
@@ -66,9 +58,13 @@ export function EndedWorkNotice({
         <DocumentNotice
           icon={<Icon className="size-4" aria-hidden />}
           action={
-            canEditSpace ? (
-              <Button size="sm" variant="outline" onClick={() => void bringBack(work)}>
-                {action}
+            canUnarchive ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void unarchive({ workId: work.id })}
+              >
+                <Trans>Unarchive</Trans>
               </Button>
             ) : undefined
           }

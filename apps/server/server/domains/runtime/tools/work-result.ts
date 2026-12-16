@@ -37,7 +37,7 @@ const DONE: Record<string, (ref: string) => string> = {
   update: (ref) => `Updated ${ref}.`,
   archive: (ref) => `Archived ${ref}.`,
   unarchive: (ref) => `Unarchived ${ref}.`,
-  delete: (ref) => `Deleted ${ref}; restorable for 30 days.`,
+  delete: (ref) => `Deleted ${ref}.`,
 };
 
 function isAiWriteMode(value: JsonValue | undefined): value is WriteMode {

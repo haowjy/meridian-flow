@@ -18,7 +18,6 @@ import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
@@ -66,15 +65,13 @@ export function DocumentIdentityBar({
   editorWorkId,
   document,
   mounted = null,
-  readOnly: readOnlyDocument = false,
+  readOnly = false,
   onCommitted,
   onOpenExisting,
 }: DocumentIdentityBarProps) {
-  const workEnded = useTreeVersion().ended !== undefined;
   const { role: spaceRole } = useSpaceRole(projectId);
   const { editable: mountedEditable } = useMountEditable(projectId, mounted);
   const location = tabLocation(document);
-  const readOnly = readOnlyDocument || (!mounted && location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const { file, commit } = useIdentityCommit({
     projectId,

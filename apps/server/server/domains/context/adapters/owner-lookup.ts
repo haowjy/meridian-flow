@@ -1,4 +1,3 @@
-import { deletionRestorableDays } from "@meridian/contracts/retention";
 import { decodeWorkHandle, workLifecycleState } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
 import { threads, threadWorks, works } from "@meridian/database/schema";
@@ -45,7 +44,6 @@ function toWorkOwner(row: {
     handle,
     name: row.name,
     state: workLifecycleState(row),
-    restorableDays: deletionRestorableDays(row.deletedAt),
   };
 }
 

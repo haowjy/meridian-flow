@@ -12,9 +12,9 @@ const ownerCopy = {
   },
   work_deleted: {
     state: () => t`This Work is deleted.`,
-    readOnly: () => t`This Work is deleted. Restore it to edit.`,
-    kept: () => t`Saved in the deleted Work. Restore it to see the change.`,
-    review: () => t`Waiting for review in the deleted Work. Restore it to review the change.`,
+    readOnly: () => t`This Work is deleted.`,
+    kept: () => t`Saved in the deleted Work.`,
+    review: () => t`Waiting for review in the deleted Work.`,
     legacy: () => t`Work deleted`,
   },
   chat_frozen: {

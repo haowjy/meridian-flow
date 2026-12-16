@@ -12,8 +12,7 @@ export type SettledSide = {
 export type MainForSide =
   | { kind: "document"; documentId: string }
   | { kind: "chat"; chatId: string }
-  | { kind: "new-chat" }
-  | { kind: "chat-recents" }
+  | { kind: "chat-home" }
   | { kind: "landing" }
   | { kind: "opening" };
 
@@ -39,9 +38,7 @@ export type SideFailure = { retry: () => void };
 
 export function mainMode(main: MainForSide): Item["kind"] | null {
   if (main.kind === "opening") return null;
-  return main.kind === "chat" || main.kind === "new-chat" || main.kind === "chat-recents"
-    ? "chat"
-    : "document";
+  return main.kind === "chat" || main.kind === "chat-home" ? "chat" : "document";
 }
 
 export function fitsBeside(item: Item, main: MainForSide): boolean {

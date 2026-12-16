@@ -129,8 +129,8 @@ function ImportCard({
         {local.commentsHidden && state !== "stop" && state !== "expired" ? (
           <p>
             <Trans>
-              This browser's folder picker hides .comments/ folders. Drag and drop the folder to
-              include comments.
+              To include comments, drag and drop the folder instead — this browser's folder picker
+              skips them.
             </Trans>
           </p>
         ) : null}
@@ -261,8 +261,8 @@ export function ImportPanelBody({
         {canPickFolders() && !hasDirectoryPicker() ? (
           <p className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
             <Trans>
-              This browser's folder picker hides .comments/ folders. Drag and drop a folder to
-              include comments.
+              To include comments, drag and drop a folder instead — this browser's folder picker
+              skips them.
             </Trans>
           </p>
         ) : null}
