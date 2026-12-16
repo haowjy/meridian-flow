@@ -34,6 +34,7 @@ import {
 import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
+import type { ProjectMenuFolder } from "../context/use-project-menu-source";
 import { projectAddressHref } from "../routing/project-address";
 import {
   BrowseColumnBar,
@@ -88,7 +89,7 @@ export function DocumentChoices({
   projectId: string;
   current: string | null;
   choose: (documentId: string) => void;
-  onNewDocument?: () => void;
+  onNewDocument?: (folder?: ProjectMenuFolder | null) => void;
   editableOnly?: boolean;
   showOpenTabs?: boolean;
   recentLinks?: boolean;
@@ -100,6 +101,9 @@ export function DocumentChoices({
 }) {
   const explorer = useSideExplorer({ projectId, folderId, onNavigateFolder, editableOnly });
   const inFolder = explorer.folder !== null;
+  const canCreateHere = !inFolder || Boolean(explorer.folderTarget?.writable);
+  const createHere =
+    onNewDocument && canCreateHere ? () => onNewDocument(explorer.folderTarget) : undefined;
   const { lanes } = useLiveTabs();
   const openTabs = lanes.document.tabs;
   const project = useProject(projectId);
@@ -320,12 +324,12 @@ export function DocumentChoices({
           onSubmit={submitSearch}
           label={t`Find a document`}
           action={
-            onNewDocument ? (
+            createHere ? (
               <IconButton
                 variant="default"
                 size="sm"
                 label={t`New document`}
-                onClick={onNewDocument}
+                onClick={createHere}
                 className="shrink-0"
               >
                 <FilePlus aria-hidden />
@@ -378,12 +382,12 @@ export function DocumentChoices({
               <Search aria-hidden />
             </IconButton>
           )}
-          {onNewDocument ? (
+          {createHere ? (
             <IconButton
               variant="ghost"
               size="xs"
               label={t`New document`}
-              onClick={onNewDocument}
+              onClick={createHere}
               className="shrink-0"
             >
               <FilePlus aria-hidden />

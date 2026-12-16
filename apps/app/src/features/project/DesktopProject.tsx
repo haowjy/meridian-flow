@@ -19,7 +19,7 @@ import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "./context
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
 import { subscribeTreeReveal } from "./context/tree-reveal";
 import { useDocumentStanding } from "./context/use-document-standing";
-import { useNewDocument } from "./context/use-new-document";
+import { type NewDocumentSideMeta, useNewDocument } from "./context/use-new-document";
 import {
   NO_HELD_PANELS,
   type PanelSlotId,
@@ -146,6 +146,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const { canEditSpace } = useSpaceRole(projectId);
   const createDocument = useNewDocument(projectId, props.contextLive ? open : null);
   const onNewDocument = canEditSpace ? createDocument : undefined;
+  const onNewUnfiledDocument = onNewDocument ? () => onNewDocument() : undefined;
   const accountId = useAccountId();
   const showDocumentRecents = () => {
     navigateBrowse(accountId, projectId, null);
@@ -174,7 +175,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               open={open}
               mainTab={{ kind: "document", document: tab }}
               onShowHome={showDocumentRecents}
-              onNew={onNewDocument}
+              onNew={onNewUnfiledDocument}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
@@ -309,7 +310,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                 ) : undefined
               }
               onShowHome={showDocumentRecents}
-              onNew={onNewDocument}
+              onNew={onNewUnfiledDocument}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
@@ -419,8 +420,8 @@ function SideEmpty({
   const folderId = useCurrentBrowseFolder(accountId, projectId);
   const place = usePlace();
   const openInSide = useCallback(
-    (documentId: string) => {
-      place({ kind: "document", documentId });
+    (documentId: string, meta?: NewDocumentSideMeta) => {
+      place({ kind: "document", documentId, ...meta });
     },
     [place],
   );
