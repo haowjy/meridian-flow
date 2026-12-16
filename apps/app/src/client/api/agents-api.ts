@@ -7,9 +7,11 @@ import type {
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
+  RevertPackageRequest,
   SaveAgentsRequest,
   SaveOutcome,
   ThreadAgent,
+  UndoRevertRequest,
   UndoUpdateRequest,
   UndoUpdateResponse,
   UpdateImportRequest,
@@ -21,9 +23,11 @@ import {
   agentFilesSchema,
   importPackageResponseSchema,
   inspectImportResponseSchema,
+  revertPackageResponseSchema,
   saveAgentsResponseSchema,
   savedAgentFileSchema,
   threadAgentSchema,
+  undoRevertResponseSchema,
   undoSaveResponseSchema,
   undoUpdateResponseSchema,
   updateImportResponseSchema,
@@ -108,4 +112,12 @@ export function readUpstreamAgentFile(
     signal,
     schema: upstreamFileResponseSchema,
   });
+}
+
+export function revertAgentPackage(request: RevertPackageRequest, signal: AbortSignal) {
+  return postJson("/api/agents/revert", request, { schema: revertPackageResponseSchema, signal });
+}
+
+export function undoAgentRevert(request: UndoRevertRequest, signal: AbortSignal) {
+  return postJson("/api/agents/revert/undo", request, { schema: undoRevertResponseSchema, signal });
 }

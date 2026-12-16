@@ -45,6 +45,14 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   It never creates/deletes files or overwrites concurrent edits in conflict.
   Only the latest non-Undo save with a predecessor can be undone. Publish
   the agent-files hint after commit even if no document changed.
+- Discard uses the same text change set as the files query, with the last
+  Save as its target. Take upstream's uses the import's taken baseline.
+  Neither publishes. Plan before locking; under the same owner key as Save,
+  merge the change into the current text, keep obstructions and unreadable
+  files (including binaries), and touch only the proposed document identities.
+  New files go to Trash; missing files are recreated. Undo merges back what
+  Revert actually wrote and restores its exact Trash delete IDs; it never
+  reconstructs those files from text or deletes an edited recreation.
 
 ## Resolution and bindings
 

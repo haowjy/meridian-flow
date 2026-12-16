@@ -16,6 +16,7 @@ import {
 export * from "./execution-knobs.js";
 export * from "./imports.js";
 export * from "./location.js";
+export * from "./revert.js";
 export * from "./save.js";
 export * from "./tool-policy.js";
 

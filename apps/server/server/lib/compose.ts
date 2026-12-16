@@ -118,6 +118,7 @@ import {
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
+  createPackageReverts,
   createWritingPackInstaller,
   type PackageFetcher,
   readBuiltinPackages,
@@ -363,6 +364,7 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  packageReverts: ReturnType<typeof createPackageReverts>;
   previewThreadSwap: (
     thread: Parameters<typeof previewThreadSwap>[1],
     candidate: Parameters<typeof previewThreadSwap>[2],
@@ -1587,6 +1589,7 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
+    packageReverts: createPackageReverts(db, agentCatalog),
     previewThreadSwap: (thread, candidate, actorId) => {
       const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
       const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;

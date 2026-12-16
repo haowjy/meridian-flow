@@ -53,6 +53,7 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
         const files: Record<string, string> = {};
         const problems: Record<string, string> = {};
         const unwritten = new Set<string>();
+        const documentIds = new Map<string, string>();
         const { level, projectId, userId } = input;
         if (level === "project" && !projectId)
           return { files, problems, directories: [], unwritten };
@@ -78,6 +79,7 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
           const batch = await Promise.all(
             group.map(async ({ document, path }) => ({
               path,
+              documentId: document.id,
               version: versions.get(document.id),
               text: await storedText(
                 document.id as DocumentId,
@@ -86,15 +88,18 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
               ),
             })),
           );
-          for (const { path, text, version } of batch) {
+          for (const { path, documentId, text, version } of batch) {
             if (version === 0n && text === "" && agentsFileOf(path)) unwritten.add(path);
             // What the documents hold is untrusted: Mars reads only well-formed UTF-8 text.
             if (text.includes("\0") || Buffer.from(text).toString("utf8") !== text)
               problems[path] = `${path} isn't plain text: it holds a NUL byte or isn't valid UTF-8`;
-            else files[path] = text;
+            else {
+              files[path] = text;
+              documentIds.set(path, documentId);
+            }
           }
         }
-        return { files, problems, directories: [...directoryIds.keys()], unwritten };
+        return { files, problems, directories: [...directoryIds.keys()], unwritten, documentIds };
       };
       return inWrite ? read() : runInRootDrizzleReadSnapshot(deps.db, read);
     },

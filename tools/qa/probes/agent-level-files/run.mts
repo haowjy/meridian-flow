@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import type { UserId } from "@meridian/contracts";
 import type { AgentsLevel } from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -18,6 +19,7 @@ import {
   createProductionApp,
 } from "../../../../apps/server/server/lib/compose.js";
 import { runInDrizzleTransaction } from "../../../../apps/server/server/shared/drizzle-transaction.js";
+import { setTestHook } from "../../../../apps/server/server/shared/test-hooks.js";
 import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.js";
 import { insertWorks } from "../../../../apps/server/server/test-support/work-rows.js";
 import { LIVE, userActor } from "../../../../packages/project-tree/src/index.ts";
@@ -294,6 +296,94 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   assert.equal(afterUndo.files[undoPaths[1]], fixture[undoPaths[1]]);
   console.log(
     `${level}: real Save Undo keeps the deleted file in Trash and restores the other file`,
+  );
+
+  const [missing, modified] = undoPaths;
+  const extraPath = `${undoFolder}scratch.txt`;
+  const edit = `${fixture[modified]}\nWriter edit.\n`;
+  const typing = `${fixture[modified]}\nConcurrent typing.\n`;
+  const extraFile = await apply({
+    [modified]: { base: fixture[modified], target: edit },
+    [extraPath]: { target: "Keep this on Undo" },
+  });
+  const command = { commandId: randomUUID(), ...scope, folder: undoFolder, to: "saved" as const };
+  const accountId = userId as UserId;
+  const authorize = async (id: string) => assert.equal(id, projectId);
+  const binaryResult = await app.packageReverts.revert(
+    accountId,
+    { ...command, folder, paths: [binary], commandId: randomUUID() },
+    authorize,
+  );
+  assert.deepEqual(binaryResult, {
+    undoable: false,
+    reverted: [{ path: binary, change: "added", outcome: "kept" }],
+  });
+  assert.match((await read()).problems[binary], /stored file/);
+  const revert = () => app.packageReverts.revert(accountId, command, authorize);
+  const clear = setTestHook("command.beforeClaim", async () => {
+    await apply({ [modified]: { base: edit, target: typing } });
+  });
+  let reverted: Awaited<ReturnType<typeof revert>>;
+  try {
+    reverted = await revert();
+  } finally {
+    clear();
+  }
+  assert.deepEqual(reverted, {
+    undoable: true,
+    reverted: [
+      { path: modified, change: "changed", outcome: "kept" },
+      { path: missing, change: "deleted", outcome: "reverted" },
+      { path: extraPath, change: "added", outcome: "reverted" },
+    ],
+  });
+  const afterRevert = await read();
+  assert.equal(afterRevert.files[modified], typing);
+  assert.equal(afterRevert.files[missing], fixture[missing]);
+  assert.equal(afterRevert.files[extraPath], undefined);
+  const recreatedId = afterRevert.documentIds?.get(missing);
+  assert.notEqual(recreatedId, undoFiles[missing].documentId);
+  const deletedId = (await tree()).trash.find(
+    ({ node }) => node === extraFile[extraPath].documentId,
+  )?.id;
+  assert.ok(deletedId);
+  assert.deepEqual(await revert(), reverted);
+  const undo = { commandId: randomUUID(), revertCommandId: command.commandId };
+  const undoRevert = () => app.packageReverts.undo(accountId, undo, authorize);
+  const restored = await undoRevert();
+  assert.deepEqual(restored, { restored: [missing, extraPath], kept: [] });
+  assert.deepEqual(await undoRevert(), restored);
+  assert.deepEqual(
+    await app.packageReverts.undo(accountId, { ...undo, commandId: randomUUID() }, authorize),
+    { restored: [], kept: [] },
+  );
+  const afterUndoRevert = await read();
+  assert.equal(afterUndoRevert.files[missing], undefined);
+  assert.equal(afterUndoRevert.files[modified], typing);
+  assert.equal(afterUndoRevert.files[extraPath], "Keep this on Undo");
+  assert.equal(afterUndoRevert.documentIds?.get(extraPath), extraFile[extraPath].documentId);
+  const afterUndoTree = await tree();
+  assert.ok(!afterUndoTree.trash.some(({ id }) => id === deletedId));
+  assert.ok(afterUndoTree.trash.some(({ node }) => node === undoFiles[missing].documentId));
+  assert.ok(afterUndoTree.trash.some(({ node }) => node === recreatedId));
+  // A second, scoped press changes text; its inverse restores exactly the text it replaced.
+  const textCommand = { ...command, commandId: randomUUID(), paths: [modified] };
+  assert.deepEqual(await app.packageReverts.revert(accountId, textCommand, authorize), {
+    undoable: true,
+    reverted: [{ path: modified, change: "changed", outcome: "reverted" }],
+  });
+  assert.equal((await read()).files[modified], fixture[modified]);
+  assert.deepEqual(
+    await app.packageReverts.undo(
+      accountId,
+      { ...undo, revertCommandId: textCommand.commandId, commandId: randomUUID() },
+      authorize,
+    ),
+    { restored: [modified], kept: [] },
+  );
+  assert.equal((await read()).files[modified], typing);
+  console.log(
+    `${level}: Discard merges around concurrent typing, replays, and Undo restores exact Trash and text`,
   );
 
   const retired = "packages/retired";

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { LabelNote } from "@/components/ui/marks";
 import { FindingsChip } from "./FindingsChip";
 import { PackageChanges } from "./PackageChanges";
+import { usePackageReverts } from "./package-revert";
 import {
   type PackageRef,
   packageFolderOf,
@@ -36,6 +37,7 @@ export function PackageSave({
   onOpenFile?: () => void;
 }) {
   const saves = usePackageSaves(projectId);
+  const reverts = usePackageReverts(projectId);
   const word = saves.wordOf(pkg, status);
   const saveId = status?.undoable?.saveId;
   const label = packageLabel(pkg);
@@ -55,6 +57,7 @@ export function PackageSave({
             status={status}
             word={look === "file" ? <Trans>Unsaved</Trans> : undefined}
             showLabel={look === "overview"}
+            writable={look !== "file"}
           />
         ) : (
           <LabelNote className="shrink-0 px-1">
@@ -121,6 +124,21 @@ export function PackageSave({
             <Trans>Save</Trans>
           </Button>
         )
+      ) : null}
+      {look !== "file" && status && status.changes.length > 0 ? (
+        <Button
+          type="button"
+          variant="quiet"
+          size="xs"
+          aria-label={t`Discard changes in ${label}`}
+          disabled={reverts.isPending(pkg)}
+          onClick={(event) => {
+            event.stopPropagation();
+            void reverts.revert(pkg, "saved");
+          }}
+        >
+          <Trans>Discard</Trans>
+        </Button>
       ) : null}
       {saveId ? <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} /> : null}
     </span>

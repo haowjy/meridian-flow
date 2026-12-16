@@ -48,13 +48,9 @@ export async function prepareLevelFiles(
     folderUri: holderUri,
   };
   const origin = { type: "user" as const, actorUserId: userId as UserId };
-  const entries = Object.entries(input.files).map(([path, { base, target }]) => ({
-    path,
-    address: sourceAddress(root.scheme, `${root.path}/${path}`),
-    base,
-    target,
-  }));
-  const creates = entries.flatMap((entry) =>
+  const edits = Object.entries(input.files).map(([path, edit]) => ({ path, ...edit }));
+  const restores = Object.entries(input.restoreDeletes ?? {});
+  const creates = edits.flatMap((entry) =>
     entry.base === undefined && entry.target !== undefined
       ? [{ ...entry, target: entry.target }]
       : [],
@@ -66,7 +62,8 @@ export async function prepareLevelFiles(
       throw new Error("New Agent files must be prepared outside the transaction");
     const paths = await levelTree(store, root.path);
     const groups = new Map<string, CopySourceFile[]>();
-    for (const { path, address, target } of creates) {
+    for (const { path, target } of creates) {
+      const address = sourceAddress(root.scheme, `${root.path}/${path}`);
       if (paths.classify(path).kind !== "absent") continue;
       const filename = documentFilenameAt(address);
       if (!filename.ok) throw new Error(filename.error.message);
@@ -114,7 +111,7 @@ export async function prepareLevelFiles(
       const vacant = new Set<string>();
       const deleted = new Set<string>();
       const deleteChecks: Array<{ path: string; documentId: DocumentId; base: string }> = [];
-      for (const { path, base, target } of entries) {
+      for (const { path, base, target, documentId: expected } of edits) {
         const found = paths.classify(path);
         if (found.kind === "obstructed") {
           results.set(path, { outcome: "skipped", clashes: 1 });
@@ -123,14 +120,18 @@ export async function prepareLevelFiles(
           results.set(path, { outcome: "kept", clashes: 0 });
         } else {
           const documentId = found.document.id as DocumentId;
-          if (base === undefined) {
+          if (base === undefined || (expected && expected !== documentId)) {
             results.set(path, { outcome: "kept", documentId, clashes: 0 });
           } else if (target === undefined) {
             deleteChecks.push({ path, documentId, base });
           } else {
+            const before = input.keepFolders
+              ? await documentSync.readSourceText(documentId)
+              : undefined;
             const merged = await documentSync.mergeCodeText({ documentId, base, target, origin });
             if (!merged.ok) throw new Error(`Cannot merge a package file: ${merged.error.code}`);
             results.set(path, {
+              before,
               text: merged.value.text,
               clashes: merged.value.clashes,
               documentId,
@@ -178,39 +179,56 @@ export async function prepareLevelFiles(
           }
         }
       }
-      // A folder whose files this apply deleted goes too once nothing else is in it.
-      // Ancestors come first, so a removed folder takes its emptied subfolders with it.
-      const emptied = new Set(input.pruneFolders);
-      for (const [path, { outcome }] of results) {
-        if (outcome !== "deleted") continue;
-        for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
-          emptied.add(path.slice(0, end));
+      if (!input.keepFolders) {
+        // A folder whose files this apply deleted goes too once nothing else is in it.
+        // Ancestors come first, so a removed folder takes its emptied subfolders with it.
+        const emptied = new Set(input.pruneFolders);
+        for (const [path, { outcome }] of results) {
+          if (outcome !== "deleted") continue;
+          for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+            emptied.add(path.slice(0, end));
+          }
+        }
+        for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
+          const id = paths.directoryIds.get(folder);
+          if (!id) continue;
+          const prefix = `${folder}/`;
+          const documents = [...paths.byPath].flatMap(([path, documents]) =>
+            path.startsWith(prefix) ? documents : [],
+          );
+          if (documents.some(({ id }) => !deleted.has(id))) continue;
+          if (
+            [...results].some(
+              ([path, result]) => path.startsWith(prefix) && result.outcome === "created",
+            )
+          )
+            continue;
+          for (const document of documents) deleted.delete(document.id);
+          deleted.add(id);
         }
       }
-      for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
-        const id = paths.directoryIds.get(folder);
-        if (!id) continue;
-        const prefix = `${folder}/`;
-        const documents = [...paths.byPath].flatMap(([path, documents]) =>
-          path.startsWith(prefix) ? documents : [],
-        );
-        if (documents.some(({ id }) => !deleted.has(id))) continue;
-        if (
-          [...results].some(
-            ([path, result]) => path.startsWith(prefix) && result.outcome === "created",
-          )
-        )
-          continue;
-        for (const document of documents) deleted.delete(document.id);
-        deleted.add(id);
-      }
-      if (deleted.size > 0) {
-        await treeLists.submit({
+      if (deleted.size > 0 || restores.length > 0) {
+        const { result: records } = await treeLists.submit({
           lists: [list],
           make: ([{ writer }]) => {
-            writer.deleteAll(LIVE, userActor(userId), [...deleted]);
+            if (restores.length > 0) {
+              const trash = new Set(writer.view(LIVE).trash.map(({ id }) => id));
+              for (const [path, deleteId] of restores) {
+                const restored =
+                  paths.classify(path).kind === "absent" &&
+                  trash.has(deleteId) &&
+                  writer.restoreEntry(LIVE, userActor(userId), deleteId) !== "unknown";
+                results.set(path, { outcome: restored ? "restored" : "kept", clashes: 0 });
+              }
+            }
+            return writer.deleteAll(LIVE, userActor(userId), [...deleted]);
           },
         });
+        const deleteIds = new Map(records.map(({ node, id }) => [node, id]));
+        for (const result of results.values()) {
+          if (result.outcome === "deleted" && result.documentId)
+            result.deleteId = deleteIds.get(result.documentId);
+        }
       }
       return Object.fromEntries(results);
     },

@@ -58,6 +58,7 @@ import {
 import { openAgentImport, openAgentsManager } from "@/features/agents/agents-manager-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
+import { usePackageReverts } from "@/features/agents/package-revert";
 import {
   type PackageRef,
   packageImportOf,
@@ -65,7 +66,6 @@ import {
   usePackageSaves,
 } from "@/features/agents/package-save";
 import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
-import { useTakeUpstreamFile } from "@/features/agents/take-upstream-file";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
@@ -114,7 +114,7 @@ export function AgentsSource({
   const deleteEntries = useDeleteContextEntries(projectId);
   const entryActions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
-  const takeUpstream = useTakeUpstreamFile(projectId);
+  const takeUpstream = usePackageReverts(projectId);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("agent");
@@ -194,7 +194,7 @@ export function AgentsSource({
     const removedKeys = new Set(removedPackages.map((item) => `${item.level}|${item.folder}`));
     return (packages ?? []).filter((item) => {
       if (removedKeys.has(`${item.level}|${item.folder}`)) return false;
-      return saves.wordOf(item, item) !== null;
+      return item.state !== "saved" || saves.wordOf(item, item) !== null;
     });
   }, [packages, removedPackages, saves]);
 
@@ -317,7 +317,7 @@ export function AgentsSource({
           },
         ];
         if (writable) {
-          const taking = takeUpstream.isPending(row.level, row.path);
+          const taking = takeUpstream.isPending({ level: row.level, folder: row.folder });
           upstreamGroup.push({
             id: "take-upstream",
             label: taking ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>,
@@ -351,7 +351,9 @@ export function AgentsSource({
               commit: row.pkgStatus?.import?.commit ?? null,
             });
           } else if (id === "take-upstream" && row.level !== "builtin") {
-            void takeUpstream.take({ level: row.level, path: row.path });
+            void takeUpstream.revert({ level: row.level, folder: row.folder }, "upstream", [
+              row.path,
+            ]);
           } else if (id === "package-details") {
             openAgentsManager(
               projectId,
@@ -383,7 +385,7 @@ export function AgentsSource({
 
   const headerActions = (
     <>
-      {writable && dirtyPackages.length > 0 ? (
+      {writable && dirtyPackages.length > 1 ? (
         <span className="inline-flex items-center">
           <Button
             type="button"
@@ -392,11 +394,7 @@ export function AgentsSource({
             className="text-jade-text"
             onClick={() => void saves.save(dirtyPackages)}
           >
-            {dirtyPackages.length >= 2 ? (
-              <Trans>Save all ({dirtyPackages.length})</Trans>
-            ) : (
-              <Trans>Save</Trans>
-            )}
+            <Trans>Save all ({dirtyPackages.length})</Trans>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -577,13 +575,16 @@ export function AgentsSource({
       ) : null}
 
       {writable && activeFeedbackPackages.length > 0 ? (
-        <div className="flex flex-col gap-1 border-t border-border-subtle bg-chrome px-2.5 py-1.5">
+        <div className="flex max-h-32 flex-col gap-1 overflow-y-auto border-t border-border-subtle bg-chrome px-2.5 py-1.5">
           {activeFeedbackPackages.map((pkg) => (
             <div
               key={`${pkg.level}|${pkg.folder}`}
               className="flex items-center justify-between gap-2 text-xs"
             >
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              <span
+                className="min-w-0 flex-1 truncate text-muted-foreground"
+                title={packageTitleOf(pkg)}
+              >
                 {packageTitleOf(pkg)}
               </span>
               <PackageSave projectId={projectId} pkg={pkg} status={pkg} />

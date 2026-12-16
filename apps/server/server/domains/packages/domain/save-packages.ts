@@ -2,11 +2,14 @@ import {
   type AgentFileChange,
   type AgentPackageStatus,
   type AgentsLevel,
+  type RevertPackageRequest,
+  type RevertPackageResponse,
   type SaveOutcome,
   shownFindings,
+  type UndoRevertResponse,
   type UndoSaveResponse,
 } from "@meridian/contracts/agents";
-import type { AgentLevelFiles } from "../ports/agent-level-files.js";
+import type { AgentLevelFiles, ApplyFilesInput } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
 import {
   type AgentModels,
@@ -23,7 +26,7 @@ import {
 import { IMPORT_RECORD_PATH } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { hasPrevious, updateHistory } from "./import/update-history.js";
-import { defaultManifest } from "./level-packages.js";
+import { defaultManifest, splitLevel } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
   agentsOf,
@@ -35,7 +38,23 @@ import {
 } from "./package-levels.js";
 import { nameCatalog, nameFindings } from "./resolve-agent-names.js";
 
+type RevertScope = Pick<RevertPackageRequest, "level" | "projectId">;
+
+export interface RevertReceipt {
+  response: RevertPackageResponse;
+  inverse: Pick<ApplyFilesInput, "files" | "restoreDeletes">;
+}
+
 export interface PackageSaver {
+  prepareRevert(
+    userId: string,
+    request: Omit<RevertPackageRequest, "commandId">,
+  ): Promise<() => Promise<RevertReceipt>>;
+  undoRevert(
+    userId: string,
+    scope: RevertScope,
+    inverse: RevertReceipt["inverse"],
+  ): Promise<UndoRevertResponse>;
   savePackages(
     userId: string,
     input: {
@@ -516,6 +535,111 @@ export function createPackageSaver(input: {
         }
       }
       return outcomes;
+    },
+
+    async prepareRevert(
+      userId: string,
+      { projectId, level, folder, to, paths }: Omit<RevertPackageRequest, "commandId">,
+    ) {
+      const scope = { userId, projectId, level };
+      const owner = levels.ownerOf(level, userId, projectId);
+      const [live, saves] = await Promise.all([
+        levelFiles.read(scope),
+        owner && to === "saved" ? store.readSaved(owner) : [],
+      ]);
+      const split = splitLevel(level, live);
+      const source =
+        folder === ""
+          ? split.root
+          : split.imports.find(({ name }) => folderOf(name) === folder)?.source;
+      const pkg = source ? levels.compile(source) : undefined;
+      const saved = await savedPackageOf(saves.find((save) => save.folder === folder));
+      const target =
+        to === "saved" ? saved?.files : await levels.baseline(pkg?.importRecord?.taken.baseline);
+      const selected = paths && new Set(paths);
+      const inScope = ({ path }: AgentFileChange) =>
+        (!selected || selected.has(path)) &&
+        (to !== "upstream" || path !== folder + IMPORT_RECORD_PATH);
+      const changes =
+        (to === "upstream" && !target) || (to === "saved" && isTextOnlyPackage(pkg, saved))
+          ? []
+          : changesOf(target, pkg, level, folder).filter(inScope);
+      const unreadable: RevertPackageResponse["reverted"] = Object.keys(pkg?.problems ?? {})
+        .map(
+          (file): AgentFileChange => ({
+            path: folder + file,
+            change: target && Object.hasOwn(target, file) ? "changed" : "added",
+          }),
+        )
+        .filter(inScope)
+        .map((change) => ({ ...change, outcome: "kept" }));
+      const targetFiles = writtenFiles(target, level, folder);
+      const edits = changes.map(({ path, change }) => ({
+        path,
+        change,
+        base: Object.hasOwn(live.files, path) ? live.files[path] : undefined,
+        target: change === "added" ? undefined : targetFiles[path.slice(folder.length)],
+        documentId: live.documentIds?.get(path),
+      }));
+      const prepared = await levelFiles.prepareFiles({
+        ...scope,
+        files: Object.fromEntries(edits.map(({ path, ...edit }) => [path, edit])),
+        keepFolders: true,
+      });
+      return async (): Promise<RevertReceipt> => {
+        const applied = await prepared.applyFiles();
+        const files: ApplyFilesInput["files"] = Object.create(null);
+        const restoreDeletes: Record<string, string> = Object.create(null);
+        const reverted = edits.map(
+          ({ path, change, target }): RevertPackageResponse["reverted"][number] => {
+            const result = applied[path];
+            const { outcome, text, documentId, before, deleteId } = result;
+            if (outcome === "merged") files[path] = { base: text, target: before, documentId };
+            if (outcome === "created") files[path] = { base: text, documentId };
+            if (outcome === "deleted" && deleteId) restoreDeletes[path] = deleteId;
+            return {
+              path,
+              change,
+              outcome:
+                outcome === "deleted" ||
+                (text === target &&
+                  (outcome === "merged" || outcome === "unchanged" || outcome === "created"))
+                  ? "reverted"
+                  : "kept",
+            };
+          },
+        );
+        const undoable = Object.keys(files).length + Object.keys(restoreDeletes).length > 0;
+        if (undoable) input.onSaved?.(userId, projectId, level);
+        return {
+          response: { reverted: [...reverted, ...unreadable], undoable },
+          inverse: { files, restoreDeletes },
+        };
+      };
+    },
+
+    async undoRevert(userId: string, scope: RevertScope, inverse: RevertReceipt["inverse"]) {
+      const prepared = await levelFiles.prepareFiles({
+        userId,
+        ...scope,
+        ...inverse,
+        keepFolders: true,
+      });
+      const restored: string[] = [];
+      const kept: string[] = [];
+      const results = await prepared.applyFiles();
+      for (const [path, change] of Object.entries(results)) {
+        const edit = inverse.files[path];
+        const undone =
+          change.outcome === "restored" ||
+          change.outcome === "deleted" ||
+          (edit?.target !== undefined &&
+            change.text === edit.target &&
+            (change.outcome === "merged" || change.outcome === "unchanged"));
+        (undone ? restored : kept).push(path);
+      }
+      if (restored.length || kept.length) input.onSaved?.(userId, scope.projectId, scope.level);
+      return { restored, kept };
     },
 
     async undoSave(
