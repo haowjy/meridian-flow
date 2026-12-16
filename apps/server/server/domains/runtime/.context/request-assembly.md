@@ -48,6 +48,12 @@ Store system-update text unwrapped; request projection adds the wrapper.
 A transient tool result repairs request adjacency, not stored history.
 Child reports stay body-free until read through their tool.
 
+Every runner gives the model the documents a writer referenced, read at
+send time, through one lookup (`referenceAttachments` in
+[reference context](../loop/prompt/reference-context.ts)): the loop request
+and the Claude harness's canonical history show the same context. A runner
+never leaves them for its own tools to read.
+
 Summary responses and handoff seeds don't supply cache warmth or a token
 baseline. Forks use the cutoff owner's cache key. Use the same predictor
 and Billing margin for swap preview and runtime. A deploy can change
