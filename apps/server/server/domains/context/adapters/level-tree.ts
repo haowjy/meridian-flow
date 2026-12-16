@@ -1,4 +1,3 @@
-import { packageDocumentFilename, packageFileSegment } from "@meridian/contracts/protocol";
 import { LIVE_TREE } from "../../tree/index.js";
 import type { ContextDocument, ContextDocumentStore } from "../ports/context-document-store.js";
 
@@ -23,7 +22,6 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
 
   const directoryIds = new Map<string, string>();
   const byPath = new Map<string, ContextDocument[]>();
-  const blocked = new Set<string>();
   const rootBlocked = tree.documents.some(
     (document) => document.folderId === null && document.segment === root,
   );
@@ -35,11 +33,7 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
     for (const document of tree.documents) {
       const prefix = prefixOf(document.folderId);
       if (prefix === null) continue;
-      const prose = document.fileType === null && document.filetype === "markdown";
-      const segment = document.segment;
-      // Prose also occupies its tree name; the .md spelling is the package's text path.
-      if (prose) blocked.add(prefix + segment);
-      const path = prefix + (prose ? packageFileSegment(segment, document.filetype) : segment);
+      const path = prefix + document.segment;
       const group = byPath.get(path);
       if (group) group.push(document);
       else byPath.set(path, [document]);
@@ -55,20 +49,11 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
       const parts = path.split("/");
       for (let i = 1; i < parts.length; i++) {
         const ancestor = parts.slice(0, i).join("/");
-        if (byPath.has(ancestor) || blocked.has(ancestor)) return obstructed;
+        if (byPath.has(ancestor)) return obstructed;
       }
-      if (directoryIds.has(path) || blocked.has(path)) return obstructed;
+      if (directoryIds.has(path)) return obstructed;
       const found = byPath.get(path);
-      if (!found) {
-        const leaf = parts[parts.length - 1];
-        const filename = packageDocumentFilename(leaf);
-        if (!filename.ok) return obstructed;
-        if (filename.value.filetype === "markdown") {
-          const stem = path.slice(0, -leaf.length) + filename.value.name;
-          if (blocked.has(stem) || byPath.has(stem) || directoryIds.has(stem)) return obstructed;
-        }
-        return { kind: "absent" } as const;
-      }
+      if (!found) return { kind: "absent" } as const;
       const [document] = found;
       return found.length === 1 &&
         document.fileType === null &&

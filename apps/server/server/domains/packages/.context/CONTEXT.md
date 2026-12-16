@@ -45,7 +45,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   that Save, not with what a new Save would publish.
 - Save takes a coherent tree/text cut. A file Save compiles the selected paths
   with the other files from the last Save, not other Live edits. The AI tool
-  accepts the tool or shell path used for the edit (Markdown tree stem or package filename)
+  accepts the tool or shell path used for the edit
   and groups selected paths into one Save and one Undo per package. Only an
   explicit package root gives the tool the whole Live package. A publication Undo moves the pointer back only
   if that Save is still current, without rewriting Live text or chat bindings.
@@ -109,8 +109,9 @@ Import, dependency, baseline and Update behavior lives in
   subtrees; when Mars finds no items, land the tree as text. Keep Flow's import
   record independent of Mars validation.
 - A package path ending in `.md` is an ordinary Markdown room. A Markdown tree
-  stem occupies its tree name, but Mars and archives address the file with
-  one `.md` suffix. Non-Markdown package files remain literal source. Compare
+  file keeps its extension in the tree: Mars, the editor, and archives use the
+  same filename, so a `name.md` file cannot displace a `name/` folder. Non-Markdown
+  package files remain literal source. Compare
   Markdown in the shared serializer's written-link spelling, never using
   workspace or export aliases. Normalize the upstream map after Mars
   relocates files so a new import compares equal to its taken baseline.

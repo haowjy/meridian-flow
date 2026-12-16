@@ -5,7 +5,6 @@ import {
   classifyFiletype,
   documentFilenameAt,
   type ProjectContextTreeScheme,
-  packageFileSegment,
   renderFilename,
   type StoredFilenameResult,
   sourceAddress,
@@ -97,7 +96,7 @@ export function useCreateEntryForm({
       const path = joinContextEntryPath(parent, made.name);
       const location =
         kind === "file" && filetype === "markdown"
-          ? agentsLocationOf(sourceAddress(scheme, packageFileSegment(path, filetype)))
+          ? agentsLocationOf(sourceAddress(scheme, path))
           : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);

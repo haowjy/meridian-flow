@@ -4,6 +4,7 @@ import {
   type ProjectExportOptions,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
+import { agentsLocationOf } from "@meridian/contracts/agents";
 import { readSegment } from "@meridian/contracts/protocol";
 import { zipSiblingNames } from "../../../shared/zip-paths.js";
 import { exportFilename, joinPath, sourceRootOf } from "../../context/index.js";
@@ -73,8 +74,14 @@ export function buildExportLayout(
   });
   for (const doc of documents) {
     const parent = folderOf(doc, doc.path.split("/").slice(0, -1));
-    if (parent !== null)
-      add(`doc:${doc.id}`, parent, exportFilename(doc.name, doc.extension, doc.fileType), "file");
+    if (parent === null) continue;
+    const address = parseToolAddress(doc.uri);
+    const leaf = doc.path.split("/").at(-1) as string;
+    const filename =
+      address && agentsLocationOf(address)
+        ? leaf
+        : exportFilename(doc.name, doc.extension, doc.fileType);
+    add(`doc:${doc.id}`, parent, filename, "file");
   }
   const pathOf = new Map<string, string>([["", ""]]);
   for (const [key, { children }] of entries) {
