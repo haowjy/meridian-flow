@@ -50,12 +50,14 @@ changes AS (
   WHERE ancestor_id IS NULL
   GROUP BY draft_id, id, list_id
 )
-SELECT tl.project_id AS space_id, c.draft_id, d.work_id, w.handle AS work_handle,
+SELECT tl.project_id AS space_id, c.draft_id, d.name AS draft_name,
+  d.work_id, w.handle AS work_handle, root.ref AS chat_ref,
   c.id AS node_id, c.live_path, c.draft_path
 FROM changes c
 JOIN tree_lists tl ON tl.id = c.list_id
 JOIN drafts d ON d.id = c.draft_id
 LEFT JOIN works w ON w.id = d.work_id
+LEFT JOIN threads root ON d.work_id IS NULL AND root.draft_id = d.id AND root.root_thread_id = root.id
 WHERE split_part(split_part(c.live_path, '/', 1), '~', 1) IN ('.mars', '.agents')
    OR split_part(split_part(c.draft_path, '/', 1), '~', 1) IN ('.mars', '.agents')
 ORDER BY space_id, c.draft_id, coalesce(c.live_path, c.draft_path);
