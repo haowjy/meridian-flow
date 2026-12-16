@@ -225,32 +225,31 @@ function composerImageNodeForSrc(
 }
 
 /**
- * Resolve address-only and ahead links through the catalog on paste; keep
- * unresolved internal links as `reference` chips (`ref: null`) so the link
- * resolver renders them with the same missing styling as sent messages.
+ * Resolve address-only and ahead links through the catalog when content enters the
+ * composer (paste, initial draft, edit, hand-back); keep unresolved internal links
+ * as `reference` chips (`ref: null`) so the link resolver renders them with the same
+ * missing styling as sent messages.
  */
-function normalizePastedComposerSlice(
-  slice: Slice,
+function normalizeComposerFragment(
+  fragment: Fragment,
   schema: Schema,
   catalog: ReferenceBrowserCatalog | null,
-): Slice {
+): { fragment: Fragment; changed: boolean } {
   let changed = false;
   const mapNode = (node: PMNode): PMNode | null => {
     if (node.type.name === "reference") {
       const parsedRef = parseLinkRef(node.attrs.ref);
       if (parsedRef?.kind === "doc" || parsedRef?.kind === "folder") return node;
-      changed = true;
       const href = String(node.attrs.href ?? "");
       const label = String(node.attrs.label ?? "");
       const title = typeof node.attrs.title === "string" ? node.attrs.title : null;
-      if (href) {
-        return composerReferenceNodeForHref(
-          schema,
-          { href, label, title, marks: node.marks },
-          catalog,
-        );
-      }
-      return label ? schema.text(label, node.marks) : null;
+      const next = href
+        ? composerReferenceNodeForHref(schema, { href, label, title, marks: node.marks }, catalog)
+        : label
+          ? schema.text(label, node.marks)
+          : null;
+      if (!next?.eq(node)) changed = true;
+      return next;
     }
     if (node.type.name === "image") {
       const refNode = composerImageReferenceForSrc(
@@ -279,11 +278,31 @@ function normalizePastedComposerSlice(
     return node.type.create(node.attrs, Fragment.fromArray(children), node.marks);
   };
   const nodes: PMNode[] = [];
-  slice.content.forEach((node) => {
+  fragment.forEach((node) => {
     const mapped = mapNode(node);
     if (mapped) nodes.push(mapped);
   });
-  return changed ? new Slice(Fragment.fromArray(nodes), slice.openStart, slice.openEnd) : slice;
+  return changed
+    ? { fragment: Fragment.fromArray(nodes), changed: true }
+    : { fragment, changed: false };
+}
+
+function normalizePastedComposerSlice(
+  slice: Slice,
+  schema: Schema,
+  catalog: ReferenceBrowserCatalog | null,
+): Slice {
+  const { fragment, changed } = normalizeComposerFragment(slice.content, schema, catalog);
+  return changed ? new Slice(fragment, slice.openStart, slice.openEnd) : slice;
+}
+
+export function normalizeComposerDoc(
+  doc: PMNode,
+  schema: Schema,
+  catalog: ReferenceBrowserCatalog | null,
+): PMNode {
+  const { fragment, changed } = normalizeComposerFragment(doc.content, schema, catalog);
+  return changed ? doc.copy(fragment) : doc;
 }
 
 type UseComposerEditorOptions = {
@@ -554,7 +573,28 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   });
 
   useLayoutEffect(() => {
-    if (editor && initialDraft) restoreComposerSelection(editor, initialDraft.selection);
+    if (!editor || !initialDraft) return;
+    const normalized = normalizeComposerDoc(
+      editor.state.doc,
+      editor.schema,
+      referenceCatalogRef.current,
+    );
+    if (normalized !== editor.state.doc) {
+      suppressDraftChangeRef.current = true;
+      try {
+        const tr = editor.state.tr
+          .setMeta("addToHistory", false)
+          .replaceWith(0, editor.state.doc.content.size, normalized.content);
+        tr.setSelection(
+          TextSelection.create(tr.doc, initialDraft.selection.anchor, initialDraft.selection.head),
+        );
+        editor.view.dispatch(tr);
+      } finally {
+        suppressDraftChangeRef.current = false;
+      }
+      return;
+    }
+    restoreComposerSelection(editor, initialDraft.selection);
   }, [editor, initialDraft]);
 
   useEffect(() => {

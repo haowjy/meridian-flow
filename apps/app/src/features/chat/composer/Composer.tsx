@@ -62,7 +62,7 @@ import {
   matchComposerChatCommand,
 } from "./command";
 import { useComposerPlaceholder } from "./placeholders";
-import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
+import { ComposerExpandButton, normalizeComposerDoc, useComposerEditor } from "./useComposerEditor";
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -316,6 +316,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
     return () => cancelAnimationFrame(frame);
   }, [autoFocus, editing, editor]);
+  const referenceCatalogRef = useRef(referenceCatalog);
+  referenceCatalogRef.current = referenceCatalog;
   const external = props.externalChange;
   useLayoutEffect(() => {
     if (!editor || !external || external.seq === appliedChange.current) return;
@@ -324,8 +326,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     queueMicrotask(() => {
       if (editor.isDestroyed) return;
       const { state } = editor;
-      const next = editor.schema.nodeFromJSON(
-        draft?.doc ?? { type: "doc", content: [{ type: "paragraph" }] },
+      const next = normalizeComposerDoc(
+        editor.schema.nodeFromJSON(draft?.doc ?? { type: "doc", content: [{ type: "paragraph" }] }),
+        editor.schema,
+        referenceCatalogRef.current,
       );
       const grew = next.content.size - state.doc.content.size;
       const above = grew > 0 && next.content.cut(grew).eq(state.doc.content);

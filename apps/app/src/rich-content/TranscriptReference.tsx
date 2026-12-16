@@ -192,7 +192,7 @@ export function TranscriptReference({
           ? t`Image wasn't sent`
           : unavailableKind === "file-not-sent"
             ? t`File wasn't sent`
-            : unavailableKind === "no-longer-available" || gone
+            : unavailableKind === "no-longer-available" || gone || answer?.state === "gone"
               ? t`No longer available`
               : t`Doesn't exist yet`;
   const labelText = notSent ? plainTextOf(label).trim() : "";
