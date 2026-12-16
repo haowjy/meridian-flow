@@ -672,25 +672,21 @@ function AlsoInstallsRow({
         </div>
       )}
       {open && orderedItems.length > 0 ? (
-        <ul className="divide-y divide-border-subtle border-t border-border-subtle bg-ink-fill/30">
+        <ul className="-mt-0.5 flex flex-col gap-1.5 pr-3.5 pb-2.5 pl-[4.125rem]">
           {orderedItems.map((item) => {
             const Icon = item.kind === "agent" ? Bot : BookOpen;
             return (
-              <li
-                key={`${item.kind}:${item.name}`}
-                className="flex items-start gap-2.5 py-2 pr-3.5 pl-10"
-              >
-                <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block wrap-anywhere text-sm font-medium text-foreground">
-                    {item.name}
+              <li key={`${item.kind}:${item.name}`} className="flex min-w-0 items-center gap-2">
+                <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="shrink-0 text-sm text-foreground">{item.name}</span>
+                {item.description ? (
+                  <span
+                    title={item.description}
+                    className="min-w-0 truncate text-xs text-muted-foreground"
+                  >
+                    {item.description}
                   </span>
-                  {item.description ? (
-                    <span className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
-                      {item.description}
-                    </span>
-                  ) : null}
-                </span>
+                ) : null}
               </li>
             );
           })}
