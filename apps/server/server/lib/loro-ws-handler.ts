@@ -267,7 +267,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
       if (cause instanceof JoinRefused) return refuse(cause.refusal);
       throw cause;
     }
-    let keys = admission.accessKeys.join();
     return openRoom(connection, message, refuse, {
       documentId: room.documentId,
       permission: admission.permission,
@@ -286,14 +285,8 @@ export function createLoroGateway(services: LoroGatewayServices) {
           settled.permission !== admission.permission ||
           settled.readOnlyWhy !== admission.readOnlyWhy
         )
-          return false;
-        const next = accessKeys(settled.facts, room.documentId, userId);
-        const nextJoined = next.join();
-        if (nextJoined !== keys) {
-          keys = nextJoined;
-          return next;
-        }
-        return true;
+          return null;
+        return accessKeys(settled.facts, room.documentId, userId);
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       ...(auth.saved
@@ -328,28 +321,29 @@ export function createLoroGateway(services: LoroGatewayServices) {
     const { listId, permission, readOnlyWhy, projectId } = opening;
     const ownerKeys =
       list.kind === "work-scratch" || list.kind === "lineage-scratch" ? [ownerAccessKey(list)] : [];
+    const keys = [
+      ...new Set([
+        message.roomId,
+        ...ownerKeys,
+        ...(projectId ? [projectAccessKey(projectId), memberAccessKey(projectId, userId)] : []),
+      ]),
+    ];
     return openRoom(connection, message, refuse, {
       documentId: null,
       permission,
-      accessKeys: [
-        ...new Set([
-          message.roomId,
-          ...ownerKeys,
-          ...(projectId ? [projectAccessKey(projectId), memberAccessKey(projectId, userId)] : []),
-        ]),
-      ],
+      accessKeys: keys,
       write: (batch) => services.trees.write(list, userId, batch),
       subscribe: (hear) => services.trees.subscribe(listId, hear),
       // A deletion between the open and the registration reached no room: ask once more.
       stillAdmitted: async () => {
         const settled = await services.trees.open(list, userId);
-        return (
-          typeof settled === "object" &&
+        return typeof settled === "object" &&
           settled.listId === listId &&
           settled.permission === permission &&
           settled.readOnlyWhy === readOnlyWhy &&
           settled.projectId === projectId
-        );
+          ? keys
+          : null;
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       sync: (version) => services.trees.sync(listId, version),
@@ -368,7 +362,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       accessKeys: string[];
       write(batch: Uint8Array): Promise<void>;
       subscribe(hear: (batch: Uint8Array) => void): () => void;
-      stillAdmitted(): Promise<boolean | string[]>;
+      stillAdmitted(): Promise<string[] | null>;
       moved: JoinRefusal;
       subscribeSaved?(hear: (saved: Uint8Array) => void): () => void;
       sync(version: Uint8Array): Promise<{
@@ -397,9 +391,9 @@ export function createLoroGateway(services: LoroGatewayServices) {
       },
       registration: {
         async recheck() {
-          let admitted: boolean | string[];
+          let nextKeys: string[] | null;
           try {
-            admitted = await source.stillAdmitted();
+            nextKeys = await source.stillAdmitted();
           } catch (cause) {
             emitEvent(services.eventSink, {
               level: "error",
@@ -412,8 +406,9 @@ export function createLoroGateway(services: LoroGatewayServices) {
             return;
           }
           if (connection.joined.get(name) !== joined) return;
-          if (!admitted) endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED);
-          else if (Array.isArray(admitted)) access.register(joined.registration, admitted);
+          if (!nextKeys) endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED);
+          // Overlapping rechecks aren't ordered; a rare out-of-order finish can register stale keys until reconnect.
+          else access.register(joined.registration, nextKeys);
         },
       },
     };
@@ -434,13 +429,13 @@ export function createLoroGateway(services: LoroGatewayServices) {
     access.register(joined.registration, source.accessKeys);
     // A change between admission and registration reached no room. Registered now, the room
     // hears every later change: ask once more, and end the room when the answer moved.
-    const admitted = await source.stillAdmitted();
+    const nextKeys = await source.stillAdmitted();
     if (connection.closed || connection.joined.get(name) !== joined) return;
-    if (!admitted) {
+    if (!nextKeys) {
       drop(connection, name);
       return refuse(source.moved);
     }
-    if (Array.isArray(admitted)) access.register(joined.registration, admitted);
+    access.register(joined.registration, nextKeys);
     const finishJoin = async (clientVersion: Uint8Array) => {
       joined.completeJoin = undefined;
       const sync = await source.sync(clientVersion);
