@@ -15,7 +15,18 @@ export type WorkDraft = DraftCounts & {
 
 export type WorkDraftsResponse = { drafts: WorkDraft[] };
 
-export type DraftCommandResult = { status: "done"; draft: WorkDraft | null };
+export type DraftDeleteMoved = {
+  draftId: DraftId;
+  deletedAt: string;
+  fallback: DraftId;
+  chats: ThreadId[];
+};
+
+export type DraftCommandResult = {
+  status: "done";
+  draft: WorkDraft | null;
+  moved?: DraftDeleteMoved;
+};
 
 export type ChatPlacementRequest = { draftId: DraftId } | { workId: WorkId | null };
 export type SetChatDraftResult = {
