@@ -74,7 +74,17 @@ export function createDrizzleDraftStore(db: Database): DraftStore {
             .from(threads)
             .innerJoin(drafts, eq(drafts.id, threads.draftId))
             .where(
-              roots.length ? and(inArray(threads.id, roots), isNull(drafts.workId)) : sql`false`,
+              roots.length
+                ? and(
+                    inArray(threads.id, roots),
+                    isNull(drafts.workId),
+                    sql`NOT EXISTS (SELECT 1 FROM threads other WHERE other.draft_id = ${drafts.id}
+                      AND other.id NOT IN (${sql.join(
+                        roots.map((root) => sql`${root}::uuid`),
+                        sql`, `,
+                      )}))`,
+                  )
+                : sql`false`,
             ),
         );
       return named.flatMap((entry) => (entry.id ? [entry.id] : []));

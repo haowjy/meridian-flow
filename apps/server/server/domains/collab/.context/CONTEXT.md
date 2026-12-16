@@ -10,7 +10,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 A model's destination comes from the file grant, not from the chat mode alone. Draft text
 lives in a fork, over empty Live for a draft-only document. Scratch and uploads are Live.
-A Work or a No Work lineage owns the draft. Use the same effective-draft read before and
+A Work or a No Work lineage owns the draft; when several No Work roots name one
+draft, the earliest live root owns it, and purge never disposes a draft a
+surviving root still names. Use the same effective-draft read before and
 after selecting, deleting or carrying a root draft; if it changes, enqueue
 [a Work context refresh](../../runtime/.context/delivery.md) in the same transaction for
 each affected chat. Moving a root chat carries an unshared draft, otherwise it selects

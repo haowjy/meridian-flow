@@ -1,7 +1,8 @@
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, threads } from "@meridian/database/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { draftOwnerSql } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runAfterDrizzleCommit } from "../../shared/drizzle-transaction.js";
 import type { ProjectHint, ProjectHintPort, ProjectWakePort } from "./ports/project-hints.js";
 
@@ -37,7 +38,7 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
             visibility: threads.visibility,
           })
           .from(drafts)
-          .leftJoin(threads, and(eq(threads.draftId, drafts.id), isNull(drafts.workId)))
+          .leftJoin(threads, eq(threads.id, draftOwnerSql().rootThreadId))
           .where(and(eq(drafts.id, hint.draft), eq(drafts.projectId, hint.projectId)));
         if (!draft || (!draft.workId && !draft.creator)) return;
         if (draft.visibility === "private") privateTo = draft.creator ?? undefined;

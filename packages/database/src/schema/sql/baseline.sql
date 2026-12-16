@@ -311,9 +311,9 @@ DECLARE
   draft_project uuid;
 BEGIN
   -- A root chat names the draft its lineage writes into (`threads_draft_on_root`). In a named Work
-  -- the server names one of the Work's drafts; with No Work the chat's lineage has its own, minted
-  -- here with the chat. The client may send the id it minted, so it can type into the draft before
-  -- the create returns.
+  -- the server names one of the Work's drafts; with No Work the chat names its source chat's draft
+  -- or a new one, minted here with the chat. Several root chats may name one No Work draft. The
+  -- client may send the id it minted, so it can type into the draft before the create returns.
   -- A retried create whose row exists conflicts or does nothing: it mints nothing.
   IF NEW.root_thread_id <> NEW.id OR EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
     RETURN NEW;
@@ -330,11 +330,6 @@ BEGIN
   SELECT project_id INTO draft_project FROM drafts WHERE id = NEW.draft_id;
   IF draft_project <> NEW.project_id THEN
     RAISE EXCEPTION 'draft % belongs to another project', NEW.draft_id USING ERRCODE = 'check_violation';
-  END IF;
-  -- A lineage's own draft is named by its one root.
-  IF EXISTS (SELECT 1 FROM drafts d JOIN threads t ON t.draft_id = d.id
-      WHERE d.id = NEW.draft_id AND d.work_id IS NULL) THEN
-    RAISE EXCEPTION 'draft % is named by another chat', NEW.draft_id USING ERRCODE = 'unique_violation';
   END IF;
   RETURN NEW;
 END;

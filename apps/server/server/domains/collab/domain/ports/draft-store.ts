@@ -21,6 +21,7 @@ export interface DraftStore {
   ofOwner(owner: DraftOwner): Promise<Draft | null>;
   readForWrite(draftId: DraftId): Promise<Draft | null>;
   byIds(draftIds: readonly DraftId[]): Promise<Draft[]>;
+  /** The drafts a purge disposes: the Work's, and the lineages' unless a root outside them names it too. */
   namedBy(input: { workId: WorkId; lineageRootIds: readonly string[] }): Promise<DraftId[]>;
 }
 

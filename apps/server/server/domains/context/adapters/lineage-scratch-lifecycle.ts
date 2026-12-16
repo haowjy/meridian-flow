@@ -2,7 +2,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { threads, treeLists } from "@meridian/database/schema";
 import { eq, inArray } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { draftHasLiveRoot, lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -38,7 +38,10 @@ export function createDrizzleLineageScratchLifecycle(
         requireWriteKeys({ projects: projectIds });
         for (const rootThreadId of rootIds) {
           const [root] = await currentDrizzleDb(db)
-            .select({ live: lineageHasLiveMember(rootThreadId) })
+            .select({
+              live: lineageHasLiveMember(rootThreadId),
+              draftLive: draftHasLiveRoot(threads.draftId),
+            })
             .from(threads)
             .where(eq(threads.id, rootThreadId));
           if (root?.live && arrivals) {
@@ -50,9 +53,11 @@ export function createDrizzleLineageScratchLifecycle(
               .where(eq(treeLists.rootThreadId, rootThreadId));
             await arrivals.settleArrivals(content.map(({ id }) => id as DocumentId));
           }
+          // Draft rooms are keyed by the root that owned the draft; another live root naming it
+          // keeps it writable, so those rooms rejoin instead of closing.
           await liveness?.fileAccessChanges.publish({
             rootThreadId,
-            closed: root?.live ? undefined : "chat_frozen",
+            closed: root?.live || root?.draftLive ? undefined : "chat_frozen",
           });
         }
         const named = await currentDrizzleDb(db)

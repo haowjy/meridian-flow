@@ -3,6 +3,7 @@ import type { Database } from "@meridian/database";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { draftOwnerSql } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
@@ -32,14 +33,11 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         draft_id: string;
         project_id: string;
         work_id: string | null;
-        root_thread_id: string | null;
         documents: number;
         folders: number;
       }>(sql`
         SELECT b.id AS draft_id, b.project_id::text AS project_id,
                b.work_id::text AS work_id,
-               (SELECT t.id::text FROM threads t WHERE t.draft_id = b.id AND b.work_id IS NULL
-                 LIMIT 1) AS root_thread_id,
                coalesce(d.count, 0)::int AS documents, coalesce(f.count, 0)::int AS folders
         FROM drafts b
         LEFT JOIN (
@@ -59,7 +57,6 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         draftId: row.draft_id,
         projectId: row.project_id,
         workId: row.work_id,
-        rootThreadId: row.root_thread_id,
         documents: Number(row.documents),
         folders: Number(row.folders),
       }));
@@ -84,6 +81,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
       const tx = currentDrizzleDb(db);
       const inProject = sql`SELECT b.id FROM drafts b WHERE b.project_id = ${projectId}::uuid`;
       const lineageRoot = alias(threads, "lineage_root");
+      const owner = draftOwnerSql();
       const rows = await tx
         .select({
           draftId: drafts.id,
@@ -95,7 +93,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         })
         .from(drafts)
         .leftJoin(works, eq(works.id, drafts.workId))
-        .leftJoin(lineageRoot, and(eq(lineageRoot.draftId, drafts.id), isNull(drafts.workId)))
+        .leftJoin(lineageRoot, eq(lineageRoot.id, owner.rootThreadId))
         .where(
           and(
             eq(drafts.projectId, projectId),

@@ -66,7 +66,8 @@ export async function readOwnerFates(
     SELECT (NOT o.needs_draft OR d.id IS NOT NULL) AND
            (w.id IS NOT NULL OR root.id IS NOT NULL) AS kept,
            w.archived_at, w.deleted_at,
-           root.id IS NOT NULL AND NOT ${lineageHasLiveMember(sql`root.id`)} AS frozen
+           root.id IS NOT NULL AND NOT ${lineageHasLiveMember(sql`root.id`)} AND
+             NOT (o.draft_id IS NOT NULL AND ${draftHasLiveRoot(sql`o.draft_id`)}) AS frozen
     FROM owners o
     LEFT JOIN works w ON w.id = o.work_id AND w.project_id = o.project_id
     LEFT JOIN threads root ON root.id = o.root_id AND root.project_id = o.project_id
@@ -85,6 +86,18 @@ export function lineageHasLiveMember(rootThreadId: string | SQLWrapper) {
   return sql<boolean>`EXISTS (SELECT 1 FROM threads member WHERE member.root_thread_id = ${rootThreadId} AND member.deleted_at IS NULL)`;
 }
 
+/** Several root chats can name one No Work draft; it stays writable while any of their lineages lives. */
+export function draftHasLiveRoot(draftId: SQLWrapper) {
+  return sql<boolean>`EXISTS (SELECT 1 FROM threads naming WHERE naming.draft_id = ${draftId}
+    AND ${lineageHasLiveMember(sql`naming.id`)})`;
+}
+
+/** The root chat that owns a No Work draft: the earliest live one, else the earliest. */
+export function lineageRootOf(draftId: SQLWrapper) {
+  return sql<string | null>`(SELECT ot.id FROM threads ot WHERE ot.draft_id = ${draftId}
+    ORDER BY NOT ${lineageHasLiveMember(sql`ot.id`)}, ot.created_at, ot.id LIMIT 1)`;
+}
+
 export function chatOwner(
   thread: { projectId: string; rootThreadId: string },
   work: { id: string; isNoWork: boolean },
@@ -101,7 +114,7 @@ export function draftOwnerSql(): {
 } {
   const draftId = sql`${drafts}.${sql.identifier("id")}`;
   const workId = sql`${drafts}.${sql.identifier("work_id")}`;
-  const lineageRoot = sql`(SELECT ot.id FROM threads ot WHERE ot.draft_id = ${draftId} AND ${workId} IS NULL LIMIT 1)`;
+  const lineageRoot = sql`(CASE WHEN ${workId} IS NULL THEN ${lineageRootOf(draftId)} END)`;
   return {
     workId: sql<string | null>`${workId}::text`,
     rootThreadId: sql<string | null>`${lineageRoot}`,

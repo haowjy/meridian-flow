@@ -2,7 +2,6 @@ export type DraftPendingCount = {
   draftId: string;
   projectId: string;
   workId: string | null;
-  rootThreadId: string | null;
   documents: number;
   folders: number;
 };
