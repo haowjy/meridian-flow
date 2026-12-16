@@ -35,7 +35,9 @@ export function ChatComposerToolbar({
   });
   const workControl = useComposerWorkToolbarControl({ projectId, threadId, work });
   const model = createComposerToolbarModel(
-    [agent, writeModeControl, workControl].filter((control) => control !== null),
+    [agent, work.isNoWork ? null : writeModeControl, workControl].filter(
+      (control) => control !== null,
+    ),
   );
   return <ComposerToolbar ariaLabel="Composer controls" model={model} />;
 }

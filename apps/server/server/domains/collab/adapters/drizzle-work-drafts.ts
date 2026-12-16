@@ -12,6 +12,7 @@ import {
   requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
+import { draftVisibleToSql } from "../../../shared/space-visibility.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
 import {
@@ -108,6 +109,7 @@ export function createDrizzleWorkDrafts(
             isNull(drafts.deletedAt),
             isNull(works.deletedAt),
             isNull(works.archivedAt),
+            draftVisibleToSql(drafts.projectId, actor),
           ),
         )
         .orderBy(asc(drafts.workId), asc(drafts.number));
@@ -131,7 +133,13 @@ export function createDrizzleWorkDrafts(
         tx()
           .select(columns)
           .from(drafts)
-          .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+          .where(
+            and(
+              eq(drafts.workId, workId),
+              isNull(drafts.deletedAt),
+              accountId ? draftVisibleToSql(drafts.projectId, accountId) : undefined,
+            ),
+          )
           .orderBy(asc(drafts.number)),
         accountId ? readableDraftCounts(db, { workIds: [workId] }, accountId) : undefined,
       ]);

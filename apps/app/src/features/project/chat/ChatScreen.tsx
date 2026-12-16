@@ -25,6 +25,7 @@ import {
 } from "@/features/chat/derivation/derive-conversation";
 import { useChatPaneDrop } from "@/features/chat/use-chat-pane-drop";
 import { useThreadActivity } from "@/features/chat/useThreadActivity";
+import { ChatPaneNotice } from "@/features/draft-review/PageNotice";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
 import { ProjectChatContextNavigationProvider } from "./ProjectChatContextNavigationProvider";
@@ -113,6 +114,7 @@ function NewChatScreen({
     <ChatFrame
       title={t`New chat`}
       drop={paneDrop}
+      notice={<ChatPaneNotice projectId={projectId} />}
       footer={
         <CreationComposer
           ref={composerRef}

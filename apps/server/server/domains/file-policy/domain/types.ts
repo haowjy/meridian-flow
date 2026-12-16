@@ -100,7 +100,11 @@ export interface FileWorkFacts {
   deleted: boolean;
 }
 
-export type FileThreadOwner = { visibility: ThreadVisibility; createdByUserId: UserId };
+export type FileThreadOwner = {
+  visibility: ThreadVisibility;
+  createdByUserId: UserId;
+  draftId?: DraftId | null;
+};
 
 export interface FileDraftOwnerFacts {
   projectId?: ProjectId;

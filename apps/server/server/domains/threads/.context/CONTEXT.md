@@ -14,7 +14,7 @@ Exactly one primary Work membership is active; No Work is a real Work.
 
 ## Chat visibility
 
-Sharing covers the entire lineage because it shares Scratch. Only the creator can send (Space edit access still applies) and a fork of
+Every read of a chat, draft, or named Work goes through [Space visibility](../../../shared/space-visibility.ts) (`canViewChat`, `canViewDraft`, `canViewWork`, and their SQL equivalents); never check `threads.visibility` or `created_by_user_id` inline in a route or query. Sharing covers the entire lineage because it shares Scratch. Only the creator can send (Space edit access still applies) and a fork of
 a shared chat is always private, keeping who pays, whose `~/` is accessed, and
 whose MCP sign-ins run tied to one account ([Space Sharing][kb-sharing]). A
 collaborator's fork takes only the settled prefix and a fresh bake (never the

@@ -6,6 +6,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [access rules](../domain/policy.ts)
 - [policy facts](../adapters/drizzle-file-facts.ts)
+- [Space visibility](../../../shared/space-visibility.ts)
 - [write admission](../edit-admission.ts)
 - [bound edit grants](../edit-confirmation.ts)
 

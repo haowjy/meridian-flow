@@ -18,6 +18,8 @@ export type ChatSurfaceProps = {
   surfaceRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
   footer?: ReactNode;
+  /** Floats above the footer. */
+  notice?: ReactNode;
   header?: ReactNode;
   drop?: ChatPaneDropState;
 };
@@ -27,6 +29,7 @@ export function ChatSurface({
   surfaceRef,
   children,
   footer,
+  notice,
   header,
   drop,
 }: ChatSurfaceProps) {
@@ -74,7 +77,10 @@ export function ChatSurface({
                   "calc(var(--mobile-keyboard-height, 0px) + max(env(safe-area-inset-bottom), 1.25rem))",
               }}
             >
-              <div className="pointer-events-auto">{footer}</div>
+              <div className="pointer-events-auto">
+                {notice}
+                {footer}
+              </div>
             </div>
           </ChatColumn>
         </div>

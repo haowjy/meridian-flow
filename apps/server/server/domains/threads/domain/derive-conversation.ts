@@ -7,6 +7,7 @@ import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { NO_OVERRIDES, readMcpChangeLog } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import type {
   AgentRevisionBinding,
   AgentRevisionStore,
@@ -499,11 +500,13 @@ async function requireSourceThread(
   userId: string,
   derivation: "fork" | "handoff",
 ): Promise<Thread> {
-  if (
-    !thread ||
-    thread.deletedAt ||
-    (thread.userId !== userId && (derivation !== "fork" || thread.visibility !== "space"))
-  )
+  if (!thread || thread.deletedAt) throw new DerivedSourceNotFoundError();
+  const project = await deps.projects.findForMember(thread.projectId, userId);
+  const visible = canViewChat(
+    { role: project?.role, userId },
+    { visibility: thread.visibility, createdByUserId: thread.userId, draftId: thread.draftId },
+  );
+  if (!visible || (derivation !== "fork" && thread.userId !== userId))
     throw new DerivedSourceNotFoundError();
   await requireSpaceRole(deps, thread.projectId, userId, "edit");
   return thread;

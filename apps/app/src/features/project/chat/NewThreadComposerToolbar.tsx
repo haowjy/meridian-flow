@@ -79,7 +79,9 @@ export function NewThreadComposerToolbar({
     <ComposerToolbar
       ariaLabel={t`Composer controls`}
       model={createComposerToolbarModel(
-        [agent, work ? mode : null, workControl].filter((control) => control !== null),
+        [agent, work && !work.isNoWork ? mode : null, workControl].filter(
+          (control) => control !== null,
+        ),
       )}
     />
   );

@@ -7,6 +7,7 @@ import {
 } from "@meridian/contracts/threads";
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
+import { chatVisibleSql, chatVisibleToSql } from "../../../../shared/space-visibility.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import {
@@ -97,7 +98,14 @@ export function createDrizzleProjectChatFeedRepository(
         LEFT JOIN thread_user_state tus
           ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
         WHERE t.project_id = ${input.projectId}::uuid
-          AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
+          AND ${chatVisibleSql(
+            { role: sql`sm.role`, userId: input.userId },
+            {
+              visibility: sql`t.visibility`,
+              createdByUserId: sql`t.created_by_user_id`,
+              draftId: sql`t.draft_id`,
+            },
+          )}
           AND t.kind = 'primary'
           AND t.deleted_at IS NULL
           AND ${visibleMcpChangeLogSql()}
@@ -127,7 +135,11 @@ export function createDrizzleProjectChatFeedRepository(
             AND t.kind = 'subagent'
             AND t.spawn_status = 'running'
             AND t.deleted_at IS NULL
-            AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
+            AND ${chatVisibleToSql(sql`t.project_id`, input.userId, {
+              visibility: sql`t.visibility`,
+              createdByUserId: sql`t.created_by_user_id`,
+              draftId: sql`t.draft_id`,
+            })}
           ORDER BY t.created_at ASC, t.id ASC
         `)) as unknown as Iterable<RunningHelperSqlRow>,
       );

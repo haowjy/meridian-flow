@@ -10,6 +10,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { createError } from "nitro/h3";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import { readSpaceRole } from "../../shared/space-membership.js";
+import { canViewDraft } from "../../shared/space-visibility.js";
 import { isUuid } from "../../shared/uuid.js";
 import {
   type FileAccess,
@@ -66,6 +67,7 @@ export function commentScope(deps: { db: Database; tree: TreeReader; files: File
     if (!listId) return notFound();
     const draftId = input.draftId ?? input.agent?.draftId;
     if (draftId) {
+      if (!canViewDraft(role)) return notFound();
       const [found] = await currentDrizzleDb(deps.db)
         .select({ id: drafts.id, handle: works.handle })
         .from(drafts)

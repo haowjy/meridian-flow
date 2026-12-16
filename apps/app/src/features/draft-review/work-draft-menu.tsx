@@ -9,6 +9,7 @@ import {
 import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useDraftOnly } from "@/client/query/useOwnerDrafts";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { useOptionalChatOnScreen } from "@/features/project/side/SideView";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
@@ -50,9 +51,10 @@ export function useWorkDraftMenu(
 ): {
   drafts: DraftVersion[];
   currentName: string | undefined;
-  onNewDraft: () => void;
+  onNewDraft: (() => void) | undefined;
   onDeleteDraft: (() => void) | undefined;
 } | null {
+  const { canEditSpace } = useSpaceRole(projectId);
   const { notices } = useDraftCommandOwner();
   const presented = useOptionalPresentedDocuments();
   const removal = useOptionalContextRemovalCoordinator();
@@ -68,51 +70,58 @@ export function useWorkDraftMenu(
   return {
     drafts,
     currentName: shown ? workDraftName(shown) : undefined,
-    onNewDraft: () => {
-      const id = state.create();
-      if (id) choose(id);
-    },
-    onDeleteDraft: shown
+    onNewDraft: canEditSpace
       ? () => {
-          const deleteCommand = state.remove(shown);
-          const name = workDraftName(shown);
-          const main = presented?.mainDocumentId(projectId) ?? null;
-          let notice: number | null = null;
-          if (main && draftOnly(main))
-            removal?.leaveDraftOnly(projectId, main, (landing) => {
-              if (notice !== null) notices.landed(notice, landing);
-            });
-          if (shown.id === shell.draftId) shell.leave();
-          else leaveOther?.();
-          notice = notices.showDiscard({
-            projectId,
-            draftId: deleteNoticeKey(projectId),
-            surface: main ? { kind: "page", documentId: main, draftId: null } : { kind: "landing" },
-            scope: "draft-deleted",
-            name,
-            documentIds: [main ?? shown.id],
-            undo: async () => {
-              const deleteId = await deleteCommand;
-              if (!deleteId) return true;
-              const outcome = await state.restore(shown, deleteId);
-              if (outcome === "restored" || outcome === "aborted") return true;
-              if (outcome === "unavailable") {
-                notifyFailure({
-                  key: `draft-restore:${shown.id}`,
-                  title: t`${name} can't be brought back`,
-                  brief: true,
-                });
-                return true;
-              }
-              notifyFailure({
-                key: `draft-restore:${shown.id}`,
-                title: t`Couldn't restore ${name}`,
-                brief: true,
-              });
-              return false;
-            },
-          });
+          const id = state.create();
+          if (id) choose(id);
         }
       : undefined,
+    onDeleteDraft:
+      canEditSpace && shown
+        ? () => {
+            const deleteCommand = state.remove(shown);
+            const name = workDraftName(shown);
+            const main = presented?.mainDocumentId(projectId) ?? null;
+            let notice: number | null = null;
+            if (main && draftOnly(main))
+              removal?.leaveDraftOnly(projectId, main, (landing) => {
+                if (notice !== null) notices.landed(notice, landing);
+              });
+            const wasSidebars = shown.id === shell.draftId;
+            if (wasSidebars) shell.leave();
+            else leaveOther?.();
+            notice = notices.showDiscard({
+              projectId,
+              draftId: deleteNoticeKey(projectId),
+              surface: main
+                ? { kind: "page", documentId: main, draftId: null }
+                : { kind: "landing" },
+              scope: "draft-deleted",
+              name,
+              documentIds: [main ?? shown.id],
+              undo: async () => {
+                const deleteId = await deleteCommand;
+                if (!deleteId) return true;
+                const outcome = await state.restore(shown, deleteId);
+                if (outcome === "restored") (wasSidebars ? shell.pick : choose)(shown.id);
+                if (outcome === "restored" || outcome === "aborted") return true;
+                if (outcome === "unavailable") {
+                  notifyFailure({
+                    key: `draft-restore:${shown.id}`,
+                    title: t`${name} can't be brought back`,
+                    brief: true,
+                  });
+                  return true;
+                }
+                notifyFailure({
+                  key: `draft-restore:${shown.id}`,
+                  title: t`Couldn't restore ${name}`,
+                  brief: true,
+                });
+                return false;
+              },
+            });
+          }
+        : undefined,
   };
 }
