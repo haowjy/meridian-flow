@@ -113,7 +113,7 @@ export function AgentsSource({
   const updateVersionOf = useAgentPackageUpdates(projectId, files);
   const saves = useAgentCommands(projectId, "sidebar");
   const settings = useSettingsNavigation();
-  const deleteEntries = useDeleteContextEntries(projectId);
+  const deleteEntries = useDeleteContextEntries(projectId, "sidebar");
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const registry = useDocumentSessionRegistry();
   const takeUpstream = usePackageReverts(projectId, "sidebar");

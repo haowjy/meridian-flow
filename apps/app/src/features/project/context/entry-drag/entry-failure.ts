@@ -5,6 +5,7 @@ import {
   type NoticeSurface,
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
+import type { SidebarSection } from "@/client/project-shell/store";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { DeleteStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
@@ -18,7 +19,7 @@ export type EntryContext = {
   projectId: string;
   actions: EntryActions;
   removal?: Pick<ContextRemovalCoordinator, "beginOwnRemoval"> | null;
-  notice?: { notices: DraftNotices; at: "tree" | "main" | "packages" } | null;
+  notice?: { notices: DraftNotices; at: "tree" | "main" | "packages" | SidebarSection } | null;
 };
 
 export function runMove(
@@ -67,7 +68,8 @@ export function runDelete(
   let shown: number | null = null;
   const leaving =
     removal?.beginOwnRemoval(projectId, covered.flat(), (landing) => {
-      if (shown !== null) context.notice?.notices.landed(shown, landing);
+      if (shown !== null && (context.notice?.at === "tree" || context.notice?.at === "main"))
+        context.notice.notices.landed(shown, landing);
     }) ?? null;
   const steps: { list: TreeActions; step: DeleteStep }[] = [];
   for (const list of new Set(entries.map((item) => item.list))) {
@@ -96,9 +98,11 @@ function showDeleteNotice(
   const surface: NoticeSurface =
     at === "packages"
       ? { kind: "packages" }
-      : leaving
-        ? { kind: "page", documentId: leaving, draftId: null }
-        : { kind: "landing" };
+      : at === "tree" || at === "main"
+        ? leaving
+          ? { kind: "page", documentId: leaving, draftId: null }
+          : { kind: "landing" }
+        : { kind: "sidebar", section: at };
   let id: number | null = null;
   const standing = new Set(steps.map(({ step }) => step));
   for (const { step } of steps) {

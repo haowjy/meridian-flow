@@ -1,4 +1,5 @@
 import type { SkippedPressList } from "@meridian/contracts/drafts";
+import type { SidebarSection } from "@/client/project-shell/store";
 import type { TreeLocation } from "@/lib/tree-address";
 
 export type NoticeSurface =
@@ -7,6 +8,7 @@ export type NoticeSurface =
   | { kind: "page"; documentId: string; draftId: string | null }
   | { kind: "landing" }
   | { kind: "packages" }
+  | { kind: "sidebar"; section: SidebarSection }
   | { kind: "reply"; verdict: "undo" | "redo" };
 
 export const deleteNoticeKey = (projectId: string) => `delete:${projectId}`;
