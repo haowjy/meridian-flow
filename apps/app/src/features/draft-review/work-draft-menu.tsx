@@ -39,8 +39,10 @@ export function workDraftVersions(
 export function useWorkDraftMenu(
   projectId: string,
   shell: ShellTreeVersion | null,
-  current: (draftId: string) => boolean,
+  shownId: string | null,
   pick?: (draftId: string) => void,
+  /** Stops showing a deleted draft that isn't the sidebar's, such as a document's pinned one. */
+  leaveOther?: () => void,
 ): {
   drafts: DraftVersion[];
   currentName: string | undefined;
@@ -50,13 +52,13 @@ export function useWorkDraftMenu(
   const { notices } = useDraftCommandOwner();
   const presented = useOptionalPresentedDocuments();
   const removal = useOptionalContextRemovalCoordinator();
-  const draftOnly = useDraftOnly(projectId, shell?.draftId ?? null);
+  const draftOnly = useDraftOnly(projectId, shownId);
   const state = shell?.workDrafts;
   if (!shell || !state?.drafts) return null;
   const list = state.drafts;
-  const shown = list.find((draft) => draft.id === shell.draftId);
+  const shown = list.find((draft) => draft.id === shownId);
   const choose = pick ?? shell.pick;
-  const drafts = workDraftVersions(list, current, choose);
+  const drafts = workDraftVersions(list, (draftId) => draftId === shownId, choose);
   return {
     drafts,
     currentName: shown ? workDraftName(shown) : undefined,
@@ -73,7 +75,8 @@ export function useWorkDraftMenu(
             removal?.leaveDraftOnly(projectId, main, (landing) => {
               if (notice !== null) notices.landed(notice, landing);
             });
-          shell.leave();
+          if (shown.id === shell.draftId) shell.leave();
+          else leaveOther?.();
           notice = notices.showDiscard({
             projectId,
             draftId: deleteNoticeKey(projectId),
