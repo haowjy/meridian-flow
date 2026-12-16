@@ -5,6 +5,7 @@ import type {
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
 import { type MarkupCodec, type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import { formatMarkdownLink } from "@meridian/markup/links";
 import {
   COMPOSER_MARKS,
   createSentinel,
@@ -135,7 +136,8 @@ function plainParagraphSource(block: PMNode): string | null {
         valid = false;
         return;
       }
-      text += `[${label}](${href})`;
+      // A pipe in a link would split the row into extra cells.
+      text += formatMarkdownLink(label, href).replaceAll("|", "\\|");
       return;
     }
     valid = false;

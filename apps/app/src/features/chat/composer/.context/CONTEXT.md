@@ -17,7 +17,8 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   paragraphs rather than emitting `&#xA;`, trailing whitespace on a line is dropped rather than
   spelled `&#x20;`,
   and `Shift+Enter` in the collapsed composer splits blocks and continues lists so lists and
-  blank lines serialize cleanly without added escapes. The composer shares the document editor's
+  blank lines serialize cleanly without added escapes. Pipe-table rows typed line by line
+  (a header row, then a delimiter row) send as one GFM pipe table. The composer shares the document editor's
   `MeridianTable` and `MeridianImage` nodes (`createProseCoreExtensions`): pasted tables save in
   the same GFM pipe-table form documents use (staying HTML `<table>` when a cell needs multi-line
   or block content, spans, or no header row); pasted `![alt](url)` pointing at a project file
