@@ -43,8 +43,6 @@ import "@/features/editor/editor.css";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import type { DropDoor } from "@/core/editor/landing/drop-plan";
-import { LINK_ADDRESS_ATTRIBUTE, LINK_REF_ATTRIBUTE } from "@/core/editor/links";
-import { LINK_KEPT_REF_ATTRIBUTE } from "@/core/editor/links/link-clipboard";
 import { sanitizePastedHTML } from "@/core/editor/sanitize-paste";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
@@ -65,32 +63,12 @@ export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow)
   return schema.nodeFromJSON(composerReferenceContent(pickedRowReference(row)));
 }
 
-function preparePastedImageElement(img: HTMLImageElement, container?: Element): void {
-  const ref =
-    img.getAttribute(LINK_REF_ATTRIBUTE) ?? container?.getAttribute(LINK_REF_ATTRIBUTE) ?? null;
-  if (ref && !img.getAttribute(LINK_KEPT_REF_ATTRIBUTE)) {
-    img.setAttribute(LINK_KEPT_REF_ATTRIBUTE, ref);
-  }
-  const address =
-    img.getAttribute(LINK_ADDRESS_ATTRIBUTE) ??
-    container?.getAttribute(LINK_ADDRESS_ATTRIBUTE) ??
-    null;
-  if (address && !img.getAttribute("src")) {
-    img.setAttribute("src", address);
-  }
-}
-
-/**
- * Unwraps document-only `<figure>` elements into a paragraph holding their `<img>`
- * and caption, and forwards Meridian link attributes onto `<img>` so pasted project
- * images resolve into reference chips in `normalizePastedComposerSlice`.
- */
+/** Unwraps document-only `<figure>` elements into a paragraph holding their `<img>` and caption. */
 function transformComposerPastedHTML(html: string): string {
-  if (!/<(?:img|figure)\b/i.test(html)) return html;
+  if (!/<figure\b/i.test(html)) return html;
   const parsed = new DOMParser().parseFromString(html, "text/html");
   for (const figure of Array.from(parsed.body.querySelectorAll("figure"))) {
     const img = figure.querySelector("img");
-    if (img) preparePastedImageElement(img, figure);
     const caption = (
       figure.getAttribute("data-caption") ??
       figure.querySelector("figcaption")?.textContent ??
@@ -103,9 +81,6 @@ function transformComposerPastedHTML(html: string): string {
       else p.appendChild(parsed.createTextNode(caption));
     }
     figure.replaceWith(p);
-  }
-  for (const img of Array.from(parsed.body.querySelectorAll("img"))) {
-    preparePastedImageElement(img);
   }
   return parsed.body.innerHTML;
 }

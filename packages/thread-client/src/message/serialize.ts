@@ -11,7 +11,12 @@ import {
   messageDocumentSchema,
   messageMarkdownCodec,
 } from "./codec";
-import { parseReferenceNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
+import {
+  parseReferenceNodeAttrs,
+  referenceHtmlSpelling,
+  referenceOccurrence,
+  skillOccurrence,
+} from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
 
 function longestBacktickRun(value: string): number {
@@ -32,14 +37,6 @@ function collectRawText(node: MessageDoc): string {
   let out = node.type === "text" && typeof node.text === "string" ? node.text : "";
   for (const child of node.content ?? []) out += collectRawText(child);
   return out;
-}
-
-function escapeHtmlText(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
-function escapeHtmlAttribute(value: string): string {
-  return escapeHtmlText(value).replaceAll('"', "&quot;");
 }
 
 function hasAuthoredContent(node: MessageDoc): boolean {
@@ -352,11 +349,9 @@ export function serializeMessageDoc(
     const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4]);
     const occurrence = occurrences[id];
     if (occurrence) {
-      if (isHtmlLink && occurrence.type === "reference") {
-        const ref = occurrenceMeta.get(id);
-        const href = ref ? `/${ref.uri}${ref.kind === "folder" ? "/" : ""}` : `/${occurrence.uri}`;
-        const label = ref?.label ?? occurrence.uri;
-        const htmlText = `<a href="${escapeHtmlAttribute(href)}">${escapeHtmlText(label)}</a>`;
+      const reference = isHtmlLink ? occurrenceMeta.get(id) : undefined;
+      if (reference && occurrence.type === "reference") {
+        const htmlText = referenceHtmlSpelling(reference);
         blocks.push({ ...occurrence, text: htmlText });
         text += htmlText;
       } else {
