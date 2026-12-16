@@ -11,6 +11,7 @@ import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
 import { WorkName } from "@/components/app/WorkName";
 import { IconButton } from "@/components/ui/icon-button";
+import { MatchSnippet } from "@/components/ui/match-snippet";
 import { Picker, PickerResults } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
@@ -217,11 +218,11 @@ function ContinueChatRow({
         onOpen(item.id);
       }}
       className={cn(
-        "focus-ring -mx-2.5 flex items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors outline-none",
+        "focus-ring -mx-2.5 flex items-start gap-2.5 rounded-lg px-2.5 py-2 transition-colors outline-none",
         role.hover,
       )}
     >
-      <span className="flex size-4 shrink-0 items-center justify-center">
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         {chatState.state === "working" || chatState.state === "needs_you" ? (
           <ChatStateMark state={chatState.state} reason={chatState.reason} />
         ) : item.isFavorite ? (
@@ -231,7 +232,14 @@ function ContinueChatRow({
         )}
       </span>
 
-      <span className={cn("min-w-0 flex-1 truncate text-foreground", role.row)}>{title}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={cn("truncate text-foreground", role.row)}>{title}</span>
+        {item.match ? (
+          <span className={cn("truncate", role.rowSecondary)}>
+            <MatchSnippet {...item.match} />
+          </span>
+        ) : null}
+      </span>
 
       {chatState.toReview > 0 ? (
         <span
@@ -262,7 +270,7 @@ function ContinueChatRow({
         </span>
       ) : null}
 
-      <span aria-hidden className={cn("shrink-0 tabular-nums", role.rowSecondary)}>
+      <span aria-hidden className={cn("shrink-0 leading-5 tabular-nums", role.rowSecondary)}>
         {formatElapsed(item.lastActivityAt, now)}
       </span>
     </a>

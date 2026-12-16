@@ -102,6 +102,11 @@ actually sent.
 - Preserve raw totals: input includes cache reads and writes, and the hit-rate
   denominator only counts calls whose provider reported cache counters.
 
+## Chat search
+
+One query serves every chat search box and the agents' `thread_search`; what it matches
+and why it walks instead of using an index: [chat search](chat-search.md).
+
 ## Mutation lock order
 
 Actions that also write project state declare the project key before any

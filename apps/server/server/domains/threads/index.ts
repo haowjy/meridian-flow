@@ -25,6 +25,8 @@ export {
 export { askToolResults, threadAsk } from "./domain/ask.js";
 export { createBoundConversation } from "./domain/bound-conversation.js";
 export { isCacheReset } from "./domain/cache-reset.js";
+export { searchProjectChats } from "./domain/chat-feed.js";
+export { InvalidChatFeedCursorError } from "./domain/chat-feed-page.js";
 export { toIsoString } from "./domain/contract-serialization.js";
 export { ForkCutoffOwnerNotFoundError, findCutoffOwnerThreadId } from "./domain/cutoff-owner.js";
 export {
@@ -71,6 +73,13 @@ export {
   toolDefinitionHashes,
 } from "./domain/prompt-epochs.js";
 export { projectReadModelEvent } from "./domain/read-model-projector.js";
+export {
+  normalizeSearchText,
+  SEARCH_SNIPPET_CHARS,
+  type SearchSnippet,
+  searchSnippet,
+  searchTextMatches,
+} from "./domain/search-text.js";
 export {
   projectThreadActivity,
   readThreadActivity,

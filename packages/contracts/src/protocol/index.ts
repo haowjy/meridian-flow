@@ -42,6 +42,7 @@ export type {
   ProjectChatFeedPage,
   ProjectChatHelper,
   ProjectChatItem,
+  ProjectChatMatch,
   UpdateThreadUserStateRequest,
   UpdateThreadUserStateResponse,
 } from "../threads/project-chat-feed.js";

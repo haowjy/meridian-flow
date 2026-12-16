@@ -10,9 +10,13 @@ import {
 } from "@meridian/contracts/threads";
 import { estimateModelPartTokens, type TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { z } from "zod";
-import type { OwnerLookup } from "../../context/index.js";
 import type { ThreadRepositories, TranscriptOwner } from "../../threads/index.js";
-import { bakeAt, resolveTranscriptSpans } from "../../threads/index.js";
+import {
+  bakeAt,
+  resolveTranscriptSpans,
+  searchSnippet,
+  searchTextMatches,
+} from "../../threads/index.js";
 import { withoutDocumentBody } from "../tools/document-text.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { shortenCallArgs } from "./history-call-line.js";
@@ -143,7 +147,6 @@ const DEFAULT_SEARCH_LIMIT = 30;
 const DEFAULT_TOOLS_LIMIT = 30;
 const HYDRATE_BATCH_SIZE = 40;
 const TOOLS_HYDRATE_BATCH_SIZE = 25;
-const SEARCH_SNIPPET_CHARS = 160;
 
 interface TurnSegment {
   turn: Turn;
@@ -415,7 +418,6 @@ export async function readThreadHistory(input: {
   caller: Thread;
   input: ThreadHistoryInput;
   tokenizer: TokenizerFamily;
-  chatFiles?: OwnerLookup;
 }) {
   const { repos, caller } = input;
   return repos.readSnapshot(async () => {
@@ -423,8 +425,6 @@ export async function readThreadHistory(input: {
       caller,
       ref: input.input.ref,
       threads: repos.threads,
-      turns: repos.turns,
-      chatFiles: input.chatFiles,
     });
     if (!resolved.ok) return resolved;
     const { entries, owners } = await loadLineageEntries(repos, resolved.target, { caller });
@@ -892,29 +892,17 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   return { output: result, metadata: { documentRevisions: [] } };
 }
 
-function extractSnippet(text: string, queryLower: string): string | null {
-  const normalized = text.replace(/\s+/gu, " ").trim();
-  const idx = normalized.toLowerCase().indexOf(queryLower);
-  if (idx === -1) return null;
-  if (normalized.length <= SEARCH_SNIPPET_CHARS) return normalized;
-  const half = Math.floor((SEARCH_SNIPPET_CHARS - queryLower.length) / 2);
-  const start = Math.max(0, idx - Math.max(half, 20));
-  const end = Math.min(normalized.length, start + SEARCH_SNIPPET_CHARS);
-  const slice = normalized.slice(start, end).trim();
-  return `${start > 0 ? "…" : ""}${slice}${end < normalized.length ? "…" : ""}`;
-}
-
 function matchSearchEntry(
   historyTurn: HistoryTurn,
-  queryLower: string,
+  query: string,
   toolFilter: { all: boolean; names: ReadonlySet<string> } | null,
 ): Array<{ snippet: string; itemIndex?: number }> {
   const hits: Array<{ snippet: string; itemIndex?: number }> = [];
   if (toolFilter) {
     for (const item of historyTurn.items) {
       if (item.kind !== "tool" || !matchesToolFilter(toolFilter, item.tool)) continue;
-      const snippet = extractSnippet(formatToolCallSummary(item), queryLower);
-      if (snippet !== null) {
+      const snippet = searchSnippet(formatToolCallSummary(item), query)?.snippet;
+      if (snippet !== undefined) {
         hits.push({ snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) });
       }
     }
@@ -941,8 +929,8 @@ function matchSearchEntry(
   }
   if (historyTurn.toolsSummary) turnParts.push(historyTurn.toolsSummary);
   if (historyTurn.report?.content) turnParts.push(historyTurn.report.content);
-  const turnSnippet = extractSnippet(turnParts.join("\n"), queryLower);
-  if (turnSnippet !== null) hits.push({ snippet: turnSnippet });
+  const turnSnippet = searchSnippet(turnParts.join("\n"), query)?.snippet;
+  if (turnSnippet !== undefined) hits.push({ snippet: turnSnippet });
 
   for (let i = 0; i < historyTurn.items.length; i += 1) {
     const item = historyTurn.items[i];
@@ -957,8 +945,8 @@ function matchSearchEntry(
     )
       text = item.text;
     if (!text) continue;
-    const snippet = extractSnippet(text, queryLower);
-    if (snippet !== null) {
+    const snippet = searchSnippet(text, query)?.snippet;
+    if (snippet !== undefined) {
       hits.push({ snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) });
     }
   }
@@ -968,7 +956,6 @@ function matchSearchEntry(
 async function searchHistory(p: Projection, input: ThreadHistoryInput) {
   const { repos, target, entries, owners, include } = p;
   const query = input.query ?? "";
-  const queryLower = query.toLowerCase();
   const limit = input.limit ?? DEFAULT_SEARCH_LIMIT;
   const toolFilter = parseToolFilter(input.tools);
   const userOnly = toolFilter ? false : input.user_only === true;
@@ -999,7 +986,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
     if (entry.turnIds.some((id) => matchedSet.has(id))) return true;
     if (!toolFilter && entry.kind === "compaction") {
       const instructions = (entry.head.metadata as JsonObject | null)?.instructions;
-      if (typeof instructions === "string" && instructions.toLowerCase().includes(queryLower)) {
+      if (typeof instructions === "string" && searchTextMatches(instructions, query)) {
         return true;
       }
     }
@@ -1008,7 +995,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         const saved = reports.get(id);
         if (!saved) continue;
         const view = reportView(saved, REPORT_LINES);
-        if (view?.content.toLowerCase().includes(queryLower)) return true;
+        if (view && searchTextMatches(view.content, query)) return true;
       }
     }
     return false;
@@ -1037,7 +1024,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         reports,
         measure: UNBOUNDED_MEASURE,
       });
-      const entryHits = matchSearchEntry(built.historyTurn, queryLower, toolFilter);
+      const entryHits = matchSearchEntry(built.historyTurn, query, toolFilter);
       for (const matched of entryHits) {
         if (matches.length >= limit) {
           hasMore = true;

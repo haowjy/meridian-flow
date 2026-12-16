@@ -38,8 +38,14 @@ export const projectResults = pgTable(
   },
   (table) => [
     check("project_results_size_bytes_nonneg", sql`${table.sizeBytes} >= 0`),
-    index("project_results_project_created_idx").on(table.projectId, table.createdAt.desc()),
-    index("project_results_root_thread_idx").on(table.rootThreadId, table.createdAt.desc()),
+    index("project_results_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc().nullsFirst(),
+    ),
+    index("project_results_root_thread_idx").on(
+      table.rootThreadId,
+      table.createdAt.desc().nullsFirst(),
+    ),
     index("project_results_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
