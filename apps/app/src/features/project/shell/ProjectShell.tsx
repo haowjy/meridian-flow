@@ -13,7 +13,11 @@ import {
   SlotGrid,
   type SlotGridHost,
 } from "../layout";
-import { DESKTOP_PROJECT_SLOTS, getDesktopGridTemplate } from "../layout/desktop-layout";
+import {
+  DESKTOP_GRID_TEMPLATE,
+  DESKTOP_PROJECT_SLOTS,
+  MAIN_PANE_MIN_PX,
+} from "../layout/desktop-layout";
 
 export type ProjectShellProps = {
   panels: DesktopPanels;
@@ -38,7 +42,6 @@ export function ProjectShell({
   const railWidth = panels["rail-l"].width;
   const leftWidth = railOpen && !sidebarOver ? railWidth : 0;
   const sideWidth = sideOpen ? panels.side.width : 0;
-  const desktopGridTemplate = getDesktopGridTemplate();
 
   const toggleRef = useRef({ railOpen, sideOpen, onSetSlotOpen });
   toggleRef.current = { railOpen, sideOpen, onSetSlotOpen };
@@ -67,15 +70,12 @@ export function ProjectShell({
       slots={sidebarOver ? sidebarOverSlots(railWidth) : DESKTOP_PROJECT_SLOTS}
       hosts={hosts}
       className="relative h-full w-full bg-chrome"
-      gridTemplateAreas={desktopGridTemplate.areas}
-      gridTemplateColumns={desktopGridTemplate.columns}
-      gridTemplateRows={desktopGridTemplate.rows}
+      gridTemplateAreas={DESKTOP_GRID_TEMPLATE.areas}
+      gridTemplateColumns={DESKTOP_GRID_TEMPLATE.columns}
       style={
         {
           "--chrome-corner": leftWidth > 0 ? undefined : "0px",
           "--project-left-width": `${leftWidth}px`,
-          "--project-left-handle-width": "0px",
-          "--project-side-handle-width": "0px",
           "--project-side-width": `${sideWidth}px`,
         } as CSSProperties
       }
@@ -103,9 +103,12 @@ export function ProjectShell({
             minWidthPx={SLOT_WIDTH_BOUNDS.side.min}
             maxWidthPx={SLOT_WIDTH_BOUNDS.side.max}
             measure={() => {
-              const half = Math.floor(((gridRef.current?.clientWidth ?? 0) - leftWidth) / 2);
-              const { min } = SLOT_WIDTH_BOUNDS.side;
-              return { value: Math.min(sideWidth, half), min, max: Math.max(min, half) };
+              const available = Math.floor(
+                (gridRef.current?.clientWidth ?? 0) - leftWidth - MAIN_PANE_MIN_PX,
+              );
+              const { min, max: boundMax } = SLOT_WIDTH_BOUNDS.side;
+              const max = Math.min(boundMax, Math.max(min, available));
+              return { value: Math.min(sideWidth, max), min, max };
             }}
             onCommit={(px) => onSetSlotWidth("side", px)}
             ariaLabel={t`Resize side panel`}
