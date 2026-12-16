@@ -258,7 +258,7 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
 
     async setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode): Promise<void> {
       const row = rows.get(id);
-      if (!row || row.defaultAiWriteMode === mode) return;
+      if (!row || row.isNoWork || row.defaultAiWriteMode === mode) return;
       row.defaultAiWriteMode = mode;
       row.updatedAt = now();
       advance(row);

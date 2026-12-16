@@ -636,7 +636,6 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
   for (const owner of [facts?.ownerWork, facts?.draftOwner]) {
     if (owner?.deleted) return "work_deleted";
     if (owner?.archived) return "work_archived";
-    if (owner && "frozen" in owner && owner.frozen) return "chat_frozen";
   }
   if (facts?.ownerRootThreadId && facts.sourceHidden) return "chat_frozen";
   return undefined;

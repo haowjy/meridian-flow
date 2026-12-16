@@ -40,11 +40,14 @@ export default defineEventHandler(async (event) => {
       body,
     },
     async () => {
-      const { draftId, workId } = await app.threadRepos.threadWorks.setPlacement(
+      const { draftId, workId, aiWriteMode } = await app.threadRepos.threadWorks.setPlacement(
         thread.id,
         thread.projectId,
         selection,
       );
+      if (aiWriteMode !== thread.aiWriteMode) {
+        await app.delivery.withThreadLock(thread.id as ThreadId, (tx) => tx.publishRunState());
+      }
       return { status: "done", threadId: thread.id as ThreadId, draftId, workId };
     },
     () => undefined,

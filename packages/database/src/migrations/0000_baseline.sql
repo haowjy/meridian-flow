@@ -252,7 +252,7 @@ CREATE TABLE "threads" (
 	"initial_prompt_bake_id" uuid,
 	"parent_thread_id" uuid,
 	"root_thread_id" uuid NOT NULL,
-	"draft_id" text NOT NULL,
+	"draft_id" text,
 	"origin_turn_id" uuid,
 	"origin_type" text,
 	"spawn_status" text,
@@ -279,6 +279,7 @@ CREATE TABLE "threads" (
 	CONSTRAINT "threads_spawn_depth_nonneg" CHECK ("threads"."spawn_depth" >= 0),
 	CONSTRAINT "threads_next_seq_nonneg" CHECK ("threads"."next_seq" >= 0),
 	CONSTRAINT "threads_ai_write_mode_valid" CHECK ("threads"."ai_write_mode" IN ('direct', 'draft')),
+	CONSTRAINT "threads_no_draft_direct" CHECK ("threads"."draft_id" IS NOT NULL OR "threads"."ai_write_mode" = 'direct'),
 	CONSTRAINT "threads_kind_valid" CHECK ("threads"."kind" IN ('primary', 'subagent')),
 	CONSTRAINT "threads_origin_type_valid" CHECK ("threads"."origin_type" IS NULL OR "threads"."origin_type" IN ('spawn', 'handoff', 'fork')),
 	CONSTRAINT "threads_spawn_origin_subagent" CHECK ("threads"."origin_type" != 'spawn' OR "threads"."kind" = 'subagent'),
@@ -617,7 +618,8 @@ CREATE TABLE "works" (
 	CONSTRAINT "works_no_work_handle" CHECK (("works"."is_no_work" AND "works"."handle" IS NULL) OR (NOT "works"."is_no_work" AND "works"."handle" IS NOT NULL)),
 	CONSTRAINT "works_no_work_not_archived" CHECK (NOT "works"."is_no_work" OR "works"."archived_at" IS NULL),
 	CONSTRAINT "works_handle_valid" CHECK ("works"."handle" IS NULL OR "works"."handle" ~ '^w[1-9][0-9]*$'),
-	CONSTRAINT "works_default_ai_write_mode_valid" CHECK ("works"."default_ai_write_mode" IN ('direct', 'draft'))
+	CONSTRAINT "works_default_ai_write_mode_valid" CHECK ("works"."default_ai_write_mode" IN ('direct', 'draft')),
+	CONSTRAINT "works_no_work_direct" CHECK (NOT "works"."is_no_work" OR "works"."default_ai_write_mode" = 'direct')
 );
 --> statement-breakpoint
 CREATE TABLE "document_edit_parts" (
@@ -685,7 +687,7 @@ CREATE TABLE "tree_edit_receipts" (
 CREATE TABLE "drafts" (
 	"id" text PRIMARY KEY NOT NULL,
 	"project_id" uuid NOT NULL,
-	"work_id" uuid,
+	"work_id" uuid NOT NULL,
 	"is_default" boolean DEFAULT false NOT NULL,
 	"name" text,
 	"deleted_at" timestamp with time zone,
@@ -1350,7 +1352,7 @@ CREATE INDEX "tree_edit_receipts_turn_idx" ON "tree_edit_receipts" USING btree (
 CREATE INDEX "tree_edit_receipts_command_idx" ON "tree_edit_receipts" USING btree ("command_id") WHERE "tree_edit_receipts"."command_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "tree_edit_receipts_reverses_idx" ON "tree_edit_receipts" USING btree ("reverses") WHERE "tree_edit_receipts"."reverses" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "drafts_project" ON "drafts" USING btree ("project_id");--> statement-breakpoint
-CREATE INDEX "drafts_work" ON "drafts" USING btree ("work_id") WHERE "drafts"."work_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "drafts_work" ON "drafts" USING btree ("work_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "drafts_work_default" ON "drafts" USING btree ("work_id") WHERE "drafts"."is_default";--> statement-breakpoint
 CREATE INDEX "import_entries_import_order" ON "import_entries" USING btree ("import_id","ordinal");--> statement-breakpoint
 CREATE INDEX "import_entries_import_state" ON "import_entries" USING btree ("import_id","state");--> statement-breakpoint
@@ -1906,27 +1908,20 @@ DECLARE
   root_id uuid;
 BEGIN
   IF TG_OP = 'UPDATE' AND
-     (OLD.visibility, OLD.deleted_at, OLD.draft_id, OLD.created_by_user_id)
+     (OLD.visibility, OLD.deleted_at, OLD.created_by_user_id)
        IS NOT DISTINCT FROM
-     (NEW.visibility, NEW.deleted_at, NEW.draft_id, NEW.created_by_user_id) THEN
+     (NEW.visibility, NEW.deleted_at, NEW.created_by_user_id) THEN
     RETURN NULL;
   END IF;
 
   root_id := COALESCE(NEW.root_thread_id, OLD.root_thread_id);
   PERFORM pg_notify('file_access_changed', json_build_object('rootThreadId', root_id)::text);
-
-  IF OLD.draft_id IS NOT NULL THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', OLD.draft_id)::text);
-  END IF;
-  IF NEW.draft_id IS NOT NULL AND NEW.draft_id IS DISTINCT FROM OLD.draft_id THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', NEW.draft_id)::text);
-  END IF;
   RETURN NULL;
 END;
 $$;
 
 CREATE TRIGGER threads_notify_file_access
-  AFTER INSERT OR DELETE OR UPDATE OF visibility, deleted_at, draft_id, created_by_user_id
+  AFTER INSERT OR DELETE OR UPDATE OF visibility, deleted_at, created_by_user_id
   ON public.threads FOR EACH ROW EXECUTE FUNCTION public.notify_thread_file_access();
 
 CREATE FUNCTION public.notify_draft_file_access() RETURNS trigger
@@ -1939,8 +1934,8 @@ END;
 $$;
 
 CREATE TRIGGER drafts_notify_file_access
-  AFTER UPDATE OF work_id, deleted_at ON public.drafts
-  FOR EACH ROW WHEN ((OLD.work_id, OLD.deleted_at) IS DISTINCT FROM (NEW.work_id, NEW.deleted_at))
+  AFTER UPDATE OF deleted_at ON public.drafts
+  FOR EACH ROW WHEN (OLD.deleted_at IS DISTINCT FROM NEW.deleted_at)
   EXECUTE FUNCTION public.notify_draft_file_access();
 
 CREATE FUNCTION public.mint_work_default_draft() RETURNS trigger

@@ -1,4 +1,3 @@
-import { newDraftId } from "@meridian/contracts";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -56,14 +55,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         name: "Loop Ports",
       });
-      const draftA = newDraftId();
-      const draftB = newDraftId();
-      await db.insert(schema.drafts).values([
-        { id: draftA, projectId: PROJECT_ID, createdBy: USER_ID },
-        { id: draftB, projectId: PROJECT_ID, createdBy: USER_ID },
-      ]);
       await db.insert(schema.threads).values({
-        draftId: draftA,
         rootThreadId: THREAD_A,
         id: THREAD_A,
         projectId: PROJECT_ID,
@@ -72,7 +64,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ref: "c1",
       });
       await db.insert(schema.threads).values({
-        draftId: draftB,
         rootThreadId: THREAD_B,
         id: THREAD_B,
         projectId: PROJECT_ID,

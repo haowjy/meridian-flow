@@ -25,7 +25,7 @@ export const drafts = pgTable(
       .$type<ProjectId>()
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    workId: uuid("work_id").$type<WorkId>(),
+    workId: uuid("work_id").$type<WorkId>().notNull(),
     isDefault: boolean("is_default").notNull().default(false),
     name: text("name"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -40,7 +40,7 @@ export const drafts = pgTable(
   (table) => [
     unique("drafts_project_id_unique").on(table.projectId, table.id),
     index("drafts_project").on(table.projectId),
-    index("drafts_work").on(table.workId).where(sql`${table.workId} IS NOT NULL`),
+    index("drafts_work").on(table.workId),
     uniqueIndex("drafts_work_default").on(table.workId).where(sql`${table.isDefault}`),
     foreignKey({
       columns: [table.projectId, table.workId],

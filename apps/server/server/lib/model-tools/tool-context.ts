@@ -165,15 +165,17 @@ export async function resolveToolCall(
       message: operationFailed(operation, "work_unavailable"),
     });
 
+  const execution = threadExecutionContext(
+    primaryWork,
+    writeMode ? { draftId: thread.draftId, aiWriteMode: writeMode } : thread,
+  );
   const context = {
     resolution,
     port: contextPortForThread(deps.contextPorts, resolution, {
       ...(version ? { version } : {}),
-      ...(writeMode ? { writeMode } : {}),
+      writeMode: execution.aiWriteMode,
     }),
   };
-  const execution = threadExecutionContext(primaryWork, thread);
-  if (writeMode) execution.aiWriteMode = writeMode;
   return { execution, context, principal: await agentPrincipal(deps, context, execution) };
 }
 

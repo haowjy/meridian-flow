@@ -2,7 +2,12 @@ import { workDraftName } from "@meridian/contracts/drafts";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
-import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/works";
+import {
+  settledWriteMode,
+  type Work,
+  type WorkReceipt,
+  type WorkReceiptState,
+} from "@meridian/contracts/works";
 import {
   createWork,
   setWorkArchived,
@@ -222,7 +227,9 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   async show(deps, thread, { work }) {
     const [threads, drafts, workDrafts] = await Promise.all([
       deps.threads.listRecentByWork(thread.projectId, work.id, 10, thread.userId),
-      deps.drafts.draftReview.list({ draft: thread.draftId, accountId: thread.userId }),
+      thread.draftId
+        ? deps.drafts.draftReview.list({ draft: thread.draftId, accountId: thread.userId })
+        : [],
       deps.drafts.workDrafts.list(work.id),
     ]);
     return {
@@ -268,7 +275,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async switch(deps, thread, { work }) {
     const selection = work && work !== "none" ? { workHandle: work } : { workId: null };
-    const { workId, previousWorkId } = await deps.threadWorks.setPlacement(
+    const { workId, aiWriteMode, previousWorkId } = await deps.threadWorks.setPlacement(
       thread.id,
       thread.projectId,
       selection,
@@ -280,18 +287,27 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       handle: current?.handle ?? null,
       name: current?.name ?? "No Work",
       changed: workId !== previousWorkId,
+      writeMode: aiWriteMode,
       draftLabels: drafts.map(workDraftName),
     };
   },
   async write_mode(deps, thread, { mode }, ctx) {
+    const settled = settledWriteMode(mode, thread.draftId);
     await deps.controls.enqueueControl({
       projectId: thread.projectId,
       threadId: thread.id as ThreadId,
       id: crypto.randomUUID(),
       provenance: { kind: "agent", threadId: thread.id },
-      control: { kind: "write_mode", mode },
+      control: { kind: "write_mode", mode: settled },
     });
-    return { mode, applies: ctx.writeModeApplies ?? "next_reply" };
+    if (settled !== mode) {
+      return {
+        mode: settled,
+        applies: ctx.writeModeApplies ?? "next_reply",
+        note: "This chat has no Work, so it writes in auto-apply. Move it into a Work (`work switch`) to hold edits for review.",
+      };
+    }
+    return { mode: settled, applies: ctx.writeModeApplies ?? "next_reply" };
   },
 };
 

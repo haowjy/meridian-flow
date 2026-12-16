@@ -205,7 +205,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               draftIntent:
                 input.draft === "new"
                   ? { kind: "fresh" }
-                  : { kind: "inherit", draftId: parent.draftId as DraftId },
+                  : { kind: "use", draftId: parent.draftId },
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,
@@ -258,9 +258,16 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         parentThreadId: input.parentThread.id as ThreadId,
         childThreadId: child.id,
       });
+      const spawnWarnings =
+        input.draft === "new" && !child.draftId
+          ? [
+              ...warnings,
+              "The subagent writes in auto-apply: this chat has no Work, so it has no draft.",
+            ]
+          : warnings;
       return {
         ...prepared,
-        ...(warnings.length ? { warnings } : {}),
+        ...(spawnWarnings.length ? { warnings: spawnWarnings } : {}),
         name: input.name,
         seedBlocks,
         ...(source
@@ -474,7 +481,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     }
 
     const placement =
-      request.kind === "spawn"
+      request.kind === "spawn" && prepared.child.draftId
         ? { draftLabel: await deps.readDraftLabel(prepared.child.draftId) }
         : {};
     const cardProps = runCardProps(request, prepared, correlation);

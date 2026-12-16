@@ -359,16 +359,16 @@ export function createRuntimeDelivery(
     const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
     if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
     const { workArchived } = await deps.workContext.readBinding(threadId);
-    const { turn, block } = writeModeSwitchTurn({
-      threadId,
-      prevTurnId: leaf,
-      position: nextTurnPosition(leafTurn),
-      mode,
-      archived: Boolean(workArchived),
-      controlMessageId: control.id,
-    });
     await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => {
-      await deps.repos.threads.setAiWriteMode(threadId, mode);
+      const appliedMode = await deps.repos.threads.setAiWriteMode(threadId, mode);
+      const { turn, block } = writeModeSwitchTurn({
+        threadId,
+        prevTurnId: leaf,
+        position: nextTurnPosition(leafTurn),
+        mode: appliedMode,
+        archived: Boolean(workArchived),
+        controlMessageId: control.id,
+      });
       inbox.markRunStateChanged(threadId);
       return {
         result: undefined,
@@ -1015,10 +1015,10 @@ export function createRuntimeDelivery(
         await ack(draft.threadId, [...cancelledIds, message.id]);
       },
       selectPending: inbox.selectPending,
-      async threadWriteMode(threadId) {
+      async threadWrite(threadId) {
         const thread = await deps.repos.threads.findById(threadId);
         if (!thread) throw new Error(`Thread not found: ${threadId}`);
-        return thread.aiWriteMode;
+        return { aiWriteMode: thread.aiWriteMode, draftId: thread.draftId };
       },
       async setWorkDefault(threadId, mode) {
         const thread = await deps.repos.threads.findById(threadId);

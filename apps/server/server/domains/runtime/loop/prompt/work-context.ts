@@ -38,7 +38,7 @@ export interface WorkContextReader {
 
 export function workspaceFingerprintFor(input: {
   workId: string;
-  draftId: string;
+  draftId: string | null;
   workDrafts?: readonly { id: DraftId; label: string }[];
   work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
   aiWriteMode: AiWriteMode;
@@ -106,7 +106,7 @@ function dirAddress(address: string): string {
 export function renderWorkspaceText(input: {
   current: ContextWork;
   workDrafts?: readonly { id: DraftId; label: string }[];
-  draftId?: DraftId;
+  draftId?: DraftId | null;
   aiWriteMode: AiWriteMode;
   rootThreadRef?: string;
   chatRef?: string;
@@ -181,10 +181,7 @@ export function createWorkContextReader(deps: {
     if (!work || workLifecycleState(work) === "deleted") {
       throw new Error(`Thread primary Work is unavailable: ${threadId}`);
     }
-    const execution: ThreadExecutionContext = threadExecutionContext(
-      work,
-      workBinding ? { ...thread, draftId: workBinding.draftId } : thread,
-    );
+    const execution: ThreadExecutionContext = threadExecutionContext(work, workBinding ?? thread);
     return { thread, work, current: { projectId: thread.projectId, execution } };
   }
 
@@ -203,7 +200,7 @@ export function createWorkContextReader(deps: {
           draftId: current.execution.draftId,
           work,
           workDrafts,
-          aiWriteMode: thread.aiWriteMode,
+          aiWriteMode: current.execution.aiWriteMode,
           attachedSpaces,
         }),
       };
@@ -226,7 +223,7 @@ export function createWorkContextReader(deps: {
         current: work,
         workDrafts,
         draftId: current.execution.draftId,
-        aiWriteMode: thread.aiWriteMode,
+        aiWriteMode: current.execution.aiWriteMode,
         rootThreadRef: root?.ref ?? undefined,
         chatRef: chat?.chatRef,
         attachedSpaces,

@@ -139,6 +139,10 @@ export const works = pgTable(
       "works_default_ai_write_mode_valid",
       sql`${table.defaultAiWriteMode} IN ('direct', 'draft')`,
     ),
+    check(
+      "works_no_work_direct",
+      sql`NOT ${table.isNoWork} OR ${table.defaultAiWriteMode} = 'direct'`,
+    ),
     unique("works_project_id_unique").on(table.projectId, table.id),
   ],
 );

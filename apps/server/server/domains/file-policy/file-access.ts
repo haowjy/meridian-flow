@@ -70,8 +70,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       const work = destination.kind === "draft" ? facts.draftOwner : facts.ownerWork;
       if (work?.deleted) return { closed: "work_deleted" };
       if (work?.archived) return { closed: "work_archived" };
-      const frozenLineage = destination.kind === "draft" && facts.draftOwner?.frozen === true;
-      return { closed: frozenLineage ? "chat_frozen" : null };
+      return { closed: null };
     },
     async authorize(principal, target, need) {
       const facts = await loadFor(principal, target);
@@ -175,7 +174,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
   async function loadFor(principal: Principal, target: FileTarget): Promise<FileFacts | null> {
     const agent = principal.agent;
     const request = { target, accountId: principal.accountId };
-    if (!agent || target.kind === "draft" || target.kind === "restore")
+    if (!agent?.draftOwner || target.kind === "draft" || target.kind === "restore")
       return deps.facts.load(request);
     const draftRequest = { ...request, draftOwner: agent.draftOwner.draftId };
     if (agent.writeMode === "draft") return deps.facts.load(draftRequest);
@@ -192,7 +191,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     draftViews: ReadonlyMap<DocumentId, TreeView> | undefined,
   ): Promise<Map<DocumentId, FileFacts>> {
     const agent = principal.agent;
-    if (!agent) return deps.facts.loadList(documentIds, undefined, draftViews);
+    if (!agent?.draftOwner) return deps.facts.loadList(documentIds, undefined, draftViews);
     const owner = agent.draftOwner.draftId;
     if (agent.writeMode === "draft") return deps.facts.loadList(documentIds, owner, draftViews);
     const facts = await deps.facts.loadList(documentIds, undefined, draftViews);

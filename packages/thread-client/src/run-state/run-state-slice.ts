@@ -180,13 +180,14 @@ function reduceView(view: RunStateView, action: RunStateAction): RunStateView {
       const held = new Set(action.switches.map((entry) => entry.id));
       for (const entry of action.switches) {
         if (entry.answer) {
-          if (next.record) next = receiveRecord(next, entry.answer.runState);
-          else if (
+          if (
+            !next.record &&
             !next.intents.some((known) => known.kind === "switch" && known.id === entry.id)
           ) {
             next = answerIntent(next, "switch", entry.id, entry.answer.runState.version);
             continue;
           }
+          next = receiveRecord(next, entry.answer.runState);
         }
         next = addIntent(next, {
           kind: "switch",

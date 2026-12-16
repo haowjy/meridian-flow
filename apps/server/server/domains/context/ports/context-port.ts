@@ -33,7 +33,7 @@ export interface ThreadContextView {
   scratchOwner?: import("../../tree/index.js").ScratchOwner;
   uploadsOwner?: UploadsOwner;
   threadId: string;
-  draftOwner: DraftOwnerRef;
+  draftOwner: DraftOwnerRef | null;
   writeMode: AiWriteMode;
   /**
    * Where every write of this port lands, when its caller already knows: a person's write, an

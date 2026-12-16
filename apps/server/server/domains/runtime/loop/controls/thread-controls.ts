@@ -8,7 +8,11 @@ import {
   type Turn,
   type WithdrawThreadControlResponse,
 } from "@meridian/contracts/threads";
-import { type AiWriteMode, effectiveAiWriteMode } from "@meridian/contracts/works";
+import {
+  type AiWriteMode,
+  effectiveAiWriteMode,
+  settledWriteMode,
+} from "@meridian/contracts/works";
 import { queuedWriteModeSwitch } from "../lifecycle/next-inbox-work.js";
 import type { InboxMessage, MessageDraft } from "../ports.js";
 import type { ThreadLock } from "../thread-lock.js";
@@ -29,7 +33,7 @@ export function createThreadControls(deps: {
   enqueueWithoutWake(draft: MessageDraft): Promise<InboxMessage>;
   enqueueSettled(draft: MessageDraft, cancelledIds: readonly string[]): Promise<void>;
   selectPending(threadId: ThreadId): Promise<InboxMessage[]>;
-  threadWriteMode(threadId: ThreadId): Promise<AiWriteMode>;
+  threadWrite(threadId: ThreadId): Promise<{ aiWriteMode: AiWriteMode; draftId: string | null }>;
   setWorkDefault(threadId: ThreadId, mode: AiWriteMode): Promise<void>;
   findControlTurn(threadId: ThreadId, controlId: string): Promise<Turn | null>;
   findTurn(turnId: TurnId): Promise<Turn | null>;
@@ -52,6 +56,7 @@ export function createThreadControls(deps: {
   async function enqueueRow(
     input: { threadId: ThreadId; id: string; control: ControlBody },
     draft: MessageDraft,
+    currentMode?: AiWriteMode,
   ): Promise<{ created: boolean; handedBack?: HandBackResponse["handedBack"] }> {
     const existing = await deps.findMessage(input.id);
     if (existing) {
@@ -92,7 +97,8 @@ export function createThreadControls(deps: {
     const queued = queuedWriteModeSwitch(await deps.selectPending(input.threadId));
     const unchanged = queued
       ? queued.body.mode === input.control.mode
-      : (await deps.threadWriteMode(input.threadId)) === input.control.mode;
+      : (currentMode ?? (await deps.threadWrite(input.threadId)).aiWriteMode) ===
+        input.control.mode;
     if (queued || unchanged) {
       await deps.enqueueSettled(draft, queued && !unchanged ? [queued.id] : []);
       return { created: true };
@@ -108,21 +114,35 @@ export function createThreadControls(deps: {
       id: string;
       control: ControlBody;
     }) {
-      const draft: MessageDraft = {
-        id: input.id,
-        threadId: input.threadId,
-        intent: "control",
-        body: input.control,
-        provenance: input.provenance,
-        idempotencyKey: input.id,
-      };
       return deps.withThreadLock(
         input.threadId,
         async () => {
-          const { created, handedBack } = await enqueueRow(input, draft);
-          if (created && input.control.kind === "write_mode") {
+          let control = input.control;
+          let currentMode: AiWriteMode | undefined;
+          if (control.kind === "write_mode") {
+            const write = await deps.threadWrite(input.threadId);
+            currentMode = write.aiWriteMode;
+            control = {
+              kind: "write_mode",
+              mode: settledWriteMode(control.mode, write.draftId),
+            };
+          }
+          const draft: MessageDraft = {
+            id: input.id,
+            threadId: input.threadId,
+            intent: "control",
+            body: control,
+            provenance: input.provenance,
+            idempotencyKey: input.id,
+          };
+          const { created, handedBack } = await enqueueRow(
+            { ...input, control },
+            draft,
+            currentMode,
+          );
+          if (created && control.kind === "write_mode") {
             if (input.provenance.kind === "writer")
-              await deps.setWorkDefault(input.threadId, input.control.mode);
+              await deps.setWorkDefault(input.threadId, control.mode);
             await deps.applyWriteModeIfIdle(input.threadId);
           }
           const turn = await deps.findControlTurn(input.threadId, input.id);
@@ -147,8 +167,11 @@ export function createThreadControls(deps: {
       );
     },
     async effectiveWriteMode(threadId: ThreadId) {
-      const queued = queuedWriteModeSwitch(await deps.selectPending(threadId));
-      return effectiveAiWriteMode(await deps.threadWriteMode(threadId), queued?.body.mode ?? null);
+      const [queued, write] = await Promise.all([
+        deps.selectPending(threadId).then(queuedWriteModeSwitch),
+        deps.threadWrite(threadId),
+      ]);
+      return effectiveAiWriteMode(write.aiWriteMode, queued?.body.mode ?? null, write.draftId);
     },
     withdrawControl: (threadId: ThreadId, controlId: string, projectId: string) =>
       deps.withThreadLock(
@@ -173,7 +196,7 @@ export function createThreadControls(deps: {
           } else if (!row.deliveredAt) {
             await deps.acknowledge(threadId, [controlId]);
             if (row.body.kind === "write_mode")
-              await deps.setWorkDefault(threadId, await deps.threadWriteMode(threadId));
+              await deps.setWorkDefault(threadId, (await deps.threadWrite(threadId)).aiWriteMode);
           }
           return { outcome, runState: await deps.answerRunState(threadId) };
         },

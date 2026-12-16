@@ -389,7 +389,8 @@ export type AppServices = {
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   runStarter: RunStarter;
-  delivery: ThreadControls & Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch">;
+  delivery: ThreadControls &
+    Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch" | "withThreadLock">;
   asks: AskService;
   handoffSeedRenderer: HandoffSeedRenderer;
   shutdown(): Promise<void>;
@@ -518,7 +519,7 @@ export async function createProductionApp(input: {
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
   const laneWake = createLaneWakeHub();
-  const projectWakeHub = createProjectWakeHub(db);
+  const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
   const workProjectionMutation = createWorkProjectionMutation({
@@ -538,14 +539,14 @@ export async function createProductionApp(input: {
       readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
       summaries: (input) => documentSync.readChapterLinkSummaries(input),
     },
-    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
+    recountAtCommit: (project, set) => workProjectionMutation.recountAtCommit(project, set),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     onDocumentLocationsChanged: (documentIds) => {
       for (const id of documentIds) documentSync.documentDerivations.schedule(id);
     },
     fileAccessChanges,
   });
-  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, projectHints);
+  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry);
   const modelsByProviderAndId = new Map<string, ModelInfo>();
   for (const model of gateway.listModels()) {
     modelsByProviderAndId.set(`${model.provider}:${model.id}`, model);

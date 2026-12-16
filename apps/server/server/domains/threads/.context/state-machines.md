@@ -21,18 +21,4 @@ stateDiagram-v2
 
 Delete stops under the parents-first chat lock order. Restore cannot revive a Work cascade or a lineage whose root Work is deleted. If only the thread’s own binding is unavailable, restore to No Work.
 
-## No Work draft
-
-A No Work draft stays live while any chat naming it is visible. Scratch has
-its own liveness rule: any visible member of its lineage.
-
-```mermaid
-stateDiagram-v2
-  [*] --> live
-  live --> frozen: last visible chat naming it goes to Trash
-  frozen --> frozen: arrived write kept and answered returned
-  frozen --> live: restore a chat naming it
-  frozen --> [*]: project deleted
-```
-
-No new edit join after freeze. Arrived writes stay in the hidden draft and appear after restore. There is no frozen-lineage expiry before project deletion yet ([#1973](https://github.com/haowjy/meridian-flow/issues/1973)).
+Scratch has its own liveness rule: any visible member of its lineage keeps it live, and trashing the last visible member freezes it until a member is restored ([#1973](https://github.com/haowjy/meridian-flow/issues/1973)).

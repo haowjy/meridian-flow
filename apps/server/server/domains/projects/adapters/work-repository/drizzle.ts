@@ -356,10 +356,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           liveThreadIds: lockedTree.liveThreadIds,
           at: restoredAt,
         });
-        projectionMutation.recountAtCommit(existing.projectId, {
-          workIds: [id],
-          draftIds: [],
-        });
+        projectionMutation.recountAtCommit(existing.projectId, { works: [id] });
         await lineageScratch.reconcile(lockedTree.threadIds);
         if (arriving.length > 0) await deps.arrivals?.settleArrivals(arriving);
         lifecycleChanged(existing);
@@ -380,7 +377,9 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             entityRevision: sql`${works.entityRevision} + 1`,
             updatedAt: new Date(),
           })
-          .where(and(eq(works.id, id), ne(works.defaultAiWriteMode, mode)))
+          .where(
+            and(eq(works.id, id), eq(works.isNoWork, false), ne(works.defaultAiWriteMode, mode)),
+          )
           .returning({ projectId: works.projectId });
         if (!updated) return;
         requireWriteKeys({ projects: [updated.projectId] });

@@ -6,7 +6,6 @@ import {
   serializeRemovalIdentity,
 } from "@meridian/contracts";
 import { parseToolAddress, sameMount } from "@meridian/contracts/address";
-import { UNNAMED_DRAFT_LABEL } from "@meridian/contracts/drafts";
 import {
   type DocumentTrashEntry,
   sourcePathOf,
@@ -51,7 +50,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
-import { draftLabelSql, draftReachesSql, lineageHasLiveMember } from "../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";
@@ -238,12 +237,10 @@ export function createDrizzleDocumentTrash(deps: {
       FROM (${retentionHolds(ids)}) p
       JOIN drafts d ON d.id = p.draft_id
       LEFT JOIN LATERAL (
-        SELECT coalesce(w.id::text, readable.id) AS id,
-               coalesce(w.name, nullif(btrim(${draftLabelSql(sql`readable.id`, "title")}), ''), ${UNNAMED_DRAFT_LABEL}) AS name
+        SELECT w.id::text AS id, w.name AS name
         FROM drafts readable
-        LEFT JOIN ${works} w ON w.id = readable.work_id
+        JOIN ${works} w ON w.id = readable.work_id
         WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL
-          AND (w.id IS NOT NULL OR ${draftReachesSql(sql`readable.id`, userId, "read")})
       ) visible ON true
       ORDER BY p.document_id::text, 3, 2
     `);

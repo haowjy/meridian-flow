@@ -46,7 +46,7 @@ const drafts = createDrizzleWorkDrafts(db, {
   treeLists,
   endRooms: (ended) => rooms.endRooms(ended),
 });
-const threadWorks = createDrizzleThreadWorksRepository(db, workProjection);
+const threadWorks = createDrizzleThreadWorksRepository(db);
 
 async function typeInFork(draftId: DraftId, documentId: DocumentId, text: string) {
   const fork = { kind: "fork", draftId, documentId } as const;

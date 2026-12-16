@@ -86,7 +86,7 @@ export function commentScope(deps: { db: Database; tree: TreeReader; files: File
         destination: {
           kind: "draft",
           draftId: found.id,
-          ownerHandle: input.agent?.principal.agent?.draftOwner.handle ?? found.handle,
+          ownerHandle: input.agent?.principal.agent?.draftOwner?.handle ?? found.handle,
         },
       };
     }

@@ -9,7 +9,7 @@ type ThreadWorkBinding = {
   threadId: string;
   workId: string | null;
   title?: string;
-  draftId?: DraftId;
+  draftId?: DraftId | null;
 };
 
 export function patchThreadWorkBinding(
@@ -28,7 +28,14 @@ export function patchThreadWorkBinding(
     });
     client.setQueryData<ThreadSnapshotResponse>(threadQueryKeys.snapshot(threadId), (current) =>
       current
-        ? { ...current, thread: { ...current.thread, workId, ...(draftId ? { draftId } : {}) } }
+        ? {
+            ...current,
+            thread: {
+              ...current.thread,
+              workId,
+              ...(draftId !== undefined ? { draftId } : {}),
+            },
+          }
         : current,
     );
   });

@@ -36,7 +36,7 @@ export const threadSchema = z.object({
   originType: z.enum(["spawn", "handoff", "fork"]).nullable().optional(),
   originTurnId: z.string().nullable().optional(),
   rootThreadId: z.string().min(1),
-  draftId: z.string().min(1),
+  draftId: z.string().min(1).nullable(),
   spawnDepth: z.number().int().nonnegative(),
   spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable(),
   totalCostUsd: z.string(),

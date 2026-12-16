@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import type { AiProviderId } from "@meridian/contracts/providers";
@@ -603,9 +602,9 @@ export function ChatView({
         kind: "fork",
         draftId: !isSharedReadOnly
           ? activeThread.draftId
-          : activeWork && !activeWork.isNoWork && activeWork.draftId
+          : activeWork && !activeWork.isNoWork
             ? activeWork.draftId
-            : newDraftId(),
+            : null,
         originTurnId,
         agent,
         agentName: pickFreshDefaultAgent ? (agent?.name ?? null) : activeThread.agentName,

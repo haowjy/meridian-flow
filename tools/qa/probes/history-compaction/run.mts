@@ -65,12 +65,14 @@ try {
   const project = randomUUID();
   const source = randomUUID();
   const documentId = randomUUID() as DocumentId;
+  const work = randomUUID();
   const draftId = "probe0000001";
   await raw`insert into users(id,external_id,email) values (${user},${`probe-${user}`},${`probe-${user}@example.invalid`})`;
   await raw`insert into projects(id,user_id,name,tree_list_id) values (${project},${user},'probe',${source})`;
+  await raw`insert into works(id,project_id,created_by_user_id,name,handle) values (${work},${project},${user},'Probe','w1')`;
 
   await treeSeeder(db).document(source, "chapter.md", { id: documentId });
-  await raw`insert into drafts(id,project_id,created_by) values (${draftId},${project},${user})`;
+  await raw`insert into drafts(id,project_id,work_id,created_by) values (${draftId},${project},${work},${user})`;
   const live = { kind: "live", documentId } as const;
   const fork = { kind: "fork", draftId, documentId } as const;
   const write = <T,>(operation: (tx: ReturnType<typeof currentDrizzleDb>) => Promise<T>) =>
@@ -280,7 +282,7 @@ try {
   );
 
   const emptyDraft = "probe0000002";
-  await raw`insert into drafts(id,project_id,created_by) values (${emptyDraft},${project},${user})`;
+  await raw`insert into drafts(id,project_id,work_id,created_by) values (${emptyDraft},${project},${work},${user})`;
   const emptyFork = { kind: "fork", draftId: emptyDraft, documentId } as const;
   const writer = await rooms.read(emptyFork, { peer: freshPeerId() });
   const writerBase = writer.version();

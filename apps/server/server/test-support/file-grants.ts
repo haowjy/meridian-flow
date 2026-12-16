@@ -61,7 +61,6 @@ export function testFileGrant(
               archived: false,
               deleted: false,
               purged: false,
-              frozen: false,
             },
           }
         : {}),

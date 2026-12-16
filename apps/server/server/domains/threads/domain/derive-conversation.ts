@@ -151,7 +151,7 @@ export async function handoffThreadAgent(
         source: owner,
         initialPromptBakeId: inheritedBake?.id ?? null,
         originType: "handoff",
-        draftIntent: { kind: "inherit", draftId: lockedSource.draftId as DraftId },
+        draftIntent: { kind: "use", draftId: lockedSource.draftId },
         overrides: input.overrides,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Handoff from ${lockedSource.title ?? "thread"}`,
@@ -281,9 +281,7 @@ export async function forkThreadAgent(
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        draftIntent: own
-          ? { kind: "inherit", draftId: lockedSource.draftId as DraftId }
-          : { kind: "workDefault", freshId: input.draftId },
+        draftIntent: own ? { kind: "use", draftId: lockedSource.draftId } : { kind: "workDefault" },
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,

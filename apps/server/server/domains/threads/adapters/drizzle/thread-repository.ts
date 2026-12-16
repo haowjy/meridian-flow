@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
 import type { ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type {
@@ -9,7 +8,7 @@ import type {
   ThreadKind,
 } from "@meridian/contracts/threads";
 import { formatThreadRef, NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import { type AiWriteMode, settledWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
 import {
   and,
@@ -200,7 +199,13 @@ async function insertThreadRow(
         values.rootThreadId && values.rootThreadId !== values.id
           ? sql`(select ${threads.visibility} from ${threads} where ${threads.id} = ${values.rootThreadId})`
           : "private";
-      const insert = activeDb.insert(threads).values({ ...values, draftId, ref, visibility });
+      const insert = activeDb.insert(threads).values({
+        ...values,
+        draftId,
+        aiWriteMode: settledWriteMode(values.aiWriteMode, draftId),
+        ref,
+        visibility,
+      });
       const [created] = options.ignoreIdConflict
         ? await insert.onConflictDoNothing({ target: schema.threads.id }).returning(threadColumns)
         : await insert.returning(threadColumns);
@@ -244,7 +249,7 @@ export function createDrizzleThreadRepository(
         {
           workId: input.workId,
           draftIntent: input.draftId
-            ? { kind: "pick", draftId: input.draftId }
+            ? { kind: "use", draftId: input.draftId }
             : { kind: "workDefault" },
         },
       );
@@ -652,12 +657,16 @@ export function createDrizzleThreadRepository(
       return mapThread(row);
     },
     async setAiWriteMode(id, mode) {
-      const rows = await currentDrizzleDb(db)
+      const [row] = await currentDrizzleDb(db)
         .update(schema.threads)
-        .set({ aiWriteMode: mode, updatedAt: new Date() })
+        .set({
+          aiWriteMode: sql<AiWriteMode>`CASE WHEN ${schema.threads.draftId} IS NULL THEN 'direct' ELSE ${mode} END`,
+          updatedAt: new Date(),
+        })
         .where(eq(schema.threads.id, id))
-        .returning({ id: schema.threads.id });
-      if (rows.length === 0) throw new Error(`Thread not found: ${id}`);
+        .returning({ aiWriteMode: schema.threads.aiWriteMode });
+      if (!row) throw new Error(`Thread not found: ${id}`);
+      return row.aiWriteMode;
     },
     async setMcpWorkspaceFingerprint(id, fingerprint) {
       await currentDrizzleDb(db)

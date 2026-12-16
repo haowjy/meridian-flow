@@ -8,13 +8,11 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { UNNAMED_DRAFT_LABEL, workDraftName } from "@meridian/contracts/drafts";
-import { workLifecycleState } from "@meridian/contracts/works";
+import { workDraftName } from "@meridian/contracts/drafts";
+import { type AiWriteMode, settledWriteMode, workLifecycleState } from "@meridian/contracts/works";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, desc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
-
-export type OwnerIds = { workIds: string[]; draftIds: DraftId[] };
 
 export type OwnerFate = ClosedOwnerWhy | "purged" | null;
 export type OwnerRequest = { draftId: DraftId } | { scratchOwner: DraftOwner };
@@ -37,24 +35,22 @@ export async function previewOwnerFate(db: DrizzleDb, input: WriteOwner): Promis
   }
   const owner =
     "scratchOwner" in input && input.scratchOwner.kind === "work"
-      ? sql`SELECT w.archived_at, w.deleted_at, false AS frozen
+      ? sql`SELECT w.archived_at, w.deleted_at
           FROM works w WHERE w.id = ${input.scratchOwner.workId}::uuid AND w.project_id = ${project}`
-      : sql`SELECT w.archived_at, COALESCE(d.deleted_at, w.deleted_at) AS deleted_at,
-            d.work_id IS NULL AND NOT ${draftHasLiveChat(sql`d.id`)} AS frozen
-          FROM drafts d LEFT JOIN works w ON w.id = d.work_id
-          WHERE d.project_id = ${project} AND d.id = ${
-            "threadId" in input
-              ? sql`(SELECT chat.draft_id FROM threads chat WHERE chat.id = ${input.threadId}::uuid
-                AND chat.project_id = ${project})`
-              : sql`${"draftId" in input ? input.draftId : null}`
-          }`;
+      : "threadId" in input
+        ? sql`SELECT w.archived_at, COALESCE(d.deleted_at, w.deleted_at) AS deleted_at
+            FROM threads chat
+            LEFT JOIN drafts d ON d.id = chat.draft_id
+            LEFT JOIN works w ON w.id = d.work_id
+            WHERE chat.id = ${input.threadId}::uuid AND chat.project_id = ${project}`
+        : sql`SELECT w.archived_at, COALESCE(d.deleted_at, w.deleted_at) AS deleted_at
+            FROM drafts d JOIN works w ON w.id = d.work_id
+            WHERE d.project_id = ${project} AND d.id = ${"draftId" in input ? input.draftId : null}`;
   const [row] = await dbNow.execute<{
     archived_at: Date | null;
     deleted_at: Date | null;
-    frozen: boolean;
   }>(owner);
   if (!row) return "purged";
-  if (row.frozen) return "chat_frozen";
   const state = workLifecycleState({ archivedAt: row.archived_at, deletedAt: row.deleted_at });
   return state === "active" ? null : state === "archived" ? "work_archived" : "work_deleted";
 }
@@ -63,45 +59,10 @@ export function lineageHasLiveMember(rootThreadId: string | SQLWrapper) {
   return sql<boolean>`EXISTS (SELECT 1 FROM threads member WHERE member.root_thread_id = ${rootThreadId} AND member.deleted_at IS NULL)`;
 }
 
-export function draftHasLiveChat(draftId: SQLWrapper) {
-  return sql<boolean>`EXISTS (SELECT 1 FROM threads naming WHERE naming.draft_id = ${draftId}
-    AND naming.deleted_at IS NULL)`;
-}
-
-export type DraftAudience = { shared: boolean; creators: UserId[] };
-
-/** `drafts.id` qualified: a bare column inside these subqueries would bind to `threads.id`. */
-export const draftsIdColumn = sql`${drafts}.${sql.identifier("id")}`;
-
-export function draftAudienceSql(draftId: SQLWrapper) {
-  return sql<DraftAudience | null>`(SELECT CASE WHEN count(*) > 0 THEN json_build_object(
-      'shared', bool_or(a.visibility = 'space'),
-      'creators', json_agg(DISTINCT a.created_by_user_id)) END
-    FROM threads a WHERE a.draft_id = ${draftId})`;
-}
-
-export function draftReach(audience: DraftAudience, accountId: string): "write" | "read" | null {
-  if (audience.creators.includes(accountId as UserId)) return "write";
-  return audience.shared ? "read" : null;
-}
-
-/** `draftReach` in SQL: whether `accountId` reaches the No Work draft at `level`. */
-export function draftReachesSql(draftId: SQLWrapper, accountId: string, level: "read" | "write") {
-  return sql<boolean>`EXISTS (SELECT 1 FROM threads a WHERE a.draft_id = ${draftId}
-    AND (a.created_by_user_id = ${accountId}::uuid
-      ${level === "read" ? sql`OR a.visibility = 'space'` : sql``}))`;
-}
-
-export function draftLabelSql(draftId: SQLWrapper, field: "ref" | "title") {
-  return sql<string | null>`(SELECT ot.${sql.identifier(field)} FROM threads ot
-    WHERE ot.draft_id = ${draftId}
-    ORDER BY NOT (ot.deleted_at IS NULL AND ot.kind = 'primary'), ot.created_at, ot.id LIMIT 1)`;
-}
-
 export function draftHandleSql() {
-  return sql<string | null>`COALESCE(
-    (SELECT w.handle FROM works w WHERE w.id = ${drafts}.${sql.identifier("work_id")}),
-    ${draftLabelSql(draftsIdColumn, "ref")})`;
+  return sql<
+    string | null
+  >`(SELECT w.handle FROM works w WHERE w.id = ${drafts}.${sql.identifier("work_id")})`;
 }
 
 export function workDefaultDraftSql(): SQL<DraftId | null> {
@@ -122,31 +83,24 @@ export async function workDraftLabels(db: DrizzleDb, workId: WorkId) {
 
 export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<string> {
   const [draft] = await currentDrizzleDb(db)
-    .select({
-      ...draftLabelColumns,
-      workId: drafts.workId,
-      chatTitle: draftLabelSql(draftsIdColumn, "title"),
-    })
+    .select(draftLabelColumns)
     .from(drafts)
     .where(eq(drafts.id, draftId));
   if (!draft) throw new Error(`Draft not found: ${draftId}`);
-  if (draft.workId) return workDraftName(draft);
-  return draft.chatTitle?.trim() || UNNAMED_DRAFT_LABEL;
+  return workDraftName(draft);
 }
 
 /**
- * How a new or moved chat gets its draft.
- * - `inherit`: server-read source draft (own fork, Handoff, subagent); may reuse an existing No Work draft.
- * - `pick`: client-named draft (plain chat create or move); reuses an existing draft only inside the named Work,
- *   never an existing No Work draft (otherwise naming any draft id would grant write access to it).
- * - `fresh`: always mints a new draft (e.g. `draft: "new"` subagent).
- * - `workDefault`: the named Work's default draft, or a fresh No Work draft (optionally using `freshId`).
+ * How a new or moved chat gets its draft inside a named Work.
+ * A No Work chat never names a draft and always resolves to `null`.
+ * - `use`: reuse `draftId` if it is a live draft of the named Work; otherwise the Work's default.
+ * - `fresh`: always mint a new draft in the named Work (e.g. `draft: "new"` subagent).
+ * - `workDefault`: the named Work's default draft.
  */
 export type ChatDraftIntent =
-  | { kind: "inherit"; draftId: DraftId }
-  | { kind: "pick"; draftId: DraftId }
+  | { kind: "use"; draftId: DraftId | null }
   | { kind: "fresh" }
-  | { kind: "workDefault"; freshId?: DraftId };
+  | { kind: "workDefault" };
 
 export async function resolveChatDraft(
   db: DrizzleDb,
@@ -156,7 +110,7 @@ export async function resolveChatDraft(
     userId: UserId;
     intent: ChatDraftIntent;
   },
-): Promise<DraftId> {
+): Promise<DraftId | null> {
   const tx = currentDrizzleDb(db);
   const [work] = input.workId
     ? await tx.execute<{ id: WorkId; is_no_work: boolean; default_id: DraftId | null }>(sql`
@@ -164,49 +118,22 @@ export async function resolveChatDraft(
     FROM works w WHERE w.id = ${input.workId}::uuid AND w.project_id = ${input.projectId}::uuid`)
     : [];
   const namedWork = work && !work.is_no_work ? work : null;
+  if (!namedWork) return null;
   const { intent } = input;
-  const lookupId =
-    intent.kind === "inherit" || intent.kind === "pick"
-      ? intent.draftId
-      : intent.kind === "workDefault"
-        ? intent.freshId
-        : undefined;
-  const [existing] = lookupId
-    ? await tx
-        .select({
-          id: drafts.id,
-          workId: drafts.workId,
-          projectId: drafts.projectId,
-          deletedAt: drafts.deletedAt,
-        })
-        .from(drafts)
-        .where(eq(drafts.id, lookupId))
-    : [];
-  if (namedWork) {
-    if (
-      (intent.kind === "inherit" || intent.kind === "pick") &&
-      existing &&
-      existing.workId === namedWork.id &&
-      !existing.deletedAt
-    ) {
-      return existing.id;
-    }
-    if (intent.kind !== "fresh" && namedWork.default_id) return namedWork.default_id;
-  } else if (
-    intent.kind === "inherit" &&
-    existing &&
-    existing.projectId === input.projectId &&
-    !existing.workId &&
-    !existing.deletedAt
-  ) {
-    return existing.id;
+  if (intent.kind === "use" && intent.draftId) {
+    const [existing] = await tx
+      .select({ id: drafts.id, workId: drafts.workId, deletedAt: drafts.deletedAt })
+      .from(drafts)
+      .where(eq(drafts.id, intent.draftId));
+    if (existing && existing.workId === namedWork.id && !existing.deletedAt) return existing.id;
   }
-  const id = !namedWork && lookupId && !existing ? lookupId : newDraftId();
+  if (intent.kind !== "fresh" && namedWork.default_id) return namedWork.default_id;
+  const id = newDraftId();
   await tx.insert(drafts).values({
     id,
     projectId: input.projectId,
-    workId: namedWork?.id ?? null,
-    isDefault: Boolean(namedWork && !namedWork.default_id),
+    workId: namedWork.id,
+    isDefault: !namedWork.default_id,
     createdBy: input.userId,
   });
   return id;
@@ -217,38 +144,42 @@ export async function moveChatDraft(
   threadId: ThreadId,
   workId: WorkId,
   requested?: DraftId,
-): Promise<boolean> {
+): Promise<void> {
   const tx = currentDrizzleDb(db);
   const [row] = await tx.execute<{
-    draft_id: DraftId;
+    draft_id: DraftId | null;
     draft_work: WorkId | null;
     dest: WorkId | null;
+    dest_mode: AiWriteMode;
     project_id: ProjectId;
     created_by: UserId;
-    shared: boolean;
   }>(sql`
-    SELECT t.draft_id, d.work_id AS draft_work, CASE WHEN w.is_no_work THEN NULL ELSE w.id END AS dest,
-      t.project_id, t.created_by_user_id AS created_by,
-      EXISTS (SELECT 1 FROM threads o WHERE o.draft_id = t.draft_id AND o.id <> t.id) AS shared
-    FROM threads t JOIN drafts d ON d.id = t.draft_id, works w
+    SELECT t.draft_id, d.work_id AS draft_work,
+      CASE WHEN w.is_no_work THEN NULL ELSE w.id END AS dest,
+      w.default_ai_write_mode AS dest_mode,
+      t.project_id, t.created_by_user_id AS created_by
+    FROM threads t LEFT JOIN drafts d ON d.id = t.draft_id, works w
     WHERE t.id = ${threadId}::uuid AND w.id = ${workId}::uuid
   `);
   if (!row) throw new Error("A chat draft move needs an existing chat and Work");
-  if (row.draft_work === row.dest && (!requested || !row.dest)) return false;
+  if (row.draft_work === row.dest && (!requested || !row.dest)) return;
   requireWriteKeys({ projects: [row.project_id] });
-  // Moving the only chat naming a No Work draft must not strand its pending edits.
-  const carried = !row.draft_work && !!row.dest && !row.shared;
-  if (carried) {
-    await tx.update(drafts).set({ workId: row.dest }).where(eq(drafts.id, row.draft_id));
-    if (!requested) return true;
+  if (!row.dest) {
+    await tx
+      .update(threads)
+      .set({ draftId: null, aiWriteMode: "direct" })
+      .where(eq(threads.id, threadId));
+    return;
   }
   const draftId = await resolveChatDraft(db, {
     workId,
     projectId: row.project_id,
     userId: row.created_by,
-    intent: requested ? { kind: "pick", draftId: requested } : { kind: "workDefault" },
+    intent: requested ? { kind: "use", draftId: requested } : { kind: "workDefault" },
   });
-  if (draftId !== row.draft_id)
-    await tx.update(threads).set({ draftId }).where(eq(threads.id, threadId));
-  return carried;
+  const set: Partial<typeof threads.$inferInsert> = { draftId };
+  if (!row.draft_id) set.aiWriteMode = settledWriteMode(row.dest_mode, draftId);
+  if (draftId !== row.draft_id || set.aiWriteMode !== undefined) {
+    await tx.update(threads).set(set).where(eq(threads.id, threadId));
+  }
 }
