@@ -372,32 +372,6 @@ export function mapCanonicalSpanToRaw(
   return [rawStart, Math.min(raw.length, rawEnd)];
 }
 
-export function countProseWords(text: string): number {
-  const trimmed = text.trim();
-  if (!trimmed) return 0;
-  let count = 0;
-  let inWord = false;
-  for (let i = 0; i < trimmed.length; i++) {
-    const code = trimmed.charCodeAt(i);
-    const isWs =
-      code === 32 ||
-      code === 9 ||
-      code === 10 ||
-      code === 13 ||
-      code === 160 ||
-      (code >= 0x2000 && code <= 0x200a) ||
-      code === 0x202f ||
-      code === 0x3000;
-    if (isWs) {
-      inWord = false;
-    } else if (!inWord) {
-      inWord = true;
-      count++;
-    }
-  }
-  return count;
-}
-
 export function poolMeldScore(contentScores: ArrayLike<number>, rho = MELD_MODEL_SPEC.rho): number {
   const n = contentScores.length;
   if (n === 0) return 0;
@@ -422,10 +396,6 @@ export function percentToBand(percent: number): CheckBand {
   if (percent >= 80) return "high";
   if (percent >= 50) return "moderate";
   return "low";
-}
-
-export function probabilityToBand(pAi: number): CheckBand {
-  return percentToBand(probabilityToPercent(pAi));
 }
 
 const utf8Encoder = new TextEncoder();

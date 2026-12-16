@@ -74,6 +74,11 @@ export function toMegabytes(bytes: number): number {
   return Math.max(0, Math.round(bytes / 1_000_000));
 }
 
+/** Clamped 0–100 download percentage shared by the pill, bubble, and Settings row. */
+export function downloadProgress(receivedBytes: number, totalBytes: number): number {
+  return Math.min(100, Math.max(0, Math.round((receivedBytes / Math.max(1, totalBytes)) * 100)));
+}
+
 /** The download size shown in copy, from the files themselves. */
 export const MELD_DOWNLOAD_MB = toMegabytes(MELD_MODEL_SPEC.totalBytes);
 

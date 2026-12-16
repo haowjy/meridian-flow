@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import {
+  downloadProgress,
   MELD_DOWNLOAD_MB,
   MELD_MIN_FREE_GB,
   toMegabytes,
@@ -73,10 +74,7 @@ export function LocalDetectorSettingsRow() {
     case "downloading": {
       const receivedMb = toMegabytes(state.receivedBytes);
       const totalMb = Math.max(1, toMegabytes(state.totalBytes));
-      progressPct = Math.min(
-        100,
-        Math.max(0, Math.round((state.receivedBytes / Math.max(1, state.totalBytes)) * 100)),
-      );
+      progressPct = downloadProgress(state.receivedBytes, state.totalBytes);
       subtitle = (
         <span className="tabular-nums">
           <Trans>

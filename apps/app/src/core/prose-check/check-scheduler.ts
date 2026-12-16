@@ -1,3 +1,4 @@
+import { countWords } from "@meridian/agent-edit/diff";
 import {
   addIgnoredFindingKeys,
   clearIgnoredFindingKeys,
@@ -7,7 +8,6 @@ import {
 import {
   type CanonicalHotspot,
   canonicalizeForMeld,
-  countProseWords,
   mapCanonicalSpanToRaw,
   percentToBand,
   probabilityToPercent,
@@ -454,7 +454,7 @@ class DocumentCheckScheduler {
       lastScore: prior?.score ?? prior?.lastScore ?? null,
       result: prior?.result ?? { blockId, status: "queued", findings: [], ignoredCount: 0 },
     };
-    if (countProseWords(rawText) >= MELD_MODEL_SPEC.minProseWords) {
+    if (countWords(rawText) >= MELD_MODEL_SPEC.minProseWords) {
       const { canonical, canonToRaw } = canonicalizeForMeld(rawText);
       const textHash = sha256Hex(canonical);
       block.prep = { canonical, canonToRaw, textHash };
