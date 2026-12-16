@@ -161,7 +161,7 @@ function draftRowProps(draft: DraftVersion) {
   };
 }
 
-function NewDraftLabel() {
+export function NewDraftLabel() {
   return (
     <>
       <Plus aria-hidden />
@@ -182,7 +182,7 @@ function DraftVersionItem({ draft }: { draft: DraftVersion }) {
   );
 }
 
-function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
+export function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
   if (!draft.detail) {
     return (
       <>

@@ -2,10 +2,15 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type WorkDraft, workDraftName } from "@meridian/contracts/drafts";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import { FilePen, Plus, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import { useRef } from "react";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { PickerRow, PickerSeparator } from "@/components/ui/picker";
+import {
+  type DraftVersion,
+  DraftVersionLabel,
+  NewDraftLabel,
+} from "@/features/draft-review/DraftSwitcher";
 import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
 import { ComposerCurrentValueTrigger, type ComposerToolbarControl } from "../toolbar";
 
@@ -53,17 +58,17 @@ export function useWriteModeToolbarControl({
         {
           key: "draft",
           name: t`Draft`,
-          note: undefined,
           current: value === "draft",
+          scope: true,
           onSelect: toDraft,
-        },
+        } satisfies DraftVersion,
       ];
   return {
     id: "write-mode",
     priority: 400,
     item: {
       ariaLabel: label,
-      label: <Trans>Write mode</Trans>,
+      label: <Trans>AI writes to</Trans>,
       value: localizedValue,
     },
     inline: ({ trigger }) => (
@@ -84,34 +89,35 @@ export function useWriteModeToolbarControl({
         fallback: "content",
       },
       render: ({ terminalClose }) => (
-        <div role="radiogroup" aria-label={t`AI writes to`} onKeyDown={handleListKeys}>
-          <PickerRow
-            ref={value === "direct" ? selectedRef : directRef}
-            checked={value === "direct"}
-            onSelect={() => {
-              if (value !== "direct") onChoose("direct");
-              terminalClose();
-            }}
-          >
-            <Zap aria-hidden />
-            <Trans>Auto-apply</Trans>
-          </PickerRow>
-          {drafts ? <PickerSeparator /> : null}
-          {rows.map((row) => (
+        <fieldset className="m-0 min-w-0 border-0 p-0" onKeyDown={handleListKeys}>
+          <div role="radiogroup" aria-label={t`AI writes to`}>
             <PickerRow
-              key={row.key}
-              ref={row.current ? selectedRef : undefined}
-              checked={row.current}
-              note={row.note}
+              ref={value === "direct" ? selectedRef : directRef}
+              checked={value === "direct"}
               onSelect={() => {
-                row.onSelect();
+                if (value !== "direct") onChoose("direct");
                 terminalClose();
               }}
             >
-              <FilePen aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-left">{row.name}</span>
+              <Zap aria-hidden />
+              <Trans>Auto-apply</Trans>
             </PickerRow>
-          ))}
+            {drafts ? <PickerSeparator /> : null}
+            {rows.map((row) => (
+              <PickerRow
+                key={row.key}
+                ref={row.current ? selectedRef : undefined}
+                checked={row.current}
+                note={row.note}
+                onSelect={() => {
+                  row.onSelect();
+                  terminalClose();
+                }}
+              >
+                <DraftVersionLabel draft={row} />
+              </PickerRow>
+            ))}
+          </div>
           {drafts ? (
             <>
               <PickerSeparator />
@@ -122,12 +128,11 @@ export function useWriteModeToolbarControl({
                   terminalClose();
                 }}
               >
-                <Plus aria-hidden />
-                <Trans>New draft</Trans>
+                <NewDraftLabel />
               </PickerRow>
             </>
           ) : null}
-        </div>
+        </fieldset>
       ),
     },
   };

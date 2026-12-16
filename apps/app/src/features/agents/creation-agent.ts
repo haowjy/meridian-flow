@@ -9,7 +9,8 @@ export type CreationChoices = {
   agent?: CreationAgent;
   overrides?: ThreadOverrides;
   aiWriteMode?: AiWriteMode;
-  draftId?: string;
+  /** Applies only while the new chat's Work is still `workId`. */
+  draft?: { workId: string; draftId: string };
 };
 
 export function isPickable(agent: AgentCatalogItem): agent is PickableAgent {
