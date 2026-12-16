@@ -27,6 +27,7 @@ import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/Command
 import { dragEntry } from "@/features/project/context/entry-drag/entry";
 import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
+import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
 import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
 import {
@@ -123,6 +124,7 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
       {state.open ? <AgentsManagerDialog projectId={projectId} /> : null}
       <ManagerFloatingReceipts
         projectId={projectId}
+        overDialog={state.open}
         onCompareFile={(pkg, path) =>
           setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
         }
@@ -143,10 +145,12 @@ const FLOATING_RECEIPT_PILL = "surface-float pointer-events-auto max-w-full roun
 
 function ManagerFloatingReceipts({
   projectId,
+  overDialog,
   onCompareFile,
   onOpenFile,
 }: {
   projectId: string;
+  overDialog: boolean;
   onCompareFile: (pkg: PackageRef, path: string) => void;
   onOpenFile: (level: PackageRef["level"], path: string) => void;
 }) {
@@ -156,7 +160,12 @@ function ManagerFloatingReceipts({
   return createPortal(
     <div
       data-floating-notice
-      className="pointer-events-none fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 empty:hidden"
+      // Above the manager dialog while it is open; otherwise below popovers and menus (z-50),
+      // so a picker opened over the composer isn't covered by a lingering receipt.
+      className={cn(
+        "pointer-events-none fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 empty:hidden",
+        overDialog ? "z-[60]" : "z-40",
+      )}
     >
       {deleteNotice?.surface.kind === "packages" ? (
         <DraftNoticeLine notice={deleteNotice} className={FLOATING_RECEIPT_PILL} />
@@ -341,9 +350,9 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       );
       const itemOf = (pkg: AgentPackageStatus) =>
         makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES);
-      // A dependency nests under every installed pack that requires it. requiredBy is already
-      // flattened to those packs, so nesting stays one level deep; with no parent shown it
-      // stays top-level.
+      // A package nests under every installed pack that requires it, one level deep (requiredBy
+      // is already flattened to installed packs). A pack installed on purpose is also top-level;
+      // a dependency is top-level only when none of its parents is shown.
       const parentTitles = new Set(
         shown.flatMap((pkg) => (pkg.import && !pkg.import.chosen ? [] : [pkg.import?.title ?? ""])),
       );
@@ -357,7 +366,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
           .flatMap((pkg) => {
             const title = pkg.import?.title;
             const dependencies = title
-              ? shown.filter((dep) => isDependency(dep) && dep.import?.requiredBy.includes(title))
+              ? shown.filter((dep) => dep.import?.requiredBy.includes(title))
               : [];
             return [
               itemOf(pkg),
