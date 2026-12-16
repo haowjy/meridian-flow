@@ -7,9 +7,9 @@ edit and where a model write lands. An address identifies a node, not a grant.
 
 ## Agents locations
 
-An Agent level file is a tracked `source` document under `.mars/`, including a name ending in
-`.md`. Copy preserves kind; copying prose or a stored file to an Agent path does not make it an
-Agent. Package status ignores an empty Agent or skill until its room has been saved: its tree
+Under `.mars/`, a `.md` file is an ordinary Markdown document and every other tracked package
+file is a `source` document (`packageDocumentFilename`). Mars, not the document kind, decides
+which Markdown files are Agents or skills, so prose copied to an Agent path is read as one. Package status ignores an empty Agent or skill until its room has been saved: its tree
 entry can arrive before its template. Space and account `.mars/` stay Live in every mode;
 a package's Save is the only publication step. On update, remove an empty import-owned folder or the next resolve
 can read it as a hand-made dependency.

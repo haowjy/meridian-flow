@@ -117,7 +117,15 @@ function LevelFileState({
           touch={touch}
         />
       ) : null}
-      <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" filePath={at.path} />
+      {writable ? (
+        <PackageSave
+          projectId={projectId}
+          pkg={pkg}
+          status={status}
+          look="file"
+          filePath={at.path}
+        />
+      ) : null}
     </span>
   );
 }

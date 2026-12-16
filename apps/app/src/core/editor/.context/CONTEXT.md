@@ -99,12 +99,6 @@ degraded paint, never upload authorization.
   Count-only review observes changes without making the form read-only. If
   review removes the entire block, its widget mounts the same read-only
   Properties view as a surviving block; destroy the portal with the widget.
-- Agent and Skill definitions are source files:
-  Fields hides a prefix of the single raw code block without parsing the rest
-  of the file as Markdown. Field writes preserve the mapped body selection and
-  close an Undo step when crossing the field/body boundary. Keep ProseMirror's
-  own code DOM so it can observe replacement. Native input that removes the
-  entire prefix becomes body text; a partial edit to hidden bytes is redrawn.
 
 ## Presence
 
