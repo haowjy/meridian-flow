@@ -12,10 +12,11 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 The draft dock and composer share the displayed chat's Work binding; the review
 boundary is document-host scoped. Resolve No Work from the project's No Work row
-instead of defaulting to the first Work. Only the writer rebinds, through
-`ComposerWorkControl` (never Work management, navigation or the model's
-`work switch`; see [the binding lifecycle](state-machines.md#composer-work-binding)
-and [server rules](../../../../../server/server/domains/runtime/.context/tools.md#permissions)).
+instead of defaulting to the first Work. The writer moves a chat through
+`ComposerWorkControl` and the model through its `work switch`; both set the same
+placement. Work management and navigation never move a chat (see [the binding
+lifecycle](state-machines.md#composer-work-binding) and [server
+rules](../../../../../server/server/domains/runtime/.context/tools.md#permissions)).
 
 The toolbar's placement and focus are in the
 [composer-toolbar contracts](../composer/toolbar/.context/CONTEXT.md).
