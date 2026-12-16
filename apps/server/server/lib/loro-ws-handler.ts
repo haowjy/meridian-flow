@@ -267,7 +267,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       if (cause instanceof JoinRefused) return refuse(cause.refusal);
       throw cause;
     }
-    const keys = admission.accessKeys.join();
+    let keys = admission.accessKeys.join();
     return openRoom(connection, message, refuse, {
       documentId: room.documentId,
       permission: admission.permission,
@@ -281,12 +281,19 @@ export function createLoroGateway(services: LoroGatewayServices) {
         }),
       async stillAdmitted() {
         const settled = await findAccess(userId, admission.target);
-        return (
-          settled.kind === "admitted" &&
-          settled.permission === admission.permission &&
-          settled.readOnlyWhy === admission.readOnlyWhy &&
-          accessKeys(settled.facts, room.documentId, userId).join() === keys
-        );
+        if (
+          settled.kind !== "admitted" ||
+          settled.permission !== admission.permission ||
+          settled.readOnlyWhy !== admission.readOnlyWhy
+        )
+          return false;
+        const next = accessKeys(settled.facts, room.documentId, userId);
+        const nextJoined = next.join();
+        if (nextJoined !== keys) {
+          keys = nextJoined;
+          return next;
+        }
+        return true;
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       ...(auth.saved
@@ -361,7 +368,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       accessKeys: string[];
       write(batch: Uint8Array): Promise<void>;
       subscribe(hear: (batch: Uint8Array) => void): () => void;
-      stillAdmitted(): Promise<boolean>;
+      stillAdmitted(): Promise<boolean | string[]>;
       moved: JoinRefusal;
       subscribeSaved?(hear: (saved: Uint8Array) => void): () => void;
       sync(version: Uint8Array): Promise<{
@@ -390,7 +397,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       },
       registration: {
         async recheck() {
-          let admitted: boolean;
+          let admitted: boolean | string[];
           try {
             admitted = await source.stillAdmitted();
           } catch (cause) {
@@ -404,8 +411,9 @@ export function createLoroGateway(services: LoroGatewayServices) {
               endRoom(connection, name, LORO_ROOM_ERROR.SERVER_ERROR);
             return;
           }
-          if (!admitted && connection.joined.get(name) === joined)
-            endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED);
+          if (connection.joined.get(name) !== joined) return;
+          if (!admitted) endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED);
+          else if (Array.isArray(admitted)) access.register(joined.registration, admitted);
         },
       },
     };
@@ -432,6 +440,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       drop(connection, name);
       return refuse(source.moved);
     }
+    if (Array.isArray(admitted)) access.register(joined.registration, admitted);
     const finishJoin = async (clientVersion: Uint8Array) => {
       joined.completeJoin = undefined;
       const sync = await source.sync(clientVersion);

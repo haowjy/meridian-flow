@@ -26,8 +26,9 @@ Scratch tree and text rooms listen by lineage; every draft room listens by
 draft, including before and after a move between No Work and a named Work.
 The `works`, `threads`, and `drafts` triggers notify after commit even if
 the write bypasses the application. A chat's arrival or departure can freeze or thaw the No Work draft it names. Notifications carry keys, not
-reasons: the gateway rechecks current admission and leaves an unchanged
-room alone. Rejoin reads the current read-only reason.
+reasons: the gateway rechecks current admission, re-registers the room's keys
+when its dependency set changes without changing permission or read-only reason,
+and leaves an unchanged room open. Rejoin reads the current read-only reason.
 
 ## AI access
 
