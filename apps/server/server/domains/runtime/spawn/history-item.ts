@@ -2,8 +2,7 @@ import type { ComponentBlockContent } from "@meridian/contracts/components";
 import { deferredCallTarget } from "@meridian/contracts/mcp";
 import {
   type DocumentRevisionEvidence,
-  referenceOccurrenceContent,
-  unavailableReferenceModelText,
+  userTextBlockModelText,
 } from "@meridian/contracts/protocol";
 import type {
   Block,
@@ -78,7 +77,6 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
 export type DescribedBlock =
   | { kind: "merged" }
   | { kind: "message"; text: string }
-  | { kind: "reference"; uri: string; text: string; unavailable?: true }
   | { kind: "thinking"; text: string }
   | { kind: "card"; label: string; text: string }
   | {
@@ -174,18 +172,10 @@ export function describeBlock(input: {
     block.blockType === "custom"
       ? componentHistoryText(block.content as ComponentBlockContent)
       : null;
-  const reference = referenceOccurrenceContent(block);
-  if (reference) {
-    const text = reference.unavailable ? unavailableReferenceModelText(reference) : reference.uri;
-    return {
-      kind: "reference",
-      uri: reference.uri,
-      text,
-      ...(reference.unavailable ? { unavailable: true as const } : {}),
-    };
-  }
   let text: string;
   if (modelText) text = modelText;
+  else if (block.blockType === "text")
+    text = userTextBlockModelText(block) ?? block.textContent ?? stringify(block.content);
   else if (block.blockType === "media")
     text = `[media: ${(block.content as JsonObject)?.name ?? (block.content as JsonObject)?.uri ?? "attachment"}]`;
   else text = block.textContent ?? stringify(block.content);

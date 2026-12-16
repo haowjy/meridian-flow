@@ -136,6 +136,19 @@ export function unavailableReferenceModelText(
   }
 }
 
+export function userTextBlockModelText(block: {
+  blockType: string;
+  content: unknown;
+  textContent?: string | null;
+}): string | null {
+  if (block.blockType !== "text") return null;
+  const reference = referenceOccurrenceContent(block);
+  if (reference) {
+    return reference.unavailable ? unavailableReferenceModelText(reference) : reference.text;
+  }
+  return block.textContent ? block.textContent : null;
+}
+
 function assertNever(value: never): never {
   throw new Error(`Unexpected block variant: ${JSON.stringify(value)}`);
 }

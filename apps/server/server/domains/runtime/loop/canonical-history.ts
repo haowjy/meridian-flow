@@ -1,5 +1,5 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
-import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
+import { referenceOccurrenceContent, userTextBlockModelText } from "@meridian/contracts/protocol";
 import type {
   Block,
   StoredMediaPart,
@@ -29,9 +29,11 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
 
   for (const block of ordered) {
     switch (block.blockType) {
-      case "text":
-        if (block.textContent) parts.push({ type: "text", text: block.textContent });
+      case "text": {
+        const value = turn.role === "user" ? userTextBlockModelText(block) : block.textContent;
+        if (value) parts.push({ type: "text", text: value });
         break;
+      }
       case "media": {
         const media = block.content as {
           mediaType?: unknown;

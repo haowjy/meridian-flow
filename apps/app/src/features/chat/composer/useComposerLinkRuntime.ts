@@ -91,6 +91,16 @@ export function useComposerLinkRuntime({
           documentId: parsedRef.documentId,
           uri: resolved?.uri ?? href,
         });
+        return;
+      }
+      const answer = getLinkAnswerCache(editor)?.read({ ref, href: linkTargetHref(target) });
+      if (answer?.state === "folder") {
+        openFolder?.(answer.folder.folderId);
+      } else if (answer?.state === "document") {
+        onOpenReference()?.({
+          documentId: answer.document.documentId,
+          uri: answer.document.uri,
+        });
       }
     };
     const unregisterNavigator = surface.registerNavigator(navigate);

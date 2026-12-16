@@ -1,7 +1,13 @@
 import { t } from "@lingui/core/macro";
-import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
+import {
+  classifyLinkTarget,
+  isInternalLinkTarget,
+  parseLinkRef,
+  resolveDocumentHref,
+  storedHref,
+} from "@meridian/contracts";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
-import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
+import { Fragment, type Mark, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import {
   type EditorState,
   Plugin,
@@ -41,6 +47,7 @@ import { createComposerEditorExtensions } from "@/core/editor/config";
 import { enterInNesting } from "@/core/editor/extensions/nesting";
 import "@/features/editor/editor.css";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
+import { autoPairPluginKey } from "@/core/editor/extensions/auto-pair";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import type { DropDoor } from "@/core/editor/landing/drop-plan";
 import { sanitizePastedHTML } from "@/core/editor/sanitize-paste";
@@ -85,12 +92,52 @@ function transformComposerPastedHTML(html: string): string {
   return parsed.body.innerHTML;
 }
 
-const composerPasteKey = new PluginKey("composerReferencePaste");
+const composerReferenceKey = new PluginKey("composerReference");
+const INTERNAL_LINK_INPUT = /(?:^|[^!\\])\[([^\]\n\0]+)\]\(([^)\s\0]+)\)$/;
+
+function composerReferenceNodeForHref(
+  schema: Schema,
+  input: {
+    href: string;
+    label: string;
+    title: string | null;
+    marks: readonly Mark[];
+  },
+  catalog: ReferenceBrowserCatalog | null,
+): PMNode | null {
+  const refType = schema.nodes.reference;
+  if (!refType) return null;
+  const resolved = input.href ? resolveDocumentHref(input.href, "/") : null;
+  const row = resolved ? catalog?.resolveUri?.(resolved.uri) : null;
+  if (row) {
+    const target = row.action.reference;
+    return refType.create(
+      {
+        href: storedHref({ kind: target.kind, uri: target.uri }, ""),
+        ref: target.kind === "folder" ? `folder:${target.folderId}` : `doc:${target.documentId}`,
+        title: input.title,
+        label: input.label || target.label,
+      },
+      null,
+      input.marks,
+    );
+  }
+  return refType.create(
+    {
+      href: input.href,
+      ref: null,
+      title: input.title,
+      label: input.label || input.href,
+    },
+    null,
+    input.marks,
+  );
+}
 
 /**
- * A composer pill always carries a `doc:` or `folder:` id. On paste, resolve
- * address-only and ahead links through the catalog, and turn anything that
- * can't be resolved into plain text.
+ * Resolve address-only and ahead links through the catalog on paste; keep
+ * unresolved internal links as `reference` chips (`ref: null`) so the link
+ * resolver renders them with the same missing styling as sent messages.
  */
 function normalizePastedComposerSlice(
   slice: Slice,
@@ -105,29 +152,13 @@ function normalizePastedComposerSlice(
       changed = true;
       const href = String(node.attrs.href ?? "");
       const label = String(node.attrs.label ?? "");
-      const resolved = href ? resolveDocumentHref(href, "/") : null;
-      const row = resolved ? catalog?.resolveUri?.(resolved.uri) : null;
-      if (row) {
-        const target = row.action.reference;
-        return node.type.create(
-          {
-            href: storedHref({ kind: target.kind, uri: target.uri }, ""),
-            ref:
-              target.kind === "folder" ? `folder:${target.folderId}` : `doc:${target.documentId}`,
-            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
-            label: label || target.label,
-          },
-          null,
-          node.marks,
-        );
-      }
       const title = typeof node.attrs.title === "string" ? node.attrs.title : null;
-      if (href && schema.marks.link) {
-        const marks = [
-          ...node.marks.filter((mark) => mark.type !== schema.marks.link),
-          schema.marks.link.create({ href, title }),
-        ];
-        return schema.text(label || href, marks);
+      if (href) {
+        return composerReferenceNodeForHref(
+          schema,
+          { href, label, title, marks: node.marks },
+          catalog,
+        );
       }
       return label ? schema.text(label, node.marks) : null;
     }
@@ -260,13 +291,55 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   );
 
   const extensions = useMemo(() => {
-    const ComposerPasteExtension = Extension.create({
-      name: "composerReferencePaste",
+    const ComposerReferenceExtension = Extension.create({
+      name: "composerReference",
+      // Above AutoPairExtension (100) so closing `)` on `[label](href)` converts to a chip
+      // instead of stepping over the auto-paired `)` and leaving raw markdown text.
+      priority: 150,
       addProseMirrorPlugins() {
         return [
           new Plugin({
-            key: composerPasteKey,
+            key: composerReferenceKey,
             props: {
+              handleTextInput(view, from, to, text) {
+                if (text !== ")" || view.composing || from !== to) return false;
+                const { state } = view;
+                const $from = state.doc.resolve(from);
+                if ($from.parent.type.spec.code) return false;
+                const before = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
+                const match = INTERNAL_LINK_INPUT.exec(`${before})`);
+                if (!match) return false;
+                const label = match[1] ?? "";
+                const rawHref = match[2] ?? "";
+                const target = classifyLinkTarget(rawHref);
+                if (!target || !isInternalLinkTarget(target)) return false;
+                const offset = match[0].startsWith("[") ? 0 : 1;
+                const linkStart = from - (match[0].length - offset - 1);
+                const codeMark = state.schema.marks.code;
+                if (codeMark && state.doc.rangeHasMark(linkStart, from, codeMark)) return false;
+                const linkMark = state.schema.marks.link;
+                const marks = state.doc
+                  .resolve(linkStart)
+                  .marks()
+                  .filter((mark) => mark.type !== linkMark && mark.type !== codeMark);
+                const node = composerReferenceNodeForHref(
+                  state.schema,
+                  { href: rawHref, label, title: null, marks },
+                  referenceCatalogRef.current,
+                );
+                if (!node) return false;
+                const autoClosed =
+                  autoPairPluginKey
+                    .getState(state)
+                    ?.closers.some((entry) => entry.pos === to && entry.spec.close === ")") &&
+                  to + 1 <= state.doc.content.size &&
+                  state.doc.textBetween(to, to + 1) === ")";
+                const replaceEnd = autoClosed ? to + 1 : to;
+                const tr = state.tr.replaceWith(linkStart, replaceEnd, node);
+                if (autoClosed) tr.setMeta(autoPairPluginKey, { consumed: to });
+                view.dispatch(tr.scrollIntoView());
+                return true;
+              },
               transformPasted: (slice, view) =>
                 view.dragging
                   ? slice
@@ -296,7 +369,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         files: filesDoor,
         skill: skillDoor,
       },
-      extraExtensions: [ComposerPasteExtension, ...(extraExtensions ?? [])],
+      extraExtensions: [ComposerReferenceExtension, ...(extraExtensions ?? [])],
     });
   }, [entriesDoor, extraExtensions, filesDoor, skillDoor]);
 

@@ -24,15 +24,6 @@ export type HistoryItem =
       truncatedTokens?: number;
     }
   | {
-      kind: "reference";
-      index?: number;
-      uri: string;
-      text?: string;
-      tokens: number;
-      truncated?: true;
-      truncatedTokens?: number;
-    }
-  | {
       kind: "thinking";
       index?: number;
       text?: string;
@@ -78,7 +69,6 @@ export interface HistoryTurn {
   from?: string;
   at?: string;
   items: HistoryItem[];
-  attachments?: string[];
   toolsSummary?: string;
   hidden?: HiddenTurnCounts;
   report?: SavedReportView;
@@ -171,13 +161,7 @@ function sized(line: string, tokens: number | undefined) {
 }
 
 function itemLabel(item: HistoryItem) {
-  return item.kind === "card"
-    ? item.label
-    : item.kind === "reference"
-      ? "attached"
-      : item.kind === "thinking"
-        ? "thinking"
-        : "message";
+  return item.kind === "card" ? item.label : item.kind === "thinking" ? "thinking" : "message";
 }
 
 function compactToolBadge(turn: HistoryTurn, item: Extract<HistoryItem, { kind: "tool" }>): string {
@@ -198,8 +182,6 @@ function pageItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem)
   switch (item.kind) {
     case "message":
       return `${item.text ?? ""}${truncated}`;
-    case "reference":
-      return `Attached: ${item.text ?? item.uri}`;
     case "thinking":
       return `Thinking:\n${item.text ?? ""}${truncated}`;
     case "card":
@@ -236,7 +218,6 @@ function renderPageItems(result: { ref: string }, turn: HistoryTurn): string[] {
 function turnItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem) {
   const key = `${turn.number}.${item.index}`;
   if (item.kind === "tool") return `${key} ${sized(callLine(item), item.resultTokens)}`;
-  if (item.kind === "reference") return `${key} attached ${item.text ?? item.uri}`;
   if (item.text === undefined) return `${key} ${sized(itemLabel(item), item.tokens)}`;
   const truncated = itemTruncation(result, turn, item);
   const head = item.kind === "message" ? `${key} ` : `${key} ${itemLabel(item)}\n`;
@@ -318,10 +299,6 @@ function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
 
 export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
   const items = renderPageItems({ ref: ref ?? "" }, turn);
-  const attachedLine =
-    turn.attachments && turn.attachments.length > 0
-      ? [`Attached: ${turn.attachments.join(", ")}`]
-      : [];
   const toolsSummary =
     turn.toolsSummary !== undefined && ref !== undefined
       ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref, expand: turn.number })})`]
@@ -341,7 +318,6 @@ export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
   const cancelled = turn.cancelled ? ["cancelled"] : [];
   return [
     ...items,
-    ...attachedLine,
     ...toolsSummary,
     ...hiddenLine,
     ...cancelled,
