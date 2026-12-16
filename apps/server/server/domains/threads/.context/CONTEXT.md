@@ -62,7 +62,7 @@ read them:
   Scratch still follows the lineage. No Work chats cannot pick another No Work
   draft: changing the only namer would otherwise hide pending edits.
 
-The draft stays writable until every lineage naming it is in Trash.
+The draft stays writable until every chat naming it is in Trash.
 
 ## Prompt lifetime
 

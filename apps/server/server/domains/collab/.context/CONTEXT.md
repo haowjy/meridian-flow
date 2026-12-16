@@ -13,10 +13,11 @@ lives in a fork, over empty Live for a draft-only document. Scratch and uploads 
 A draft belongs to a Work or is No Work. No Work reach and liveness come from
 all chats naming it ([audience](../../threads/.context/CONTEXT.md#creation-and-derivation)).
 Purge keeps a No Work draft if a surviving chat still names it. Pending counts
-are keyed by draft, not by its naming chats. Moving a chat leaves named Work
-drafts behind and uses the destination draft. When the mover is the only chat
-naming a No Work draft, the draft comes into the named Work to keep its pending
-changes reachable.
+are keyed by draft, not by its naming chats. Moving a chat leaves named Work drafts behind and uses the destination draft.
+When the mover is the only chat naming a No Work draft, moving into a named Work
+carries that draft into the destination Work unconditionally (even with no pending
+changes) so any pending edits stay reachable; unless another draft is requested,
+the chat stays on the carried draft instead of switching to the Work's default.
 
 Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
 only the owning Space. Review and draft listing add readable attachments; detaching hides
