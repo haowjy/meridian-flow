@@ -7,14 +7,6 @@ import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { writeFirstText } from "./agent-file-template";
 
-export function findAgentFolder(tree: TreeView | null, level: AgentsLevel, relativePath?: string) {
-  if (!tree) return null;
-  const rootPath = `/${agentsRootOf(level).path}`;
-  const rel = relativePath?.replace(/\/+$/, "");
-  const fullPath = rel ? `${rootPath}/${rel}` : rootPath;
-  return tree.findFolder(fullPath);
-}
-
 export function copyBuiltinToProject({
   file,
   text,
