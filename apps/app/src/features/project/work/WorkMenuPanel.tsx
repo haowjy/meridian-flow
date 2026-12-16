@@ -2,7 +2,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { Circle, Layers, Plus, RotateCcw, Settings } from "lucide-react";
+import { ArchiveRestore, Circle, Layers, Plus, Settings } from "lucide-react";
 import { type RefObject, useMemo, useRef, useState } from "react";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
@@ -263,7 +263,7 @@ function WorkMenuPanelView({
               <li>
                 <ListRow
                   density="menu"
-                  leading={<RotateCcw aria-hidden className="text-muted-foreground" />}
+                  leading={<ArchiveRestore aria-hidden className="text-muted-foreground" />}
                   onOpen={unarchiveAction.onSelect}
                   title={unarchiveAction.label}
                 />
