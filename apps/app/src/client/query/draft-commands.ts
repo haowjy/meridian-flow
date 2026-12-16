@@ -6,7 +6,7 @@ import type {
   HttpRequest,
 } from "@meridian/command-driver";
 import { type DraftId, newDraftId, type WorkId } from "@meridian/contracts";
-import type { SetChatDraftResult, WorkDraft } from "@meridian/contracts/drafts";
+import type { DraftCommandResult, SetChatDraftResult, WorkDraft } from "@meridian/contracts/drafts";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import type { Work, WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +37,7 @@ type DraftCommandBody = {
   projectId: string;
   workId: string;
   draft: WorkDraft;
+  undoes?: string;
 };
 
 const lane = (workId: string) => `work-drafts:${workId}`;
@@ -196,8 +197,23 @@ export function projectWorkDrafts(
     if (record.state === "never" || (record.state === "done" && record.observed)) continue;
     const body = record.body as DraftCommandBody;
     if (body.workId !== workId) continue;
-    drafts = drafts.filter((draft) => draft.id !== body.draft.id);
-    if (record.kind !== KINDS.delete) drafts.push(body.draft);
+    if (record.kind === KINDS.delete) {
+      drafts = drafts.filter((draft) => draft.id !== body.draft.id);
+    } else if (record.kind === KINDS.create) {
+      drafts = drafts.filter((draft) => draft.id !== body.draft.id);
+      drafts.push(body.draft);
+    } else if (record.kind === KINDS.restore) {
+      const restored =
+        record.state === "done"
+          ? ((record.outcome?.result as DraftCommandResult | undefined)?.draft ?? null)
+          : body.undoes
+            ? null
+            : body.draft;
+      if (restored) {
+        drafts = drafts.filter((draft) => draft.id !== restored.id);
+        drafts.push(restored);
+      }
+    }
   }
   if (drafts.length > 0 && !drafts.some((draft) => draft.isDefault))
     drafts = drafts.map((draft, at) => (at === 0 ? { ...draft, isDefault: true } : draft));
@@ -211,9 +227,13 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
   const settled = (record: CommandRecord) => {
     const { projectId, workId } = record.body as DraftCommandBody;
     const since = record.settledAt ?? Date.now();
-    rereadThenObserve(client, bound, (each) => each.id === record.id, [
+    const reads: { queryKey: readonly unknown[]; exact?: boolean }[] = [
       { queryKey: projectQueryKeys.workDrafts(projectId, workId) },
-    ]);
+    ];
+    if (record.kind === KINDS.delete || record.kind === KINDS.restore) {
+      reads.push({ queryKey: projectQueryKeys.threads(projectId), exact: true });
+    }
+    rereadThenObserve(client, bound, (each) => each.id === record.id, reads);
     void refreshDraftReads(client, projectId, new Set([undefined]), since);
   };
   const kind = (request: (body: DraftCommandBody) => HttpRequest): CommandKind => ({
@@ -287,7 +307,7 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
     [KINDS.restore]: kind((body) => ({
       method: "POST",
       path: path(body, `/${body.draft.id}/restore`),
-      body: {},
+      body: body.undoes ? { undoes: body.undoes } : {},
     })),
     [CHAT_DRAFT]: chatDraft,
   };
@@ -302,11 +322,13 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
   };
 }
 
+export type RestoreDraftOutcome = "restored" | "unavailable" | "failed" | "aborted";
+
 export type WorkDraftsState = {
   drafts: readonly WorkDraft[] | null;
   create: (name: string) => DraftId | null;
-  remove: (draft: WorkDraft) => void;
-  restore: (draft: WorkDraft) => void;
+  remove: (draft: WorkDraft) => Promise<string | null>;
+  restore: (draft: WorkDraft, undoes?: string) => Promise<RestoreDraftOutcome>;
 };
 
 export function useWorkDrafts(projectId: string, workId: string | null): WorkDraftsState {
@@ -316,6 +338,7 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
   });
   const records = useCommands();
   const driver = useCommandDriver();
+  const accountSignal = useAccountEpochSignal();
   const queryClient = useQueryClient();
   const server = query.data?.drafts;
   const drafts = useMemo(
@@ -323,16 +346,17 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
     [records, workId, server],
   );
   return useMemo(() => {
-    const send = (kind: string, draft: WorkDraft) => {
-      if (!driver || !workId) return false;
-      const body: DraftCommandBody = { projectId, workId, draft };
-      void submitCommand(driver, { kind, lanes: [lane(workId)], body });
-      return true;
+    const send = (kind: string, draft: WorkDraft, undoes?: string) => {
+      if (!driver || !workId || accountSignal.aborted) return Promise.resolve(null);
+      const body: DraftCommandBody = undoes
+        ? { projectId, workId, draft, undoes }
+        : { projectId, workId, draft };
+      return submitCommand(driver, { kind, lanes: [lane(workId)], body });
     };
     return {
       drafts,
       create: (name) => {
-        if (!workId) return null;
+        if (!driver || !workId || accountSignal.aborted) return null;
         const draft: WorkDraft = {
           id: newDraftId(),
           workId: workId as WorkId,
@@ -348,10 +372,24 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
           lists: [],
           readAt: Date.now(),
         });
-        return send(KINDS.create, draft) ? draft.id : null;
+        void send(KINDS.create, draft);
+        return draft.id;
       },
-      remove: (draft) => void send(KINDS.delete, draft),
-      restore: (draft) => void send(KINDS.restore, draft),
+      remove: async (draft) => (await send(KINDS.delete, draft))?.sendId ?? null,
+      restore: async (draft, undoes) => {
+        const record = await send(KINDS.restore, draft, undoes);
+        if (accountSignal.aborted) return "aborted";
+        if (!driver || !record) return "failed";
+        const settled = await driver.whenSettled(record.id);
+        if (accountSignal.aborted) return "aborted";
+        if (!settled) return "failed";
+        if (settled.state === "done") {
+          const result = settled.outcome?.result as DraftCommandResult | undefined;
+          return result?.draft ? "restored" : "unavailable";
+        }
+        if (settled.state === "never") void driver.dismiss(record.id);
+        return "failed";
+      },
     };
-  }, [drafts, driver, workId, projectId, queryClient]);
+  }, [drafts, driver, accountSignal, workId, projectId, queryClient]);
 }
