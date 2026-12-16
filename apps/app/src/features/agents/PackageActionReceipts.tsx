@@ -35,12 +35,14 @@ type OpenFile = (level: AgentsLevel, path: string) => void;
 export function PackageActionReceipts({
   projectId,
   pkg,
+  currentPath,
   save,
   canEditSpace = true,
   onOpenFile,
 }: {
   projectId: string;
   pkg?: PackageRef;
+  currentPath?: string;
   save?: { pkg: PackageRef; status?: AgentPackageStatus; surface: string };
   canEditSpace?: boolean;
   onOpenFile?: OpenFile;
@@ -143,7 +145,11 @@ export function PackageActionReceipts({
       reverted?.reverted.filter((entry) => entry.outcome === "kept").length ??
       0;
     const target =
-      request.paths?.length === 1 ? request.paths[0].split("/").at(-1) : packageLabel(ref);
+      request.paths?.length === 1
+        ? request.paths[0] === currentPath
+          ? undefined
+          : request.paths[0].split("/").at(-1)
+        : packageLabel(ref);
     const failure = undo?.state === "never" ? undo : record.state === "never" ? record : undefined;
     const label = failure
       ? failure === undo

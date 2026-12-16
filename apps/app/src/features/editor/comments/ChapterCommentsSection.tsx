@@ -188,7 +188,7 @@ export function ChapterCommentsSection({
               draft={draft}
               onDraftChange={(next) => setChapterCommentDraft(scope, next)}
               onSubmit={submit}
-              placeholder={t`Comment on this document`}
+              placeholder={t`Comment on document`}
               submitLabel={t`Comment`}
               disabled={addMutation.isPending}
               className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-card px-3 py-1.5 transition-colors focus-within:border-border"

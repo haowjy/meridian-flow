@@ -64,7 +64,7 @@ export function PackageSave({
   const compact = Boolean(notSaved && look === "package");
   return (
     <span
-      className={cn("flex min-w-0 items-center gap-1", wrap ? "flex-wrap" : "shrink-0")}
+      className={cn(wrap ? "contents" : "flex min-w-0 shrink-0 items-center gap-1")}
       data-package-save
     >
       {before}
@@ -149,7 +149,12 @@ export function PackageSave({
         />
       ) : null}
       {look !== "overview" ? (
-        <PackageActionReceipts projectId={projectId} pkg={pkg} save={{ pkg, status, surface }} />
+        <PackageActionReceipts
+          projectId={projectId}
+          pkg={pkg}
+          currentPath={filePath}
+          save={{ pkg, status, surface }}
+        />
       ) : saveId ? (
         <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} surface={surface} />
       ) : null}
