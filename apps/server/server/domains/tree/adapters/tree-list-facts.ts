@@ -140,18 +140,10 @@ export async function readConnection(
     WHERE p.deleted_at IS NULL
       AND ${memberRoleSql(sql`d.project_id`, accountId)} IN ('edit', 'owner')
       AND (d.work_id IS NOT NULL OR ${draftReachesSql(sql`d.id`, accountId, "write")})
-      AND (d.project_id = ${list.projectId}::uuid
-        OR EXISTS (
-          SELECT 1 FROM projects target
-          WHERE target.id = ${list.projectId}::uuid
-            AND target.is_personal
-            AND target.user_id = ${accountId}::uuid
-            AND target.deleted_at IS NULL
-        )
-        OR EXISTS (
-          SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
-          WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid
-            AND m.mode = 'edit' AND n.trash_record IS NULL
-        ))`);
+      AND (d.project_id = ${list.projectId}::uuid OR EXISTS (
+        SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
+        WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid
+          AND m.mode = 'edit' AND n.trash_record IS NULL
+      ))`);
   return { drafts: new Set(rows.map(({ id }) => id)) };
 }

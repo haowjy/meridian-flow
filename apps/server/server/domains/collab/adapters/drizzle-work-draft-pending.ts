@@ -166,9 +166,7 @@ export async function readableDraftCounts(
     JOIN projects s ON s.id = l.project_id
     JOIN space_members member ON member.space_id = s.id AND member.user_id = ${actor}::uuid
     WHERE s.deleted_at IS NULL AND (
-      s.id = d.project_id
-      OR (s.is_personal AND s.user_id = ${actor}::uuid)
-      OR EXISTS (
+      s.id = d.project_id OR EXISTS (
         SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
         WHERE m.space_id = d.project_id AND m.target_space_id = s.id
           AND n.trash_record IS NULL AND n.kind = 'mount' AND n.segment IS NOT NULL
