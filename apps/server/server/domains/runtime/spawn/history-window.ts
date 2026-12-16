@@ -1,10 +1,6 @@
 import type { TurnId } from "@meridian/contracts/runtime";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
-import {
-  isHistoryEntryTurn,
-  isInformationalSystemTurn,
-  type LineageTurnHeader,
-} from "../../threads/index.js";
+import { isHistoryEntryTurn, type LineageTurnHeader } from "../../threads/index.js";
 
 export interface HistoryEntryHeader {
   ordinal: number;
@@ -24,29 +20,16 @@ export type HistoryWindowMode =
 
 export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): HistoryEntryHeader[] {
   const entries: HistoryEntryHeader[] = [];
-  let leadingInfo: TurnId[] = [];
 
   for (const header of headers) {
-    if (!isHistoryEntryTurn(header)) {
-      if (isInformationalSystemTurn(header)) {
-        const prev = entries.at(-1);
-        if (prev) {
-          prev.turnIds.push(header.id as TurnId);
-        } else {
-          leadingInfo.push(header.id as TurnId);
-        }
-      }
-      continue;
-    }
+    if (!isHistoryEntryTurn(header)) continue;
 
     if (header.role === "compaction") {
-      const leading = leadingInfo;
-      if (leading.length > 0) leadingInfo = [];
       entries.push({
         ordinal: entries.length + 1,
         kind: "compaction",
         role: "system",
-        turnIds: [...leading, header.id as TurnId],
+        turnIds: [header.id as TurnId],
         head: header,
         tail: header,
         settled: true,
@@ -64,13 +47,11 @@ export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): Hist
 
     const kind =
       header.role === "assistant" ? "assistant" : header.role === "user" ? "user" : "system";
-    const leading = leadingInfo;
-    if (leading.length > 0) leadingInfo = [];
     entries.push({
       ordinal: entries.length + 1,
       kind,
       role: kind,
-      turnIds: [...leading, header.id as TurnId],
+      turnIds: [header.id as TurnId],
       head: header,
       tail: header,
       settled: isTerminalTurnStatus(header.status),

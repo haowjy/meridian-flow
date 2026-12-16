@@ -4,12 +4,14 @@ import type {
   SubmittedReference,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import { type MarkupCodec, type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import { formatMarkdownLink } from "@meridian/markup/links";
 import {
   COMPOSER_MARKS,
   createSentinel,
   messageDocumentSchema,
   messageMarkdownCodec,
+  type Sentinel,
 } from "./codec";
 import {
   parseReferenceNodeAttrs,
@@ -19,20 +21,6 @@ import {
   skillOccurrence,
 } from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
-
-function longestBacktickRun(value: string): number {
-  let max = 0;
-  let current = 0;
-  for (let i = 0; i < value.length; i++) {
-    if (value[i] === "`") {
-      current += 1;
-      if (current > max) max = current;
-    } else {
-      current = 0;
-    }
-  }
-  return max;
-}
 
 function collectRawText(node: MessageDoc): string {
   let out = node.type === "text" && typeof node.text === "string" ? node.text : "";
@@ -90,13 +78,15 @@ function splitParagraphGroups(nodes: readonly MessageDoc[]): MessageDoc[][] {
 
 function normalizeMarks(
   marks: readonly MessageMark[] | undefined,
-  options: { allowLink?: boolean } = {},
+  options: { allowLink?: boolean; allowCode?: boolean } = {},
 ): MessageMark[] | undefined {
   if (!marks?.length) return undefined;
   const allowLink = options.allowLink ?? true;
+  const allowCode = options.allowCode ?? true;
   const out: MessageMark[] = [];
   for (const mark of marks) {
     if (!COMPOSER_MARKS.has(mark.type)) continue;
+    if (mark.type === "code" && !allowCode) continue;
     if (mark.type === "link") {
       if (!allowLink) continue;
       const href = mark.attrs?.href;
@@ -108,6 +98,138 @@ function normalizeMarks(
     out.push({ type: mark.type });
   }
   return out.length > 0 ? out : undefined;
+}
+
+function isTableDelimiterLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes("-") || !trimmed.includes("|")) return false;
+  const cells = trimmed.replace(/^\|/, "").replace(/\|$/, "").split("|");
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell.trim()));
+}
+
+function plainParagraphSource(block: PMNode): string | null {
+  if (block.type.name !== "paragraph") return null;
+  if (
+    block.attrs.level != null ||
+    block.attrs.path != null ||
+    block.attrs.marker != null ||
+    block.attrs.align != null
+  ) {
+    return null;
+  }
+  let text = "";
+  let valid = true;
+  block.forEach((child) => {
+    if (!valid) return;
+    if (child.isText) {
+      if (child.marks.length > 0) {
+        valid = false;
+        return;
+      }
+      text += child.text ?? "";
+      return;
+    }
+    if (child.type.name === "reference" && child.marks.length === 0) {
+      const href = typeof child.attrs.href === "string" ? child.attrs.href : "";
+      const label = typeof child.attrs.label === "string" ? child.attrs.label : href;
+      if (!href) {
+        valid = false;
+        return;
+      }
+      // A pipe in a link would split the row into extra cells.
+      text += formatMarkdownLink(label, href).replaceAll("|", "\\|");
+      return;
+    }
+    valid = false;
+  });
+  return valid && text.length > 0 ? text : null;
+}
+
+function markTableReferences(
+  node: PMNode,
+  sentinel: Sentinel,
+  occurrenceMeta: Map<number, { reference: ParsedReferenceNode; inTable: boolean }>,
+): void {
+  if (node.type.name !== "table") return;
+  node.descendants((child) => {
+    if (child.type.name !== "reference") return;
+    const href = typeof child.attrs.href === "string" ? child.attrs.href : "";
+    sentinel.re.lastIndex = 0;
+    const match = sentinel.re.exec(href);
+    if (!match) return;
+    const meta = occurrenceMeta.get(Number(match[1]));
+    if (meta) meta.inTable = true;
+  });
+}
+
+function promoteTypedPipeTables(
+  pmBlocks: readonly PMNode[],
+  codec: MarkupCodec,
+  sentinel: Sentinel,
+  occurrenceMeta: Map<number, { reference: ParsedReferenceNode; inTable: boolean }>,
+): PMNode[] {
+  const sources = pmBlocks.map(plainParagraphSource);
+  const out: PMNode[] = [];
+  let i = 0;
+
+  while (i < pmBlocks.length) {
+    const first = sources[i];
+    const second = sources[i + 1];
+
+    // Multi-paragraph typed table (e.g. Shift+Enter rows in the composer).
+    if (
+      first !== null &&
+      first !== undefined &&
+      !first.includes("\n") &&
+      first.includes("|") &&
+      second !== null &&
+      second !== undefined &&
+      !second.includes("\n") &&
+      isTableDelimiterLine(second)
+    ) {
+      const lines = [first, second];
+      let end = i + 2;
+      while (end < pmBlocks.length) {
+        const next = sources[end];
+        if (next === null || next === undefined || next.includes("\n") || !next.includes("|")) {
+          break;
+        }
+        lines.push(next);
+        end += 1;
+      }
+      const parsed = codec.parse(lines.join("\n")).blocks;
+      if (parsed.length === 1 && parsed[0]?.type.name === "table") {
+        markTableReferences(parsed[0], sentinel, occurrenceMeta);
+        out.push(parsed[0]);
+        i = end;
+        continue;
+      }
+    }
+
+    // Single-paragraph typed table with soft line breaks (`\n`).
+    if (first?.includes("\n")) {
+      const lines = first.split("\n");
+      const hasTableHeader = lines.some(
+        (line, idx) =>
+          idx > 0 && isTableDelimiterLine(line) && (lines[idx - 1]?.includes("|") ?? false),
+      );
+      if (hasTableHeader) {
+        const parsed = codec.parse(first).blocks;
+        if (parsed.some((block) => block.type.name === "table")) {
+          for (const block of parsed) markTableReferences(block, sentinel, occurrenceMeta);
+          out.push(...parsed);
+          i += 1;
+          continue;
+        }
+      }
+    }
+
+    const block = pmBlocks[i];
+    if (block) out.push(block);
+    i += 1;
+  }
+
+  return out;
 }
 
 export function serializeMessageDoc(
@@ -200,7 +322,22 @@ export function serializeMessageDoc(
       }
       if (node.type === "reference") {
         const value = parseReferenceNodeAttrs(node.attrs);
-        if (!value) continue;
+        const marks = normalizeMarks(node.marks, { allowLink: false, allowCode: false });
+        if (!value) {
+          const href = typeof node.attrs?.href === "string" ? node.attrs.href : "";
+          const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+          if (href) {
+            const title = typeof node.attrs?.title === "string" ? node.attrs.title : null;
+            out.push({
+              type: "reference",
+              attrs: { href, ref: null, title, label: label || href },
+              ...(marks ? { marks } : {}),
+            });
+          } else if (label) {
+            out.push(marks ? { type: "text", text: label, marks } : { type: "text", text: label });
+          }
+          continue;
+        }
         options.onReference?.(value);
         const occurrence = referenceOccurrence(value);
         const id = occurrences.length;
@@ -215,23 +352,14 @@ export function serializeMessageDoc(
             references.set(key, { kind: "document", documentId: value.documentId, uri: value.uri });
           }
         }
-        const marks = normalizeMarks(node.marks, { allowLink: false });
-        if (!inTable && marks?.some((mark) => mark.type === "code")) {
-          out.push({
-            type: "text",
-            text: sentinel.formatCodePill(id, longestBacktickRun(occurrence.text)),
-            marks,
-          });
-        } else {
-          const token = sentinel.format(id);
-          // Using a `reference` node lets the codec see `[...](...)` boundaries and escape
-          // adjacent `\`, `!`, `*`, `_`, `[` the same way it does around document links.
-          out.push({
-            type: "reference",
-            attrs: { href: token, ref: null, title: null, label: token },
-            ...(marks ? { marks } : {}),
-          });
-        }
+        const token = sentinel.format(id);
+        // Using a `reference` node lets the codec see `[...](...)` boundaries and escape
+        // adjacent `\`, `!`, `*`, `_`, `[` the same way it does around document links.
+        out.push({
+          type: "reference",
+          attrs: { href: token, ref: null, title: null, label: token },
+          ...(marks ? { marks } : {}),
+        });
         continue;
       }
       if (node.content?.length) out.push(...prepareInlines(node.content, inHeading, inTable));
@@ -331,26 +459,25 @@ export function serializeMessageDoc(
     return { text: "", blocks: [], references: [], activatedSkillSlugs: [] };
   }
 
-  const serialized = codec.serializeBlocks(pmBlocks, UNSCOPED_DOCUMENT_LINKS);
+  const normalizedBlocks = promoteTypedPipeTables(pmBlocks, codec, sentinel, occurrenceMeta);
+  const serialized = codec.serializeBlocks(normalizedBlocks, UNSCOPED_DOCUMENT_LINKS);
   const rawMarkdown = serialized.map((entry) => entry.gap + entry.body).join("");
 
   let cursor = 0;
   for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
     const index = match.index;
     if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
-    const isCodeMarkdownLink = match[2] !== undefined;
-    const isHtmlLink = match[5] !== undefined;
-    const isCodeHtmlLink = match[6] !== undefined;
-    const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5]);
+    const isHtmlLink = match[3] !== undefined;
+    const id = Number(match[1] ?? match[2] ?? match[3]);
     const occurrence = occurrences[id];
     if (occurrence) {
       const meta = occurrenceMeta.get(id);
       if (meta && occurrence.type === "reference" && isHtmlLink) {
-        const htmlText = referenceHtmlSpelling(meta.reference, { code: isCodeHtmlLink });
+        const htmlText = referenceHtmlSpelling(meta.reference);
         blocks.push({ ...occurrence, text: htmlText });
         text += htmlText;
-      } else if (meta && occurrence.type === "reference" && (isCodeMarkdownLink || meta.inTable)) {
-        const pipeText = referencePipeSpelling(meta.reference, { code: isCodeMarkdownLink });
+      } else if (meta && occurrence.type === "reference" && meta.inTable) {
+        const pipeText = referencePipeSpelling(meta.reference);
         blocks.push({ ...occurrence, text: pipeText });
         text += pipeText;
       } else {

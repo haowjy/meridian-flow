@@ -68,7 +68,7 @@ See [image wire format](image-wire-format.md) for the exact-once HTML entity bou
   Unstyled content must remain ordinary Markdown.
 - A table whose every cell is one line of inline content (header row, body
   rows, no spans, uniform per-column alignment, single plain paragraph per
-  cell with no hard breaks or leading whitespace) serializes as a
+  cell with no hard breaks) serializes as a
   compact GFM pipe table (`tablePipeAlign: false`); any table that cannot
   fit (headerless, spans, multi-paragraph cells, lists, hard breaks, nested
   tables, or a table nested inside `<meridian-block kind="table">`) stays

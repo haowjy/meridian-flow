@@ -507,7 +507,6 @@ function buildPageTurn(input: {
   let hiddenEarlierMessages = 0;
   let hiddenToolCalls = 0;
   let hiddenThinking = 0;
-  let hiddenSystem = 0;
 
   for (let pos = 0; pos < described.length; pos += 1) {
     const entryItem = described[pos];
@@ -521,11 +520,6 @@ function buildPageTurn(input: {
     }
 
     if (item.kind === "card") {
-      continue;
-    }
-
-    if (item.kind === "system") {
-      hiddenSystem += 1;
       continue;
     }
 
@@ -595,10 +589,8 @@ function buildPageTurn(input: {
     ...(hiddenEarlierMessages > 0 ? { earlierMessages: hiddenEarlierMessages } : {}),
     ...(hiddenToolCalls > 0 ? { toolCalls: hiddenToolCalls } : {}),
     ...(hiddenThinking > 0 ? { thinking: hiddenThinking } : {}),
-    ...(hiddenSystem > 0 ? { system: hiddenSystem } : {}),
   };
-  const hasHidden =
-    hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0 || hiddenSystem > 0;
+  const hasHidden = hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0;
   if (hasHidden && toolsSummary === undefined) usedTokens += 12;
 
   const from = ownerRefFor(turn, target, owners);
@@ -681,49 +673,28 @@ async function readToolsPage(p: Projection, input: ThreadHistoryInput) {
     return { output: result, metadata: { documentRevisions: [] } };
   }
 
-  // `around` stays entry-windowed (default 8 entries) with clamping.
-  if (input.around !== undefined) {
-    const mode = parseWindowMode(input, DEFAULT_PAGE_LIMIT);
-    const window = selectHistoryWindow(entries, mode);
-    const matchingTurnIds = new Set(
-      await repos.turns.findMatchingTurnIds({
-        turnIds: window.entries.flatMap((entry) => entry.turnIds),
-        blockTypes: ["tool_use"],
-        ...(filter.all ? {} : { toolNames: [...filter.names] }),
-      }),
-    );
-    const toHydrate = window.entries.filter((entry) =>
-      entry.turnIds.some((id) => matchingTurnIds.has(id)),
-    );
-    const hydrated = await hydrateEntries(repos, toHydrate);
-    const calls = hydrated.flatMap((entry) => extractEntryToolCalls(entry, filter, p.registry));
-    const first = window.entries[0];
-    const last = window.entries.at(-1);
-    const note = window.clamped ? clampNote(input.around, totalTurns) : undefined;
-    const result: HistoryResult = {
-      ref,
-      view: "tools",
-      tools: input.tools,
-      totalTurns,
-      ...(first ? { windowStart: first.ordinal } : {}),
-      ...(last ? { windowEnd: last.ordinal } : {}),
-      ...(note ? { note } : {}),
-      calls,
-      ...(window.hasEarlier && first ? { earlier: { ...navBase, before: first.ordinal } } : {}),
-      ...(window.hasLater && last ? { later: { ...navBase, from: last.ordinal + 1 } } : {}),
-    };
-    return { output: result, metadata: { documentRevisions: [] } };
-  }
-
-  // Whole conversation (or [from, before) / before) paged by count of matching tool calls.
+  // Whole conversation (or [from, before) / before / around) paged by count of matching tool calls.
   const callLimit = input.limit ?? DEFAULT_TOOLS_LIMIT;
-  const clamped = input.from !== undefined && input.from > totalTurns;
-  const note = clamped && input.from !== undefined ? clampNote(input.from, totalTurns) : undefined;
-  const backward = input.from === undefined && input.before !== undefined;
+  const requestedClamp =
+    input.around !== undefined && input.around > totalTurns
+      ? input.around
+      : input.from !== undefined && input.from > totalTurns
+        ? input.from
+        : undefined;
+  const clamped = requestedClamp !== undefined;
+  const note = clamped ? clampNote(requestedClamp, totalTurns) : undefined;
+  const backward =
+    clamped ||
+    (input.around === undefined && input.from === undefined && input.before !== undefined);
 
   let rangeEntries: HistoryEntryHeader[];
   if (clamped) {
-    rangeEntries = entries.slice(Math.max(0, totalTurns - DEFAULT_PAGE_LIMIT));
+    rangeEntries = entries;
+  } else if (input.around !== undefined) {
+    const half = Math.floor(DEFAULT_PAGE_LIMIT / 2);
+    const from = Math.max(1, input.around - half);
+    const before = input.around + half;
+    rangeEntries = entries.filter((entry) => entry.ordinal >= from && entry.ordinal < before);
   } else {
     rangeEntries = entries.filter(
       (entry) =>
@@ -833,30 +804,20 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     reportsByTurn(repos, target),
   ]);
 
-  const firstConv = hydrated[0];
   const lastConv = hydrated.at(-1);
-
-  let focusEntry: HydratedEntry | undefined;
-  if (hydrated.length > 0) {
-    if (mode.kind === "around" && !window.clamped) {
-      focusEntry = hydrated[0];
-      for (const entry of hydrated) {
-        if (
-          Math.abs(entry.header.ordinal - mode.around) <
-          Math.abs((focusEntry?.header.ordinal ?? 0) - mode.around)
-        ) {
-          focusEntry = entry;
-        }
+  let systemPromptFocusTurn = lastConv?.turn;
+  if (mode.kind === "around" && !window.clamped && hydrated.length > 0) {
+    let focusEntry = hydrated[0];
+    for (const entry of hydrated) {
+      if (
+        Math.abs(entry.header.ordinal - mode.around) <
+        Math.abs((focusEntry?.header.ordinal ?? 0) - mode.around)
+      ) {
+        focusEntry = entry;
       }
-    } else if (mode.kind === "from" && !window.clamped) {
-      focusEntry = firstConv;
-    } else {
-      focusEntry = lastConv;
     }
+    systemPromptFocusTurn = focusEntry?.turn;
   }
-
-  const systemPromptFocusTurn =
-    mode.kind === "around" && !window.clamped ? focusEntry?.turn : lastConv?.turn;
   const systemPrompt = include.has("system_prompt")
     ? await loadSystemPrompt(repos, target, systemPromptFocusTurn, measure.cap)
     : undefined;
@@ -1167,7 +1128,7 @@ async function expandHistory(p: Projection, expand: number | string) {
   const ref = target.ref as string;
   let budget = EXPAND_TOKENS - 200;
 
-  if (itemPart !== undefined) {
+  if (itemPart !== undefined && !clamped) {
     const k = Number(itemPart);
     const match = described.find((entry) => entry.index === k);
     if (!match)
@@ -1203,9 +1164,7 @@ async function expandHistory(p: Projection, expand: number | string) {
     } else {
       const capped = cap(item.text, budget);
       full = {
-        ...(item.kind === "system" || item.kind === "card"
-          ? { kind: item.kind, label: item.label }
-          : { kind: item.kind }),
+        ...(item.kind === "card" ? { kind: item.kind, label: item.label } : { kind: item.kind }),
         index: k,
         text: capped.text,
         tokens: capped.totalTokens,
@@ -1251,9 +1210,7 @@ async function expandHistory(p: Projection, expand: number | string) {
     if (item.kind === "thinking" || budget < Math.min(size, ITEM_TOKENS)) {
       budget -= 20;
       return {
-        ...(item.kind === "system" || item.kind === "card"
-          ? { kind: item.kind, label: item.label }
-          : { kind: item.kind }),
+        ...(item.kind === "card" ? { kind: item.kind, label: item.label } : { kind: item.kind }),
         index,
         tokens: size,
       } as HistoryItem;
@@ -1261,9 +1218,7 @@ async function expandHistory(p: Projection, expand: number | string) {
     const capped = cap(item.text, ITEM_TOKENS);
     budget -= capped.shownTokens + 10;
     return {
-      ...(item.kind === "system" || item.kind === "card"
-        ? { kind: item.kind, label: item.label }
-        : { kind: item.kind }),
+      ...(item.kind === "card" ? { kind: item.kind, label: item.label } : { kind: item.kind }),
       index,
       text: capped.text,
       tokens: size,
