@@ -5,7 +5,7 @@ import type {
   WriteErrorStatus,
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
-import type { DraftId, ResponseAuthorship, UserId } from "@meridian/contracts";
+import type { DraftId, ResponseAuthorship, UserId, WorkId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import {
@@ -53,6 +53,7 @@ import type {
 import { threadExecutionContext } from "../../domains/threads/index.js";
 import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
 import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
+import type { DraftReferenceResolution } from "../../shared/chat-drafts.js";
 import { agentPrincipal } from "./file-access.js";
 import type { BashRunner } from "./mini-bash-fs.js";
 
@@ -70,6 +71,11 @@ export interface ToolWiringDeps {
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   drafts: Pick<CollabDrafts, "draftReview" | "workDrafts">;
+  resolveDraftReference(input: {
+    workId: WorkId | null | undefined;
+    currentDraftId: DraftId | null;
+    reference: string | number;
+  }): Promise<DraftReferenceResolution>;
   publishDraftHint?: (projectId: string, draftId: DraftId) => void;
   agentCatalog: Pick<BoundAgentCatalog, "savePackages">;
   eventSink: EventSink;

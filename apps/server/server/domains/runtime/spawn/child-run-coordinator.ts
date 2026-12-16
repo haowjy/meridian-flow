@@ -1,13 +1,17 @@
 import type { DraftId, ProjectId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
-import { matchDraftReference, modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
+import {
+  ambiguousDraftMessage,
+  draftNotFoundMessage,
+  noWorkDraftsMessage,
+} from "@meridian/contracts/drafts";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
-import type { ChatDraftIntent } from "../../../shared/draft-owner.js";
+import type { ChatDraftIntent, DraftReferenceResolution } from "../../../shared/chat-drafts.js";
 import type { EventSink } from "../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
 import type {
@@ -79,9 +83,11 @@ export interface ChildRunCoordinatorDeps
   ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
   readDraftLabel(draftId: DraftId): Promise<string>;
-  listWorkDrafts?: (
-    workId: WorkId,
-  ) => Promise<readonly Pick<WorkDraft, "id" | "number" | "name">[]>;
+  resolveDraftReference(input: {
+    workId: WorkId | null | undefined;
+    currentDraftId: DraftId | null;
+    reference: string | number;
+  }): Promise<DraftReferenceResolution>;
   publishDraftHint?: (projectId: ProjectId, draftId: DraftId) => void;
   repos: {
     threads: Pick<
@@ -197,28 +203,32 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         if (refusal) throw new WakeRefusedError(refusal, null);
         const parent = lockedParent ?? input.parentThread;
         const parentWorkId = (parent.workId ?? input.parentWorkId) as WorkId | undefined;
-        let draftIntent: ChatDraftIntent = { kind: "use", draftId: parent.draftId };
+        let draftIntent: ChatDraftIntent = parent.draftId
+          ? { kind: "use", draftId: parent.draftId }
+          : { kind: "workDefault" };
+        let childWriteMode = parent.aiWriteMode;
         if (input.draft !== undefined) {
-          if (!parent.draftId || !parentWorkId) {
-            draftIntent = { kind: "use", draftId: null };
-            draftWarning =
-              "No Work has no drafts; the subagent writes straight to the text (auto-apply).";
+          const resolved = await deps.resolveDraftReference({
+            workId: parentWorkId,
+            currentDraftId: parent.draftId,
+            reference: input.draft,
+          });
+          if (resolved.kind === "no_work") {
+            draftIntent = { kind: "workDefault" };
+            draftWarning = noWorkDraftsMessage("the subagent");
+          } else if (resolved.kind === "fresh") {
+            draftIntent = resolved.intent;
+            childWriteMode = "draft";
+            createdFreshDraft = true;
+          } else if (resolved.kind === "matched") {
+            draftIntent = resolved.intent;
+            childWriteMode = "draft";
+          } else if (resolved.kind === "ambiguous") {
+            const stay = `the subagent started on ${resolved.currentLabel ?? "the current draft"}`;
+            draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
           } else {
-            const workDrafts = (await deps.listWorkDrafts?.(parentWorkId)) ?? [];
-            const current = workDrafts.find((draft) => draft.id === parent.draftId);
-            const currentLabel = current ? modelDraftLabel(current) : "the current draft";
-            const match = matchDraftReference(input.draft, workDrafts);
-            if (match.kind === "fresh") {
-              draftIntent = { kind: "fresh" };
-              createdFreshDraft = true;
-            } else if (match.kind === "matched") {
-              draftIntent = { kind: "use", draftId: match.draft.id };
-            } else if (match.kind === "ambiguous") {
-              const matches = match.matches.map(modelDraftLabel).join(", ");
-              draftWarning = `${JSON.stringify(input.draft)} matches more than one draft (${matches}); the subagent started on ${currentLabel}.`;
-            } else {
-              draftWarning = `No draft matched ${JSON.stringify(input.draft)}; the subagent started on ${currentLabel}.`;
-            }
+            const stay = `the subagent started on ${resolved.currentLabel ?? "the current draft"}`;
+            draftWarning = draftNotFoundMessage(resolved.requested, stay);
           }
         }
         const created = await createBoundConversation({
@@ -232,7 +242,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               id: crypto.randomUUID() as ThreadId,
               userId: input.parentThread.userId,
               projectId: input.parentThread.projectId,
-              aiWriteMode: parent.aiWriteMode,
+              aiWriteMode: childWriteMode,
               workId: parentWorkId,
               draftIntent,
               parentThreadId: input.parentThread.id as ThreadId,
@@ -290,14 +300,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       if (createdFreshDraft && child.draftId) {
         deps.publishDraftHint?.(input.parentThread.projectId as ProjectId, child.draftId);
       }
-      const spawnWarnings = draftWarning
-        ? [...warnings, draftWarning]
-        : input.draft !== undefined && !child.draftId
-          ? [
-              ...warnings,
-              "No Work has no drafts; the subagent writes straight to the text (auto-apply).",
-            ]
-          : warnings;
+      const spawnWarnings = draftWarning ? [...warnings, draftWarning] : warnings;
       return {
         ...prepared,
         ...(spawnWarnings.length ? { warnings: spawnWarnings } : {}),

@@ -4,9 +4,9 @@ import type {
   ModelEditOutcome,
 } from "@meridian/contracts/drafts";
 import type { Database } from "@meridian/database";
+import { readOwnerFate } from "../../../shared/chat-drafts.js";
 import { CommandExistsError } from "../../../shared/commands/command-record.js";
 import { lookupCommand, resolveCommand } from "../../../shared/commands/drizzle-commands.js";
-import { readOwnerFate } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { modelEditIds } from "../../../shared/model-edit-ids.js";
 import { evidenceFrontiers } from "../../../shared/model-evidence.js";

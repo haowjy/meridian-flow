@@ -16,7 +16,7 @@ import {
   works,
 } from "@meridian/database/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   runInRootDrizzleTransaction,

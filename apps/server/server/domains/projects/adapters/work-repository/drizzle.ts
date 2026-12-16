@@ -10,7 +10,7 @@ import {
 import type { Database } from "@meridian/database";
 import { drafts, projects, treeLists, treeNodes, works } from "@meridian/database/schema";
 import { and, desc, eq, getTableColumns, isNull, ne, sql } from "drizzle-orm";
-import { workDefaultDraftSql } from "../../../../shared/draft-owner.js";
+import { workDefaultDraftSql } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,

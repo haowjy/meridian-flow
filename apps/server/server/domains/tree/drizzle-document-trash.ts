@@ -50,7 +50,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
-import { lineageHasLiveMember } from "../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../shared/chat-drafts.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";

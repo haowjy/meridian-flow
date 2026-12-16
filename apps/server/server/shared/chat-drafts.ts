@@ -1,21 +1,21 @@
 import {
   type DraftId,
-  type DraftOwner,
   newDraftId,
   type ProjectId,
+  type ScratchOwnerId,
   type ThreadId,
   type UserId,
   type WorkId,
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
+import { matchDraftReference, modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import { type AiWriteMode, settledWriteMode, workLifecycleState } from "@meridian/contracts/works";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerFate = ClosedOwnerWhy | "purged" | null;
-export type OwnerRequest = { draftId: DraftId } | { scratchOwner: DraftOwner };
+export type OwnerRequest = { draftId: DraftId } | { scratchOwner: ScratchOwnerId };
 type WriteOwner = { projectId: string } & (OwnerRequest | { threadId: string });
 
 export function readOwnerFate(db: DrizzleDb, input: WriteOwner): Promise<OwnerFate> {
@@ -111,9 +111,78 @@ export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<s
  * - `workDefault`: the named Work's default draft.
  */
 export type ChatDraftIntent =
-  | { kind: "use"; draftId: DraftId | null }
+  | { kind: "use"; draftId: DraftId }
   | { kind: "fresh" }
   | { kind: "workDefault" };
+
+export type DraftReferenceResolution =
+  | { kind: "no_work" }
+  | { kind: "fresh"; intent: { kind: "fresh" }; currentLabel: string | null }
+  | {
+      kind: "matched";
+      intent: { kind: "use"; draftId: DraftId };
+      draft: WorkDraftSummary;
+      draftLabel: string;
+      currentLabel: string | null;
+    }
+  | {
+      kind: "ambiguous";
+      requested: string;
+      matches: string[];
+      currentLabel: string | null;
+    }
+  | {
+      kind: "not_found";
+      requested: string;
+      draftLabels: string[];
+      currentLabel: string | null;
+    };
+
+export async function resolveDraftReference(
+  db: DrizzleDb,
+  input: {
+    workId: WorkId | null | undefined;
+    currentDraftId: DraftId | null;
+    reference: string | number;
+  },
+): Promise<DraftReferenceResolution> {
+  if (!input.workId) return { kind: "no_work" };
+  const [work] = await currentDrizzleDb(db)
+    .select({ isNoWork: works.isNoWork })
+    .from(works)
+    .where(eq(works.id, input.workId));
+  if (!work || work.isNoWork) return { kind: "no_work" };
+  const workDrafts = await workDraftSummaries(db, input.workId);
+  const current = workDrafts.find((draft) => draft.id === input.currentDraftId) ?? null;
+  const currentLabel = current ? modelDraftLabel(current) : null;
+  const match = matchDraftReference(input.reference, workDrafts);
+  if (match.kind === "fresh") {
+    return { kind: "fresh", intent: { kind: "fresh" }, currentLabel };
+  }
+  if (match.kind === "matched") {
+    return {
+      kind: "matched",
+      intent: { kind: "use", draftId: match.draft.id },
+      draft: match.draft,
+      draftLabel: modelDraftLabel(match.draft),
+      currentLabel,
+    };
+  }
+  if (match.kind === "ambiguous") {
+    return {
+      kind: "ambiguous",
+      requested: String(input.reference),
+      matches: match.matches.map(modelDraftLabel),
+      currentLabel,
+    };
+  }
+  return {
+    kind: "not_found",
+    requested: String(input.reference),
+    draftLabels: workDrafts.map(modelDraftLabel),
+    currentLabel,
+  };
+}
 
 export async function resolveChatDraft(
   db: DrizzleDb,
@@ -133,7 +202,7 @@ export async function resolveChatDraft(
   const namedWork = work && !work.is_no_work ? work : null;
   if (!namedWork) return null;
   const { intent } = input;
-  if (intent.kind === "use" && intent.draftId) {
+  if (intent.kind === "use") {
     const [existing] = await tx
       .select({ id: drafts.id, workId: drafts.workId, deletedAt: drafts.deletedAt })
       .from(drafts)
@@ -164,12 +233,14 @@ export async function moveChatDraft(
     draft_work: WorkId | null;
     dest: WorkId | null;
     dest_mode: AiWriteMode;
+    ai_write_mode: AiWriteMode;
     project_id: ProjectId;
     created_by: UserId;
   }>(sql`
     SELECT t.draft_id, d.work_id AS draft_work,
       CASE WHEN w.is_no_work THEN NULL ELSE w.id END AS dest,
       w.default_ai_write_mode AS dest_mode,
+      t.ai_write_mode,
       t.project_id, t.created_by_user_id AS created_by
     FROM threads t LEFT JOIN drafts d ON d.id = t.draft_id, works w
     WHERE t.id = ${threadId}::uuid AND w.id = ${workId}::uuid
@@ -190,9 +261,19 @@ export async function moveChatDraft(
     userId: row.created_by,
     intent,
   });
-  const set: Partial<typeof threads.$inferInsert> = { draftId };
-  if (!row.draft_id) set.aiWriteMode = settledWriteMode(row.dest_mode, draftId);
-  if (draftId !== row.draft_id || set.aiWriteMode !== undefined) {
+  const set: Partial<typeof threads.$inferInsert> = {};
+  if (draftId !== row.draft_id) set.draftId = draftId;
+  // Choosing a specific draft (named or new) means writing into it.
+  const nextMode =
+    intent.kind === "use" || intent.kind === "fresh"
+      ? settledWriteMode("draft", draftId)
+      : !row.draft_id
+        ? settledWriteMode(row.dest_mode, draftId)
+        : undefined;
+  if (nextMode !== undefined && nextMode !== row.ai_write_mode) {
+    set.aiWriteMode = nextMode;
+  }
+  if (Object.keys(set).length > 0) {
     await tx.update(threads).set(set).where(eq(threads.id, threadId));
   }
 }

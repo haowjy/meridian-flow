@@ -7,7 +7,7 @@ import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
-import { resolveChatDraft } from "../../../shared/draft-owner.js";
+import { resolveChatDraft } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,

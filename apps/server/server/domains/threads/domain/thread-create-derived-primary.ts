@@ -8,7 +8,7 @@ import type {
 } from "@meridian/contracts/runtime";
 import type { Thread, ThreadOriginType, ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import type { ChatDraftIntent } from "../../../shared/draft-owner.js";
+import type { ChatDraftIntent } from "../../../shared/chat-drafts.js";
 import { toIsoString } from "./contract-serialization.js";
 
 export interface CreateDerivedPrimaryThreadInput {

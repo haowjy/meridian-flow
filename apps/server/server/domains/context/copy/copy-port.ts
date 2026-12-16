@@ -1,4 +1,4 @@
-import type { DraftOwner } from "@meridian/contracts";
+import type { ScratchOwnerId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
 import type { CopyContextEntriesResult } from "@meridian/contracts/protocol";
 import { sourceMount } from "@meridian/contracts/protocol";
@@ -28,7 +28,7 @@ export interface CopyEnd {
   canonical: string;
   path: string;
   workScopeId: string | null;
-  scratchOwner?: DraftOwner;
+  scratchOwner?: ScratchOwnerId;
 }
 
 export interface ContextCopyPortDeps {

@@ -2,7 +2,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { threads, treeLists } from "@meridian/database/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,

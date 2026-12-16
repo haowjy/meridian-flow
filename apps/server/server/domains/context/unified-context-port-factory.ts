@@ -8,7 +8,7 @@ import {
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { readOwnerFate } from "../../shared/draft-owner.js";
+import { readOwnerFate } from "../../shared/chat-drafts.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";

@@ -1,5 +1,5 @@
 import type { ProjectId, ThreadId, WorkId } from "../ids.js";
 
-export type DraftOwner =
+export type ScratchOwnerId =
   | { kind: "work"; workId: WorkId }
   | { kind: "lineage"; projectId: ProjectId; rootThreadId: ThreadId };

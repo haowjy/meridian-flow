@@ -5,7 +5,7 @@ import { type Database, documentEditParts, documentEdits, drafts } from "@meridi
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { draftHandleSql } from "../../../shared/draft-owner.js";
+import { draftHandleSql } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,

@@ -19,7 +19,7 @@ import {
   splitDocumentFile,
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
+import type { DocumentId, ScratchOwnerId, ThreadId } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
@@ -43,7 +43,7 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { scratchOwnerFor } from "../../domains/tree/index.js";
-import type { OwnerFate } from "../../shared/draft-owner.js";
+import type { OwnerFate } from "../../shared/chat-drafts.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
 import { readCopySource } from "./copy-source.js";
@@ -507,7 +507,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         : null;
     const { thread, primaryWork } = call.context.resolution;
     const bound = primaryWork ? scratchOwnerFor(thread, primaryWork) : undefined;
-    const destinationOwner: DraftOwner | undefined =
+    const destinationOwner: ScratchOwnerId | undefined =
       scratch?.kind !== "container"
         ? undefined
         : scratch.owner.scope === "work" &&
@@ -746,7 +746,7 @@ function effectSettler(
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
   command: DocumentToolCommand["command"],
   planned: OwnerFate,
-  destinationOwner?: DraftOwner,
+  destinationOwner?: ScratchOwnerId,
 ): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
   // What a command's effect leaves in memory outlives its rollback. The reply's own updates are
   // the one such state an effect writes; each attempt, including the command transaction's own

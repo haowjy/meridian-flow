@@ -1,7 +1,7 @@
 import type { Database } from "@meridian/database";
 import { drafts } from "@meridian/database/schema";
 import { eq, inArray } from "drizzle-orm";
-import { draftHandleSql } from "../../../shared/draft-owner.js";
+import { draftHandleSql } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, requireWriteKeys } from "../../../shared/drizzle-transaction.js";
 import type { DraftStore } from "../domain/ports/draft-store.js";
 

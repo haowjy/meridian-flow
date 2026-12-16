@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId, TurnId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { NO_OVERRIDES, type SpawnStatus, type Thread } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import type { ChatDraftIntent } from "../../../shared/draft-owner.js";
+import type { ChatDraftIntent } from "../../../shared/chat-drafts.js";
 import { toIsoString } from "./contract-serialization.js";
 
 export interface CreateSubagentThreadInput {

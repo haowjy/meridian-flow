@@ -5,7 +5,7 @@ import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { projects, treeLists } from "@meridian/database/schema";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
 import { canViewChat } from "../../../shared/space-visibility.js";

@@ -4,7 +4,7 @@ import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
 import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
-import { workDefaultDraftSql } from "../../../shared/draft-owner.js";
+import { workDefaultDraftSql } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleTransactionParticipant,

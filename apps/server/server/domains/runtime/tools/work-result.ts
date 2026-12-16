@@ -1,4 +1,9 @@
-import type { DraftItem } from "@meridian/contracts/drafts";
+import {
+  ambiguousDraftMessage,
+  type DraftItem,
+  draftNotFoundMessage,
+  noWorkDraftsMessage,
+} from "@meridian/contracts/drafts";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { writeModeLine } from "../loop/prompt/work-context.js";
@@ -95,7 +100,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   }
   if (command === "drafts" && isObject(value)) {
     if (value.noWork === true) {
-      return "No Work has no drafts; this chat writes straight to the text (auto-apply).";
+      return noWorkDraftsMessage("this chat");
     }
     const items = Array.isArray(value.drafts) ? value.drafts : [];
     const lines = items
@@ -117,7 +122,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   if (command === "draft" && isObject(value) && typeof value.outcome === "string") {
     const modeLine = isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined;
     if (value.outcome === "no_work") {
-      return "No Work has no drafts; this chat stays in auto-apply and writes straight to the text.";
+      return noWorkDraftsMessage("this chat");
     }
     if (value.outcome === "created" && typeof value.draftLabel === "string") {
       return [`Created and switched this chat to ${value.draftLabel}.`, modeLine]
@@ -125,7 +130,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         .join("\n");
     }
     if (value.outcome === "switched" && typeof value.draftLabel === "string") {
-      return [`This chat now writes to ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
+      return [`This chat is now on ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
     }
     if (value.outcome === "unchanged" && typeof value.draftLabel === "string") {
       return [`This chat is already on ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
@@ -141,13 +146,13 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         : [];
       const current =
         typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
-      return `${JSON.stringify(value.requested)} matches more than one draft (${matches.join(", ")}); this chat stays on ${current}.`;
+      return ambiguousDraftMessage(value.requested, matches, `this chat stays on ${current}`);
     }
     if (value.outcome === "not_found" && typeof value.requested === "string") {
       const current =
         typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
       return [
-        `No draft matched ${JSON.stringify(value.requested)}; this chat stays on ${current}.`,
+        draftNotFoundMessage(value.requested, `this chat stays on ${current}`),
         draftLabelLine(value.draftLabels),
       ]
         .filter(Boolean)

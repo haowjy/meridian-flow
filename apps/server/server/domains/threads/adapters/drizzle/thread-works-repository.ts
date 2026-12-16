@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
-import { type ChatDraftIntent, moveChatDraft } from "../../../../shared/draft-owner.js";
+import { type ChatDraftIntent, moveChatDraft } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -162,16 +162,17 @@ export function createDrizzleThreadWorksRepository(
                     isNull(schema.works.archivedAt),
                   ),
                 );
-          const sameDraft =
-            intent.kind === "workDefault" ||
-            (intent.kind === "use" && intent.draftId === before.draftId);
-          if (!target || (target.id === before.workId && sameDraft)) {
-            return unchanged;
-          }
+          if (!target) return unchanged;
           if (target.id !== before.workId) await promote(threadId, target.id, projectId);
           await moveChatDraft(db, threadId, target.id, intent);
-          chatHints.publishChatRow(threadId);
           const after = await readPlacement(threadId);
+          if (
+            target.id !== before.workId ||
+            after.draftId !== before.draftId ||
+            after.aiWriteMode !== before.aiWriteMode
+          ) {
+            chatHints.publishChatRow(threadId);
+          }
           return {
             draftId: after.draftId,
             aiWriteMode: after.aiWriteMode,

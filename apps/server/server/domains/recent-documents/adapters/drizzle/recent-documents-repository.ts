@@ -9,7 +9,7 @@ import {
   works,
 } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNull, lt, not, or, type SQL, sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,

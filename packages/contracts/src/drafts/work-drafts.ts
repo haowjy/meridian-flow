@@ -72,3 +72,19 @@ export function matchDraftReference<D extends Pick<WorkDraft, "id" | "number" | 
   if (byName.length > 1) return { kind: "ambiguous", matches: byName };
   return { kind: "not_found" };
 }
+
+export function noWorkDraftsMessage(subject: string): string {
+  return `No Work has no drafts; ${subject} writes straight to the text (auto-apply).`;
+}
+
+export function ambiguousDraftMessage(
+  requested: string,
+  matches: readonly string[],
+  stay: string,
+): string {
+  return `${JSON.stringify(requested)} matches more than one draft (${matches.join(", ")}); ${stay}.`;
+}
+
+export function draftNotFoundMessage(requested: string, stay: string): string {
+  return `No draft matched ${JSON.stringify(requested)}; ${stay}.`;
+}

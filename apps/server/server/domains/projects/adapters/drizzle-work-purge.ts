@@ -16,7 +16,7 @@ import {
 } from "@meridian/database/schema";
 import { LIVE, SYSTEM_ACTOR, type TrashEntry, type TreeWriter } from "@meridian/project-tree";
 import { and, asc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
-import { workDefaultDraftSql } from "../../../shared/draft-owner.js";
+import { workDefaultDraftSql } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { lockWorkChats } from "../../../shared/thread-work-lock.js";
 import type { WriteKeys } from "../../../shared/write-keys.js";

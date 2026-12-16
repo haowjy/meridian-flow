@@ -1,4 +1,4 @@
-import { matchDraftReference, modelDraftLabel } from "@meridian/contracts/drafts";
+import { modelDraftLabel } from "@meridian/contracts/drafts";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
@@ -230,13 +230,17 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     };
   },
   async show(deps, thread, { work }) {
-    const [threads, drafts, workDrafts] = await Promise.all([
+    const [threads, workDrafts] = await Promise.all([
       deps.threads.listRecentByWork(thread.projectId, work.id, 10, thread.userId),
-      thread.draftId
-        ? deps.drafts.draftReview.list({ draft: thread.draftId, accountId: thread.userId })
-        : [],
-      deps.drafts.workDrafts.list(work.id),
+      deps.drafts.workDrafts.list(work.id, thread.userId),
     ]);
+    const drafts = (
+      await Promise.all(
+        workDrafts.map((draft) =>
+          deps.drafts.draftReview.list({ draft: draft.id, accountId: thread.userId }),
+        ),
+      )
+    ).flat();
     return {
       work: modelWork(work),
       recentThreads: threads.map(({ title, updatedAt }) => ({ title, updatedAt })),
@@ -325,24 +329,30 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     };
   },
   async draft(deps, thread, { draft: reference }) {
-    const currentWork = thread.workId ? await deps.works.findById(thread.workId) : null;
-    if (!currentWork || currentWork.isNoWork) {
+    const resolved = await deps.resolveDraftReference({
+      workId: thread.workId,
+      currentDraftId: thread.draftId,
+      reference,
+    });
+    if (resolved.kind === "no_work") {
       return { outcome: "no_work", writeMode: thread.aiWriteMode };
     }
-    const drafts = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
-    const current = drafts.find((draft) => draft.id === thread.draftId) ?? null;
-    const currentDraftLabel = current ? modelDraftLabel(current) : null;
-    const match = matchDraftReference(reference, drafts);
-    if (match.kind === "fresh") {
+    if (resolved.kind === "fresh") {
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
-        workId: currentWork.id,
-        draftIntent: { kind: "fresh" },
+        workId: thread.workId,
+        draftIntent: resolved.intent,
       });
       if (!placed.draftId || placed.draftId === thread.draftId) {
-        return { outcome: "archived", currentDraftLabel, writeMode: placed.aiWriteMode };
+        return {
+          outcome: "archived",
+          currentDraftLabel: resolved.currentLabel,
+          writeMode: placed.aiWriteMode,
+        };
       }
       deps.publishDraftHint?.(thread.projectId, placed.draftId);
-      const updated = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
+      const updated = thread.workId
+        ? await deps.drafts.workDrafts.list(thread.workId, thread.userId)
+        : [];
       const created = updated.find((draft) => draft.id === placed.draftId);
       return {
         outcome: "created",
@@ -352,44 +362,48 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         writeMode: placed.aiWriteMode,
       };
     }
-    if (match.kind === "matched") {
-      const draftLabel = modelDraftLabel(match.draft);
-      if (match.draft.id === thread.draftId) {
+    if (resolved.kind === "matched") {
+      const alreadyOnDraft = resolved.draft.id === thread.draftId;
+      if (alreadyOnDraft && thread.aiWriteMode === "draft") {
         return {
           outcome: "unchanged",
-          draftId: match.draft.id,
-          draftNumber: match.draft.number,
-          draftLabel,
+          draftId: resolved.draft.id,
+          draftNumber: resolved.draft.number,
+          draftLabel: resolved.draftLabel,
           writeMode: thread.effectiveAiWriteMode,
         };
       }
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
-        draftId: match.draft.id,
+        draftId: resolved.draft.id,
       });
-      if (placed.draftId !== match.draft.id) {
-        return { outcome: "archived", currentDraftLabel, writeMode: placed.aiWriteMode };
+      if (placed.draftId !== resolved.draft.id) {
+        return {
+          outcome: "archived",
+          currentDraftLabel: resolved.currentLabel,
+          writeMode: placed.aiWriteMode,
+        };
       }
       return {
-        outcome: "switched",
-        draftId: match.draft.id,
-        draftNumber: match.draft.number,
-        draftLabel,
+        outcome: alreadyOnDraft ? "unchanged" : "switched",
+        draftId: resolved.draft.id,
+        draftNumber: resolved.draft.number,
+        draftLabel: resolved.draftLabel,
         writeMode: placed.aiWriteMode,
       };
     }
-    if (match.kind === "ambiguous") {
+    if (resolved.kind === "ambiguous") {
       return {
         outcome: "ambiguous",
-        requested: reference,
-        matches: match.matches.map(modelDraftLabel),
-        currentDraftLabel,
+        requested: resolved.requested,
+        matches: resolved.matches,
+        currentDraftLabel: resolved.currentLabel,
       };
     }
     return {
       outcome: "not_found",
-      requested: reference,
-      currentDraftLabel,
-      draftLabels: drafts.map(modelDraftLabel),
+      requested: resolved.requested,
+      currentDraftLabel: resolved.currentLabel,
+      draftLabels: resolved.draftLabels,
     };
   },
   async write_mode(deps, thread, { mode }, ctx) {

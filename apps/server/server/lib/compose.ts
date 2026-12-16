@@ -264,9 +264,13 @@ import {
   type TreeListStore,
   type TreeReader,
 } from "../domains/tree/index.js";
+import {
+  readDraftLabel,
+  resolveDraftReference,
+  workDraftSummaries,
+} from "../shared/chat-drafts.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { processDetachedWork } from "../shared/detached-work.js";
-import { readDraftLabel, workDraftSummaries } from "../shared/draft-owner.js";
 import {
   runAfterDrizzleCommit,
   runInDrizzleSavepoint,
@@ -1163,6 +1167,8 @@ export async function createProductionApp(input: {
     works: workRepo,
     workAuthorityResolver,
     drafts: documentSync,
+    resolveDraftReference: (input: Parameters<typeof resolveDraftReference>[1]) =>
+      resolveDraftReference(db, input),
     publishDraftHint: (projectId: string, draft: DraftId) =>
       projectHints.publishDraftHints([{ type: "draft-hint", projectId, draft }]),
     controls: delivery,
@@ -1412,7 +1418,7 @@ export async function createProductionApp(input: {
   });
   const childRunCoordinator = createChildRunCoordinator({
     readDraftLabel: (draftId) => readDraftLabel(db, draftId),
-    listWorkDrafts: (workId) => workDraftSummaries(db, workId),
+    resolveDraftReference: (input) => resolveDraftReference(db, input),
     publishDraftHint: (projectId, draft) =>
       projectHints.publishDraftHints([{ type: "draft-hint", projectId, draft }]),
     driver: childRunDriver,

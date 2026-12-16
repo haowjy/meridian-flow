@@ -13,7 +13,7 @@ import type {
 import type { Database } from "@meridian/database";
 import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { draftHandleSql, lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { draftHandleSql, lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
