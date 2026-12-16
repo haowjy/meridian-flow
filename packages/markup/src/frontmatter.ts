@@ -12,6 +12,10 @@ export type FrontmatterSplit = {
   body: string;
 };
 
+export function serializeFrontmatter(yaml: string): string {
+  return yaml ? `---\n${yaml}\n---` : "---\n---";
+}
+
 export function splitFrontmatter(source: string): FrontmatterSplit {
   const opening = /^(?:\uFEFF)?---[ \t]*\r?\n/.exec(source);
   if (!opening) return { frontmatter: null, body: source };

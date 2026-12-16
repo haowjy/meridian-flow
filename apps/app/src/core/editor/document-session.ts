@@ -247,13 +247,6 @@ export class DocumentSession {
     this.publishDocumentWrite(() => writeProseMirror(this.docs, doc, { origin: UNTRACKED_ORIGIN }));
   }
 
-  writeCodeText(text: string, language: string): void {
-    if (this.destroyed || this.docs.isFreed) return;
-    this.publishDocumentWrite(() =>
-      writeCodeBlock(this.docs, text, language, { origin: UNTRACKED_ORIGIN }),
-    );
-  }
-
   async replaceCodeText(text: string, language = "source"): Promise<void> {
     await this.whenSynced();
     if (!this.transportSynced || !this.canDeliverUnsentEdits() || this.inert || this.schemaFence)

@@ -1,44 +1,77 @@
-import { plural, t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { AgentFiles, AgentFinding } from "@meridian/contracts/agents";
-import type { Editor } from "@tiptap/core";
-import { AlertTriangle, ChevronRight, CircleAlert } from "lucide-react";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type NodeViewProps, useEditorState } from "@tiptap/react";
+import {
+  createContext,
+  type KeyboardEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
+import {
+  FrontmatterDisclosure,
+  frontmatterFormClass,
+} from "@/core/editor/extensions/FrontmatterNodeView";
+import { frontmatterUiKey } from "@/core/editor/extensions/frontmatter-ui";
+import { RawYamlRepair } from "@/core/editor/extensions/RawYamlRepair";
+import { handleEditorUndoKeyDown } from "@/core/properties/use-synced-text-field";
 import { cn } from "@/lib/utils";
 import { AgentFields } from "./AgentFields";
 import { AGENT_OWNED_KEYS, SKILL_OWNED_KEYS, useAnchoredFindings } from "./anchored-findings";
-import type { DefinitionKind, ReadableDefinitionReading } from "./definition-reading";
+import {
+  definitionReading,
+  isReadableReading,
+  type ReadableDefinitionReading,
+} from "./definition-reading";
+import type { DefinitionTarget } from "./definition-target";
 import { summarizeAgentCard, summarizeSkillCard } from "./property-summaries";
 import { SkillFields } from "./SkillFields";
 import { useFieldWrite } from "./use-field-write";
 import { useFrontmatterFeedback } from "./use-frontmatter-feedback";
 
-export function DefinitionFields({
-  projectId,
-  editor,
-  kind,
-  slug,
-  reading,
-  filesQuery,
-  fileFindings,
-  editable,
-  held,
-}: {
+export const AgentPropertiesContext = createContext<{
+  target: DefinitionTarget;
   projectId: string;
-  editor: Editor;
-  kind: DefinitionKind;
-  slug: string;
-  reading: ReadableDefinitionReading;
   filesQuery: AgentFiles | null;
   fileFindings: readonly AgentFinding[];
-  editable: boolean;
-  held: boolean;
-}) {
-  const containerRef = useRef<HTMLElement | null>(null);
-  const [cardOpen, setCardOpen] = useState(false);
+} | null>(null);
+
+export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
+  const properties = useContext(AgentPropertiesContext);
+  if (!properties) throw new Error("Missing Agent Properties context");
+  const {
+    target: { kind, slug },
+    projectId,
+    filesQuery,
+    fileFindings,
+  } = properties;
+  const current = definitionReading(kind, slug, node);
+  const lastReadable = useRef<ReadableDefinitionReading | null>(null);
+  const valid = isReadableReading(current);
+  useEffect(() => {
+    if (valid) lastReadable.current = current;
+  }, [valid, current]);
+  const reading = valid ? current : lastReadable.current;
+  const held = !valid;
+  const ui = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      editable: editor.isEditable,
+      action: frontmatterUiKey.getState(editor.state),
+    }),
+  });
+  const editable = ui.editable && !held;
+  const toggleRef = useRef<HTMLDivElement>(null);
+  const lastAction = useRef(ui.action?.token ?? 0);
+  const containerRef = useRef<HTMLFieldSetElement | null>(null);
+  const [cardOpen, setCardOpen] = useState(
+    () => node.textContent === "" && ui.action?.action === "add",
+  );
   const [openFieldId, setOpenFieldId] = useState<string | null>(null);
-  const write = useFieldWrite(editor, kind, slug);
+  const write = useFieldWrite(editor, kind, slug, getPos);
   const ownedKeys = kind === "skill" ? SKILL_OWNED_KEYS : AGENT_OWNED_KEYS;
   const anchored = useAnchoredFindings(fileFindings, reading, kind, ownedKeys);
   const modelQuery = useModelOptions(kind === "agent");
@@ -80,6 +113,7 @@ export function DefinitionFields({
   }, [openFieldId]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    handleEditorUndoKeyDown(editor, event, false);
     if (event.key !== "Escape" || !openFieldId || event.defaultPrevented) return;
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     event.preventDefault();
@@ -97,120 +131,92 @@ export function DefinitionFields({
     setOpenFieldId((current) => (current === id ? null : id));
   }, []);
 
-  const cardSummary = useMemo(
-    () =>
-      kind === "skill" ? summarizeSkillCard(reading) : summarizeAgentCard(reading, modelQuery.data),
-    [kind, modelQuery.data, reading],
-  );
+  useEffect(() => {
+    if (!ui.action || ui.action.token === lastAction.current) return;
+    lastAction.current = ui.action.token;
+    setCardOpen(true);
+    requestAnimationFrame(() => toggleRef.current?.querySelector("button")?.focus());
+  }, [ui.action]);
 
-  const errorCount = fileFindings.filter((f) => f.severity === "error").length;
-  const warningCount = fileFindings.filter((f) => f.severity === "warning").length;
+  const cardSummary = reading
+    ? kind === "skill"
+      ? summarizeSkillCard(reading)
+      : summarizeAgentCard(reading, modelQuery.data)
+    : undefined;
 
   return (
-    <section
+    <fieldset
       ref={containerRef}
+      className="m-0 min-w-0 border-0 p-0"
       data-definition-fields=""
       data-definition-kind={kind}
       data-definition-held={held || undefined}
-      aria-label={t`Properties`}
       onKeyDown={handleKeyDown}
-      className="@container/definition mb-4 rounded-md border border-border-subtle bg-ink-fill/40"
     >
-      <button
-        type="button"
-        data-definition-properties-toggle=""
-        aria-expanded={cardOpen}
-        onClick={() => {
-          setCardOpen((current) => {
-            if (current) setOpenFieldId(null);
-            return !current;
-          });
-        }}
-        className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground max-md:min-h-10 coarse:min-h-10"
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            "size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
-            cardOpen && "rotate-90",
-          )}
+      <div ref={toggleRef}>
+        <FrontmatterDisclosure
+          open={cardOpen}
+          summary={
+            held ? (
+              <span className="truncate text-destructive">{t`Unreadable YAML`}</span>
+            ) : (
+              <span className="truncate">{cardSummary}</span>
+            )
+          }
+          onToggle={() => {
+            if (cardOpen) setOpenFieldId(null);
+            setCardOpen(!cardOpen);
+          }}
         />
-        <span className={cn("shrink-0 font-medium", cardOpen && "text-foreground/90")}>
-          <Trans>Properties</Trans>
-        </span>
-        {!cardOpen && cardSummary ? (
-          <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">
-            {cardSummary}
-          </span>
-        ) : (
-          <span className="flex-1" />
-        )}
-        {!cardOpen && errorCount > 0 ? (
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-destructive">
-            <CircleAlert aria-hidden className="size-3.5" />
-            <span>{plural(errorCount, { one: "# error", other: "# errors" })}</span>
-          </span>
-        ) : !cardOpen && warningCount > 0 ? (
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-warning-ink">
-            <AlertTriangle aria-hidden className="size-3.5" />
-            <span>{plural(warningCount, { one: "# warning", other: "# warnings" })}</span>
-          </span>
-        ) : null}
-      </button>
+      </div>
 
       {cardOpen ? (
-        <div
-          className={cn(
-            "border-t border-border-subtle px-1.5 py-1.5",
-            held && "opacity-55 transition-opacity",
-          )}
-        >
-          {kind === "skill" ? (
-            <SkillFields
+        <div className={frontmatterFormClass}>
+          {held && (
+            <RawYamlRepair
               editor={editor}
-              slug={slug}
-              reading={reading}
-              findings={anchored}
-              editable={editable}
-              held={held}
-              openFieldId={openFieldId}
-              onToggleField={toggleField}
-              onOpenField={setOpenFieldId}
-              flashedFields={flashedFields}
-              write={write}
-            />
-          ) : (
-            <AgentFields
-              projectId={projectId}
-              editor={editor}
-              slug={slug}
-              reading={reading}
-              filesQuery={filesQuery}
-              findings={anchored}
-              editable={editable}
-              held={held}
-              openFieldId={openFieldId}
-              onToggleField={toggleField}
-              onOpenField={setOpenFieldId}
-              flashedFields={flashedFields}
-              write={write}
+              getPos={getPos}
+              text={node.textContent}
+              editable={ui.editable}
             />
           )}
+          {reading ? (
+            <div className={cn(held && "mt-2 opacity-55")}>
+              {kind === "skill" ? (
+                <SkillFields
+                  editor={editor}
+                  slug={slug}
+                  reading={reading}
+                  findings={anchored}
+                  editable={editable}
+                  held={held}
+                  openFieldId={openFieldId}
+                  onToggleField={toggleField}
+                  onOpenField={setOpenFieldId}
+                  flashedFields={flashedFields}
+                  write={write}
+                />
+              ) : (
+                <AgentFields
+                  projectId={projectId}
+                  editor={editor}
+                  slug={slug}
+                  reading={reading}
+                  filesQuery={filesQuery}
+                  findings={anchored}
+                  editable={editable}
+                  held={held}
+                  openFieldId={openFieldId}
+                  onToggleField={toggleField}
+                  onOpenField={setOpenFieldId}
+                  flashedFields={flashedFields}
+                  write={write}
+                />
+              )}
+            </div>
+          ) : null}
         </div>
       ) : null}
-    </section>
-  );
-}
-
-export function DefinitionFieldsSkeleton() {
-  return (
-    <div
-      data-definition-fields-skeleton=""
-      aria-hidden
-      className="mb-4 flex h-8 items-center gap-2 rounded-md border border-border-subtle bg-ink-fill/40 px-3"
-    >
-      <div className="h-3 w-16 animate-pulse rounded bg-ink-fill-strong" />
-      <div className="h-3 w-48 animate-pulse rounded bg-ink-fill-strong" />
-    </div>
+    </fieldset>
   );
 }

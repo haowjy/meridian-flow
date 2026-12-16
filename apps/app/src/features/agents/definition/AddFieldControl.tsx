@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
+import { ADD_PROPERTY_CLASS, PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
 import { ListRow } from "@/components/ui/list-row";
 import { ResponsivePicker } from "@/components/ui/responsive-menu";
 import { cn } from "@/lib/utils";
@@ -73,7 +73,7 @@ export function AddFieldControl({
           }}
           className={cn(
             PROPERTY_FIELD_CLASS,
-            "min-h-7 max-w-48 border-border-subtle bg-background py-1 font-mono text-xs text-foreground max-md:min-h-10",
+            "min-h-7 max-w-48 border-border-subtle bg-ink-fill py-1 font-mono text-xs text-foreground max-md:min-h-10",
           )}
         />
       </div>
@@ -92,11 +92,11 @@ export function AddFieldControl({
             type="button"
             disabled={held}
             data-definition-add-field=""
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-10 max-md:px-2.5 coarse:min-h-10 coarse:px-2.5"
+            className={ADD_PROPERTY_CLASS}
           >
-            <Plus aria-hidden className="size-3" />
+            <Plus aria-hidden className="size-3.5" />
             <span>
-              <Trans>Add</Trans>
+              <Trans>Add property</Trans>
             </span>
           </button>
         }

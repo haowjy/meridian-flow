@@ -1,12 +1,11 @@
-import type { Frontmatter } from "../../frontmatter.js";
+import { type Frontmatter, serializeFrontmatter } from "../../frontmatter.js";
 import type { BlockCodec } from "../../types.js";
 
 export const frontmatterCodec: BlockCodec<Frontmatter> = {
   name: "frontmatter",
 
   serialize(node) {
-    const yaml = node.textContent;
-    return yaml ? `---\n${yaml}\n---` : "---\n---";
+    return serializeFrontmatter(node.textContent);
   },
 
   parse(finding, { schema }) {

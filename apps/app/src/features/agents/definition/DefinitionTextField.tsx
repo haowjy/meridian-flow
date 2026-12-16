@@ -8,7 +8,7 @@ import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";
 
 export const DEFINITION_INPUT_BASE =
-  "focus-ring block w-full rounded-md border border-border-subtle bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60";
+  "focus-ring block w-full rounded-md border border-border-subtle bg-ink-fill px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function DefinitionNameInput({
   editor,

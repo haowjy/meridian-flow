@@ -36,7 +36,7 @@ import { PropertyKindIcon } from "./PropertyKindIcon";
 import { PropertyListField } from "./PropertyListField";
 import { PropertyMenu } from "./PropertyMenu";
 import { MobileSuggestionSheet, PropertySuggestionInput } from "./PropertySuggestionPopover";
-import { PROPERTY_FIELD_CLASS } from "./property-field";
+import { ADD_PROPERTY_CLASS, PROPERTY_FIELD_CLASS } from "./property-field";
 
 export type PropertyEntry = readonly [key: string, value: JsonValue];
 
@@ -280,7 +280,7 @@ export function PropertiesForm({
             data-exit-down=""
             disabled={held}
             onClick={startAdd}
-            className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-10 max-md:px-2.5 coarse:min-h-10 coarse:px-2.5"
+            className={ADD_PROPERTY_CLASS}
           >
             <Plus aria-hidden className="size-3.5" />
             <span>{addLabel ?? t`Add property`}</span>

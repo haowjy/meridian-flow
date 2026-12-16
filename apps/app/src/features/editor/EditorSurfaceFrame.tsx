@@ -8,7 +8,6 @@ export type EditorSurfaceFrameProps = {
   notices?: ReactNode;
   toolbarLeading?: ReactNode;
   toolbar?: ReactNode;
-  toolbarHeld?: ReactNode;
   toolbarTrailing?: ReactNode;
   subheader?: ReactNode;
   bottomNotices?: ReactNode;
@@ -26,7 +25,6 @@ export function EditorSurfaceFrame({
   notices,
   toolbarLeading,
   toolbar,
-  toolbarHeld,
   toolbarTrailing,
   subheader,
   bottomNotices,
@@ -51,22 +49,17 @@ export function EditorSurfaceFrame({
           {notices}
         </div>
       ) : null}
-      {toolbarLeading || toolbar || toolbarHeld || toolbarTrailing ? (
+      {toolbarLeading || toolbar || toolbarTrailing ? (
         <div
           className={cn(
             "flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11",
             !toolbar &&
-              !toolbarHeld &&
               "has-[[data-leading-slot]:empty]:has-[[data-document-identity-row]:empty]:hidden",
           )}
         >
           {toolbarLeading}
-          {toolbarLeading && (toolbar || toolbarHeld) ? (
-            <ToolbarDivider className="peer-empty:hidden" />
-          ) : null}
-          {toolbarHeld ? (
-            <div className="flex h-full min-w-0 flex-1 items-center">{toolbarHeld}</div>
-          ) : toolbar ? (
+          {toolbarLeading && toolbar ? <ToolbarDivider className="peer-empty:hidden" /> : null}
+          {toolbar ? (
             <div className="flex min-w-0 flex-1 items-center">{toolbar}</div>
           ) : (
             <div className="min-w-0 flex-1" />
