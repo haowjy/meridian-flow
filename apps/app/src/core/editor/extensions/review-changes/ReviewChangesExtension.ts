@@ -832,6 +832,7 @@ function rebuild(
 }
 
 function textEdits(tr: Transaction) {
+  // A drop links the moved text's blocks in `d.pieces`, which regroups rows.
   if (tr.getMeta("uiEvent") === "drop" || tr.getMeta(loroSyncKey) === REMOTE_META) return null;
   const touched = new Map<string, number>();
   for (const [i, step] of tr.steps.entries()) {
@@ -867,6 +868,7 @@ function updateReview(
     const docs = referenceOf(next, config);
     return rebuild(editor, next, config, docs && readReference(docs));
   }
+  // A write into a block the editor keeps restores removed blocks in the fork, not in ProseMirror.
   if (meta || !index || loroSyncKey.getState(old)?.kept.size)
     return rebuild(editor, next, config, reference);
   const touched = textEdits(tr);
