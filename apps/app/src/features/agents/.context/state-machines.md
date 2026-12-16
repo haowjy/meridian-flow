@@ -26,8 +26,9 @@ not the receipt. A fresh files read started after settlement never projects
 old receipts, even on the first load of the journal. A per-file action can remove the row that submitted it; its
 receipt lives in the package toolbar or manager frame instead.
 The active file toolbar projects local room edits before that query hears the
-server. At room durability, hand status back to the package read after it
-refreshes; room durability isn't publication. File Save and Discard capture
+server. At room acknowledgement, hand status back to the package read after
+it refreshes; room receipt and durability are not publication. File Save and
+Revert capture
 unacknowledged room writes in their command record. Delivery waits for that
 cut, so an immediate action includes the typing the writer just saw.
 

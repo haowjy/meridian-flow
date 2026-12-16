@@ -98,12 +98,13 @@ function LevelFileState({
 }) {
   useLingui();
   const files = useAgentFiles(projectId);
-  const localChange = usePendingFileEdit(projectId, writable ? session : null);
   const at = agentsLocationOf(sourceAddress(scheme, path));
   const file = agentFileAt(files?.files ?? null, scheme, path);
-  if (!at || !files) return null;
-  const pkg = { level: at.level, folder: packageFolderOf(at.path) };
-  const status = statusOf(files.packages, pkg);
+  const pkg = at ? { level: at.level, folder: packageFolderOf(at.path) } : null;
+  const status = pkg ? statusOf(files?.packages, pkg) : undefined;
+  const changed = status?.changes.some((change) => change.path === at?.path);
+  const localChange = usePendingFileEdit(projectId, writable && !changed ? session : null);
+  if (!at || !files || !pkg) return null;
   const trouble = fileTrouble(
     file,
     findingsOfFile(status?.findings ?? [], at.path.slice(pkg.folder.length)),
@@ -148,15 +149,19 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
     if (!session) return;
     let dirty = false;
     let epoch = 0;
-    const unsubscribe = session.subscribe(({ status }) => {
-      const next = status !== "syncing" && status !== "detached" && session.hasUnsavedEdits();
+    const unsubscribe = session.subscribe(({ status, serverHasLocalChanges }) => {
+      const next =
+        status !== "syncing" &&
+        status !== "detached" &&
+        !serverHasLocalChanges &&
+        session.hasUnsavedEdits();
       if (next === dirty) return;
       dirty = next;
       const cut = ++epoch;
       if (dirty) {
         setPending(session);
       } else {
-        // The room's durability acknowledgement can beat the package-status hint.
+        // Package reads can see acknowledged typing before the room's durability hint.
         void client
           .invalidateQueries({ queryKey: [...agentFilesKey(projectId), accountId] })
           .then(() => {
@@ -167,6 +172,7 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
     return () => {
       ++epoch;
       unsubscribe();
+      setPending((current) => (current === session ? null : current));
     };
   }, [accountId, client, projectId, session]);
   return pending === session && pending !== null;
