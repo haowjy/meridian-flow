@@ -41,9 +41,10 @@ function focusFieldElement(container: HTMLElement | null, fieldId: string): bool
   const reduceMotion =
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   row.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-  const focusable = row.querySelector<HTMLElement>(
-    'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), [tabindex]:not([tabindex="-1"])',
-  );
+  const focusable =
+    row.querySelector<HTMLElement>(
+      'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="switch"]:not(:disabled)',
+    ) ?? row.querySelector<HTMLElement>('button:not(:disabled), [tabindex]:not([tabindex="-1"])');
   focusable?.focus({ preventScroll: true });
   return true;
 }

@@ -33,13 +33,24 @@ export function AddFieldControl({
   const [addingCustom, setAddingCustom] = useState(false);
   const [customKey, setCustomKey] = useState("");
   const customInputRef = useRef<HTMLInputElement | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
 
   if (!editable) return null;
 
+  const trimmedCustomKey = customKey.trim();
+  const isDuplicateCustomKey = Boolean(trimmedCustomKey) && !canAddCustomKey(trimmedCustomKey);
+
+  const cancelCustom = (restoreFocus: boolean) => {
+    setAddingCustom(false);
+    setCustomKey("");
+    if (restoreFocus) {
+      requestAnimationFrame(() => addButtonRef.current?.focus());
+    }
+  };
+
   const commitCustomKey = () => {
-    const trimmed = customKey.trim();
-    if (!trimmed || !canAddCustomKey(trimmed)) return;
-    if (onAddCustomKey(trimmed)) {
+    if (!trimmedCustomKey || isDuplicateCustomKey) return;
+    if (onAddCustomKey(trimmedCustomKey)) {
       setAddingCustom(false);
       setCustomKey("");
     }
@@ -47,7 +58,7 @@ export function AddFieldControl({
 
   if (addingCustom) {
     return (
-      <div className="flex items-center gap-1.5 px-2 py-1">
+      <div className="flex w-full items-center gap-3 rounded-sm px-2 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1">
         <input
           ref={customInputRef}
           type="text"
@@ -55,6 +66,7 @@ export function AddFieldControl({
           onChange={(event) => setCustomKey(event.target.value)}
           placeholder={t`Field name`}
           aria-label={t`New field name`}
+          aria-invalid={isDuplicateCustomKey || undefined}
           readOnly={held}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -63,19 +75,23 @@ export function AddFieldControl({
             } else if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
-              setAddingCustom(false);
-              setCustomKey("");
+              cancelCustom(true);
             }
           }}
           onBlur={() => {
-            if (!customKey.trim()) setAddingCustom(false);
+            if (!trimmedCustomKey || isDuplicateCustomKey) cancelCustom(false);
             else commitCustomKey();
           }}
           className={cn(
             PROPERTY_FIELD_CLASS,
-            "min-h-7 max-w-48 border-border-subtle bg-ink-fill py-1 font-mono text-xs text-foreground max-md:min-h-10",
+            "w-28 shrink-0 border-border-subtle bg-ink-fill px-2 py-1 font-mono text-xs leading-4 text-foreground max-md:min-h-10 @max-sm/frontmatter:w-full",
           )}
         />
+        {isDuplicateCustomKey ? (
+          <span role="status" className="px-2 text-xs text-warning-ink">
+            <Trans>Already used</Trans>
+          </span>
+        ) : null}
       </div>
     );
   }
@@ -89,6 +105,7 @@ export function AddFieldControl({
         contentClassName="w-80"
         trigger={
           <button
+            ref={addButtonRef}
             type="button"
             disabled={held}
             data-definition-add-field=""

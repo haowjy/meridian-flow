@@ -18,6 +18,8 @@ export function PropertyListField({
   held,
   inputRef,
   onCommit,
+  onEmptyEnter,
+  onEmptyEscape,
 }: {
   editor: Editor;
   fieldKey: string;
@@ -27,6 +29,8 @@ export function PropertyListField({
   held: boolean;
   inputRef?: (el: HTMLInputElement | null) => void;
   onCommit: (next: (string | number | boolean)[]) => boolean;
+  onEmptyEnter?: () => void;
+  onEmptyEscape?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -144,16 +148,32 @@ export function PropertyListField({
                   close();
                   return;
                 }
+                if (event.key === "Enter" && onEmptyEnter) {
+                  event.preventDefault();
+                  close();
+                  onEmptyEnter();
+                  return;
+                }
               }
               if (event.key === "Backspace" && draft === "" && values.length > 0) {
                 event.preventDefault();
                 removeAt(values.length - 1);
                 return;
               }
-              if (event.key === "Escape" && draft !== "") {
-                event.preventDefault();
-                setDraft("");
-                return;
+              if (event.key === "Escape") {
+                if (draft !== "") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDraft("");
+                  return;
+                }
+                if (onEmptyEscape) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  close();
+                  onEmptyEscape();
+                  return;
+                }
               }
               if (draft !== "" && isEditorUndoKey(event)) {
                 event.stopPropagation();

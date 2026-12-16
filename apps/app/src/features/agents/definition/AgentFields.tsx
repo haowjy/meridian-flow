@@ -4,7 +4,7 @@ import type { AgentFiles } from "@meridian/contracts/agents";
 import type { FieldDef, AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import type { PropertyChange } from "@/core/properties/yaml-write";
 import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
@@ -13,7 +13,12 @@ import { AgentSkillsField, AgentSubagentsField } from "./AgentTokensField";
 import { AgentToolsField } from "./AgentToolsField";
 import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
 import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
-import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
+import {
+  type CloseField,
+  DefinitionDescriptionInput,
+  DefinitionNameInput,
+  isStayingInFieldRow,
+} from "./DefinitionTextField";
 import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
 import {
   initialValueForShape,
@@ -41,6 +46,7 @@ export function AgentFields({
   openFieldId,
   onToggleField,
   onOpenField,
+  onCloseField,
   flashedFields,
   write,
 }: {
@@ -55,6 +61,7 @@ export function AgentFields({
   openFieldId: string | null;
   onToggleField: (id: string) => void;
   onOpenField: (id: string) => void;
+  onCloseField: (id: string, options?: { restoreFocus?: boolean }) => void;
   flashedFields: ReadonlySet<string>;
   write: WriteField;
 }) {
@@ -235,13 +242,13 @@ export function AgentFields({
         flashed={flashedFields.has("name")}
       >
         <DefinitionNameInput
-          editor={editor}
           value={fields.name ?? ""}
           placeholder={slug}
           ariaLabel={t`Name`}
           editable={editable}
           held={held}
           write={write}
+          onClose={(opts) => onCloseField("name", opts)}
         />
       </PropertyFieldRow>
 
@@ -257,13 +264,13 @@ export function AgentFields({
           flashed={flashedFields.has("description")}
         >
           <DefinitionDescriptionInput
-            editor={editor}
             value={fields.description ?? ""}
             placeholder={t`What it does, and when to pick it`}
             ariaLabel={t`Description`}
             editable={editable}
             held={held}
             write={write}
+            onClose={(opts) => onCloseField("description", opts)}
           />
         </PropertyFieldRow>
       ) : null}
@@ -278,43 +285,13 @@ export function AgentFields({
         findings={roleFindings}
         flashed={flashedFields.has("mode")}
       >
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <SegmentedTabs
-            label={t`Role`}
-            value={effectiveRole}
-            onChange={handleRoleChange}
-            allowDeselect
-            options={[
-              {
-                value: "primary",
-                label: t`Primary`,
-                tooltip: t`Listed in the chat picker (not in other Agents' subagent roster). Click again to clear.`,
-                disabled: !editable,
-              },
-              {
-                value: "subagent",
-                label: t`Subagent`,
-                tooltip: t`Listed in other Agents' subagent roster (not in the chat picker). Click again to clear.`,
-                disabled: !editable,
-              },
-            ]}
-          />
-          {effectiveRole !== null && editable ? (
-            <button
-              type="button"
-              disabled={held}
-              onClick={() => handleRoleChange(null)}
-              className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-10 max-md:px-2.5 coarse:min-h-10 coarse:px-2.5"
-            >
-              <X aria-hidden className="size-3" />
-              <span>
-                <Trans>
-                  Clear<span className="sr-only"> role</span>
-                </Trans>
-              </span>
-            </button>
-          ) : null}
-        </div>
+        <InlineRoleField
+          value={effectiveRole}
+          editable={editable}
+          held={held}
+          onChange={handleRoleChange}
+          onClose={(opts) => onCloseField("mode", opts)}
+        />
         {roleUnaddressable ? <UnaddressableRowNotice /> : null}
       </PropertyFieldRow>
 
@@ -329,6 +306,7 @@ export function AgentFields({
         effortVisible={hasEffort}
         effortOpen={openFieldId === "effort"}
         onToggleEffort={() => onToggleField("effort")}
+        onCloseEffort={(opts) => onCloseField("effort", opts)}
         modelsFlashed={flashedFields.has("models")}
         effortFlashed={flashedFields.has("effort")}
         write={write}
@@ -389,6 +367,7 @@ export function AgentFields({
           flowUse={flowUseOf("agent", def.key)}
           open={openFieldId === def.key}
           onToggle={() => onToggleField(def.key)}
+          onClose={(opts) => onCloseField(def.key, opts)}
           findings={findings.get(`field:${def.key}`)}
           editable={editable}
           held={held}
@@ -413,6 +392,7 @@ export function AgentFields({
             unknownMark={unknownDiagnostic?.message}
             open={openFieldId === key}
             onToggle={() => onToggleField(key)}
+            onClose={(opts) => onCloseField(key, opts)}
             findings={rowFindings}
             editable={editable}
             held={held}
@@ -431,5 +411,87 @@ export function AgentFields({
         onAddCustomKey={addCustomKey}
       />
     </div>
+  );
+}
+
+function InlineRoleField({
+  value,
+  editable,
+  held,
+  onChange,
+  onClose,
+}: {
+  value: RoleValue | null;
+  editable: boolean;
+  held: boolean;
+  onChange: (next: RoleValue | null) => void;
+  onClose: CloseField;
+}) {
+  const initialRef = useRef(value);
+  const groupRef = useRef<HTMLFieldSetElement | null>(null);
+
+  useEffect(() => {
+    const first = groupRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    first?.focus({ preventScroll: true });
+  }, []);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLFieldSetElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (value !== initialRef.current) onChange(initialRef.current);
+      onClose({ restoreFocus: true });
+    }
+  };
+
+  const handleBlur = (event: FocusEvent<HTMLFieldSetElement>) => {
+    if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
+      onClose({ restoreFocus: false });
+    }
+  };
+
+  return (
+    <fieldset
+      ref={groupRef}
+      onKeyDown={handleKeyDown}
+      onBlur={handleBlur}
+      className="m-0 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-0 p-0"
+    >
+      <SegmentedTabs
+        label={t`Role`}
+        value={value}
+        onChange={onChange}
+        allowDeselect
+        options={[
+          {
+            value: "primary",
+            label: t`Primary`,
+            tooltip: t`Listed in the chat picker (not in other Agents' subagent roster). Click again to clear.`,
+            disabled: !editable,
+          },
+          {
+            value: "subagent",
+            label: t`Subagent`,
+            tooltip: t`Listed in other Agents' subagent roster (not in the chat picker). Click again to clear.`,
+            disabled: !editable,
+          },
+        ]}
+      />
+      {value !== null && editable ? (
+        <button
+          type="button"
+          disabled={held}
+          onClick={() => onChange(null)}
+          className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-10 max-md:px-2.5 coarse:min-h-10 coarse:px-2.5"
+        >
+          <X aria-hidden className="size-3" />
+          <span>
+            <Trans>
+              Clear<span className="sr-only"> role</span>
+            </Trans>
+          </span>
+        </button>
+      ) : null}
+    </fieldset>
   );
 }
