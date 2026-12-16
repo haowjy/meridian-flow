@@ -51,8 +51,9 @@ Protocol auth failures encode reasons in the message, not appCode. Unknown
 documents may be waiting for a create; retry rather than throwing away the copy.
 An account mismatch ends the old account's lifetime. Access-change rejoin shows
 read-only immediately and waits for the new Join's scope and read-only
-reason. Server-error rejoins and repeated rejoins back off with `RETRY_MS` instead of reconnecting in a tight loop. Expired sign-in stays
-visible across retry closes until a Join answers.
+reason. Server-error rejoins and repeated rejoins back off with `RETRY_MS`
+instead of reconnecting in a tight loop. Expired sign-in stays visible across
+retry closes until a Join answers.
 
 ## Access scope
 
