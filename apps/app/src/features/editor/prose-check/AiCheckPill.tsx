@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
-import type { DocumentCheck, LocalDetector } from "@/core/prose-check";
+import { type DocumentCheck, downloadProgress, type LocalDetector } from "@/core/prose-check";
 import { cn } from "@/lib/utils";
 
 type AiCheckPillProps = {
@@ -30,10 +30,7 @@ function getPillPresentation(
   const { state } = detector;
 
   if (state.kind === "downloading") {
-    const pct = Math.min(
-      100,
-      Math.max(0, Math.round((state.receivedBytes / Math.max(1, state.totalBytes)) * 100)),
-    );
+    const pct = downloadProgress(state.receivedBytes, state.totalBytes);
     return {
       dotClass: "bg-primary prose-check-pill-pulse",
       label: <Trans>{pct}%</Trans>,
@@ -122,25 +119,23 @@ export function AiCheckPill({
   const { dotClass, label } = getPillPresentation(detector, documentCheck, flaggedCount, highCount);
 
   return (
-    <span className="inline-flex items-center gap-2.5 not-last:after:h-3 not-last:after:w-px not-last:after:bg-border not-last:after:content-['']">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={onTogglePin}
-        onPointerEnter={onPointerEnter}
-        onPointerLeave={onPointerLeave}
-        aria-expanded={expanded}
-        aria-haspopup="dialog"
-        aria-label={t`AI check`}
-        data-prose-check-pill
-        className={cn(
-          "focus-ring -mx-1 -my-0.5 inline-flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums text-foreground transition-colors hover:bg-ink-fill",
-          expanded && "bg-ink-fill",
-        )}
-      >
-        <span className={cn("size-[7px] shrink-0 rounded-full", dotClass)} aria-hidden />
-        <span>{label}</span>
-      </button>
-    </span>
+    <button
+      ref={triggerRef}
+      type="button"
+      onClick={onTogglePin}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      aria-expanded={expanded}
+      aria-haspopup="dialog"
+      aria-label={t`AI check`}
+      data-prose-check-pill
+      className={cn(
+        "focus-ring -mx-1 -my-0.5 inline-flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums text-foreground transition-colors hover:bg-ink-fill",
+        expanded && "bg-ink-fill",
+      )}
+    >
+      <span className={cn("size-[7px] shrink-0 rounded-full", dotClass)} aria-hidden />
+      <span>{label}</span>
+    </button>
   );
 }

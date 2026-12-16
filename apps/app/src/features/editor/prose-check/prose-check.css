@@ -8,34 +8,38 @@
   transition: background-color 180ms ease-out;
 }
 
-/* Inline MELD hotspot underlines — wavy underline only, never background fill
-   so Flow's yellow comment highlights (--color-comment-bg) stay distinct. */
-.meridian-editor .ProseMirror .prose-check-meld {
+/* Inline MELD hotspot underlines — shared by editor marks and bubble rows.
+   Wavy underline only, never background fill so Flow's yellow comment
+   highlights (--color-comment-bg) stay distinct. */
+.prose-check-squiggle {
   text-decoration-line: underline;
   text-decoration-style: wavy;
   text-decoration-thickness: 1.5px;
   text-decoration-skip-ink: none;
   text-underline-offset: 3px;
+}
+
+.prose-check-squiggle-high {
+  text-decoration-color: color-mix(in oklab, var(--color-cinnabar) 72%, transparent);
+}
+
+.prose-check-squiggle-moderate {
+  text-decoration-color: color-mix(in oklab, var(--color-warning) 82%, transparent);
+}
+
+.meridian-editor .ProseMirror .prose-check-squiggle {
   cursor: pointer;
   border-radius: 2px;
   transition: background-color var(--default-transition-duration) ease-out;
 }
 
-.meridian-editor .ProseMirror .prose-check-meld-high {
-  text-decoration-color: color-mix(in oklab, var(--color-cinnabar) 72%, transparent);
-}
-
-.meridian-editor .ProseMirror .prose-check-meld-high:hover,
-.meridian-editor .ProseMirror .prose-check-meld-high.is-active {
+.meridian-editor .ProseMirror .prose-check-squiggle-high:hover,
+.meridian-editor .ProseMirror .prose-check-squiggle-high.is-active {
   background: color-mix(in oklab, var(--color-cinnabar) 10%, transparent);
 }
 
-.meridian-editor .ProseMirror .prose-check-meld-moderate {
-  text-decoration-color: color-mix(in oklab, var(--color-warning) 82%, transparent);
-}
-
-.meridian-editor .ProseMirror .prose-check-meld-moderate:hover,
-.meridian-editor .ProseMirror .prose-check-meld-moderate.is-active {
+.meridian-editor .ProseMirror .prose-check-squiggle-moderate:hover,
+.meridian-editor .ProseMirror .prose-check-squiggle-moderate.is-active {
   background: color-mix(in oklab, var(--color-warning) 14%, transparent);
 }
 

@@ -1,2 +1,3 @@
-export { LocalDetectorSettingsRow } from "./LocalDetectorSettingsRow";
-export { useProseCheckController } from "./ProseCheckSurface";
+export { AiCheckStatus } from "./AiCheckStatus";
+export { FindingCardHost } from "./FindingCard";
+export { ProseCheckProvider, ProseCheckRuntime } from "./prose-check-bridge";

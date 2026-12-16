@@ -14,8 +14,6 @@ export type EditorSurfaceFrameProps = {
   bottomNotices?: ReactNode;
   bottomDock?: ReactNode;
   bottomTrailing?: ReactNode;
-  bottomTrailingAbove?: ReactNode;
-  bottomTrailingRef?: Ref<HTMLDivElement>;
   hasBottomDock?: boolean;
   commentMargin?: boolean;
   children: ReactNode;
@@ -34,8 +32,6 @@ export function EditorSurfaceFrame({
   bottomNotices,
   bottomDock,
   bottomTrailing,
-  bottomTrailingAbove,
-  bottomTrailingRef,
   hasBottomDock = false,
   commentMargin = false,
   children,
@@ -91,7 +87,7 @@ export function EditorSurfaceFrame({
       >
         {children}
       </div>
-      {bottomNotices || bottomDock || bottomTrailing || bottomTrailingAbove ? (
+      {bottomNotices || bottomDock || bottomTrailing ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
           {bottomNotices || bottomDock ? (
             <div className="flex flex-col items-center gap-2 px-3 pb-20">
@@ -99,19 +95,9 @@ export function EditorSurfaceFrame({
               {bottomDock}
             </div>
           ) : null}
-          {bottomTrailing || bottomTrailingAbove ? (
-            <div
-              ref={bottomTrailingRef}
-              className="pointer-events-none absolute right-4 bottom-3 z-30 flex max-w-[calc(100%-2rem)] flex-col items-end"
-            >
-              {bottomTrailingAbove ? (
-                <div className="pointer-events-auto">{bottomTrailingAbove}</div>
-              ) : null}
-              {bottomTrailing ? (
-                <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden">
-                  {bottomTrailing}
-                </div>
-              ) : null}
+          {bottomTrailing ? (
+            <div className="pointer-events-auto absolute right-4 bottom-3 z-30 flex max-w-[calc(100%-2rem)] items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden">
+              {bottomTrailing}
             </div>
           ) : null}
         </div>

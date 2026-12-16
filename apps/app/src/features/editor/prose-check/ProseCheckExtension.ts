@@ -57,7 +57,7 @@ function blockDecorations(
 
   if (!isParagraphFlagged(result)) return decorations;
   const bandClass =
-    result.meld.band === "high" ? "prose-check-meld-high" : "prose-check-meld-moderate";
+    result.meld.band === "high" ? "prose-check-squiggle-high" : "prose-check-squiggle-moderate";
   for (const finding of result.findings) {
     for (const range of mapRawSpanToPmRanges(block, finding.start, finding.end)) {
       decorations.push(
@@ -67,8 +67,8 @@ function blockDecorations(
           {
             class:
               activeFindingId === finding.id
-                ? `prose-check-meld ${bandClass} is-active`
-                : `prose-check-meld ${bandClass}`,
+                ? `prose-check-squiggle ${bandClass} is-active`
+                : `prose-check-squiggle ${bandClass}`,
             "data-prose-check-finding": finding.id,
             "data-prose-check-block": block.blockId,
           },
@@ -253,11 +253,19 @@ export function syncProseCheckDecorations(editor: Editor, input: DisplayInput): 
   editor.view.dispatch(tr);
 }
 
-/** Flashes the paragraph and scrolls to it; given a span, puts the caret on that phrase. */
-export function flashProseCheckBlock(
+export type JumpTargetOptions = {
+  span?: { start: number; end: number };
+  /** True when the editor should take focus; false when a finding popover will take focus instead. */
+  focusEditor?: boolean;
+  /** Instant scroll when a popover mounts right after, so it anchors to the scrolled rect. */
+  instant?: boolean;
+};
+
+/** Flashes the paragraph, scrolls to it, and optionally places the caret on a flagged phrase. */
+export function jumpToProseCheckTarget(
   editor: Editor,
   blockId: string,
-  span?: { start: number; end: number },
+  options?: JumpTargetOptions,
 ): void {
   if (editor.isDestroyed || !proseCheckPluginKey.get(editor.state)) return;
   const prior = flashTimers.get(editor);
@@ -270,27 +278,29 @@ export function flashProseCheckBlock(
   tr.setMeta("addToHistory", false);
   editor.view.dispatch(tr);
 
-  requestAnimationFrame(() => {
-    if (editor.isDestroyed) return;
-    const target = extractEligibleBlocks(editor.state.doc).find((b) => b.blockId === blockId);
-    if (!target) return;
+  const target = extractEligibleBlocks(editor.state.doc).find((b) => b.blockId === blockId);
+  if (target) {
     const reduceMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const from = span ? mapRawSpanToPmRanges(target, span.start, span.end)[0]?.from : undefined;
+    const behavior: ScrollBehavior = options?.instant || reduceMotion ? "auto" : "smooth";
+    const from = options?.span
+      ? mapRawSpanToPmRanges(target, options.span.start, options.span.end)[0]?.from
+      : undefined;
     if (from !== undefined) {
       const view = editor.view;
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from)));
-      view.focus();
+      if (options?.focusEditor !== false) view.focus();
       const { node } = view.domAtPos(from);
       const anchor = node instanceof HTMLElement ? node : node.parentElement;
-      anchor?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-      return;
+      anchor?.scrollIntoView({ block: "center", behavior });
+    } else {
+      const dom = editor.view.nodeDOM(target.pos);
+      if (dom instanceof HTMLElement) {
+        dom.scrollIntoView({ block: "center", behavior });
+      }
     }
-    const dom = editor.view.nodeDOM(target.pos);
-    if (!(dom instanceof HTMLElement)) return;
-    dom.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-  });
+  }
 
   flashTimers.set(
     editor,

@@ -49,7 +49,7 @@ the caret or clicking prose while closed never unfolds the margin.
 
 ## AI check finding card
 
-Owned by [`useProseCheckController`](../prose-check/ProseCheckSurface.tsx). An underlined
+Owned by [`FindingCardHost`](../prose-check/FindingCard.tsx). An underlined
 phrase is the only AI check mark in the prose; its card carries the paragraph's score.
 
 ```mermaid

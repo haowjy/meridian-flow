@@ -1,13 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Info } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { Switch } from "@/components/ui/switch";
 import {
   type DocumentCheck,
+  downloadProgress,
   type FlaggedSpan,
   type LocalDetector,
   MELD_DOWNLOAD_MB,
@@ -18,11 +19,11 @@ import {
 import { cn } from "@/lib/utils";
 import { ExperimentalTag } from "./ExperimentalTag";
 import type { ExtractedBlock } from "./extract-blocks";
+import type { FindingSnippet } from "./finding-snippets";
+import { useHoverOpen } from "./useHoverOpen";
 
 const downloadMb = MELD_DOWNLOAD_MB;
 const minFreeGb = MELD_MIN_FREE_GB;
-
-export type FindingSnippet = { before: string; phrase: string; after: string };
 
 export type ElevatedParagraphItem = {
   block: ExtractedBlock;
@@ -124,64 +125,45 @@ export function AiCheckBubble({
 
   if (state.kind === "unsupported") return null;
 
+  const settingsButton = (
+    <Button variant="quiet" size="meta" onClick={onOpenSettings}>
+      <Trans>Settings</Trans>
+    </Button>
+  );
+
   // 1. Not downloaded (with or without lastError)
   if (state.kind === "not_downloaded") {
     if (state.lastError) {
       const isStorage = state.lastError === "storage";
       return (
-        <BubbleFrame>
-          <BubbleHeader
-            title={<Trans>AI check</Trans>}
-            right={
-              <Button variant="quiet" size="meta" onClick={onOpenSettings}>
-                <Trans>Settings</Trans>
-              </Button>
-            }
-          />
-          <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-foreground">
-                  {isStorage ? <Trans>Not enough space</Trans> : <Trans>Couldn’t download</Trans>}
-                </div>
-                {isStorage ? (
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
-                    <Trans>Free about {minFreeGb} GB, then retry.</Trans>
-                  </div>
-                ) : null}
-              </div>
-              <Button
-                variant={isStorage ? "ghost" : "default"}
-                size="xs"
-                onClick={() => detector.retry()}
-              >
-                <Trans>Retry</Trans>
-              </Button>
-            </div>
-          </div>
-        </BubbleFrame>
+        <StatusBubble
+          right={settingsButton}
+          heading={isStorage ? <Trans>Not enough space</Trans> : <Trans>Couldn’t download</Trans>}
+          detail={isStorage ? <Trans>Free about {minFreeGb} GB, then retry.</Trans> : undefined}
+          bold
+          action={
+            <Button
+              variant={isStorage ? "ghost" : "default"}
+              size="xs"
+              onClick={() => detector.retry()}
+            >
+              <Trans>Retry</Trans>
+            </Button>
+          }
+        />
       );
     }
 
     return (
-      <BubbleFrame>
-        <BubbleHeader
-          title={<Trans>AI check</Trans>}
-          subtitle={<Trans>Flags paragraphs that may read as AI-written</Trans>}
-        />
-        <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs text-foreground">
-                <Trans>{downloadMb} MB download</Trans>
-              </div>
-            </div>
-            <Button size="xs" onClick={() => detector.download()}>
-              <Trans>Download</Trans>
-            </Button>
-          </div>
-        </div>
-      </BubbleFrame>
+      <StatusBubble
+        subtitle={<Trans>Flags paragraphs that may read as AI-written</Trans>}
+        heading={<Trans>{downloadMb} MB download</Trans>}
+        action={
+          <Button size="xs" onClick={() => detector.download()}>
+            <Trans>Download</Trans>
+          </Button>
+        }
+      />
     );
   }
 
@@ -189,89 +171,54 @@ export function AiCheckBubble({
   if (state.kind === "downloading") {
     const receivedMb = toMegabytes(state.receivedBytes);
     const totalMb = Math.max(1, toMegabytes(state.totalBytes));
-    const pct = Math.min(
-      100,
-      Math.max(0, Math.round((state.receivedBytes / Math.max(1, state.totalBytes)) * 100)),
-    );
-
+    const pct = downloadProgress(state.receivedBytes, state.totalBytes);
     return (
-      <BubbleFrame>
-        <BubbleHeader
-          title={<Trans>AI check</Trans>}
-          subtitle={<Trans>Flags paragraphs that may read as AI-written</Trans>}
-        />
-        <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs tabular-nums text-foreground">
-                <Trans>
-                  Downloading {receivedMb} of {totalMb} MB
-                </Trans>
-              </div>
-            </div>
-            <Button variant="quiet" size="xs" onClick={() => detector.cancelDownload()}>
-              <Trans>Cancel</Trans>
-            </Button>
-          </div>
-          <Progress value={pct} label={t`Downloading AI check`} className="w-full" />
-        </div>
-      </BubbleFrame>
+      <StatusBubble
+        subtitle={<Trans>Flags paragraphs that may read as AI-written</Trans>}
+        heading={
+          <span className="tabular-nums">
+            <Trans>
+              Downloading {receivedMb} of {totalMb} MB
+            </Trans>
+          </span>
+        }
+        action={
+          <Button variant="quiet" size="xs" onClick={() => detector.cancelDownload()}>
+            <Trans>Cancel</Trans>
+          </Button>
+        }
+        footer={<Progress value={pct} label={t`Downloading AI check`} className="w-full" />}
+      />
     );
   }
 
   // 3. Turned off (cached on device)
   if (!state.enabled) {
     return (
-      <BubbleFrame>
-        <BubbleHeader
-          title={<Trans>AI check</Trans>}
-          right={
-            <Button variant="quiet" size="meta" onClick={onOpenSettings}>
-              <Trans>Settings</Trans>
-            </Button>
-          }
-        />
-        <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs text-foreground">
-                <Trans>Turned off</Trans>
-              </div>
-            </div>
-            <Button size="xs" onClick={() => detector.setEnabled(true)}>
-              <Trans>Turn on</Trans>
-            </Button>
-          </div>
-        </div>
-      </BubbleFrame>
+      <StatusBubble
+        right={settingsButton}
+        heading={<Trans>Turned off</Trans>}
+        action={
+          <Button size="xs" onClick={() => detector.setEnabled(true)}>
+            <Trans>Turn on</Trans>
+          </Button>
+        }
+      />
     );
   }
 
   // 4. Stopped after runtime/memory error
   if (state.runtime === "unavailable") {
     return (
-      <BubbleFrame>
-        <BubbleHeader
-          title={<Trans>AI check</Trans>}
-          right={
-            <Button variant="quiet" size="meta" onClick={onOpenSettings}>
-              <Trans>Settings</Trans>
-            </Button>
-          }
-        />
-        <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs text-foreground">
-                <Trans>Stopped after an error</Trans>
-              </div>
-            </div>
-            <Button size="xs" onClick={() => detector.retry()}>
-              <Trans>Retry</Trans>
-            </Button>
-          </div>
-        </div>
-      </BubbleFrame>
+      <StatusBubble
+        right={settingsButton}
+        heading={<Trans>Stopped after an error</Trans>}
+        action={
+          <Button size="xs" onClick={() => detector.retry()}>
+            <Trans>Retry</Trans>
+          </Button>
+        }
+      />
     );
   }
 
@@ -313,14 +260,7 @@ export function AiCheckBubble({
           <Progress value={scanPct} label={t`Paragraphs checked`} className="w-full" />
         </>
       ) : (
-        <BubbleHeader
-          title={<Trans>AI check</Trans>}
-          right={
-            <Button variant="quiet" size="meta" onClick={onOpenSettings}>
-              <Trans>Settings</Trans>
-            </Button>
-          }
-        />
+        <BubbleHeader title={<Trans>AI check</Trans>} right={settingsButton} />
       )}
 
       {elevated.length > 0 ? (
@@ -363,7 +303,7 @@ export function AiCheckBubble({
       ) : null}
 
       {elevated.length > 0 || nextPending ? (
-        <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
+        <div className="-mx-1 flex min-h-0 max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
           {shown.map((item) => (
             <FindingJumpRow
               key={item.block.blockId}
@@ -455,12 +395,48 @@ function BandFilter({
   );
 }
 
+function StatusBubble({
+  subtitle,
+  right,
+  heading,
+  detail,
+  bold,
+  action,
+  footer,
+}: {
+  subtitle?: React.ReactNode;
+  right?: React.ReactNode;
+  heading: React.ReactNode;
+  detail?: React.ReactNode;
+  bold?: boolean;
+  action: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  return (
+    <BubbleFrame>
+      <BubbleHeader title={<Trans>AI check</Trans>} subtitle={subtitle} right={right} />
+      <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className={cn("text-xs text-foreground", bold && "font-semibold")}>{heading}</div>
+            {detail ? (
+              <div className="mt-0.5 text-[11px] text-muted-foreground">{detail}</div>
+            ) : null}
+          </div>
+          {action}
+        </div>
+        {footer}
+      </div>
+    </BubbleFrame>
+  );
+}
+
 function BubbleFrame({ children }: { children: React.ReactNode }) {
   return (
     <div
       role="dialog"
       aria-label={t`AI check summary`}
-      className="flex max-h-[calc(100dvh-7rem)] w-[312px] max-w-[calc(100vw-2rem)] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-card p-3 text-left text-foreground shadow-float"
+      className="flex max-h-[calc(100dvh-7rem)] w-[312px] max-w-[calc(100vw-2rem)] flex-col gap-2.5 overscroll-contain rounded-xl border border-border-subtle bg-card p-3 text-left text-foreground shadow-float"
     >
       {children}
     </div>
@@ -501,38 +477,49 @@ function BubbleHeader({
  * and moving onto a portalled card would count as leaving it.
  */
 function AboutAiCheck() {
-  const [open, setOpen] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    setOpen(true);
-  };
-  const hide = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setOpen(false), 150);
-  };
-  useEffect(
-    () => () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    },
-    [],
-  );
+  const hover = useHoverOpen();
+  const rootRef = useRef<HTMLSpanElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!hover.open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      const focusInside = rootRef.current?.contains(document.activeElement) ?? false;
+      hover.closeNow();
+      if (focusInside) buttonRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [hover.open, hover.closeNow]);
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: hover over the icon or the card keeps it open; the button handles keyboard and click.
-    <span onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide}>
+    <span
+      ref={rootRef}
+      onPointerEnter={hover.openNow}
+      onPointerLeave={hover.scheduleClose}
+      onFocus={hover.openNow}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) hover.scheduleClose();
+      }}
+    >
       <button
+        ref={buttonRef}
         type="button"
         aria-label={t`About AI check`}
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        aria-expanded={hover.open}
+        onClick={hover.toggle}
         className={cn(
           "focus-ring inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground",
-          open && "bg-ink-fill text-foreground",
+          hover.open && "bg-ink-fill text-foreground",
         )}
       >
         <Info className="size-3.5" aria-hidden />
       </button>
-      {open ? (
+      {hover.open ? (
         <div className="absolute top-full right-0 left-0 z-10 mt-1 flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-card px-2.5 py-2 text-[11.5px] font-normal leading-relaxed text-muted-foreground shadow-float">
           <p className="m-0">
             <Trans>
@@ -542,24 +529,27 @@ function AboutAiCheck() {
             </Trans>
           </p>
           <p className="m-0">
-            <Trans>Currently uses MELD:</Trans>{" "}
-            <a
-              href={MELD_PAPER_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="focus-ring rounded text-foreground underline underline-offset-2"
-            >
-              <Trans>paper</Trans>
-            </a>
-            {" · "}
-            <a
-              href={MELD_MODEL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="focus-ring rounded text-foreground underline underline-offset-2"
-            >
-              <Trans>model</Trans>
-            </a>
+            <Trans>
+              Currently uses MELD (
+              <a
+                href={MELD_PAPER_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="focus-ring rounded text-foreground underline underline-offset-2"
+              >
+                paper
+              </a>
+              ,{" "}
+              <a
+                href={MELD_MODEL_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="focus-ring rounded text-foreground underline underline-offset-2"
+              >
+                model
+              </a>
+              ).
+            </Trans>
           </p>
         </div>
       ) : null}
@@ -583,32 +573,32 @@ function FindingJumpRow({
   onIgnore?: () => void;
 }) {
   return (
-    <div className="group relative flex items-start rounded-md transition-colors hover:bg-ink-fill">
+    <div className="group flex items-start gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-ink-fill">
       <button
         type="button"
         onClick={onClick}
-        className="focus-ring flex min-w-0 flex-1 items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left"
+        className="focus-ring min-w-0 flex-1 self-stretch rounded text-left"
       >
-        <div className="min-w-0 flex-1">
-          <div className="text-xs leading-normal text-muted-foreground">
-            {snippet.before}
-            {snippet.phrase ? (
-              <span
-                className={cn(
-                  "text-foreground underline decoration-wavy decoration-[1.25px] underline-offset-2 [text-decoration-skip-ink:none]",
-                  band === "high" ? "decoration-cinnabar/70" : "decoration-warning/80",
-                )}
-              >
-                {snippet.phrase}
-              </span>
-            ) : null}
-            {snippet.after}
-          </div>
-          {meta ? <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div> : null}
+        <div className="text-xs leading-[1.6] text-muted-foreground">
+          {snippet.before}
+          {snippet.phrase ? (
+            <span
+              className={cn(
+                "prose-check-squiggle text-foreground",
+                band === "high" ? "prose-check-squiggle-high" : "prose-check-squiggle-moderate",
+              )}
+            >
+              {snippet.phrase}
+            </span>
+          ) : null}
+          {snippet.after}
         </div>
+        {meta ? <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div> : null}
+      </button>
+      <div className="grid shrink-0 place-items-center justify-items-end">
         <span
           className={cn(
-            "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
+            "col-start-1 row-start-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
             onIgnore && "group-focus-within:invisible group-hover:invisible",
             band === "high" && "bg-destructive-tint text-cinnabar",
             band === "moderate" && "bg-warning-tint text-warning-ink",
@@ -617,17 +607,17 @@ function FindingJumpRow({
         >
           {badge}
         </span>
-      </button>
-      {onIgnore ? (
-        <Button
-          variant="quiet"
-          size="meta"
-          onClick={onIgnore}
-          className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-        >
-          <Trans>Ignore</Trans>
-        </Button>
-      ) : null}
+        {onIgnore ? (
+          <Button
+            variant="quiet"
+            size="meta"
+            onClick={onIgnore}
+            className="pointer-events-none col-start-1 row-start-1 -my-0.5 -mr-1 opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
+          >
+            <Trans>Ignore</Trans>
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
