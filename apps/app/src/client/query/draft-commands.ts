@@ -200,8 +200,12 @@ export function projectWorkDrafts(
     if (record.kind === KINDS.delete) {
       drafts = drafts.filter((draft) => draft.id !== body.draft.id);
     } else if (record.kind === KINDS.create) {
-      drafts = drafts.filter((draft) => draft.id !== body.draft.id);
-      drafts.push(body.draft);
+      const created =
+        record.state === "done"
+          ? ((record.outcome?.result as DraftCommandResult | undefined)?.draft ?? body.draft)
+          : body.draft;
+      drafts = drafts.filter((draft) => draft.id !== created.id);
+      drafts.push(created);
     } else if (record.kind === KINDS.restore) {
       const restored =
         record.state === "done"
@@ -217,9 +221,7 @@ export function projectWorkDrafts(
   }
   if (drafts.length > 0 && !drafts.some((draft) => draft.isDefault))
     drafts = drafts.map((draft, at) => (at === 0 ? { ...draft, isDefault: true } : draft));
-  return drafts.sort(
-    (a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt.localeCompare(b.createdAt),
-  );
+  return drafts.sort((a, b) => a.number - b.number || a.createdAt.localeCompare(b.createdAt));
 }
 
 export function draftCommandsDomain(client: QueryClient): CommandDomain {
@@ -326,7 +328,7 @@ export type RestoreDraftOutcome = "restored" | "unavailable" | "failed" | "abort
 
 export type WorkDraftsState = {
   drafts: readonly WorkDraft[] | null;
-  create: (name: string) => DraftId | null;
+  create: (name?: string | null) => DraftId | null;
   remove: (draft: WorkDraft) => Promise<string | null>;
   restore: (draft: WorkDraft, undoes?: string) => Promise<RestoreDraftOutcome>;
 };
@@ -355,12 +357,14 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
     };
     return {
       drafts,
-      create: (name) => {
+      create: (name = null) => {
         if (!driver || !workId || accountSignal.aborted) return null;
+        const number = Math.max(0, ...(drafts ?? []).map((draft) => draft.number)) + 1;
         const draft: WorkDraft = {
           id: newDraftId(),
           workId: workId as WorkId,
-          name,
+          number,
+          name: name ?? null,
           isDefault: false,
           pendingDocumentCount: 0,
           pendingFolderCount: 0,

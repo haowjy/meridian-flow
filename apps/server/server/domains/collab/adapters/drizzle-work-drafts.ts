@@ -6,7 +6,7 @@ import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -73,6 +73,7 @@ export function createDrizzleWorkDrafts(
   const columns = {
     id: drafts.id,
     workId: drafts.workId,
+    number: drafts.number,
     name: drafts.name,
     isDefault: drafts.isDefault,
     pendingDocumentCount: drafts.pendingDocumentCount,
@@ -111,7 +112,7 @@ export function createDrizzleWorkDrafts(
             draftVisibleToSql(drafts.projectId, actor),
           ),
         )
-        .orderBy(asc(drafts.workId), desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
+        .orderBy(asc(drafts.workId), asc(drafts.number));
       if (rows.length === 0) return [];
       const counts = new Map(
         (await readableDraftCounts(db, { draftIds: rows.map(({ id }) => id) }, actor)).map(
@@ -139,7 +140,7 @@ export function createDrizzleWorkDrafts(
               accountId ? draftVisibleToSql(drafts.projectId, accountId) : undefined,
             ),
           )
-          .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id)),
+          .orderBy(asc(drafts.number)),
         accountId ? readableDraftCounts(db, { workIds: [workId] }, accountId) : undefined,
       ]);
       if (!counts) return rows.map(answer);
@@ -174,6 +175,8 @@ export function createDrizzleWorkDrafts(
           .where(eq(works.id, workId));
         if (!work || work.isNoWork) return null;
         const id = draftId ?? newDraftId();
+        const existing = await living(workId, id);
+        if (existing) return existing;
         await tx()
           .insert(drafts)
           .values({

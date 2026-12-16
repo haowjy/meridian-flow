@@ -1,4 +1,4 @@
-import { workDraftName } from "@meridian/contracts/drafts";
+import { matchDraftReference, modelDraftLabel } from "@meridian/contracts/drafts";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
@@ -126,6 +126,8 @@ async function resolveWorkCommand(
     case "create":
     case "write_mode":
     case "switch":
+    case "drafts":
+    case "draft":
       return { ok: true, command };
 
     default: {
@@ -138,7 +140,10 @@ async function resolveWorkCommand(
 }
 
 type ResolvedWorkCommand =
-  | Extract<WorkCommand, { command: "list" | "create" | "write_mode" | "switch" }>
+  | Extract<
+      WorkCommand,
+      { command: "list" | "create" | "write_mode" | "switch" | "drafts" | "draft" }
+    >
   | (Omit<Extract<WorkCommand, { command: "show" }>, "work"> & { work: Work })
   | (Omit<Extract<WorkCommand, { command: "update" }>, "work"> & { work: Work })
   | { [C in "archive" | "unarchive" | "delete"]: { command: C; work: Work } }[
@@ -189,7 +194,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       (thread.workId ? await deps.works.findById(thread.workId) : null);
     const currentDraftLabels =
       currentWork && !currentWork.isNoWork
-        ? (await deps.drafts.workDrafts.list(currentWork.id)).map(workDraftName)
+        ? (await deps.drafts.workDrafts.list(currentWork.id)).map(modelDraftLabel)
         : [];
     return {
       works: works.map(modelWork),
@@ -236,7 +241,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       work: modelWork(work),
       recentThreads: threads.map(({ title, updatedAt }) => ({ title, updatedAt })),
       drafts,
-      draftLabels: workDrafts.map(workDraftName),
+      draftLabels: workDrafts.map(modelDraftLabel),
     } satisfies WorkShowResult;
   },
   update(deps, _thread, command) {
@@ -288,7 +293,103 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       name: current?.name ?? "No Work",
       changed: workId !== previousWorkId,
       writeMode: aiWriteMode,
-      draftLabels: drafts.map(workDraftName),
+      draftLabels: drafts.map(modelDraftLabel),
+    };
+  },
+  async drafts(deps, thread) {
+    const currentWork = thread.workId ? await deps.works.findById(thread.workId) : null;
+    if (!currentWork || currentWork.isNoWork) {
+      return {
+        noWork: true,
+        drafts: [],
+        currentDraftId: null,
+        writeMode: thread.effectiveAiWriteMode,
+      };
+    }
+    const drafts = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
+    return {
+      noWork: false,
+      workHandle: currentWork.handle,
+      workName: currentWork.name,
+      currentDraftId: thread.draftId,
+      writeMode: thread.effectiveAiWriteMode,
+      drafts: drafts.map((draft) => ({
+        id: draft.id,
+        number: draft.number,
+        name: draft.name,
+        label: modelDraftLabel(draft),
+        pendingDocumentCount: draft.pendingDocumentCount,
+        pendingFolderCount: draft.pendingFolderCount,
+        current: draft.id === thread.draftId,
+      })),
+    };
+  },
+  async draft(deps, thread, { draft: reference }) {
+    const currentWork = thread.workId ? await deps.works.findById(thread.workId) : null;
+    if (!currentWork || currentWork.isNoWork) {
+      return { outcome: "no_work", writeMode: thread.aiWriteMode };
+    }
+    const drafts = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
+    const current = drafts.find((draft) => draft.id === thread.draftId) ?? null;
+    const currentDraftLabel = current ? modelDraftLabel(current) : null;
+    const match = matchDraftReference(reference, drafts);
+    if (match.kind === "fresh") {
+      const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
+        workId: currentWork.id,
+        draftIntent: { kind: "fresh" },
+      });
+      if (!placed.draftId || placed.draftId === thread.draftId) {
+        return { outcome: "archived", currentDraftLabel, writeMode: placed.aiWriteMode };
+      }
+      deps.publishDraftHint?.(thread.projectId, placed.draftId);
+      const updated = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
+      const created = updated.find((draft) => draft.id === placed.draftId);
+      return {
+        outcome: "created",
+        draftId: placed.draftId,
+        draftNumber: created?.number ?? null,
+        draftLabel: created ? modelDraftLabel(created) : null,
+        writeMode: placed.aiWriteMode,
+      };
+    }
+    if (match.kind === "matched") {
+      const draftLabel = modelDraftLabel(match.draft);
+      if (match.draft.id === thread.draftId) {
+        return {
+          outcome: "unchanged",
+          draftId: match.draft.id,
+          draftNumber: match.draft.number,
+          draftLabel,
+          writeMode: thread.effectiveAiWriteMode,
+        };
+      }
+      const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
+        draftId: match.draft.id,
+      });
+      if (placed.draftId !== match.draft.id) {
+        return { outcome: "archived", currentDraftLabel, writeMode: placed.aiWriteMode };
+      }
+      return {
+        outcome: "switched",
+        draftId: match.draft.id,
+        draftNumber: match.draft.number,
+        draftLabel,
+        writeMode: placed.aiWriteMode,
+      };
+    }
+    if (match.kind === "ambiguous") {
+      return {
+        outcome: "ambiguous",
+        requested: reference,
+        matches: match.matches.map(modelDraftLabel),
+        currentDraftLabel,
+      };
+    }
+    return {
+      outcome: "not_found",
+      requested: reference,
+      currentDraftLabel,
+      draftLabels: drafts.map(modelDraftLabel),
     };
   },
   async write_mode(deps, thread, { mode }, ctx) {
@@ -339,7 +440,7 @@ export function createWorkHandler(deps: ToolWiringDeps) {
         code: "permission_denied",
         reason: "action_denied" satisfies PermissionDeniedReason,
         message:
-          "You can't change Works with read permission. You can still use work list and work show.",
+          "You can't change Works with read permission. You can still use work list, work show and work drafts.",
       });
     try {
       return await executeWorkCommand(deps, thread, resolved, ctx);

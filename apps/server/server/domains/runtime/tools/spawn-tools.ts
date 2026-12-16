@@ -8,6 +8,7 @@ import { effortLevels } from "@meridian-flow/mars-schema";
 import { z } from "zod";
 import { renderSpawnOutput, spawnToolResult } from "../spawn/model-spawn-result.js";
 import { renderThreadReportOutput } from "../spawn/model-thread-report.js";
+import { DraftRefSchema } from "./core-tools.js";
 import { spawnHistorySummary, threadHistorySummary } from "./history-summaries.js";
 import { modelToolSchema } from "./model-tool-schema.js";
 import { renderAsText } from "./tool-content.js";
@@ -67,10 +68,9 @@ export const SpawnInputSchema = z
         'A conversation ref, not a document (or "current"). The child can read it with thread_history; its history is not copied in.',
       )
       .optional(),
-    draft: z
-      .literal("new")
-      .optional()
-      .describe('Use "new" to start the child on a fresh draft. Omit to use your current draft.'),
+    draft: DraftRefSchema.optional().describe(
+      'Draft in your current Work: number (e.g. "2" or "Draft 2"), unique draft name, or "new" for a fresh draft. Omit to use your current draft.',
+    ),
     prompt: z.string().min(1).describe("The child's task."),
     name: z
       .string()

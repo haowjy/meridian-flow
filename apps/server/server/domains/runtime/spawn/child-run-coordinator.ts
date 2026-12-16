@@ -1,11 +1,13 @@
-import type { DraftId } from "@meridian/contracts";
+import type { DraftId, ProjectId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
+import { matchDraftReference, modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
+import type { ChatDraftIntent } from "../../../shared/draft-owner.js";
 import type { EventSink } from "../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
 import type {
@@ -48,7 +50,7 @@ export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
   agentSlug?: string;
   name?: string;
-  draft?: "new";
+  draft?: string;
   from?: string;
   appendSystemPrompt?: string;
   overrides?: InvocationPatch;
@@ -77,6 +79,10 @@ export interface ChildRunCoordinatorDeps
   ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
   readDraftLabel(draftId: DraftId): Promise<string>;
+  listWorkDrafts?: (
+    workId: WorkId,
+  ) => Promise<readonly Pick<WorkDraft, "id" | "number" | "name">[]>;
+  publishDraftHint?: (projectId: ProjectId, draftId: DraftId) => void;
   repos: {
     threads: Pick<
       ThreadRepository,
@@ -174,6 +180,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     const { revision, configuration, resolvedSlug, defaultTitle, invocationOverlay, warnings } =
       resolution;
 
+    let draftWarning: string | null = null;
+    let createdFreshDraft = false;
     const child = await deps.repos.transaction(
       async () => {
         const lockedParent = await deps.repos.threads.lockByIdIncludingDeleted(
@@ -189,6 +197,30 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         if (refusal) throw new WakeRefusedError(refusal, null);
         const parent = lockedParent ?? input.parentThread;
         const parentWorkId = (parent.workId ?? input.parentWorkId) as WorkId | undefined;
+        let draftIntent: ChatDraftIntent = { kind: "use", draftId: parent.draftId };
+        if (input.draft !== undefined) {
+          if (!parent.draftId || !parentWorkId) {
+            draftIntent = { kind: "use", draftId: null };
+            draftWarning =
+              "No Work has no drafts; the subagent writes straight to the text (auto-apply).";
+          } else {
+            const workDrafts = (await deps.listWorkDrafts?.(parentWorkId)) ?? [];
+            const current = workDrafts.find((draft) => draft.id === parent.draftId);
+            const currentLabel = current ? modelDraftLabel(current) : "the current draft";
+            const match = matchDraftReference(input.draft, workDrafts);
+            if (match.kind === "fresh") {
+              draftIntent = { kind: "fresh" };
+              createdFreshDraft = true;
+            } else if (match.kind === "matched") {
+              draftIntent = { kind: "use", draftId: match.draft.id };
+            } else if (match.kind === "ambiguous") {
+              const matches = match.matches.map(modelDraftLabel).join(", ");
+              draftWarning = `${JSON.stringify(input.draft)} matches more than one draft (${matches}); the subagent started on ${currentLabel}.`;
+            } else {
+              draftWarning = `No draft matched ${JSON.stringify(input.draft)}; the subagent started on ${currentLabel}.`;
+            }
+          }
+        }
         const created = await createBoundConversation({
           transaction: deps.repos.transaction,
           agentRevisions: deps.agentRevisions,
@@ -202,10 +234,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               projectId: input.parentThread.projectId,
               aiWriteMode: parent.aiWriteMode,
               workId: parentWorkId,
-              draftIntent:
-                input.draft === "new"
-                  ? { kind: "fresh" }
-                  : { kind: "use", draftId: parent.draftId },
+              draftIntent,
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,
@@ -258,11 +287,15 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         parentThreadId: input.parentThread.id as ThreadId,
         childThreadId: child.id,
       });
-      const spawnWarnings =
-        input.draft === "new" && !child.draftId
+      if (createdFreshDraft && child.draftId) {
+        deps.publishDraftHint?.(input.parentThread.projectId as ProjectId, child.draftId);
+      }
+      const spawnWarnings = draftWarning
+        ? [...warnings, draftWarning]
+        : input.draft !== undefined && !child.draftId
           ? [
               ...warnings,
-              "The subagent writes in auto-apply: this chat has no Work, so it has no draft.",
+              "No Work has no drafts; the subagent writes straight to the text (auto-apply).",
             ]
           : warnings;
       return {

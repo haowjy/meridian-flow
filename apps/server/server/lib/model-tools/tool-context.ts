@@ -5,7 +5,7 @@ import type {
   WriteErrorStatus,
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
-import type { ResponseAuthorship, UserId } from "@meridian/contracts";
+import type { DraftId, ResponseAuthorship, UserId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import {
@@ -70,6 +70,7 @@ export interface ToolWiringDeps {
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   drafts: Pick<CollabDrafts, "draftReview" | "workDrafts">;
+  publishDraftHint?: (projectId: string, draftId: DraftId) => void;
   agentCatalog: Pick<BoundAgentCatalog, "savePackages">;
   eventSink: EventSink;
   objectStore: ObjectStorePort;

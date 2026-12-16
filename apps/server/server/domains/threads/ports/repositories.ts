@@ -51,6 +51,7 @@ import type {
   UpdateThreadUserStateResponse,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
+import type { ChatDraftIntent } from "../../../shared/draft-owner.js";
 import type { CreateDerivedPrimaryThreadInput } from "../domain/thread-create-derived-primary.js";
 import type { CreateSubagentThreadInput } from "../domain/thread-create-subagent.js";
 import type { AskRepository } from "./ask-repository.js";
@@ -550,7 +551,10 @@ export interface ThreadWorksRepository {
   setPlacement(
     threadId: ThreadId,
     projectId: ProjectId,
-    selection: { draftId: DraftId } | { workId: WorkId | null } | { workHandle: string },
+    selection:
+      | { draftId: DraftId }
+      | { workId: WorkId | null; draftIntent?: ChatDraftIntent }
+      | { workHandle: string },
   ): Promise<{
     workId: WorkId | null;
     draftId: DraftId | null;

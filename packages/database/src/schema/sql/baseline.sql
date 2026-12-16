@@ -358,13 +358,50 @@ CREATE TRIGGER drafts_notify_file_access
   FOR EACH ROW WHEN (OLD.deleted_at IS DISTINCT FROM NEW.deleted_at)
   EXECUTE FUNCTION public.notify_draft_file_access();
 
+CREATE FUNCTION public.assign_draft_number() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  allocated integer;
+BEGIN
+  -- Idempotent retries (ON CONFLICT DO NOTHING) run BEFORE INSERT before conflict detection;
+  -- don't advance the Work's counter when the draft id already exists.
+  IF EXISTS (SELECT 1 FROM drafts WHERE id = NEW.id) THEN
+    RETURN NEW;
+  END IF;
+  UPDATE works
+    SET next_draft_number = next_draft_number + 1
+    WHERE id = NEW.work_id
+    RETURNING next_draft_number - 1 INTO allocated;
+  IF allocated IS NOT NULL THEN
+    NEW.number := allocated;
+  ELSE
+    -- Default draft inserted before its Work row (deferred FK): Draft 1; works_mint_default_draft
+    -- advances next_draft_number past it once the Work row lands.
+    NEW.number := COALESCE(NEW.number, 1);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER drafts_assign_number BEFORE INSERT ON public.drafts FOR EACH ROW EXECUTE FUNCTION public.assign_draft_number();
+
 CREATE FUNCTION public.mint_work_default_draft() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
   -- A named Work always has a default draft: what a new chat of it writes into. The server may
   -- have inserted it first, under the id the client minted; otherwise it is minted here.
-  IF NEW.is_no_work OR EXISTS (SELECT 1 FROM drafts WHERE work_id = NEW.id AND is_default) THEN
+  IF NEW.is_no_work THEN
+    RETURN NEW;
+  END IF;
+  IF EXISTS (SELECT 1 FROM drafts WHERE work_id = NEW.id AND is_default) THEN
+    UPDATE works
+      SET next_draft_number = GREATEST(
+        next_draft_number,
+        (SELECT COALESCE(MAX(number), 0) + 1 FROM drafts WHERE work_id = NEW.id)
+      )
+      WHERE id = NEW.id;
     RETURN NEW;
   END IF;
   INSERT INTO drafts (id, project_id, work_id, is_default, created_by)

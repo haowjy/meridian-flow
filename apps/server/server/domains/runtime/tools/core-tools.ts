@@ -86,6 +86,11 @@ const WorkGoalSchema = z.string().nullable().transform(normalizeWorkGoal);
 
 const WorkStatusSchema = z.string().nullable().transform(normalizeWorkStatus);
 
+export const DraftRefSchema = z.preprocess(
+  (value) => (typeof value === "number" ? String(value) : value),
+  z.string().trim().min(1),
+);
+
 const WORK_FIELDS = {
   list: { optional: ["archived", "verbose"] },
   show: { required: ["work"], optional: ["verbose"] },
@@ -96,6 +101,8 @@ const WORK_FIELDS = {
   delete: { required: ["work"], note: "with chats and files; restorable 30d" },
   switch: { optional: ["work"], note: "omit, null or none for no current Work" },
   write_mode: { required: ["mode"], note: "draft or direct (auto-apply)" },
+  drafts: { optional: [], note: "list drafts in the current Work" },
+  draft: { required: ["draft"], note: 'switch to a draft (number, unique name) or "new"' },
 } as const;
 
 const workCommands = Object.entries(WORK_FIELDS);
@@ -103,7 +110,8 @@ const workCommandDescription = workCommands
   .map(([command, fields]) => {
     const required =
       "required" in fields ? fields.required.filter((field) => field !== "work") : [];
-    const optional = "optional" in fields ? [`[${fields.optional.join(", ")}]`] : [];
+    const optional =
+      "optional" in fields && fields.optional.length > 0 ? [`[${fields.optional.join(", ")}]`] : [];
     const note = "note" in fields ? [`(${fields.note})`] : [];
     return [command, ...required, ...optional, ...note].join(" ");
   })
@@ -125,6 +133,9 @@ const WorkInputSchema = z.strictObject({
     "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
   ),
   mode: aiWriteModeSchema.optional().describe("AI write mode (direct = auto-apply)."),
+  draft: DraftRefSchema.optional().describe(
+    'Draft in the current Work: number (e.g. "2" or "Draft 2"), unique draft name, or "new". Required for draft.',
+  ),
   archived: z.boolean().optional().describe("List archived instead of active."),
   verbose: z.boolean().optional().describe("Add dates."),
 });
