@@ -42,6 +42,45 @@ function hasAuthoredContent(node: MessageDoc): boolean {
   return (node.content ?? []).some(hasAuthoredContent);
 }
 
+function splitInlineLines(nodes: readonly MessageDoc[]): MessageDoc[][] {
+  const lines: MessageDoc[][] = [[]];
+  for (const node of nodes) {
+    if (node.type === "hard_break") {
+      lines.push([]);
+      continue;
+    }
+    if (node.type === "text" && typeof node.text === "string" && node.text.includes("\n")) {
+      const parts = node.text.split("\n");
+      parts.forEach((part, index) => {
+        if (index > 0) lines.push([]);
+        if (part.length > 0) lines[lines.length - 1]?.push({ ...node, text: part });
+      });
+      continue;
+    }
+    lines[lines.length - 1]?.push(node);
+  }
+  return lines;
+}
+
+function splitNestedParagraphGroups(nodes: readonly MessageDoc[]): MessageDoc[][] {
+  const lines = splitInlineLines(nodes);
+  const groups: MessageDoc[][] = [];
+  let current: MessageDoc[] = [];
+  for (const line of lines) {
+    if (line.length === 0) {
+      if (current.length > 0) {
+        groups.push(current);
+        current = [];
+      }
+      continue;
+    }
+    if (current.length > 0) current.push({ type: "hard_break" });
+    current.push(...line);
+  }
+  if (current.length > 0) groups.push(current);
+  return groups;
+}
+
 function normalizeMarks(
   marks: readonly MessageMark[] | undefined,
   options: { allowLink?: boolean } = {},
@@ -175,46 +214,83 @@ export function serializeMessageDoc(
     return out;
   };
 
-  const prepareBlock = (node: MessageDoc): PMNode | null => {
+  const prepareBlocks = (node: MessageDoc): PMNode[] => {
     if (node.type === "horizontal_rule") {
-      return schema.nodeFromJSON({
-        type: "horizontal_rule",
-        ...(node.attrs ? { attrs: node.attrs } : {}),
-      });
+      return [
+        schema.nodeFromJSON({
+          type: "horizontal_rule",
+          ...(node.attrs ? { attrs: node.attrs } : {}),
+        }),
+      ];
     }
     if (node.type === "code_block") {
       const body = (node.content ?? []).map((child) => child.text ?? "").join("");
-      if (!body) return null;
+      if (!body) return [];
       const language = typeof node.attrs?.language === "string" ? node.attrs.language : null;
-      return schema.nodeFromJSON({
-        type: "code_block",
-        attrs: { ...node.attrs, language },
-        content: [{ type: "text", text: body }],
-      });
+      return [
+        schema.nodeFromJSON({
+          type: "code_block",
+          attrs: { ...node.attrs, language },
+          content: [{ type: "text", text: body }],
+        }),
+      ];
     }
     if (node.type === "paragraph") {
       const rawLevel = typeof node.attrs?.level === "number" ? node.attrs.level : null;
       const level = rawLevel !== null ? Math.max(1, Math.min(6, Math.round(rawLevel))) : null;
-      const content = prepareInlines(node.content ?? [], level !== null);
-      if (level !== null && content.length === 0) return null;
-      return schema.nodeFromJSON({
-        type: "paragraph",
-        attrs: { ...node.attrs, level },
-        ...(content.length > 0 ? { content } : {}),
+      if (level !== null) {
+        const content = prepareInlines(node.content ?? [], true);
+        if (content.length === 0) return [];
+        return [
+          schema.nodeFromJSON({
+            type: "paragraph",
+            attrs: { ...node.attrs, level },
+            content,
+          }),
+        ];
+      }
+      if (isPlainParagraph(node)) {
+        // Split on line breaks into separate plain paragraphs so consecutive or edge breaks
+        // serialize as real newlines instead of `&#xA;` entities inside one paragraph.
+        return splitInlineLines(node.content ?? []).map((line) => {
+          const content = prepareInlines(line, false);
+          return schema.nodeFromJSON({
+            type: "paragraph",
+            attrs: { ...node.attrs, level: null },
+            ...(content.length > 0 ? { content } : {}),
+          });
+        });
+      }
+      const groups = splitNestedParagraphGroups(node.content ?? []);
+      if (groups.length === 0) return [];
+      const continuationPath =
+        typeof node.attrs?.path === "string" ? node.attrs.path.replace(/!/g, "") : node.attrs?.path;
+      return groups.map((group, index) => {
+        const content = prepareInlines(group, false);
+        const attrs =
+          index === 0
+            ? { ...node.attrs, level: null }
+            : { ...node.attrs, level: null, path: continuationPath, marker: null, start: null };
+        return schema.nodeFromJSON({
+          type: "paragraph",
+          attrs,
+          ...(content.length > 0 ? { content } : {}),
+        });
       });
     }
     const content = prepareInlines([node], false);
-    return content.length > 0 ? schema.nodeFromJSON({ type: "paragraph", content }) : null;
+    return content.length > 0 ? [schema.nodeFromJSON({ type: "paragraph", content })] : [];
   };
 
   const keptRawChildren: MessageDoc[] = [];
   const pmBlocks: PMNode[] = [];
   for (const child of doc.content ?? []) {
     if (!isPlainParagraph(child) && !hasAuthoredContent(child)) continue;
-    const converted = prepareBlock(child);
-    if (!converted) continue;
-    keptRawChildren.push(child);
-    pmBlocks.push(converted);
+    const converted = prepareBlocks(child);
+    for (const block of converted) {
+      keptRawChildren.push(child);
+      pmBlocks.push(block);
+    }
   }
 
   if (pmBlocks.length === 0) {

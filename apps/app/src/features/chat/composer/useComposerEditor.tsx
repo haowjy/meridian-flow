@@ -3,7 +3,13 @@ import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contrac
 import { formatMarkdownLink } from "@meridian/markup/links";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import {
+  type EditorState,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type Transaction,
+} from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { useEditor, useEditorState } from "@tiptap/react";
 import { Maximize2, Minimize2 } from "lucide-react";
@@ -32,6 +38,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import type { ReferenceTerminalRow } from "@/core/completion";
 import { getEditorChrome } from "@/core/editor/chrome";
 import { createComposerEditorExtensions } from "@/core/editor/config";
+import { enterInNesting } from "@/core/editor/extensions/nesting";
 import "@/features/editor/editor.css";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
@@ -397,10 +404,22 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       onSubmitRef.current();
       return true;
     };
+    const newline = (state: EditorState, dispatch?: (tr: Transaction) => void) => {
+      if (!editor || editor.view.composing) return false;
+      if (enterInNesting(state, dispatch)) return true;
+      return editor.commands.first(({ commands }) => [
+        () => commands.newlineInCode(),
+        () => commands.createParagraphNear(),
+        () => commands.liftEmptyBlock(),
+        () => commands.splitBlock(),
+      ]);
+    };
     return chrome.registerKeymap({
       id: "composer-submit",
-      scope: "document",
-      bindings: expanded ? { "Mod-Enter": send } : { Enter: send, "Mod-Enter": send },
+      scope: "block",
+      bindings: expanded
+        ? { "Mod-Enter": send }
+        : { Enter: send, "Mod-Enter": send, "Shift-Enter": newline },
     });
   }, [editor, expanded]);
 
