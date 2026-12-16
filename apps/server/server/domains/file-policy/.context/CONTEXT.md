@@ -22,6 +22,12 @@ destination's AI access. Owner fate is read under the project key so an
 arrived draft write cannot silently land in Live; Scratch remains writable
 for admitted model commands.
 
+Scratch tree and text rooms re-check admission by lineage; No Work draft rooms
+re-check by draft. The `threads` trigger tells rooms to rejoin after the change
+commits, even if the write bypasses the application. It does not announce a
+reason: the rejoin reads current facts to decide whether the room is frozen.
+A descendant's arrival or departure can freeze or thaw its root's draft too.
+
 ## AI access
 
 Read folder AI settings from Live: otherwise a draft move could escape a

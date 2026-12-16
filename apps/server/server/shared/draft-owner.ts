@@ -87,7 +87,7 @@ export function lineageHasLiveMember(rootThreadId: string | SQLWrapper) {
 }
 
 /** Several root chats can name one No Work draft; it stays writable while any of their lineages lives. */
-export function draftHasLiveRoot(draftId: SQLWrapper) {
+function draftHasLiveRoot(draftId: SQLWrapper) {
   return sql<boolean>`EXISTS (SELECT 1 FROM threads naming WHERE naming.draft_id = ${draftId}
     AND ${lineageHasLiveMember(sql`naming.id`)})`;
 }

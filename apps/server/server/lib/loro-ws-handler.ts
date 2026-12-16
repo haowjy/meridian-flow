@@ -632,6 +632,7 @@ function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): s
   const origin = draftOwner?.projectId;
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
+    ...(facts.ownerRootThreadId ? [ownerAccessKey({ rootThreadId: facts.ownerRootThreadId })] : []),
     ...(draftOwner?.owner?.kind === "lineage" ? [draftAccessKey(draftOwner.draftId)] : []),
     ...(facts.owner.kind === "project"
       ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]

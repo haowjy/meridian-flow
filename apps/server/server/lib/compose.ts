@@ -544,10 +544,7 @@ export async function createProductionApp(input: {
     },
     fileAccessChanges,
   });
-  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
-    fileAccessChanges,
-    hints: projectHints,
-  });
+  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, projectHints);
   const modelsByProviderAndId = new Map<string, ModelInfo>();
   for (const model of gateway.listModels()) {
     modelsByProviderAndId.set(`${model.provider}:${model.id}`, model);

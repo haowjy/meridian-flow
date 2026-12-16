@@ -38,9 +38,9 @@ and purge, and the cascade FK could delete the chat with a different root.
 A new root opens on the draft of the chat it came from unless its creator names
 another, so a Handoff or Fork shows the pending edits the writer was looking at.
 For a Handoff that is the chat the writer acted on, not the cutoff owner. A
-collaborator's fork of a shared chat gets a fresh draft (a named Work's default
-in a named Work): the source writer's draft is theirs, like the Scratch and edit
-targets the fork leaves behind. The client picks the draft and sends it, so the
+collaborator's fork of a shared chat gets a fresh draft in No Work and uses the
+Work's default draft in a named Work. In No Work the fork leaves the source's
+draft behind, just as it leaves Scratch and edit targets behind. The client picks the draft and sends it, so the
 optimistic chat and the server agree from the first frame.
 
 In No Work several roots can therefore name one draft, and two separate rules
@@ -52,9 +52,10 @@ read them:
   write a No Work draft (grants, review routes, trash holds, wake hints, pending
   counts, tree connections) uses this rule, never one root's visibility, so
   sharing any chat on the draft shares its pending edits. Draft rooms are keyed
-  by the draft (`draftAccessKey`), and sharing or trashing any root naming it
-  re-checks them. Nothing ensures every root naming a draft has one creator; the
-  rule doesn't rely on it.
+  by the draft, not the label. The `threads` trigger notifies both the old and
+  new draft keys when a root changes which draft it names. Do not publish
+  lineage or draft changes from application writes. Nothing ensures every root
+  naming a draft has one creator; the rule doesn't rely on it.
 - **Label** (`lineageRootOf`): the earliest root whose lineage is live gives the
   draft its handle. The label can therefore change when a chat is trashed or
   restored; that is accepted.

@@ -9,7 +9,6 @@ import type { ThreadVisibility } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { projects, spaceInvites, spaceMembers, threads, users } from "@meridian/database/schema";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import { createError } from "nitro/h3";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole } from "../../../shared/space-membership.js";
@@ -234,7 +233,6 @@ export function createDrizzleSpaceSharing(deps: {
       visibility: ThreadVisibility,
     ) {
       return write(spaceId, "thread.visibility", async () => {
-        const lineageRoot = alias(threads, "lineage_root");
         const { role } = await requireSpaceRole(deps, spaceId, actor, "read");
         const where = and(
           eq(threads.id, threadId),
@@ -247,10 +245,8 @@ export function createDrizzleSpaceSharing(deps: {
             rootThreadId: threads.rootThreadId,
             createdByUserId: threads.createdByUserId,
             visibility: threads.visibility,
-            draftId: lineageRoot.draftId,
           })
           .from(threads)
-          .leftJoin(lineageRoot, eq(lineageRoot.id, threads.rootThreadId))
           .where(where);
         if (!thread) unavailable("Thread");
         if (thread.createdByUserId !== actor) {
@@ -269,8 +265,6 @@ export function createDrizzleSpaceSharing(deps: {
               or(eq(threads.id, rootThreadId), eq(threads.rootThreadId, rootThreadId)),
             ),
           );
-        await changes.publish({ rootThreadId });
-        if (thread.draftId) await changes.publish({ draftId: thread.draftId });
         return { threadId, visibility, changed: true };
       });
     },
