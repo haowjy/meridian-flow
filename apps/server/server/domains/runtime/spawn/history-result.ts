@@ -41,15 +41,6 @@ export type HistoryItem =
       truncatedTokens?: number;
     }
   | {
-      kind: "system";
-      index?: number;
-      label: string;
-      text?: string;
-      tokens: number;
-      truncated?: true;
-      truncatedTokens?: number;
-    }
-  | {
       kind: "card";
       index?: number;
       label: string;
@@ -78,7 +69,6 @@ export interface HiddenTurnCounts {
   earlierMessages?: number;
   toolCalls?: number;
   thinking?: number;
-  system?: number;
 }
 
 export interface HistoryTurn {
@@ -181,7 +171,7 @@ function sized(line: string, tokens: number | undefined) {
 }
 
 function itemLabel(item: HistoryItem) {
-  return item.kind === "system" || item.kind === "card"
+  return item.kind === "card"
     ? item.label
     : item.kind === "reference"
       ? "attached"
@@ -212,7 +202,6 @@ function pageItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem)
       return `Attached: ${item.text ?? item.uri}`;
     case "thinking":
       return `Thinking:\n${item.text ?? ""}${truncated}`;
-    case "system":
     case "card":
       return `${item.label}${item.text ? `\n${item.text}` : ""}${truncated}`;
     case "tool":
@@ -323,9 +312,6 @@ function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
   }
   if (hidden.thinking) {
     parts.push(hidden.thinking === 1 ? "thinking" : `${hidden.thinking} thinking blocks`);
-  }
-  if (hidden.system) {
-    parts.push(hidden.system === 1 ? "1 injected message" : `${hidden.system} injected messages`);
   }
   return parts.length > 0 ? parts.join(", ") : null;
 }

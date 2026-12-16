@@ -301,10 +301,6 @@ export function writeModeSwitchMetadata(input: Omit<WriteModeSwitchMetadata, "ki
   };
 }
 
-export function isWriteModeSwitchTurn(turn: Pick<Turn, "role" | "metadata">): boolean {
-  return turn.role === "system" && WriteModeSwitchMetadataCodec.safeParse(turn.metadata).success;
-}
-
 export function noticesMetadata(): JsonObject {
   return systemUpdateMetadata("notices");
 }
@@ -532,13 +528,6 @@ export function isHistoryEntryTurn(
   if (isConversationTurn(turn)) return true;
   const kind = classifyHistoryItem(turn).kind;
   return kind === "child_completion" || kind === "system_notification";
-}
-
-export function isInformationalSystemTurn(
-  turn: Pick<Turn, "role" | "origin" | "status" | "metadata">,
-): boolean {
-  if (turn.role !== "system" || isHistoryEntryTurn(turn)) return false;
-  return classifyHistoryItem(turn).kind !== "fork_or_handoff_seed";
 }
 
 export function activeCompaction(turns: readonly Turn[]): Turn | null {

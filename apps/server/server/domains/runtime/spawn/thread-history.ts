@@ -507,7 +507,6 @@ function buildPageTurn(input: {
   let hiddenEarlierMessages = 0;
   let hiddenToolCalls = 0;
   let hiddenThinking = 0;
-  let hiddenSystem = 0;
 
   for (let pos = 0; pos < described.length; pos += 1) {
     const entryItem = described[pos];
@@ -521,11 +520,6 @@ function buildPageTurn(input: {
     }
 
     if (item.kind === "card") {
-      continue;
-    }
-
-    if (item.kind === "system") {
-      hiddenSystem += 1;
       continue;
     }
 
@@ -595,10 +589,8 @@ function buildPageTurn(input: {
     ...(hiddenEarlierMessages > 0 ? { earlierMessages: hiddenEarlierMessages } : {}),
     ...(hiddenToolCalls > 0 ? { toolCalls: hiddenToolCalls } : {}),
     ...(hiddenThinking > 0 ? { thinking: hiddenThinking } : {}),
-    ...(hiddenSystem > 0 ? { system: hiddenSystem } : {}),
   };
-  const hasHidden =
-    hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0 || hiddenSystem > 0;
+  const hasHidden = hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0;
   if (hasHidden && toolsSummary === undefined) usedTokens += 12;
 
   const from = ownerRefFor(turn, target, owners);
@@ -1172,9 +1164,7 @@ async function expandHistory(p: Projection, expand: number | string) {
     } else {
       const capped = cap(item.text, budget);
       full = {
-        ...(item.kind === "system" || item.kind === "card"
-          ? { kind: item.kind, label: item.label }
-          : { kind: item.kind }),
+        ...(item.kind === "card" ? { kind: item.kind, label: item.label } : { kind: item.kind }),
         index: k,
         text: capped.text,
         tokens: capped.totalTokens,
@@ -1220,9 +1210,7 @@ async function expandHistory(p: Projection, expand: number | string) {
     if (item.kind === "thinking" || budget < Math.min(size, ITEM_TOKENS)) {
       budget -= 20;
       return {
-        ...(item.kind === "system" || item.kind === "card"
-          ? { kind: item.kind, label: item.label }
-          : { kind: item.kind }),
+        ...(item.kind === "card" ? { kind: item.kind, label: item.label } : { kind: item.kind }),
         index,
         tokens: size,
       } as HistoryItem;
@@ -1230,9 +1218,7 @@ async function expandHistory(p: Projection, expand: number | string) {
     const capped = cap(item.text, ITEM_TOKENS);
     budget -= capped.shownTokens + 10;
     return {
-      ...(item.kind === "system" || item.kind === "card"
-        ? { kind: item.kind, label: item.label }
-        : { kind: item.kind }),
+      ...(item.kind === "card" ? { kind: item.kind, label: item.label } : { kind: item.kind }),
       index,
       text: capped.text,
       tokens: size,
