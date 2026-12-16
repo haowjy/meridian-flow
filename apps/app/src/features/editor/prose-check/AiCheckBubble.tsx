@@ -584,12 +584,12 @@ function FindingJumpRow({
       className="focus-ring flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-fill"
     >
       <div className="min-w-0 flex-1">
-        <div className="line-clamp-2 text-xs leading-snug text-muted-foreground">
+        <div className="line-clamp-2 pb-[3px] text-xs leading-[1.6] text-muted-foreground">
           {snippet.before}
           {snippet.phrase ? (
             <span
               className={cn(
-                "text-foreground underline decoration-wavy decoration-[1.5px] underline-offset-[3px]",
+                "text-foreground underline decoration-wavy decoration-[1.25px] underline-offset-2",
                 band === "high" ? "decoration-cinnabar/70" : "decoration-warning/80",
               )}
             >
