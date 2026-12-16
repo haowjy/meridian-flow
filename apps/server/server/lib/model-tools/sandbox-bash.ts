@@ -965,9 +965,10 @@ async function pushSandboxToSpace(
   for (const item of landed) {
     if (item.change.failed) continue;
     const diskPath = item.sourcePath ?? item.change.path;
-    if (item.change.change === "moved") {
+    if (item.change.change === "moved" || item.change.change === "copied") {
       const move = moveByTo.get(diskPath);
       if (move) {
+        // If Flow copied, the shell still removed the source. Clearing its entry lets the next pull restore it.
         delete manifest.entries[move.from];
         manifest.entries[move.to] = {
           ...move.entry,
