@@ -1,7 +1,5 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { serializeFrontmatter, splitFrontmatter } from "@meridian/markup/frontmatter";
 import * as mars from "@meridian-flow/mars-schema";
 import { describe, expect, it } from "vitest";
@@ -10,20 +8,14 @@ import type { DefinitionPath } from "./definition-reading";
 import { applyTextSplice, fieldWrite } from "./field-write";
 
 const agent = "agents/demo.md";
-const archive = new URL(
-  "../../../../../server/server/domains/packages/builtin/pack/creative-writing-skills.tar.gz",
-  import.meta.url,
-);
 const fixtures = new URL("../fixtures/read/", import.meta.resolve("@meridian-flow/mars-schema"));
 
 function fixture(name: string) {
   return readFileSync(new URL(`${name}/agent.md`, fixtures), "utf8");
 }
 
-function pack(path: DefinitionPath) {
-  return execFileSync("tar", ["-xOf", fileURLToPath(archive), `tree/${path}`], {
-    encoding: "utf8",
-  });
+function packageFixture(name: string) {
+  return readFileSync(new URL(`./fixtures/${name}.md`, import.meta.url), "utf8");
 }
 
 const yamlOf = (text: string) =>
@@ -143,7 +135,7 @@ describe("fieldWrite", () => {
 
   it("removes mode cleanly when set to undefined", () => {
     const path = "agents/muse.md";
-    const text = pack(path);
+    const text = packageFixture("agents-muse");
     const { next, fields } = write(path, text, { kind: "remove", path: ["mode"] });
     expect(next).toBe(text.replace("mode: primary\n", ""));
     expect("mode" in fields).toBe(false);
@@ -152,7 +144,7 @@ describe("fieldWrite", () => {
 
   it("keeps muse's flow list, unknown keys and comments outside edited values", () => {
     const path = "agents/muse.md";
-    const text = pack(path).replace(
+    const text = packageFixture("agents-muse").replace(
       "mode: primary\n",
       "# role\nmode:   primary  # keep\nx-custom: {a: 1}\n",
     );
@@ -175,7 +167,7 @@ describe("fieldWrite", () => {
 
   it("sets critic's quoted rule and appends a missing rule inside its block map", () => {
     const path = "agents/critic.md";
-    const text = pack(path);
+    const text = packageFixture("agents-critic");
     const { next } = write(
       path,
       text,
@@ -189,7 +181,7 @@ describe("fieldWrite", () => {
 
   it("copies only the changed keys of story-review's folded description and metadata", () => {
     const path = "skills/story-review/SKILL.md";
-    const text = pack(path);
+    const text = packageFixture("skills-story-review");
     const { next, fields } = write(
       path,
       text,

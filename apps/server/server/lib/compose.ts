@@ -122,7 +122,6 @@ import {
   createPackageFetchCache,
   createWritingPackInstaller,
   type PackageAction,
-  type PackageFetcher,
   type PackageUpload,
   readBuiltinPackages,
   readUploadedPackage,
@@ -858,7 +857,6 @@ export async function createProductionApp(input: {
   const importAgentPackage = (
     userId: string,
     request: ImportPackageRequest,
-    fetcher: PackageFetcher,
     upload?: PackageUpload,
     runWrite: ImportWrite<PackageAction<ImportPackageResponse>> = agentFilesWrite(
       "agent.import",
@@ -867,7 +865,7 @@ export async function createProductionApp(input: {
     ),
   ) =>
     agentCatalog.importPackage({
-      fetcher,
+      fetcher: packageFetcherFor(userId),
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -883,7 +881,7 @@ export async function createProductionApp(input: {
         ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
       }),
     import: (userId, request, upload, runWrite) =>
-      importAgentPackage(userId, request, packageFetcherFor(userId), upload, runWrite),
+      importAgentPackage(userId, request, upload, runWrite),
     update: (userId, request, runWrite) =>
       agentCatalog.updateImport({
         userId,

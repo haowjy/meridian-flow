@@ -17,7 +17,6 @@ export default defineConfig({
       "**/tools/ci/vitest-shared.ts",
       "**/__fixtures__/**",
       "**/fixtures/**",
-      "**/apps/server/server/domains/packages/builtin/pack/**",
     ],
     reporters: ["default", ...(includeDatabase ? ["./tools/ci/db-test-reporter.ts"] : [])],
     projects: [
