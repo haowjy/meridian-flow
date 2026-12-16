@@ -536,7 +536,9 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
   return { review, packages: result.packages };
 };
 const userReview = await reviewDeps(source("c"), "empty-project");
-assert.deepEqual(userReview.dependencies, [{ name: "spare", title: "spare" }]);
+assert.deepEqual(userReview.dependencies, [
+  { name: "spare", title: "spare", url: "github.com/example/spare" },
+]);
 const homeC = await catalog.importPackage({
   fetcher: tracing,
   userId,
@@ -563,7 +565,9 @@ console.log("Inspect at the user level excludes its own names and dependencies a
 const projectFiles = async (projectId = "dependencies") =>
   (await levelFiles.read({ level: "project", userId, projectId })).files;
 const firstDeps = await depsImport("a");
-assert.deepEqual(firstDeps.review.dependencies, [{ name: "base", title: "base" }]);
+assert.deepEqual(firstDeps.review.dependencies, [
+  { name: "base", title: "base", url: "github.com/example/base" },
+]);
 assert.deepEqual(
   firstDeps.packages.map(({ folder }) => folder),
   ["packages/a/", "packages/base/"],
