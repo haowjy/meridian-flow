@@ -400,6 +400,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
       readWrittenText: runtime.markdownDocuments.readWrittenText,
+      hasBufferedLiveWrites: (documentId) => rooms.hasBufferedWrites({ kind: "live", documentId }),
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,
       seedFromMarkdown: runtime.markdownDocuments.seedFromMarkdown,
       endDocumentRooms: rooms.end,

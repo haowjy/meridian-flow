@@ -127,6 +127,7 @@ const SNAPSHOT_READ_BATCH = 1_000;
 
 export interface PostgresDocumentRooms extends DocumentRooms<DrizzleDb> {
   close(): Promise<void>;
+  hasBufferedWrites(room: DocumentRoom): boolean;
   /**
    * Ends the documents' loaded rooms, Live and forks, without saving: timers stop, unsaved
    * batches are dropped and the docs are freed. A purge calls it after its transaction commits
@@ -1423,6 +1424,8 @@ export function createPostgresDocumentRooms(input: {
     unload: unloadRoom,
 
     loaded: () => [...rooms.keys()],
+
+    hasBufferedWrites: (room) => Boolean(rooms.get(loroRoomName(room))?.dirty.size),
 
     async end(documentIds) {
       if (documentIds.length === 0) return;

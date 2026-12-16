@@ -49,7 +49,10 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   The standalone Save action needs a predecessor; import receipt Undo can
   revert a first Save to no published revision. Only the latest Save can be
   reverted, and the import receipt owns the tree inverse. Publish
-  the agent-files hint after commit even if no document changed.
+  the agent-files hint after commit even if no document changed. An
+  acknowledged room batch can be in memory before its durable content
+  sequence advances. Reads that plan package actions must not reuse text
+  cached under that sequence while the room has buffered writes.
 - Discard uses the same text change set as the files query, with the last
   Save as its target. Take upstream's uses the import's taken baseline.
   Neither publishes. Plan before locking; under the same owner key as Save,
