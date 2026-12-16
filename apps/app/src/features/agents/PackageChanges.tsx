@@ -1,4 +1,5 @@
 import { plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentPackageStatus } from "@meridian/contracts/agents";
 import { FileDiff } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -13,11 +14,13 @@ export function PackageChanges({
   pkg,
   status,
   word,
+  showLabel = false,
 }: {
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus;
   word?: ReactNode;
+  showLabel?: boolean;
 }) {
   const [opened, setOpened] = useState<AgentFileChange | null>(null);
   const documentOf = useAgentFileDocument(projectId);
@@ -39,11 +42,12 @@ export function PackageChanges({
           word ?? (
             <>
               <FileDiff aria-hidden className="size-3" />
+              {showLabel ? <Trans>Unsaved changes</Trans> : null}
               <span className="tabular-nums">{changes.length}</span>
             </>
           )
         }
-        label={word ? undefined : count}
+        label={word || showLabel ? undefined : count}
         heading={count}
       >
         {(close) => (

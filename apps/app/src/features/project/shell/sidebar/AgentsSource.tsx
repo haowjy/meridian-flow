@@ -42,15 +42,23 @@ import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
-import { editCopyOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
-import { makeLevelFile } from "@/features/agents/agent-file-document";
-import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
-import { openAgentImport, openAgentsManager } from "@/features/agents/agent-import-store";
+import {
+  editCopyOf,
+  isRemovedImport,
+  visibleAgentPackages,
+} from "@/features/agents/agent-entry-actions";
+import {
+  copyBuiltinToProject,
+  findAgentFolder,
+  makeLevelFile,
+} from "@/features/agents/agent-file-document";
+import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import {
   buildFlatAgentRows,
   type FlatAgentRow,
   hiddenBySentence,
 } from "@/features/agents/agents-flat-list";
+import { openAgentImport, openAgentsManager } from "@/features/agents/agents-manager-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
 import {
@@ -138,16 +146,7 @@ export function AgentsSource({
   const projectTree = trees.agents.tree;
   const userTree = trees.user.tree;
   const packages = useMemo(
-    () =>
-      files?.packages.filter((pkg) => {
-        if (!isRemovedImport(pkg)) return true;
-        const tree = pkg.level === "project" ? projectTree : userTree;
-        const folder = tree?.findFolder(`/${agentsRootOf(pkg.level).path}/${pkg.folder}`);
-        return (
-          !folder ||
-          !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
-        );
-      }),
+    () => visibleAgentPackages(files?.packages, projectTree, userTree),
     [files, projectTree, userTree],
   );
 
@@ -207,15 +206,9 @@ export function AgentsSource({
 
   const openFolderAt = useCallback(
     (level: AgentsLevel, relativePath?: string) => {
-      const tree = treeFor(level);
-      if (!tree) return;
-      const root = agentsRootOf(level);
-      const rootPath = `/${root.path}`;
-      const fullPath = relativePath ? `${rootPath}/${relativePath.replace(/\/+$/, "")}` : rootPath;
-      const direct = tree.findFolder(fullPath);
+      const direct = findAgentFolder(treeFor(level), level, relativePath);
       if (direct) {
         revealFolderInSidebar(direct.entryId, { inFiles: true });
-        return;
       }
     },
     [treeFor],
@@ -316,17 +309,20 @@ export function AgentsSource({
     (file: AgentFileStatus, text: string) => {
       setBuiltin(null);
       if (!writable || !projectTree) return;
-      const at = newFilePath(file.kind, file.slug);
-      const rootPath = `/${agentsRootOf("project").path}`;
-      const existing = projectTree.findPath([rootPath, ...at.folders, at.leaf].join("/"));
-      if (existing?.kind === "file") {
-        onSelectFile("space", existing, { focus: true });
+      const result = copyBuiltinToProject({
+        file,
+        text,
+        projectId,
+        projectTree,
+        actions: entryActions.project,
+        registry,
+      });
+      if (result.kind === "existing") {
+        onSelectFile("space", result.file, { focus: true });
         onPicked?.();
         return;
       }
-      const made = makeLevelFile(entryActions.project, projectTree, rootPath, at);
-      void writeFirstText(registry, projectId, made.node, text);
-      setPendingOpen({ level: "project", nodeId: made.node });
+      setPendingOpen({ level: "project", nodeId: result.documentId });
     },
     [writable, projectTree, onSelectFile, onPicked, entryActions.project, registry, projectId],
   );
@@ -520,33 +516,24 @@ export function AgentsSource({
               onSelect={() => startCreating("agent", "project")}
             >
               <Bot aria-hidden />
-              <Trans>New Agent in this project</Trans>
+              <Trans>New Agent in This Space</Trans>
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("agent", "user")}>
               <Bot aria-hidden />
-              <Trans>New Agent in all projects</Trans>
+              <Trans>New Agent in All my Spaces</Trans>
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!projectTree}
               onSelect={() => startCreating("skill", "project")}
             >
               <BookOpen aria-hidden />
-              <Trans>New skill in this project</Trans>
+              <Trans>New skill in This Space</Trans>
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("skill", "user")}>
               <BookOpen aria-hidden />
-              <Trans>New skill in all projects</Trans>
+              <Trans>New skill in All my Spaces</Trans>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => {
-                fieldOpened.current = true;
-                openAgentsManager(projectId);
-              }}
-            >
-              <Package aria-hidden />
-              <Trans>Manage packages…</Trans>
-            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
                 fieldOpened.current = true;
@@ -557,18 +544,18 @@ export function AgentsSource({
               <Trans>Import from GitHub</Trans>
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
+              disabled={!findAgentFolder(projectTree, "project")}
               onSelect={() => openFolderAt("project")}
             >
               <FolderOpen aria-hidden />
-              <Trans>Open project folder</Trans>
+              <Trans>Open This Space folder</Trans>
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!userTree?.findFolder(agentsRootOf("user").path)}
+              disabled={!findAgentFolder(userTree, "user")}
               onSelect={() => openFolderAt("user")}
             >
               <FolderOpen aria-hidden />
-              <Trans>Open all-projects folder</Trans>
+              <Trans>Open All my Spaces folder</Trans>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -930,11 +917,11 @@ function NewLevelFileRow({
   const label =
     kind === "agent"
       ? level === "project"
-        ? t`Agent name (this project)`
-        : t`Agent name (all projects)`
+        ? t`Agent name (This Space)`
+        : t`Agent name (All my Spaces)`
       : level === "project"
-        ? t`Skill name (this project)`
-        : t`Skill name (all projects)`;
+        ? t`Skill name (This Space)`
+        : t`Skill name (All my Spaces)`;
   return (
     <ListRowField icon={kind === "agent" ? Bot : BookOpen}>
       <EntryNameField form={form} label={label} placeholder={label} />

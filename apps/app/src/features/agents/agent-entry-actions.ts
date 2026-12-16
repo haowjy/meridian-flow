@@ -18,6 +18,22 @@ export function isRemovedImport(pkg: AgentPackageStatus): boolean {
   );
 }
 
+export function visibleAgentPackages(
+  packages: readonly AgentPackageStatus[] | undefined,
+  projectTree: TreeView | null,
+  userTree: TreeView | null,
+): AgentPackageStatus[] {
+  if (!packages) return [];
+  return packages.filter((pkg) => {
+    if (!isRemovedImport(pkg)) return true;
+    const tree = pkg.level === "project" ? projectTree : userTree;
+    const folder = tree?.findFolder(`/${agentsRootOf(pkg.level).path}/${pkg.folder}`);
+    return (
+      !folder || !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
+    );
+  });
+}
+
 export function expandDeleteOf(
   packages: readonly AgentPackageStatus[] | undefined,
   tree: TreeView | null,

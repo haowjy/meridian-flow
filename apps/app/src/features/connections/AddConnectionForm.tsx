@@ -90,9 +90,9 @@ export function AddConnectionForm({
         <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
         <p>
           <Trans>
-            <strong className="font-medium">Only connect to an MCP server you trust.</strong> The
-            server receives the information sent to its tools, and its replies can include
-            instructions for the AI. You choose which tools to enable after connecting.
+            <strong className="font-medium">Only connect servers you trust.</strong> An external
+            tool server can see what your Agents send it and return instructions your Agents may
+            follow. You choose which tools to turn on after connecting.
           </Trans>
         </p>
       </div>

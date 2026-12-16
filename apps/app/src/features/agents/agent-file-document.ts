@@ -1,9 +1,47 @@
-import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
+import { type AgentFileStatus, type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import { useCallback } from "react";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
-import type { TreeView } from "@/core/project-tree/tree-view";
+import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
+import { writeFirstText } from "./agent-file-template";
+
+export function findAgentFolder(tree: TreeView | null, level: AgentsLevel, relativePath?: string) {
+  if (!tree) return null;
+  const rootPath = `/${agentsRootOf(level).path}`;
+  const rel = relativePath?.replace(/\/+$/, "");
+  const fullPath = rel ? `${rootPath}/${rel}` : rootPath;
+  return tree.findFolder(fullPath);
+}
+
+export function copyBuiltinToProject({
+  file,
+  text,
+  projectId,
+  projectTree,
+  actions,
+  registry,
+}: {
+  file: Pick<AgentFileStatus, "kind" | "slug">;
+  text: string;
+  projectId: string;
+  projectTree: TreeView;
+  actions: TreeActions;
+  registry: Parameters<typeof writeFirstText>[0];
+}): { kind: "existing"; file: TreeFile } | { kind: "created"; documentId: string } {
+  const at =
+    file.kind === "agent"
+      ? { folders: ["agents"], leaf: `${file.slug}.md` }
+      : { folders: ["skills", file.slug], leaf: "SKILL.md" };
+  const rootPath = `/${agentsRootOf("project").path}`;
+  const existing = projectTree.findPath([rootPath, ...at.folders, at.leaf].join("/"));
+  if (existing?.kind === "file") {
+    return { kind: "existing", file: existing };
+  }
+  const made = makeLevelFile(actions, projectTree, rootPath, at);
+  void writeFirstText(registry, projectId, made.node, text);
+  return { kind: "created", documentId: made.node };
+}
 
 export function makeLevelFile(
   list: TreeActions,

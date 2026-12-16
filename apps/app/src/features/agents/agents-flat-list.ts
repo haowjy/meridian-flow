@@ -49,9 +49,9 @@ export function scopeLabelOf(level: AgentLevel): string {
 export function hiddenBySentence(slug: string, by: AgentLevel): string {
   switch (by) {
     case "project":
-      return t`Replaced by ${slug} in this project`;
+      return t`Replaced by ${slug} in This Space`;
     case "user":
-      return t`Replaced by ${slug} in all projects`;
+      return t`Replaced by ${slug} in All my Spaces`;
     case "builtin":
       return t`Replaced by ${slug} in Flow`;
   }

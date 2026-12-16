@@ -26,12 +26,14 @@ export function PackageSave({
   status,
   look = "package",
   before,
+  onOpenFile,
 }: {
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus | undefined;
-  look?: "package" | "file";
+  look?: "package" | "file" | "overview";
   before?: ReactNode;
+  onOpenFile?: () => void;
 }) {
   const saves = usePackageSaves(projectId);
   const word = saves.wordOf(pkg, status);
@@ -52,6 +54,7 @@ export function PackageSave({
             pkg={pkg}
             status={status}
             word={look === "file" ? <Trans>Unsaved</Trans> : undefined}
+            showLabel={look === "overview"}
           />
         ) : (
           <LabelNote className="shrink-0 px-1">
@@ -79,12 +82,19 @@ export function PackageSave({
         >
           {(close) => (
             <div className="max-h-[min(24rem,calc(100dvh-5rem))] overflow-y-auto">
-              <SaveResult outcome={word.outcome} projectId={projectId} onOpen={close} />
+              <SaveResult
+                outcome={word.outcome}
+                projectId={projectId}
+                onOpen={() => {
+                  close();
+                  onOpenFile?.();
+                }}
+              />
             </div>
           )}
         </FindingsChip>
       ) : null}
-      {look === "file" && word?.kind === "undone" ? (
+      {(look === "file" || look === "overview") && word?.kind === "undone" ? (
         <RowWord tone="done" word={<Trans>Undone</Trans>} sentence={t`Undone`} />
       ) : null}
       {status && (unsaved || word?.kind === "unreached") ? (

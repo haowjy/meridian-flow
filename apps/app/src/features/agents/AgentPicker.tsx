@@ -34,7 +34,7 @@ import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-st
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "./agent-file-document";
-import { openAgentImport } from "./agent-import-store";
+import { openAgentImport } from "./agents-manager-store";
 import { type CreationAgent, creationAgentOf, isPickable as pickable } from "./creation-agent";
 import { findingSentence } from "./findings";
 import { ModelMark } from "./ModelMark";

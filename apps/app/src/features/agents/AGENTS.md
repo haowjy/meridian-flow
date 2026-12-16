@@ -4,8 +4,8 @@
 
 - [selection](AgentPicker.tsx)
 - [file identity](agent-file-document.ts)
-- [Save and Undo](package-save.ts)
-- [import state](agent-import-store.ts)
+- [Save and Undo](PackageSave.tsx)
+- [packages manager state](agents-manager-store.ts)
 - [Fields or Source](definition/definition-view.ts)
 - [upstream update](package-update.ts)
 
@@ -16,9 +16,9 @@
 - The picker only selects, from saved versions. Unavailable Agents cannot be picked. Use Flow's sentence
   for a finding and Mars's words as the fallback
   (`findings.ts`). Save diagnostics attach to the file that owns them, including the manifest.
-- A package's Save state is the files query's, never kept on the client; `PackageSave` is its
+- A package's Save state is the files query's, never kept on the client; `PackageSave` (`PackageSave.tsx`) is its
   one look, wherever it shows.
-- Writer-facing copy names the scopes `This Space`, `All my Spaces`, and `Built in` — never display `.mars/` or `~/.mars/` dotfiles in the UI.
+- Writer-facing UI names scopes `This Space`, `All my Spaces`, and `Built in`. Do not display `.mars/` or `~/.mars/` directory paths in writer-facing UI.
 - Agents are identified by name; avatar imagery is for humans.
 
 Selection, identity and Agent-file surfaces: [`.context/CONTEXT.md`](.context/CONTEXT.md).

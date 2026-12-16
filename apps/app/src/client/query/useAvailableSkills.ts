@@ -31,10 +31,10 @@ export function useThreadAvailableSkills(threadId: string | null): AvailableSkil
 }
 
 export function useSelectionAvailableSkills(
-  selection: AgentSelection | null,
+  selection: AgentSelection | boolean | null,
   projectId?: string | null,
 ): AvailableSkillsStatus {
-  const enabled = selection !== null;
+  const enabled = Boolean(selection);
   const result = unwrapListQuery(
     useQuery({
       queryKey: [...availableSkillsKey, "project", projectId ?? null],

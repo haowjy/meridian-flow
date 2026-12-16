@@ -2,7 +2,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, SaveOutcome } from "@meridian/contracts/agents";
 import { useOpenAgentFile } from "./agent-file-document";
-import { openAgentImport } from "./agent-import-store";
+import { openAgentImport } from "./agents-manager-store";
 import { SentenceList } from "./FindingsChip";
 import { groupedFindings } from "./findings";
 import { packageLabel } from "./package-save";

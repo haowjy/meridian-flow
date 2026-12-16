@@ -4,7 +4,7 @@ import type {
   ImportPackageResponse,
   InspectImportResponse,
 } from "@meridian/contracts/agents";
-import type { QueryClient } from "@tanstack/react-query";
+import { notifyManager, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { importAgentPackage, inspectAgentImport } from "@/client/api/agents-api";
 import { invalidateAgentReads, runAgentWrite } from "@/client/query/useAgentFiles";
@@ -34,16 +34,11 @@ export type AgentImportPhase =
       level: AgentsLevel;
       error: string | null;
       busy?: { kind: "inspect"; level: AgentsLevel; plugin: string | null } | { kind: "import" };
-    }
-  | {
-      kind: "result";
-      title: string;
-      packages: readonly ImportedPackage[];
     };
 
 export type ImportReview = Extract<AgentImportPhase, { kind: "review" }>;
 
-export type AgentImportState = {
+export type AgentsManagerState = {
   open: boolean;
   selection: AgentsManagerSelection | null;
   defaultLevel: AgentsLevel;
@@ -52,7 +47,7 @@ export type AgentImportState = {
 };
 
 const INITIAL_PASTE: AgentImportPhase = { kind: "paste", url: "", error: null };
-const DEFAULT_STATE: AgentImportState = {
+const DEFAULT_STATE: AgentsManagerState = {
   open: false,
   selection: null,
   defaultLevel: "project",
@@ -60,7 +55,7 @@ const DEFAULT_STATE: AgentImportState = {
   recentImport: null,
 };
 
-const states = new Map<string, AgentImportState>();
+const states = new Map<string, AgentsManagerState>();
 const inspectControllers = new Map<string, AbortController>();
 const listeners = new Set<() => void>();
 
@@ -75,13 +70,25 @@ function subscribe(listener: () => void) {
   };
 }
 
-function read(projectId: string): AgentImportState {
+function read(projectId: string): AgentsManagerState {
   return states.get(projectId) ?? DEFAULT_STATE;
 }
 
-function write(projectId: string, next: AgentImportState) {
+function write(projectId: string, next: AgentsManagerState) {
   states.set(projectId, next);
   publish();
+}
+
+function writeWithRead(
+  projectId: string,
+  build: (latest: AgentsManagerState) => AgentsManagerState,
+) {
+  return new Promise<void>((resolve) =>
+    notifyManager.schedule(() => {
+      write(projectId, build(read(projectId)));
+      resolve();
+    }),
+  );
 }
 
 function abortInspect(projectId: string) {
@@ -89,6 +96,30 @@ function abortInspect(projectId: string) {
   if (!controller) return;
   inspectControllers.delete(projectId);
   controller.abort();
+}
+
+export function sameManagerSelection(
+  a: AgentsManagerSelection,
+  b: AgentsManagerSelection,
+): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "package" && b.kind === "package") {
+    return a.pkg.level === b.pkg.level && a.pkg.folder === b.pkg.folder;
+  }
+  return true;
+}
+
+export function compactSourceLabel(url: string): string {
+  const match = url.match(/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?(?:\/.*)?$/i);
+  return match?.[1] ?? url;
+}
+
+function resolveImportLevel(
+  requested: AgentsLevel,
+  projectId: string,
+  canEditSpace: boolean,
+): AgentsLevel {
+  return projectId && canEditSpace ? requested : "user";
 }
 
 const REPO_SHORTHAND = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
@@ -182,11 +213,10 @@ function isImporting(phase: AgentImportPhase) {
   return phase.kind === "review" && phase.busy?.kind === "import";
 }
 
-export function openAgentsManager(projectId: string, selection?: AgentsManagerSelection) {
-  if (selection?.kind === "import") {
-    openAgentImport(projectId, "project");
-    return;
-  }
+export function openAgentsManager(
+  projectId: string,
+  selection?: Exclude<AgentsManagerSelection, { kind: "import" }>,
+) {
   const current = read(projectId);
   write(projectId, {
     ...current,
@@ -198,11 +228,10 @@ export function openAgentsManager(projectId: string, selection?: AgentsManagerSe
 
 export function selectAgentsManagerItem(projectId: string, selection: AgentsManagerSelection) {
   const current = read(projectId);
-  const resetResult = current.phase.kind === "result" ? INITIAL_PASTE : current.phase;
+  if (current.selection && sameManagerSelection(current.selection, selection)) return;
   write(projectId, {
     ...current,
     selection,
-    phase: resetResult,
     recentImport: null,
   });
 }
@@ -219,7 +248,7 @@ export function openAgentImport(
   url?: string,
 ) {
   const current = read(projectId);
-  if (isImporting(current.phase) || (!url && current.phase.kind === "result")) {
+  if (isImporting(current.phase)) {
     write(projectId, {
       ...current,
       open: true,
@@ -256,8 +285,6 @@ export function closeAgentsManager(projectId: string) {
   });
 }
 
-export const closeAgentImport = closeAgentsManager;
-
 export function setImportUrl(projectId: string, url: string) {
   const current = read(projectId);
   if (current.phase.kind !== "paste") return;
@@ -267,14 +294,19 @@ export function setImportUrl(projectId: string, url: string) {
 export async function inspectImportUrl(
   projectId: string,
   rawUrl: string,
-  options: { plugin?: string; level?: AgentsLevel } = {},
+  options: { plugin?: string; level?: AgentsLevel; canEditSpace?: boolean } = {},
 ) {
   const url = normalizeImportUrl(rawUrl);
   if (!url) return;
   const current = read(projectId);
   const review = current.phase.kind === "review" ? current.phase : undefined;
   if (review?.busy?.kind === "import") return;
-  const level = options.level ?? review?.level ?? (projectId ? current.defaultLevel : "user");
+  const canEditSpace = options.canEditSpace ?? true;
+  const level = resolveImportLevel(
+    options.level ?? review?.level ?? current.defaultLevel,
+    projectId,
+    canEditSpace,
+  );
   const plugin = options.plugin ?? review?.review.plugin ?? null;
   abortInspect(projectId);
   const controller = new AbortController();
@@ -359,19 +391,20 @@ export function toggleImportItem(projectId: string, sourcePath: string) {
   write(projectId, { ...current, phase: { ...current.phase, selected: next } });
 }
 
-export function setImportLevel(projectId: string, level: AgentsLevel) {
+export function setImportLevel(projectId: string, level: AgentsLevel, canEditSpace = true) {
   const current = read(projectId);
   const { phase } = current;
   if (phase.kind !== "review" || phase.busy?.kind === "import") return;
+  const resolved = resolveImportLevel(level, projectId, canEditSpace);
   if (phase.busy?.kind === "inspect") {
-    if (phase.busy.level === level || phase.busy.plugin !== phase.review.plugin) return;
+    if (phase.busy.level === resolved || phase.busy.plugin !== phase.review.plugin) return;
     // Toggling back can reuse the review still on screen.
-    if (phase.level === level) {
+    if (phase.level === resolved) {
       cancelImportInspect(projectId);
       return;
     }
-  } else if (phase.level === level) return;
-  void inspectImportUrl(projectId, phase.url, { level });
+  } else if (phase.level === resolved) return;
+  void inspectImportUrl(projectId, phase.url, { level: resolved, canEditSpace });
 }
 
 export async function runAgentImport(
@@ -400,8 +433,8 @@ export async function runAgentImport(
         ...(selection !== undefined ? { selection } : {}),
         ...(review.plugin ? { hint: { plugin: review.plugin } } : {}),
       });
-      const latest = read(projectId);
       if (!response.ok) {
+        const latest = read(projectId);
         write(projectId, {
           ...latest,
           phase: {
@@ -414,32 +447,27 @@ export async function runAgentImport(
         });
         return;
       }
-      const firstPkg = response.packages[0];
-      const hasTextOnly = response.packages.some((pkg) => Boolean(pkg.textFiles?.length));
-      if (firstPkg && !hasTextOnly) {
-        write(projectId, {
-          ...latest,
-          selection: {
-            kind: "package",
-            pkg: { level: firstPkg.level, folder: firstPkg.folder },
-          },
-          phase: INITIAL_PASTE,
-          recentImport: {
-            title: review.title,
-            packages: response.packages,
-          },
-        });
-      } else {
-        write(projectId, {
-          ...latest,
-          phase: {
-            kind: "result",
-            title: review.title,
-            packages: response.packages,
-          },
-        });
-      }
       await invalidateAgentReads(queryClient, projectId, accountId);
+      const firstPkg = response.packages[0];
+      await writeWithRead(projectId, (latest) =>
+        firstPkg
+          ? {
+              ...latest,
+              selection: {
+                kind: "package",
+                pkg: { level: firstPkg.level, folder: firstPkg.folder },
+              },
+              phase: INITIAL_PASTE,
+              recentImport: {
+                title: review.title,
+                packages: response.packages,
+              },
+            }
+          : {
+              ...latest,
+              phase: INITIAL_PASTE,
+            },
+      );
     } catch {
       const latest = read(projectId);
       write(projectId, {
@@ -454,7 +482,7 @@ export async function runAgentImport(
   });
 }
 
-export function useAgentImportState(projectId: string): AgentImportState {
+export function useAgentsManagerState(projectId: string): AgentsManagerState {
   return useSyncExternalStore(
     subscribe,
     () => read(projectId),
