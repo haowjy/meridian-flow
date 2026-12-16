@@ -1,11 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {
-  type AgentFinding,
-  type AgentsLevel,
-  projectToolPolicy,
-  shownFindings,
-} from "@meridian/contracts/agents";
+import { type AgentFinding, type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -53,24 +48,10 @@ import {
 } from "./agents-manager-store";
 import { SentenceList } from "./FindingsChip";
 import { findingSentence, groupedFindings } from "./findings";
+import { ImportCapabilities } from "./ImportCapabilities";
 import { PaneScrollBody } from "./PackageOverviewPane";
 import { droppedFolder, ImportUploadError, pickedFolder, zipUpload } from "./package-upload";
 
-const ALL_PRIMARY_TOOLS = projectToolPolicy({}, "primary").size - 1;
-const capabilityLabel = (name: string) => {
-  switch (name) {
-    case "read":
-      return t`read files`;
-    case "ls":
-      return t`list files`;
-    case "grep":
-      return t`search files`;
-    case "bash":
-      return t`shell`;
-    default:
-      return name.replaceAll("_", " ");
-  }
-};
 const WRITING_PACK_URL = "https://github.com/haowjy/creative-writing-skills";
 
 export function PackageImportPane({
@@ -353,6 +334,9 @@ function Review({
           </ul>
         </div>
       ) : null}
+      {agents.length ? (
+        <ImportCapabilities agents={agents} uncheckedAgents={uncheckedAgents} />
+      ) : null}
       {review.items.length || review.plugins.length > 1 ? (
         <details className="rounded-lg border border-border-subtle px-3.5 py-2 text-xs">
           <summary className="focus-ring cursor-pointer rounded-sm font-medium text-foreground">
@@ -416,51 +400,6 @@ function Review({
           <Trans>No Agents or skills found. The files will import as text.</Trans>
         </p>
       )}
-      {agents.length ? (
-        <div className="flex flex-col gap-1.5 text-xs">
-          <h4 className="font-medium text-foreground">
-            <Trans>What these Agents can do</Trans>
-          </h4>
-          <ul className="divide-y divide-border-subtle">
-            {agents.map(({ name, capability, sourcePath }) => {
-              const allowed = capability?.tools.filter(({ effect }) => effect === "allow") ?? [];
-              const denied = capability?.tools.filter(({ effect }) => effect === "deny") ?? [];
-              const subagents =
-                capability?.subagents.filter((name) => !uncheckedAgents.has(name)) ?? [];
-              return (
-                <li key={sourcePath} className="flex flex-col gap-0.5 py-1.5">
-                  <span className="wrap-anywhere font-medium text-foreground">{name}</span>
-                  {!capability ? (
-                    <span className="text-muted-foreground">
-                      <Trans>Won't load</Trans>
-                    </span>
-                  ) : (
-                    <>
-                      <span className="wrap-anywhere text-muted-foreground">
-                        {!allowed.length
-                          ? t`No tools`
-                          : allowed.length === ALL_PRIMARY_TOOLS
-                            ? t`All Flow tools`
-                            : t`Tools: ${allowed.map(({ name }) => capabilityLabel(name)).join(", ")}`}
-                      </span>
-                      {denied.length ? (
-                        <span className="wrap-anywhere text-muted-foreground">
-                          {t`Blocked: ${denied.map(({ name }) => name).join(", ")}`}
-                        </span>
-                      ) : null}
-                      <span className="wrap-anywhere text-muted-foreground">
-                        {subagents.length
-                          ? t`Can call: ${subagents.join(", ")}`
-                          : t`Can't call other Agents by name`}
-                      </span>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : null}
       {review.dependencies.length ||
       review.leftOut.length ||
       review.taken.length ||

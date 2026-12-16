@@ -8,67 +8,12 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ResponsivePicker } from "@/components/ui/responsive-menu";
 import { loadedMars } from "@/lib/mars-schema";
 import { cn } from "@/lib/utils";
+import { toolLabel } from "../tool-label";
 import type { AnchoredFindings } from "./anchored-findings";
 import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { readAgentToolRules, summarizeTools, type ToolAction } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
-
-function toolLabel(toolKey: string): string | null {
-  switch (toolKey) {
-    case "*":
-      return t`Everything else`;
-    case "read":
-      return t`Read files`;
-    case "write":
-      return t`Write files`;
-    case "edit":
-      return t`Edit files`;
-    case "save_agents":
-      return t`Save Agent files`;
-    case "work":
-      return t`Open and switch Works`;
-    case "ls":
-      return t`List files`;
-    case "grep":
-      return t`Search files`;
-    case "skill":
-      return t`Load skills`;
-    case "ask_user":
-      return t`Ask the author a question`;
-    case "agent":
-    case "spawn":
-      return t`Call other Agents`;
-    case "thread_message":
-      return t`Message another chat`;
-    case "thread_report":
-      return t`Read a chat report`;
-    case "thread_ls":
-      return t`List chats`;
-    case "thread_history":
-      return t`Read chat history`;
-    case "return_result":
-      return t`Return a result`;
-    case "mcp":
-      return t`Use connections`;
-    case "mcp_describe":
-      return t`Inspect connections`;
-    case "mcp_call":
-      return t`Call a connection`;
-    case "mcp_run":
-      return t`Run a connection script`;
-    case "web":
-      return t`Search and fetch the web`;
-    case "web_search":
-      return t`Search the web`;
-    case "web_fetch":
-      return t`Fetch a web page`;
-    case "bash":
-      return t`Run shell commands`;
-    default:
-      return null;
-  }
-}
 
 function isFlowToolKey(capability: string, action: ToolAction): boolean {
   try {

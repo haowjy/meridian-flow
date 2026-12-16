@@ -298,17 +298,28 @@ export function PackageOverviewPane({
               recentImport.packages.map((entry) => {
                 const textFiles = entry.textFiles;
                 const textOnly = Boolean(textFiles?.length);
+                const label = packageLabel(entry.outcome);
+                const outcome = {
+                  ...entry.outcome,
+                  findings: entry.outcome.findings.filter(
+                    ({ code }) => code !== "flow.model-unoffered",
+                  ),
+                };
                 const empty =
                   !textOnly &&
-                  entry.outcome.outcome === "unchanged" &&
-                  entry.outcome.findings.length === 0 &&
-                  entry.outcome.renamed.length === 0;
+                  outcome.outcome === "unchanged" &&
+                  outcome.findings.length === 0 &&
+                  outcome.renamed.length === 0;
                 return (
-                  <div key={`${entry.level}:${entry.folder}`} className="flex flex-col gap-1">
+                  <section
+                    key={`${entry.level}:${entry.folder}`}
+                    className="flex flex-col gap-1 border-t border-border-subtle pt-2"
+                  >
+                    <h3 className="wrap-anywhere font-medium text-foreground">{label}</h3>
                     {textOnly && textFiles ? (
                       <>
                         <p className="text-muted-foreground">
-                          {t`Imported as text in ${packageLabel(entry.outcome)}. No Agents or skills to save yet.`}
+                          {t`Imported as text. No Agents or skills to save yet.`}
                         </p>
                         <FileList
                           className="px-2 py-1"
@@ -335,7 +346,7 @@ export function PackageOverviewPane({
                           })}
                         </FileList>
                         <SaveResult
-                          outcome={entry.outcome}
+                          outcome={outcome}
                           projectId={projectId || null}
                           onOpen={() => closeAgentsManager(projectId)}
                         />
@@ -346,12 +357,12 @@ export function PackageOverviewPane({
                       </p>
                     ) : (
                       <SaveResult
-                        outcome={entry.outcome}
+                        outcome={outcome}
                         projectId={projectId || null}
                         onOpen={() => closeAgentsManager(projectId)}
                       />
                     )}
-                  </div>
+                  </section>
                 );
               })}
           </div>

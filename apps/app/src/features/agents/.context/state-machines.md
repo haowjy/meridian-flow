@@ -76,8 +76,9 @@ stateDiagram-v2
 Closing cancels a read-only check, not delivery. Keep the last successful
 review while rechecking the destination or plugin. On Import, swap the
 review for a pending package without introducing an address for files the
-server hasn't written. It settles in place; an answer doesn't take over a
-different package the writer selected in the meantime.
+server hasn't written. Keep the pending pane until active package reads
+refresh; a receipt must not sit above a stale empty package. It settles
+in place unless the writer already selected a different package.
 
 Import and receipt Undo replay by scoped operation ID. The receipt stays when
 opening a file so a writer can edit before coming back to Undo. The pending

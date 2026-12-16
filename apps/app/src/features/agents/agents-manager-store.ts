@@ -491,6 +491,7 @@ async function deliverImport(
       stop({ kind: "refused", reason: t`Package path occupied` });
       return;
     }
+    await invalidateAgentReads(queryClient, projectId, accountId);
     await writeWithRead(projectId, (latest) => ({
       ...latest,
       selection:
@@ -505,7 +506,6 @@ async function deliverImport(
         undo: response.undo ? { kind: "ready", id: response.undo } : null,
       },
     }));
-    await invalidateAgentReads(queryClient, projectId, accountId);
   });
 }
 
