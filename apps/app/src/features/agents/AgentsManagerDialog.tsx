@@ -61,6 +61,7 @@ type RailItem = {
   subtitle?: string;
   icon: typeof Package;
   indicator?: "error" | "unsaved";
+  depth?: number;
 };
 
 type RailGroupData = {
@@ -334,15 +335,39 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         icon: Package,
         indicator: job.state !== "never" ? undefined : "error",
       }));
+      const shown = packages.filter(
+        (pkg) =>
+          !ownJobs.some((job) => job.state !== "never" && job.body.ref.folder === pkg.folder),
+      );
+      const itemOf = (pkg: AgentPackageStatus) =>
+        makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES);
+      // A dependency nests under every installed pack that requires it. requiredBy is already
+      // flattened to those packs, so nesting stays one level deep; with no parent shown it
+      // stays top-level.
+      const parentTitles = new Set(
+        shown.flatMap((pkg) => (pkg.import && !pkg.import.chosen ? [] : [pkg.import?.title ?? ""])),
+      );
+      const isDependency = (pkg: AgentPackageStatus) =>
+        !!pkg.import &&
+        !pkg.import.chosen &&
+        pkg.import.requiredBy.some((title) => parentTitles.has(title));
       const items = [
-        ...packages
-          .filter(
-            (pkg) =>
-              !ownJobs.some((job) => job.state !== "never" && job.body.ref.folder === pkg.folder),
-          )
-          .map((pkg) =>
-            makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES),
-          ),
+        ...shown
+          .filter((pkg) => !isDependency(pkg))
+          .flatMap((pkg) => {
+            const title = pkg.import?.title;
+            const dependencies = title
+              ? shown.filter((dep) => isDependency(dep) && dep.import?.requiredBy.includes(title))
+              : [];
+            return [
+              itemOf(pkg),
+              ...dependencies.map((dep) => ({
+                ...itemOf(dep),
+                key: `${packageKey(pkg)}>${packageKey(dep)}`,
+                depth: 1,
+              })),
+            ];
+          }),
         ...optimistic,
       ];
       if (items.length)
@@ -520,6 +545,7 @@ function RailItemButton({
   return (
     <ListRow
       icon={item.icon}
+      depth={item.depth}
       title={item.label}
       menu={menu}
       revealActions
