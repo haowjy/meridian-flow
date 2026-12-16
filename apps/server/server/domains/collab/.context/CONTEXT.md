@@ -19,9 +19,11 @@ moving into a named Work carries that draft into the destination Work (even with
 edits) so its edits stay reachable instead of being stranded; the chat stays on the carried
 draft unless another draft is requested.
 
-Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
-only the owning Space. Review and draft listing add readable attachments; detaching hides
-pending changes without disposing of them. Space draft listing (`GET /api/projects/:id/drafts`)
+Drafts can span editable attached Spaces and Personal Space. Personal Space has no
+`space_mounts` row: it is attached for its owner only, so only the owner writes, counts or
+applies a draft's changes there, and every other member's review skips it. Stored pending
+counts cover only the owning Space. Review and draft listing add readable attachments; detaching
+hides pending changes without disposing of them. Space draft listing (`GET /api/projects/:id/drafts`)
 excludes No Work drafts because placement only targets named-Work drafts. A write to an
 attachment notifies the owner after commit without rewriting the Work.
 

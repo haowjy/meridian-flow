@@ -5,6 +5,7 @@ import { drafts, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { draftLabelSql, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { isPersonalSpaceFor } from "../../../shared/personal-space.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
 
@@ -166,7 +167,9 @@ export async function readableDraftCounts(
     JOIN projects s ON s.id = l.project_id
     JOIN space_members member ON member.space_id = s.id AND member.user_id = ${actor}::uuid
     WHERE s.deleted_at IS NULL AND (
-      s.id = d.project_id OR EXISTS (
+      s.id = d.project_id
+      OR ${isPersonalSpaceFor(sql`s.id`, actor)}
+      OR EXISTS (
         SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
         WHERE m.space_id = d.project_id AND m.target_space_id = s.id
           AND n.trash_record IS NULL AND n.kind = 'mount' AND n.segment IS NOT NULL
