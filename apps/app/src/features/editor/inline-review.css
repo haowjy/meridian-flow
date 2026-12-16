@@ -1,9 +1,4 @@
 .meridian-editor .ProseMirror.meridian-review {
-  --review-add-tint: color-mix(in oklab, var(--color-primary) 11%, transparent);
-  --review-add-emphasis: color-mix(in oklab, var(--color-primary) 18%, transparent);
-  --review-del-tint: color-mix(in oklab, var(--color-destructive) 10%, transparent);
-  --review-del-emphasis: color-mix(in oklab, var(--color-destructive) 17%, transparent);
-  --review-del-strike: color-mix(in oklab, var(--color-destructive) 48%, transparent);
   --review-focus-wash: color-mix(in oklab, var(--color-foreground) 2.5%, transparent);
   --review-empty-stripe: color-mix(in oklab, var(--color-foreground) 5%, transparent);
 }
@@ -13,14 +8,14 @@
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
-  scroll-margin: 64px 0 96px;
+  scroll-margin: 64px 0 var(--editor-dock-clearance, 8rem);
   margin-left: -0.75rem;
   padding-left: 0.625rem;
   border-left: 2px solid var(--color-border);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--default-transition-duration) ease,
+    background-color var(--default-transition-duration) ease;
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.is-focused {
@@ -31,12 +26,12 @@
 .meridian-editor .ProseMirror .meridian-review-chg.meridian-review-removed {
   padding-block: 0.2rem;
   padding-right: 0.5rem;
-  border-left-color: var(--review-del-strike);
-  background-color: var(--review-del-tint);
+  border-left-color: var(--color-diff-del-strike);
+  background-color: var(--color-diff-del);
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.meridian-review-removed.is-focused {
-  background-color: var(--review-del-emphasis);
+  background-color: var(--color-diff-del-strong);
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.meridian-review-is-empty {
@@ -45,14 +40,14 @@
 
 .meridian-editor .ProseMirror .meridian-review-draft {
   position: relative;
-  scroll-margin: 64px 0 96px;
+  scroll-margin: 64px 0 var(--editor-dock-clearance, 8rem);
   margin-left: -0.75rem;
   padding-left: 0.625rem;
   border-left: 2px solid var(--color-border);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--default-transition-duration) ease,
+    background-color var(--default-transition-duration) ease;
 }
 
 .meridian-editor .ProseMirror .meridian-review-draft.is-focused {
@@ -64,11 +59,11 @@
   padding-block: 0.2rem;
   padding-right: 0.5rem;
   border-left-color: var(--color-primary);
-  background-color: var(--review-add-tint);
+  background-color: var(--color-diff-add);
 }
 
 .meridian-editor .ProseMirror .meridian-review-added.is-focused {
-  background-color: var(--review-add-emphasis);
+  background-color: var(--color-diff-add-strong);
 }
 
 .meridian-editor .ProseMirror .meridian-review-ref {
@@ -84,11 +79,11 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-del {
-  background: var(--review-del-tint);
+  background: var(--color-diff-del);
   border-radius: 3px;
   color: inherit;
   text-decoration: line-through;
-  text-decoration-color: var(--review-del-strike);
+  text-decoration-color: var(--color-diff-del-strike);
 }
 
 .meridian-editor .ProseMirror .meridian-review-del-inline {
@@ -102,18 +97,18 @@
 .meridian-editor .ProseMirror .meridian-review-del-block {
   opacity: 0.72;
   text-decoration: line-through;
-  text-decoration-color: var(--review-del-strike);
+  text-decoration-color: var(--color-diff-del-strike);
 }
 
 .meridian-editor .ProseMirror .meridian-review-ins {
   padding-inline: 0.1em;
-  background: var(--review-add-tint);
+  background: var(--color-diff-add);
   border-radius: 3px;
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-del,
 .meridian-editor .ProseMirror .meridian-review-del-inline.is-focused {
-  background: var(--review-del-emphasis);
+  background: var(--color-diff-del-strong);
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.meridian-review-removed .meridian-review-del {
@@ -121,7 +116,7 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-ins.is-focused {
-  background: var(--review-add-emphasis);
+  background: var(--color-diff-add-strong);
 }
 
 .meridian-editor .ProseMirror .meridian-review-pair {
@@ -136,12 +131,12 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-paper);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-raise);
   opacity: 0;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  transition: opacity 120ms ease;
+  transition: opacity var(--default-transition-duration) ease;
 }
 
 /* Bridge the 2px gap between a hovered block and its action pill so pointer travel doesn't drop :hover. */
@@ -169,8 +164,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    color 120ms ease;
+    background-color var(--default-transition-duration) ease,
+    color var(--default-transition-duration) ease;
 }
 
 .meridian-editor .ProseMirror .meridian-review-act:hover {
@@ -212,7 +207,7 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg hr.meridian-review-ref.meridian-review-del {
-  border-top-color: var(--review-del-strike);
+  border-top-color: var(--color-diff-del-strike);
   background: none;
   box-shadow: none;
 }
@@ -251,21 +246,17 @@
   --review-side-inset: 3rem;
 }
 
-.meridian-review-side-header {
+.meridian-review-side-header,
+.meridian-editor .ProseMirror.meridian-review-side {
   --review-centring: max(0px, (100% - var(--review-side-max)) / 2);
+  --prose-pad-inline: calc(var(--review-centring) + var(--review-side-inset));
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  padding-inline: calc(var(--review-centring) + var(--review-side-inset));
+  padding-inline: var(--prose-pad-inline);
   column-gap: var(--review-side-gutter);
 }
 
 .meridian-editor .ProseMirror.meridian-review-side {
-  --review-centring: max(0px, (100% - var(--review-side-max)) / 2);
-  padding-left: calc(var(--review-centring) + var(--review-side-inset));
-  padding-right: calc(var(--review-centring) + var(--review-side-inset));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: var(--review-side-gutter);
   row-gap: 0.75em;
   align-items: stretch;
   align-content: start;

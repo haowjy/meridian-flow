@@ -227,7 +227,7 @@ function resolveOriginFolderId(tree: TreeView | null, folders: readonly string[]
 }
 
 const INLINE_LINK_CLASS =
-  "focus-ring cursor-pointer rounded-xs font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground";
+  "focus-ring cursor-pointer rounded-sm font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground";
 
 function trashSentence(
   details: TrashedDetails,

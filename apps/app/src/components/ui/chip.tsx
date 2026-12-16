@@ -10,7 +10,8 @@ const chipVariants = cva(
   {
     variants: {
       kind: {
-        state: "h-6 gap-1.5 rounded-md border border-transparent px-2 transition-colors",
+        state:
+          "h-(--control-dense) gap-1.5 rounded-md border border-transparent px-2 transition-colors",
         count: "min-w-5 justify-center rounded-full px-1.5 tabular-nums",
         label: "min-w-0 max-w-full shrink rounded-full border px-2 py-px",
         badge:
@@ -18,11 +19,14 @@ const chipVariants = cva(
       },
       tone: {
         neutral: "border-transparent bg-transparent text-muted-foreground",
-        jade: "border-transparent bg-primary/12 text-jade-text",
+        jade: "border-transparent bg-primary-tint text-jade-text",
         warning: "border-warning/40 bg-warning-tint text-warning-ink",
         destructive: "border-destructive/40 bg-destructive/12 text-destructive",
       },
-      interactive: { true: "focus-ring cursor-pointer coarse:min-h-11", false: "" },
+      interactive: {
+        true: "focus-ring cursor-pointer coarse:not-data-[touch=dense]:min-h-11",
+        false: "",
+      },
       dashed: { true: "border-dashed border-border", false: "" },
     },
     compoundVariants: [
@@ -46,9 +50,13 @@ const chipVariants = cva(
   },
 );
 
+const CHIP_DENSE_HIT_AREA =
+  "relative coarse:after:absolute coarse:after:inset-x-0 coarse:after:top-1/2 coarse:after:h-11 coarse:after:-translate-y-1/2 coarse:after:content-['']";
+
 export type ChipProps = React.ComponentProps<"span"> &
   VariantProps<typeof chipVariants> & {
     asChild?: boolean;
+    dense?: boolean;
     onRemove?: () => void;
     removeLabel?: string;
     removeDisabled?: boolean;
@@ -61,6 +69,7 @@ export function Chip({
   interactive,
   dashed,
   asChild = false,
+  dense = false,
   onRemove,
   removeLabel,
   removeDisabled,
@@ -69,18 +78,20 @@ export function Chip({
 }: ChipProps) {
   const classes = cn(
     chipVariants({ kind, tone: kind === "badge" ? null : tone, interactive, dashed }),
+    dense && interactive && CHIP_DENSE_HIT_AREA,
     !asChild && Boolean(onRemove) && "gap-1 pr-1",
     className,
   );
+  const touchAttr = dense ? "dense" : undefined;
   if (asChild) {
     return (
-      <Slot.Root data-slot="chip" className={classes} {...props}>
+      <Slot.Root data-slot="chip" data-touch={touchAttr} className={classes} {...props}>
         {children}
       </Slot.Root>
     );
   }
   return (
-    <span data-slot="chip" className={classes} {...props}>
+    <span data-slot="chip" data-touch={touchAttr} className={classes} {...props}>
       {children}
       {onRemove ? (
         <button

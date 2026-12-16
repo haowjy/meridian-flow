@@ -78,7 +78,7 @@ export function UnaddressableRowNotice({ onReveal }: { onReveal: () => void }) {
       <button
         type="button"
         onClick={onReveal}
-        className="focus-ring rounded-xs underline underline-offset-2 hover:text-foreground"
+        className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground"
       >
         <Trans>Edit in Markdown</Trans>
       </button>

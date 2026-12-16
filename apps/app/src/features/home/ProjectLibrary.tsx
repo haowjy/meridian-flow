@@ -146,7 +146,7 @@ function ProjectGrid({ projects, now }: { projects: readonly ProjectListItem[]; 
               className="group focus-ring block rounded-xl"
               aria-label={t`Open ${title}`}
             >
-              <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-xl border border-border bg-paper p-4 pl-6 shadow-xs transition-[transform,box-shadow] ease-out group-hover:-translate-y-0.5 group-hover:shadow-sm group-focus-visible:translate-none motion-reduce:transition-none motion-reduce:transform-none">
+              <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-xl border border-border bg-paper p-4 pl-6 shadow-raise transition-[transform,box-shadow] ease-out group-hover:-translate-y-0.5 group-hover:shadow-float group-focus-visible:translate-none motion-reduce:transition-none motion-reduce:transform-none">
                 <span
                   aria-hidden
                   className="pointer-events-none absolute inset-y-0 left-3 w-px bg-border-subtle"

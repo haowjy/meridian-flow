@@ -10,7 +10,6 @@ import {
   useDocumentHistory,
 } from "@/client/project-shell/store";
 import { IconButton } from "@/components/ui/icon-button";
-import { toolbarControlClass } from "@/features/editor/surfaces/toolbar/ToolbarButton";
 import { onApplePlatform, shortcutLabel } from "@/lib/shortcut-label";
 import { useOpenInEditor } from "../context/open-project-document";
 import type { OpenContextRoute } from "../routing/ProjectNavigationContext";
@@ -185,7 +184,6 @@ function HistoryButton({
           ) : null}
         </div>
       }
-      className={toolbarControlClass({ blocked })}
       onClick={(event) => {
         if (blocked) {
           event.preventDefault();

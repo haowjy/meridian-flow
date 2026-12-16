@@ -104,11 +104,7 @@ function LevelFileState({
   return (
     <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
       {trouble ? (
-        <TroubleChip
-          name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
-          trouble={trouble}
-          touch={touch}
-        />
+        <TroubleChip name={file?.slug ?? at.path.split("/").at(-1) ?? at.path} trouble={trouble} />
       ) : null}
       {status?.import && file?.upstream === "edited" && !agentsFileOf(at.path) ? (
         <UpstreamFileActions
@@ -126,24 +122,11 @@ function LevelFileState({
   );
 }
 
-export function TroubleChip({
-  name,
-  trouble,
-  touch,
-}: {
-  name: string;
-  trouble: FileTrouble;
-  touch?: boolean;
-}) {
+export function TroubleChip({ name, trouble }: { name: string; trouble: FileTrouble }) {
   switch (trouble.kind) {
     case "unavailable":
       return (
-        <FindingsChip
-          tone="destructive"
-          touch={touch}
-          word={t`Unavailable`}
-          heading={t`${name} is unavailable`}
-        >
+        <FindingsChip tone="destructive" word={t`Unavailable`} heading={t`${name} is unavailable`}>
           {() => <SentenceList items={trouble.problems} />}
         </FindingsChip>
       );
@@ -151,7 +134,6 @@ export function TroubleChip({
       return (
         <FindingsChip
           tone="destructive"
-          touch={touch}
           word={plural(trouble.problems.length, { one: "# error", other: "# errors" })}
           heading={name}
         >
@@ -162,7 +144,6 @@ export function TroubleChip({
       return (
         <FindingsChip
           tone="neutral"
-          touch={touch}
           word={t`Hidden`}
           heading={t`Not used: ${whose(trouble.by, name)} hides it`}
         >
@@ -173,7 +154,6 @@ export function TroubleChip({
       return (
         <FindingsChip
           tone="neutral"
-          touch={touch}
           word={plural(trouble.notes.length, { one: "# note", other: "# notes" })}
           heading={plural(trouble.notes.length, { one: "# note", other: "# notes" })}
         >

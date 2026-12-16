@@ -118,7 +118,7 @@ export function ImportedFileHeader({
         <button
           type="button"
           onClick={onEditCopy}
-          className="focus-ring rounded-xs font-medium text-jade-text hover:underline"
+          className="focus-ring rounded-sm font-medium text-jade-text hover:underline"
         >
           <Trans>Edit a copy</Trans>
         </button>

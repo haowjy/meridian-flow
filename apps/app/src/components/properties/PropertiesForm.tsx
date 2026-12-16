@@ -514,7 +514,7 @@ function PropertyRow({
               type="button"
               onClick={() => onRevealKey(fieldKey)}
               title={t`Edit ${fieldKey} in Markdown`}
-              className="focus-ring max-w-full truncate rounded-xs text-left font-mono text-xs text-muted-foreground hover:text-foreground max-md:min-h-10 coarse:min-h-10"
+              className="focus-ring max-w-full truncate rounded-sm text-left font-mono text-xs text-muted-foreground hover:text-foreground max-md:min-h-10 coarse:min-h-10"
             >
               {fieldKey}
             </button>
@@ -611,7 +611,7 @@ function PropertyRow({
           <button
             type="button"
             onClick={() => onRevealKey(fieldKey)}
-            className="focus-ring rounded-xs underline underline-offset-2 hover:text-foreground"
+            className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground"
           >
             <Trans>Edit in Markdown</Trans>
           </button>

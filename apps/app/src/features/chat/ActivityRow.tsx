@@ -82,12 +82,12 @@ export function ActivityRow({
   const dot =
     status === "running" ? (
       <span
-        className="bg-muted-foreground mt-[var(--chat-row-status-center-offset)] size-1.5 shrink-0 rounded-full motion-safe:animate-pulse"
+        className="bg-muted-foreground mt-[7px] size-1.5 shrink-0 rounded-full motion-safe:animate-pulse"
         aria-hidden
       />
     ) : status === "error" ? (
       <span
-        className="mt-[var(--chat-row-status-center-offset)] size-1.5 shrink-0 rounded-full bg-destructive"
+        className="mt-[7px] size-1.5 shrink-0 rounded-full bg-destructive"
         role="img"
         aria-label={t`Failed`}
       />
