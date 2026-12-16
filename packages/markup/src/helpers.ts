@@ -269,7 +269,73 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
     ensureBlockCodecRegistered("hard_break", ctx);
     tokens[index] = { type: "html", value: HARD_BREAK_TAG, marks: [] };
   }
-  return inlineTokensToMdast(tokens, ctx);
+  const mdast = trimInsignificantLineWhitespace(inlineTokensToMdast(tokens, ctx));
+  for (let index = mdast.length - 1; mdast[index]?.type === "break"; index--) {
+    ensureBlockCodecRegistered("hard_break", ctx);
+    mdast[index] = { type: "html", value: HARD_BREAK_TAG };
+  }
+  return mdast;
+}
+
+function isLineBreakInline(node: MdastInline): boolean {
+  return (
+    node.type === "break" ||
+    (node.type === "html" && typeof node.value === "string" && node.value === HARD_BREAK_TAG)
+  );
+}
+
+function trimInternalNewlineWhitespace(node: MdastInline): void {
+  if (node.type === "text" && typeof node.value === "string") {
+    if (node.value.includes("\n")) node.value = node.value.replace(/[ \t]+(?=\r?\n)/g, "");
+    return;
+  }
+  if (
+    (node.type === "strong" ||
+      node.type === "emphasis" ||
+      node.type === "delete" ||
+      node.type === "link") &&
+    Array.isArray(node.children)
+  ) {
+    for (const child of node.children) trimInternalNewlineWhitespace(child as MdastInline);
+  }
+}
+
+/**
+ * Trailing spaces and tabs on a line are invisible to the writer and CommonMark
+ * drops them, so `mdast-util-to-markdown` would otherwise spell them `&#x20;`.
+ * Leading whitespace is visible indentation (verse, spaced dialogue) and stays,
+ * spelled as a character reference: dropping it here would let any model edit
+ * of the block delete it.
+ */
+function trimInsignificantLineWhitespace(nodes: MdastInline[]): MdastInline[] {
+  const out: MdastInline[] = [];
+
+  const trimTrailing = () => {
+    while (out.length > 0) {
+      const last = out[out.length - 1];
+      if (last.type !== "text" || typeof last.value !== "string") break;
+      const trimmed = last.value.replace(/[ \t]+$/, "");
+      if (trimmed.length > 0) {
+        last.value = trimmed;
+        break;
+      }
+      out.pop();
+    }
+  };
+
+  for (const node of nodes) {
+    trimInternalNewlineWhitespace(node);
+    if (
+      isLineBreakInline(node) ||
+      (node.type === "text" && typeof node.value === "string" && /^\r?\n/.test(node.value))
+    ) {
+      trimTrailing();
+    }
+    out.push(node);
+  }
+
+  trimTrailing();
+  return out;
 }
 
 export function parseInlineChildren(

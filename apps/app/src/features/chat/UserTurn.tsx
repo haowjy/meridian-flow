@@ -5,6 +5,7 @@ import { ChevronRight, Loader2, Pencil, X } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { useTopChatId } from "@/client/query/useTopChat";
+import { CopyIconButton } from "@/components/app/CopyTextButton";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/features/project/context/open-project-document";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
+import { assistantTurnCopyHtml } from "./assistant-turn-copy";
 import { SentAttachmentTray } from "./attachments";
 import { AnchoredCards } from "./ChatCards";
 import { HandoffTurnAction, useTurnDerivation } from "./derivation/DeriveTurnActions";
@@ -109,8 +111,9 @@ export const UserTurn = memo(function UserTurn({
     </>
   );
 
+  const canCopy = Boolean(projected.text.trim() && !queuedRow && turn.status === "complete");
   const hasFooter = Boolean(
-    !dimmedForEdit && (handoff || onEdit || (branchControls && onSwitchBranch)),
+    !dimmedForEdit && (canCopy || handoff || onEdit || (branchControls && onSwitchBranch)),
   );
 
   return (
@@ -231,8 +234,15 @@ export const UserTurn = memo(function UserTurn({
           className="mt-[var(--chat-space-inline)] flex min-h-6 items-center justify-end gap-[var(--chat-space-inline)]"
           data-user-turn-actions
         >
-          {handoff || onEdit ? (
+          {canCopy || handoff || onEdit ? (
             <div className="user-turn-actions flex items-center gap-[var(--chat-space-inline)] transition-opacity">
+              {canCopy ? (
+                <CopyIconButton
+                  text={projected.text}
+                  html={() => assistantTurnCopyHtml(projected.text)}
+                  tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
+                />
+              ) : null}
               {onEdit ? (
                 <IconButton
                   type="button"

@@ -25,9 +25,11 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   saved as `![alt](url)`; raw HTML, HTML comments, and footnotes stay literal text with no added
   escapes and never render as live HTML. First trip canonicalizes equivalent
   spellings (`* item` → `- item`, HTML `<table>` → pipe table when it fits); from the second trip on, paste →
-  send → echo → copy → paste is character-for-character identical. Reason: escape noise wastes
+  send → echo → copy → paste comes back the same. Reason: escape noise wastes
   tokens, models copy escapes into chapters, and differing block or escaping rules between
-  composer, chat, and documents break round-trips.
+  composer, chat, and documents break round-trips. The bar is the owner's, and it is
+  reasonable, not byte-exact: no junk escapes and nothing a writer typed is lost. Invisible
+  differences (a dropped trailing space, an equivalent spelling) are fine and not worth code.
 - A reference's destination is `spellDocumentHref(null, uri)`, not the raw URI, so
   `#` or `%` in a name stays part of the address. A copied occurrence doesn't own
   the source draft's upload lifecycle.
