@@ -116,7 +116,7 @@ function copyOf(node: Node): Node {
 }
 
 /** The Flow address of a mini-bash path, or null for paths outside Flow (`/tmp`, `/usr`). */
-function flowAddress(path: string): string | null {
+export function flowAddress(path: string): string | null {
   if (under(path, WORKSPACE)) return path.slice(WORKSPACE.length + 1);
   if (under(path, HOME)) return `~/${path.slice(HOME.length + 1)}`;
   return null;

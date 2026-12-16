@@ -11,7 +11,7 @@ import { packageFileSegment, sourceAddress } from "@meridian/contracts/protocol"
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
 import type { DocumentSession } from "@/core/editor/document-session";
-import { cn } from "@/lib/utils";
+import { DocumentBottomNoticePortal } from "@/features/editor/document-state-slot";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageActionReceipts } from "./PackageActionReceipts";
@@ -99,12 +99,9 @@ function LevelFileState({
   );
 
   return (
-    <div>
-      <span
-        className={cn(
-          "flex min-w-0 flex-wrap items-center gap-1 px-2",
-          !trouble && !status?.import && "empty:hidden",
-        )}
+    <>
+      <div
+        className="flex min-w-0 flex-wrap items-center gap-1 px-2 empty:hidden"
         data-agent-file-state
       >
         {trouble ? (
@@ -136,11 +133,18 @@ function LevelFileState({
             wrap
           />
         ) : null}
-      </span>
+      </div>
       {writable ? (
-        <PackageActionReceipts projectId={projectId} pkg={pkg} surface={`file:${at.path}`} />
+        <DocumentBottomNoticePortal>
+          <PackageActionReceipts
+            projectId={projectId}
+            pkg={pkg}
+            surface={`file:${at.path}`}
+            className="surface-float pointer-events-auto max-w-full rounded-full"
+          />
+        </DocumentBottomNoticePortal>
       ) : null}
-    </div>
+    </>
   );
 }
 

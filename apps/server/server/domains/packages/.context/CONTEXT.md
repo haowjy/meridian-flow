@@ -43,9 +43,11 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   or unsaved changes). Warn about names against the whole resulting saved
   catalog, after the packages settle. Files queries compare Live document text with
   that Save, not with what a new Save would publish.
-- Save takes a coherent tree/text cut. A file Save compiles the selected file
-  with the other files from the last Save, not other Live edits. Package Save
-  takes the whole Live package. A publication Undo moves the pointer back only
+- Save takes a coherent tree/text cut. A file Save compiles the selected paths
+  with the other files from the last Save, not other Live edits. The AI tool
+  accepts the tool or shell path used for the edit (Markdown tree stem or package filename)
+  and groups selected paths into one Save and one Undo per package. Only an
+  explicit package root gives the tool the whole Live package. A publication Undo moves the pointer back only
   if that Save is still current, without rewriting Live text or chat bindings.
   Publish the agent-files hint after commit even if no document changed. An
   acknowledged room batch can be in memory before its durable content
@@ -147,9 +149,11 @@ Import, dependency, baseline and Update behavior lives in
   and manifest when later edits leave the folder in place. Save the remaining
   Live package (or its deletion) to change what new chats use.
 - Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
-  don't edit the bundle. Only automatic grant uses offline sources; mark the
-  grant before importing so a failure never fails sign-in or retries on each
-  request.
+  don't edit the bundle. The automatic grant uses the same repository URL as
+  Import review; its offline commit pin names only the bytes to install, not a
+  version constraint for future Updates. An explicit tag in a URL is a constraint.
+  Mark the grant before importing so a failure never fails sign-in or retries
+  on each request.
 
 ### Agent models
 

@@ -14,7 +14,11 @@ import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
-import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
+import {
+  compactSourceLabel,
+  openAgentImport,
+  selectAgentsManagerItem,
+} from "./agents-manager-store";
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
@@ -180,6 +184,7 @@ export function PackageOverviewPane({
                   onOpenFile(pkg.level, `${pkg.folder}import.toml`);
                   return;
                 }
+                selectAgentsManagerItem(projectId, { kind: "package", pkg });
                 void updates.submit("agent_update", pkg, pkg);
               }}
             >

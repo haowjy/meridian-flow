@@ -9,7 +9,13 @@ export default defineEventHandler(async (event) => {
   const { commandId, body } = splitCommandBody(await readBody(event));
   const parsed = saveAgentPackageRequestSchema.safeParse(body);
   if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid package command" });
-  return runAgentPackageAction(event, auth, "agent_save", commandId, parsed.data, async (write) =>
-    write(() => auth.app.agentCatalog.savePackage(auth.user.userId, parsed.data)),
+  const { path, ...scope } = parsed.data;
+  return runAgentPackageAction(event, auth, "agent_save", commandId, parsed.data, (write) =>
+    write(() =>
+      auth.app.agentCatalog.savePackage(auth.user.userId, {
+        ...scope,
+        paths: path ? [path] : undefined,
+      }),
+    ),
   );
 });
