@@ -92,6 +92,15 @@ export interface HistorySearchMatch {
   snippet: string;
 }
 
+export interface HistoryToolCallEntry {
+  turn: number;
+  index: number;
+  tool: string;
+  target?: string;
+  state: "done" | "error" | "cancelled" | "running";
+  summary?: string;
+}
+
 export type HistoryResult =
   | {
       ref: string;
@@ -106,6 +115,18 @@ export type HistoryResult =
       turns: HistoryTurn[];
       trailingCompactions?: CompactionSummaryView[];
       inProgress: HistoryTurn[];
+      earlier?: ThreadHistoryInput;
+      later?: ThreadHistoryInput;
+    }
+  | {
+      ref: string;
+      view: "tools";
+      tools: string[];
+      totalTurns: number;
+      windowStart?: number;
+      windowEnd?: number;
+      note?: string;
+      calls: HistoryToolCallEntry[];
       earlier?: ThreadHistoryInput;
       later?: ThreadHistoryInput;
     }
@@ -402,8 +423,40 @@ function renderPageHeader(result: Extract<HistoryResult, { view: "page" }>): str
   return header;
 }
 
+function renderToolsResult(result: Extract<HistoryResult, { view: "tools" }>): string {
+  const range =
+    result.windowStart !== undefined && result.windowEnd !== undefined
+      ? result.windowStart === result.windowEnd
+        ? `, turn ${result.windowStart}`
+        : `, turns ${result.windowStart}–${result.windowEnd}`
+      : "";
+  const header = `Tool calls in ${result.ref}${range}${result.note ? ` (${result.note})` : ""}`;
+  const lines =
+    result.calls.length === 0
+      ? ["No matching tool calls in this window."]
+      : result.calls.map((item) => {
+          const base = `${item.turn}.${item.index} ${item.tool}${item.target ? ` ${item.target}` : ""}`;
+          const detail =
+            item.state === "error"
+              ? item.summary
+                ? `failed: ${item.summary}`
+                : "failed"
+              : item.state === "running" || item.state === "cancelled"
+                ? item.state
+                : item.summary;
+          return detail ? `${base} (${detail})` : base;
+        });
+  const footer: string[] = [];
+  if (result.earlier) footer.push(`Earlier: ${call(result.earlier)}`);
+  if (result.later) footer.push(`Later: ${call(result.later)}`);
+  if (result.calls.length > 0) footer.push('Expand any call: expand: "N.K"');
+  const body = [header, ...lines].join("\n");
+  return footer.length > 0 ? `${body}\n\n${footer.join("\n")}` : body;
+}
+
 export function renderHistoryResult(result: HistoryResult): string {
   if (result.view === "search") return renderSearchResult(result);
+  if (result.view === "tools") return renderToolsResult(result);
 
   const blocks: string[] = [];
   if (result.view === "page") {
@@ -465,6 +518,6 @@ export function renderThreadHistoryOutput(value: JsonValue): string {
     value !== null &&
     !Array.isArray(value) &&
     typeof value.view === "string" &&
-    (Array.isArray(value.turns) || Array.isArray(value.matches));
+    (Array.isArray(value.turns) || Array.isArray(value.matches) || Array.isArray(value.calls));
   return isResult ? renderHistoryResult(value as unknown as HistoryResult) : renderRefusal(value);
 }

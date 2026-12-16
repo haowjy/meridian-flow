@@ -41,6 +41,7 @@ import {
   type HistoryItem,
   type HistoryResult,
   type HistorySearchMatch,
+  type HistoryToolCallEntry,
   type HistoryTurn,
   renderPageTurnBody,
   reportContent,
@@ -115,6 +116,11 @@ export const ThreadHistoryInputSchema = z
     user_only: z
       .boolean()
       .describe("Only user/writer messages, keeping their real 1-based turn numbers.")
+      .optional(),
+    tools: z
+      .array(z.string().min(1))
+      .min(1)
+      .describe('List only matching tool calls in the window (tool names, or ["*"] for all).')
       .optional(),
     include: z
       .array(z.enum(INCLUDES))
@@ -346,6 +352,7 @@ export async function readThreadHistory(input: {
     };
     if (input.input.expand !== undefined) return expandHistory(projection, input.input.expand);
     if (input.input.query !== undefined) return searchHistory(projection, input.input);
+    if (input.input.tools !== undefined) return readToolsPage(projection, input.input);
     return readHistoryPage(projection, input.input);
   });
 }
@@ -704,6 +711,95 @@ function buildPageTurn(input: {
   };
 }
 
+function parseToolFilter(
+  tools: readonly string[] | undefined,
+): { all: boolean; names: ReadonlySet<string> } | null {
+  if (!tools || tools.length === 0) return null;
+  return { all: tools.includes("*"), names: new Set(tools) };
+}
+
+function matchesToolFilter(
+  filter: { all: boolean; names: ReadonlySet<string> },
+  toolName: string,
+): boolean {
+  return filter.all || filter.names.has(toolName);
+}
+
+async function readToolsPage(p: Projection, input: ThreadHistoryInput) {
+  const { repos, target } = p;
+  const filter = parseToolFilter(input.tools);
+  if (!filter || !input.tools) return readHistoryPage(p, input);
+  const limit =
+    input.limit ?? (input.around !== undefined ? DEFAULT_AROUND_LIMIT : DEFAULT_PAGE_LIMIT);
+  const mode =
+    input.around !== undefined
+      ? ({ kind: "around", around: input.around, limit } as const)
+      : input.from !== undefined
+        ? ({ kind: "from", from: input.from, before: input.before, limit } as const)
+        : input.before !== undefined
+          ? ({ kind: "before", before: input.before, limit } as const)
+          : ({ kind: "tail", limit } as const);
+
+  const window = await readConversationWindow(repos, target, {
+    mode,
+    leafTurnIdOverride: p.leafTurnIdOverride,
+    userOnly: false,
+    includeSystemMessages: false,
+  });
+
+  const convEntries = window.entries.filter((entry) => entry.ordinal !== undefined);
+  const firstConv = convEntries[0];
+  const lastConv = convEntries.at(-1);
+
+  const calls: HistoryToolCallEntry[] = [];
+  for (const entry of convEntries) {
+    if (entry.ordinal === undefined) continue;
+    const { described } = projectEntryBlocks({ segments: entry.segments, registry: p.registry });
+    for (const { index, turn: itemTurn, item } of described) {
+      if (item.kind !== "tool" || !matchesToolFilter(filter, item.tool)) continue;
+      const targetLabel = shortToolTarget(item);
+      const live = !isTerminalTurnStatus(itemTurn.status);
+      calls.push({
+        turn: entry.ordinal,
+        index,
+        tool: item.tool,
+        ...(targetLabel ? { target: targetLabel } : {}),
+        state: toolState(item, live),
+        ...(item.summary ? { summary: item.summary } : {}),
+      });
+    }
+  }
+
+  const ref = target.ref as string;
+  const navBase: Pick<ThreadHistoryInput, "ref" | "tools"> = {
+    ref,
+    tools: input.tools,
+  };
+  let note: string | undefined;
+  if (window.clamped) {
+    const requested = mode.kind === "from" ? mode.from : mode.kind === "around" ? mode.around : 0;
+    note = `requested turn ${requested} > ${window.totalTurns}; showing last turns`;
+  }
+
+  const result: HistoryResult = {
+    ref,
+    view: "tools",
+    tools: input.tools,
+    totalTurns: window.totalTurns,
+    ...(firstConv?.ordinal !== undefined ? { windowStart: firstConv.ordinal } : {}),
+    ...(lastConv?.ordinal !== undefined ? { windowEnd: lastConv.ordinal } : {}),
+    ...(note ? { note } : {}),
+    calls,
+    ...(window.hasEarlier && firstConv?.ordinal !== undefined
+      ? { earlier: { ...navBase, before: firstConv.ordinal } }
+      : {}),
+    ...(window.hasLater && lastConv?.ordinal !== undefined
+      ? { later: { ...navBase, from: lastConv.ordinal + 1 } }
+      : {}),
+  };
+  return { output: result, metadata: { documentRevisions: [] } };
+}
+
 async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   const { repos, target, include } = p;
   const { tokens, cap } = capper(p.tokenizer);
@@ -920,14 +1016,15 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
   const query = input.query ?? "";
   const queryLower = query.toLowerCase();
   const limit = input.limit ?? DEFAULT_SEARCH_LIMIT;
-  const userOnly = input.user_only === true;
-  const showTools = include.has("tools") || include.has("tool_results");
+  const toolFilter = parseToolFilter(input.tools);
+  const userOnly = toolFilter ? false : input.user_only === true;
+  const showTools = toolFilter !== null || include.has("tools") || include.has("tool_results");
   const showToolResults = include.has("tool_results");
 
-  const blockTypes = ["text", "custom", "media"];
-  if (showTools) blockTypes.push("tool_use");
+  const blockTypes = toolFilter ? ["tool_use"] : ["text", "custom", "media"];
+  if (!toolFilter && showTools) blockTypes.push("tool_use");
   if (showToolResults) blockTypes.push("tool_result");
-  if (include.has("thinking")) blockTypes.push("reasoning", "thinking");
+  if (!toolFilter && include.has("thinking")) blockTypes.push("reasoning", "thinking");
 
   const matches: HistorySearchMatch[] = [];
   const documents: DocumentRevisionEvidence[] = [];
@@ -967,6 +1064,18 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         if (!entryItem) continue;
         const { turn: itemTurn, item } = entryItem;
         const live = !isTerminalTurnStatus(itemTurn.status);
+        if (toolFilter) {
+          if (item.kind !== "tool" || !matchesToolFilter(toolFilter, item.tool)) continue;
+          const safeArgs = item.withheld
+            ? null
+            : shortenCallArgs(item.tool, item.write ? withoutDocumentBody(item.args) : item.args);
+          parts.push(callLine({ ...callItem(item, live), args: safeArgs }));
+          if (showToolResults && item.result !== undefined) {
+            parts.push(item.result);
+            candidateDocs.push(...lineEvidence(item));
+          }
+          continue;
+        }
         if (item.kind === "message") {
           if (heading.role === "assistant" && !showTools && pos !== lastMsgPos) continue;
           parts.push(item.text);
@@ -1022,6 +1131,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
           from: scanStoppedAt + 1,
           ...(input.before !== undefined ? { before: input.before } : {}),
           ...(userOnly ? { user_only: true } : {}),
+          ...(input.tools !== undefined && input.tools.length > 0 ? { tools: input.tools } : {}),
           ...(input.include !== undefined && input.include.length > 0
             ? { include: input.include }
             : {}),

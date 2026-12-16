@@ -34,9 +34,13 @@ opens one item in full, and `include: ["tools"]` / `["tool_results"]` adds tool 
 earlier messages inline (`include: ["thinking"]` adds thinking). Inline compaction
 summaries cap at 600 tokens with a `from: N` hint unless the window opens at that
 compaction's opening ordinal (`from: N`), which renders the summary in full against the
-page budget. Parameter combinations never refuse (`expand` > `query` > `around` >
-`from`/`before` > tail), and out-of-range ordinals clamp to the last page. In-progress
-entries keep their ordinal in the `In progress:` section.
+page budget. Parameter combinations never refuse (`expand` > `query` > `tools` > `around` >
+`from`/`before` > tail), and out-of-range ordinals clamp to the last page. Passing
+`tools: ["read", ...]` (or `["*"]`) renders a compact list of only matching tool calls
+within the chosen window (`user_only` ignored) with real `N.K` numbers, short targets
+(never document bodies), and error/summary notes; combining `query` with `tools` searches
+only those tools' calls. In-progress entries keep their ordinal in the `In progress:`
+section.
 
 When a handed-off chat reads its cutoff owner and the owner has switched branches before
 the cutoff, `thread_history` anchors the read at `originTurnId` so seed ordinals stay valid.

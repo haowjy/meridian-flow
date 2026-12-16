@@ -816,6 +816,100 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           defaultEarlierInTrailingToolTurnSearch.output.view === "search" &&
           defaultEarlierInTrailingToolTurnSearch.output.matches,
       ).toEqual([]);
+
+      // tools parameter: filter by tool name within a range [from, before), ignoring user_only, never leaking document bodies
+      const filteredToolsRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { from: 1, before: 5, tools: ["edit", "write"], user_only: true },
+        tokenizer: "o200k",
+      });
+      expect("output" in filteredToolsRes && filteredToolsRes.output.view === "tools").toBe(true);
+      if ("output" in filteredToolsRes && filteredToolsRes.output.view === "tools") {
+        const renderedTools = renderHistoryResult(filteredToolsRes.output);
+        expect(renderedTools).toContain("Tool calls in c1, turns 1–4");
+        expect(renderedTools).toContain("2.5 edit ch1.md (failed: not_found)");
+        expect(renderedTools).toContain("4.1 edit ch1.md");
+        expect(renderedTools).toContain("4.2 write ch2.md");
+        expect(renderedTools).not.toContain("2.3 read");
+        expect(renderedTools).not.toContain("Done checking chapter 1.");
+        expect(renderedTools).not.toContain("new chapter");
+        expect(renderedTools).toContain(
+          'Later: thread_history({"ref":"c1","tools":["edit","write"],"from":5})',
+        );
+      }
+
+      // tools: ["*"] lists all tool calls in the window with real N.K numbering matching expand: "N.K"
+      const allToolsRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { from: 1, before: 7, tools: ["*"] },
+        tokenizer: "o200k",
+      });
+      expect("output" in allToolsRes && allToolsRes.output.view === "tools").toBe(true);
+      if ("output" in allToolsRes && allToolsRes.output.view === "tools") {
+        expect(allToolsRes.output.calls.map((c) => `${c.turn}.${c.index} ${c.tool}`)).toEqual([
+          "2.3 read",
+          "2.5 edit",
+          "4.1 edit",
+          "4.2 write",
+          "6.2 read",
+          "6.4 edit",
+        ]);
+        const expandListed = await readThreadHistory({
+          repos,
+          registry,
+          caller,
+          input: { expand: "4.2" },
+          tokenizer: "o200k",
+        });
+        expect("output" in expandListed).toBe(true);
+        if ("output" in expandListed) {
+          expect(renderHistoryResult(expandListed.output)).toContain("4.2 write");
+        }
+      }
+
+      // query + tools searches only matching tools' calls (not messages, not other tools, not document bodies)
+      const queryToolsWrite = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "ch2.md", tools: ["write"] },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in queryToolsWrite &&
+          queryToolsWrite.output.view === "search" &&
+          queryToolsWrite.output.matches.map((m) => m.number),
+      ).toEqual([4]);
+
+      const queryToolsNoMsg = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "Done checking chapter 1", tools: ["*"] },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in queryToolsNoMsg &&
+          queryToolsNoMsg.output.view === "search" &&
+          queryToolsNoMsg.output.matches,
+      ).toEqual([]);
+
+      const queryToolsNoBody = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "new chapter", tools: ["write"] },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in queryToolsNoBody &&
+          queryToolsNoBody.output.view === "search" &&
+          queryToolsNoBody.output.matches,
+      ).toEqual([]);
     });
 
     it("does not match @-ref document bodies or write/edit payloads in query search", async () => {
