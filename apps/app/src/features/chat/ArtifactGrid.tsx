@@ -82,7 +82,8 @@ function ImageArtifact({ image }: { image: Extract<ArtifactRef, { type: "image" 
         </button>
       </DialogTrigger>
       <DialogContent
-        className="max-w-3xl grid-rows-[minmax(0,1fr)] pt-12"
+        size="viewer"
+        className="grid-rows-[minmax(0,1fr)] pt-12 sm:pt-12"
         aria-describedby={undefined}
       >
         <DialogTitle className="sr-only">{label}</DialogTitle>
@@ -93,7 +94,11 @@ function ImageArtifact({ image }: { image: Extract<ArtifactRef, { type: "image" 
               className="focus-ring block w-full overflow-hidden rounded-md"
               aria-label={t`Close artifact preview`}
             >
-              <img src={image.url} alt={label} className="h-auto w-full" />
+              <img
+                src={image.url}
+                alt={label}
+                className="mx-auto max-h-[70svh] max-w-full rounded-md object-contain"
+              />
             </button>
           </DialogClose>
           {image.label ? (

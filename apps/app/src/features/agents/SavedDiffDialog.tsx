@@ -170,7 +170,7 @@ function DiffView({
       >
         <div
           className={cn(
-            "sticky top-0 z-10 col-span-full grid grid-cols-subgrid border-border-subtle border-b bg-background font-sans text-muted-foreground",
+            "sticky top-0 z-10 col-span-full grid grid-cols-subgrid border-border-subtle border-b bg-paper font-sans text-muted-foreground",
             both && "max-sm:hidden",
           )}
         >

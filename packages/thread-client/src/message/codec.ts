@@ -27,7 +27,6 @@ export function messageMarkdownCodec(): MarkupCodec {
 export type Sentinel = {
   format(id: number): string;
   formatSkill(id: number): string;
-  formatCodePill(id: number, backtickRun: number): string;
   re: RegExp;
   occurrenceRe: RegExp;
 };
@@ -40,12 +39,9 @@ export function createSentinel(rawText: string): Sentinel {
     format,
     // Leading `/` lets the codec escape a preceding `\` as `\\`, matching `/slug` on the wire.
     formatSkill: (id: number) => `/${format(id)}`,
-    // Appends the pill's longest backtick run so the codec picks a wider inline-code fence.
-    formatCodePill: (id: number, backtickRun: number) =>
-      `\uE000${tag}:${id}${"`".repeat(backtickRun)}\uE001`,
     re: new RegExp(`\uE000${tag}:(\\d+)\uE001`, "g"),
     occurrenceRe: new RegExp(
-      `\\[\uE000${tag}:(\\d+)\uE001\\]\\(\uE000${tag}:\\1\uE001\\)|\\[\`\uE000${tag}:(\\d+)\uE001\`\\]\\(\uE000${tag}:\\2\uE001\\)|\\/\uE000${tag}:(\\d+)\uE001|\uE000${tag}:(\\d+)\`*\uE001|<a href="\uE000${tag}:(\\d+)\uE001">(?:(<code>)\uE000${tag}:\\5\uE001<\\/code>|\uE000${tag}:\\5\uE001)<\\/a>`,
+      `\\[\uE000${tag}:(\\d+)\uE001\\]\\(\uE000${tag}:\\1\uE001\\)|\\/\uE000${tag}:(\\d+)\uE001|<a href="\uE000${tag}:(\\d+)\uE001">\uE000${tag}:\\3\uE001<\\/a>`,
       "g",
     ),
   };

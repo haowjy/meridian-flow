@@ -151,8 +151,11 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
         if (!open) close();
       }}
     >
-      <DialogContent className="flex max-h-[85svh] w-[calc(100vw-1rem)] max-w-lg flex-col gap-4 p-5 outline-none sm:w-full sm:p-6">
-        <DialogHeader className="pr-8 text-left">
+      <DialogContent
+        size={phase.kind === "paste" || phase.kind === "inspecting" ? "form" : "manager"}
+        className="flex max-h-[85svh] flex-col"
+      >
+        <DialogHeader>
           <div className="flex items-center gap-1.5">
             {canGoBack ? (
               <IconButton
@@ -262,7 +265,7 @@ function PasteStep({
       </button>
       <DialogFooter>
         {inspecting ? (
-          <Button type="button" variant="ghost" onClick={onCancel}>
+          <Button type="button" variant="quiet" onClick={onCancel}>
             <Trans>Cancel</Trans>
           </Button>
         ) : null}
@@ -679,7 +682,7 @@ function ResultStep({
         })}
       </DialogBody>
       <DialogFooter className="shrink-0">
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="quiet" onClick={onClose}>
           <Trans>Close</Trans>
         </Button>
         {firstFile && projectId ? (

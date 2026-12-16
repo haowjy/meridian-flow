@@ -40,7 +40,6 @@ export function FollowOutcomeDialog({ editor }: { editor: Editor }) {
         if (!open) surface.dismissFollow();
       }}
       showTitle
-      className="sm:max-w-md"
       title={followOutcomeTitle(follow)}
     >
       <FollowOutcomeContent

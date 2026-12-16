@@ -167,11 +167,17 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
-      <DialogContent className="flex h-[80svh] max-w-3xl flex-col gap-3">
+      <DialogContent size="manager" className="flex min-h-[min(30rem,85svh)] flex-col gap-4">
         <DialogHeader>
           <div className="flex items-center gap-2">
             {view.kind === "work" ? (
-              <IconButton variant="ghost" label={t`Back to all Works`} onClick={toList}>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                label={t`Back to all Works`}
+                className="-ml-1.5"
+                onClick={toList}
+              >
                 <ArrowLeft aria-hidden />
               </IconButton>
             ) : null}

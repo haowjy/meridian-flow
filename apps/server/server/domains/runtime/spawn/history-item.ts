@@ -17,11 +17,7 @@ import {
   isNotesStepHeldResult,
   toolContentText,
 } from "@meridian/contracts/threads";
-import {
-  classifyHistoryItem,
-  isHistoryEntryTurn,
-  isWriteModeSwitchTurn,
-} from "../../threads/index.js";
+import { classifyHistoryItem } from "../../threads/index.js";
 import { componentHistoryText } from "../loop/prompt/component-model-text.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { orderLikeSchema } from "./history-call-line.js";
@@ -75,11 +71,7 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
         ? `system: child ${metadata?.handle} finished (${metadata?.outcome})`
         : kind.kind === "system_notification"
           ? `system: ${kind.source}`
-          : isWriteModeSwitchTurn(turn)
-            ? "system: write mode"
-            : kind.kind === "work_update"
-              ? "system: Work update"
-              : `system: ${kind.kind}`,
+          : `system: ${kind.kind}`,
   };
 }
 
@@ -88,7 +80,6 @@ export type DescribedBlock =
   | { kind: "message"; text: string }
   | { kind: "reference"; uri: string; text: string; unavailable?: true }
   | { kind: "thinking"; text: string }
-  | { kind: "system"; label: string; text: string }
   | { kind: "card"; label: string; text: string }
   | {
       kind: "tool";
@@ -186,9 +177,6 @@ export function describeBlock(input: {
   const reference = referenceOccurrenceContent(block);
   if (reference) {
     const text = reference.unavailable ? unavailableReferenceModelText(reference) : reference.uri;
-    if (!isHistoryEntryTurn(turn)) {
-      return { kind: "system", label: describeTurn(turn).label, text };
-    }
     return {
       kind: "reference",
       uri: reference.uri,
@@ -205,7 +193,6 @@ export function describeBlock(input: {
   if (classifyHistoryItem(turn).kind === "compaction" && typeof metadata?.instructions === "string")
     text = `instructions: ${metadata.instructions}${text ? `\n${text}` : ""}`;
   if (cardKind) return { kind: "card", label: cardKind, text };
-  if (!isHistoryEntryTurn(turn)) return { kind: "system", label: describeTurn(turn).label, text };
   return { kind: "message", text };
 }
 

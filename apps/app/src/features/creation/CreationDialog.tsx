@@ -15,10 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-// Keep inputs at 16px below md; iOS zooms the viewport on focus when the field font-size is smaller.
-const textClass = "text-base md:text-sm";
-const labelClass = `${textClass} font-medium`;
-const fieldClass = `bg-card ${textClass}`;
+// Keep labels aligned with the 16px-below-md input scale (iOS zooms focused inputs below 16px).
+const labelClass = "text-base font-medium md:text-sm";
 
 export type CreationValues = { name: string; details: string };
 
@@ -54,8 +52,8 @@ export function CreationDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl grid-rows-[auto_minmax(0,1fr)] gap-5">
-        <DialogHeader className="text-left sm:text-left">
+      <DialogContent size="form" className="grid-rows-[auto_minmax(0,1fr)]">
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
         </DialogHeader>
@@ -79,7 +77,6 @@ export function CreationDialog({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={namePlaceholder}
-                className={fieldClass}
               />
             </div>
             {children}
@@ -99,14 +96,14 @@ export function CreationDialog({
                     }
                   }}
                   placeholder={details.placeholder}
-                  className={`min-h-24 flex-1 resize-none ${fieldClass}`}
+                  className="min-h-40 flex-1 resize-none"
                 />
               </div>
             ) : null}
           </DialogBody>
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="quiet">
                 <Trans>Cancel</Trans>
               </Button>
             </DialogClose>

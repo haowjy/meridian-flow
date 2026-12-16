@@ -47,7 +47,9 @@ off the text scale.
   stacks viewport height; use `h-full min-h-0`.
 - Each pane has one vertical scroll owner. Mobile keeps one `app-frame` with
   `TopBar` and `app-scroll`, with no document scroll fallback.
-- A centered dialog gets its viewport ceiling from `DialogContent`. Put long
-  content in `DialogBody`, in a shrinkable grid row or flex column, so the
-  heading and actions stay visible. Set a preferred height only when it keeps
-  a frame stable across different content.
+- A centered dialog gets its width, padding, and viewport ceiling from
+  `DialogContent` (`size="compact" | "form" | "manager" | "viewer"`,
+  `padding="default" | "none"`), with `Button variant="quiet"` for Cancel or
+  Close in `DialogFooter`. Put long content in `DialogBody`, in a shrinkable
+  grid row or flex column, so the heading and actions stay visible. Set a
+  preferred height only when it keeps a frame stable across different content.

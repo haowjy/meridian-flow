@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
-import { useRef } from "react";
+import { createContext, useContext, useRef } from "react";
 import { ignoreFieldEscape } from "@/components/ui/field-escape";
 import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
@@ -44,9 +44,28 @@ function DialogOverlay({
   );
 }
 
+const DIALOG_SIZES = {
+  compact: "max-w-md",
+  form: "max-w-xl",
+  manager: "max-w-4xl max-h-[85svh]",
+  viewer: "max-w-[min(72rem,calc(100vw-2rem))]",
+} as const;
+
+const DIALOG_PADDING = {
+  default: "p-6 sm:p-7",
+  none: "p-0",
+} as const;
+
+type DialogSize = keyof typeof DIALOG_SIZES;
+type DialogPadding = keyof typeof DIALOG_PADDING;
+
+const DialogHasCloseContext = createContext(true);
+
 function DialogContent({
   className,
   children,
+  size = "form",
+  padding = "default",
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
@@ -55,6 +74,8 @@ function DialogContent({
   onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  size?: DialogSize;
+  padding?: DialogPadding;
   showCloseButton?: boolean;
 }) {
   const focus = useOpenerFocus(onOpenAutoFocus, onCloseAutoFocus);
@@ -64,7 +85,9 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100svh-1rem)] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-modal data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:rounded-lg",
+          "fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100svh-1rem)] w-[calc(100vw-2rem)] translate-x-[-50%] translate-y-[-50%] gap-5 rounded-xl border border-border bg-paper shadow-modal outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          DIALOG_SIZES[size],
+          DIALOG_PADDING[padding],
           className,
         )}
         {...focus}
@@ -88,10 +111,12 @@ function DialogContent({
         }}
         {...props}
       >
-        {children}
+        <DialogHasCloseContext.Provider value={showCloseButton}>
+          {children}
+        </DialogHasCloseContext.Provider>
         {showCloseButton ? (
           <DialogPrimitive.Close asChild>
-            <IconButton size="sm" label={t`Close`} className="absolute top-3 right-3">
+            <IconButton size="sm" label={t`Close`} className="absolute top-4 right-4">
               <XIcon aria-hidden />
             </IconButton>
           </DialogPrimitive.Close>
@@ -156,10 +181,11 @@ function focusContentOnOpen(event: Event) {
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+  const hasCloseButton = useContext(DialogHasCloseContext);
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex flex-col gap-1.5 text-left", hasCloseButton && "pr-8", className)}
       {...props}
     />
   );

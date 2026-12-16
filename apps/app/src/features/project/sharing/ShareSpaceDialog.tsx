@@ -180,7 +180,13 @@ export function ShareSpaceDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col overflow-hidden sm:max-w-lg">
+      <DialogContent
+        size={transferTarget ? "compact" : "manager"}
+        className={cn(
+          "flex flex-col overflow-hidden",
+          !transferTarget && "min-h-[min(26rem,85svh)]",
+        )}
+      >
         {transferTarget ? (
           <>
             <DialogHeader>
@@ -197,7 +203,7 @@ export function ShareSpaceDialog({
             <DialogFooter>
               <Button
                 type="button"
-                variant="outline"
+                variant="quiet"
                 onClick={() => setTransferTarget(null)}
                 disabled={transferOwnership.isPending}
               >
@@ -216,7 +222,7 @@ export function ShareSpaceDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="truncate pr-6">
+              <DialogTitle className="truncate">
                 <Trans>Share “{project}”</Trans>
               </DialogTitle>
               <DialogDescription className="sr-only">
@@ -224,7 +230,7 @@ export function ShareSpaceDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="app-scroll -mx-6 flex-1 space-y-5 overflow-y-auto px-6">
+            <div className="app-scroll -mx-6 flex-1 space-y-5 overflow-y-auto px-6 sm:-mx-7 sm:px-7">
               {isOwner ? (
                 <section aria-label={t`Create invite link`} className="space-y-3">
                   <form onSubmit={handleCreateInvite} className="space-y-2.5">
@@ -464,18 +470,12 @@ function MemberRow({
       </div>
 
       {confirmingLeave ? (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs">
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-ink-fill px-2.5 py-1.5 text-xs">
           <span className="text-foreground">
             <Trans>Leave this space?</Trans>
           </span>
           <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={onCancelLeave}
-              disabled={busy}
-            >
+            <Button type="button" variant="quiet" size="xs" onClick={onCancelLeave} disabled={busy}>
               <Trans>Cancel</Trans>
             </Button>
             <Button
