@@ -7,6 +7,7 @@ Terms: [Flow glossary](.context/glossary.md) and [product vocabulary](https://gi
 - [app rules](apps/app/AGENTS.md)
 - [server rules](apps/server/AGENTS.md)
 - [local gates](package.json)
+- UX reference library: `meridian context ux-references`
 
 This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
 
