@@ -15,18 +15,15 @@ import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
-import { IMPORT_TRANSLATOR } from "./import-files.js";
-import type { ImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
-import { destination, levelImports } from "./level-imports.js";
-import { planPackageVersion, planVersionWrites } from "./plan-package-version.js";
+import { levelImports } from "./level-imports.js";
+import { importSelection, planImport } from "./plan-import.js";
+import { planVersionWrites } from "./plan-package-version.js";
 import { previewImport } from "./preview-import.js";
-import { resolvedContent, resolveLevel } from "./resolve-level.js";
 
 import {
   failImport,
   type ImportScope,
-  type ImportLevel as Level,
   type RunWrite,
   writeImportLevel,
 } from "./write-import-level.js";
@@ -50,12 +47,6 @@ async function readTree(
 }
 
 type Files = Record<string, string>;
-function extendSelection(prior: ImportRecord | undefined, request?: readonly string[]) {
-  if (request === undefined || ((prior?.url || prior?.upload) && prior.items === undefined))
-    return undefined;
-  return [...new Set([...(prior?.items ?? []), ...request])].sort();
-}
-
 export function createPackageImporter(deps: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
@@ -64,107 +55,6 @@ export function createPackageImporter(deps: {
   preview: Parameters<typeof previewImport>[0];
 }) {
   const { levelFiles, store, baseline: loadBaseline, settlePackages } = deps;
-
-  async function planImport(
-    fetcher: PackageFetcher,
-    budget: FetchBudget,
-    tree: FetchedTree,
-    source: ReturnType<typeof importSource>,
-    { held, occupied }: Level,
-    request: InspectImportRequest | ImportPackageRequest,
-  ) {
-    const prior = held.get(source.name)?.record;
-    const items = extendSelection(prior, "selection" in request ? request.selection : undefined);
-    const built = source.build(items);
-    const record: ImportRecord = {
-      name: source.name,
-      url: source.upstream ? `https://${source.upstream}` : undefined,
-      upload:
-        "upload" in request
-          ? prior?.upload?.digest === tree.commit
-            ? prior.upload
-            : { name: request.upload, digest: tree.commit, importedAt: new Date().toISOString() }
-          : undefined,
-      subpath: source.plugin ? undefined : source.subpath,
-      plugin: source.plugin?.name,
-      dialect: source.plugin ? undefined : source.dialect,
-      items,
-      taken: {
-        url: source.upstream,
-        version: tree.version,
-        commit: tree.commit,
-        subpath: source.subpath,
-        content: source.plugin?.content,
-        translator: IMPORT_TRANSLATOR,
-      },
-    };
-    const used = new Set(occupied);
-    async function plan(record: ImportRecord, title: string, upstream: Files) {
-      const prior = held.get(record.name);
-      const folderName = prior?.record ? prior.folderName : destination(used, record.name);
-      const baseline = await loadBaseline(prior?.record?.taken.baseline);
-      return {
-        ...planPackageVersion({
-          prior: prior?.record ? prior : undefined,
-          record,
-          baseline: prior?.record ? (baseline ?? null) : {},
-          upstream,
-          folder: folderOf(folderName),
-        }),
-        folderName,
-        title,
-      };
-    }
-    const { dependencies, root, unresolved, reachable } = await resolveLevel({
-      fetcher,
-      budget,
-      baseline: ({ taken }) => loadBaseline(taken.baseline),
-      held,
-      focus: { record, files: built.files },
-    });
-    const plans = await Promise.all([
-      plan(
-        {
-          ...record,
-          taken: {
-            ...record.taken,
-            ...(root &&
-              !record.upload && {
-                url: root.url,
-                version: root.version,
-                subpath: root.subpath,
-                content: resolvedContent(root),
-              }),
-            unresolved,
-          },
-        },
-        source.name,
-        built.files,
-      ),
-      ...dependencies.map(({ name, row, commit, title, files }) => {
-        const prior = held.get(name)?.record;
-        return plan(
-          {
-            ...prior,
-            name,
-            plugin: prior?.plugin ?? row.plugin,
-            taken: {
-              url: row.url,
-              version: row.version,
-              commit,
-              subpath: row.subpath,
-              content: resolvedContent(row),
-              translator: IMPORT_TRANSLATOR,
-              unresolved: prior?.taken.unresolved,
-            },
-          },
-          title,
-          files,
-        );
-      }),
-    ]);
-    return { plans, dropped: built.dropped, reachable };
-  }
 
   return {
     async inspectImport({
@@ -208,7 +98,12 @@ export function createPackageImporter(deps: {
             ? "project"
             : preferred;
       const live = level === "project" && space ? space : account;
-      const { plans, dropped } = await planImport(fetcher, budget, tree, source, live, request);
+      const { focus, dropped } = importSelection(tree, source, live.held, {
+        upload: "upload" in request ? request.upload : undefined,
+      });
+      const planned = await planImport(fetcher, budget, live, focus, loadBaseline);
+      if (!planned.ok) return planned;
+      const { plans } = planned;
       const [root, ...dependencies] = plans;
       const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
       const predicted = new Map<string, Files>();
@@ -314,14 +209,13 @@ export function createPackageImporter(deps: {
         scope,
         runWrite,
         async (here) => {
-          const { plans, reachable } = await planImport(
-            fetcher,
-            budget,
-            fetched.tree,
-            source,
-            here,
-            request,
-          );
+          const { focus } = importSelection(fetched.tree, source, here.held, {
+            ...request,
+            upload: "upload" in request ? request.upload : undefined,
+          });
+          const planned = await planImport(fetcher, budget, here, focus, loadBaseline);
+          if (!planned.ok) return { answer: { response: planned } };
+          const { plans, reachable } = planned;
           const [root] = plans;
           const group = await planVersionWrites(
             here,

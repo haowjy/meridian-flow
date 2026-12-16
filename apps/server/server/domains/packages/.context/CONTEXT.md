@@ -163,7 +163,9 @@ Import, dependency, baseline and Update behavior lives in
 - Release checks run separately from the Agent files read and never write.
   Deduplicate checks by repository and credential scope for three hours,
   including unsuccessful checks. Explicit Import and Update resolve fresh
-  releases without the notice cache.
+  releases without the notice cache. Both use the same version planner; when
+  the graph cannot settle, apply only the chosen import's own translated
+  files and keep the installed dependencies.
 
 
 ### Agent models
