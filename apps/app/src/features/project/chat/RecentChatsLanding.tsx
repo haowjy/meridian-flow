@@ -1,15 +1,15 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
-import { MessageSquare, MessageSquarePlus } from "lucide-react";
-import { useState } from "react";
+import { MessageSquare, MessageSquarePlus, Search } from "lucide-react";
+import { useRef, useState } from "react";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow } from "@/components/ui/list-row";
-import { Picker } from "@/components/ui/picker";
+import { ListRow } from "@/components/ui/list-row";
+import { Picker, PickerResults } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,9 +19,18 @@ import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
-import { RecencyGroupedList } from "../RecencyGroupedList";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { projectAddressHref } from "../routing/project-address";
+import {
+  BrowseColumnBar,
+  BrowseColumnButton,
+  type ColumnSort,
+  compareBrowseNames,
+  toggleBrowseSort,
+} from "../side/SideExplorer";
+
+type ChatSort = ColumnSort<"title" | "work" | "updated">;
+const DEFAULT_CHAT_SORT: ChatSort = { by: "updated", dir: "desc" };
 
 export function RecentChatsLanding({ projectId }: { projectId: string }) {
   return (
@@ -34,11 +43,25 @@ export function RecentChatsLanding({ projectId }: { projectId: string }) {
 function ChatsLanding({ projectId }: { projectId: string }) {
   const chat = useChatNavigation();
   const [search, setSearch] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sort, setSort] = useState<ChatSort>(DEFAULT_CHAT_SORT);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const feed = useProjectChatFeed(projectId, { search });
   const now = useClock(60_000);
   const startChat = () => void chat.openNewChat();
 
-  if (!search && !feed.isPending && !feed.isError && feed.items.length === 0)
+  const openSearch = () => {
+    setSearchOpen(true);
+    requestAnimationFrame(() => searchInputRef.current?.focus());
+  };
+  const closeSearch = () => {
+    setSearch(null);
+    setSearchOpen(false);
+    requestAnimationFrame(() => searchTriggerRef.current?.focus());
+  };
+
+  if (!searchOpen && !search && !feed.isPending && !feed.isError && feed.items.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 text-center">
         <p className="font-medium text-foreground">
@@ -52,59 +75,136 @@ function ChatsLanding({ projectId }: { projectId: string }) {
     );
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-2xl flex-col p-4 pb-16 sm:p-6">
-        <Picker busy={feed.isFetching}>
-          <div className="flex items-center gap-2">
+    <Picker label={t`Chats`} busy={feed.isFetching} className="gap-0">
+      <div className="@container flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11">
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate px-1 text-xs font-medium text-foreground",
+            searchOpen && "hidden @md:block",
+          )}
+        >
+          <Trans>Chats</Trans>
+        </span>
+        <div
+          className={cn(
+            "flex items-center gap-1",
+            searchOpen
+              ? "min-w-0 flex-1 @md:ml-auto @md:flex-none @md:pl-2"
+              : "ml-auto shrink-0 pl-2",
+          )}
+        >
+          {searchOpen ? (
             <SettledSearchField
+              ref={searchInputRef}
+              size="xs"
+              listItem
               label={t`Find a chat`}
+              placeholder={t`Find a chat`}
               value={search}
               onSettle={setSearch}
-              listItem
-              className="min-w-0 flex-1"
+              onDismiss={closeSearch}
+              className="min-w-0 flex-1 @md:w-56 @md:flex-none"
             />
+          ) : (
             <IconButton
-              variant="default"
-              size="sm"
-              label={t`New chat`}
-              onClick={startChat}
+              ref={searchTriggerRef}
+              variant="ghost"
+              size="xs"
+              label={t`Find a chat`}
+              onClick={openSearch}
               className="shrink-0"
             >
-              <MessageSquarePlus aria-hidden />
+              <Search aria-hidden />
             </IconButton>
-          </div>
-          <RecentChats
-            projectId={projectId}
-            feed={feed}
-            search={search}
-            now={now}
-            onOpen={(chatId) => {
-              focusMain();
-              void chat.openChat(chatId);
-            }}
-          />
-        </Picker>
+          )}
+          <IconButton
+            variant="ghost"
+            size="xs"
+            label={t`New chat`}
+            onClick={startChat}
+            className="shrink-0"
+          >
+            <MessageSquarePlus aria-hidden />
+          </IconButton>
+        </div>
       </div>
-    </div>
+      <div className="@container flex min-h-0 min-w-0 flex-1 flex-col px-3 pt-0 pb-2">
+        <PickerResults bound="fill">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <BrowseColumnBar>
+              <BrowseColumnButton
+                align="left"
+                active={sort.by === "title"}
+                dir={sort.dir}
+                onClick={() => setSort((prev) => toggleBrowseSort(prev, "title", "asc"))}
+              >
+                <Trans>Name</Trans>
+              </BrowseColumnButton>
+              <BrowseColumnButton
+                active={sort.by === "work"}
+                dir={sort.dir}
+                onClick={() => setSort((prev) => toggleBrowseSort(prev, "work", "asc"))}
+                className="hidden w-40 @md:flex"
+              >
+                <Trans>Work</Trans>
+              </BrowseColumnButton>
+              <BrowseColumnButton
+                active={sort.by === "updated"}
+                dir={sort.dir}
+                onClick={() => setSort((prev) => toggleBrowseSort(prev, "updated", "desc"))}
+                className="w-24"
+              >
+                <Trans>Updated</Trans>
+              </BrowseColumnButton>
+            </BrowseColumnBar>
+            <RecentChats
+              projectId={projectId}
+              feed={feed}
+              searchOpen={searchOpen}
+              search={search}
+              sort={sort}
+              now={now}
+              onOpen={(chatId) => {
+                focusMain();
+                void chat.openChat(chatId);
+              }}
+            />
+          </div>
+        </PickerResults>
+      </div>
+    </Picker>
   );
 }
 
 function RecentChats({
   projectId,
   feed,
+  searchOpen,
   search,
+  sort,
   now,
   onOpen,
 }: {
   projectId: string;
   feed: ReturnType<typeof useProjectChatFeed>;
+  searchOpen: boolean;
   search: string | null;
+  sort: ChatSort;
   now: number;
   onOpen: (chatId: string) => void;
 }) {
+  if (searchOpen && !search)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center text-sm text-muted-foreground">
+        <Search className="size-8 text-muted-foreground/40" aria-hidden />
+        <p>
+          <Trans>Type to find a chat</Trans>
+        </p>
+      </div>
+    );
   if (feed.isPending)
     return (
-      <div className="flex flex-col gap-2" role="status" aria-busy="true">
+      <div className="flex flex-col gap-2 py-1" role="status" aria-busy="true">
         <span className="sr-only">
           <Trans>Loading recent chats</Trans>
         </span>
@@ -122,28 +222,46 @@ function RecentChats({
     );
   if (search && feed.items.length === 0 && !feed.hasNextPage)
     return (
-      <ListLine density="menu">
-        <Trans>No chats match “{search}”.</Trans>
-      </ListLine>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center text-sm text-muted-foreground">
+        <MessageSquare className="size-8 text-muted-foreground/40" aria-hidden />
+        <p>
+          <Trans>No results found</Trans>
+        </p>
+      </div>
     );
+
+  const sign = sort.dir === "asc" ? 1 : -1;
+  const items = [...feed.items].sort((a, b) => {
+    const byTitle = compareBrowseNames(displayThreadTitle(a.title), displayThreadTitle(b.title));
+    if (sort.by === "title") return sign * byTitle;
+    if (sort.by === "work") {
+      const wa = a.work?.title ?? "";
+      const wb = b.work?.title ?? "";
+      if (Boolean(wa) !== Boolean(wb)) return wa ? -1 : 1;
+      const byWork = compareBrowseNames(wa, wb);
+      return byWork !== 0 ? sign * byWork : byTitle;
+    }
+    const ta = Date.parse(a.lastActivityAt);
+    const tb = Date.parse(b.lastActivityAt);
+    return ta !== tb ? sign * (ta - tb) : byTitle;
+  });
+
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 transition-opacity",
+        "flex flex-col gap-1 transition-opacity",
         feed.isPlaceholderData && "opacity-60",
       )}
     >
-      <RecencyGroupedList
-        items={feed.items}
-        now={now}
-        timestamp={(item) => item.lastActivityAt}
-        itemKey={(item) => item.id}
-        renderItem={(item) => (
-          <RecentChatRow item={item} projectId={projectId} now={now} onOpen={onOpen} />
-        )}
-      />
+      <ul className="flex flex-col gap-0.5">
+        {items.map((item) => (
+          <li key={item.id}>
+            <RecentChatRow item={item} projectId={projectId} now={now} onOpen={onOpen} />
+          </li>
+        ))}
+      </ul>
       {feed.isError || feed.isFetchNextPageError ? (
-        <p className="mt-5 text-xs text-muted-foreground">
+        <p className="mt-4 px-2 text-xs text-muted-foreground">
           <Trans>Couldn't load more chats.</Trans>{" "}
           <button
             type="button"
@@ -189,22 +307,19 @@ function RecentChatRow({
       onOpen={() => onOpen(item.id)}
       icon={MessageSquare}
       title={displayThreadTitle(item.title)}
-      meta={
-        item.work ? (
-          <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
-            <WorkName work={{ ...item.work, name: item.work.title, projectId }} />
-            <span aria-hidden className="shrink-0">
-              ·
-            </span>
-            <span aria-hidden className="shrink-0 tabular-nums">
-              {formatElapsed(item.lastActivityAt, now)}
-            </span>
+      trailing={
+        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          <span className="hidden w-40 items-center justify-end truncate @md:flex">
+            {item.work ? (
+              <WorkName work={{ ...item.work, name: item.work.title, projectId }} />
+            ) : (
+              "—"
+            )}
           </span>
-        ) : (
-          <span aria-hidden className="shrink-0 tabular-nums">
+          <span className="inline-block w-24 truncate text-right tabular-nums">
             {formatElapsed(item.lastActivityAt, now)}
           </span>
-        )
+        </span>
       }
     />
   );

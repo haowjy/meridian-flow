@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { FilePlus } from "lucide-react";
+import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
@@ -43,6 +43,7 @@ import {
   SideExplorerBreadcrumbs,
   SideExplorerHeader,
   SideExplorerList,
+  searchSubtree,
   toggleBrowseSort,
   useSideExplorer,
 } from "./SideExplorer";
@@ -112,9 +113,31 @@ export function DocumentChoices({
       ? "loading"
       : "ready";
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const [recentSort, setRecentSort] = useState<RecentSort>(DEFAULT_RECENT_SORT);
   const showColumns = Boolean(toolbarLeading);
   const search = query.trim();
+  const searching = showColumns ? searchOpen : Boolean(search);
+  const currentFolderId = explorer.folder?.id ?? null;
+  const lastFolderIdRef = useRef(currentFolderId);
+  useEffect(() => {
+    if (lastFolderIdRef.current !== currentFolderId) {
+      lastFolderIdRef.current = currentFolderId;
+      setSearchOpen(false);
+      setQuery("");
+    }
+  }, [currentFolderId]);
+  const openSearch = () => {
+    setSearchOpen(true);
+    requestAnimationFrame(() => searchInputRef.current?.focus());
+  };
+  const closeSearch = () => {
+    setQuery("");
+    setSearchOpen(false);
+    requestAnimationFrame(() => searchTriggerRef.current?.focus());
+  };
   const found = search
     ? matchFileSuggestions(
         FIND_SCHEMES.flatMap((scheme) =>
@@ -167,12 +190,24 @@ export function DocumentChoices({
     );
   };
   const submitSearch = () => {
+    if (showColumns) {
+      const first = searchSubtree(
+        explorer.tree,
+        explorer.folder?.id ?? null,
+        query,
+        editableOnly,
+      )[0];
+      if (!first) return;
+      if (first.node.folder) explorer.jumpAndFocus(first.node.id);
+      else choose(first.node.documentId ?? first.node.id);
+      return;
+    }
     const first = found[0];
     if (first) choose(first.entryId);
   };
   const results = (
     <PickerResults bound="fill">
-      {search ? (
+      {!showColumns && search ? (
         <PickerSection
           label={t`Results`}
           state={
@@ -198,7 +233,7 @@ export function DocumentChoices({
         </PickerSection>
       ) : (
         <>
-          {!inFolder && tabs.length > 0 ? (
+          {!inFolder && !searching && tabs.length > 0 ? (
             <PickerSection>
               {tabs.map(({ document }) =>
                 row(document.documentId, document.name, {
@@ -216,8 +251,12 @@ export function DocumentChoices({
             current={current}
             onPick={choose}
             showColumns={showColumns}
+            searchActive={showColumns && searchOpen}
+            searchQuery={query}
+            editableOnly={editableOnly}
           />
           {!inFolder &&
+          !searching &&
           (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
             <PickerSection
               label={t`Recently opened`}
@@ -308,18 +347,42 @@ export function DocumentChoices({
       <div className="@container flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11">
         {toolbarLeading}
         <ToolbarDivider />
-        <SideExplorerBreadcrumbs explorer={explorer} showRoot />
-        <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
-          <SearchField
-            size="xs"
-            listItem
-            value={query}
-            onChange={setQuery}
-            onSubmit={submitSearch}
-            label={t`Find a document`}
-            placeholder={t`Find`}
-            className="w-24 @md:w-52"
-          />
+        <div className={cn("min-w-0 flex-1 items-center", searchOpen ? "hidden @md:flex" : "flex")}>
+          <SideExplorerBreadcrumbs explorer={explorer} showRoot />
+        </div>
+        <div
+          className={cn(
+            "flex items-center gap-1",
+            searchOpen
+              ? "min-w-0 flex-1 @md:ml-auto @md:flex-none @md:pl-2"
+              : "ml-auto shrink-0 pl-2",
+          )}
+        >
+          {searchOpen ? (
+            <SearchField
+              ref={searchInputRef}
+              size="xs"
+              listItem
+              value={query}
+              onChange={setQuery}
+              onSubmit={submitSearch}
+              onDismiss={closeSearch}
+              label={t`Find a document`}
+              placeholder={t`Find a document`}
+              className="min-w-0 flex-1 @md:w-56 @md:flex-none"
+            />
+          ) : (
+            <IconButton
+              ref={searchTriggerRef}
+              variant="ghost"
+              size="xs"
+              label={t`Find a document`}
+              onClick={openSearch}
+              className="shrink-0"
+            >
+              <Search aria-hidden />
+            </IconButton>
+          )}
           {onNewDocument ? (
             <IconButton
               variant="ghost"

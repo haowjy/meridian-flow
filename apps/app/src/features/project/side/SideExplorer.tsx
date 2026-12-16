@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { entrySegment, type SpaceDocumentStat } from "@meridian/contracts/protocol";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Folder, Search } from "lucide-react";
 import {
   Fragment,
   type ReactNode,
@@ -310,18 +310,67 @@ type RowMeta = {
   sizeLabel: string;
 };
 
+export type SearchSubtreeMatch = {
+  node: DrillNode;
+  here: boolean;
+  disabled: boolean;
+  detail?: string;
+};
+
+export function searchSubtree(
+  tree: DrillTree,
+  rootFolderId: string | null,
+  query: string,
+  editableOnly = false,
+): SearchSubtreeMatch[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return [];
+  const matches: SearchSubtreeMatch[] = [];
+  const seen = new Set<string>();
+  const walk = (nodes: readonly DrillNode[], trailNames: readonly string[]) => {
+    for (const node of nodes) {
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      const disabled = editableOnly && !node.folder && node.editable === false;
+      const label = node.title ?? entrySegment(node.name, node.suffix);
+      const fullPath = trailNames.length > 0 ? `${trailNames.join(" / ")} / ${label}` : label;
+      const haystack = fullPath.toLowerCase();
+      if (!disabled && terms.every((term) => haystack.includes(term))) {
+        matches.push({
+          node,
+          here: false,
+          disabled: false,
+          detail: trailNames.length > 0 ? trailNames.join(" / ") : undefined,
+        });
+      }
+      if (node.folder) {
+        walk(tree.children(node.id), [...trailNames, label]);
+      }
+    }
+  };
+  walk(tree.children(rootFolderId), []);
+  return matches;
+}
+
 export function SideExplorerList({
   explorer,
   current,
   onPick,
   showColumns = false,
+  searchActive = false,
+  searchQuery = "",
+  editableOnly = false,
 }: {
   explorer: SideExplorerState;
   current: string | null;
   onPick: (documentId: string) => void;
   showColumns?: boolean;
+  searchActive?: boolean;
+  searchQuery?: string;
+  editableOnly?: boolean;
 }) {
-  const { scopeRef, tree, projectId, folder, entries, listState, enter, back } = explorer;
+  const { scopeRef, tree, projectId, folder, entries, listState, enter, back, jumpAndFocus } =
+    explorer;
   const [sort, setSort] = useState<BrowseSort>(DEFAULT_SORT);
   const stats = useBrowseDocumentStats(projectId, showColumns);
   const folderModified = useMemo(() => folderModifiedLookup(tree, stats), [tree, stats]);
@@ -349,7 +398,10 @@ export function SideExplorerList({
       return { modifiedMs, sizeValue: stat.sizeBytes, sizeLabel: formatBytes(stat.sizeBytes) };
     return { modifiedMs, sizeValue: -1, sizeLabel: "—" };
   };
-  const rows = entries.map((entry) => ({
+  const baseEntries: readonly SearchSubtreeMatch[] = searchActive
+    ? searchSubtree(tree, folder?.id ?? null, searchQuery, editableOnly)
+    : entries;
+  const rows = baseEntries.map((entry) => ({
     ...entry,
     meta: showColumns ? rowMeta(entry.node) : null,
   }));
@@ -364,9 +416,11 @@ export function SideExplorerList({
       return va !== vb ? sign * (va - vb) : byName;
     });
   }
+  const trimmedSearch = searchQuery.trim();
+  const emptySearch = searchActive && rows.length === 0;
 
   return (
-    <div>
+    <div className={emptySearch ? "flex min-h-0 flex-1 flex-col" : undefined}>
       {showColumns ? (
         <BrowseColumnBar>
           <BrowseColumnButton
@@ -395,63 +449,90 @@ export function SideExplorerList({
           </BrowseColumnButton>
         </BrowseColumnBar>
       ) : null}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls. */}
-      <div
-        ref={scopeRef}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowLeft" && folder) {
-            event.preventDefault();
-            back();
-          }
-        }}
-      >
-        <PickerSection
-          state={
-            folder && rows.length === 0 ? (
-              <ListLine density="menu" iconSlot status={listState === "loading"}>
-                {listState === "loading" ? (
-                  <Trans>Loading…</Trans>
-                ) : listState === "failed" ? (
-                  <Trans>Couldn't open this folder.</Trans>
-                ) : (
-                  <Trans>This folder is empty.</Trans>
-                )}
-              </ListLine>
-            ) : undefined
-          }
+      {emptySearch ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center text-sm text-muted-foreground">
+          {trimmedSearch ? (
+            <>
+              <Folder className="size-8 text-muted-foreground/40" aria-hidden />
+              <p>
+                <Trans>No results found</Trans>
+              </p>
+            </>
+          ) : (
+            <>
+              <Search className="size-8 text-muted-foreground/40" aria-hidden />
+              <p>
+                <Trans>Type to find files and folders</Trans>
+              </p>
+            </>
+          )}
+        </div>
+      ) : (
+        // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls.
+        <div
+          ref={scopeRef}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" && folder && !searchActive) {
+              event.preventDefault();
+              back();
+            }
+          }}
         >
-          {rows.map(({ node, here, disabled, meta }) => (
-            <li key={node.id}>
-              <ListRow
-                density="menu"
-                current={!node.folder && (node.documentId ?? node.id) === current}
-                selected={here}
-                disabled={disabled}
-                onOpen={() => (node.folder ? enter(node) : onPick(node.documentId ?? node.id))}
-                leading={
-                  <node.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                }
-                title={node.name}
-                suffix={node.suffix}
-                trailing={
-                  meta ? (
-                    <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
-                      <span className="hidden w-36 truncate text-right @md:inline-block">
-                        {formatModified(meta.modifiedMs)}
+          <PickerSection
+            state={
+              folder && rows.length === 0 ? (
+                <ListLine density="menu" iconSlot status={listState === "loading"}>
+                  {listState === "loading" ? (
+                    <Trans>Loading…</Trans>
+                  ) : listState === "failed" ? (
+                    <Trans>Couldn't open this folder.</Trans>
+                  ) : (
+                    <Trans>This folder is empty.</Trans>
+                  )}
+                </ListLine>
+              ) : undefined
+            }
+          >
+            {rows.map(({ node, here, disabled, detail, meta }) => (
+              <li key={node.id}>
+                <ListRow
+                  density="menu"
+                  current={!node.folder && (node.documentId ?? node.id) === current}
+                  selected={here}
+                  disabled={disabled}
+                  onOpen={() =>
+                    node.folder
+                      ? searchActive
+                        ? jumpAndFocus(node.id)
+                        : enter(node)
+                      : onPick(node.documentId ?? node.id)
+                  }
+                  leading={
+                    <node.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  }
+                  title={node.name}
+                  suffix={node.suffix}
+                  detail={detail}
+                  trailing={
+                    meta ? (
+                      <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
+                        <span className="hidden w-36 truncate text-right @md:inline-block">
+                          {formatModified(meta.modifiedMs)}
+                        </span>
+                        <span className="inline-block w-24 truncate text-right">
+                          {meta.sizeLabel}
+                        </span>
                       </span>
-                      <span className="inline-block w-24 truncate text-right">
-                        {meta.sizeLabel}
-                      </span>
-                    </span>
-                  ) : node.folder ? (
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  ) : undefined
-                }
-              />
-            </li>
-          ))}
-        </PickerSection>
-      </div>
+                    ) : node.folder ? (
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    ) : undefined
+                  }
+                />
+              </li>
+            ))}
+          </PickerSection>
+        </div>
+      )}
     </div>
   );
 }
