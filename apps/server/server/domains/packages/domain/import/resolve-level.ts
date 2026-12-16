@@ -84,6 +84,7 @@ export async function resolveLevel({
   refresh?: string[];
 }): Promise<LevelResolution> {
   const { record } = focus;
+  const updating = Boolean(refresh || held.get(record.name)?.record);
   if (
     !record.plugin &&
     !refresh &&
@@ -282,7 +283,7 @@ export async function resolveLevel({
       if (name === record.name) continue;
       const prior = held.get(name)?.record;
       if (prior?.upload && uploadUrl(prior) === row.url) continue;
-      if (prior && (!refresh || conflict) && !sameTree(prior.taken, row)) {
+      if (prior && (!updating || conflict) && !sameTree(prior.taken, row)) {
         // A single-root resolve hasn't checked whether the other requesters accept a move.
         return {
           dependencies: [],

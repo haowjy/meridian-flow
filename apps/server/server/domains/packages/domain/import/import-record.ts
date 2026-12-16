@@ -67,7 +67,8 @@ export function readImportRecord(text: string): ImportRecordRead {
   );
 }
 
-export const writeImportRecord = (record: ImportRecord): string => stringify(record);
+export const writeImportRecord = (record: ImportRecord): string =>
+  stringify(recordSchema.parse(record));
 
 export function readPackageImport(files: Record<string, string>): {
   record?: ImportRecord;

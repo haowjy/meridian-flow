@@ -24,7 +24,7 @@ export function planPackageVersion({
   upstream,
   folder,
 }: {
-  prior?: { files: Files; text?: string };
+  prior?: { files: Files; record?: ImportRecord; text?: string };
   record: ImportRecord;
   baseline: Files | null;
   upstream: Files;
@@ -41,7 +41,8 @@ export function planPackageVersion({
       baseline: sourceDigest({ coordinate: UPSTREAM_COORDINATE, files: upstream }),
     },
   });
-  if (prior?.text !== target) files[folder + IMPORT_RECORD_PATH] = { base: prior?.text, target };
+  const previous = prior?.record && writeImportRecord(prior.record);
+  if (previous !== target) files[folder + IMPORT_RECORD_PATH] = { base: prior?.text, target };
   return { files, edits, record, upstream, folder, newFolder: !prior };
 }
 

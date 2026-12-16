@@ -51,7 +51,7 @@ export function PackageSave({
       : status.state !== "saved");
   return (
     <span
-      className={cn(wrap ? "contents" : "flex min-w-0 flex-wrap items-center gap-x-1")}
+      className={cn(wrap ? "contents" : "flex min-w-0 max-w-full flex-wrap items-center gap-x-1")}
       data-package-save
     >
       {before}

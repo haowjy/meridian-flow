@@ -130,7 +130,12 @@ export function createPackageImporter(deps: {
           taken: {
             ...record.taken,
             ...(root &&
-              !record.upload && { url: root.url, version: root.version, subpath: root.subpath }),
+              !record.upload && {
+                url: root.url,
+                version: root.version,
+                subpath: root.subpath,
+                content: resolvedContent(root),
+              }),
             unresolved,
           },
         },
@@ -144,13 +149,14 @@ export function createPackageImporter(deps: {
             ...prior,
             name,
             plugin: prior?.plugin ?? row.plugin,
-            taken: prior?.taken ?? {
+            taken: {
               url: row.url,
               version: row.version,
               commit,
               subpath: row.subpath,
               content: resolvedContent(row),
               translator: IMPORT_TRANSLATOR,
+              unresolved: prior?.taken.unresolved,
             },
           },
           title,
