@@ -25,7 +25,16 @@ export function ReviewSideHeader({
   if (layout !== "side") return null;
 
   const reference = <ReviewTargetPicker mode={mode} />;
-  const draft = <DocumentVersionMenu projectId={projectId} document={document} />;
+  const draft = (
+    <DocumentVersionMenu
+      projectId={projectId}
+      document={document}
+      onSelectLive={() => {
+        if (mode.target !== "live") mode.retarget("live");
+        setReviewSideSwapped(!swapped);
+      }}
+    />
+  );
 
   return (
     <div

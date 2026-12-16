@@ -1,8 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { isReservedCommentPath } from "@meridian/contracts/address";
-import { Columns2 } from "lucide-react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
-import { IconButton } from "@/components/ui/icon-button";
 import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { usePanePlace } from "@/features/project/pane-place";
 import { useItemLauncher } from "@/features/project/review-launch";
@@ -13,20 +11,11 @@ import { useOptionalDraftReview } from "./DraftReviewProvider";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStepper } from "./ReviewStepper";
 import { ReviewTargetPicker } from "./ReviewTargetPicker";
-import {
-  landOnLast,
-  setReviewLayout,
-  useChosenReviewLayout,
-  useReviewFitsSide,
-  useReviewMode,
-  useReviewRows,
-} from "./review-mode";
+import { landOnLast, useReviewMode, useReviewRows } from "./review-mode";
 
 export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boolean }) {
   const mode = useReviewMode();
   const review = useOptionalDraftReview();
-  const layout = useChosenReviewLayout();
-  const wide = useReviewFitsSide();
   const rows = useReviewRows() ?? [];
   const draftList = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null);
   const files = draftList.files ?? [];
@@ -113,20 +102,6 @@ export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boo
         onStep={step}
         touch={touch}
       />
-      {wide ? (
-        <>
-          <ToolbarDivider />
-          <IconButton
-            size="xs"
-            variant="quiet"
-            label={layout === "side" ? t`Show inline` : t`Show side by side`}
-            aria-pressed={layout === "side"}
-            onClick={() => setReviewLayout(layout === "side" ? "inline" : "side")}
-          >
-            <Columns2 aria-hidden />
-          </IconButton>
-        </>
-      ) : null}
       {live && (canDiscardDocument || canApplyDocument) ? (
         <>
           <ToolbarDivider className={showNarrowTarget ? "hidden @[480px]:block" : undefined} />

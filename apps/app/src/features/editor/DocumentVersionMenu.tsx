@@ -20,10 +20,12 @@ export function DocumentVersionMenu({
   projectId,
   document,
   touch = false,
+  onSelectLive,
 }: {
   projectId: string;
   document: OpenDocument;
   touch?: boolean;
+  onSelectLive?: () => void;
 }) {
   const { documentId } = document;
   const draftable = document.kind !== "new" && document.mountAlias == null;
@@ -117,10 +119,11 @@ export function DocumentVersionMenu({
       onShowLive={
         draftOnly
           ? undefined
-          : () => {
+          : (onSelectLive ??
+            (() => {
               setDocumentView(accountId, projectId, documentId, { version: "live" });
               followToChip(documentId);
-            }
+            }))
       }
       onNewDraft={workMenu?.onNewDraft}
       onDeleteDraft={workDraft ? workMenu?.onDeleteDraft : undefined}

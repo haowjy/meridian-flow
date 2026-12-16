@@ -7,7 +7,7 @@ import type {
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpRight, FileDown, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Columns2, FileDown, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { documentOriginalUrl } from "@/client/api/document-originals-api";
@@ -16,6 +16,7 @@ import { useTreeList } from "@/client/query/useProjectTree";
 import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileState } from "@/features/agents/AgentFileState";
@@ -24,7 +25,15 @@ import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
 import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
 import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
-import { useReviewMode } from "@/features/draft-review/review-mode";
+import {
+  setReviewLayout,
+  setReviewSideSwapped,
+  useChosenReviewLayout,
+  useReviewFitsSide,
+  useReviewLayout,
+  useReviewMode,
+  useReviewSideSwapped,
+} from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
   DocumentBottomDockPortal,
@@ -80,6 +89,11 @@ export function DocumentIdentityBar({
   });
 
   const mode = useReviewMode();
+  const layout = useReviewLayout();
+  const chosenLayout = useChosenReviewLayout();
+  const fitsSide = useReviewFitsSide();
+  const swapped = useReviewSideSwapped();
+  const sideSwapped = mode !== null && layout === "side" && swapped;
   const draftItemKey = mode?.documentId === document.documentId ? mode.itemKey : null;
   const showChip =
     !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
@@ -152,13 +166,41 @@ export function DocumentIdentityBar({
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          {mode ? (
+          {mode && !sideSwapped ? (
             <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
               <ReviewTargetPicker mode={mode} />
               <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </span>
           ) : null}
-          <DocumentVersionMenu projectId={projectId} document={document} />
+          <DocumentVersionMenu
+            projectId={projectId}
+            document={document}
+            onSelectLive={
+              mode && layout === "side"
+                ? () => {
+                    if (mode.target !== "live") mode.retarget("live");
+                    setReviewSideSwapped(!swapped);
+                  }
+                : undefined
+            }
+          />
+          {mode && sideSwapped ? (
+            <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
+              <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+              <ReviewTargetPicker mode={mode} />
+            </span>
+          ) : null}
+          {mode && fitsSide ? (
+            <IconButton
+              size="xs"
+              variant="quiet"
+              label={chosenLayout === "side" ? t`Show inline` : t`Show side by side`}
+              aria-pressed={chosenLayout === "side"}
+              onClick={() => setReviewLayout(chosenLayout === "side" ? "inline" : "side")}
+            >
+              <Columns2 aria-hidden />
+            </IconButton>
+          ) : null}
           <ReviewChangesButton document={document} />
         </div>
       </DocumentStatePortal>
