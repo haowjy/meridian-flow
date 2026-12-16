@@ -10,18 +10,7 @@ import type {
 import { formatThreadRef, NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import { type AiWriteMode, settledWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  getTableColumns,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { type ChatDraftIntent, resolveChatDraft } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
