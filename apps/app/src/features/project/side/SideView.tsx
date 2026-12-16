@@ -24,7 +24,7 @@ import {
   treeFileFromMountedLink,
 } from "@/client/project-shell/open-document-from-file";
 import {
-  hideSideDocument,
+  navigateBrowse,
   navigateDocument,
   type ShownMount,
   useLastShownChat,
@@ -41,7 +41,6 @@ import {
   useRegisterDocumentPlacement,
 } from "../context/open-project-document";
 import { recentOpening } from "../context/recent-opening";
-import { revealFolderInSidebar } from "../context/tree-reveal";
 import { useRecordOpenedDocument } from "../context/use-record-opened-document";
 import type { PanePlace } from "../pane-place";
 import { useChatNavigation } from "../routing/chat-navigation";
@@ -59,8 +58,6 @@ import {
   type SideFailure,
 } from "./side-item";
 
-export type BrowseFolderTarget = { folderId: string; seq: number };
-
 export type SideItem = {
   item: Item | null;
   document: OpenDocument | null;
@@ -77,9 +74,8 @@ type SideView = {
   showingChat: string | null | undefined;
   hostChatId: string | null;
   revealed: number;
-  browseFolder: BrowseFolderTarget | null;
   openFolder: (folderId: string) => void;
-  clearBrowseFolder: () => void;
+  showEditorRecents: (options: { replace: boolean }) => void;
   place: Place;
   descriptions: Descriptions;
 };
@@ -265,11 +261,13 @@ export function SideViewProvider({
   projectId,
   main,
   phone,
+  onShowEditorRecents,
   children,
 }: {
   projectId: string;
   main: MainForSide;
   phone: boolean;
+  onShowEditorRecents: (options: { replace: boolean }) => void;
   children: ReactNode;
 }) {
   const accountId = useAccountId();
@@ -342,21 +340,24 @@ export function SideViewProvider({
   if (showing !== undefined && showing !== hostChatId) setHostChatId(showing);
 
   const [revealed, setRevealed] = useState(0);
-  const [browseFolder, setBrowseFolder] = useState<BrowseFolderTarget | null>(null);
-  const browseSeq = useRef(0);
   const mainRef = useRef(main);
   mainRef.current = main;
-  const clearBrowseFolder = useCallback(() => setBrowseFolder(null), []);
+  const onShowEditorRecentsRef = useRef(onShowEditorRecents);
+  onShowEditorRecentsRef.current = onShowEditorRecents;
+
+  const showEditorRecents = useCallback(
+    (options: { replace: boolean }) => onShowEditorRecentsRef.current(options),
+    [],
+  );
+
   const openFolder = useCallback(
     (folderId: string) => {
+      navigateBrowse(accountId, projectId, folderId);
       if (!phone && mainMode(mainRef.current) === "chat") {
-        hideSideDocument(accountId, projectId);
-        browseSeq.current += 1;
-        setBrowseFolder({ folderId, seq: browseSeq.current });
         setRevealed((count) => count + 1);
         return;
       }
-      revealFolderInSidebar(folderId);
+      onShowEditorRecentsRef.current({ replace: false });
     },
     [accountId, phone, projectId],
   );
@@ -365,7 +366,6 @@ export function SideViewProvider({
       const pane = placeIn(item.kind, mainRef.current);
       if (pane === "main") return pane;
       if (item.kind === "document") {
-        setBrowseFolder(null);
         if (draft)
           setDocumentView(accountId, projectId, item.documentId, {
             pin: { draftId: draft.draftId, itemKey: draft.itemKey },
@@ -394,9 +394,8 @@ export function SideViewProvider({
       showingChat: showing,
       hostChatId,
       revealed,
-      browseFolder,
       openFolder,
-      clearBrowseFolder,
+      showEditorRecents,
       place,
       descriptions,
     }),
@@ -407,9 +406,8 @@ export function SideViewProvider({
       showing,
       hostChatId,
       revealed,
-      browseFolder,
       openFolder,
-      clearBrowseFolder,
+      showEditorRecents,
       place,
       descriptions,
     ],
@@ -502,12 +500,10 @@ export function useSideRevealed(): number {
   return useSideView().revealed;
 }
 
-export function useBrowseFolder(): BrowseFolderTarget | null {
-  return useSideView().browseFolder;
-}
-
-export function useClearBrowseFolder(): () => void {
-  return useSideView().clearBrowseFolder;
+export function useOptionalShowEditorRecents():
+  | ((options: { replace: boolean }) => void)
+  | undefined {
+  return useContext(SideViewContext)?.showEditorRecents;
 }
 
 export function useOptionalOpenProjectFolder(): ((folderId: string) => void) | undefined {

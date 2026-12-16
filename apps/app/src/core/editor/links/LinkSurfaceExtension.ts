@@ -161,11 +161,13 @@ export const LinkSurfaceExtension = Extension.create({
           restoreSelection(view, started?.selection);
           return true;
         }
-        // Editable prose treats a link as text to edit: following takes an explicit
-        // gesture. A failed upload's chip still retries, as its label promises.
-        // A touch tap has no hover, so it also pins the preview card (with Open).
+        // Editable prose treats an external link as text to edit: following takes an
+        // explicit gesture. Internal reference chips are atomic and follow on plain click;
+        // a failed upload's chip still retries, as its label promises.
+        // A touch tap on an external link has no hover, so it also pins the preview card.
         // Read from the press's pointerdown: iOS Safari's click reports "mouse".
-        if (view.editable && !retryableUpload(key)) {
+        const isInternalChip = anchor.hasAttribute("data-link-chip");
+        if (view.editable && !isInternalChip && !retryableUpload(key)) {
           if (getEditorChrome(editor)?.coarsePointer) togglePinnedHint(anchor, key);
           return false;
         }

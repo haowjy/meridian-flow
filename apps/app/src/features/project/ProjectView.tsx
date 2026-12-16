@@ -308,7 +308,12 @@ function HydratedReviewScopes(props: ResolvedProjectViewProps & ProjectIdentityP
   if (usePhone === null) return null;
   return (
     <MainViewProvider value={main}>
-      <SideViewProvider projectId={props.projectId} main={mainForSide} phone={usePhone}>
+      <SideViewProvider
+        projectId={props.projectId}
+        main={mainForSide}
+        phone={usePhone}
+        onShowEditorRecents={(options) => void props.routeCommands.showEditorRecents(options)}
+      >
         <HydratedReviewControllers
           {...displayedProps}
           retainEditorWhileLoading={retainEditorWhileLoading}

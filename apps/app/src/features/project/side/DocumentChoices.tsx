@@ -14,10 +14,13 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 import { RowContextMenu } from "@/components/ui/row-menu";
+import { SearchField } from "@/components/ui/search-field";
+import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { twinSuffix } from "@/core/project-tree/tree-view";
 import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
+import { cn } from "@/lib/utils";
 import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace } from "../context/context-schemes";
@@ -32,8 +35,12 @@ import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import { projectAddressHref } from "../routing/project-address";
-import { SideExplorer } from "./SideExplorer";
-import type { BrowseFolderTarget } from "./SideView";
+import {
+  SideExplorerBreadcrumbs,
+  SideExplorerHeader,
+  SideExplorerList,
+  useSideExplorer,
+} from "./SideExplorer";
 
 const RECENT_LIMIT = 8;
 const FIND_LIMIT = 24;
@@ -63,7 +70,11 @@ export function DocumentChoices({
   editableOnly = true,
   showOpenTabs = true,
   recentLinks = false,
-  targetFolder,
+  folderId,
+  onNavigateFolder,
+  toolbarLeading,
+  contentClassName,
+  notice,
 }: {
   projectId: string;
   current: string | null;
@@ -72,9 +83,14 @@ export function DocumentChoices({
   editableOnly?: boolean;
   showOpenTabs?: boolean;
   recentLinks?: boolean;
-  targetFolder?: BrowseFolderTarget | null;
+  folderId?: string | null;
+  onNavigateFolder?: (folderId: string | null) => void;
+  toolbarLeading?: ReactNode;
+  contentClassName?: string;
+  notice?: ReactNode;
 }) {
-  const [inFolder, setInFolder] = useState(false);
+  const explorer = useSideExplorer({ projectId, folderId, onNavigateFolder, editableOnly });
+  const inFolder = explorer.folder !== null;
   const { lanes } = useLiveTabs();
   const openTabs = lanes.document.tabs;
   const project = useProject(projectId);
@@ -131,19 +147,105 @@ export function DocumentChoices({
       </li>
     );
   };
-  return (
-    <Picker label={t`Documents`}>
-      <PickerSearch
-        value={query}
-        onChange={setQuery}
-        onSubmit={() => {
-          const first = found[0];
-          if (first) choose(first.entryId);
-        }}
-        label={t`Find a document`}
-        action={
-          <>
-            {onNewDocument ? (
+  const submitSearch = () => {
+    const first = found[0];
+    if (first) choose(first.entryId);
+  };
+  const results = (
+    <PickerResults bound="fill">
+      {search ? (
+        <PickerSection
+          label={t`Results`}
+          state={
+            found.length === 0 ? (
+              <ListLine density="menu" iconSlot status={listState === "loading"}>
+                {listState === "loading" ? (
+                  <Trans>Loading…</Trans>
+                ) : listState === "failed" ? (
+                  <Trans>Couldn't load documents.</Trans>
+                ) : (
+                  <Trans>No documents match “{search}”.</Trans>
+                )}
+              </ListLine>
+            ) : undefined
+          }
+        >
+          {found.map((file) =>
+            row(file.entryId, file.name, {
+              meta: documentPlace(file.scheme, file.path) ?? undefined,
+              suffix: file.suffix,
+            }),
+          )}
+        </PickerSection>
+      ) : (
+        <>
+          {!inFolder && tabs.length > 0 ? (
+            <PickerSection>
+              {tabs.map(({ document }) =>
+                row(document.documentId, document.name, {
+                  detail:
+                    document.kind === "new"
+                      ? undefined
+                      : documentPlace(document.scheme, document.path),
+                  suffix: document.kind === "new" ? undefined : twinSuffix(document.path),
+                }),
+              )}
+            </PickerSection>
+          ) : null}
+          {!inFolder &&
+          (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
+            <PickerSection
+              label={t`Recently opened`}
+              state={
+                recents.length === 0 && recent.status === "loading" ? (
+                  <ListLine density="menu" iconSlot status>
+                    <Trans>Loading…</Trans>
+                  </ListLine>
+                ) : recents.length === 0 && recent.status === "error" ? (
+                  <InlineErrorRow
+                    message={<Trans>Couldn't load recent documents.</Trans>}
+                    onRetry={recent.refetch}
+                  />
+                ) : undefined
+              }
+            >
+              <RecentChoiceSelection recents={recents} current={current}>
+                {recents.map((item) => (
+                  <RecentChoiceRow
+                    key={item.documentId}
+                    item={item}
+                    current={item.documentId === current}
+                    now={now}
+                    projectId={project?.id}
+                    linkable={recentLinks}
+                    onChoose={choose}
+                    onDelete={deleteEntries}
+                  />
+                ))}
+              </RecentChoiceSelection>
+            </PickerSection>
+          ) : null}
+          <SideExplorerList
+            explorer={explorer}
+            label={t`Browse`}
+            current={current}
+            onPick={choose}
+          />
+        </>
+      )}
+    </PickerResults>
+  );
+  if (!toolbarLeading) {
+    return (
+      <Picker label={t`Documents`}>
+        {!search ? <SideExplorerHeader explorer={explorer} /> : null}
+        <PickerSearch
+          value={query}
+          onChange={setQuery}
+          onSubmit={submitSearch}
+          label={t`Find a document`}
+          action={
+            onNewDocument ? (
               <IconButton
                 variant="default"
                 size="sm"
@@ -153,95 +255,47 @@ export function DocumentChoices({
               >
                 <FilePlus aria-hidden />
               </IconButton>
-            ) : null}
-          </>
-        }
-      />
-      <PickerResults bound="fill">
-        {search ? (
-          <PickerSection
-            label={t`Results`}
-            state={
-              found.length === 0 ? (
-                <ListLine density="menu" iconSlot status={listState === "loading"}>
-                  {listState === "loading" ? (
-                    <Trans>Loading…</Trans>
-                  ) : listState === "failed" ? (
-                    <Trans>Couldn't load documents.</Trans>
-                  ) : (
-                    <Trans>No documents match “{search}”.</Trans>
-                  )}
-                </ListLine>
-              ) : undefined
-            }
-          >
-            {found.map((file) =>
-              row(file.entryId, file.name, {
-                meta: documentPlace(file.scheme, file.path) ?? undefined,
-                suffix: file.suffix,
-              }),
-            )}
-          </PickerSection>
-        ) : (
-          <>
-            {!inFolder && tabs.length > 0 ? (
-              <PickerSection>
-                {tabs.map(({ document }) =>
-                  row(document.documentId, document.name, {
-                    detail:
-                      document.kind === "new"
-                        ? undefined
-                        : documentPlace(document.scheme, document.path),
-                    suffix: document.kind === "new" ? undefined : twinSuffix(document.path),
-                  }),
-                )}
-              </PickerSection>
-            ) : null}
-            {!inFolder &&
-            (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
-              <PickerSection
-                label={t`Recently opened`}
-                state={
-                  recents.length === 0 && recent.status === "loading" ? (
-                    <ListLine density="menu" iconSlot status>
-                      <Trans>Loading…</Trans>
-                    </ListLine>
-                  ) : recents.length === 0 && recent.status === "error" ? (
-                    <InlineErrorRow
-                      message={<Trans>Couldn't load recent documents.</Trans>}
-                      onRetry={recent.refetch}
-                    />
-                  ) : undefined
-                }
-              >
-                <RecentChoiceSelection recents={recents} current={current}>
-                  {recents.map((item) => (
-                    <RecentChoiceRow
-                      key={item.documentId}
-                      item={item}
-                      current={item.documentId === current}
-                      now={now}
-                      projectId={project?.id}
-                      linkable={recentLinks}
-                      onChoose={choose}
-                      onDelete={deleteEntries}
-                    />
-                  ))}
-                </RecentChoiceSelection>
-              </PickerSection>
-            ) : null}
-            <SideExplorer
-              label={t`Browse`}
-              projectId={projectId}
-              current={current}
-              onPick={choose}
-              targetFolder={targetFolder}
-              onFolderChange={setInFolder}
-              editableOnly={editableOnly}
-            />
-          </>
-        )}
-      </PickerResults>
+            ) : null
+          }
+        />
+        {results}
+      </Picker>
+    );
+  }
+  return (
+    <Picker label={t`Documents`}>
+      <div className="@container flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11">
+        {toolbarLeading}
+        <ToolbarDivider />
+        <SideExplorerBreadcrumbs explorer={explorer} showRoot />
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+          <SearchField
+            size="xs"
+            listItem
+            value={query}
+            onChange={setQuery}
+            onSubmit={submitSearch}
+            label={t`Find a document`}
+            placeholder={t`Find`}
+            className="w-24 @md:w-52"
+          />
+          {onNewDocument ? (
+            <IconButton
+              variant="ghost"
+              size="xs"
+              label={t`New document`}
+              onClick={onNewDocument}
+              className="shrink-0"
+            >
+              <FilePlus aria-hidden />
+            </IconButton>
+          ) : null}
+        </div>
+      </div>
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col p-2", contentClassName)}>
+        {notice}
+        {results}
+      </div>
     </Picker>
   );
 }

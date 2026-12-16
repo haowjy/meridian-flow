@@ -14,14 +14,16 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 Cancel native navigation on click and auxclick: middle click must not let a
 raw internal href reach the browser's own resolver. In an editable editor, a
-plain click places the caret like any other text, and a touch tap also pins
-the link's preview card so mobile writers can open it without hover. Touch is
-read from the press's `pointerdown` (the chrome's coarse pointer), not the
-click: iOS Safari reports a tap's click as `"mouse"`. Following requires Cmd/Ctrl+click, middle-click,
-the link menu/preview, or Alt+Enter. Read-only views keep plain click-to-open
-(external URLs in a new tab). A chip with an action of its own keeps it on
-plain click everywhere: an abandoned upload pins its card, a failed upload
-retries. Following keeps the
+plain click on an external link places the caret like any other text (and a
+touch tap also pins its preview card so mobile writers can open it without
+hover; touch is read from the press's `pointerdown`, not the click, because iOS
+Safari reports a tap's click as `"mouse"`). Following an external link in
+editable mode requires Cmd/Ctrl+click, middle-click, the link menu/preview, or
+Alt+Enter. Internal reference chips (`[data-link-chip]`) are atomic and follow
+on plain click in both editable and read-only views; read-only views also keep
+plain click-to-open on external URLs (in a new tab). A chip with an action of
+its own keeps it on plain click everywhere: an abandoned upload pins its card,
+a failed upload retries. Following keeps the
 old selection; a modifier that asks for selection or a press that travelled
 stays with the caret instead. Use the link classifier with TipTap: an internal
 href must never become a link mark (it parses as a `reference` node), and
