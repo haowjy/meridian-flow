@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentFileStatus, AgentPackageStatus } from "@meridian/contracts/agents";
 import { Feather, FileText, Package, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { useAccountId, useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -31,6 +31,7 @@ import {
   useAgentsManagerState,
 } from "./agents-manager-store";
 import { BuiltinAgentFileDialog } from "./BuiltinAgentFileDialog";
+import { ImportJobPane } from "./ImportJobPane";
 import { PackageImportPane } from "./PackageImportPane";
 import {
   BuiltinOverviewPane,
@@ -110,6 +111,7 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
 
 function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const state = useAgentsManagerState(projectId);
+  const accountId = useAccountId();
   const isPhone = usePhoneShell();
   const files = useAgentFiles(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
@@ -184,20 +186,33 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   }, [skillsQuery.skills]);
 
   const activeSelection: AgentsManagerSelection = useMemo(() => {
-    if (state.selection) return state.selection;
+    if (
+      state.selection?.kind !== "pending" ||
+      state.imports.some(
+        (job) =>
+          job.accountId === accountId &&
+          job.request.operationId === (state.selection?.kind === "pending" && state.selection.id),
+      )
+    ) {
+      if (state.selection) return state.selection;
+    }
     const first = projectPackages[0] ?? userPackages[0];
     if (first) {
       return { kind: "package", pkg: { level: first.level, folder: first.folder } };
     }
     return { kind: "builtin" };
-  }, [state.selection, projectPackages, userPackages]);
+  }, [accountId, state.imports, state.selection, projectPackages, userPackages]);
 
   const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
 
   const select = useCallback(
     (next: AgentsManagerSelection) => {
       if (sameManagerSelection(activeSelection, next)) return;
-      selectAgentsManagerItem(projectId, next);
+      const level =
+        next.kind === "import" && activeSelection.kind === "package"
+          ? activeSelection.pkg.level
+          : undefined;
+      selectAgentsManagerItem(projectId, next, level);
     },
     [activeSelection, projectId],
   );
@@ -225,23 +240,35 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   const railGroups = useMemo<RailGroupData[]>(() => {
     const groups: RailGroupData[] = [];
-    if (projectPackages.length > 0) {
-      groups.push({
-        key: "project",
-        label: <Trans>This Space</Trans>,
-        items: projectPackages.map((pkg) =>
-          makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES),
-        ),
-      });
-    }
-    if (userPackages.length > 0) {
-      groups.push({
-        key: "user",
-        label: <Trans>All my Spaces</Trans>,
-        items: userPackages.map((pkg) =>
-          makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES),
-        ),
-      });
+    for (const [level, packages] of [
+      ["project", projectPackages],
+      ["user", userPackages],
+    ] as const) {
+      const jobs = state.imports.filter(
+        (job) => job.accountId === accountId && job.request.level === level,
+      );
+      const optimistic: RailItem[] = jobs.map((job) => ({
+        key: job.request.operationId,
+        selection: { kind: "pending", id: job.request.operationId },
+        label: job.title,
+        subtitle: job.status.kind === "pending" ? t`Importing…` : t`Couldn't import`,
+        icon: Package,
+        indicator: job.status.kind === "pending" ? undefined : "error",
+      }));
+      const items = [
+        ...packages
+          .filter((pkg) => !jobs.some((job) => job.folder === pkg.folder))
+          .map((pkg) =>
+            makePackageRailItem(pkg, filesByPackageKey.get(packageKey(pkg)) ?? EMPTY_PACKAGE_FILES),
+          ),
+        ...optimistic,
+      ];
+      if (items.length)
+        groups.push({
+          key: level,
+          label: level === "project" ? <Trans>This Space</Trans> : <Trans>All my Spaces</Trans>,
+          items,
+        });
     }
     const builtinSubtitle =
       builtinFiles.agents.length === 1 &&
@@ -263,7 +290,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       ],
     });
     return groups;
-  }, [projectPackages, userPackages, filesByPackageKey, builtinFiles]);
+  }, [accountId, state.imports, projectPackages, userPackages, filesByPackageKey, builtinFiles]);
 
   const phoneItems = useMemo(
     () => [
@@ -278,14 +305,19 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const activePackageImport =
     activeSelection.kind === "package" ? packageImportOf(activePackageStatus) : null;
 
+  const activeJob =
+    activeSelection.kind === "pending"
+      ? state.imports.find(
+          (job) => job.accountId === accountId && job.request.operationId === activeSelection.id,
+        )
+      : undefined;
   const rightPane =
     activeSelection.kind === "import" ? (
-      <PackageImportPane
-        projectId={projectId}
-        canEditSpace={canEditSpace}
-        phase={state.phase}
-        onClose={close}
-      />
+      <PackageImportPane projectId={projectId} canEditSpace={canEditSpace} phase={state.phase} />
+    ) : activeSelection.kind === "pending" ? (
+      activeJob ? (
+        <ImportJobPane job={activeJob} projectId={projectId} />
+      ) : null
     ) : activeSelection.kind === "builtin" ? (
       <BuiltinOverviewPane
         files={builtinFiles}
@@ -301,7 +333,8 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         files={filesByPackageKey.get(packageKey(activeSelection.pkg)) ?? EMPTY_PACKAGE_FILES}
         writable={activeSelection.pkg.level === "user" || canEditSpace}
         recentImport={
-          state.recentImport?.packages.some(
+          state.recentImport?.accountId === accountId &&
+          state.recentImport.packages.some(
             (p) => p.level === activeSelection.pkg.level && p.folder === activeSelection.pkg.folder,
           )
             ? state.recentImport

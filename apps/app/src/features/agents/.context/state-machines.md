@@ -56,26 +56,34 @@ including text-free changes.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> paste: open
-  paste --> inspecting: paste URL or submit
-  inspecting --> review: server returns items and pin
-  inspecting --> paste: fetch error, network error, or Cancel
-  review --> review: check a new collection or destination (busy inspect)
-  review --> review: check succeeds, fails, or writer switches back
-  review --> paste: Change address
-  review --> review: Import (busy import)
-  review --> result: server writes and saves packages
-  review --> review: import fails (Retry via Import)
-  paste --> [*]: close
-  inspecting --> [*]: close (aborts inspect)
-  review --> [*]: close
-  result --> [*]: close or Open
+  [*] --> source: open Import
+  source --> inspecting: paste, check, choose or drop
+  inspecting --> review: server returns preview and pin
+  inspecting --> source: no answer, refusal or Cancel
+  review --> review: recheck the destination or plugin
+  review --> source: edit the URL
+  review --> pending: Import opens the pending package
+  pending --> receipt: server returns package and Save
+  pending --> unanswered: no usable answer
+  pending --> refused: server couldn't import
+  unanswered --> pending: Retry the same operation
+  refused --> pending: Retry the same pin
+  receipt --> undoing: Undo import
+  undoing --> undone: files and Save reversed, later edits kept
+  undoing --> receipt: no usable answer or later Save
 ```
 
-Closing hides an import without cancelling it, while a read-only Inspect can
-abort. Keep the last successful review visible during a new check so a failed
-one doesn't erase the choices. Retry an unanswered import against the same
-pin; the server merges into one package per name at the destination level.
+Closing cancels a read-only check, not delivery. Keep the last successful
+review while rechecking the destination or plugin. On Import, swap the
+review for a pending package without introducing an address for files the
+server hasn't written. It settles in place; an answer doesn't take over a
+different package the writer selected in the meantime.
+
+Import and receipt Undo replay by scoped operation ID. The receipt stays when
+opening a file so a writer can edit before coming back to Undo. The pending
+job, upload bytes, and recent receipt are tab memory only; reload doesn't
+recover them. The package-actions command-driver work replaces this tracker
+once it can replay an upload by staged digest and settle after preparing files.
 
 ## Definition view (Properties / Raw)
 

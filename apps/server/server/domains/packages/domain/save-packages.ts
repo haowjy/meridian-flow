@@ -23,7 +23,7 @@ import {
   manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
-import { IMPORT_RECORD_PATH } from "./import/import-record.js";
+import { chosenImport, IMPORT_RECORD_PATH } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { hasPrevious, updateHistory } from "./import/update-history.js";
 import { defaultManifest, splitLevel } from "./level-packages.js";
@@ -326,14 +326,17 @@ export function createPackageSaver(input: {
       );
       const requiredBy = new Map<string, string[]>();
       for (const [name, item] of imports) {
-        if (!item.record?.url) continue;
+        if (!chosenImport(item.record)) continue;
         for (const dep of reachableDependencies(name, (entry) => edges.get(entry) ?? [])) {
           const roots = requiredBy.get(dep) ?? [];
           roots.push(name);
           requiredBy.set(dep, roots);
         }
       }
-      const folders = new Set([...here.keys(), ...saves[level].map((save) => save.folder)]);
+      const folders = new Set([
+        ...here.keys(),
+        ...saves[level].flatMap((save) => (save.packageRevisionId ? [save.folder] : [])),
+      ]);
       const rows = await Promise.all(
         [...folders].sort(byFolder).map(async (folder): Promise<AgentPackageStatus> => {
           const pkg = here.get(folder);
@@ -386,7 +389,8 @@ export function createPackageSaver(input: {
                   url: record.url ?? record.taken.url ?? null,
                   version: record.taken.version ?? null,
                   commit: record.taken.commit,
-                  chosen: Boolean(record.url),
+                  chosen: chosenImport(record),
+                  uploadName: record.upload?.name,
                   requiredBy: requiredBy.get(record.name) ?? [],
                   deleted: baseline
                     ? Object.keys(baseline)

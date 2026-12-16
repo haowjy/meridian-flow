@@ -388,6 +388,7 @@ export function createBoundAgentCatalog(
       levelFiles: input.levelFiles,
       baseline: levels.baseline,
       settlePackages,
+      onSaved: input.onSaved,
       preview: { levels, keepLastGood, resolveModels },
     }),
 

@@ -161,19 +161,25 @@ export async function postJson<T>(
   body: unknown,
   options?: PostJsonOptions<T>,
 ): Promise<T> {
+  return postBody(url, JSON.stringify(body), {
+    ...options,
+    headers: { "Content-Type": "application/json", ...options?.headers },
+  });
+}
+
+export async function postBody<T>(
+  url: string,
+  body: BodyInit,
+  options?: JsonOptions<T>,
+): Promise<T> {
   const response = await apiFetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(body),
+    headers: options?.headers,
+    body,
     signal: options?.signal,
   });
-
   const payload = await readResponsePayload(response);
-
-  if (!response.ok) {
-    throw errorFromResponse(payload, response);
-  }
-
+  if (!response.ok) throw errorFromResponse(payload, response);
   return decodeResponse(payload, response, options?.schema);
 }
 

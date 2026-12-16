@@ -116,6 +116,14 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
       await keep(coordinate, digest, files);
       return digest;
     },
+    async readSourceAt(coordinate) {
+      const [row] = await db()
+        .select()
+        .from(agentPackageRevisions)
+        .where(eq(agentPackageRevisions.coordinate, coordinate))
+        .limit(1);
+      return row && snapshotOf(row);
+    },
     async readSourceByDigest(coordinate, digest) {
       const row = await sourceByDigest(coordinate, digest);
       return row && snapshotOf(row);
@@ -229,7 +237,7 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
           .map((undo) => undo.undone as string),
       }));
     },
-    async undoSave(owner, saveId, restore) {
+    async undoSave(owner, saveId, restore, { allowFirst = false } = {}) {
       return runInDrizzleTransaction(
         database,
         {
@@ -264,13 +272,21 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
             )
             .orderBy(desc(agentPackageSaves.seq))
             .limit(1);
-          if (!before || target.undoneSaveId)
+          if ((!before && !allowFirst) || target.undoneSaveId)
             return { current: latest, undone: null, reason: "not-undoable" };
           const undone = saveOf(target, await digestOf(target.packageRevisionId));
-          await restore(undone, saveOf(before, await digestOf(before.packageRevisionId)));
-          const current = await store.savePackage(owner, target.folder, before.packageRevisionId, {
-            undoneSaveId: saveId,
-          });
+          await restore(
+            undone,
+            before ? saveOf(before, await digestOf(before.packageRevisionId)) : null,
+          );
+          const current = await store.savePackage(
+            owner,
+            target.folder,
+            before?.packageRevisionId ?? null,
+            {
+              undoneSaveId: saveId,
+            },
+          );
           return { current, undone };
         },
       );

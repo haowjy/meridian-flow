@@ -35,6 +35,12 @@ export function UpstreamFileActions({
   const takeUpstream = usePackageReverts(projectId);
   const [compareOpen, setCompareOpen] = useState(false);
   const takingUpstream = takeUpstream.isPending(pkg);
+  if (status.import?.uploadName)
+    return (
+      <Chip>
+        <Trans>Edited since import</Trans>
+      </Chip>
+    );
   return (
     <>
       {!touch ? (

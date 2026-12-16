@@ -12,6 +12,8 @@ import type {
   SaveOutcome,
   ThreadAgent,
   UndoRevertRequest,
+  UndoImportRequest,
+  UndoImportResponse,
   UndoUpdateRequest,
   UndoUpdateResponse,
   UpdateImportRequest,
@@ -28,13 +30,14 @@ import {
   savedAgentFileSchema,
   threadAgentSchema,
   undoRevertResponseSchema,
+  undoImportResponseSchema,
   undoSaveResponseSchema,
   undoUpdateResponseSchema,
   updateImportResponseSchema,
   upstreamFileResponseSchema,
 } from "@meridian/contracts/agents";
 import { apiThreadAgentPath } from "@meridian/contracts/protocol";
-import { getJson, postJson } from "./http-client";
+import { getJson, postBody, postJson } from "./http-client";
 
 export async function listAgentCatalog(
   signal: AbortSignal,
@@ -83,15 +86,38 @@ export function readThreadAgent(signal: AbortSignal, threadId: string): Promise<
 export function inspectAgentImport(
   request: InspectImportRequest,
   signal?: AbortSignal,
+  archive?: Blob,
 ): Promise<InspectImportResponse> {
-  return postJson("/api/agents/imports/inspect", request, {
+  return postImport("/api/agents/imports/inspect", request, archive, {
     signal,
     schema: inspectImportResponseSchema,
   });
 }
 
-export function importAgentPackage(request: ImportPackageRequest): Promise<ImportPackageResponse> {
-  return postJson("/api/agents/imports", request, { schema: importPackageResponseSchema });
+export function importAgentPackage(
+  request: ImportPackageRequest,
+  archive?: Blob,
+): Promise<ImportPackageResponse> {
+  return postImport("/api/agents/imports", request, archive, {
+    schema: importPackageResponseSchema,
+  });
+}
+
+export function undoAgentImport(request: UndoImportRequest): Promise<UndoImportResponse> {
+  return postJson("/api/agents/imports/undo", request, { schema: undoImportResponseSchema });
+}
+
+function postImport<T>(
+  url: string,
+  request: InspectImportRequest | ImportPackageRequest,
+  archive: Blob | undefined,
+  options: Parameters<typeof postJson<T>>[2],
+) {
+  if (!archive) return postJson(url, request, options);
+  const body = new FormData();
+  body.set("request", JSON.stringify(request));
+  body.set("archive", archive, "package.zip");
+  return postBody(url, body, options);
 }
 
 export function updateAgentImport(request: UpdateImportRequest): Promise<UpdateImportResponse> {

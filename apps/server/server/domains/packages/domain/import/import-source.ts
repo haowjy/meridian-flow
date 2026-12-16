@@ -8,10 +8,11 @@ type Review = Extract<InspectImportResponse, { ok: true }>;
 
 export function importSource(
   tree: FetchedTree,
-  request: Pick<InspectImportRequest, "url" | "hint">,
+  request: { url?: string; hint?: InspectImportRequest["hint"] },
 ) {
-  const location = parseGithubUrl(request.url);
-  const explicitRef = location.segments.length > 0 ? (tree.ref ?? undefined) : undefined;
+  const location = request.url ? parseGithubUrl(request.url) : undefined;
+  const explicitRef =
+    location && location.segments.length > 0 ? (tree.ref ?? undefined) : undefined;
   const dialect = request.hint && "dialect" in request.hint ? request.hint.dialect : undefined;
   const pluginName = request.hint && "plugin" in request.hint ? request.hint.plugin : undefined;
   const hint = dialect ? { dialect } : undefined;
@@ -70,11 +71,11 @@ export function importSource(
         }),
       )
     : tree.files;
-  const upstream = `github.com/${tree.repo}`;
+  const upstream = location ? `github.com/${tree.repo}` : undefined;
   const subpath = tree.path || undefined;
   const contentPath = [subpath, root].filter(Boolean).join("/");
   const source = {
-    name: location.repo,
+    name: location?.repo ?? tree.repo,
     url: upstream,
     requested_ref: explicitRef,
     resolved_commit: tree.commit,
@@ -96,7 +97,8 @@ export function importSource(
     (rawManifest && readManifest(new TextDecoder().decode(rawManifest)).fields?.name) ??
     plugin?.entry.name ??
     inspection.name ??
-    location.repo;
+    location?.repo ??
+    tree.repo;
 
   const descriptions = new Map(
     normalized?.definitions.map((file) => [
@@ -133,17 +135,19 @@ export function importSource(
   }
   reviewItems.sort((a, b) => Number(a.kind === "agent") - Number(b.kind === "agent"));
   return {
-    name: name || location.repo,
+    name: name || tree.repo,
     upstream,
     subpath,
     explicitRef,
     plugin: plugin && {
       name: plugin.entry.name,
-      content: {
-        url: upstream,
-        commit: tree.commit,
-        ...(contentPath && { subpath: contentPath }),
-      },
+      content: upstream
+        ? {
+            url: upstream,
+            commit: tree.commit,
+            ...(contentPath && { subpath: contentPath }),
+          }
+        : undefined,
     },
     plugins: local.map(({ entry }) => ({
       name: entry.name,
@@ -152,7 +156,10 @@ export function importSource(
     dialect,
     items: reviewItems,
     pathInTree: atRoot,
-    leftOut: [...tree.dropped.filter(({ path }) => inDirectory(path, root)), ...leftOut],
+    leftOut: [
+      ...tree.dropped.filter(({ path }) => !location || inDirectory(path, root)),
+      ...leftOut,
+    ],
     translationFindings: Object.entries(normalized?.changes ?? {}).flatMap(([file, findings]) =>
       findings
         .filter(({ code }) => code === "field.restriction-lost")

@@ -7,7 +7,7 @@ export type FetchRequest = {
 
 export type DroppedEntry = {
   path: string;
-  reason: "link" | "too-large";
+  reason: "link" | "too-large" | "unstable-path" | "non-text";
 };
 
 export type FetchedTree = {

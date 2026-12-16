@@ -96,6 +96,12 @@ export function createInMemoryAgentRevisionStore(input: {
       keep(source, digest);
       return digest;
     },
+    async readSourceAt(coordinate) {
+      return copy(
+        [...state().sources.values()].find(({ source }) => source.coordinate === coordinate)
+          ?.source,
+      );
+    },
     async readSourceByDigest(coordinate, digest) {
       return copy(sourceByDigest(coordinate, digest)?.[1].source);
     },
@@ -168,7 +174,7 @@ export function createInMemoryAgentRevisionStore(input: {
       }
       return copy([...latest.values()]);
     },
-    async undoSave(owner, saveId, restore) {
+    async undoSave(owner, saveId, restore, { allowFirst = false } = {}) {
       const rows = [...state().saves.values()].filter((save) => save.owner === ownerKey(owner));
       const index = rows.findIndex((save) => save.id === saveId);
       if (index < 0) return undefined;
@@ -179,11 +185,11 @@ export function createInMemoryAgentRevisionStore(input: {
       if (latest.id !== saveId)
         return { current: copy(latest), undone: null, reason: "later-save" };
       const before = same[same.length - 2];
-      if (!before || latest.undoneSaveId)
+      if ((!before && !allowFirst) || latest.undoneSaveId)
         return { current: copy(latest), undone: null, reason: "not-undoable" };
-      await restore(copy(latest), copy(before));
+      await restore(copy(latest), before ? copy(before) : null);
       return {
-        current: await store.savePackage(owner, latest.folder, before.packageRevisionId, {
+        current: await store.savePackage(owner, latest.folder, before?.packageRevisionId ?? null, {
           undoneSaveId: saveId,
         }),
         undone: copy(latest),

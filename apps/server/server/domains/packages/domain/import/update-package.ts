@@ -22,6 +22,7 @@ import { fetchForImport } from "./fetch-import.js";
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
 import { IMPORT_TRANSLATOR } from "./import-files.js";
 import {
+  chosenImport,
   IMPORT_RECORD_PATH,
   type ImportPrevious,
   type ImportRecord,
@@ -266,7 +267,7 @@ export function createPackageUpdater({
                 : Object.keys(dependenciesOf({ [MANIFEST_PATH]: text }));
             };
             for (const { name, record } of here.held.values()) {
-              if (!record?.url) continue;
+              if (!chosenImport(record)) continue;
               for (const used of reachableDependencies(name, children)) reachable.add(used);
             }
           }
@@ -274,7 +275,7 @@ export function createPackageUpdater({
             ? await Promise.all(
                 [...here.held.values()].flatMap((entry) => {
                   const record = entry.record;
-                  if (!record || record.url || reachable.has(record.name)) return [];
+                  if (!record || chosenImport(record) || reachable.has(record.name)) return [];
                   return [
                     load(record.taken.baseline).then((baseline) => ({
                       folder: folderOf(entry.folderName),

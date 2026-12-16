@@ -26,7 +26,7 @@ export function normalizeSegments(raw: string, what: string): string[] {
   return segments;
 }
 
-const isSkipped = (segments: readonly string[]) =>
+export const isSkippedPackagePath = (segments: readonly string[]) =>
   segments.slice(0, -1).some((segment) => SKIPPED_DIRECTORIES.has(segment)) ||
   ARCHIVE_NAME.test(segments.at(-1) ?? "");
 
@@ -82,7 +82,7 @@ export async function readPackageArchive(
           await entry.skip();
           return;
         }
-        if (isSkipped(relative) || entry.type === "other") {
+        if (isSkippedPackagePath(relative) || entry.type === "other") {
           await entry.skip();
           return;
         }
