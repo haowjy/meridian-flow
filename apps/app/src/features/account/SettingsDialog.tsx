@@ -182,7 +182,7 @@ export function SettingsDialog() {
         <DialogContent
           size="viewer"
           padding="none"
-          className="@container/settings flex h-[min(48rem,calc(100svh-3rem))] gap-0 overflow-hidden"
+          className="@container/settings flex h-[min(52rem,calc(100svh-3rem))] gap-0 overflow-hidden"
         >
           {/* A container can't query itself, so the direction switch lives one level in. */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col @[40rem]/settings:flex-row">

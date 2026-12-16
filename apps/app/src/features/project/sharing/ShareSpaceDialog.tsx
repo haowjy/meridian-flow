@@ -182,7 +182,7 @@ export function ShareSpaceDialog({
     >
       <DialogContent
         size={transferTarget ? "compact" : "manager"}
-        className="flex max-h-[75svh] flex-col overflow-hidden"
+        className="flex max-h-[80svh] flex-col overflow-hidden"
       >
         {transferTarget ? (
           <>
@@ -227,7 +227,7 @@ export function ShareSpaceDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="app-scroll -mx-5 flex-1 space-y-5 overflow-y-auto px-5 sm:-mx-6 sm:px-6">
+            <div className="app-scroll -mx-6 flex-1 space-y-5 overflow-y-auto px-6 sm:-mx-7 sm:px-7">
               {isOwner ? (
                 <section aria-label={t`Create invite link`} className="space-y-3">
                   <form onSubmit={handleCreateInvite} className="space-y-2.5">
