@@ -100,8 +100,8 @@ export function returnedWriteResult(
           : `Saved in the archived Work’s ${place}. Unarchive it to see the change.`;
       case "work_deleted":
         return detail.review
-          ? "Waiting for review in the deleted Work. Restore it to review the change."
-          : `Saved in the deleted Work’s ${place}. Restore it from Trash to see the change.`;
+          ? "Waiting for review in the deleted Work."
+          : `Saved in the deleted Work’s ${place}.`;
       case "chat_frozen":
         return detail.review
           ? "Waiting for review in the deleted chat. Restore it to review the change."

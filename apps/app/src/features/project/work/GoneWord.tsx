@@ -12,7 +12,7 @@ export function GoneWord({ entry }: { entry: GoneEntry }) {
       tone="warning"
       word={<Trans>Dismiss</Trans>}
       label={t`Dismiss ${name}`}
-      sentence={line?.message ?? t`Gone from Trash.`}
+      sentence={line?.message ?? t`This Work no longer exists.`}
       onAction={line?.onDismiss}
     />
   );

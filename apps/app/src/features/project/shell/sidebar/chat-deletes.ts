@@ -136,7 +136,7 @@ export class ChatDeletes {
       const work = restored.keptWith;
       held.notice = { ...held.notice, status: "kept", keptWith: work };
       this.publish();
-      announce(t`${title} comes back when ${work} is restored`);
+      announce(t`Couldn't restore ${title} because ${work} was deleted`);
       return false;
     }
     this.update(held, "failed");

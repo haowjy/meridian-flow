@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
+import { useWorkMutations } from "@/client/query/work-mutations";
 import { workStateIn } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Chip } from "@/components/ui/chip";
@@ -14,7 +15,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { useWorkReviewCount } from "../../tree-version";
-import { useBringWorkBack } from "../../work/EndedWorkNotice";
 import { WorkMenuPanel } from "../../work/WorkMenuPanel";
 
 export function WorkScopePicker({
@@ -35,7 +35,7 @@ export function WorkScopePicker({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const { works, deleted, noWork, nameOf } = useWorks(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
-  const bringBack = useBringWorkBack(projectId);
+  const { unarchive } = useWorkMutations(projectId);
   const state = workStateIn({ works, deleted, noWork }, workId);
   const scoped = state.kind === "unknown" ? null : state.work;
   const ended = state.kind === "ended" ? state : null;
@@ -96,13 +96,13 @@ export function WorkScopePicker({
           onClose={() => setOpen(false)}
           onChoose={(target) => onPick(target.id)}
           onManage={onManage}
-          restoreAction={
-            ended && canEditSpace
+          unarchiveAction={
+            ended && !ended.deleted && canEditSpace
               ? {
-                  label: ended.deleted ? t`Restore ${scopedName}` : t`Unarchive ${scopedName}`,
+                  label: t`Unarchive ${scopedName}`,
                   onSelect: () => {
                     setOpen(false);
-                    void bringBack(ended.work);
+                    void unarchive({ workId: ended.work.id });
                   },
                 }
               : null
