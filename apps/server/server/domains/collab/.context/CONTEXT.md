@@ -20,7 +20,8 @@ changes reachable.
 
 Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
 only the owning Space. Review and draft listing add readable attachments; detaching hides
-pending changes without disposing of them. A write to an attachment notifies the owner after
+pending changes without disposing of them. Project draft listing (`GET /api/projects/:id/drafts`)
+excludes No Work drafts because placement only targets named-Work drafts. A write to an attachment notifies the owner after
 commit without rewriting the Work.
 
 ## Transaction and lock contracts

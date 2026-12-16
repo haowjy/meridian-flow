@@ -6,8 +6,7 @@ import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
-import { and, asc, desc, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
-import { draftHasLiveChat, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
+import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -101,17 +100,13 @@ export function createDrizzleWorkDrafts(
       const rows = await tx()
         .select(columns)
         .from(drafts)
-        .leftJoin(works, eq(works.id, drafts.workId))
+        .innerJoin(works, eq(works.id, drafts.workId))
         .where(
           and(
             eq(drafts.projectId, projectId),
             isNull(drafts.deletedAt),
             isNull(works.deletedAt),
             isNull(works.archivedAt),
-            or(
-              isNotNull(drafts.workId),
-              and(draftHasLiveChat(draftsIdColumn), draftReachesSql(draftsIdColumn, actor, "read")),
-            ),
           ),
         )
         .orderBy(asc(drafts.workId), desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
@@ -121,12 +116,13 @@ export function createDrizzleWorkDrafts(
           (row) => [row.draft_id, row],
         ),
       );
-      return rows.map((row) => ({
-        ...row,
-        createdAt: row.createdAt.toISOString(),
-        pendingDocumentCount: counts.get(row.id)?.documents ?? 0,
-        pendingFolderCount: counts.get(row.id)?.folders ?? 0,
-      }));
+      return rows.map((row) =>
+        answer({
+          ...row,
+          pendingDocumentCount: counts.get(row.id)?.documents ?? 0,
+          pendingFolderCount: counts.get(row.id)?.folders ?? 0,
+        }),
+      );
     },
 
     async list(workId, accountId) {
