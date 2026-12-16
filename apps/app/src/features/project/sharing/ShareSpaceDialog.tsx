@@ -227,7 +227,7 @@ export function ShareSpaceDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="app-scroll -mx-5 flex-1 space-y-5 overflow-y-auto px-5">
+            <div className="app-scroll -mx-5 flex-1 space-y-5 overflow-y-auto px-5 sm:-mx-6 sm:px-6">
               {isOwner ? (
                 <section aria-label={t`Create invite link`} className="space-y-3">
                   <form onSubmit={handleCreateInvite} className="space-y-2.5">
@@ -467,7 +467,7 @@ function MemberRow({
       </div>
 
       {confirmingLeave ? (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs">
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-ink-fill px-2.5 py-1.5 text-xs">
           <span className="text-foreground">
             <Trans>Leave this space?</Trans>
           </span>

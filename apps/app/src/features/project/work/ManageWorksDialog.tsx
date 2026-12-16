@@ -171,7 +171,13 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
         <DialogHeader>
           <div className="flex items-center gap-2">
             {view.kind === "work" ? (
-              <IconButton variant="ghost" label={t`Back to all Works`} onClick={toList}>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                label={t`Back to all Works`}
+                className="-ml-1.5"
+                onClick={toList}
+              >
                 <ArrowLeft aria-hidden />
               </IconButton>
             ) : null}

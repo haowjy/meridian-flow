@@ -345,7 +345,7 @@ export function PackageDetailsDialog({
               {!isBuiltin && onOpenFolder ? (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="quiet"
                   size="sm"
                   onClick={() => {
                     onClose();
@@ -364,7 +364,7 @@ export function PackageDetailsDialog({
               {canUpdate ? (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="quiet"
                   size="sm"
                   disabled={updateState?.kind === "updating" || updateState?.kind === "undoing"}
                   onClick={() => {

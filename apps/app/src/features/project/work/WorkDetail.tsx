@@ -48,7 +48,7 @@ export function WorkDetail({
             />
           </div>
           {isWorkArchived(work) ? null : (
-            <Button size="sm" variant="outline" onClick={() => onShowWork(work.id)}>
+            <Button size="sm" onClick={() => onShowWork(work.id)}>
               <Trans>Show this Work</Trans>
             </Button>
           )}
