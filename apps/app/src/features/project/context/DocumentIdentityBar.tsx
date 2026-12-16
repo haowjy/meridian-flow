@@ -93,7 +93,7 @@ export function DocumentIdentityBar({
     <>
       {mode ? (
         <DocumentBottomDockPortal>
-          <ReviewBar />
+          <ReviewBar showNarrowTarget />
         </DocumentBottomDockPortal>
       ) : null}
       <PageNotice projectId={projectId} documentId={document.documentId} />
@@ -146,7 +146,7 @@ export function DocumentIdentityBar({
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
           {mode ? (
-            <span className="flex min-w-0 shrink items-center gap-1">
+            <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
               <ReviewTargetPicker mode={mode} />
               <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </span>

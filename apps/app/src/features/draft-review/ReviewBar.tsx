@@ -11,6 +11,7 @@ import { noticeAction } from "./CommandNotice";
 import { useOptionalDraftReview } from "./DraftReviewProvider";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStepper } from "./ReviewStepper";
+import { ReviewTargetPicker } from "./ReviewTargetPicker";
 import {
   landOnLast,
   setReviewLayout,
@@ -20,7 +21,7 @@ import {
   useReviewRows,
 } from "./review-mode";
 
-export function ReviewBar() {
+export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boolean }) {
   const mode = useReviewMode();
   const review = useOptionalDraftReview();
   const layout = useChosenReviewLayout();
@@ -95,8 +96,14 @@ export function ReviewBar() {
   return (
     <div
       data-review-bar={mode.documentId}
-      className="pointer-events-auto flex max-w-full items-center gap-1 rounded-xl border border-border bg-card px-1.5 py-1 shadow-float"
+      className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border border-border bg-card px-1.5 py-1 shadow-float"
     >
+      {showNarrowTarget ? (
+        <span className="flex min-w-0 items-center gap-1 @[480px]:hidden">
+          <ReviewTargetPicker mode={mode} />
+          <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+        </span>
+      ) : null}
       <ReviewStepper
         count={total}
         crosses={elsewhere}
@@ -122,7 +129,14 @@ export function ReviewBar() {
       ) : null}
       {live && (canDiscardDocument || canApplyDocument) ? (
         <>
-          <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+          <span
+            className={
+              showNarrowTarget
+                ? "mx-0.5 hidden h-3.5 w-px shrink-0 bg-border-subtle @[480px]:block"
+                : "mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle"
+            }
+            aria-hidden
+          />
           <ReviewActions
             scope="document"
             named
