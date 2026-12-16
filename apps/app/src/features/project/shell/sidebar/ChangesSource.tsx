@@ -33,7 +33,8 @@ import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { DraftFolderRow } from "@/features/draft-review/DraftFolderRow";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
-  type ChangeGroup,
+  type FlattenedChangeItem,
+  flattenChangeGroups,
   groupByChangedFolder,
   groupFiles,
   groupsOf,
@@ -401,29 +402,6 @@ function draftSection({
       })
     : null;
   const groups = grouped ?? [{ folder: null, files: listedFiles, inner: [] }];
-  const itemsOf = (group: ChangeGroup<ReviewFileTarget>, depth: number): ChangeItem[] => [
-    ...(group.folder
-      ? [
-          {
-            key: group.folder.id,
-            kind: "folder" as const,
-            group,
-            depth,
-          },
-        ]
-      : []),
-    ...(group.folder && folded(group.folder.id)
-      ? []
-      : [
-          ...group.files.map((file) => ({
-            key: file.documentId,
-            kind: "file" as const,
-            file,
-            depth: group.folder ? depth + 1 : 0,
-          })),
-          ...group.inner.flatMap((inner) => itemsOf(inner, depth + 1)),
-        ]),
-  ];
   return {
     draftId,
     heading,
@@ -433,7 +411,7 @@ function draftSection({
     folders: groupsOf(groups).flatMap((group) =>
       group.folder && !group.folder.fault ? [{ id: group.folder.id, name: group.folder.name }] : [],
     ),
-    items: groups.flatMap((group) => itemsOf(group, 0)),
+    items: flattenChangeGroups(groups, folded),
     applying,
   };
 }
@@ -525,7 +503,4 @@ function DraftChangesSection({
     </section>
   );
 }
-type ChangeItem = { key: string } & (
-  | { kind: "folder"; group: ChangeGroup<ReviewFileTarget>; depth: number }
-  | { kind: "file"; file: ReviewFileTarget; depth: number }
-);
+type ChangeItem = FlattenedChangeItem<ReviewFileTarget>;

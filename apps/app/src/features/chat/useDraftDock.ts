@@ -4,7 +4,11 @@ import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { refreshTurnCards } from "@/client/query/useTurnLiveLineage";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { useDraftNotice } from "@/features/draft-review/CommandNotice";
-import { type ChangeGroup, groupByChangedFolder } from "@/features/draft-review/tree-groups";
+import {
+  type ChangeGroup,
+  groupByChangedFolder,
+  groupsOf,
+} from "@/features/draft-review/tree-groups";
 import { hasApply } from "@/features/draft-review/tree-line";
 import { useBoundWorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useDraftsTreeChanges } from "@/features/project/tree-version";
@@ -62,7 +66,7 @@ export function useDraftDock({
 
   const applicable = files.filter((file) => file.canApply && hasApply(file.item));
   const discardable = files.some((file) => file.canDiscard);
-  const folderCount = ownerDrafts.folders?.length ?? 0;
+  const folderCount = groupsOf(groups).filter((group) => group.folder !== null).length;
   const totalCount = files.length + folderCount;
   const hasScopeApply =
     !controller.workEnded && (ownerDrafts.lists?.some((scope) => scope.canApply) ?? false);
@@ -80,8 +84,8 @@ export function useDraftDock({
     mounted: totalCount > 0 || notice !== null,
     folderCount,
     totalCount,
-    canApply: applicable.length > 0 || (files.length === 0 && folderCount > 0 && hasScopeApply),
-    canDiscard: discardable || (files.length === 0 && folderCount > 0 && hasScopeDiscard),
+    canApply: applicable.length > 0 || (folderCount > 0 && hasScopeApply),
+    canDiscard: discardable || (folderCount > 0 && hasScopeDiscard),
     canCommand: totalCount > 0 && !generating && !controller.dispositionLocked,
     apply: () => void controller.pressDraft("apply"),
     discard: () => void controller.pressDraft("discard"),

@@ -1,42 +1,16 @@
 import { t } from "@lingui/core/macro";
 import { Plural } from "@lingui/react/macro";
 import { useRef, useState } from "react";
-import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { DraftNoticeLine, noticeAction } from "@/features/draft-review/CommandNotice";
 import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { DraftFolderRow } from "@/features/draft-review/DraftFolderRow";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
-import { type ChangeGroup, groupFiles } from "@/features/draft-review/tree-groups";
+import { flattenChangeGroups, groupFiles } from "@/features/draft-review/tree-groups";
 import { hasApply } from "@/features/draft-review/tree-line";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import type { DraftDockModel } from "./useDraftDock";
-
-type DockItem = { key: string } & (
-  | { kind: "folder"; group: ChangeGroup<ReviewFileTarget>; depth: number }
-  | { kind: "file"; file: ReviewFileTarget; depth: number }
-);
-
-function flattenGroups(
-  groups: readonly ChangeGroup<ReviewFileTarget>[],
-  folded: ReadonlySet<string>,
-  depth = 0,
-): DockItem[] {
-  const items: DockItem[] = [];
-  for (const group of groups) {
-    if (group.folder) {
-      items.push({ key: `folder:${group.folder.id}`, kind: "folder", group, depth });
-      if (folded.has(group.folder.id)) continue;
-    }
-    const childDepth = group.folder ? depth + 1 : depth;
-    for (const file of group.files) {
-      items.push({ key: file.documentId, kind: "file", file, depth: childDepth });
-    }
-    items.push(...flattenGroups(group.inner, folded, childDepth));
-  }
-  return items;
-}
 
 export function DraftDock({ dock }: { dock: DraftDockModel }) {
   const [expanded, setExpanded] = useState(false);
@@ -54,7 +28,8 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
       if (!next.delete(folderId)) next.add(folderId);
       return next;
     });
-  const items = expanded && count > 0 ? flattenGroups(dock.groups, folded) : [];
+  const items =
+    expanded && count > 0 ? flattenChangeGroups(dock.groups, (id) => folded.has(id)) : [];
 
   return (
     <div

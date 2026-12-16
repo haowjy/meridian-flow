@@ -319,6 +319,7 @@ function TrashRow({
       icon={trashIcon(entry)}
       title={trashTitle(entry)}
       meta={entry.kept ? formatElapsed(entry.kept.removal.time, now) : undefined}
+      detail={isHeld(entry) ? t`Held by pending Work changes` : undefined}
       tooltip={
         isHeld(entry)
           ? `${t`Held by pending Work changes`} — ${deletedFrom(entry, location)}`
