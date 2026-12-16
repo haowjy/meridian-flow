@@ -62,25 +62,31 @@ type ProseCheckControllerProps = {
 const HOVER_CLOSE_DELAY_MS = 140;
 const noSubscription = () => () => {};
 
-function snippetForBlock(text: string): FindingSnippet {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return {
-    before: flat.length <= 140 ? flat : `${flat.slice(0, 139).trimEnd()}…`,
-    phrase: "",
-    after: "",
-  };
+/**
+ * A row's text, cut to about two lines of the bubble by length rather than by a CSS
+ * clamp: a clamp hides overflow, which also clips the squiggle under the phrase.
+ */
+const SNIPPET_CHARS = 64;
+
+function clip(text: string, budget: number): string {
+  if (text.length <= budget) return text;
+  const cut = text.slice(0, Math.max(0, budget));
+  const atWord = cut.slice(0, cut.lastIndexOf(" ") + 1 || cut.length).trimEnd();
+  return `${atWord}…`;
 }
 
-/** Leads with the flagged phrase, so its squiggle sits on the row's first line. */
+function snippetForBlock(text: string): FindingSnippet {
+  return { before: clip(text.replace(/\s+/g, " ").trim(), SNIPPET_CHARS), phrase: "", after: "" };
+}
+
+/** Leads with the flagged phrase, so the squiggle starts the row. */
 function snippetForFinding(text: string, finding: FlaggedSpan): FindingSnippet {
   const flat = (value: string) => value.replace(/\s+/g, " ");
   const lead = text.slice(0, finding.start).trimEnd();
-  const atSentenceStart = lead === "" || /[.!?]["”’)]?$/.test(lead);
-  return {
-    before: atSentenceStart ? "" : "…",
-    phrase: flat(text.slice(finding.start, finding.end)).trim(),
-    after: flat(text.slice(finding.end, finding.end + 120)),
-  };
+  const before = lead === "" || /[.!?]["”’)]?$/.test(lead) ? "" : "…";
+  const phrase = flat(text.slice(finding.start, finding.end)).trim();
+  const rest = flat(text.slice(finding.end)).trimEnd();
+  return { before, phrase, after: clip(rest, SNIPPET_CHARS - before.length - phrase.length) };
 }
 
 function strongestFinding(findings: readonly FlaggedSpan[]): FlaggedSpan | undefined {

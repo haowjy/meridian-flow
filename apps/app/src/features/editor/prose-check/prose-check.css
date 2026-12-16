@@ -14,6 +14,7 @@
   text-decoration-line: underline;
   text-decoration-style: wavy;
   text-decoration-thickness: 1.5px;
+  text-decoration-skip-ink: none;
   text-underline-offset: 3px;
   cursor: pointer;
   border-radius: 2px;
