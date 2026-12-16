@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
     { threads: app.threadRepos.threads },
     threadId,
     user.userId,
-    { includeDeleted: true },
+    { read: true, includeDeleted: true },
   );
   const result = await runRouteCommand<{ status: "done"; threadId: string; isFavorite: boolean }>(
     app.commands,

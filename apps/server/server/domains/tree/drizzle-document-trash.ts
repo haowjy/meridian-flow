@@ -54,6 +54,11 @@ import { lineageHasLiveMember } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";
+import {
+  chatVisibleToSql,
+  draftVisibleToSql,
+  workVisibleToSql,
+} from "../../shared/space-visibility.js";
 import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
@@ -156,10 +161,20 @@ export function createDrizzleDocumentTrash(deps: {
             isNull(treeLists.rootThreadId),
             and(
               lineageHasLiveMember(treeLists.rootThreadId),
-              or(eq(threads.visibility, "space"), eq(threads.createdByUserId, userId)),
+              chatVisibleToSql(treeListProjectId, userId, {
+                visibility: threads.visibility,
+                createdByUserId: threads.createdByUserId,
+                draftId: threads.draftId,
+              }),
             ),
           ),
-          isNull(works.deletedAt),
+          or(
+            isNull(works.id),
+            and(
+              isNull(works.deletedAt),
+              or(eq(works.isNoWork, true), workVisibleToSql(treeListProjectId, userId)),
+            ),
+          ),
           isNull(sourceProjects.deletedAt),
           isNull(requestProjects.deletedAt),
           trashMember(
@@ -197,9 +212,13 @@ export function createDrizzleDocumentTrash(deps: {
         JOIN ${projects} rp ON rp.id = ${projectId}::uuid
       WHERE t.trash_record IS NOT NULL AND t.trashed_at IS NOT NULL
         AND (t.kind IN ('folder', 'mount') OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
-        AND w.deleted_at IS NULL AND p.deleted_at IS NULL
+        AND (w.id IS NULL OR (w.deleted_at IS NULL AND (w.is_no_work OR ${workVisibleToSql(sql`p.id`, userId)}))) AND p.deleted_at IS NULL
         AND (tl.root_thread_id IS NULL OR (${lineageHasLiveMember(sql`tl.root_thread_id`)}
-          AND (root.visibility = 'space' OR root.created_by_user_id = ${userId}::uuid))) AND rp.deleted_at IS NULL
+          AND ${chatVisibleToSql(sql`p.id`, userId, {
+            visibility: sql`root.visibility`,
+            createdByUserId: sql`root.created_by_user_id`,
+            draftId: sql`root.draft_id`,
+          })})) AND rp.deleted_at IS NULL
         AND EXISTS (select 1 from space_members where space_id = rp.id and user_id = ${userId}::uuid)
         AND ${trashMember({ projectId: sql`p.id`, userId: sql`tl.user_id` }, sql`rp.id`, userId, personal?.id)}
         ${nodeIds ? sql`AND ${inArray(sql`t.id`, nodeIds)}` : sql``}
@@ -240,7 +259,7 @@ export function createDrizzleDocumentTrash(deps: {
         SELECT w.id::text AS id, w.name AS name
         FROM drafts readable
         JOIN ${works} w ON w.id = readable.work_id
-        WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL
+        WHERE readable.id = d.id AND ${draftVisibleToSql(sql`readable.project_id`, userId)} AND ${workVisibleToSql(sql`readable.project_id`, userId)}
       ) visible ON true
       ORDER BY p.document_id::text, 3, 2
     `);

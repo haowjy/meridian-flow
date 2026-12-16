@@ -10,5 +10,7 @@ export default defineEventHandler(async (event) => {
   await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
   const intakeId = parseRequestId(getRouterParam(event, "intakeId"));
   if (!intakeId) return serializeTransport({ state: "missing" as const });
-  return serializeTransport(await app.uploadIntake.status({ projectId, intakeId }));
+  return serializeTransport(
+    await app.uploadIntake.status({ projectId, intakeId, userId: user.userId }),
+  );
 });

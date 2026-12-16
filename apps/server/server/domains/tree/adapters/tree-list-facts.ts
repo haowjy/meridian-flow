@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { SpaceRole } from "@meridian/contracts/projects";
 import type { TreeListRef } from "@meridian/contracts/protocol";
@@ -8,6 +9,7 @@ import { sql } from "drizzle-orm";
 import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
+import { canViewChat, canViewWork } from "../../../shared/space-visibility.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { listOwnerJoins, listProjectIdSql, ownerFrom } from "../source-owner.js";
@@ -97,28 +99,39 @@ export async function listAccess(
     return ref.userId === accountId ? { list: ref, permission: "write" } : "denied";
   const owner =
     ref.kind === "project"
-      ? sql`SELECT ${id}::uuid AS project_id, NULL::text AS closed, NULL::text AS creator, NULL::text AS visibility`
+      ? sql`SELECT ${id}::uuid AS project_id, NULL::text AS closed, NULL::text AS creator, NULL::text AS visibility, NULL::text AS draft_id`
       : ref.kind === "work-scratch"
         ? sql`SELECT w.project_id, CASE
           WHEN w.deleted_at IS NOT NULL THEN 'work_deleted'
-          WHEN w.archived_at IS NOT NULL THEN 'work_archived' END AS closed, NULL::text AS creator, NULL::text AS visibility
+          WHEN w.archived_at IS NOT NULL THEN 'work_archived' END AS closed, NULL::text AS creator, NULL::text AS visibility, NULL::text AS draft_id
         FROM works w WHERE w.id = ${id}::uuid AND NOT w.is_no_work`
-        : sql`SELECT t.project_id, CASE WHEN NOT ${lineageHasLiveMember(id)} THEN 'chat_frozen' END AS closed, t.created_by_user_id::text AS creator, t.visibility
+        : sql`SELECT t.project_id, CASE WHEN NOT ${lineageHasLiveMember(id)} THEN 'chat_frozen' END AS closed, t.created_by_user_id::text AS creator, t.visibility, t.draft_id
         FROM threads t WHERE t.id = ${id}::uuid AND t.root_thread_id = t.id`;
   const [row] = await currentDrizzleDb(db).execute<{
     project_id: string;
     role: SpaceRole | null;
     creator: string | null;
     visibility: ThreadVisibility | null;
+    draft_id: DraftId | null;
     live: boolean;
     closed: ClosedOwnerWhy | null;
   }>(sql`
     SELECT projects.id::text AS project_id, ${memberRoleSql(projects.id, accountId)} AS role,
-      projects.deleted_at IS NULL AS live, o.closed, o.creator, o.visibility
+      projects.deleted_at IS NULL AS live, o.closed, o.creator, o.visibility, o.draft_id
     FROM (${owner}) o JOIN projects ON projects.id = o.project_id
   `);
   if (!row) return "unknown";
-  if (!row.live || !row.role || (row.visibility === "private" && row.creator !== accountId))
+  if (!row.live || !row.role) return "denied";
+  if (ref.kind === "work-scratch" && !canViewWork(row.role)) return "denied";
+  if (
+    ref.kind === "lineage-scratch" &&
+    (!row.creator ||
+      !row.visibility ||
+      !canViewChat(
+        { role: row.role, userId: accountId },
+        { visibility: row.visibility, createdByUserId: row.creator, draftId: row.draft_id },
+      ))
+  )
     return "denied";
   const canWrite =
     hasSpaceRole(row.role, "edit") && (row.creator === null || row.creator === accountId);
