@@ -381,6 +381,9 @@ class MeldRuntimeController {
   /** Throws `WorkerCancelledError` when stopped on purpose; any other error is a real failure. */
   async scoreParagraph(canonicalText: string): Promise<ScoreJobResult> {
     if (DEBUG_FEATURE_ALLOWED && isFakeScorerEnabled()) {
+      // A task boundary, like the worker's postMessage: resolving in a microtask lets the
+      // scheduler's results flush re-enter React's render loop on a large paste.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       return scoreParagraphFake(canonicalText);
     }
     // One automatic step-down from Tier 1 to Tier 2 per call.
