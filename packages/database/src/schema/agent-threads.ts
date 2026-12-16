@@ -75,9 +75,7 @@ export const threads = pgTable(
       .references((): PgColumn => promptBakes.id),
     parentThreadId: uuid("parent_thread_id").$type<ThreadId>(),
     rootThreadId: uuid("root_thread_id").$type<ThreadId>().notNull(),
-    draftId: text("draft_id")
-      .$type<DraftId>()
-      .references((): PgColumn => drafts.id),
+    draftId: text("draft_id").$type<DraftId>().notNull(),
     originTurnId: uuid("origin_turn_id")
       .$type<TurnId>()
       .references((): PgColumn => turns.id),
@@ -124,7 +122,7 @@ export const threads = pgTable(
     index("threads_lineage_derivations")
       .on(table.rootThreadId)
       .where(sql`${table.originType} IN ('fork', 'handoff')`),
-    index("threads_draft").on(table.draftId).where(sql`${table.draftId} IS NOT NULL`),
+    index("threads_draft").on(table.draftId),
     index("threads_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
@@ -132,15 +130,16 @@ export const threads = pgTable(
       .on(table.createdByUserId, table.projectId)
       .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),
     foreignKey({
+      columns: [table.projectId, table.draftId],
+      foreignColumns: [drafts.projectId, drafts.id],
+      name: "threads_draft_same_project_fk",
+    }),
+    foreignKey({
       columns: [table.projectId, table.rootThreadId],
       foreignColumns: [table.projectId, table.id],
       name: "threads_spawn_root_same_project_fk",
     }).onDelete("cascade"),
     check("threads_no_self_parent", sql`${table.id} != ${table.parentThreadId}`),
-    check(
-      "threads_draft_on_root",
-      sql`(${table.rootThreadId} = ${table.id}) = (${table.draftId} IS NOT NULL)`,
-    ),
     check("threads_spawn_depth_nonneg", sql`${table.spawnDepth} >= 0`),
     check("threads_next_seq_nonneg", sql`${table.nextSeq} >= 0`),
     check("threads_ai_write_mode_valid", sql`${table.aiWriteMode} IN ('direct', 'draft')`),

@@ -11,11 +11,9 @@ import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { type ListQueryStatus, unwrapListQuery } from "./list-query";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
-import { useProjectThreads } from "./useProjectThreads";
 import { useProjectTreeViews } from "./useProjectTree";
 import { useProjectTrees } from "./useProjectTrees";
 import { useSpaceMounts } from "./useSpaceMounts";
-import { useWorks } from "./useWorks";
 import { projectWorkDraftFiles, type ReviewFileTarget } from "./work-draft-files";
 import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
@@ -30,23 +28,6 @@ export type OwnerDraftListStatus = ListQueryStatus<DraftItem> & {
   folders: readonly { id: string; listId: string }[] | null;
   lists: readonly DraftListScope[] | null;
 };
-
-function useDraftTreeOwner(
-  projectId: string,
-  draft: string | null,
-): { workId?: string; rootThreadId?: string } {
-  const { works, deleted } = useWorks(projectId, { enabled: Boolean(draft) });
-  const { threads } = useProjectThreads(projectId, { enabled: Boolean(draft) });
-  return useMemo(() => {
-    if (!draft) return {};
-    const work = [...(works ?? []), ...deleted].find((each) => each.draftId === draft);
-    if (work) return { workId: work.id };
-    const root = threads?.find(
-      (thread) => thread.id === thread.rootThreadId && thread.draftId === draft,
-    );
-    return root ? { rootThreadId: root.id } : {};
-  }, [draft, works, deleted, threads]);
-}
 
 export function ownerDraftsQueryOptions(projectId: string, owner: string) {
   return {
@@ -193,7 +174,6 @@ export function useDraftLists(
 ): ReadonlyMap<string, OwnerDraftListStatus> {
   const enabled = (options?.enabled ?? true) && Boolean(projectId) && owners.length > 0;
   const lists = useOwnerDraftLists(projectId ?? "", owners, enabled);
-  const treeOwner = useDraftTreeOwner(projectId ?? "", owners[0] ?? null);
   const hasAttached = useMemo(
     () =>
       [...lists.values()].some((list) =>
@@ -219,7 +199,6 @@ export function useDraftLists(
   );
   const trees = useProjectTreeViews(projectId ?? "", schemes, {
     enabled: enabled && schemes.length > 0,
-    ...treeOwner,
   });
   return useMemo(() => {
     const statuses = new Map<string, OwnerDraftListStatus>();

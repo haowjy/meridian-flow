@@ -107,8 +107,7 @@ export function createExtractToSpace(deps: {
           const folderId = folder.node.id;
           const prepared = await createContextCopyCommand({
             ...deps,
-            ownerFate: (owner, draftId) =>
-              readOwnerFate(db, { projectId: targetId, owner, draftId }),
+            ownerFate: (owner) => readOwnerFate(db, { projectId: targetId, ...owner }),
           }).prepareCopy({
             commandTransaction: { run: (operation) => operation({ draft: null }) },
             sources: [

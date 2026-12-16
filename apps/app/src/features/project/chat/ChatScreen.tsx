@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Thread, Work } from "@meridian/contracts/protocol";
-import { isWorkArchived } from "@meridian/contracts/works";
+import { workLifecycleState } from "@meridian/contracts/works";
 import { useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import type { ContextRouteRequest } from "@/client/project-shell/project-route";
@@ -238,7 +238,7 @@ function ChatScreenLoaded({
               historySettled={historySettled}
               active={visible}
               composerStrip={
-                activeWork && isWorkArchived(activeWork) ? (
+                activeWork && workLifecycleState(activeWork) !== "active" ? (
                   <EndedWorkNotice projectId={projectId} work={activeWork} variant="strip" />
                 ) : undefined
               }

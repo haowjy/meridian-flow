@@ -13,7 +13,6 @@ import {
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
   type LoroJoinExtra,
-  loroAccessChangedReason,
   loroRoomName,
   parseLoroRoomName,
   type TreeListRef,
@@ -41,12 +40,12 @@ import {
 } from "loro-protocol";
 import {
   documentAccessKey,
+  draftAccessKey,
   type FileAccess,
   type FileAccessChanges,
   type FileFacts,
   type FileTarget,
   fileAccessChangeKey,
-  grantOwnerIds,
   isFileAccessDenied,
   memberAccessKey,
   mountAccessKey,
@@ -126,9 +125,9 @@ export function createLoroGateway(services: LoroGatewayServices) {
   const connections = new Set<LoroGatewayConnection>();
   const access = createRoomAccessIndex();
   const { presence } = services;
-  const unsubscribeAccess = services.fileAccessChanges.subscribe((change) =>
-    access.revokeOwner(fileAccessChangeKey(change), "closed" in change ? change.closed : undefined),
-  );
+  const unsubscribeAccess = services.fileAccessChanges.subscribe((change) => {
+    for (const room of access.matching(fileAccessChangeKey(change))) void room.recheck();
+  });
   const unsubscribeEnds = services.documents.onRoomsEnded((documentIds) => {
     const ended = new Set<string>(documentIds);
     for (const connection of connections)
@@ -165,7 +164,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     connection: LoroGatewayConnection,
     name: string,
     error: { code: (typeof LORO_ROOM_ERROR)[keyof typeof LORO_ROOM_ERROR]["code"]; reason: string },
-    reason = error.reason,
   ) {
     drop(connection, name);
     send(connection, {
@@ -173,7 +171,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       crdt: CrdtType.Loro,
       roomId: name,
       code: error.code,
-      message: reason,
+      message: error.reason,
     });
   }
 
@@ -235,9 +233,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       throw new JoinRefused(LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED);
     return {
       permission: found.permission,
-      ...(found.permission === "read" && found.readOnlyWhy
-        ? { readOnlyWhy: found.readOnlyWhy }
-        : {}),
+      readOnlyWhy: found.readOnlyWhy,
       target,
       accessKeys: accessKeys(found.facts, documentId, userId),
       projectId: found.facts.owner.kind === "project" ? found.facts.owner.projectId : null,
@@ -271,7 +267,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
       if (cause instanceof JoinRefused) return refuse(cause.refusal);
       throw cause;
     }
-    const keys = admission.accessKeys.join();
     return openRoom(connection, message, refuse, {
       documentId: room.documentId,
       permission: admission.permission,
@@ -285,11 +280,13 @@ export function createLoroGateway(services: LoroGatewayServices) {
         }),
       async stillAdmitted() {
         const settled = await findAccess(userId, admission.target);
-        return (
-          settled.kind === "admitted" &&
-          settled.permission === admission.permission &&
-          accessKeys(settled.facts, room.documentId, userId).join() === keys
-        );
+        if (
+          settled.kind !== "admitted" ||
+          settled.permission !== admission.permission ||
+          settled.readOnlyWhy !== admission.readOnlyWhy
+        )
+          return null;
+        return accessKeys(settled.facts, room.documentId, userId);
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       ...(auth.saved
@@ -324,26 +321,29 @@ export function createLoroGateway(services: LoroGatewayServices) {
     const { listId, permission, readOnlyWhy, projectId } = opening;
     const ownerKeys =
       list.kind === "work-scratch" || list.kind === "lineage-scratch" ? [ownerAccessKey(list)] : [];
+    const keys = [
+      ...new Set([
+        message.roomId,
+        ...ownerKeys,
+        ...(projectId ? [projectAccessKey(projectId), memberAccessKey(projectId, userId)] : []),
+      ]),
+    ];
     return openRoom(connection, message, refuse, {
       documentId: null,
       permission,
-      accessKeys: [
-        ...new Set([
-          message.roomId,
-          ...ownerKeys,
-          ...(projectId ? [projectAccessKey(projectId), memberAccessKey(projectId, userId)] : []),
-        ]),
-      ],
+      accessKeys: keys,
       write: (batch) => services.trees.write(list, userId, batch),
       subscribe: (hear) => services.trees.subscribe(listId, hear),
       // A deletion between the open and the registration reached no room: ask once more.
       stillAdmitted: async () => {
         const settled = await services.trees.open(list, userId);
-        return (
-          typeof settled === "object" &&
+        return typeof settled === "object" &&
           settled.listId === listId &&
-          settled.permission === permission
-        );
+          settled.permission === permission &&
+          settled.readOnlyWhy === readOnlyWhy &&
+          settled.projectId === projectId
+          ? keys
+          : null;
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       sync: (version) => services.trees.sync(listId, version),
@@ -362,7 +362,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       accessKeys: string[];
       write(batch: Uint8Array): Promise<void>;
       subscribe(hear: (batch: Uint8Array) => void): () => void;
-      stillAdmitted(): Promise<boolean>;
+      stillAdmitted(): Promise<string[] | null>;
       moved: JoinRefusal;
       subscribeSaved?(hear: (saved: Uint8Array) => void): () => void;
       sync(version: Uint8Array): Promise<{
@@ -390,8 +390,26 @@ export function createLoroGateway(services: LoroGatewayServices) {
         for (const unsubscribe of unsubscribers) unsubscribe();
       },
       registration: {
-        revoke: (why) =>
-          endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED, loroAccessChangedReason(why)),
+        async recheck() {
+          let nextKeys: string[] | null;
+          try {
+            nextKeys = await source.stillAdmitted();
+          } catch (cause) {
+            emitEvent(services.eventSink, {
+              level: "error",
+              source: "collab.rooms",
+              name: "room.access_recheck_failed",
+              payload: { room: name, ...unknownToEventPayload(cause) },
+            });
+            if (connection.joined.get(name) === joined)
+              endRoom(connection, name, LORO_ROOM_ERROR.SERVER_ERROR);
+            return;
+          }
+          if (connection.joined.get(name) !== joined) return;
+          if (!nextKeys) endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED);
+          // Overlapping rechecks aren't ordered; a rare out-of-order finish can register stale keys until reconnect.
+          else access.register(joined.registration, nextKeys);
+        },
       },
     };
     unsubscribers.push(
@@ -411,12 +429,13 @@ export function createLoroGateway(services: LoroGatewayServices) {
     access.register(joined.registration, source.accessKeys);
     // A change between admission and registration reached no room. Registered now, the room
     // hears every later change: ask once more, and end the room when the answer moved.
-    const admitted = await source.stillAdmitted();
+    const nextKeys = await source.stillAdmitted();
     if (connection.closed || connection.joined.get(name) !== joined) return;
-    if (!admitted) {
+    if (!nextKeys) {
       drop(connection, name);
       return refuse(source.moved);
     }
+    access.register(joined.registration, nextKeys);
     const finishJoin = async (clientVersion: Uint8Array) => {
       joined.completeJoin = undefined;
       const sync = await source.sync(clientVersion);
@@ -624,11 +643,15 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
 }
 
 function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): string[] {
-  const { workIds, lineageRootIds } = grantOwnerIds(facts);
-  const origin = facts.draftOwner?.projectId;
+  const workIds: string[] = [];
+  if (facts.ownerWork && !facts.ownerWork.isNoWork) workIds.push(facts.ownerWork.id);
+  const { draftOwner } = facts;
+  if (draftOwner?.workId) workIds.push(draftOwner.workId);
+  const origin = draftOwner?.projectId;
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
-    ...lineageRootIds.map((rootThreadId) => ownerAccessKey({ rootThreadId })),
+    ...(facts.ownerRootThreadId ? [ownerAccessKey({ rootThreadId: facts.ownerRootThreadId })] : []),
+    ...(draftOwner ? [draftAccessKey(draftOwner.draftId)] : []),
     ...(facts.owner.kind === "project"
       ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
       : []),

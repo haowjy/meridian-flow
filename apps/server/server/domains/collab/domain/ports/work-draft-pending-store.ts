@@ -6,8 +6,7 @@ import type { WorkDraftPendingCounts } from "../../../projects/index.js";
 export type DocumentDraftOrigin = {
   draftId: DraftId;
   originWorkId: WorkId | null;
-  originRootThreadId: string | null;
-  /** The owner's label: a named Work's name, a lineage's first chat title; null when it has none to show. */
+  /** The owner's label: a named Work's name, the draft's earliest live primary chat title; null when it has none to show. */
   originLabel: string | null;
 };
 

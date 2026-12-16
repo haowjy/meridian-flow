@@ -25,6 +25,7 @@ import {
   commandDigest,
   replay,
 } from "../shared/commands/command-record.js";
+import { draftReach } from "../shared/draft-owner.js";
 import type { AppServices } from "./app.js";
 import { throwCommandConflict } from "./command-route.js";
 import { workReceiptPress } from "./work-receipt-reversal.js";
@@ -50,18 +51,15 @@ export function selectDraftRouteServices(app: AppServices): DraftRouteServices {
   };
 }
 
-async function draftVisible(
-  deps: DraftRouteServices,
+function draftVisible(
   found: NonNullable<Awaited<ReturnType<DraftRouteServices["documentSync"]["drafts"]["ownerOf"]>>>,
   input: { projectId: ProjectId; userId: UserId },
   minimum: SpaceRole,
 ) {
   if (found.draft.projectId !== input.projectId) return false;
-  if (found.owner?.kind !== "lineage") return true;
-  const root = await deps.threads.findByIdIncludingDeleted(found.owner.rootThreadId);
-  return (
-    root && (root.userId === input.userId || (minimum === "read" && root.visibility === "space"))
-  );
+  if (!found.audience) return true;
+  const reach = draftReach(found.audience, input.userId);
+  return minimum === "read" ? reach !== null : reach === "write";
 }
 
 async function draftOfProject(
@@ -72,7 +70,7 @@ async function draftOfProject(
   await requireSpaceRole(deps, input.projectId, input.userId, minimum);
   if (!isDraftId(input.draft)) throw createError({ statusCode: 400, message: "Invalid draft" });
   const found = await deps.documentSync.drafts.ownerOf(input.draft);
-  if (found && !(await draftVisible(deps, found, input, minimum)))
+  if (found && !draftVisible(found, input, minimum))
     throw createError({ statusCode: 404, message: "Draft not found" });
   return { draft: input.draft, stored: found !== null };
 }
@@ -167,7 +165,7 @@ export async function handleDocumentDraftHintsRequest(
     await Promise.all(
       candidates.map(async (candidate) => {
         const found = await deps.documentSync.drafts.ownerOf(candidate.draftId);
-        return found && (await draftVisible(deps, found, input, "read")) ? candidate : null;
+        return found && draftVisible(found, input, "read") ? candidate : null;
       }),
     )
   ).filter((draft) => draft !== null);

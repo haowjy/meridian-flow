@@ -2,7 +2,6 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import { type ChatState, NEUTRAL_CHAT_STATE, type ThreadKind } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
 import { inArray, type SQLWrapper, sql } from "drizzle-orm";
-import { chatDraftId } from "../../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import { deriveChatState } from "../../domain/chat-state.js";
 import type { ChatStateReader } from "../../ports/repositories.js";
@@ -21,7 +20,7 @@ const noColdAt: ColdAtResolver = () => null;
 const pendingReviewCountSql = sql<number>`COALESCE((
   SELECT COALESCE(d.pending_document_count, 0) + COALESCE(d.pending_folder_count, 0)
   FROM drafts d
-  WHERE d.id = (${chatDraftId}) AND d.deleted_at IS NULL
+  WHERE d.id = ${schema.threads}.${sql.identifier("draft_id")} AND d.deleted_at IS NULL
 ), 0)::int`;
 
 type ChatStatusFactColumnsInput = {

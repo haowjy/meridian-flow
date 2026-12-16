@@ -153,13 +153,17 @@ export function useProjectWake(projectId: string): void {
           if (patch.workId) {
             patchWorkLastActivity(queryClient, projectId, patch.workId, patch.lastActivityAt);
           }
-          if (patch.workId !== undefined) {
+          if (patch.workId !== undefined || patch.draftId !== undefined) {
             queryClient.setQueryData<ThreadSnapshotResponse>(
               threadQueryKeys.snapshot(patch.threadId),
-              (current) =>
-                current && current.thread.workId !== patch.workId
-                  ? { ...current, thread: { ...current.thread, workId: patch.workId ?? null } }
-                  : current,
+              (current) => {
+                if (!current) return current;
+                const workId = patch.workId === undefined ? current.thread.workId : patch.workId;
+                const draftId = patch.draftId ?? current.thread.draftId;
+                return workId === current.thread.workId && draftId === current.thread.draftId
+                  ? current
+                  : { ...current, thread: { ...current.thread, workId, draftId } };
+              },
             );
           }
           if (patch.kind === "subagent" && patch.parentThreadId) {
@@ -194,6 +198,7 @@ export function useProjectWake(projectId: string): void {
                 updatedAt: patch.updatedAt,
                 chatState: patch.chatState,
                 ...(patch.workId !== undefined ? { workId: patch.workId } : {}),
+                ...(patch.draftId !== undefined ? { draftId: patch.draftId } : {}),
                 ...(patch.work !== undefined ? { work: patch.work } : {}),
               }),
               projectChatItem: (item) => ({

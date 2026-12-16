@@ -89,9 +89,10 @@ try {
 
   const second = await drafts.create({ ...work, name: "Second", userId: h.ids.user });
   if (!second) throw new Error("the Work takes a second draft");
+  const setChatDraft = async (draftId: DraftId) =>
+    (await threadWorks.setPlacement(a.threadId as ThreadId, h.ids.project, { draftId })).draftId;
   check(
-    (await drafts.setChatDraft({ threadId: a.threadId as ThreadId, draftId: second.id })) ===
-      second.id,
+    (await setChatDraft(second.id)) === second.id,
     "setChatDraft names one of the Work's drafts",
   );
   await drafts.remove({ ...work, draftId: second.id, userId: h.ids.user });
@@ -101,8 +102,7 @@ try {
   );
   check((await chatDraft(a.threadId)) === a.draftId, "a chat on a deleted draft names the default");
   check(
-    (await drafts.setChatDraft({ threadId: a.threadId as ThreadId, draftId: second.id })) ===
-      a.draftId,
+    (await setChatDraft(second.id)) === a.draftId,
     "setChatDraft does not name a deleted draft",
   );
   const back = await drafts.restore({ ...work, draftId: second.id });
@@ -114,7 +114,7 @@ try {
     await drafts.restore({ ...work, draftId: second.id });
     await raw`update threads set draft_id = ${a.draftId} where id = ${a.threadId}`;
     await Promise.all([
-      drafts.setChatDraft({ threadId: a.threadId as ThreadId, draftId: second.id }),
+      setChatDraft(second.id),
       drafts.remove({ ...work, draftId: second.id, userId: h.ids.user }),
     ]);
     const [row] = await raw<{ deleted: boolean }[]>`
@@ -170,17 +170,17 @@ try {
     { a: await workCount(a.workId), b: await workCount(b.workId) },
   );
   await raw`delete from threads where draft_id = ${a.draftId} and id <> ${a.threadId}`;
-  await threadWorks.rebindPrimary(a.threadId as ThreadId, b.workId, h.ids.project);
-  for (let i = 0; i < 40 && (await workCount(b.workId)) !== 1; i++) await sleep(50);
+  await threadWorks.setPlacement(a.threadId as ThreadId, h.ids.project, { workId: b.workId });
+  for (let i = 0; i < 40 && (await workCount(b.workId)) !== 0; i++) await sleep(50);
   check(
-    (await chatDraft(a.threadId)) === a.draftId &&
+    (await chatDraft(a.threadId)) === b.draftId &&
       (await raw<{ w: string }[]>`select work_id as w from drafts where id = ${a.draftId}`)[0]
-        ?.w === b.workId,
-    "an unshared draft moves with its chat",
+        ?.w === a.workId,
+    "only the chat moves to the destination Work's default draft",
   );
   check(
-    (await workCount(a.workId)) === 0 && (await workCount(b.workId)) === 1,
-    "the move recounts both Works",
+    (await workCount(a.workId)) === 1 && (await workCount(b.workId)) === 0,
+    "the original draft and its pending changes remain in the source Work",
     { a: await workCount(a.workId), b: await workCount(b.workId) },
   );
 } finally {

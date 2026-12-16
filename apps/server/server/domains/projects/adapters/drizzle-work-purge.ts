@@ -126,7 +126,7 @@ export function createDrizzleWorkPurger(deps: {
     cutoff: Date,
     writeKeys: WriteKeys,
     disposeDrafts: (
-      lineageRootIds: readonly string[],
+      threadIds: readonly string[],
     ) => Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }>,
   ): Promise<{
     purged: boolean;
@@ -216,20 +216,7 @@ export function createDrizzleWorkPurger(deps: {
             ),
           ),
       ]);
-      const purgedRoots = lockedTree.threadIds.length
-        ? (
-            await activeDb
-              .select({ id: threads.id })
-              .from(threads)
-              .where(
-                and(
-                  inArray(threads.id, lockedTree.threadIds),
-                  eq(threads.rootThreadId, threads.id),
-                ),
-              )
-          ).map((row) => row.id)
-        : [];
-      const disposed = await disposeDrafts(purgedRoots);
+      const disposed = await disposeDrafts(lockedTree.threadIds);
       const lists = (
         await Promise.all(sourceRows.map(({ id }) => treeListById(deps.db, id)))
       ).filter((list) => list !== null);

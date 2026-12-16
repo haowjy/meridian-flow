@@ -25,18 +25,14 @@ import { createEffectiveDocumentReader } from "../../domain/effective-document-r
 import { createTurnLiveLineageReadModel } from "../../domain/turn-live-lineage.js";
 import { createAgentEditObservabilityOptions } from "../agent-edit-observability.js";
 import { SILENT_DOCUMENT_PROJECTION_DIAGNOSTICS } from "../declared-stubs.js";
-import {
-  createInMemoryDraftStore,
-  createInMemoryDraftWriteBoundary,
-  type NamedDraft,
-} from "./drafts.js";
+import { createInMemoryDraftStore } from "./drafts.js";
 import {
   createStaticDocumentLinkScopes,
   UNSUPPORTED_AHEAD_REFS,
 } from "./static-document-link-scopes.js";
 
 export function createInMemoryCollabDomain(
-  namedDraft: NamedDraft = async () => null,
+  draftRows: Parameters<typeof createInMemoryDraftStore>[0] = [],
 ): CollabDomain {
   const resolveDocumentFiletype = async () => null;
   const schema = buildDocumentSchema();
@@ -76,8 +72,7 @@ export function createInMemoryCollabDomain(
     observability: createAgentEditObservabilityOptions({}),
   });
   const drafts = createDrafts({
-    store: createInMemoryDraftStore(namedDraft),
-    boundary: createInMemoryDraftWriteBoundary(),
+    store: createInMemoryDraftStore(draftRows),
   });
   const agentEdit = createAgentEditRouter({ core: runtime.core });
   const projections = { refresh: runDocumentWriteHook };
@@ -150,6 +145,7 @@ export function createInMemoryCollabDomain(
           wordCounts: async () => new Map(),
           properties: async () => new Map(),
           listProperties: async () => [],
+          listDocumentStats: async () => [],
           chapterLinkSummaries: async () => ({ fresh: [], staleIds: [] }),
           proseNoteLinks: async () => [],
         },
@@ -180,13 +176,13 @@ function createInMemoryDraftStub(): CollabDrafts {
   return {
     presses: { press: unsupported, undo: unsupported },
     workDrafts: {
+      listProject: unsupported,
       list: async () => [],
       countReadableByWork: async () => new Map(),
       create: unsupported,
       rename: unsupported,
       remove: unsupported,
       restore: unsupported,
-      setChatDraft: unsupported,
       purgeDeleted: async () => 0,
     },
     draftReview: {

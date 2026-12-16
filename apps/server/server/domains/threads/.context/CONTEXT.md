@@ -14,8 +14,8 @@ Exactly one primary Work membership is active; No Work is a real Work.
 
 ## Chat visibility
 
-Sharing covers the entire lineage because it shares Scratch and, in No Work, a
-draft. Only the creator can send (Space edit access still applies) and a fork of
+Sharing covers the entire lineage because it shares Scratch. Each chat can
+also share access to the No Work draft it names. Only the creator can send (Space edit access still applies) and a fork of
 a shared chat is always private, keeping who pays, whose `~/` is accessed, and
 whose MCP sign-ins run tied to one account ([Space Sharing][kb-sharing]). A
 collaborator's fork takes only the settled prefix and a fresh bake (never the
@@ -34,6 +34,35 @@ parent or necessarily the chat the writer acted on.
 forks re-root; spawns and private forks copy the source root. Don't guess a
 missing root. It governs lineage visibility, message grants, restoration
 and purge, and the cascade FK could delete the chat with a different root.
+
+Every chat names its own draft. Forks, Handoffs and subagents inherit the
+source chat’s draft unless their creator chooses another.
+For a Handoff that is the chat the writer acted on, not the cutoff owner. A
+collaborator's fork of a shared chat gets a fresh draft in No Work and uses the
+Work's default draft in a named Work. In No Work the fork leaves the source's
+draft behind, just as it leaves Scratch and edit targets behind. The client picks the draft and sends it, so the
+optimistic chat and the server agree from the first frame.
+
+In No Work several chats can name one draft, and three separate rules
+read them:
+
+- **Audience** (`DraftAudience` in `shared/draft-owner.ts`): an account sees the
+  draft when some chat naming it is shared with the Space or was created by that
+  account, and writes it only as such a creator. Every check of who may see or
+  write a No Work draft (grants, review routes, trash holds, wake hints, pending
+  counts, tree connections) uses this rule, never only the label chat’s visibility, so
+  sharing any chat on the draft shares its pending edits. Draft rooms are keyed
+  by the draft, not the label. The `threads` trigger notifies both the old and
+  new draft keys when a chat changes which draft it names. Do not publish
+  lineage or draft changes from application writes. Nothing ensures every chat
+  naming a draft has one creator; the rule doesn't rely on it.
+- **Label** (`draftLabelSql`): the earliest live primary chat naming the draft,
+  or the earliest naming chat if none qualifies. Trash and restore can change this label.
+- **Liveness**: a No Work draft stays editable while any live chat names it.
+  Scratch still follows the lineage. No Work chats cannot pick another No Work
+  draft: changing the only namer would otherwise hide pending edits.
+
+The draft stays writable until every chat naming it is in Trash.
 
 ## Prompt lifetime
 

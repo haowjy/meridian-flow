@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
+import { workDraftName } from "@meridian/contracts/drafts";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { useWorkDrafts } from "@/client/query/draft-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
-import { workDraftName } from "@/features/draft-review/draft-names";
 import {
   useBoundWorkDraftCommands,
   type WorkDraftCommands,

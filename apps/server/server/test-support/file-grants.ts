@@ -34,7 +34,7 @@ export function testFileGrant(
               projectId: "test-project" as ProjectId,
               chain: [],
               draftOwner: {
-                owner: given.owner,
+                workId: given.owner?.kind === "work" ? given.owner.workId : null,
                 draftId: given.draftId,
                 handle: given.ownerHandle,
               },
@@ -56,9 +56,8 @@ export function testFileGrant(
         ? {
             draftOwner: {
               draftId: given.draftId,
-              owner: given.owner,
+              workId: given.owner?.kind === "work" ? given.owner.workId : null,
               handle: given.ownerHandle,
-              isNoWork: false,
               archived: false,
               deleted: false,
               purged: false,

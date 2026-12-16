@@ -48,6 +48,12 @@ Store system-update text unwrapped; request projection adds the wrapper.
 A transient tool result repairs request adjacency, not stored history.
 Child reports stay body-free until read through their tool.
 
+Every runner gives the model the documents a writer referenced, read at
+send time, through one lookup (`referenceAttachments` in
+[reference context](../loop/prompt/reference-context.ts)): the loop request
+and the Claude harness's canonical history show the same context. A runner
+never leaves them for its own tools to read.
+
 Summary responses and handoff seeds don't supply cache warmth or a token
 baseline. Forks use the cutoff owner's cache key. Use the same predictor
 and Billing margin for swap preview and runtime. A deploy can change
@@ -65,8 +71,8 @@ archived-Work rules inline and is appended as a hidden `<system_update>`
 turn whenever the active branch has not been shown one since its last compaction
 (its first turn, a subagent's or fork's first turn, the first turn after
 compaction, or a branch edited before the last shown block) or the workspace
-fingerprint (Work binding/metadata, write mode, attached Spaces) differs from
-the last block shown on that path. That is the only trigger: Work edits, rebinds
+fingerprint (Work binding and metadata, draft labels, write mode, attached
+Spaces) differs from the last block shown on that path. That is the only trigger: Work edits, rebinds
 and write-mode switches enqueue nothing for it. The live fingerprint is read at
 run start, so a change made during a run shows on the next run.
 

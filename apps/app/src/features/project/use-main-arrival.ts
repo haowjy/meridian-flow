@@ -8,11 +8,7 @@ import {
   refreshMainTab,
   useMainTabs,
 } from "@/client/project-shell/main-tabs";
-import {
-  hideSideDocument,
-  navigateDocument,
-  writeLastShownChat,
-} from "@/client/project-shell/store";
+import { landOnBrowse, navigateDocument, writeLastShownChat } from "@/client/project-shell/store";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import type { OpenDocument } from "@/client/stores";
 import { useChatNavigation } from "./routing/chat-navigation";
@@ -86,6 +82,6 @@ export function useMainArrival({
     } else if (onChatPage) writeLastShownChat(accountId, projectId, null);
   }, [accountId, projectId, chatId, onChatPage]);
   useEffect(() => {
-    if (onLanding) hideSideDocument(accountId, projectId);
+    if (onLanding) landOnBrowse(accountId, projectId);
   }, [accountId, projectId, onLanding]);
 }

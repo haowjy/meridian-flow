@@ -22,6 +22,14 @@ destination's AI access. Owner fate is read under the project key so an
 arrived draft write cannot silently land in Live; Scratch remains writable
 for admitted model commands.
 
+Scratch tree and text rooms listen by lineage; every draft room listens by
+draft, including before and after a move between No Work and a named Work.
+The `works`, `threads`, and `drafts` triggers notify after commit even if
+the write bypasses the application. A chat's arrival or departure can freeze or thaw the No Work draft it names. Notifications carry keys, not
+reasons: the gateway rechecks current admission, re-registers the room's keys
+when its dependency set changes without changing permission or read-only reason,
+and leaves an unchanged room open. Rejoin reads the current read-only reason.
+
 ## AI access
 
 Read folder AI settings from Live: otherwise a draft move could escape a
@@ -45,6 +53,10 @@ read-only mount, but detaching hides them. Confirm under both Space keys
 against the same mount identity, not just the same alias.
 
 ## Write seams
+
+Who reaches a No Work draft comes from every chat naming it
+(`DraftAudience`, [threads](../../threads/.context/CONTEXT.md#creation-and-derivation)),
+never from the chat that labels it.
 
 Take the owner keys before confirming facts and the Agent chain for the
 bound destination. Do not reuse a preflight grant across a switch or move.

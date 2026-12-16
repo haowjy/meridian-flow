@@ -474,10 +474,17 @@
 
 .meridian-editor
   .ProseMirror[contenteditable="true"]
-  :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]):not(
+  :is(a[data-link-kind="external"], a[data-meridian-link]:not([data-link-chip])):not(
     [data-link-upload="failed"]
   ) {
   cursor: text;
+}
+
+/* `:where` keeps this below the clean-prose rule, whose hidden chips do nothing on click. */
+.meridian-editor
+  .ProseMirror[contenteditable="true"]
+  :where(a[data-link-chip]:not([aria-disabled="true"])) {
+  cursor: pointer;
 }
 
 /* `:where` keeps this below the clean-prose rule, whose hidden chips do nothing on click. */

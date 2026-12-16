@@ -3,7 +3,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { waitForPostgresLock, waitForWrite } from "../../../../test-support/lock-interleave.js";
 import { createTestWorkProjectionMutation } from "../../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../../context/adapters/lineage-scratch-lifecycle.js";
-import { createLocalFileAccessChanges } from "../../../file-policy/index.js";
 import {
   resetThreadWorkRaceFixture,
   THREAD_WORK_RACE,
@@ -45,7 +44,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
       hints: { publishProjectWorksHint: () => {} },
       db,
-      fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
     });
 
@@ -150,7 +148,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       try {
         const add = threads.threadWorks.addMembership(THREAD_ID, TARGET_WORK_ID, true, PROJECT_ID);
         await waitForLock("advisory");
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, WORK_ID, PROJECT_ID);
+        const rebind = threads.threadWorks.setPlacement(THREAD_ID, PROJECT_ID, { workId: WORK_ID });
         await waitForWrite(db, { projects: [PROJECT_ID] });
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
@@ -191,7 +189,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       let advisoryLockHeld = true;
 
       try {
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
+        const rebind = threads.threadWorks.setPlacement(THREAD_ID, PROJECT_ID, {
+          workId: TARGET_WORK_ID,
+        });
         await waitForLock("advisory");
         const deletion = softDeleteWork(
           {
@@ -208,7 +208,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
-        await expect(rebind).resolves.toMatchObject({ changed: true });
+        await expect(rebind).resolves.toMatchObject({ workId: TARGET_WORK_ID });
         const result = await deletion;
         expect(result.status).toBe("fulfilled");
         await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
@@ -227,7 +227,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }
     });
 
-    it("deletion wins the thread lock and the waiting rebind refuses the deleted thread", async () => {
+    it("deletion wins the thread lock and the waiting rebind leaves the deleted thread where it was", async () => {
       await control.unsafe(`
         CREATE FUNCTION test_block_thread_delete() RETURNS trigger
         LANGUAGE plpgsql AS $$
@@ -251,12 +251,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             .where(eq(schema.threads.id, THREAD_ID));
         })();
         await waitForLock("advisory");
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
+        const rebind = threads.threadWorks.setPlacement(THREAD_ID, PROJECT_ID, {
+          workId: TARGET_WORK_ID,
+        });
         await waitForLock("transactionid");
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
         await deletion;
-        await expect(rebind).rejects.toMatchObject({ name: "ThreadMembershipUnavailableError" });
+        await expect(rebind).resolves.toMatchObject({ workId: null });
         await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toBeNull();
       } finally {
         if (advisoryLockHeld) await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
@@ -283,7 +285,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await control`SELECT pg_advisory_lock(${ADVISORY_KEY})`;
       let advisoryLockHeld = true;
       try {
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
+        const rebind = threads.threadWorks.setPlacement(THREAD_ID, PROJECT_ID, {
+          workId: TARGET_WORK_ID,
+        });
         await waitForLock("advisory");
         const deletion = (async () => {
           await db
@@ -294,7 +298,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await waitForLock("transactionid");
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
-        await expect(rebind).resolves.toMatchObject({ changed: true });
+        await expect(rebind).resolves.toMatchObject({ workId: TARGET_WORK_ID });
         await deletion;
         await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
           workId: TARGET_WORK_ID,

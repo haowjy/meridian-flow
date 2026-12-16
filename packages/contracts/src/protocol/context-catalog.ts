@@ -93,6 +93,7 @@ export type ProjectChatHintPatch = {
   updatedAt: string;
   chatState: ChatState;
   workId?: string | null;
+  draftId?: DraftId;
   work?: { id: string; title: string } | null;
   kind?: ThreadKind;
   parentThreadId?: string | null;

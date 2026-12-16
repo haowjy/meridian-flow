@@ -51,6 +51,7 @@ export const projectQueryKeys = {
   noteLinksView: (projectId: string, draftId: string | null) =>
     [...projectQueryKeys.noteLinks(projectId), draftId ?? "live"] as const,
   properties: (projectId: string) => ["projects", projectId, "properties"] as const,
+  documentStats: (projectId: string) => ["projects", projectId, "document-stats"] as const,
   originals: (projectId: string) => ["projects", projectId, "originals"] as const,
 };
 

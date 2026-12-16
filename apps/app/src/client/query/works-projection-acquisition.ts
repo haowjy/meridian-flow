@@ -1,17 +1,8 @@
 import type { CommandDriver, CommandRecord } from "@meridian/command-driver";
-import type { Work, WorksSnapshot } from "@meridian/contracts/works";
+import type { WorksSnapshot } from "@meridian/contracts/works";
 import type { QueryClient } from "@tanstack/react-query";
 import { listProjectWorks } from "@/client/api/projects-api";
 import { projectQueryKeys } from "./project-query-keys";
-
-export function workFromSnapshot(
-  snapshot: Pick<WorksSnapshot, "works" | "noWork"> | null | undefined,
-  workId: string,
-): Work | null {
-  if (!snapshot) return null;
-  if (workId === snapshot.noWork.id) return snapshot.noWork;
-  return snapshot.works.find((work) => work.id === workId && work.deletedAt === null) ?? null;
-}
 
 const readObservers = new WeakMap<QueryClient, (projectId: string, startedAt: number) => void>();
 

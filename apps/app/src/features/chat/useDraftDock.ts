@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { useWorkDrafts } from "@/client/query/draft-commands";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { refreshTurnCards } from "@/client/query/useTurnLiveLineage";
 import { useDraftNotice } from "@/features/draft-review/CommandNotice";
@@ -31,7 +30,8 @@ export function useDraftDock({
   const here =
     active && owned?.surface.kind === "strip" && owned.surface.threadId === threadId ? owned : null;
   const notice = here;
-  const listed = useOwnerDrafts(projectId, draftId).files ?? [];
+  const ownerDrafts = useOwnerDrafts(projectId, draftId);
+  const listed = ownerDrafts.files ?? [];
   const { setWorkId } = useWorkScope(projectId);
 
   const queryClient = useQueryClient();
@@ -46,12 +46,7 @@ export function useDraftDock({
   const files = listed;
   const applicable = files.filter((file) => file.canApply && hasApply(file.item));
   const discardable = files.some((file) => file.canDiscard);
-  const workDrafts = useWorkDrafts(projectId, work && !work.isNoWork ? work.id : null).drafts;
-  const more = (workDrafts ?? []).reduce(
-    (sum, draft) =>
-      draft.id === draftId ? sum : sum + draft.pendingDocumentCount + draft.pendingFolderCount,
-    0,
-  );
+  const more = ownerDrafts.folders?.length ?? 0;
 
   return {
     controller,

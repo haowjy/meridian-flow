@@ -14,8 +14,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 An addressed document's Work (including No Work) wins over the opening chat's.
 A project-scoped file retains the Editor context. A No Work Scratch document's
-lineage is part of its authority. Unresolved ownership cannot register a removal
-host. An available answer from a stable-id lookup is consumed by its destination;
+lineage is part of its authority. Its tree must not project bare Scratch URIs
+while the lineage handle resolves, including when Trash removes the chat from
+the active list. Unresolved ownership cannot register a removal host. An available answer from a stable-id lookup is consumed by its destination;
 cancelling the open discards it.
 
 ## Tree ownership

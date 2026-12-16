@@ -8,9 +8,7 @@ import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 import { projectWorkCommands } from "./work-command-projection";
 import { useWorkCommandRecords } from "./work-mutations";
-import { acquireWorksSnapshot, workFromSnapshot } from "./works-projection-acquisition";
-
-export { workFromSnapshot };
+import { acquireWorksSnapshot } from "./works-projection-acquisition";
 
 export type AddressableWork = Work & { id: ParsedRequestId };
 

@@ -90,7 +90,7 @@ export function describeModelMove(from: string, to: string, names?: OwnerNames) 
   );
 }
 
-export function describeMove(
+function describeMove(
   source: DisplayLocation,
   destination: DisplayLocation,
   name = titleFromPath(destination.path) ?? t`Untitled document`,

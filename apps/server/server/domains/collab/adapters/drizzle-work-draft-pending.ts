@@ -1,45 +1,28 @@
+import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { drafts, threads, works } from "@meridian/database/schema";
+import { drafts, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { draftLabelSql, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
 
 export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendingStore {
   return {
-    async countPendingByOwners({ workIds, rootThreadIds }) {
-      if (workIds.length === 0 && rootThreadIds.length === 0) return [];
-      const ids = (list: readonly string[]) =>
-        sql.join(
-          list.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        );
-      const named = sql.join(
-        [
-          workIds.length
-            ? sql`SELECT d.id FROM drafts d WHERE d.work_id IN (${ids(workIds)}) AND d.deleted_at IS NULL`
-            : null,
-          rootThreadIds.length
-            ? sql`SELECT t.draft_id FROM threads t JOIN drafts d ON d.id = t.draft_id
-                WHERE t.id IN (${ids(rootThreadIds)}) AND d.work_id IS NULL`
-            : null,
-        ].filter((clause) => clause !== null),
-        sql` UNION `,
-      );
+    async countPendingByOwners({ workIds, draftIds }) {
+      if (workIds.length === 0 && draftIds.length === 0) return [];
+      const named = sql`SELECT d.id FROM drafts d WHERE d.deleted_at IS NULL AND
+        (d.work_id = ANY(${sql.param(workIds)}::uuid[]) OR d.id = ANY(${sql.param(draftIds)}::text[]))`;
       const rows = await currentDrizzleDb(db).execute<{
         draft_id: string;
         project_id: string;
         work_id: string | null;
-        root_thread_id: string | null;
         documents: number;
         folders: number;
       }>(sql`
         SELECT b.id AS draft_id, b.project_id::text AS project_id,
                b.work_id::text AS work_id,
-               (SELECT t.id::text FROM threads t WHERE t.draft_id = b.id AND b.work_id IS NULL
-                 LIMIT 1) AS root_thread_id,
                coalesce(d.count, 0)::int AS documents, coalesce(f.count, 0)::int AS folders
         FROM drafts b
         LEFT JOIN (
@@ -59,7 +42,6 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         draftId: row.draft_id,
         projectId: row.project_id,
         workId: row.work_id,
-        rootThreadId: row.root_thread_id,
         documents: Number(row.documents),
         folders: Number(row.folders),
       }));
@@ -71,11 +53,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         .where(
           and(
             eq(drafts.projectId, projectId),
-            or(
-              isNotNull(drafts.workId),
-              sql`exists (select 1 from ${threads} where ${threads.draftId} = ${drafts.id}
-            and (${threads.visibility} = 'space' or ${threads.createdByUserId} = ${accountId}))`,
-            ),
+            or(isNotNull(drafts.workId), draftReachesSql(draftsIdColumn, accountId, "read")),
           ),
         );
       return row?.count ?? 0;
@@ -83,25 +61,21 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
     async listDraftsChangingDocument({ projectId, documentId }) {
       const tx = currentDrizzleDb(db);
       const inProject = sql`SELECT b.id FROM drafts b WHERE b.project_id = ${projectId}::uuid`;
-      const lineageRoot = alias(threads, "lineage_root");
       const rows = await tx
         .select({
           draftId: drafts.id,
           originWorkId: works.id,
-          originRootThreadId: lineageRoot.id,
           workName: works.name,
           isNoWork: works.isNoWork,
-          rootTitle: lineageRoot.title,
+          chatTitle: draftLabelSql(draftsIdColumn, "title"),
         })
         .from(drafts)
         .leftJoin(works, eq(works.id, drafts.workId))
-        .leftJoin(lineageRoot, and(eq(lineageRoot.draftId, drafts.id), isNull(drafts.workId)))
         .where(
           and(
             eq(drafts.projectId, projectId),
             isNull(drafts.deletedAt),
             isNull(works.deletedAt),
-            or(isNotNull(works.id), isNotNull(lineageRoot.id)),
             sql`${drafts.id} in (SELECT p.draft_id FROM (${pendingDocuments(inProject, documentId as DocumentId)}) p)`,
           ),
         )
@@ -109,8 +83,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
       return rows.map((row) => ({
         draftId: row.draftId,
         originWorkId: row.originWorkId,
-        originRootThreadId: row.originRootThreadId,
-        originLabel: row.originWorkId ? (row.isNoWork ? null : row.workName) : row.rootTitle,
+        originLabel: row.originWorkId ? (row.isNoWork ? null : row.workName) : row.chatTitle,
       }));
     },
     async listDraftTextChanges(draftId, documentIds, lists) {
@@ -158,28 +131,27 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
 /** The stored rollups count the origin list only; foreign lists depend on who is asking. */
 export async function readableDraftCounts(
   db: Database,
-  workIds: readonly WorkId[],
+  selection: { workIds: readonly WorkId[] } | { draftIds: readonly DraftId[] },
   actor: UserId,
   options: { activeOnly?: boolean } = {},
 ) {
-  if (!workIds.length) return [];
-  const ids = sql.join(
-    workIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
+  const filter =
+    "workIds" in selection
+      ? sql`d.work_id = ANY(${sql.param(selection.workIds)}::uuid[])`
+      : sql`d.id = ANY(${sql.param(selection.draftIds)}::text[])`;
   const named = sql`SELECT id FROM named`;
   return currentDrizzleDb(db).execute<{
     draft_id: string;
-    work_id: WorkId;
+    work_id: WorkId | null;
     documents: number;
     folders: number;
   }>(sql`
     WITH named AS (
       SELECT d.id, d.project_id, d.work_id FROM drafts d
-      JOIN works w ON w.id = d.work_id
+      LEFT JOIN works w ON w.id = d.work_id
       JOIN projects origin ON origin.id = d.project_id
       JOIN space_members member ON member.space_id = origin.id AND member.user_id = ${actor}::uuid
-      WHERE d.work_id IN (${ids}) AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
+      WHERE ${filter} AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
       ${options.activeOnly ? sql`AND w.archived_at IS NULL AND w.deleted_at IS NULL` : sql``}
     )
     SELECT p.draft_id, d.work_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders

@@ -62,14 +62,14 @@ export interface ToolWiringDeps {
   threads: ThreadRepository;
   contextPorts: UnifiedContextPortFactory;
   documentSync: AgentEditAccess & DocumentProjectionRefresher;
-  threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
+  threadWorks: Pick<ThreadWorksRepository, "setPlacement">;
   works: WorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   controls: Pick<ThreadControls, "enqueueControl">;
   transaction: ThreadRepositories["transaction"];
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
-  drafts: Pick<CollabDrafts, "draftReview">;
+  drafts: Pick<CollabDrafts, "draftReview" | "workDrafts">;
   agentCatalog: Pick<BoundAgentCatalog, "savePackage">;
   agentCommands: ReturnType<typeof createAgentCommands>;
   eventSink: EventSink;

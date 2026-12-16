@@ -14,9 +14,11 @@ import type { Database } from "@meridian/database";
 import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-  draftOwnerSql,
+  draftAudienceSql,
+  draftHandleSql,
+  draftHasLiveChat,
+  draftsIdColumn,
   lineageHasLiveMember,
-  ownerOfColumns,
 } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
@@ -461,76 +463,33 @@ async function readDraftOwner(
   db: Database,
   draftId: DraftId,
 ): Promise<{ projectId: ProjectId; facts: FileDraftOwnerFacts } | null> {
-  const named = draftOwnerSql();
   const [draft] = await currentDrizzleDb(db)
     .select({
       projectId: drafts.projectId,
       deletedAt: drafts.deletedAt,
-      workId: named.workId,
-      rootThreadId: named.rootThreadId,
+      workId: drafts.workId,
+      live: draftHasLiveChat(draftsIdColumn),
+      handle: draftHandleSql(),
+      audience: draftAudienceSql(draftsIdColumn),
     })
     .from(drafts)
     .where(eq(drafts.id, draftId))
     .limit(1);
   if (!draft) return null;
-  const { projectId } = draft;
-  const owner = ownerOfColumns(draft);
-  if (owner?.kind === "work") {
-    const work = await readWork(db, owner.workId);
-    if (work)
-      return {
-        projectId,
-        facts: {
-          draftId,
-          projectId,
-          owner,
-          ...workFacts(work),
-          deleted: work.deletedAt !== null || draft.deletedAt !== null,
-          purged: false,
-          frozen: false,
-        },
-      };
-  }
-  if (owner?.kind === "lineage") {
-    const [root] = await currentDrizzleDb(db)
-      .select({
-        ref: threads.ref,
-        live: lineageHasLiveMember(owner.rootThreadId),
-        visibility: threads.visibility,
-        createdByUserId: threads.createdByUserId,
-      })
-      .from(threads)
-      .where(eq(threads.id, owner.rootThreadId))
-      .limit(1);
-    if (root)
-      return {
-        projectId,
-        facts: {
-          draftId,
-          projectId,
-          owner,
-          handle: root.ref,
-          isNoWork: false,
-          archived: false,
-          deleted: false,
-          purged: false,
-          frozen: !root.live,
-          thread: { visibility: root.visibility, createdByUserId: root.createdByUserId },
-        },
-      };
-  }
+  const { projectId, workId } = draft;
+  const work = workId ? await readWork(db, workId) : null;
   return {
     projectId,
     facts: {
       draftId,
       projectId,
-      owner: null,
-      handle: null,
-      isNoWork: false,
-      archived: false,
-      deleted: false,
+      workId,
+      handle: draft.handle,
+      archived: work?.archivedAt != null,
+      deleted: draft.deletedAt !== null || work?.deletedAt != null,
       purged: false,
-      frozen: false,
+      frozen: !workId && !draft.live,
+      ...(!workId && draft.audience && { audience: draft.audience }),
     },
   };
 }
@@ -538,9 +497,8 @@ async function readDraftOwner(
 function missingOwner(draftId: DraftId): FileDraftOwnerFacts {
   return {
     draftId,
-    owner: null,
+    workId: null,
     handle: null,
-    isNoWork: false,
     archived: false,
     deleted: true,
     purged: true,

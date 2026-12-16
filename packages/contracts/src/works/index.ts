@@ -2,9 +2,8 @@ export { type AiWriteMode, aiWriteModeSchema, effectiveAiWriteMode } from "./ai-
 
 import { z } from "zod";
 import { decodeWorkHandle, type WorkHandle } from "../handles.js";
-import type { DraftId, ProjectId, ThreadId, UserId, WorkId } from "../ids.js";
+import type { DraftId, ProjectId, UserId, WorkId } from "../ids.js";
 import type { AiWriteMode } from "./ai-write-mode.js";
-import type { WorkReceiptState } from "./receipts.js";
 
 export interface Work {
   id: WorkId;
@@ -122,29 +121,6 @@ export type ThreadExecutionContext = {
   aiWriteMode: AiWriteMode;
   draftId: DraftId;
 };
-
-export interface RebindThreadWorkRequest {
-  workId: WorkId | null;
-}
-
-export type RebindThreadWorkError =
-  | { code: "thread_unavailable" }
-  | { code: "target_work_unavailable"; workId: WorkId }
-  | { code: "project_mismatch"; workId: WorkId };
-
-export type WorkBindingState = WorkReceiptState & {
-  workId: WorkId;
-  handle: WorkHandle | null;
-};
-
-export interface RebindThreadWorkResult {
-  threadId: ThreadId;
-  before: WorkBindingState;
-  after: WorkBindingState;
-  changed: boolean;
-}
-
-export type RebindThreadWorkResponse = RebindThreadWorkResult;
 
 export { decodeWorkHandle, formatWorkHandle, type WorkHandle } from "../handles.js";
 export * from "./metadata.js";
