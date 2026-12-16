@@ -48,30 +48,25 @@ export function useHostReviewMode(
   const explicitTarget = main?.review ?? side?.review ?? null;
   const controls = main?.controls ?? null;
 
-  const clean = useSyncExternalStore(
+  const cleanKey = useSyncExternalStore(
     surface.subscribe,
-    () => surface.clean,
-    () => false,
+    () => surface.cleanKey,
+    () => null,
   );
   const hasRows = useSyncExternalStore(
     surface.subscribe,
     () => (surface.rows?.length ?? 0) > 0,
     () => false,
   );
-  const [localChangeId, setLocalChangeId] = useState<string | null>(null);
+  const [localChange, setLocalChange] = useState<{ scope: string; id: string } | null>(null);
 
   const draftId = draft?.draftId ?? null;
-  // Reset clean/focus state when switching document or draft so changed drafts open in review.
-  useEffect(() => {
-    void documentId;
-    void draftId;
-    surface.setClean(false);
-    setLocalChangeId(null);
-  }, [documentId, draftId, surface]);
+  const scopeKey = documentId && draftId ? `${documentId}:${draftId}` : null;
+  const clean = Boolean(scopeKey && cleanKey === scopeKey);
 
   // An explicit review launch (e.g. from sidebar Changes or URL) exits clean view.
   useEffect(() => {
-    if (explicitTarget) surface.setClean(false);
+    if (explicitTarget) surface.setCleanKey(null);
   }, [explicitTarget, surface]);
 
   const rows = useOwnerDraftRows(projectId, draftId);
@@ -82,17 +77,18 @@ export function useHostReviewMode(
 
   // When a draft settles to zero changes, clear clean so future edits appear automatically.
   useEffect(() => {
-    if (clean && !hasRows && listed === false) surface.setClean(false);
+    if (clean && !hasRows && listed === false) surface.setCleanKey(null);
   }, [clean, hasRows, listed, surface]);
 
   const defaultActive = Boolean(documentId && draft && !clean && (listed === true || hasRows));
   const target: ReviewTarget | null = explicitTarget ?? (defaultActive ? "live" : null);
+  const localChangeId = scopeKey && localChange?.scope === scopeKey ? localChange.id : null;
   const changeId = explicitTarget
     ? ((main ? main.changeId : side?.changeId) ?? null)
     : localChangeId;
 
   return useMemo((): ReviewMode | null => {
-    if (!documentId || !draft || !target) return null;
+    if (!documentId || !draft || !target || !scopeKey) return null;
     const base = {
       projectId,
       documentId,
@@ -115,7 +111,7 @@ export function useHostReviewMode(
       return {
         ...base,
         close: () => {
-          surface.setClean(true);
+          surface.setCleanKey(scopeKey);
           controls.close();
         },
         focus: controls.focus,
@@ -127,7 +123,7 @@ export function useHostReviewMode(
       return {
         ...base,
         close: () => {
-          surface.setClean(true);
+          surface.setCleanKey(scopeKey);
           write({});
         },
         focus: (id) => write({ review: target, changeId: id }),
@@ -137,8 +133,8 @@ export function useHostReviewMode(
 
     return {
       ...base,
-      close: () => surface.setClean(true),
-      focus: (id) => setLocalChangeId(id),
+      close: () => surface.setCleanKey(scopeKey),
+      focus: (id) => setLocalChange({ scope: scopeKey, id }),
       retarget: () => {},
     };
   }, [
@@ -146,6 +142,7 @@ export function useHostReviewMode(
     projectId,
     documentId,
     draft,
+    scopeKey,
     target,
     explicitTarget,
     changeId,

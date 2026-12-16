@@ -23,13 +23,21 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
       mode.close();
       return;
     }
-    surface?.setClean(false);
+    surface?.setCleanKey(null);
   };
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Chip asChild interactive className={cn(active && "bg-ink-fill-strong")}>
+        <Chip
+          asChild
+          interactive
+          className={cn(
+            active
+              ? "bg-ink-fill-strong text-foreground"
+              : "bg-transparent text-muted-foreground hover:bg-ink-fill hover:text-foreground",
+          )}
+        >
           <button type="button" aria-pressed={active} onClick={handleClick}>
             <span className="inline-flex select-none items-center gap-1 whitespace-nowrap">
               <Trans>Changes</Trans>

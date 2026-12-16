@@ -27,6 +27,7 @@ import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
 import {
   setReviewLayout,
   useChosenReviewLayout,
+  useDraftPage,
   useReviewFitsSide,
   useReviewMode,
 } from "@/features/draft-review/review-mode";
@@ -84,12 +85,13 @@ export function DocumentIdentityBar({
     onCommitted,
   });
 
+  const page = useDraftPage();
   const mode = useReviewMode();
   const chosenLayout = useChosenReviewLayout();
   const fitsSide = useReviewFitsSide();
-  const draftItemKey = mode?.documentId === document.documentId ? mode.itemKey : null;
+  const inDraft = page?.documentId === document.documentId;
   const showChip =
-    !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
+    !mounted && !inDraft && !readOnly && location.provisional && location.scheme !== "uploads";
   const placementOpen = fieldOpen && showChip;
   const manuscriptState = useManuscriptState(projectId, document);
   const originals = useProjectOriginals(
@@ -154,7 +156,7 @@ export function DocumentIdentityBar({
           <AgentFileState
             projectId={projectId}
             document={document}
-            writable={!readOnly && !draftItemKey}
+            writable={!readOnly && !inDraft}
           />
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
