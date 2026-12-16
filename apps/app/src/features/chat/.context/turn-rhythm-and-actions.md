@@ -42,7 +42,7 @@ resend the same words.
 
 ## Message edit and version switcher
 
-Local settled, non-queued writer messages offer Edit in their hover/focus action row, and
+Local settled, non-queued writer messages offer Copy and Edit in their hover/focus action row (Copy is also available on read-only shared chats), and
 local terminal compaction dividers offer Edit summary instructions. Edit replaces the turn's
 message bubble (or compaction instructions) in place with a full-width inline `Composer`
 (markdown rendering, `@` references, `/` skills, attachments, expand, `Cancel`, and `Send` /

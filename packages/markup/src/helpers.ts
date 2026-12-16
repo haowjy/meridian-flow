@@ -269,7 +269,85 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
     ensureBlockCodecRegistered("hard_break", ctx);
     tokens[index] = { type: "html", value: HARD_BREAK_TAG, marks: [] };
   }
-  return inlineTokensToMdast(tokens, ctx);
+  const mdast = trimInsignificantLineWhitespace(inlineTokensToMdast(tokens, ctx));
+  for (let index = mdast.length - 1; mdast[index]?.type === "break"; index--) {
+    ensureBlockCodecRegistered("hard_break", ctx);
+    mdast[index] = { type: "html", value: HARD_BREAK_TAG };
+  }
+  return mdast;
+}
+
+function isLineBreakInline(node: MdastInline): boolean {
+  return (
+    node.type === "break" ||
+    (node.type === "html" && typeof node.value === "string" && node.value === HARD_BREAK_TAG)
+  );
+}
+
+function trimInternalNewlineWhitespace(node: MdastInline): void {
+  if (node.type === "text" && typeof node.value === "string") {
+    if (node.value.includes("\n")) {
+      node.value = node.value.replace(/[ \t]+(?=\r?\n)/g, "").replace(/(\r?\n) +/g, "$1");
+    }
+    return;
+  }
+  if (
+    (node.type === "strong" ||
+      node.type === "emphasis" ||
+      node.type === "delete" ||
+      node.type === "link") &&
+    Array.isArray(node.children)
+  ) {
+    for (const child of node.children) trimInternalNewlineWhitespace(child as MdastInline);
+  }
+}
+
+/**
+ * CommonMark treats leading ASCII spaces and trailing spaces/tabs on a line as
+ * insignificant; without trimming them here, `mdast-util-to-markdown` encodes
+ * them as `&#x20;` / `&#x9;`. Leading tabs stay so prose tab indentation round-trips.
+ */
+function trimInsignificantLineWhitespace(nodes: MdastInline[]): MdastInline[] {
+  const out: MdastInline[] = [];
+  let atLineStart = true;
+
+  const trimTrailing = () => {
+    while (out.length > 0) {
+      const last = out[out.length - 1];
+      if (last.type !== "text" || typeof last.value !== "string") break;
+      const trimmed = last.value.replace(/[ \t]+$/, "");
+      if (trimmed.length > 0) {
+        last.value = trimmed;
+        break;
+      }
+      out.pop();
+    }
+  };
+
+  for (const node of nodes) {
+    trimInternalNewlineWhitespace(node);
+    if (isLineBreakInline(node)) {
+      trimTrailing();
+      out.push(node);
+      atLineStart = true;
+      continue;
+    }
+    if (node.type === "text" && typeof node.value === "string") {
+      let value = node.value;
+      if (atLineStart) value = value.replace(/^ +/, "");
+      if (value.startsWith("\n") || value.startsWith("\r\n")) trimTrailing();
+      if (value.length === 0) continue;
+      node.value = value;
+      out.push(node);
+      atLineStart = value.endsWith("\n");
+      continue;
+    }
+    out.push(node);
+    atLineStart = false;
+  }
+
+  trimTrailing();
+  return out;
 }
 
 export function parseInlineChildren(

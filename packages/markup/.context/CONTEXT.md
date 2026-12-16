@@ -68,7 +68,7 @@ See [image wire format](image-wire-format.md) for the exact-once HTML entity bou
   Unstyled content must remain ordinary Markdown.
 - A table whose every cell is one line of inline content (header row, body
   rows, no spans, uniform per-column alignment, single plain paragraph per
-  cell with no hard breaks or leading/trailing whitespace) serializes as a
+  cell with no hard breaks or leading tabs) serializes as a
   compact GFM pipe table (`tablePipeAlign: false`); any table that cannot
   fit (headerless, spans, multi-paragraph cells, lists, hard breaks, nested
   tables, or a table nested inside `<meridian-block kind="table">`) stays
@@ -110,6 +110,12 @@ with the codec about block boundaries.
 A trailing hard break needs `<br/>` because CommonMark reads a final backslash
 as text. Regroup adjacent break tags from one source line in MDX or a
 break-only paragraph won't round-trip.
+
+Leading ASCII spaces and trailing spaces/tabs on a line outside code are
+dropped during serialization rather than encoded as `&#x20;` / `&#x9;`, because
+CommonMark treats them as insignificant and clipboard copy, saved messages, and
+documents share one serializer. Leading tabs stay `&#x9;` so paragraph tab
+indentation round-trips, and spaces inside code, links, or between words stay.
 
 Adjacent overlapping emphasis runs need distinct delimiters rather than fused
 punctuation. Recheck strike edge encoding when `mdast-util-to-markdown`
