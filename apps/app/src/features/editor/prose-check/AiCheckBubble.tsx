@@ -8,6 +8,7 @@ import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { Switch } from "@/components/ui/switch";
 import {
   type DocumentCheck,
+  type FlaggedSpan,
   type LocalDetector,
   MELD_DOWNLOAD_MB,
   MELD_MIN_FREE_GB,
@@ -21,10 +22,14 @@ import type { ExtractedBlock } from "./extract-blocks";
 const downloadMb = MELD_DOWNLOAD_MB;
 const minFreeGb = MELD_MIN_FREE_GB;
 
+export type FindingSnippet = { before: string; phrase: string; after: string };
+
 export type ElevatedParagraphItem = {
   block: ExtractedBlock;
   result: ParagraphCheckResult;
-  snippet: string;
+  /** The paragraph's strongest finding: the row shows it and jumps to it. */
+  finding: FlaggedSpan | undefined;
+  snippet: FindingSnippet;
   pct: number;
   band: "high" | "moderate";
 };
@@ -32,7 +37,7 @@ export type ElevatedParagraphItem = {
 export type PendingParagraphItem = {
   block: ExtractedBlock;
   status: "scoring" | "queued";
-  snippet: string;
+  snippet: FindingSnippet;
 };
 
 export type FindingListView = {
@@ -64,7 +69,7 @@ type AiCheckBubbleProps = {
   onShowInTextChange: (next: boolean) => void;
   listView: FindingListView;
   onListViewChange: (next: FindingListView) => void;
-  onJumpToParagraph: (blockId: string) => void;
+  onJumpToParagraph: (blockId: string, finding?: FlaggedSpan) => void;
   onSendFindings: (items: readonly ElevatedParagraphItem[]) => void;
   onIgnoreFindings: (items: readonly ElevatedParagraphItem[]) => void;
   onRestoreIgnored: () => void;
@@ -363,7 +368,7 @@ export function AiCheckBubble({
               snippet={item.snippet}
               badge={`${item.pct}%`}
               band={item.band}
-              onClick={() => onJumpToParagraph(item.block.blockId)}
+              onClick={() => onJumpToParagraph(item.block.blockId, item.finding)}
             />
           ))}
           {nextPending ? (
@@ -566,7 +571,7 @@ function FindingJumpRow({
   band,
   onClick,
 }: {
-  snippet: string;
+  snippet: FindingSnippet;
   meta?: React.ReactNode;
   badge: string;
   band: "high" | "moderate" | "pending";
@@ -579,7 +584,20 @@ function FindingJumpRow({
       className="focus-ring flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-fill"
     >
       <div className="min-w-0 flex-1">
-        <div className="line-clamp-2 text-xs leading-snug text-foreground">{snippet}</div>
+        <div className="line-clamp-2 text-xs leading-snug text-muted-foreground">
+          {snippet.before}
+          {snippet.phrase ? (
+            <span
+              className={cn(
+                "text-foreground underline decoration-wavy decoration-[1.5px] underline-offset-[3px]",
+                band === "high" ? "decoration-cinnabar/70" : "decoration-warning/80",
+              )}
+            >
+              {snippet.phrase}
+            </span>
+          ) : null}
+          {snippet.after}
+        </div>
         {meta ? <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div> : null}
       </div>
       <span

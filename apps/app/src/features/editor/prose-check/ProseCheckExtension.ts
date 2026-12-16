@@ -1,6 +1,12 @@
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import {
+  type EditorState,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type Transaction,
+} from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { isParagraphFlagged, type ParagraphCheckResult } from "@/core/prose-check";
 import {
@@ -247,7 +253,12 @@ export function syncProseCheckDecorations(editor: Editor, input: DisplayInput): 
   editor.view.dispatch(tr);
 }
 
-export function flashProseCheckBlock(editor: Editor, blockId: string): void {
+/** Flashes the paragraph and scrolls to it; given a span, puts the caret on that phrase. */
+export function flashProseCheckBlock(
+  editor: Editor,
+  blockId: string,
+  span?: { start: number; end: number },
+): void {
   if (editor.isDestroyed || !proseCheckPluginKey.get(editor.state)) return;
   const prior = flashTimers.get(editor);
   if (prior) clearTimeout(prior);
@@ -263,11 +274,21 @@ export function flashProseCheckBlock(editor: Editor, blockId: string): void {
     if (editor.isDestroyed) return;
     const target = extractEligibleBlocks(editor.state.doc).find((b) => b.blockId === blockId);
     if (!target) return;
-    const dom = editor.view.nodeDOM(target.pos);
-    if (!(dom instanceof HTMLElement)) return;
     const reduceMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const from = span ? mapRawSpanToPmRanges(target, span.start, span.end)[0]?.from : undefined;
+    if (from !== undefined) {
+      const view = editor.view;
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from)));
+      view.focus();
+      const { node } = view.domAtPos(from);
+      const anchor = node instanceof HTMLElement ? node : node.parentElement;
+      anchor?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+      return;
+    }
+    const dom = editor.view.nodeDOM(target.pos);
+    if (!(dom instanceof HTMLElement)) return;
     dom.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
   });
 

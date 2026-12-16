@@ -14,6 +14,7 @@ import { getEditorChrome, hoverOwner } from "@/core/editor/chrome";
 import {
   type DocumentCheckSeat,
   documentCheckSource,
+  type FlaggedSpan,
   formatPreliminaryCheckTurn,
   isParagraphFlagged,
   type ParagraphCheckResult,
@@ -27,6 +28,7 @@ import {
   AiCheckBubble,
   type ElevatedParagraphItem,
   type FindingListView,
+  type FindingSnippet,
   type PendingParagraphItem,
 } from "./AiCheckBubble";
 import { AiCheckPill } from "./AiCheckPill";
@@ -60,26 +62,35 @@ type ProseCheckControllerProps = {
 const HOVER_CLOSE_DELAY_MS = 140;
 const noSubscription = () => () => {};
 
-function snippetForBlock(text: string, findingExcerpt?: string): string {
+function snippetForBlock(text: string): FindingSnippet {
   const flat = text.replace(/\s+/g, " ").trim();
-  const excerpt = findingExcerpt?.replace(/\s+/g, " ").trim();
-  const at = excerpt ? flat.indexOf(excerpt) : -1;
-  // The excerpt is a few words cut mid-sentence; widen it to its sentence so a row reads on its own.
-  const source =
-    excerpt && at >= 0 ? sentenceAround(flat, at, at + excerpt.length) : (excerpt ?? flat);
-  if (source.length <= 140) return source;
-  return `${source.slice(0, 139).trimEnd()}…`;
+  return {
+    before: flat.length <= 140 ? flat : `${flat.slice(0, 139).trimEnd()}…`,
+    phrase: "",
+    after: "",
+  };
 }
 
-function sentenceAround(text: string, from: number, to: number): string {
-  let start = from;
-  while (start > 0 && !/[.!?]["”’)]?\s$/.test(text.slice(start - 3, start))) start--;
-  const rest = text.slice(to).search(/[.!?]["”’)]?(\s|$)/);
-  const end = rest < 0 ? text.length : to + rest + 1;
-  return text
-    .slice(start, end)
-    .replace(/^["”’)\s]+/, "")
-    .trim();
+/** The flagged phrase with a little of its sentence on each side, so a row reads on its own. */
+function snippetForFinding(text: string, finding: FlaggedSpan): FindingSnippet {
+  const flat = (value: string) => value.replace(/\s+/g, " ");
+  const sentenceStart = Math.max(
+    text.lastIndexOf(". ", finding.start),
+    text.lastIndexOf("! ", finding.start),
+    text.lastIndexOf("? ", finding.start),
+  );
+  const leadFrom = Math.max(sentenceStart < 0 ? 0 : sentenceStart + 2, finding.start - 40);
+  let before = flat(text.slice(leadFrom, finding.start)).trimStart();
+  if (leadFrom > 0 && leadFrom > sentenceStart + 2) before = `…${before.replace(/^\S*\s/, "")}`;
+  const after = flat(text.slice(finding.end, finding.end + 120));
+  return { before, phrase: flat(text.slice(finding.start, finding.end)), after };
+}
+
+function strongestFinding(findings: readonly FlaggedSpan[]): FlaggedSpan | undefined {
+  return findings.reduce<FlaggedSpan | undefined>(
+    (best, finding) => (!best || finding.strength > best.strength ? finding : best),
+    undefined,
+  );
 }
 
 function firstVisibleBlockId(
@@ -286,7 +297,11 @@ export function useProseCheckController({
         elevatedItems.push({
           block,
           result,
-          snippet: snippetForBlock(block.text, result.findings[0]?.excerpt),
+          finding: strongestFinding(result.findings),
+          snippet: (() => {
+            const top = strongestFinding(result.findings);
+            return top ? snippetForFinding(block.text, top) : snippetForBlock(block.text);
+          })(),
           pct,
           band,
         });
@@ -419,11 +434,15 @@ export function useProseCheckController({
   }, []);
 
   const handleJumpToParagraph = useCallback(
-    (blockId: string) => {
+    (blockId: string, finding?: FlaggedSpan) => {
       if (!editor || editor.isDestroyed) return;
-      flashProseCheckBlock(editor, blockId);
+      flashProseCheckBlock(editor, blockId, finding);
+      if (!finding || !marks) return;
+      setPinned(false);
+      setHovered(false);
+      setCard({ blockId, findingId: finding.id, pinned: true });
     },
-    [editor],
+    [editor, marks],
   );
 
   const documentTitle = useMemo(
