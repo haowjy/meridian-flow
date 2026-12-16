@@ -27,7 +27,8 @@ files move while it streams. Mechanism, routes and preview:
   and normalisation, as macOS and Windows unpack them.
 - The archive holds every visible folder, empty ones as directory entries: the
   inventory returns folders with their addresses beside documents, so a writer's
-  empty `Arc 2` survives a backup. Only folders in the tree ship empty; a Work or
+  empty `Arc 2` survives a backup. Include the Space’s `.mars/` files; a ZIP is
+  not a cross-Space mount. Keep other protected roots out. Only folders in the tree ship empty; a Work or
   chat root that exists only because a link points ahead into it does not.
   Folders come before files in naming, so a folder keeps a name it shares with a
   file.
