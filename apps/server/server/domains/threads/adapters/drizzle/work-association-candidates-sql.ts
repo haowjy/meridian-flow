@@ -1,4 +1,5 @@
 import { type SQL, sql } from "drizzle-orm";
+import { chatVisibleToSql } from "../../../../shared/space-visibility.js";
 import { visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
 
 export function workAssociationCandidatesSql(input: {
@@ -20,8 +21,11 @@ export function workAssociationCandidatesSql(input: {
       ${
         input.actorUserId === undefined
           ? sql``
-          : sql`AND (t.visibility = 'space' OR t.created_by_user_id = ${input.actorUserId}::uuid)
-        AND EXISTS (SELECT 1 FROM space_members WHERE space_id = p.id AND user_id = ${input.actorUserId}::uuid)`
+          : sql`AND ${chatVisibleToSql(sql`p.id`, input.actorUserId, {
+              visibility: sql`t.visibility`,
+              createdByUserId: sql`t.created_by_user_id`,
+              draftId: sql`t.draft_id`,
+            })}`
       }
       AND t.kind = 'primary' AND t.deleted_at IS NULL
       AND ${visibleMcpChangeLogSql()}

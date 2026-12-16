@@ -203,7 +203,11 @@ async function sourceRows(
     .select({
       sourceId: treeLists.id,
       rootThreadId: treeLists.rootThreadId,
-      thread: { visibility: threads.visibility, createdByUserId: threads.createdByUserId },
+      thread: {
+        visibility: threads.visibility,
+        createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
+      },
       scheme: sql<string>`CASE WHEN ${treeLists.userId} IS NOT NULL THEN 'home'
         WHEN ${treeLists.projectId} IS NOT NULL THEN 'space' ELSE 'scratch' END`,
       sourceHidden: sql<boolean>`${treeLists.rootThreadId} IS NOT NULL AND NOT ${lineageHasLiveMember(treeLists.rootThreadId)}`,
@@ -283,7 +287,11 @@ async function loadDocuments(
         owner,
         projectDeleted: upload.projectDeletedAt !== null,
         ownerChatThreadId: upload.chatId,
-        ownerThread: { visibility: upload.visibility, createdByUserId: upload.createdByUserId },
+        ownerThread: {
+          visibility: upload.visibility,
+          createdByUserId: upload.createdByUserId,
+          draftId: upload.draftId,
+        },
         ownerWork: null,
         ownerRootThreadId: null,
         sourceHidden: upload.hidden,
@@ -327,6 +335,7 @@ async function loadContainer(
       .select({
         visibility: threads.visibility,
         createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
         deletedAt: threads.deletedAt,
       })
       .from(threads)
@@ -340,6 +349,7 @@ async function loadContainer(
       .select({
         visibility: threads.visibility,
         createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
         live: lineageHasLiveMember(owner.rootThreadId),
       })
       .from(threads)
@@ -353,7 +363,11 @@ async function loadContainer(
       .limit(1);
     if (!root || mount.kind !== "scratch") return null;
     ownerLive = root.live;
-    ownerThread = { visibility: root.visibility, createdByUserId: root.createdByUserId };
+    ownerThread = {
+      visibility: root.visibility,
+      createdByUserId: root.createdByUserId,
+      draftId: root.draftId,
+    };
   }
   const projectId = work ? work.projectId : (owner as { projectId: ProjectId }).projectId;
   const [project] = await currentDrizzleDb(db)

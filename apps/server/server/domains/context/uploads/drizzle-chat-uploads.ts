@@ -3,6 +3,8 @@ import type { Database } from "@meridian/database";
 import { documents, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { readSpaceRole } from "../../../shared/space-membership.js";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import { chatUploadUri, loadChatUploadRows } from "../../tree/index.js";
 import { siblingIntakeId } from "./converted-siblings.js";
 
@@ -78,7 +80,10 @@ export function createDrizzleChatUploads(db: Database): ChatUploads {
       return markdown || comments ? { markdown, comments } : null;
     },
     async list(projectId, chatId, viewerUserId) {
-      const rows = await loadChatUploadRows(db, { projectId, chatId });
+      const [role, rows] = await Promise.all([
+        readSpaceRole(db, projectId, viewerUserId),
+        loadChatUploadRows(db, { projectId, chatId }),
+      ]);
       return {
         uploads: rows
           .filter(
@@ -86,7 +91,7 @@ export function createDrizzleChatUploads(db: Database): ChatUploads {
               !row.hidden &&
               !row.contentPurgedAt &&
               !row.projectDeletedAt &&
-              (row.visibility === "space" || row.createdByUserId === viewerUserId),
+              canViewChat({ role, userId: viewerUserId }, row),
           )
           .map((row) => ({
             documentId: row.documentId,

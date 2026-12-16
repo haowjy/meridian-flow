@@ -30,7 +30,8 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
-import { memberRoleSql, spaceAccessFor } from "../../../../shared/space-membership.js";
+import { memberRoleSql } from "../../../../shared/space-membership.js";
+import { chatVisibleToSql } from "../../../../shared/space-visibility.js";
 import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import { normalizeThreadCreate } from "../../domain/thread-create.js";
@@ -439,11 +440,16 @@ export function createDrizzleThreadRepository(
           and(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
+            isNull(schema.projects.deletedAt),
             visibleMcpChangeLogSql({
               turnCount: schema.threads.turnCount,
               metadata: schema.threads.metadata,
             }),
-            spaceAccessFor(userId),
+            chatVisibleToSql(schema.projects.id, userId, {
+              visibility: schema.threads.visibility,
+              createdByUserId: schema.threads.createdByUserId,
+              draftId: schema.threads.draftId,
+            }),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
@@ -465,11 +471,12 @@ export function createDrizzleThreadRepository(
               turnCount: schema.threads.turnCount,
               metadata: schema.threads.metadata,
             }),
-            spaceAccessFor(actorUserId),
-            or(
-              eq(schema.threads.visibility, "space"),
-              eq(schema.threads.createdByUserId, actorUserId),
-            ),
+            isNull(schema.projects.deletedAt),
+            chatVisibleToSql(schema.projects.id, actorUserId, {
+              visibility: schema.threads.visibility,
+              createdByUserId: schema.threads.createdByUserId,
+              draftId: schema.threads.draftId,
+            }),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));

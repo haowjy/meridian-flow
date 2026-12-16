@@ -9,7 +9,8 @@ import {
   type DrizzleDb,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
-import { spaceAccessFor } from "../../../shared/space-membership.js";
+import { memberRoleSql, spaceAccessFor } from "../../../shared/space-membership.js";
+import { canViewChat, canViewWork } from "../../../shared/space-visibility.js";
 import type { DocumentAddressStore } from "../ports/document-address.js";
 import type { AheadHolder } from "../ports/link-ahead-registry.js";
 import type { TreeOwner } from "../ports/tree-list-store.js";
@@ -218,7 +219,7 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
       return runInRootDrizzleReadSnapshot(db, async () => {
         const tx = currentDrizzleDb(db);
         const [project] = await tx
-          .select({ id: projects.id })
+          .select({ id: projects.id, role: memberRoleSql(projects.id, input.userId) })
           .from(projects)
           .where(and(eq(projects.id, input.projectId), spaceAccessFor(input.userId)))
           .limit(1);
@@ -229,6 +230,7 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
           (input.workId || input.rootThreadId || input.scheme !== "uploads")
         )
           return null;
+        if (input.workId && !canViewWork(project.role)) return null;
         if (input.scheme === "uploads") {
           if (!input.chatThreadId) return null;
           const [row] = await loadChatUploadRows(db, {
@@ -237,7 +239,7 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
             path: input.path,
           });
           return row &&
-            (row.visibility === "space" || row.createdByUserId === input.userId) &&
+            canViewChat({ role: project.role, userId: input.userId }, row) &&
             !row.hidden &&
             !row.contentPurgedAt
             ? { kind: "current", documentId: row.documentId }
