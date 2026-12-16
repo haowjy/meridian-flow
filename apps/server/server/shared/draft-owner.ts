@@ -137,7 +137,7 @@ export async function resolveChatDraft(
     userId: UserId;
     requested?: DraftId | null;
     source?: DraftId | null;
-    selection?: string;
+    selection?: "new";
     useWorkDefault?: boolean;
   },
 ): Promise<DraftId> {
@@ -148,15 +148,8 @@ export async function resolveChatDraft(
     FROM works w WHERE w.id = ${input.workId}::uuid AND w.project_id = ${input.projectId}::uuid`)
     : [];
   const namedWork = work && !work.is_no_work ? work : null;
-  const label = input.selection?.toLowerCase();
-  const fresh = label === "new";
-  const byName =
-    namedWork && label && !fresh
-      ? (await workDraftLabels(db, namedWork.id)).find(
-          (draft) => draft.label.toLowerCase() === label,
-        )
-      : undefined;
-  const requested = byName?.id ?? input.requested ?? input.source ?? null;
+  const fresh = input.selection === "new";
+  const requested = input.requested ?? input.source ?? null;
   const [named] = requested
     ? await tx
         .select({

@@ -174,7 +174,7 @@ async function insertThreadRow(
     ignoreIdConflict?: boolean;
     workId?: string | null;
     sourceDraft?: DraftId;
-    draftSelection?: string;
+    draftSelection?: "new";
     useWorkDefault?: boolean;
   } = {},
 ) {

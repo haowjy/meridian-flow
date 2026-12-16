@@ -9,7 +9,7 @@ export interface CreateSubagentThreadInput {
   userId: UserId;
   projectId: ProjectId;
   sourceDraftId?: DraftId;
-  draft?: string;
+  draft?: "new";
   workId?: WorkId | null;
   aiWriteMode: AiWriteMode;
   parentThreadId: ThreadId;

@@ -48,7 +48,7 @@ export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
   agentSlug?: string;
   name?: string;
-  draft?: string;
+  draft?: "new";
   from?: string;
   appendSystemPrompt?: string;
   overrides?: InvocationPatch;

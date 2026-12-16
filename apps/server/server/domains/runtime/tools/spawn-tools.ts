@@ -68,12 +68,9 @@ export const SpawnInputSchema = z
       )
       .optional(),
     draft: z
-      .string()
-      .min(1)
+      .literal("new")
       .optional()
-      .describe(
-        'Use "new" for a fresh draft, or use a draft label from your current Work. Omit to use your current draft. With No Work, use "new" or omit.',
-      ),
+      .describe('Use "new" to start the child on a fresh draft. Omit to use your current draft.'),
     prompt: z.string().min(1).describe("The child's task."),
     name: z
       .string()

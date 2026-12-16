@@ -26,11 +26,12 @@ duplicate name. Keep authored name resolution separate from whether the prompt
 lists the name (`mode` only decides listing).
 
 The child starts in the parent’s Work on the parent’s draft. With `draft: "new"`
-it starts a fresh draft. Other values match the labels in the Work context,
-ignoring case. The labels match the app, including “Main draft” and “Untitled
-draft”. An unmatched label keeps the parent’s draft, and the result names the
-draft the child started on. No Work has no named choice. The child’s draft does
-not change its Scratch owner.
+it starts a fresh draft. The result names the draft the child started on. The
+child’s draft does not change its Scratch owner.
+
+There is no choice of an existing draft yet. Labels can repeat (two “Untitled
+draft”s) and a draft can be named “New”, so a label can't identify a draft. Choosing
+an existing draft needs a stable id that the model sees.
 
 ## Lineage cancellation
 
