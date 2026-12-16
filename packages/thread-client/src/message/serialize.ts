@@ -4,12 +4,13 @@ import type {
   SubmittedReference,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import { type MarkupCodec, type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import {
   COMPOSER_MARKS,
   createSentinel,
   messageDocumentSchema,
   messageMarkdownCodec,
+  type Sentinel,
 } from "./codec";
 import {
   parseReferenceNodeAttrs,
@@ -96,6 +97,137 @@ function normalizeMarks(
     out.push({ type: mark.type });
   }
   return out.length > 0 ? out : undefined;
+}
+
+function isTableDelimiterLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes("-") || !trimmed.includes("|")) return false;
+  const cells = trimmed.replace(/^\|/, "").replace(/\|$/, "").split("|");
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell.trim()));
+}
+
+function plainParagraphSource(block: PMNode): string | null {
+  if (block.type.name !== "paragraph") return null;
+  if (
+    block.attrs.level != null ||
+    block.attrs.path != null ||
+    block.attrs.marker != null ||
+    block.attrs.align != null
+  ) {
+    return null;
+  }
+  let text = "";
+  let valid = true;
+  block.forEach((child) => {
+    if (!valid) return;
+    if (child.isText) {
+      if (child.marks.length > 0) {
+        valid = false;
+        return;
+      }
+      text += child.text ?? "";
+      return;
+    }
+    if (child.type.name === "reference" && child.marks.length === 0) {
+      const href = typeof child.attrs.href === "string" ? child.attrs.href : "";
+      const label = typeof child.attrs.label === "string" ? child.attrs.label : href;
+      if (!href) {
+        valid = false;
+        return;
+      }
+      text += `[${label}](${href})`;
+      return;
+    }
+    valid = false;
+  });
+  return valid && text.length > 0 ? text : null;
+}
+
+function markTableReferences(
+  node: PMNode,
+  sentinel: Sentinel,
+  occurrenceMeta: Map<number, { reference: ParsedReferenceNode; inTable: boolean }>,
+): void {
+  if (node.type.name !== "table") return;
+  node.descendants((child) => {
+    if (child.type.name !== "reference") return;
+    const href = typeof child.attrs.href === "string" ? child.attrs.href : "";
+    sentinel.re.lastIndex = 0;
+    const match = sentinel.re.exec(href);
+    if (!match) return;
+    const meta = occurrenceMeta.get(Number(match[1]));
+    if (meta) meta.inTable = true;
+  });
+}
+
+function promoteTypedPipeTables(
+  pmBlocks: readonly PMNode[],
+  codec: MarkupCodec,
+  sentinel: Sentinel,
+  occurrenceMeta: Map<number, { reference: ParsedReferenceNode; inTable: boolean }>,
+): PMNode[] {
+  const sources = pmBlocks.map(plainParagraphSource);
+  const out: PMNode[] = [];
+  let i = 0;
+
+  while (i < pmBlocks.length) {
+    const first = sources[i];
+    const second = sources[i + 1];
+
+    // Multi-paragraph typed table (e.g. Shift+Enter rows in the composer).
+    if (
+      first !== null &&
+      first !== undefined &&
+      !first.includes("\n") &&
+      first.includes("|") &&
+      second !== null &&
+      second !== undefined &&
+      !second.includes("\n") &&
+      isTableDelimiterLine(second)
+    ) {
+      const lines = [first, second];
+      let end = i + 2;
+      while (end < pmBlocks.length) {
+        const next = sources[end];
+        if (next === null || next === undefined || next.includes("\n") || !next.includes("|")) {
+          break;
+        }
+        lines.push(next);
+        end += 1;
+      }
+      const parsed = codec.parse(lines.join("\n")).blocks;
+      if (parsed.length === 1 && parsed[0]?.type.name === "table") {
+        markTableReferences(parsed[0], sentinel, occurrenceMeta);
+        out.push(parsed[0]);
+        i = end;
+        continue;
+      }
+    }
+
+    // Single-paragraph typed table with soft line breaks (`\n`).
+    if (first?.includes("\n")) {
+      const lines = first.split("\n");
+      const hasTableHeader = lines.some(
+        (line, idx) =>
+          idx > 0 && isTableDelimiterLine(line) && (lines[idx - 1]?.includes("|") ?? false),
+      );
+      if (hasTableHeader) {
+        const parsed = codec.parse(first).blocks;
+        if (parsed.some((block) => block.type.name === "table")) {
+          for (const block of parsed) markTableReferences(block, sentinel, occurrenceMeta);
+          out.push(...parsed);
+          i += 1;
+          continue;
+        }
+      }
+    }
+
+    const block = pmBlocks[i];
+    if (block) out.push(block);
+    i += 1;
+  }
+
+  return out;
 }
 
 export function serializeMessageDoc(
@@ -325,7 +457,8 @@ export function serializeMessageDoc(
     return { text: "", blocks: [], references: [], activatedSkillSlugs: [] };
   }
 
-  const serialized = codec.serializeBlocks(pmBlocks, UNSCOPED_DOCUMENT_LINKS);
+  const normalizedBlocks = promoteTypedPipeTables(pmBlocks, codec, sentinel, occurrenceMeta);
+  const serialized = codec.serializeBlocks(normalizedBlocks, UNSCOPED_DOCUMENT_LINKS);
   const rawMarkdown = serialized.map((entry) => entry.gap + entry.body).join("");
 
   let cursor = 0;
