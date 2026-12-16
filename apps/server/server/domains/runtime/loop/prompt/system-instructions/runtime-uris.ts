@@ -10,7 +10,7 @@ export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
   "- `.meridian/unfiled/`: unfiled documents.",
   "- `.context/`: hidden working notes beside the documents they support. A note for `chapters/arrival` goes in `chapters/.context/` and starts `For [arrival](../arrival)`; a note whose first link names no document is for its folder.",
   "- Reference material such as a story bible goes in a visible folder the writer names; don't assume a `kb/` folder.",
-  "- To find an existing Agent or skill, list `.mars/` and `~/.mars/` first. They hold Space and account files, respectively. Installed packages are under `packages/<name>/` in either root; loose definitions are under `agents/` and `skills/`. Use the document paths `ls` returns.",
+  "- Find bundled writing Agents in `~/.mars/packages/creative-writing-skills/agents/`. Other account imports are under `~/.mars/packages/`. For Space Agents, list the Space root first and look for `.mars/` before looking inside. Use the document paths `ls` returns.",
 ].join("\n");
 
 export function attachedSpacesInstruction(
