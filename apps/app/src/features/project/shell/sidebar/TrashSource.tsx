@@ -222,7 +222,6 @@ export function TrashSource({
               <ListRow
                 key={entry.nodeId}
                 gone
-                detail={deletedFrom(entry, trashLocation(entry))}
                 icon={trashIcon(entry)}
                 title={trashTitle(entry)}
                 notice={notices.word(entry.nodeId)}

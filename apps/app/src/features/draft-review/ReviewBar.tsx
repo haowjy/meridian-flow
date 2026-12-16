@@ -25,8 +25,8 @@ export function ReviewBar() {
   const focused = rows.findIndex((row) => row.id === mode.changeId);
   const locked = review.controller.dispositionLocked;
   const currentFile = files.find((file) => file.documentId === mode.documentId);
-  const canApplyDocument = !review.controller.workEnded && (currentFile?.canApply ?? false);
-  const canDiscardDocument = !review.controller.workEnded && (currentFile?.canDiscard ?? false);
+  const canApplyDocument = currentFile?.canApply ?? false;
+  const canDiscardDocument = currentFile?.canDiscard ?? false;
   const ref = {
     documentId: mode.documentId,
     itemKey: mode.itemKey,

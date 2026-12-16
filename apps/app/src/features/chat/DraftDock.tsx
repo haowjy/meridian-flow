@@ -3,33 +3,20 @@ import { Plural } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { DraftNoticeLine, noticeAction } from "@/features/draft-review/CommandNotice";
-import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
-import { DraftFolderRow } from "@/features/draft-review/DraftFolderRow";
+import { DraftChangeList } from "@/features/draft-review/DraftChangeList";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
-import { flattenChangeGroups, groupFiles } from "@/features/draft-review/tree-groups";
-import { hasApply } from "@/features/draft-review/tree-line";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import type { DraftDockModel } from "./useDraftDock";
 
 export function DraftDock({ dock }: { dock: DraftDockModel }) {
   const [expanded, setExpanded] = useState(false);
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const touch = useCoarsePointer();
 
   const root = useRef<HTMLDivElement>(null);
   useFocusSuccession(root, dock.mounted, noticeAction);
   const count = dock.totalCount;
   if (!dock.mounted) return null;
-
-  const toggleFolder = (folderId: string) =>
-    setFolded((current) => {
-      const next = new Set(current);
-      if (!next.delete(folderId)) next.add(folderId);
-      return next;
-    });
-  const items =
-    expanded && count > 0 ? flattenChangeGroups(dock.groups, (id) => folded.has(id)) : [];
 
   return (
     <div
@@ -60,43 +47,9 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
             className="coarse:min-h-11 min-w-0 flex-1"
           >
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-jade-text" />
-            {dock.files.length > 0 && dock.folderCount === 0 ? (
-              <>
-                <span className="min-w-0 truncate text-foreground @max-[17.5rem]/dock:sr-only">
-                  <Plural
-                    value={dock.files.length}
-                    one="# document changed"
-                    other="# documents changed"
-                  />
-                </span>
-                <span
-                  aria-hidden
-                  className="hidden min-w-0 truncate text-foreground @max-[17.5rem]/dock:inline @max-[14rem]/dock:hidden"
-                >
-                  <Plural value={count} one="# change" other="# changes" />
-                </span>
-              </>
-            ) : dock.files.length === 0 && dock.folderCount > 0 ? (
-              <>
-                <span className="min-w-0 truncate text-foreground @max-[17.5rem]/dock:sr-only">
-                  <Plural
-                    value={dock.folderCount}
-                    one="# folder changed"
-                    other="# folders changed"
-                  />
-                </span>
-                <span
-                  aria-hidden
-                  className="hidden min-w-0 truncate text-foreground @max-[17.5rem]/dock:inline @max-[14rem]/dock:hidden"
-                >
-                  <Plural value={count} one="# change" other="# changes" />
-                </span>
-              </>
-            ) : (
-              <span className="min-w-0 truncate text-foreground @max-[14rem]/dock:sr-only">
-                <Plural value={count} one="# change" other="# changes" />
-              </span>
-            )}
+            <span className="min-w-0 truncate text-foreground @max-[14rem]/dock:sr-only">
+              <Plural value={count} one="# change" other="# changes" />
+            </span>
             <span
               aria-hidden
               className="hidden min-w-0 truncate font-medium text-foreground tabular-nums @max-[14rem]/dock:inline"
@@ -126,40 +79,16 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
           </div>
         </div>
       ) : null}
-      {expanded && items.length > 0 ? (
-        <ul className={"app-scroll max-h-[min(40svh,20rem)] px-1"}>
-          {items.map((item) => {
-            if (item.kind === "folder") {
-              const folder = item.group.folder;
-              if (!folder) return null;
-              return (
-                <DraftFolderRow
-                  key={item.key}
-                  folder={folder}
-                  depth={item.depth}
-                  open={!folded.has(folder.id)}
-                  onToggle={() => toggleFolder(folder.id)}
-                  files={groupFiles(item.group)}
-                />
-              );
-            }
-            return (
-              <DraftFileRow
-                key={item.key}
-                projectId={dock.projectId}
-                draftId={dock.draftId}
-                file={item.file}
-                depth={item.depth}
-                fault={dock.tree?.faults.get(item.file.documentId) ?? null}
-                active={false}
-                canApply={item.file.canApply && hasApply(item.file.item)}
-                canDiscard={item.file.canDiscard}
-                controller={dock.controller}
-                touch={touch}
-              />
-            );
-          })}
-        </ul>
+      {expanded && count > 0 ? (
+        <DraftChangeList
+          projectId={dock.projectId}
+          draftId={dock.draftId}
+          groups={dock.groups}
+          faults={dock.faults}
+          controller={dock.controller}
+          touch={touch}
+          className="app-scroll max-h-[min(40svh,20rem)] px-1"
+        />
       ) : null}
     </div>
   );

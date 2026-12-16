@@ -168,6 +168,8 @@ function DesktopDocumentFrame({
   editorWorkId,
 }: DocumentHostProps & { onScreen: boolean }) {
   const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
+  const freeze = useEndedWork(projectId, document);
+  const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
   return (
     <div
       className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
@@ -194,6 +196,8 @@ function DesktopDocumentFrame({
                 projectId={projectId}
                 document={document}
                 mounted={mounted}
+                freeze={freeze}
+                spaceReadOnly={spaceReadOnly}
                 place={place}
                 onScreen={onScreen}
                 editorWorkId={editorWorkId}
@@ -213,6 +217,7 @@ function DesktopDocumentFrame({
                     projectId={projectId}
                     document={document}
                     mounted={mounted}
+                    readOnly={freeze !== null || spaceReadOnly}
                     active={onScreen}
                     place={place}
                   />
@@ -230,24 +235,24 @@ function EditableDocument({
   projectId,
   document,
   mounted,
+  readOnly,
   active,
   place,
 }: {
   projectId: string;
   document: EditableOpenDocument;
   mounted: SpaceMountSummary | null;
+  readOnly: boolean;
   active: boolean;
   place: DocumentPlace;
 }) {
-  const freeze = useEndedWork(projectId, document);
-  const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
   return (
     <ContextDocumentHost
       projectId={projectId}
       sessionProjectId={mounted?.targetSpaceId ?? projectId}
       document={document}
       active={active}
-      readOnly={freeze !== null || spaceReadOnly}
+      readOnly={readOnly}
       inMain={place === "main"}
       presentation={
         place === "popout" ? POPOUT_DOCUMENT_PRESENTATION : DESKTOP_DOCUMENT_PRESENTATION
@@ -260,6 +265,8 @@ function DesktopDocumentChrome({
   projectId,
   document,
   mounted,
+  freeze,
+  spaceReadOnly,
   place,
   onScreen,
   editorWorkId,
@@ -268,13 +275,13 @@ function DesktopDocumentChrome({
   projectId: string;
   document: OpenDocument;
   mounted: SpaceMountSummary | null;
+  freeze: Work | null;
+  spaceReadOnly: boolean;
   place: DocumentPlace;
   onScreen: boolean;
   editorWorkId: string | null;
   toolbarTrailing?: ReactNode;
 }) {
-  const freeze = useEndedWork(projectId, document);
-  const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
   const openRoute = useOpenContextRoute();
   const fileInWork =
     document.kind !== "new" && document.scheme === "scratch" && document.rootThreadId === undefined;

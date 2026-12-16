@@ -58,6 +58,13 @@ export type RoomConnectionState =
 
 export type RoomAccess = "edit" | "read";
 
+export type RoomTransportState = {
+  status: RoomConnectionState;
+  access: RoomAccess | null;
+  readOnlyWhy?: ClosedOwnerWhy;
+  acknowledged: boolean;
+};
+
 export type PresenceTransport = {
   apply(update: Uint8Array): void;
   encodeSelf(): Uint8Array;
@@ -97,9 +104,7 @@ export type LoroRoomTransport = {
   savedVersion(): RoomVersion;
   readonly synced: boolean;
   readonly whenSynced: Promise<void>;
-  subscribeStatus(listener: (state: RoomConnectionState) => void): () => void;
-  subscribeAccess(listener: (access: RoomAccess, readOnlyWhy?: ClosedOwnerWhy) => void): () => void;
-  subscribeServerAcknowledgement(listener: (acknowledged: boolean) => void): () => void;
+  subscribeState(listener: (state: RoomTransportState) => void): () => void;
   subscribeSaved(listener: () => void): () => void;
   destroy(): void;
 };
@@ -141,9 +146,7 @@ export function createLoroRoomTransport({
   connectivityHints,
 }: LoroRoomTransportOptions): LoroRoomTransport {
   const roomId = loroRoomName(room);
-  const statusListeners = new Set<(state: RoomConnectionState) => void>();
-  const accessListeners = new Set<(access: RoomAccess, readOnlyWhy?: ClosedOwnerWhy) => void>();
-  const ackListeners = new Set<(acknowledged: boolean) => void>();
+  const stateListeners = new Set<(snapshot: RoomTransportState) => void>();
   const savedListeners = new Set<() => void>();
   let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
   let access: RoomAccess | null = null;
@@ -198,25 +201,22 @@ export function createLoroRoomTransport({
     resolveSynced();
   };
 
-  const emitStatus = (next: RoomConnectionState) => {
-    state = next;
-    for (const listener of statusListeners) listener(state);
-    emitAck();
-  };
   const connected = () => state.kind === "connected" && joined;
   const acknowledged = () => connected() && unacked.size === 0;
-  let lastAck: boolean | null = null;
-  const emitAck = () => {
+  const currentState = (): RoomTransportState => ({
+    status: state,
+    access,
+    ...(readOnlyWhy ? { readOnlyWhy } : {}),
+    acknowledged: acknowledged(),
+  });
+  const emitState = () => {
     settleSentWaiters();
-    const value = acknowledged();
-    if (value === lastAck) return;
-    lastAck = value;
-    for (const listener of ackListeners) listener(value);
+    const snapshot = currentState();
+    for (const listener of stateListeners) listener(snapshot);
   };
-  const emitAccess = (next: RoomAccess, why?: ClosedOwnerWhy) => {
-    access = next;
-    readOnlyWhy = why;
-    for (const listener of accessListeners) listener(next, why);
+  const setStatus = (next: RoomConnectionState) => {
+    state = next;
+    emitState();
   };
   const ended = () =>
     state.kind === "reset" || state.kind === "terminal" || state.kind === "unauthorized";
@@ -255,17 +255,17 @@ export function createLoroRoomTransport({
       });
     return batchId;
   };
-  const sendDoc = (bytes: Uint8Array) => {
+  const sendDoc = (bytes: Uint8Array, notify = true) => {
     if (!joined || access === "read") return;
     unacked.set(sendBatch(CrdtType.Loro, bytes), batchEnd(bytes));
-    emitAck();
+    if (notify) emitState();
   };
-  const sendLacking = () => {
+  const sendLacking = (notify = true) => {
     if (!joined) return;
     const carried = new Map(server);
     for (const version of unacked.values()) mergeVersion(carried, version);
     const lacking = copy.exportSince(carried);
-    if (lacking) sendDoc(lacking);
+    if (lacking) sendDoc(lacking, notify);
   };
 
   const receiveSaved = (bytes: Uint8Array) => {
@@ -301,12 +301,11 @@ export function createLoroRoomTransport({
       const local = presence.encodeSelf();
       if (local.length > 0) sendBatch(CrdtType.LoroEphemeralStore, local);
     }
-    sendLacking();
+    sendLacking(false);
     catchUp = { want: joinVersion, handed: new Map(copy.version()) };
     settleCatchUp();
-    // Emit connected before access so restoring edit access on a rejoined room never flashes offline.
-    emitStatus({ kind: "connected" });
-    emitAccess(access, readOnlyWhy);
+    state = { kind: "connected" };
+    emitState();
     emitSaved();
   };
 
@@ -398,7 +397,7 @@ export function createLoroRoomTransport({
         if (!version || message.status !== UpdateStatusCode.Ok) return;
         unacked.delete(message.refId);
         mergeVersion(server, version);
-        emitAck();
+        emitState();
         return;
       }
       case MessageType.RoomError: {
@@ -406,7 +405,11 @@ export function createLoroRoomTransport({
         if (known === LORO_ROOM_ERROR.DOCUMENT_DELETED)
           return end(resetState(LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode));
         if (message.code === RoomErrorCode.RejoinSuggested) {
-          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) emitAccess("read");
+          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) {
+            access = "read";
+            readOnlyWhy = undefined;
+            emitState();
+          }
           socket?.close(1000, known === LORO_ROOM_ERROR.SERVER_ERROR ? "server-error" : "rejoin");
           return;
         }
@@ -420,7 +423,7 @@ export function createLoroRoomTransport({
     clearTimeout(retryTimer);
     retryTimer = undefined;
     attempt += 1;
-    if (state.kind !== "signed-out") emitStatus({ kind: "connecting", attempt });
+    if (state.kind !== "signed-out") setStatus({ kind: "connecting", attempt });
     const ws = new WebSocket(buildSameOriginWsUrl(LORO_WS_PATH));
     ws.binaryType = "arraybuffer";
     socket = ws;
@@ -476,7 +479,7 @@ export function createLoroRoomTransport({
     unacked.clear();
     fragments.clear();
     if (destroyed || ended()) return;
-    emitStatus(
+    setStatus(
       code === WS_CLOSE.AUTH_FAILED.code || state.kind === "signed-out"
         ? { kind: "signed-out" }
         : { kind: "disconnected" },
@@ -488,7 +491,7 @@ export function createLoroRoomTransport({
   };
 
   const end = (next: RoomConnectionState) => {
-    emitStatus(next);
+    setStatus(next);
     clearTimeout(silence);
     const ws = socket;
     socket = null;
@@ -509,8 +512,8 @@ export function createLoroRoomTransport({
   connect();
 
   return {
-    send: sendDoc,
-    sendLacking,
+    send: (bytes) => sendDoc(bytes),
+    sendLacking: () => sendLacking(),
     whenSentAcknowledged(signal, want) {
       if (signal?.aborted) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
@@ -535,20 +538,10 @@ export function createLoroRoomTransport({
       return synced;
     },
     whenSynced,
-    subscribeStatus(listener) {
-      statusListeners.add(listener);
-      listener(state);
-      return () => statusListeners.delete(listener);
-    },
-    subscribeAccess(listener) {
-      accessListeners.add(listener);
-      if (access) listener(access, readOnlyWhy);
-      return () => accessListeners.delete(listener);
-    },
-    subscribeServerAcknowledgement(listener) {
-      ackListeners.add(listener);
-      listener(acknowledged());
-      return () => ackListeners.delete(listener);
+    subscribeState(listener) {
+      stateListeners.add(listener);
+      listener(currentState());
+      return () => stateListeners.delete(listener);
     },
     subscribeSaved(listener) {
       savedListeners.add(listener);

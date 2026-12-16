@@ -5,14 +5,7 @@ import { workDraftName } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { Loader2 } from "lucide-react";
-import {
-  type ReactNode,
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { type SourceView, useSourceView, writeSourceView } from "@/client/project-shell/store";
 import { type OwnerDraftListStatus, useDraftLists } from "@/client/query/useOwnerDrafts";
@@ -22,30 +15,25 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { ListLine } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
-import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileSave } from "@/features/agents/PackageSave";
 import {
   DraftNoticeLine,
   noticeAction,
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
-import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
-import { DraftFolderRow } from "@/features/draft-review/DraftFolderRow";
-import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
-  type FlattenedChangeItem,
-  flattenChangeGroups,
-  groupByChangedFolder,
-  groupFiles,
-  groupsOf,
-  type WorkTreeChanges,
-} from "@/features/draft-review/tree-groups";
+  type DraftChangeGroups,
+  DraftChangeList,
+  EMPTY_DRAFT_CHANGE_GROUPS,
+  useDraftChangeGroups,
+} from "@/features/draft-review/DraftChangeList";
+import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import { hasApply } from "@/features/draft-review/tree-line";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
-import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
+import { reviewCount, useShellTreeVersion } from "../../tree-version";
 
 export const listPendingCount = (scope: DraftListScope): number =>
   scope.pendingDocumentCount + scope.pendingFolderCount;
@@ -179,14 +167,10 @@ export function useChangesScope(projectId: string): ChangesScope {
   }, [work, draftId, drafts, draftLists, personalSpaceId, shell]);
 }
 
-type DraftSection = {
+type DraftSection = DraftChangeGroups & {
   draftId: string;
   heading: string | null;
   list: OwnerDraftListStatus;
-  tree: WorkTreeChanges | null;
-  files: readonly ReviewFileTarget[];
-  folders: readonly { id: string; name: string }[];
-  items: readonly ChangeItem[];
   applying: boolean;
 };
 
@@ -236,46 +220,37 @@ export function useSpaceChangesView({
   const draftsKey = scope.drafts.map((draft) => draft.id).join();
   const draftIds = useMemo(() => (draftsKey ? draftsKey.split(",") : []), [draftsKey]);
   const lists = useDraftLists(projectId, draftIds, { enabled: enabled && draftIds.length > 0 });
-  const shell = useShellTreeVersion();
   const isOriginList =
     !treeList || (treeList.kind === "project" && treeList.projectId === projectId);
-  const ownTree = isOriginList ? (shell?.draftId ?? null) : null;
-  const replayedVersions = useMemo(
-    () =>
-      enabled ? draftIds.filter((id) => id !== ownTree).map((id) => draftTreeVersion(id)) : [],
-    [enabled, draftIds, ownTree],
-  );
-  const replayed = useDraftsTreeChanges(projectId, replayedVersions, treeList);
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  const fold = (draftId: string, folder: string) =>
-    setFolded((current) => {
-      const next = new Set(current);
-      const key = `${draftId}/${folder}`;
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const grouped = useDraftChangeGroups({
+    projectId,
+    lists,
+    listFilter,
+    treeList,
+    enabled,
+  });
   const sections: DraftSection[] = enabled
     ? scope.drafts.flatMap((draft) => {
         const list = lists.get(draft.id);
         if (!list) return [];
-        const tree =
-          draft.id === ownTree ? (shell?.tree ?? null) : (replayed.get(draft.id) ?? null);
+        const changes = grouped.get(draft.id) ?? EMPTY_DRAFT_CHANGE_GROUPS;
         return [
-          draftSection({
+          {
             draftId: draft.id,
             heading: several ? draft.name : null,
             list,
-            listFilter,
-            tree,
+            ...changes,
             applying: controller.owner.applyingDraft(draft.id),
-            folded: (folder) => folded.has(`${draft.id}/${folder}`),
-          }),
+          },
         ];
       })
     : [];
   const files = sections.flatMap((section) => section.files);
-  const changedFolders = sections.flatMap((section) => section.folders);
-  const hasFiles = files.length + changedFolders.length > 0;
+  const changedFolders = sections.flatMap((section) =>
+    section.folders.filter((folder) => !folder.fault),
+  );
+  const hasFiles =
+    files.length + sections.reduce((sum, section) => sum + section.folders.length, 0) > 0;
 
   const notice = useSurfaceNotice(controller.noticeKeys, "changes");
   const save = notice?.kind === "applied" ? notice.documents[0]?.location : null;
@@ -285,11 +260,9 @@ export function useSpaceChangesView({
     ? "loading"
     : sections.find((section) => section.list.status === "error")?.list;
   const [onlyFolder] = changedFolders;
-  const canApplyActive = canApply && !controller.workEnded;
-  const canDiscardActive = canDiscard && !controller.workEnded;
-  const canApplyAll = canApplyActive && files.every((file) => hasApply(file.item));
+  const canApplyAll = canApply && files.every((file) => hasApply(file.item));
   const spaceActions =
-    hasFiles && (canDiscardActive || canApplyAll) ? (
+    hasFiles && (canDiscard || canApplyAll) ? (
       <ReviewActions
         scope="all"
         density="full"
@@ -298,7 +271,7 @@ export function useSpaceChangesView({
         disabled={controller.dispositionLocked}
         className={nested && !touch ? "gap-1" : undefined}
         onDiscard={
-          canDiscardActive
+          canDiscard
             ? () => {
                 void controller.pressDraft(
                   "discard",
@@ -337,14 +310,12 @@ export function useSpaceChangesView({
           projectId={projectId}
           section={section}
           controller={controller}
-          canApply={canApplyActive}
-          canDiscard={canDiscardActive}
+          canApply={canApply}
+          canDiscard={canDiscard}
           nested={nested}
           touch={touch}
           isOpen={isOpen}
           onPicked={onPicked}
-          folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
-          onFold={(folder) => fold(section.draftId, folder)}
         />
       ))}
       {loadingChanges ? (
@@ -372,50 +343,6 @@ export function useSpaceChangesView({
   return { actions: touch || nested ? null : spaceActions, body };
 }
 
-function draftSection({
-  draftId,
-  heading,
-  list,
-  listFilter,
-  tree,
-  applying,
-  folded,
-}: {
-  draftId: string;
-  heading: string | null;
-  list: OwnerDraftListStatus;
-  listFilter?: ChangesListFilter;
-  tree: WorkTreeChanges | null;
-  applying: boolean;
-  folded: (folder: string) => boolean;
-}): DraftSection {
-  const matchesList = (itemListId: string) =>
-    !listFilter || (listFilter.listId !== null && itemListId === listFilter.listId);
-  const listedFiles = (list.files ?? []).filter((file) => matchesList(file.item.listId));
-  const visibleFolders = new Set(
-    (list.folders ?? []).filter((folder) => matchesList(folder.listId)).map((folder) => folder.id),
-  );
-  const grouped = tree
-    ? groupByChangedFolder(listedFiles, {
-        ...tree,
-        folders: new Set([...tree.folders].filter((id) => visibleFolders.has(id))),
-      })
-    : null;
-  const groups = grouped ?? [{ folder: null, files: listedFiles, inner: [] }];
-  return {
-    draftId,
-    heading,
-    list,
-    tree,
-    files: groups.flatMap(groupFiles),
-    folders: groupsOf(groups).flatMap((group) =>
-      group.folder && !group.folder.fault ? [{ id: group.folder.id, name: group.folder.name }] : [],
-    ),
-    items: flattenChangeGroups(groups, folded),
-    applying,
-  };
-}
-
 function DraftChangesSection({
   projectId,
   section,
@@ -426,8 +353,6 @@ function DraftChangesSection({
   touch,
   isOpen,
   onPicked,
-  folded,
-  onFold,
 }: {
   projectId: string;
   section: DraftSection;
@@ -438,11 +363,9 @@ function DraftChangesSection({
   touch: boolean;
   isOpen: (file: ReviewFileTarget) => boolean;
   onPicked?: () => void;
-  folded: (folder: string) => boolean;
-  onFold: (folder: string) => void;
 }) {
-  const { draftId, heading, tree, applying, items } = section;
-  if (!applying && items.length === 0) return null;
+  const { draftId, heading, applying, groups, faults, files, folders } = section;
+  if (!applying && files.length === 0 && folders.length === 0) return null;
 
   return (
     <section aria-label={heading ?? undefined} data-draft-changes={draftId}>
@@ -461,46 +384,20 @@ function DraftChangesSection({
           </ListLine>
         </div>
       ) : null}
-      {items.length > 0 ? (
-        <ul className={cn("flex flex-col", nested ? "px-0" : "px-2")}>
-          {items.map((item) => {
-            if (item.kind === "folder") {
-              const { group } = item;
-              const folder = item.group.folder;
-              if (!folder) return null;
-              return (
-                <DraftFolderRow
-                  key={`folder:${folder.id}`}
-                  folder={folder}
-                  depth={item.depth}
-                  open={!folded(folder.id)}
-                  onToggle={() => onFold(folder.id)}
-                  files={groupFiles(group)}
-                />
-              );
-            }
-            const { file } = item;
-            return (
-              <DraftFileRow
-                key={file.documentId}
-                projectId={projectId}
-                draftId={draftId}
-                file={file}
-                depth={item.depth}
-                fault={tree?.faults.get(file.documentId) ?? null}
-                active={isOpen(file)}
-                canApply={canApply && hasApply(file.item)}
-                canDiscard={canDiscard}
-                controller={controller}
-                touch={touch}
-                fromSidebar
-                onPicked={onPicked}
-              />
-            );
-          })}
-        </ul>
-      ) : null}
+      <DraftChangeList
+        projectId={projectId}
+        draftId={draftId}
+        groups={groups}
+        faults={faults}
+        controller={controller}
+        touch={touch}
+        className={cn("flex flex-col", nested ? "px-0" : "px-2")}
+        isOpen={isOpen}
+        canApply={canApply}
+        canDiscard={canDiscard}
+        fromSidebar
+        onPicked={onPicked}
+      />
     </section>
   );
 }
-type ChangeItem = FlattenedChangeItem<ReviewFileTarget>;
