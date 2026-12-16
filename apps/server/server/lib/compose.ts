@@ -90,6 +90,7 @@ import {
   type PgFileAccessChanges,
 } from "../domains/file-policy/index.js";
 import {
+  createAgentUploadStaging,
   createProductionImportOrganizer,
   createProductionImportService,
   type ImportOrganizer,
@@ -117,7 +118,6 @@ import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
   createAgentCommands,
-  createAgentUploadStaging,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
@@ -1633,7 +1633,7 @@ export async function createProductionApp(input: {
     agentRevisions,
     agentCatalog,
     agentCommands: createAgentCommands(db),
-    agentUploadStaging: createAgentUploadStaging(db),
+    agentUploadStaging: createAgentUploadStaging(objectStore),
     packageReverts: createPackageReverts(db, agentCatalog),
     previewThreadSwap: (thread, candidate, actorId) => {
       const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;

@@ -1,6 +1,7 @@
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { SKIPPED_DIRECTORIES } from "@meridian/contracts/agents";
 import {
   type DroppedEntry,
   type FetchBudget,
@@ -9,7 +10,6 @@ import {
 } from "../ports/package-fetcher.js";
 import { readTar } from "./tar-reader.js";
 
-const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", "build"]);
 const ARCHIVE_NAME = /\.(zip|tar(\.[a-z0-9]+)?|tgz)$/i;
 
 export function normalizeSegments(raw: string, what: string): string[] {
