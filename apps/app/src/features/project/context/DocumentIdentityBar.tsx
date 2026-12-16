@@ -161,7 +161,6 @@ export function DocumentIdentityBar({
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          <DocumentVersionMenu projectId={projectId} document={document} />
           {mode && fitsSide ? (
             <IconButton
               size="xs"
@@ -173,6 +172,7 @@ export function DocumentIdentityBar({
               <Columns2 aria-hidden />
             </IconButton>
           ) : null}
+          <DocumentVersionMenu projectId={projectId} document={document} />
           <ReviewChangesButton document={document} />
         </div>
       </DocumentStatePortal>
