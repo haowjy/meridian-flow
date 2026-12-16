@@ -20,7 +20,7 @@ type DestinationBinding = Parameters<HandoffSeedRenderer["renderSeed"]>[0]["dest
 type RenderedHandoffExchange = {
   cutoffOrdinal: number | null;
   totalTurns: number | null;
-  compactionCount: number;
+  compactions: number[];
   firstIncludedOrdinal: number | null;
   body: string | null;
 };
@@ -46,7 +46,7 @@ async function renderLastExchange(
     return {
       cutoffOrdinal: null,
       totalTurns: excerpt.totalTurns,
-      compactionCount: excerpt.compactionCount,
+      compactions: excerpt.compactions,
       firstIncludedOrdinal: null,
       body: null,
     };
@@ -59,7 +59,7 @@ async function renderLastExchange(
   return {
     cutoffOrdinal: last.ordinal,
     totalTurns: excerpt.totalTurns,
-    compactionCount: excerpt.compactionCount,
+    compactions: excerpt.compactions,
     firstIncludedOrdinal: first.ordinal,
     body,
   };
@@ -92,9 +92,11 @@ export function createHandoffSeedRenderer(deps: HandoffSeedRendererDeps): Handof
       });
 
       const titleAttr = owner.title ? ` title="${escapeXmlAttr(owner.title)}"` : "";
+      const compactionCount = exchange.compactions.length;
+      const latestCompaction = exchange.compactions.at(-1);
       const compactionPart =
-        exchange.compactionCount > 0
-          ? `, ${exchange.compactionCount} ${exchange.compactionCount === 1 ? "compaction" : "compactions"}`
+        compactionCount > 0
+          ? `, ${compactionCount} ${compactionCount === 1 ? "compaction" : "compactions"}`
           : "";
       const headerLine =
         exchange.cutoffOrdinal !== null && exchange.totalTurns !== null
@@ -112,6 +114,15 @@ export function createHandoffSeedRenderer(deps: HandoffSeedRendererDeps): Handof
       }
       if (historyReadable) {
         const lines: string[] = [`To read more of ${sourceRef}:`];
+        if (
+          latestCompaction !== undefined &&
+          (exchange.firstIncludedOrdinal === null ||
+            latestCompaction < exchange.firstIncludedOrdinal)
+        ) {
+          lines.push(
+            `- Latest compaction summary: thread_history(${JSON.stringify({ ref: sourceRef, expand: latestCompaction })})`,
+          );
+        }
         if (exchange.firstIncludedOrdinal === null) {
           lines.push(`- Recent turns: thread_history(${JSON.stringify({ ref: sourceRef })})`);
         } else if (exchange.firstIncludedOrdinal > 1) {
@@ -123,7 +134,9 @@ export function createHandoffSeedRenderer(deps: HandoffSeedRendererDeps): Handof
           `- Writer messages only: thread_history(${JSON.stringify({ ref: sourceRef, user_only: true })})`,
         );
         lines.push(`- Search: thread_history(${JSON.stringify({ ref: sourceRef, query: "..." })})`);
-        lines.push('- Tool calls: add include: ["tools"] (expand a turn with expand: N or "N.K")');
+        lines.push(
+          '- Tool calls: add include: ["tools"]; expand: N lists one turn\'s items, expand: "N.K" opens one item',
+        );
         sections.push(lines.join("\n"));
       }
 

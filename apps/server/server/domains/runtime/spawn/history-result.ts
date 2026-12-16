@@ -323,7 +323,11 @@ export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
     turn.toolsSummary === undefined && turn.hidden ? formatHiddenSummary(turn.hidden) : null;
   const hiddenLine =
     hiddenText !== null
-      ? [ref !== undefined ? `(${hiddenText}: expand: ${turn.number})` : `(${hiddenText})`]
+      ? [
+          ref !== undefined
+            ? `Hidden: ${hiddenText} (expand: ${call({ ref, expand: turn.number })})`
+            : `Hidden: ${hiddenText}`,
+        ]
       : [];
   const cancelled = turn.cancelled ? ["cancelled"] : [];
   return [
@@ -368,16 +372,13 @@ function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>):
   const blocks = [`Search ${JSON.stringify(result.query)} in ${result.ref} — ${countText}`];
   for (const match of result.matches) {
     const meta = `${match.from ? ` (from ${match.from})` : ""}${match.at ? `  ${match.at}` : ""}`;
-    const where =
-      match.itemIndex !== undefined
-        ? `item ${match.number}.${match.itemIndex}`
-        : `turn ${match.number}`;
+    const where = match.itemIndex !== undefined ? ` (item ${match.number}.${match.itemIndex})` : "";
     const openCall =
       match.itemIndex !== undefined
         ? call({ ref: result.ref, expand: `${match.number}.${match.itemIndex}` })
         : call({ ref: result.ref, around: match.number });
     blocks.push(
-      `[${match.number}] ${match.label}${meta} (${where}): ${match.snippet}\n  Open: ${openCall}`,
+      `[${match.number}] ${match.label}${meta}${where}: ${match.snippet}\n  Open: ${openCall}`,
     );
   }
   return blocks.join("\n\n");
@@ -437,7 +438,11 @@ function renderToolsResult(result: Extract<HistoryResult, { view: "tools" }>): s
   const footer: string[] = [];
   if (result.earlier) footer.push(`Earlier: ${call(result.earlier)}`);
   if (result.later) footer.push(`Later: ${call(result.later)}`);
-  if (result.calls.length > 0) footer.push('Expand any call: expand: "N.K"');
+  const first = result.calls[0];
+  if (first)
+    footer.push(
+      `Expand a call: ${call({ ref: result.ref, expand: `${first.turn}.${first.index}` })}`,
+    );
   const body = [header, ...lines].join("\n");
   return footer.length > 0 ? `${body}\n\n${footer.join("\n")}` : body;
 }
@@ -482,7 +487,9 @@ export function renderHistoryResult(result: HistoryResult): string {
     const footer: string[] = [];
     if (result.earlier) footer.push(`Earlier: ${call(result.earlier)}`);
     if (result.later) footer.push(`Later: ${call(result.later)}`);
-    footer.push('Also: user_only: true · query: "..." · include: ["tools"] · expand: N');
+    footer.push(
+      `Also: ${result.userOnly ? "" : "user_only: true · "}query: "..." · include: ["tools"] · expand: N`,
+    );
     blocks.push(footer.join("\n"));
   }
 

@@ -666,7 +666,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const defaultText = renderHistoryResult(defaultRes.output);
       expect(defaultText).toContain("Conversation c1 · 10 turns · showing 1–10");
       expect(defaultText).not.toContain("LEADING_NOTICE_BEFORE_ENTRY_1");
-      expect(defaultText).toContain("(1 injected message: expand: 1)");
+      expect(defaultText).toContain(
+        'Hidden: 1 injected message (expand: thread_history({"ref":"c1","expand":1}))',
+      );
       expect(defaultText).toContain("Done checking chapter 1.");
       expect(defaultText).not.toContain("INFO_WORK_UPDATE_HIDDEN");
       expect(defaultText).not.toContain("Switched to draft mode");
@@ -674,16 +676,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(defaultText).not.toContain("Let me read chapter 1 first.");
       expect(defaultText).not.toContain("Found the mismatch; applying edit.");
       expect(defaultText).toContain(
-        "(2 earlier messages, 2 tool calls, thinking, 2 injected messages: expand: 2)",
+        'Hidden: 2 earlier messages, 2 tool calls, thinking, 2 injected messages (expand: thread_history({"ref":"c1","expand":2}))',
       );
       expect(defaultText).toContain(
         'Tools: edit ch1.md · write ch2.md (expand: thread_history({"ref":"c1","expand":4}))',
       );
       expect(defaultText).not.toContain("new chapter");
-      expect(defaultText).not.toContain("(2 tool calls: expand: 4)");
+      expect(defaultText).not.toContain("Hidden: 2 tool calls");
       expect(defaultText).toContain("Applying final patch now.");
       expect(defaultText).not.toContain("First note before reading.");
-      expect(defaultText).toContain("(1 earlier message, 2 tool calls: expand: 6)");
+      expect(defaultText).toContain(
+        'Hidden: 1 earlier message, 2 tool calls (expand: thread_history({"ref":"c1","expand":6}))',
+      );
       expect(defaultText).not.toContain("Tools: read, edit");
       expect(defaultText).toContain(
         "[7] system: child p1 finished (succeeded)\nSubagent p1 completed chapter review.",
@@ -721,7 +725,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(toolsText).toContain("Found the mismatch; applying edit.");
       expect(toolsText).toContain("2.7 edit (failed)");
       expect(toolsText).toContain("Done checking chapter 1.");
-      expect(toolsText).toContain("(thinking, 2 injected messages: expand: 2)");
+      expect(toolsText).toContain(
+        'Hidden: thinking, 2 injected messages (expand: thread_history({"ref":"c1","expand":2}))',
+      );
 
       // expand: 1 shows the leading informational turn before entry 1
       const expandEntry1 = await readThreadHistory({
@@ -1141,7 +1147,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(pathToolsSearch.output.matches.map((m) => m.number)).toContain(2);
       }
 
-      // Real message match works and renders (turn N) + Open: around
+      // Real message match works and renders [N] + Open: around
       const kaelSearch = await readThreadHistory({
         repos,
         registry,
@@ -1153,7 +1159,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if ("output" in kaelSearch) {
         const text = renderHistoryResult(kaelSearch.output);
         expect(text).toContain('Search "salt-marsh" in c1 — 1 match');
-        expect(text).toContain("[2] assistant (turn 2):");
+        expect(text).toContain("[2] assistant: ");
         expect(text).toContain('Open: thread_history({"ref":"c1","around":2})');
       }
 
@@ -1334,7 +1340,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         refForHints: "c1",
       });
       expect(excerpt.totalTurns).toBe(4);
-      expect(excerpt.compactionCount).toBe(0);
+      expect(excerpt.compactions).toEqual([]);
       expect(excerpt.turns.map((t) => [t.ordinal, t.role, t.text])).toEqual([
         [3, "user", "OLD_BRANCH_USER"],
         [4, "assistant", "OLD_BRANCH_REPLY"],

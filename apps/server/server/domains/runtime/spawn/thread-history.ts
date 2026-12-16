@@ -72,7 +72,7 @@ export const ThreadHistoryInputSchema = z
       .string()
       .min(1)
       .describe(
-        'Case-insensitive search across the conversation. Searches messages, compaction summaries, and system notifications by default; pass include: ["tools"] to also search tool calls and earlier assistant messages, or tools: [...] to search matching tool calls only. Combines with from/before/user_only.',
+        'Case-insensitive search across the conversation. Searches messages, compaction summaries, and system notifications by default; pass include: ["tools"] to also search tool calls and non-final assistant messages, or tools: [...] to search matching tool calls only. Combines with from/before/user_only.',
       )
       .optional(),
     expand: z
@@ -124,7 +124,7 @@ export const ThreadHistoryInputSchema = z
     include: z
       .array(z.enum(INCLUDES))
       .describe(
-        'Extra detail: "tools" (tool calls and earlier assistant messages inline), "system_prompt", "timestamps".',
+        'Extra detail: "tools" (tool calls and non-final assistant messages inline), "system_prompt", "timestamps".',
       )
       .optional(),
   })
@@ -1255,7 +1255,7 @@ export interface ProjectedHistoryTurn {
 
 export interface ConversationExcerpt {
   totalTurns: number;
-  compactionCount: number;
+  compactions: number[];
   turns: ProjectedHistoryTurn[];
 }
 
@@ -1276,10 +1276,12 @@ export async function readConversationExcerpt(input: {
     const { entries, owners } = await loadLineageEntries(input.repos, input.thread, {
       leafTurnIdOverride: input.cutoffTurnId ?? null,
     });
-    const compactionCount = entries.filter((entry) => entry.kind === "compaction").length;
+    const compactions = entries
+      .filter((entry) => entry.kind === "compaction")
+      .map((entry) => entry.ordinal);
     const cutoff = entries.at(-1);
     if (!cutoff) {
-      return { totalTurns: entries.length, compactionCount, turns: [] };
+      return { totalTurns: entries.length, compactions, turns: [] };
     }
 
     const prev = entries.length >= 2 ? entries[entries.length - 2] : undefined;
@@ -1313,7 +1315,7 @@ export async function readConversationExcerpt(input: {
 
     return {
       totalTurns: entries.length,
-      compactionCount,
+      compactions,
       turns,
     };
   });

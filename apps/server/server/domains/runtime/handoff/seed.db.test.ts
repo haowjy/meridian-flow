@@ -249,7 +249,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(atAssistant.modelText).toContain("[4] user\nTighten chapter 4 pacing.");
       expect(atAssistant.modelText).toContain("[5] assistant\nCut the bridge scene.");
       expect(atAssistant.modelText).toContain(
-        '- Earlier turns: thread_history({"ref":"c14","before":4})',
+        '- Latest compaction summary: thread_history({"ref":"c14","expand":3})\n- Earlier turns: thread_history({"ref":"c14","before":4})',
       );
       expect(atAssistant.modelText).not.toContain("unanswered writer request");
 
@@ -448,7 +448,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(consecutiveAssistant.modelText).toContain("[1] assistant");
       expect(consecutiveAssistant.modelText).not.toContain("[2] assistant");
       expect(consecutiveAssistant.modelText).toContain("END_OF_LONG_REPLY");
-      expect(consecutiveAssistant.modelText).toContain("(1 tool call: expand: 1)");
+      expect(consecutiveAssistant.modelText).toContain(
+        'Hidden: 1 tool call (expand: thread_history({"ref":"c14","expand":1}))',
+      );
       expect(consecutiveAssistant.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
       expect(consecutiveAssistant.modelText).not.toContain("Earlier turns:");
 
@@ -469,7 +471,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BEFORE_TOOL");
       expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BETWEEN_TOOLS");
       expect(multiTurnReply.modelText).toContain(
-        "(3 earlier messages, 2 tool calls, thinking: expand: 3)",
+        'Hidden: 3 earlier messages, 2 tool calls, thinking (expand: thread_history({"ref":"c14","expand":3}))',
       );
       expect(multiTurnReply.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
       expect(multiTurnReply.modelText).toContain(
@@ -494,9 +496,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         inheritedBake: null,
       });
       expect(unreadableMultiTurn.modelText).toContain(
-        "(3 earlier messages, 2 tool calls, thinking)",
+        "Hidden: 3 earlier messages, 2 tool calls, thinking",
       );
-      expect(unreadableMultiTurn.modelText).not.toContain(": expand: 3");
+      expect(unreadableMultiTurn.modelText).not.toContain("(expand:");
       expect(unreadableMultiTurn.modelText).not.toContain("thread_history(");
 
       // Cutoff assistant turn with trailing tool call after its last message block still shows that last message
@@ -510,7 +512,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(trailingToolTurn.modelText).toContain("[5] assistant");
       expect(trailingToolTurn.modelText).toContain("LAST_MESSAGE_BEFORE_TRAILING_TOOL");
       expect(trailingToolTurn.modelText).not.toContain("EARLIER_BEFORE_TRAILING_TOOL");
-      expect(trailingToolTurn.modelText).toContain("(1 earlier message, 2 tool calls: expand: 5)");
+      expect(trailingToolTurn.modelText).toContain(
+        'Hidden: 1 earlier message, 2 tool calls (expand: thread_history({"ref":"c14","expand":5}))',
+      );
       expect(trailingToolTurn.modelText).not.toContain("Tools: edit, write");
 
       // Cutoff assistant turn after a run-starting system notification pairs [6] system + [7] assistant
