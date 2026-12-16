@@ -6,7 +6,7 @@ import { openAgentImport } from "./agents-manager-store";
 import { SentenceList } from "./FindingsChip";
 import { groupedFindings } from "./findings";
 import { packageLabel } from "./package-reference";
-import { ErrorGroups, FileLink, FileList, NoteGroups, packageRelativePath } from "./ResultLists";
+import { ErrorGroups, GroupedFileChanges, NoteGroups, packageRelativePath } from "./ResultLists";
 
 export function saveResultHeading(outcome: SaveOutcome): string {
   const label = packageLabel(outcome);
@@ -21,17 +21,6 @@ export function notSavedCount(outcome: SaveOutcome): number {
   ).size;
 }
 
-function changeStatus(change: AgentFileChange["change"]): string {
-  switch (change) {
-    case "added":
-      return t`added`;
-    case "changed":
-      return t`changed`;
-    case "deleted":
-      return t`deleted`;
-  }
-}
-
 function SavedFiles({
   changes,
   folder,
@@ -43,30 +32,35 @@ function SavedFiles({
   level: AgentsLevel;
   onOpenFile?: (levelPath: string) => void;
 }) {
+  const toItem = (change: AgentFileChange, openable: boolean) => ({
+    key: change.path,
+    label: packageRelativePath(folder, change.path),
+    onOpen: openable && onOpenFile ? () => onOpenFile(change.path) : undefined,
+  });
   return (
-    <FileList
+    <GroupedFileChanges
       className="px-2 py-1"
+      level={level}
       summary={
         changes.every(({ change }) => change === "added")
           ? plural(changes.length, { one: "# file added", other: "# files added" })
           : plural(changes.length, { one: "# file change", other: "# file changes" })
       }
-    >
-      {changes.map((change) => {
-        const relative = packageRelativePath(folder, change.path);
-        const deleted = change.change === "deleted";
-        return (
-          <li key={change.path} className="flex min-w-0 items-center gap-1.5">
-            <FileLink
-              label={relative}
-              level={level}
-              onOpen={!deleted && onOpenFile ? () => onOpenFile(change.path) : undefined}
-            />
-            <span className="shrink-0 text-muted-foreground">{changeStatus(change.change)}</span>
-          </li>
-        );
-      })}
-    </FileList>
+      groups={[
+        {
+          heading: t`Added`,
+          files: changes.filter((c) => c.change === "added").map((c) => toItem(c, true)),
+        },
+        {
+          heading: t`Changed`,
+          files: changes.filter((c) => c.change === "changed").map((c) => toItem(c, true)),
+        },
+        {
+          heading: t`Removed`,
+          files: changes.filter((c) => c.change === "deleted").map((c) => toItem(c, false)),
+        },
+      ]}
+    />
   );
 }
 

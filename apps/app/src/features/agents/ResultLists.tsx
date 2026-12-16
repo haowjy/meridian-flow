@@ -76,6 +76,56 @@ export function FileList({
   );
 }
 
+export type FileChangeGroup = {
+  heading: string;
+  files: readonly {
+    key: string;
+    label: string;
+    onOpen?: () => void;
+  }[];
+};
+
+export function GroupedFileChanges({
+  groups,
+  summary,
+  level,
+  className,
+}: {
+  groups: readonly FileChangeGroup[];
+  summary: string;
+  level?: AgentsLevel;
+  className?: string;
+}) {
+  const nonEmpty = groups.filter((group) => group.files.length > 0);
+  const total = nonEmpty.reduce((count, group) => count + group.files.length, 0);
+  if (total === 0) return null;
+  const content = (
+    <div className="flex flex-col gap-2">
+      {nonEmpty.map((group) => (
+        <div key={group.heading} className="flex flex-col gap-1">
+          <p className="text-[11px] font-medium text-muted-foreground">{group.heading}</p>
+          <ul className="space-y-1">
+            {group.files.map((file) => (
+              <li key={file.key} className="flex min-w-0">
+                <FileLink label={file.label} level={level} onOpen={file.onOpen} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+  if (total <= 8) {
+    return <div className={cn("text-xs text-foreground", className)}>{content}</div>;
+  }
+  return (
+    <details className={cn("text-xs text-foreground", className)}>
+      <summary className="focus-ring cursor-pointer rounded-sm">{summary}</summary>
+      <div className="max-h-48 overflow-y-auto pt-1 pl-2">{content}</div>
+    </details>
+  );
+}
+
 type FindingGroups = ReturnType<typeof groupedFindings>;
 
 export function ErrorGroups({

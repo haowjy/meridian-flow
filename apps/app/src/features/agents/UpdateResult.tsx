@@ -3,29 +3,9 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentsLevel, UpdateImportResponse } from "@meridian/contracts/agents";
 import { Button } from "@/components/ui/button";
 import { importName } from "./package-reference";
-import { FileLink, FileList, packageRelativePath } from "./ResultLists";
+import { FileLink, GroupedFileChanges, packageRelativePath } from "./ResultLists";
 
 type PackageUpdateEntry = Extract<UpdateImportResponse, { ok: true }>["packages"][number];
-type AppliedChange = { path: string; kind: "replaced" | "added" | "deleted" };
-
-function appliedChangesOf(entry: PackageUpdateEntry): AppliedChange[] {
-  return [
-    ...entry.replaced.map((path) => ({ path, kind: "replaced" as const })),
-    ...entry.created.map((path) => ({ path, kind: "added" as const })),
-    ...entry.deleted.map((path) => ({ path, kind: "deleted" as const })),
-  ];
-}
-
-function appliedStatus(kind: AppliedChange["kind"]): string {
-  switch (kind) {
-    case "replaced":
-      return t`updated`;
-    case "added":
-      return t`added`;
-    case "deleted":
-      return t`removed`;
-  }
-}
 
 function appliedSummary(entry: PackageUpdateEntry): string {
   const parts: string[] = [];
@@ -50,26 +30,24 @@ function AppliedFiles({
   level: AgentsLevel;
   onOpenFile: (levelPath: string) => void;
 }) {
+  const toItem = (path: string, openable: boolean) => {
+    const levelPath = path.startsWith(entry.folder) ? path : `${entry.folder}${path}`;
+    return {
+      key: path,
+      label: packageRelativePath(entry.folder, path),
+      onOpen: openable ? () => onOpenFile(levelPath) : undefined,
+    };
+  };
   return (
-    <FileList summary={appliedSummary(entry)}>
-      {appliedChangesOf(entry).map((change) => {
-        const relative = packageRelativePath(entry.folder, change.path);
-        const levelPath = change.path.startsWith(entry.folder)
-          ? change.path
-          : `${entry.folder}${change.path}`;
-        const deleted = change.kind === "deleted";
-        return (
-          <li key={`${change.kind}:${change.path}`} className="flex min-w-0 items-center gap-1.5">
-            <FileLink
-              label={relative}
-              level={level}
-              onOpen={!deleted ? () => onOpenFile(levelPath) : undefined}
-            />
-            <span className="shrink-0 text-muted-foreground">{appliedStatus(change.kind)}</span>
-          </li>
-        );
-      })}
-    </FileList>
+    <GroupedFileChanges
+      summary={appliedSummary(entry)}
+      level={level}
+      groups={[
+        { heading: t`Added`, files: entry.created.map((path) => toItem(path, true)) },
+        { heading: t`Changed`, files: entry.replaced.map((path) => toItem(path, true)) },
+        { heading: t`Removed`, files: entry.deleted.map((path) => toItem(path, false)) },
+      ]}
+    />
   );
 }
 
