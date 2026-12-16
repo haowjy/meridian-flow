@@ -83,9 +83,7 @@ export function createAgentCommands(
                   target: [projectId ? table.projectId : table.userId, table.folder],
                   set: { commandId },
                 });
-              // Action heads can change even when an action leaves files and publication alone.
-              if (!("inverse" in result && result.inverse) && kind !== "agent_undo")
-                hint?.(accountId, scope.projectId, scope.level);
+              hint?.(accountId, scope.projectId, scope.level);
             }
             return {
               result,

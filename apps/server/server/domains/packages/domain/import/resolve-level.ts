@@ -25,33 +25,32 @@ import { chosenImport, type ImportRecord, type ImportTaken } from "./import-reco
 import { importSource } from "./import-source.js";
 import { dependenciesOf, type LevelImport, reachableDependencies } from "./level-imports.js";
 
+import { failImport } from "./write-import-level.js";
+
 type Files = Record<string, string>;
 
-export function resolvedContent({ content }: LockedDependency): ImportTaken["content"] {
-  if (content?.url && content.commit)
-    return {
-      url: content.url,
-      commit: content.commit,
-      ...(content.subpath && { subpath: content.subpath }),
-    };
+function takenFrom(row: LockedDependency, commit: string, unresolved?: string): ImportTaken {
+  const { content, url, version, subpath } = row;
+  return {
+    url,
+    version,
+    subpath,
+    commit,
+    content:
+      content?.url && content.commit
+        ? { url: content.url, commit: content.commit, subpath: content.subpath || undefined }
+        : undefined,
+    translator: IMPORT_TRANSLATOR,
+    unresolved,
+  };
 }
-type Resolved = {
-  name: string;
-  row: LockedDependency;
-  commit: string;
-  files: Files;
-  title: string;
-};
 
-type SelectedRoot = { record: ImportRecord; files: Files };
+export type SelectedRoot = { record: ImportRecord; files: Files };
+type Resolved = SelectedRoot & { title: string };
 type TreeNeed = Extract<Need, { kind: "tree" }>;
-type LevelResolution = {
-  dependencies: Resolved[];
-  root?: LockedDependency;
-  upstream?: Resolved;
-  reachable?: Set<string>;
-  unresolved?: string;
-};
+type LevelResolution =
+  | { ok: true; packages: Resolved[]; reachable?: Set<string> }
+  | ReturnType<typeof failImport>;
 
 const githubUrl = (url: string) => (url.startsWith("https://") ? url : `https://${url}`);
 const treeKey = (url: string, commit: string, path: string | null) =>
@@ -126,17 +125,29 @@ export async function resolveLevel({
   baseline,
   held,
   focus,
-  update = false,
 }: {
   fetcher: PackageFetcher;
   budget: FetchBudget;
   baseline: (record: ImportRecord) => Promise<Files | undefined>;
   held: ReadonlyMap<string, LevelImport>;
   focus: SelectedRoot;
-  update?: boolean;
 }): Promise<LevelResolution> {
   const { record } = focus;
-  const updating = update || Boolean(held.get(record.name)?.record);
+  const dependency = !chosenImport(record);
+  const updating = dependency || Boolean(held.get(record.name)?.record);
+  const own = (taken: ImportTaken, files = focus.files): Resolved => ({
+    record: { ...record, taken },
+    files,
+    title: record.name,
+  });
+  const fallback = (unresolved?: string): LevelResolution =>
+    dependency
+      ? failImport(
+          "dependency_unresolved",
+          unresolved ?? "No chosen import reaches this dependency.",
+        )
+      : { ok: true, packages: [own({ ...record.taken, unresolved })] };
+
   const refresh = updating
     ? reachableDependencies(record.name, (name) =>
         Object.keys(
@@ -144,14 +155,14 @@ export async function resolveLevel({
         ),
       )
     : new Set<string>();
-  if (update) refresh.add(record.name);
+  if (dependency) refresh.add(record.name);
   if (
     !record.plugin &&
-    !update &&
+    !dependency &&
     Object.keys(dependenciesOf(focus.files)).length === 0 &&
     held.size === 0
   )
-    return { dependencies: [] };
+    return fallback();
 
   const locked = new Map<string, LockedDependency>();
   const retained = new Map<string, SelectedRoot>();
@@ -190,13 +201,7 @@ export async function resolveLevel({
     const root = { record: prior, files: entry.files };
     if (chosenImport(prior)) retained.set(entry.name, root);
   }
-  addLock(record, update ? () => baseline(record) : async () => focus.files);
-  const focusKey = treeKey(
-    record.taken.url ?? "",
-    record.taken.commit,
-    record.taken.subpath ?? null,
-  );
-
+  addLock(record, dependency ? () => baseline(record) : async () => focus.files);
   const answers = new Map<string, Answer>();
   const trees = new Map<string, FetchedTree>();
   const releases = new Map<string, ReturnType<typeof latestRelease>>();
@@ -235,7 +240,7 @@ export async function resolveLevel({
       const local =
         need.path === null && listing && refresh.has(listing) ? undefined : localTrees.get(at);
       const baseline = local && (await local());
-      if (local && baseline === undefined && !(update && at === focusKey))
+      if (local && baseline === undefined)
         return { need, failed: "The kept baseline for this package is missing" };
       // A held package's manifest answers graph questions; item selection is separate.
       const files = baseline
@@ -317,7 +322,7 @@ export async function resolveLevel({
       if ("failed" in result) return { unresolved: result.failed.message };
       if ("resolved" in result) {
         if (
-          !update &&
+          !dependency &&
           result.resolved.lock[record.name]?.commit !==
             (record.upload ? uploadCommit(record) : record.taken.commit)
         )
@@ -366,18 +371,16 @@ export async function resolveLevel({
       if (prior?.upload && uploadUrl(prior) === row.url) continue;
       if (prior && (!updating || conflict) && !sameTree(prior.taken, row)) {
         // A single-root resolve hasn't checked whether the other requesters accept a move.
-        return {
-          dependencies: [],
-          unresolved:
-            conflict ??
+        return fallback(
+          conflict ??
             `Dependency "${name}" needs a different version than the one already imported.`,
-        };
+        );
       }
     }
     const sources = await Promise.all(
       rows.map(async ([name, row]) => {
         const isFocus = name === record.name;
-        if (isFocus && !update) return { name, files: focus.files };
+        if (isFocus && !dependency) return { name, files: focus.files };
         const uploaded = uploads.get(githubUrl(row.url));
         if (uploaded) return { name, files: held.get(name)?.files ?? {} };
         const prior = held.get(name);
@@ -388,11 +391,6 @@ export async function resolveLevel({
         if (current && unchanged && !isFocus && !requested.has(name))
           return { name, files: (await baseline(current)) ?? prior.files };
         const chosen = isFocus ? record : current;
-        if (isFocus && chosen?.url && unchanged && chosen.taken.translator === IMPORT_TRANSLATOR) {
-          const files = await baseline(chosen);
-          if (files) return { name, files, row: lock, commit: row.commit };
-        }
-
         // The kept content answers the graph. Translating a selected marketplace
         // plugin still needs its listing, which carries the component selection.
         const plugin = chosen?.url && chosen.plugin;
@@ -429,35 +427,41 @@ export async function resolveLevel({
         selected.set(name, keys);
       }
     }
-    const own = sources.find(({ name }) => name === record.name);
+    const root = resolved.lock[record.name];
+    let focusPackage: Resolved;
+    if (dependency) {
+      const source = sources.find(({ name }) => name === record.name);
+      if (!source?.source || !source.commit) return fallback(conflict);
+      focusPackage = own(takenFrom(root, source.commit), selectedFiles(source.source, record.name));
+    } else {
+      const taken =
+        root && !record.upload
+          ? takenFrom(root, record.taken.commit)
+          : { ...record.taken, unresolved: undefined };
+      focusPackage = own(taken);
+    }
     return {
-      root: resolved.lock[record.name],
-      upstream:
-        own?.row && own.commit
-          ? {
-              name: record.name,
-              row: own.row,
-              commit: own.commit,
-              title: record.name,
-              files:
-                record.url || own.source === undefined
-                  ? own.files
-                  : selectedFiles(own.source, record.name),
-            }
-          : undefined,
+      ok: true,
+      packages: [
+        focusPackage,
+        ...sources.flatMap(({ name, files, source, row, commit }) => {
+          if (name === record.name || !source || !row || !commit) return [];
+          const prior = held.get(name)?.record;
+          return [
+            {
+              record: {
+                ...prior,
+                name,
+                plugin: prior?.plugin ?? row.plugin,
+                taken: takenFrom(row, commit, prior?.taken.unresolved),
+              },
+              title: source.name,
+              files: chosenImport(prior) ? files : selectedFiles(source, name),
+            },
+          ];
+        }),
+      ],
       reachable: new Set(rows.map(([name]) => name)),
-      dependencies: sources.flatMap(({ name, files, source, row, commit }) => {
-        if (name === record.name || !source || !row || !commit) return [];
-        return [
-          {
-            name,
-            row,
-            commit,
-            title: source.name,
-            files: chosenImport(held.get(name)?.record) ? files : selectedFiles(source, name),
-          },
-        ];
-      }),
     };
 
     function selectedFiles(source: ReturnType<typeof importSource>, name: string) {
@@ -478,12 +482,12 @@ export async function resolveLevel({
     roots = [focus];
     result = await resolve(manifestFor(roots));
   }
-  if (!result.resolved) return { dependencies: [], unresolved: result.unresolved };
+  if (!result.resolved) return fallback(result.unresolved);
   try {
     return await materialize(roots, result.resolved, conflict);
   } catch (error) {
     if (error instanceof PackageFetchError || error instanceof FetchBudgetError)
-      return { dependencies: [], unresolved: error.message };
+      return fallback(error.message);
     throw error;
   }
 }

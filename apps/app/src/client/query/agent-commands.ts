@@ -255,7 +255,8 @@ export function projectAgentFiles(
     (r) =>
       (r.state === "sending" ||
         (r.state === "done" && !r.observed && readStartedAt <= (r.settledAt ?? 0))) &&
-      (r.kind === "agent_save" || r.kind === "agent_revert"),
+      (r.kind === "agent_save" ||
+        (r.kind === "agent_revert" && (r.body.request as Request["agent_revert"]).to === "saved")),
   );
   if (!overlays.length && !edit) return files;
   return {

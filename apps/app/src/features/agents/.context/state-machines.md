@@ -11,9 +11,10 @@ All package actions share a lane per level owner and package folder. Save all
 journals one command per package in one write. The
 [command driver](../../../../../../packages/command-driver/.context/state-machines.md)
 reuses the command identity for an unanswered request. A files read retires
-projection, not the Undo receipt. Save and Revert project their selected
-paths; the server alone edits shared rooms. Update's file result is not
-predictable on the client, so it shows progress instead. File commands record
+projection, not the Undo receipt. Save and Discard project their selected
+paths against the last Save; the server alone edits shared rooms. Update
+and Take upstream's wait for the files read: upstream text does not
+predict what matches the last Save. File commands record
 the active room's unacknowledged writes and wait for their acknowledgement, not
 publication. Apply new typing after an earlier command's optimistic projection.
 

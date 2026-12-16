@@ -1,4 +1,5 @@
 import type {
+  ImportFetchFailure,
   UpdateImportRequest,
   UpdateImportResponse,
   UpstreamFileResponse,
@@ -9,16 +10,15 @@ import type { PackageFetcher } from "../../ports/package-fetcher.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { PACKAGES_DIR } from "../level-packages.js";
 import { fileInverse, type PackageAction } from "../package-inverse.js";
-import { folderOf } from "../package-levels.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
-import { IMPORT_TRANSLATOR } from "./import-files.js";
-import { IMPORT_RECORD_PATH, type ImportRecord, type ImportTaken } from "./import-record.js";
+import { IMPORT_RECORD_PATH, type ImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
-import { destination, levelImports } from "./level-imports.js";
-import { planPackageVersion, planVersionWrites } from "./plan-package-version.js";
+import { levelImports } from "./level-imports.js";
+import { importSelection, planImport } from "./plan-import.js";
+import { planVersionWrites } from "./plan-package-version.js";
 import { fileAt } from "./plan-update.js";
-import { resolvedContent, resolveLevel } from "./resolve-level.js";
+import type { SelectedRoot } from "./resolve-level.js";
 import {
   failImport,
   type ImportLevel as Here,
@@ -27,7 +27,6 @@ import {
   writeImportLevel,
 } from "./write-import-level.js";
 
-type Files = Record<string, string>;
 type Args<R> = { userId: string; request: UpdateImportRequest; runWrite: RunWrite<R> };
 
 function requestedImport(here: Here, folder: string) {
@@ -38,18 +37,42 @@ function requestedImport(here: Here, folder: string) {
   return { ok: true as const, entry, record: entry.record };
 }
 
-function sourceOf(record: ImportRecord) {
-  const url = record.url ?? record.taken.url;
-  if (!url) return;
-  return {
-    url: url.startsWith("https://") ? url : `https://${url}`,
-    subpath: record.subpath ?? (record.url ? undefined : record.taken.subpath),
-    hint: record.plugin
-      ? { plugin: record.plugin }
-      : record.dialect
-        ? { dialect: record.dialect }
-        : undefined,
-  };
+async function updateFocus(
+  fetcher: PackageFetcher,
+  budget: ReturnType<typeof createFetchBudget>,
+  here: Here,
+  record: ImportRecord,
+  load: BaselineLoader,
+): Promise<{ ok: true; focus: SelectedRoot } | ImportFetchFailure> {
+  if (record.url) {
+    const request = {
+      url: record.url,
+      subpath: record.subpath ?? record.taken.subpath,
+      hint: record.plugin
+        ? { plugin: record.plugin }
+        : record.dialect
+          ? { dialect: record.dialect }
+          : undefined,
+    };
+    const fetched = await fetchForImport(fetcher, request, budget);
+    if (!fetched.ok) return fetched;
+    const source = importSource(fetched.tree, request);
+    if (record.plugin && source.plugin?.name !== record.plugin)
+      return failImport("plugin_not_found", "The selected plugin is no longer in this repository.");
+    return {
+      ok: true,
+      ...importSelection(fetched.tree, source, here.held, {
+        selection: record.items,
+        current: record,
+      }),
+    };
+  }
+  if (!record.upload && !record.taken.url)
+    return failImport("import_unreadable", "import.toml doesn't name an upstream source.");
+  const files = await load(record.taken.baseline);
+  if (record.upload && !files)
+    return failImport("import_unreadable", "The kept baseline for this upload is missing.");
+  return { ok: true, focus: { record, files: files ?? {} } };
 }
 
 export function createPackageUpdater({
@@ -79,117 +102,18 @@ export function createPackageUpdater({
         async (here) => {
           const target = requestedImport(here, folder);
           if (!target.ok) return { answer: { response: target } };
-          const { record } = target;
-          const source = sourceOf(record);
-          if (!source)
-            return {
-              answer: {
-                response: failImport(
-                  "import_unreadable",
-                  "import.toml doesn't name an upstream source.",
-                ),
-              },
-            };
-          const old = await load(record.taken.baseline);
-          const resolved = await resolveLevel({
+          const selected = await updateFocus(fetcher, budget, here, target.record, load);
+          if (!selected.ok) return { answer: { response: selected } };
+          const planned = await planImport(
             fetcher,
             budget,
-            baseline: ({ taken }) => load(taken.baseline),
-            held: here.held,
-            focus: { record, files: old ?? target.entry.files },
-            update: true,
-          });
-
-          let upstream: Files;
-          let taken: ImportTaken;
-          if (resolved.upstream) {
-            const { row, files, commit } = resolved.upstream;
-            upstream = files;
-            taken = {
-              url: row.url,
-              version: row.version ?? undefined,
-              commit,
-              subpath: row.subpath ?? undefined,
-              content: resolvedContent(row),
-              translator: IMPORT_TRANSLATOR,
-              unresolved: resolved.unresolved,
-            };
-          } else {
-            if (!record.url)
-              return {
-                answer: {
-                  response: failImport(
-                    "dependency_unresolved",
-                    resolved.unresolved ?? "No chosen import reaches this dependency.",
-                  ),
-                },
-              };
-            // A graph error must not stop the chosen import's own files from updating.
-            const fetched = await fetchForImport(fetcher, source, budget);
-            if (!fetched.ok) return { answer: { response: fetched } };
-            const translated = importSource(fetched.tree, source);
-            if (record.plugin && translated.plugin?.name !== record.plugin)
-              return {
-                answer: {
-                  response: failImport(
-                    "plugin_not_found",
-                    "The selected plugin is no longer in this repository.",
-                  ),
-                },
-              };
-            upstream = translated.build(record.items).files;
-            taken = {
-              url: translated.upstream,
-              version: fetched.tree.version,
-              commit: fetched.tree.commit,
-              subpath: translated.subpath,
-              content: translated.plugin?.content,
-              translator: IMPORT_TRANSLATOR,
-              unresolved: resolved.unresolved,
-            };
-          }
-
-          const occupied = new Set(here.occupied);
-          const plan = async (
-            name: string,
-            next: ImportTaken,
-            upstream: Files,
-            prior = here.held.get(name),
-          ) => {
-            const current = prior?.record;
-            const baseline = await load(current?.taken.baseline);
-            const nextRecord: ImportRecord = { ...current, name, taken: next };
-            const change = planPackageVersion({
-              prior: current ? prior : undefined,
-              record: nextRecord,
-              baseline: current ? (baseline ?? null) : {},
-              upstream,
-              folder: folderOf(current && prior ? prior.folderName : destination(occupied, name)),
-            });
-            return Object.keys(change.files).length ? change : undefined;
-          };
-
-          const plans = (
-            await Promise.all([
-              plan(record.name, taken, upstream, target.entry),
-              ...resolved.dependencies.map(({ name, row, files, commit }) =>
-                plan(
-                  name,
-                  {
-                    url: row.url,
-                    version: row.version ?? undefined,
-                    commit,
-                    subpath: row.subpath ?? undefined,
-                    content: resolvedContent(row),
-                    translator: IMPORT_TRANSLATOR,
-                    unresolved: here.held.get(name)?.record?.taken.unresolved,
-                  },
-                  files,
-                ),
-              ),
-            ])
-          ).filter((item) => item !== undefined);
-          const group = await planVersionWrites(here, plans, load, resolved.reachable);
+            here,
+            selected.focus,
+            load,
+            target.entry,
+          );
+          if (!planned.ok) return { answer: { response: planned } };
+          const group = await planVersionWrites(here, planned.plans, load, planned.reachable);
           if (!Object.keys(group.files).length)
             return {
               answer: { response: { ok: true, status: "up-to-date", folder, packages: [] } },

@@ -49,21 +49,22 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   and groups selected paths into one Save and one Undo per package. Only an
   explicit package root gives the tool the whole Live package. A publication Undo moves the pointer back only
   if that Save is still current, without rewriting Live text or chat bindings.
-  Publish the agent-files hint after commit even if no document changed. An
+  An
   acknowledged room batch can be in memory before its durable content
   sequence advances; don't reuse cached durable text while writes are buffered.
 - Discard uses the last Save as its target; Take upstream's uses the taken
   baseline. Neither publishes. Plan before locking; under the owner key, merge
   against current text, keep obstructions, and touch only the proposed identities.
 - The actor's action outcome holds the inverse: actual before/after text,
-  identities and digests of newly created files, and exact Trash delete IDs. Only Save puts
-  a publication pointer in it. Undo consumes the inverse under the same owner key
+  identities and digests of newly created files, exact Trash delete IDs, and
+  each publication the action made. Undo consumes the inverse under the same owner key
   as the write, so replay can't apply it again. Public command reads must never
   expose the inverse itself: it can contain text from a Space the actor has since
   lost access to. Neither copy nor export carries a command outcome.
 - One head per owner and package points to the latest successful command.
   Set it under the same owner key as the write, including packages changed
-  through dependency resolution. The files read carries IDs only: an AI card
+  through dependency resolution. Every head write sends a hint after commit,
+  even when no files changed. The files read carries IDs only: an AI card
   and a browser receipt cannot both offer Undo for a package, and dismissing
   a receipt cannot make an older offer current.
 
@@ -145,9 +146,9 @@ Import, dependency, baseline and Update behavior lives in
 - Review reads both editable levels and defaults to the existing copy when
   the preferred level has none. Selecting a separate copy is explicit; the
   journal stores the reviewed destination and never switches it during delivery.
-  Initial Import publishes; Undo Import only changes Live. Keep the import record
-  and manifest when later edits leave the folder in place. Save the remaining
-  Live package (or its deletion) to change what new chats use.
+  Initial Import publishes. Undo restores the previous publication of each
+  package whose import Save is still current. Keep the import record and
+  manifest when later edits leave the folder in place.
 - A GitHub URL chooses a repository and optional subpath, not a version.
   Use the newest version tag or, if there is none, the default branch.
   Flow excludes dependency version selectors from Mars graph inputs without
@@ -162,7 +163,9 @@ Import, dependency, baseline and Update behavior lives in
 - Release checks run separately from the Agent files read and never write.
   Deduplicate checks by repository and credential scope for three hours,
   including unsuccessful checks. Explicit Import and Update resolve fresh
-  releases without the notice cache.
+  releases without the notice cache. Both use the same version planner; when
+  the graph cannot settle, apply only the chosen import's own translated
+  files and keep the installed dependencies.
 
 
 ### Agent models

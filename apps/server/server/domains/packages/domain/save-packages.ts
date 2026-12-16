@@ -23,10 +23,15 @@ import {
   type PackageDiagnostic,
 } from "./compile-package.js";
 import { chosenImport, IMPORT_RECORD_PATH } from "./import/import-record.js";
-import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
+import { dependenciesOf, requiredByImports } from "./import/level-imports.js";
 import { defaultManifest, splitLevel } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
-import { fileInverse, type PackageAction, type PackageInverse } from "./package-inverse.js";
+import {
+  fileInverse,
+  type PackageAction,
+  type PackageInverse,
+  packageInverse,
+} from "./package-inverse.js";
 import {
   agentsOf,
   folderOf,
@@ -137,7 +142,6 @@ export function createPackageSaver(input: {
   levelFiles: AgentLevelFiles;
   models: AgentModels;
   modelsForUser?: (userId: string) => Promise<AgentModels>;
-  onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
   const resolveModels = (userId: string) =>
@@ -313,15 +317,7 @@ export function createPackageSaver(input: {
       const edges = new Map(
         [...imports].map(([name, item]) => [name, Object.keys(dependenciesOf(item.files))]),
       );
-      const requiredBy = new Map<string, string[]>();
-      for (const [name, item] of imports) {
-        if (!chosenImport(item.record)) continue;
-        for (const dep of reachableDependencies(name, (entry) => edges.get(entry) ?? [])) {
-          const roots = requiredBy.get(dep) ?? [];
-          roots.push(name);
-          requiredBy.set(dep, roots);
-        }
-      }
+      const requiredBy = requiredByImports(imports, (name) => edges.get(name) ?? []);
       const folders = new Set([
         ...here.keys(),
         ...saves[level].flatMap((save) => (save.packageRevisionId ? [save.folder] : [])),
@@ -509,7 +505,6 @@ export function createPackageSaver(input: {
           outcomes.push(outcome);
           continue;
         }
-        input.onSaved?.(userId, projectId, level);
         saves[level] = [...saves[level].filter((item) => item.folder !== folder), row];
         savedLevels = await levels.fromSaves(saves);
         const after = namesOf(savedLevels);
@@ -608,7 +603,6 @@ export function createPackageSaver(input: {
           },
         );
         const inverse = fileInverse(applied, true);
-        if (inverse) input.onSaved?.(userId, projectId, level);
         return { response: { reverted: [...reverted, ...unreadable] }, inverse };
       };
     },
@@ -627,21 +621,18 @@ export function createPackageSaver(input: {
       let kept = writes.filter(
         ({ outcome, clashes }) => outcome === "skipped" || outcome === "kept" || clashes > 0,
       ).length;
-      if (publication) {
-        const owner = levels.ownerOf(scope.level, userId, scope.projectId);
-        if (owner) {
-          const { row } = await store.settleSave(owner, publication.folder, async (latest) => ({
+      const owner = levels.ownerOf(scope.level, userId, scope.projectId);
+      if (owner) {
+        for (const { folder, after, before } of publication ?? []) {
+          const { row } = await store.settleSave(owner, folder, async (latest) => ({
             value: undefined,
             publish:
-              latest?.id === publication.after
-                ? { packageRevisionId: publication.before, savedBy: "writer" }
-                : undefined,
+              latest?.id === after ? { packageRevisionId: before, savedBy: "writer" } : undefined,
           }));
           if (row) changed++;
           else kept++;
         }
       }
-      input.onSaved?.(userId, scope.projectId, scope.level);
       return { changed, kept };
     },
   };
@@ -657,19 +648,10 @@ export function createPackageSaver(input: {
         packages: [{ ...ref, paths }],
       });
       if (!saved) return { response: { outcomes: [] } };
-      const { beforePublication, textFiles: _, ...outcome } = saved;
+      const { beforePublication: _, textFiles: _text, ...outcome } = saved;
       return {
         response: { outcomes: [outcome] },
-        inverse: outcome.saveId
-          ? {
-              files: {},
-              publication: {
-                folder: ref.folder,
-                before: beforePublication ?? null,
-                after: outcome.saveId,
-              },
-            }
-          : undefined,
+        inverse: packageInverse({}, [saved]),
       };
     },
     keepLastGood,
