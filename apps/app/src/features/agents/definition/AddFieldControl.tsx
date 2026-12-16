@@ -1,17 +1,26 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Plus } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { ADD_PROPERTY_CLASS, PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
-import { ListRow } from "@/components/ui/list-row";
+import { AlignLeft, type LucideIcon, Plus } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ADD_PROPERTY_CLASS } from "@/components/properties/property-field";
+import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ResponsivePicker } from "@/components/ui/responsive-menu";
 import { cn } from "@/lib/utils";
+import { PROPERTY_ICON_CLASS } from "./DefinitionRow";
 
 export interface AddFieldOption {
   id: string;
   label: ReactNode;
+  icon?: LucideIcon;
+  searchText?: string;
   summary?: string;
   onSelect: () => void;
+}
+
+function matchesQuery(item: AddFieldOption, query: string): boolean {
+  if (!query) return true;
+  const hay = `${item.id} ${item.searchText ?? ""} ${item.summary ?? ""}`.toLowerCase();
+  return hay.includes(query);
 }
 
 export function AddFieldControl({
@@ -30,86 +39,65 @@ export function AddFieldControl({
   onAddCustomKey: (key: string) => boolean;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [addingCustom, setAddingCustom] = useState(false);
-  const [customKey, setCustomKey] = useState("");
-  const customInputRef = useRef<HTMLInputElement | null>(null);
-  const addButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) {
+      setQuery("");
+      return;
+    }
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [pickerOpen]);
+
+  const trimmed = query.trim();
+  const normalized = trimmed.toLowerCase();
+
+  const filteredPrimary = useMemo(
+    () => primaryOptions.filter((item) => matchesQuery(item, normalized)),
+    [normalized, primaryOptions],
+  );
+  const filteredIgnored = useMemo(
+    () => ignoredOptions.filter((item) => matchesQuery(item, normalized)),
+    [ignoredOptions, normalized],
+  );
 
   if (!editable) return null;
 
-  const trimmedCustomKey = customKey.trim();
-  const isDuplicateCustomKey = Boolean(trimmedCustomKey) && !canAddCustomKey(trimmedCustomKey);
+  const exactOption = [...primaryOptions, ...ignoredOptions].find(
+    (item) => item.id.toLowerCase() === normalized || item.searchText?.toLowerCase() === normalized,
+  );
+  const canCreateCustom = Boolean(trimmed) && !exactOption && canAddCustomKey(trimmed);
+  const isDuplicateCustom = Boolean(trimmed) && !exactOption && !canAddCustomKey(trimmed);
 
-  const cancelCustom = (restoreFocus: boolean) => {
-    setAddingCustom(false);
-    setCustomKey("");
-    if (restoreFocus) {
-      requestAnimationFrame(() => addButtonRef.current?.focus());
-    }
+  const selectOption = (item: AddFieldOption) => {
+    setPickerOpen(false);
+    setQuery("");
+    item.onSelect();
   };
 
-  const commitCustomKey = () => {
-    if (!trimmedCustomKey || isDuplicateCustomKey) return;
-    if (onAddCustomKey(trimmedCustomKey)) {
-      setAddingCustom(false);
-      setCustomKey("");
+  const commitCustom = () => {
+    if (!canCreateCustom) return;
+    if (onAddCustomKey(trimmed)) {
+      setPickerOpen(false);
+      setQuery("");
     }
   };
-
-  if (addingCustom) {
-    return (
-      <div className="flex w-full items-center gap-3 rounded-sm px-2 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1">
-        <input
-          ref={customInputRef}
-          type="text"
-          value={customKey}
-          onChange={(event) => setCustomKey(event.target.value)}
-          placeholder={t`Field name`}
-          aria-label={t`New field name`}
-          aria-invalid={isDuplicateCustomKey || undefined}
-          readOnly={held}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commitCustomKey();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              cancelCustom(true);
-            }
-          }}
-          onBlur={() => {
-            if (!trimmedCustomKey || isDuplicateCustomKey) cancelCustom(false);
-            else commitCustomKey();
-          }}
-          className={cn(
-            PROPERTY_FIELD_CLASS,
-            "w-28 shrink-0 border-border-subtle bg-ink-fill px-2 py-1 font-mono text-xs leading-4 text-foreground max-md:min-h-10 @max-sm/frontmatter:w-full",
-          )}
-        />
-        {isDuplicateCustomKey ? (
-          <span role="status" className="px-2 text-xs text-warning-ink">
-            <Trans>Already used</Trans>
-          </span>
-        ) : null}
-      </div>
-    );
-  }
 
   return (
-    <div className="mt-0.5 flex items-center px-1">
+    <div className="mt-0.5 flex items-center">
       <ResponsivePicker
-        title={t`Add field`}
+        title={t`Add property`}
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         contentClassName="w-80"
         trigger={
           <button
-            ref={addButtonRef}
             type="button"
             disabled={held}
             data-definition-add-field=""
-            className={ADD_PROPERTY_CLASS}
+            className={cn(ADD_PROPERTY_CLASS, "px-1.5")}
           >
             <Plus aria-hidden className="size-3.5" />
             <span>
@@ -118,62 +106,106 @@ export function AddFieldControl({
           </button>
         }
       >
-        <ul className="flex flex-col">
-          {primaryOptions.map((item) => (
-            <li key={item.id}>
-              <ListRow
-                density="menu"
-                title={item.label}
-                detail={item.summary}
-                onOpen={() => {
+        <div className="flex flex-col">
+          <div className="mb-1.5 flex items-center gap-1.5 px-1 pt-0.5">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md border border-border-subtle bg-ink-fill/50">
+              <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />
+            </span>
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t`Property name`}
+              aria-label={t`Property name`}
+              readOnly={held}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  if (exactOption) {
+                    selectOption(exactOption);
+                    return;
+                  }
+                  const allFiltered = [...filteredPrimary, ...filteredIgnored];
+                  if (allFiltered.length === 1 && !trimmed.includes(" ")) {
+                    selectOption(allFiltered[0]);
+                    return;
+                  }
+                  commitCustom();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
                   setPickerOpen(false);
-                  item.onSelect();
-                }}
-              />
-            </li>
-          ))}
+                }
+              }}
+              className="focus-ring h-7 min-w-0 flex-1 rounded-md border border-border-subtle bg-ink-fill/60 px-2 text-xs text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus max-md:h-9"
+            />
+          </div>
 
-          {ignoredOptions.length > 0 ? (
-            <>
-              <li aria-hidden className="my-1 h-px bg-border-subtle" />
-              <li
-                role="presentation"
-                className="px-2 py-1 text-[0.6875rem] font-medium text-muted-foreground"
-              >
-                <Trans>Not used by Flow</Trans>
+          <ul className="flex max-h-72 flex-col overflow-y-auto">
+            {filteredPrimary.map((item) => (
+              <li key={item.id}>
+                <ListRow
+                  density="menu"
+                  icon={item.icon}
+                  title={item.label}
+                  detail={item.summary}
+                  onOpen={() => selectOption(item)}
+                />
               </li>
-              {ignoredOptions.map((item) => (
-                <li key={item.id}>
+            ))}
+
+            {filteredIgnored.length > 0 ? (
+              <>
+                {filteredPrimary.length > 0 ? (
+                  <li aria-hidden className="my-1 h-px bg-border-subtle" />
+                ) : null}
+                <li
+                  role="presentation"
+                  className="px-2 py-1 text-[0.6875rem] font-medium text-muted-foreground"
+                >
+                  <Trans>Not used by Flow</Trans>
+                </li>
+                {filteredIgnored.map((item) => (
+                  <li key={item.id}>
+                    <ListRow
+                      density="menu"
+                      dimmed
+                      icon={item.icon}
+                      title={item.label}
+                      detail={item.summary}
+                      onOpen={() => selectOption(item)}
+                    />
+                  </li>
+                ))}
+              </>
+            ) : null}
+
+            {canCreateCustom ? (
+              <>
+                {filteredPrimary.length > 0 || filteredIgnored.length > 0 ? (
+                  <li aria-hidden className="my-1 h-px bg-border-subtle" />
+                ) : null}
+                <li>
                   <ListRow
                     density="menu"
-                    dimmed
-                    title={item.label}
-                    detail={item.summary}
-                    onOpen={() => {
-                      setPickerOpen(false);
-                      item.onSelect();
-                    }}
+                    icon={Plus}
+                    title={t`Add "${trimmed}"`}
+                    onOpen={commitCustom}
                   />
                 </li>
-              ))}
-            </>
-          ) : null}
-
-          {primaryOptions.length > 0 || ignoredOptions.length > 0 ? (
-            <li aria-hidden className="my-1 h-px bg-border-subtle" />
-          ) : null}
-          <li>
-            <ListRow
-              density="menu"
-              title={t`Custom field…`}
-              onOpen={() => {
-                setPickerOpen(false);
-                setAddingCustom(true);
-                requestAnimationFrame(() => customInputRef.current?.focus());
-              }}
-            />
-          </li>
-        </ul>
+              </>
+            ) : isDuplicateCustom &&
+              filteredPrimary.length === 0 &&
+              filteredIgnored.length === 0 ? (
+              <ListLine density="menu" status>
+                <span className="text-warning-ink">
+                  <Trans>Already used</Trans>
+                </span>
+              </ListLine>
+            ) : null}
+          </ul>
+        </div>
       </ResponsivePicker>
     </div>
   );

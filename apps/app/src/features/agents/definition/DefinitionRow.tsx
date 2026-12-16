@@ -1,7 +1,19 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
-import { AlertTriangle, CircleAlert } from "lucide-react";
+import type { FieldShape } from "@meridian-flow/mars-schema";
+import {
+  AlertTriangle,
+  AlignLeft,
+  Braces,
+  Check,
+  CheckSquare,
+  CircleAlert,
+  CircleChevronDown,
+  Hash,
+  List,
+  type LucideIcon,
+} from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
@@ -10,10 +22,99 @@ import type { FlowUse } from "./flow-use";
 
 const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
+export const PROPERTY_ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
+
+export function fieldIconComponentForShape(shape?: FieldShape): LucideIcon {
+  switch (shape?.type) {
+    case "bool":
+      return CheckSquare;
+    case "enum":
+      return CircleChevronDown;
+    case "list":
+      return List;
+    case "map":
+    case "object":
+      return Braces;
+    case "string":
+      return AlignLeft;
+    default:
+      return AlignLeft;
+  }
+}
+
+export function fieldIconForShape(shape?: FieldShape): ReactNode {
+  const Icon = fieldIconComponentForShape(shape);
+  return <Icon aria-hidden className={PROPERTY_ICON_CLASS} />;
+}
+
+export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode {
+  if (shape && shape.type !== "any") return fieldIconForShape(shape);
+  if (typeof value === "boolean") {
+    return <CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  if (typeof value === "number") {
+    return <Hash aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  if (Array.isArray(value)) {
+    return <List aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  if (value !== null && typeof value === "object") {
+    return <Braces aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  return <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />;
+}
+
+export function PropertyCheckbox({
+  id,
+  checked,
+  disabled,
+  readOnly,
+  ariaLabel,
+  onCheckedChange,
+}: {
+  id?: string;
+  checked: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+  ariaLabel: string;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        aria-label={ariaLabel}
+        aria-readonly={readOnly || undefined}
+        disabled={disabled}
+        onChange={(event) => {
+          if (disabled || readOnly) return;
+          onCheckedChange(event.target.checked);
+        }}
+        className={cn(
+          "focus-ring peer size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+          checked
+            ? "border-primary bg-primary"
+            : "border-border-strong bg-transparent hover:border-foreground/50",
+        )}
+      />
+      {checked ? (
+        <Check
+          aria-hidden
+          className="pointer-events-none absolute size-3 stroke-[2.75] text-primary-foreground"
+        />
+      ) : null}
+    </span>
+  );
+}
+
 export function PropertyFieldRow({
+  icon,
   label,
   summary,
   mutedSummary = false,
+  clampLines = 1,
   fieldId,
   open,
   onToggle,
@@ -27,9 +128,11 @@ export function PropertyFieldRow({
   indent = false,
   children,
 }: {
+  icon?: ReactNode;
   label: ReactNode;
   summary: ReactNode;
   mutedSummary?: boolean;
+  clampLines?: 1 | 2;
   fieldId: string;
   open: boolean;
   onToggle: () => void;
@@ -76,15 +179,16 @@ export function PropertyFieldRow({
       {open ? (
         <div
           data-definition-field-editor={fieldId}
-          className="flex w-full items-start gap-3 rounded-sm px-2 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1"
+          className="flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1"
         >
           <button
             type="button"
             aria-expanded={true}
             onClick={onToggle}
-            className="focus-ring w-28 shrink-0 cursor-pointer truncate rounded-sm py-1 text-left leading-4 text-muted-foreground transition-colors hover:text-foreground @max-sm/frontmatter:w-auto @max-sm/frontmatter:py-0"
+            className="focus-ring flex w-36 shrink-0 cursor-pointer items-center gap-2 rounded-sm py-1 text-left leading-4 text-muted-foreground transition-colors hover:text-foreground @max-sm/frontmatter:w-auto @max-sm/frontmatter:py-0"
           >
-            {label}
+            {icon}
+            <span className="min-w-0 truncate">{label}</span>
           </button>
           <div className="min-w-0 flex-1">
             {children}
@@ -97,18 +201,24 @@ export function PropertyFieldRow({
           type="button"
           aria-expanded={false}
           onClick={onToggle}
-          className="focus-ring flex w-full cursor-pointer items-start gap-3 rounded-sm px-2 py-0.5 text-left text-xs transition-colors hover:bg-ink-fill max-md:min-h-10 max-md:items-center coarse:min-h-10 coarse:items-center"
+          className="focus-ring flex w-full cursor-pointer items-start gap-2 rounded-sm px-1.5 py-0.5 text-left text-xs transition-colors hover:bg-ink-fill/70 max-md:min-h-10 max-md:items-center coarse:min-h-10 coarse:items-center"
         >
-          <span className="w-28 shrink-0 truncate py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-24">
-            {label}
+          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
+            {icon}
+            <span className="min-w-0 truncate">{label}</span>
           </span>
           <span
             className={cn(
-              "min-w-0 flex-1 truncate rounded-md border border-transparent px-2 py-1 leading-4",
+              "min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 leading-4",
+              clampLines === 1 && "truncate",
               mutedSummary || ignored || unknownMark ? "text-muted-foreground" : "text-foreground",
             )}
           >
-            {summary}
+            {clampLines === 2 ? (
+              <span className="line-clamp-2 whitespace-normal break-words">{summary}</span>
+            ) : (
+              summary
+            )}
           </span>
           {statusMark}
           {hasError || hasWarning ? (
@@ -136,6 +246,7 @@ export function PropertyFieldRow({
 }
 
 export function PropertyInlineRow({
+  icon,
   label,
   labelHtmlFor,
   fieldId,
@@ -149,6 +260,7 @@ export function PropertyInlineRow({
   trailing,
   children,
 }: {
+  icon?: ReactNode;
   label: ReactNode;
   labelHtmlFor?: string;
   fieldId: string;
@@ -186,24 +298,26 @@ export function PropertyInlineRow({
       style={flashed ? FLASH_STYLE : undefined}
       className={cn("group rounded-sm", indent && "pl-3", flashed && "meridian-agent-flash")}
     >
-      <div className="flex w-full items-center gap-3 rounded-sm px-2 py-0.5 text-xs transition-colors hover:bg-ink-fill max-md:min-h-10 coarse:min-h-10">
+      <div className="flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-ink-fill/70 max-md:min-h-10 coarse:min-h-10">
         {labelHtmlFor ? (
           <label
             htmlFor={labelHtmlFor}
-            className="w-28 shrink-0 cursor-pointer truncate py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-24"
+            className="flex w-36 shrink-0 cursor-pointer items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28"
           >
-            {label}
+            {icon}
+            <span className="min-w-0 truncate">{label}</span>
           </label>
         ) : (
-          <span className="w-28 shrink-0 truncate py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-24">
-            {label}
+          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
+            {icon}
+            <span className="min-w-0 truncate">{label}</span>
           </span>
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-0.5">{children}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1">{children}</div>
         {statusMark}
         {trailing}
       </div>
-      <FieldFindings findings={findings} className="px-2 pb-1" />
+      <FieldFindings findings={findings} className="px-1.5 pb-1" />
     </div>
   );
 }

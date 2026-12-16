@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentFiles } from "@meridian/contracts/agents";
 import type { FieldDef, AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { X } from "lucide-react";
+import { AlignLeft, CircleChevronDown, List, Wrench, X } from "lucide-react";
 import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import type { PropertyChange } from "@/core/properties/yaml-write";
@@ -12,7 +12,12 @@ import { AgentModelsField } from "./AgentModelsField";
 import { AgentSkillsField, AgentSubagentsField } from "./AgentTokensField";
 import { AgentToolsField } from "./AgentToolsField";
 import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
-import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  fieldIconComponentForShape,
+  PROPERTY_ICON_CLASS,
+  PropertyFieldRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import {
   type CloseField,
   DefinitionDescriptionInput,
@@ -160,7 +165,9 @@ export function AgentFields({
       ? [
           {
             id: "description",
+            icon: AlignLeft,
             label: t`Description`,
+            searchText: "description",
             summary: catalogByKey.get("description")?.summary,
             onSelect: () => revealOptional("description"),
           },
@@ -170,7 +177,9 @@ export function AgentFields({
       ? [
           {
             id: "effort",
+            icon: CircleChevronDown,
             label: t`Reasoning`,
+            searchText: "reasoning effort",
             summary: catalogByKey.get("effort")?.summary,
             onSelect: () => revealOptional("effort"),
           },
@@ -180,7 +189,9 @@ export function AgentFields({
       ? [
           {
             id: "skills",
+            icon: List,
             label: t`Skills`,
+            searchText: "skills",
             summary: catalogByKey.get("skills")?.summary,
             onSelect: () => revealOptional("skills"),
           },
@@ -190,7 +201,9 @@ export function AgentFields({
       ? [
           {
             id: "subagents",
+            icon: List,
             label: t`Can call`,
+            searchText: "can call subagents",
             summary: catalogByKey.get("subagents")?.summary,
             onSelect: () => revealOptional("subagents"),
           },
@@ -200,7 +213,9 @@ export function AgentFields({
       ? [
           {
             id: "tools",
+            icon: Wrench,
             label: t`Tools`,
+            searchText: "tools",
             summary: catalogByKey.get("tools")?.summary,
             onSelect: () => revealOptional("tools"),
           },
@@ -215,7 +230,9 @@ export function AgentFields({
     }
     const option: AddFieldOption = {
       id: def.key,
+      icon: fieldIconComponentForShape(def.shape),
       label: <span className="font-mono text-xs">{def.key}</span>,
+      searchText: def.key,
       summary: def.summary,
       onSelect: () => addCatalogField(def),
     };
@@ -232,6 +249,7 @@ export function AgentFields({
   return (
     <div className="flex flex-col gap-0.5">
       <PropertyFieldRow
+        icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Name</Trans>}
         summary={fields.name?.trim() || slug}
         mutedSummary={!fields.name?.trim()}
@@ -254,9 +272,11 @@ export function AgentFields({
 
       {hasDescription ? (
         <PropertyFieldRow
+          icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
           label={<Trans>Description</Trans>}
           summary={fields.description?.trim() || t`Empty`}
           mutedSummary={!fields.description?.trim()}
+          clampLines={2}
           fieldId="description"
           open={openFieldId === "description"}
           onToggle={() => onToggleField("description")}
@@ -276,6 +296,7 @@ export function AgentFields({
       ) : null}
 
       <PropertyFieldRow
+        icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Role</Trans>}
         summary={roleSummary.text}
         mutedSummary={roleSummary.muted}

@@ -46,17 +46,22 @@ export function FrontmatterDisclosure({
   open,
   onToggle,
   summary,
+  variant = "card",
 }: {
   open: boolean;
   onToggle: () => void;
   summary?: ReactNode;
+  variant?: "card" | "plain";
 }) {
   return (
     <button
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground max-md:min-h-10 coarse:min-h-10"
+      className={cn(
+        "focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs text-muted-foreground transition-colors hover:text-foreground max-md:min-h-10 coarse:min-h-10",
+        variant === "plain" ? "px-1.5 py-1 hover:bg-ink-fill/60" : "px-3 py-1.5",
+      )}
     >
       <ChevronRight
         aria-hidden
@@ -88,7 +93,10 @@ export function FrontmatterNodeView(props: NodeViewProps) {
       data-block-id={blockId}
       aria-label={t`Properties`}
       {...OWN_CONTEXT_MENU_ATTRIBUTES}
-      className="@container/frontmatter mb-4 rounded-md border border-border-subtle bg-ink-fill/40 select-none"
+      className={cn(
+        "@container/frontmatter mb-5 select-none",
+        !Form && "mb-4 rounded-md border border-border-subtle bg-ink-fill/40",
+      )}
     >
       <NodeViewContent as="div" className="hidden" aria-hidden="true" />
       {Form ? <Form {...props} /> : <ChapterFrontmatterForm {...props} />}

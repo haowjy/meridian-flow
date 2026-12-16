@@ -2,10 +2,11 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileStatus, AgentFiles, AgentFinding } from "@meridian/contracts/agents";
 import type { AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, List, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
+import { Chip } from "@/components/ui/chip";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
 import {
@@ -17,7 +18,12 @@ import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "../agent-file-document";
 import type { AnchoredFindings } from "./anchored-findings";
-import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  FieldFindings,
+  PROPERTY_ICON_CLASS,
+  PropertyFieldRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { summarizeSkills, summarizeSubagents } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
@@ -393,10 +399,30 @@ export function AgentSkillsField({
     ...fields.skills.available.flatMap((name) => findings.get(`skills.available:${name}`) ?? []),
   ];
 
+  const allSkillNames = [...fields.skills.load, ...fields.skills.available];
+  const skillSummaryNode =
+    allSkillNames.length > 0 ? (
+      <span className="flex flex-wrap items-center gap-1">
+        {allSkillNames.map((name, idx) => (
+          <Chip
+            key={`${name}#${idx}`}
+            kind="label"
+            tone="neutral"
+            className="max-w-full py-0 font-normal"
+          >
+            <span className="truncate">{name}</span>
+          </Chip>
+        ))}
+      </span>
+    ) : (
+      summary.text
+    );
+
   return (
     <PropertyFieldRow
+      icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
       label={<Trans>Skills</Trans>}
-      summary={summary.text}
+      summary={skillSummaryNode}
       mutedSummary={summary.muted}
       fieldId="skills"
       open={open}
@@ -547,10 +573,29 @@ export function AgentSubagentsField({
     ...fields.subagents.flatMap((name) => findings.get(`subagents:${name}`) ?? []),
   ];
 
+  const subagentSummaryNode =
+    fields.subagents.length > 0 ? (
+      <span className="flex flex-wrap items-center gap-1">
+        {fields.subagents.map((name, idx) => (
+          <Chip
+            key={`${name}#${idx}`}
+            kind="label"
+            tone="neutral"
+            className="max-w-full py-0 font-normal"
+          >
+            <span className="truncate">{name}</span>
+          </Chip>
+        ))}
+      </span>
+    ) : (
+      summary.text
+    );
+
   return (
     <PropertyFieldRow
+      icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
       label={<Trans>Can call</Trans>}
-      summary={summary.text}
+      summary={subagentSummaryNode}
       mutedSummary={summary.muted}
       fieldId="subagents"
       open={open}

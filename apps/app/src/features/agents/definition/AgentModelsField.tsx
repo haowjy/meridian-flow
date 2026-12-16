@@ -8,7 +8,7 @@ import type {
   ModelEntry,
 } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { AlertTriangle, ChevronDown, Plus } from "lucide-react";
+import { AlertTriangle, ChevronDown, CircleChevronDown, Cpu, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -32,7 +32,12 @@ import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
-import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  FieldFindings,
+  PROPERTY_ICON_CLASS,
+  PropertyFieldRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import { type CloseField, DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { definitionFieldCatalog, flowEffortOptions, initialValueForShape } from "./field-catalog";
@@ -358,6 +363,7 @@ export function AgentModelsField({
   return (
     <>
       <PropertyFieldRow
+        icon={<Cpu aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Models</Trans>}
         summary={modelsSummary.text}
         mutedSummary={modelsSummary.muted}
@@ -728,6 +734,7 @@ export function AgentModelsField({
 
       {effortVisible ? (
         <PropertyFieldRow
+          icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
           label={<Trans>Reasoning</Trans>}
           summary={reasoningSummary.text}
           mutedSummary={reasoningSummary.muted}

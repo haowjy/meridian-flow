@@ -8,6 +8,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { PropertyListField } from "@/components/properties/PropertyListField";
 import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
+import { Chip } from "@/components/ui/chip";
 import {
   Select,
   SelectContent,
@@ -15,11 +16,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { isPrimitiveList } from "@/core/properties/property-kind";
 import type { PropertyPath } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
-import { PropertyFieldRow, PropertyInlineRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  fieldIconForValue,
+  PropertyCheckbox,
+  PropertyFieldRow,
+  PropertyInlineRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import {
   type CloseField,
   InlineNumberField,
@@ -155,6 +161,8 @@ export function GenericFieldRow({
     setUnaddressable(!ok);
   };
 
+  const rowIcon = fieldIconForValue(value, resolvedShape);
+
   if (
     (resolvedShape.type === "bool" || resolvedShape.type === "any") &&
     typeof value === "boolean"
@@ -162,6 +170,7 @@ export function GenericFieldRow({
     return (
       <PropertyInlineRow
         rowRef={rowRef}
+        icon={rowIcon}
         label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
         labelHtmlFor={switchId}
         fieldId={fieldId}
@@ -185,12 +194,12 @@ export function GenericFieldRow({
           ) : null
         }
       >
-        <Switch
+        <PropertyCheckbox
           id={switchId}
-          aria-label={t`Value of ${fieldKey}`}
+          ariaLabel={t`Value of ${fieldKey}`}
           checked={value}
           disabled={!editable}
-          aria-readonly={held || undefined}
+          readOnly={held}
           onCheckedChange={(checked) => commitValue(checked)}
         />
         {unaddressable ? <UnaddressableRowNotice /> : null}
@@ -198,12 +207,40 @@ export function GenericFieldRow({
     );
   }
 
+  const isMultilineString =
+    (resolvedShape.type === "string" && resolvedShape.multiline) ||
+    (typeof value === "string" && value.includes("\n"));
+
+  const chipItems =
+    Array.isArray(value) && value.length > 0 && isPrimitiveList(value)
+      ? value.map((item) => String(item))
+      : null;
+
+  const summaryNode = chipItems ? (
+    <span className="flex flex-wrap items-center gap-1">
+      {chipItems.map((item, idx) => (
+        <Chip
+          key={`${item}#${idx}`}
+          kind="label"
+          tone="neutral"
+          className="max-w-full py-0 font-normal"
+        >
+          <span className="truncate">{item}</span>
+        </Chip>
+      ))}
+    </span>
+  ) : (
+    text
+  );
+
   return (
     <PropertyFieldRow
       rowRef={rowRef}
+      icon={rowIcon}
       label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
-      summary={text}
+      summary={summaryNode}
       mutedSummary={muted}
+      clampLines={isMultilineString ? 2 : 1}
       fieldId={fieldId}
       open={open}
       onToggle={onToggle}
