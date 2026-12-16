@@ -147,9 +147,11 @@ Import, dependency, baseline and Update behavior lives in
   and manifest when later edits leave the folder in place. Save the remaining
   Live package (or its deletion) to change what new chats use.
 - Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
-  don't edit the bundle. Only automatic grant uses offline sources; mark the
-  grant before importing so a failure never fails sign-in or retries on each
-  request.
+  don't edit the bundle. The automatic grant uses the same repository URL as
+  Import review; its offline commit pin names only the bytes to install, not a
+  version constraint for future Updates. An explicit tag in a URL is a constraint.
+  Mark the grant before importing so a failure never fails sign-in or retries
+  on each request.
 
 ### Agent models
 

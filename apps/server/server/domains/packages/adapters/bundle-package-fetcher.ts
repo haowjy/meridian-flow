@@ -12,7 +12,7 @@ import { normalizeSegments, readPackageArchive } from "./package-archive.js";
 const packages = [pins.root, ...pins.dependencies];
 
 export const writingPackSource = {
-  url: `https://github.com/${pins.root.repo}/tree/${pins.root.tag}`,
+  url: `https://github.com/${pins.root.repo}`,
   pin: { commit: pins.root.commit, ref: pins.root.tag, path: "" },
 } satisfies FetchRequest;
 
