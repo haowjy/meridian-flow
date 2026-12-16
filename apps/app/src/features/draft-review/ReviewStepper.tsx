@@ -47,7 +47,7 @@ export function ReviewStepper({
         )}
         aria-live="polite"
       >
-        <span aria-hidden className="invisible col-start-1 row-start-1">
+        <span aria-hidden className="invisible col-start-1 row-start-1 select-none">
           {reserve}
         </span>
         <span className="col-start-1 row-start-1">{shown}</span>

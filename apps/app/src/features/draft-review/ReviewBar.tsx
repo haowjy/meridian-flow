@@ -101,7 +101,7 @@ export function ReviewBar() {
         count={total}
         crosses={elsewhere}
         focusedIndex={focused < 0 ? -1 : before + focused}
-        disabled={total <= 1}
+        disabled={total === 0}
         onStep={step}
         touch={touch}
       />

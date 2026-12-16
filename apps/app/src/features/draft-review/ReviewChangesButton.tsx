@@ -45,7 +45,6 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
         <button
           type="button"
           aria-label={fullLabel}
-          aria-pressed={active || undefined}
           onClick={handleClick}
           className={cn(
             "focus-ring inline-grid h-6 min-w-[4.75rem] shrink-0 place-items-center rounded-md border border-transparent px-2 text-xs font-medium text-foreground transition-colors coarse:min-h-11",
@@ -53,9 +52,9 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
           )}
         >
           <span
-            aria-hidden={active || undefined}
+            aria-hidden
             className={cn(
-              "col-start-1 row-start-1 inline-flex items-center gap-1 whitespace-nowrap",
+              "col-start-1 row-start-1 inline-flex select-none items-center gap-1 whitespace-nowrap",
               active && "invisible",
             )}
           >
@@ -63,8 +62,11 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
             <span className="tabular-nums text-jade-text">{count}</span>
           </span>
           <span
-            aria-hidden={!active || undefined}
-            className={cn("col-start-1 row-start-1 whitespace-nowrap", !active && "invisible")}
+            aria-hidden
+            className={cn(
+              "col-start-1 row-start-1 select-none whitespace-nowrap",
+              !active && "invisible",
+            )}
           >
             <Trans>Done</Trans>
           </span>
