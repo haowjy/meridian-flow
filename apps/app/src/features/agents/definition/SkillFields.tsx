@@ -1,16 +1,20 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
+import type { FieldDef, SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { Plus } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
+import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
+import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { type AnchoredFindings, SKILL_OWNED_KEYS } from "./anchored-findings";
 import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
-import type { ReadableDefinitionReading } from "./definition-reading";
+import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
+import {
+  initialValueForShape,
+  liveKeyDiagnostics,
+  mergeLiveRowFindings,
+  partitionExtraFrontmatter,
+} from "./field-catalog";
 import { flowUseOf } from "./flow-use";
 import { GenericFieldRow } from "./GenericFieldRow";
 import type { WriteField } from "./use-field-write";
@@ -45,9 +49,6 @@ export function SkillFields({
   const userId = useId();
   const [modelUnaddressable, setModelUnaddressable] = useState(false);
   const [userUnaddressable, setUserUnaddressable] = useState(false);
-  const [addingCustom, setAddingCustom] = useState(false);
-  const [customKey, setCustomKey] = useState("");
-  const customInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleSwitch = (
     key: "model-invocable" | "user-invocable",
@@ -59,18 +60,42 @@ export function SkillFields({
     setUnaddressable(!ok);
   };
 
-  const extraEntries = reading.frontmatter.filter(([key]) => !SKILL_OWNED_KEYS.has(key));
+  const { catalog, catalogRows, unknownRows } = partitionExtraFrontmatter(
+    "skill",
+    reading,
+    SKILL_OWNED_KEYS,
+  );
   const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
+  const filePath = definitionPath("skill", slug);
 
-  const commitCustomKey = () => {
-    const trimmed = customKey.trim();
-    if (!trimmed || SKILL_OWNED_KEYS.has(trimmed) || existingKeys.has(trimmed)) return;
-    const ok = write([{ kind: "set", path: [trimmed], value: "" }], { discrete: true });
-    if (ok) {
-      setAddingCustom(false);
-      setCustomKey("");
-      onOpenField(trimmed);
+  const addCatalogField = (def: FieldDef) => {
+    const ok = write(
+      [{ kind: "set", path: [def.key], value: initialValueForShape(def.shape, def.default) }],
+      { discrete: true },
+    );
+    if (ok) onOpenField(def.key);
+  };
+
+  const primaryAddOptions: AddFieldOption[] = [];
+  const ignoredAddOptions: AddFieldOption[] = [];
+  for (const def of catalog) {
+    if (SKILL_OWNED_KEYS.has(def.key) || existingKeys.has(def.key) || def.status !== "current") {
+      continue;
     }
+    const option: AddFieldOption = {
+      id: def.key,
+      label: <span className="font-mono text-xs">{def.key}</span>,
+      summary: def.summary,
+      onSelect: () => addCatalogField(def),
+    };
+    if (flowUseOf("skill", def.key) === "ignores") ignoredAddOptions.push(option);
+    else primaryAddOptions.push(option);
+  }
+
+  const addCustomKey = (trimmed: string): boolean => {
+    const ok = write([{ kind: "set", path: [trimmed], value: "" }], { discrete: true });
+    if (ok) onOpenField(trimmed);
+    return ok;
   };
 
   return (
@@ -171,73 +196,59 @@ export function SkillFields({
         {userUnaddressable ? <UnaddressableRowNotice /> : null}
       </PropertyFieldRow>
 
-      {extraEntries.map(([key, value]) => (
+      {catalogRows.map(({ def, value }) => (
         <GenericFieldRow
-          key={key}
+          key={def.key}
           editor={editor}
-          path={[key]}
+          path={[def.key]}
           value={value}
-          flowUse={flowUseOf("skill", key)}
-          open={openFieldId === key}
-          onToggle={() => onToggleField(key)}
-          findings={findings.get(`field:${key}`)}
+          shape={def.shape}
+          helpSummary={def.summary}
+          flowUse={flowUseOf("skill", def.key)}
+          ignoredTooltip={t`It applies when this skill runs in another tool.`}
+          open={openFieldId === def.key}
+          onToggle={() => onToggleField(def.key)}
+          findings={findings.get(`field:${def.key}`)}
           editable={editable}
           held={held}
-          flashed={flashedFields.has(key)}
+          flashed={flashedFields.has(def.key)}
           write={write}
         />
       ))}
 
-      {editable && addingCustom ? (
-        <div className="flex items-center gap-1.5 px-2 py-1">
-          <input
-            ref={customInputRef}
-            type="text"
-            value={customKey}
-            onChange={(event) => setCustomKey(event.target.value)}
-            placeholder={t`Field name`}
-            aria-label={t`New field name`}
-            readOnly={held}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commitCustomKey();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                setAddingCustom(false);
-                setCustomKey("");
-              }
-            }}
-            onBlur={() => {
-              if (!customKey.trim()) setAddingCustom(false);
-              else commitCustomKey();
-            }}
-            className={cn(
-              PROPERTY_FIELD_CLASS,
-              "min-h-7 max-w-48 border-border-subtle bg-background py-1 font-mono text-xs text-foreground max-md:min-h-10",
-            )}
+      {unknownRows.map(([key, value]) => {
+        const { unknownDiagnostic, retiredDiagnostic } = liveKeyDiagnostics(reading, key);
+        const rowFindings = mergeLiveRowFindings(
+          findings.get(`field:${key}`),
+          [retiredDiagnostic, unknownDiagnostic],
+          filePath,
+        );
+        return (
+          <GenericFieldRow
+            key={key}
+            editor={editor}
+            path={[key]}
+            value={value}
+            unknownMark={unknownDiagnostic?.message}
+            open={openFieldId === key}
+            onToggle={() => onToggleField(key)}
+            findings={rowFindings}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(key)}
+            write={write}
           />
-        </div>
-      ) : editable ? (
-        <div className="mt-0.5 flex items-center px-1">
-          <button
-            type="button"
-            disabled={held}
-            data-definition-add-field=""
-            onClick={() => {
-              setAddingCustom(true);
-              requestAnimationFrame(() => customInputRef.current?.focus());
-            }}
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-10 max-md:px-2.5 coarse:min-h-10 coarse:px-2.5"
-          >
-            <Plus aria-hidden className="size-3" />
-            <span>
-              <Trans>Add</Trans>
-            </span>
-          </button>
-        </div>
-      ) : null}
+        );
+      })}
+
+      <AddFieldControl
+        primaryOptions={primaryAddOptions}
+        ignoredOptions={ignoredAddOptions}
+        editable={editable}
+        held={held}
+        canAddCustomKey={(key) => !SKILL_OWNED_KEYS.has(key) && !existingKeys.has(key)}
+        onAddCustomKey={addCustomKey}
+      />
     </div>
   );
 }

@@ -20,6 +20,8 @@ export function PropertyFieldRow({
   findings,
   badgeFindings,
   flowUse,
+  ignoredTooltip,
+  unknownMark,
   flashed = false,
   rowRef,
   indent = false,
@@ -34,6 +36,8 @@ export function PropertyFieldRow({
   findings?: readonly AgentFinding[];
   badgeFindings?: readonly AgentFinding[];
   flowUse?: FlowUse;
+  ignoredTooltip?: string;
+  unknownMark?: string;
   flashed?: boolean;
   rowRef?: Ref<HTMLDivElement>;
   indent?: boolean;
@@ -68,17 +72,21 @@ export function PropertyFieldRow({
         <span
           className={cn(
             "min-w-0 flex-1 truncate",
-            mutedSummary || ignored ? "text-muted-foreground" : "text-foreground",
+            mutedSummary || ignored || unknownMark ? "text-muted-foreground" : "text-foreground",
           )}
         >
           {summary}
         </span>
         {ignored ? (
           <span
-            title={t`It applies when this Agent runs in another tool.`}
+            title={ignoredTooltip ?? t`It applies when this Agent runs in another tool.`}
             className="shrink-0 text-[0.6875rem] text-muted-foreground"
           >
             <Trans>Flow doesn't use this</Trans>
+          </span>
+        ) : unknownMark ? (
+          <span title={unknownMark} className="shrink-0 text-[0.6875rem] text-muted-foreground">
+            <Trans>Mars doesn't read this</Trans>
           </span>
         ) : null}
         {!open && (hasError || hasWarning) ? (
@@ -129,7 +137,11 @@ export function FieldFindings({
           key={`${finding.code}:${finding.path.join(".")}:${index}`}
           className={cn(
             "text-xs leading-4",
-            finding.severity === "error" ? "text-destructive" : "text-warning-ink",
+            finding.severity === "error"
+              ? "text-destructive"
+              : finding.severity === "warning"
+                ? "text-warning-ink"
+                : "text-muted-foreground",
           )}
         >
           {findingSentence(finding)}

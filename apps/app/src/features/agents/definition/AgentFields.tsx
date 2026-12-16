@@ -1,23 +1,26 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFiles } from "@meridian/contracts/agents";
-import type { AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
+import type { FieldDef, AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
-import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
-import { ListRow } from "@/components/ui/list-row";
-import { ResponsivePicker } from "@/components/ui/responsive-menu";
+import { X } from "lucide-react";
+import { useState } from "react";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import type { PropertyChange } from "@/core/properties/yaml-write";
-import { cn } from "@/lib/utils";
+import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { AgentModelsField } from "./AgentModelsField";
 import { AgentSkillsField, AgentSubagentsField } from "./AgentTokensField";
 import { AgentToolsField } from "./AgentToolsField";
 import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
 import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
-import type { ReadableDefinitionReading } from "./definition-reading";
+import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
+import {
+  initialValueForShape,
+  liveKeyDiagnostics,
+  mergeLiveRowFindings,
+  partitionExtraFrontmatter,
+} from "./field-catalog";
 import { flowUseOf } from "./flow-use";
 import { GenericFieldRow } from "./GenericFieldRow";
 import { readAgentToolRules, summarizeRole } from "./property-summaries";
@@ -60,10 +63,6 @@ export function AgentFields({
   const [revealedOptional, setRevealedOptional] = useState<ReadonlySet<OptionalAgentField>>(
     () => new Set(),
   );
-  const [addPickerOpen, setAddPickerOpen] = useState(false);
-  const [addingCustom, setAddingCustom] = useState(false);
-  const [customKey, setCustomKey] = useState("");
-  const customInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveRole: RoleValue | null =
     fields.mode === "primary" ? "primary" : fields.mode === "subagent" ? "subagent" : null;
@@ -124,16 +123,13 @@ export function AgentFields({
     revealedOptional.has("tools") ||
     openFieldId === "tools";
 
-  const extraEntries = reading.frontmatter.filter(([key]) => !AGENT_OWNED_KEYS.has(key));
+  const { catalog, catalogByKey, catalogRows, unknownRows } = partitionExtraFrontmatter(
+    "agent",
+    reading,
+    AGENT_OWNED_KEYS,
+  );
   const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
-
-  const hiddenOptional: Array<{ id: OptionalAgentField; label: string }> = [
-    ...(!hasDescription ? [{ id: "description" as const, label: t`Description` }] : []),
-    ...(!hasEffort ? [{ id: "effort" as const, label: t`Reasoning` }] : []),
-    ...(!hasSkills ? [{ id: "skills" as const, label: t`Skills` }] : []),
-    ...(!hasSubagents ? [{ id: "subagents" as const, label: t`Can call` }] : []),
-    ...(!hasTools ? [{ id: "tools" as const, label: t`Tools` }] : []),
-  ];
+  const filePath = definitionPath("agent", slug);
 
   const revealOptional = (id: OptionalAgentField) => {
     setRevealedOptional((prev) => {
@@ -144,15 +140,86 @@ export function AgentFields({
     onOpenField(id);
   };
 
-  const commitCustomKey = () => {
-    const trimmed = customKey.trim();
-    if (!trimmed || AGENT_OWNED_KEYS.has(trimmed) || existingKeys.has(trimmed)) return;
-    const ok = write([{ kind: "set", path: [trimmed], value: "" }], { discrete: true });
-    if (ok) {
-      setAddingCustom(false);
-      setCustomKey("");
-      onOpenField(trimmed);
+  const addCatalogField = (def: FieldDef) => {
+    const ok = write(
+      [{ kind: "set", path: [def.key], value: initialValueForShape(def.shape, def.default) }],
+      { discrete: true },
+    );
+    if (ok) onOpenField(def.key);
+  };
+
+  const primaryAddOptions: AddFieldOption[] = [
+    ...(!hasDescription
+      ? [
+          {
+            id: "description",
+            label: t`Description`,
+            summary: catalogByKey.get("description")?.summary,
+            onSelect: () => revealOptional("description"),
+          },
+        ]
+      : []),
+    ...(!hasEffort
+      ? [
+          {
+            id: "effort",
+            label: t`Reasoning`,
+            summary: catalogByKey.get("effort")?.summary,
+            onSelect: () => revealOptional("effort"),
+          },
+        ]
+      : []),
+    ...(!hasSkills
+      ? [
+          {
+            id: "skills",
+            label: t`Skills`,
+            summary: catalogByKey.get("skills")?.summary,
+            onSelect: () => revealOptional("skills"),
+          },
+        ]
+      : []),
+    ...(!hasSubagents
+      ? [
+          {
+            id: "subagents",
+            label: t`Can call`,
+            summary: catalogByKey.get("subagents")?.summary,
+            onSelect: () => revealOptional("subagents"),
+          },
+        ]
+      : []),
+    ...(!hasTools
+      ? [
+          {
+            id: "tools",
+            label: t`Tools`,
+            summary: catalogByKey.get("tools")?.summary,
+            onSelect: () => revealOptional("tools"),
+          },
+        ]
+      : []),
+  ];
+
+  const ignoredAddOptions: AddFieldOption[] = [];
+  for (const def of catalog) {
+    if (AGENT_OWNED_KEYS.has(def.key) || existingKeys.has(def.key) || def.status !== "current") {
+      continue;
     }
+    const option: AddFieldOption = {
+      id: def.key,
+      label: <span className="font-mono text-xs">{def.key}</span>,
+      summary: def.summary,
+      onSelect: () => addCatalogField(def),
+    };
+    if (flowUseOf("agent", def.key) === "ignores") ignoredAddOptions.push(option);
+    else primaryAddOptions.push(option);
+  }
+
+  const addCustomKey = (trimmed: string): boolean => {
+    const ok = write([{ kind: "set", path: [trimmed], value: "" }], { discrete: true });
+    if (ok) onOpenField(trimmed);
+    return ok;
   };
 
   return (
@@ -311,102 +378,58 @@ export function AgentFields({
         />
       ) : null}
 
-      {extraEntries.map(([key, value]) => (
+      {catalogRows.map(({ def, value }) => (
         <GenericFieldRow
-          key={key}
+          key={def.key}
           editor={editor}
-          path={[key]}
+          path={[def.key]}
           value={value}
-          flowUse={flowUseOf("agent", key)}
-          open={openFieldId === key}
-          onToggle={() => onToggleField(key)}
-          findings={findings.get(`field:${key}`)}
+          shape={def.shape}
+          helpSummary={def.summary}
+          flowUse={flowUseOf("agent", def.key)}
+          open={openFieldId === def.key}
+          onToggle={() => onToggleField(def.key)}
+          findings={findings.get(`field:${def.key}`)}
           editable={editable}
           held={held}
-          flashed={flashedFields.has(key)}
+          flashed={flashedFields.has(def.key)}
           write={write}
         />
       ))}
 
-      {editable && addingCustom ? (
-        <div className="flex items-center gap-1.5 px-2 py-1">
-          <input
-            ref={customInputRef}
-            type="text"
-            value={customKey}
-            onChange={(event) => setCustomKey(event.target.value)}
-            placeholder={t`Field name`}
-            aria-label={t`New field name`}
-            readOnly={held}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commitCustomKey();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                setAddingCustom(false);
-                setCustomKey("");
-              }
-            }}
-            onBlur={() => {
-              if (!customKey.trim()) setAddingCustom(false);
-              else commitCustomKey();
-            }}
-            className={cn(
-              PROPERTY_FIELD_CLASS,
-              "min-h-7 max-w-48 border-border-subtle bg-background py-1 font-mono text-xs text-foreground max-md:min-h-10",
-            )}
+      {unknownRows.map(([key, value]) => {
+        const { unknownDiagnostic, retiredDiagnostic } = liveKeyDiagnostics(reading, key);
+        const rowFindings = mergeLiveRowFindings(
+          findings.get(`field:${key}`),
+          [retiredDiagnostic, unknownDiagnostic],
+          filePath,
+        );
+        return (
+          <GenericFieldRow
+            key={key}
+            editor={editor}
+            path={[key]}
+            value={value}
+            unknownMark={unknownDiagnostic?.message}
+            open={openFieldId === key}
+            onToggle={() => onToggleField(key)}
+            findings={rowFindings}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(key)}
+            write={write}
           />
-        </div>
-      ) : editable ? (
-        <div className="mt-0.5 flex items-center px-1">
-          <ResponsivePicker
-            title={t`Add field`}
-            open={addPickerOpen}
-            onOpenChange={setAddPickerOpen}
-            trigger={
-              <button
-                type="button"
-                disabled={held}
-                data-definition-add-field=""
-                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-10 max-md:px-2.5 coarse:min-h-10 coarse:px-2.5"
-              >
-                <Plus aria-hidden className="size-3" />
-                <span>
-                  <Trans>Add</Trans>
-                </span>
-              </button>
-            }
-          >
-            <ul className="flex flex-col">
-              {hiddenOptional.map((item) => (
-                <li key={item.id}>
-                  <ListRow
-                    density="menu"
-                    title={item.label}
-                    onOpen={() => {
-                      setAddPickerOpen(false);
-                      revealOptional(item.id);
-                    }}
-                  />
-                </li>
-              ))}
-              <li>
-                <ListRow
-                  density="menu"
-                  title={t`Custom field…`}
-                  onOpen={() => {
-                    setAddPickerOpen(false);
-                    setAddingCustom(true);
-                    requestAnimationFrame(() => customInputRef.current?.focus());
-                  }}
-                />
-              </li>
-            </ul>
-          </ResponsivePicker>
-        </div>
-      ) : null}
+        );
+      })}
+
+      <AddFieldControl
+        primaryOptions={primaryAddOptions}
+        ignoredOptions={ignoredAddOptions}
+        editable={editable}
+        held={held}
+        canAddCustomKey={(key) => !AGENT_OWNED_KEYS.has(key) && !existingKeys.has(key)}
+        onAddCustomKey={addCustomKey}
+      />
     </div>
   );
 }
