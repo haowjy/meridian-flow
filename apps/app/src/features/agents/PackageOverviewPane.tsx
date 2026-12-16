@@ -145,7 +145,7 @@ export function PackageOverviewPane({
               </span>
             ) : null}
             <span>{scopeLabel}</span>
-            {importInfo && !importInfo.chosen && importInfo.requiredBy.length > 0 ? (
+            {importInfo && importInfo.requiredBy.length > 0 ? (
               <span>{t`Required by ${importInfo.requiredBy.join(", ")}`}</span>
             ) : null}
           </div>
