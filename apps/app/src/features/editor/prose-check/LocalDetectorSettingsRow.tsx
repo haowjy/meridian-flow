@@ -35,32 +35,27 @@ export function LocalDetectorSettingsRow() {
 
   switch (state.kind) {
     case "unsupported": {
-      subtitle = <Trans>Not supported on this browser or device</Trans>;
+      subtitle = <Trans>Not available in this browser</Trans>;
       controls = state.cached ? removeButton : null;
       break;
     }
     case "not_downloaded": {
       if (state.lastError === "storage") {
-        subtitle = <Trans>Not enough browser storage (needs ~1.2 GB free)</Trans>;
+        subtitle = <Trans>Needs about 1.2 GB of free space</Trans>;
         controls = (
           <Button size="sm" onClick={() => detector.retry()}>
             <Trans>Retry</Trans>
           </Button>
         );
       } else if (state.lastError) {
-        subtitle = <Trans>Couldn’t download (no partial files kept)</Trans>;
+        subtitle = <Trans>Couldn’t download</Trans>;
         controls = (
           <Button size="sm" onClick={() => detector.retry()}>
             <Trans>Retry</Trans>
           </Button>
         );
       } else {
-        subtitle =
-          state.backend === "gpu" ? (
-            <Trans>Not downloaded ({downloadMb} MB, runs on GPU)</Trans>
-          ) : (
-            <Trans>Not downloaded ({downloadMb} MB, runs on CPU)</Trans>
-          );
+        subtitle = <Trans>{downloadMb} MB download</Trans>;
         controls = (
           <Button size="sm" onClick={() => detector.download()}>
             <Trans>Download</Trans>
@@ -102,19 +97,13 @@ export function LocalDetectorSettingsRow() {
           </div>
         );
       } else {
-        subtitle = !state.enabled ? (
-          <Trans>Turned off ({downloadMb} MB cached, 0 MB active)</Trans>
-        ) : state.backend === "gpu" ? (
-          <Trans>Ready on GPU ({downloadMb} MB)</Trans>
-        ) : (
-          <Trans>Ready on CPU ({downloadMb} MB)</Trans>
-        );
+        subtitle = <Trans>Downloaded ({downloadMb} MB)</Trans>;
         controls = (
           <div className="flex items-center gap-2.5">
             <Switch
               checked={state.enabled}
               onCheckedChange={(on) => detector.setEnabled(on)}
-              aria-label={t`Local AI detector`}
+              aria-label={t`AI check`}
             />
             {removeButton}
           </div>
@@ -129,14 +118,14 @@ export function LocalDetectorSettingsRow() {
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="text-sm font-medium text-foreground">
-            <Trans>Local AI detector</Trans>
+            <Trans>AI check</Trans>
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
         </div>
         {controls ? <div className="shrink-0">{controls}</div> : null}
       </div>
       {progressPct !== null ? (
-        <Progress value={progressPct} label={t`Downloading local detector`} className="w-full" />
+        <Progress value={progressPct} label={t`Downloading AI check`} className="w-full" />
       ) : null}
     </div>
   );

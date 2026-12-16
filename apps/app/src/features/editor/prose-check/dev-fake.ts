@@ -658,7 +658,7 @@ function fakeResult(
         start: span.start,
         end: span.end,
         excerpt: block.text.slice(span.start, span.end),
-        label: profile.band === "high" ? "High phrasing signal" : "Elevated phrasing signal",
+        label: "May read as AI-written",
         strength: profile.score,
       });
     }

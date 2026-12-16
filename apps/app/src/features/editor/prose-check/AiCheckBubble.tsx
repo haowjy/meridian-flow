@@ -43,8 +43,6 @@ type AiCheckBubbleProps = {
   onOpenSettings: () => void;
 };
 
-const MAX_LIST_ROWS = 4;
-
 export function AiCheckBubble({
   detector,
   documentCheck,
@@ -59,6 +57,7 @@ export function AiCheckBubble({
   onOpenSettings,
 }: AiCheckBubbleProps) {
   const { state } = detector;
+  const elevatedCount = elevated.length;
 
   if (state.kind === "unsupported") return null;
 
@@ -70,7 +69,6 @@ export function AiCheckBubble({
         <BubbleFrame>
           <BubbleHeader
             title={<Trans>AI check</Trans>}
-            subtitle={<Trans>Local detector inactive</Trans>}
             right={
               <Button variant="quiet" size="meta" onClick={onOpenSettings}>
                 <Trans>Settings</Trans>
@@ -81,21 +79,13 @@ export function AiCheckBubble({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-foreground">
-                  {isStorage ? (
-                    <Trans>Not enough browser storage</Trans>
-                  ) : (
-                    <Trans>Couldn’t download</Trans>
-                  )}
+                  {isStorage ? <Trans>Not enough space</Trans> : <Trans>Couldn’t download</Trans>}
                 </div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {isStorage ? (
-                    <Trans>
-                      Free about 1.2 GB of space to download the {downloadMb} MB local detector.
-                    </Trans>
-                  ) : (
-                    <Trans>No partial files were kept on this device.</Trans>
-                  )}
-                </div>
+                {isStorage ? (
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    <Trans>Free about 1.2 GB, then retry.</Trans>
+                  </div>
+                ) : null}
               </div>
               <Button
                 variant={isStorage ? "ghost" : "default"}
@@ -114,16 +104,13 @@ export function AiCheckBubble({
       <BubbleFrame>
         <BubbleHeader
           title={<Trans>AI check</Trans>}
-          subtitle={<Trans>Checks the current document locally</Trans>}
+          subtitle={<Trans>Flags paragraphs that may read as AI-written</Trans>}
         />
         <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-foreground">
-                <Trans>Local detector</Trans>
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">
-                <Trans>{downloadMb} MB once, stays on this device</Trans>
+              <div className="text-xs text-foreground">
+                <Trans>{downloadMb} MB download</Trans>
               </div>
             </div>
             <Button size="xs" onClick={() => detector.download()}>
@@ -148,15 +135,12 @@ export function AiCheckBubble({
       <BubbleFrame>
         <BubbleHeader
           title={<Trans>AI check</Trans>}
-          subtitle={<Trans>Checks the current document locally</Trans>}
+          subtitle={<Trans>Flags paragraphs that may read as AI-written</Trans>}
         />
         <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-foreground">
-                <Trans>Local detector</Trans>
-              </div>
-              <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+              <div className="text-xs tabular-nums text-foreground">
                 <Trans>
                   Downloading {receivedMb} of {totalMb} MB
                 </Trans>
@@ -166,7 +150,7 @@ export function AiCheckBubble({
               <Trans>Cancel</Trans>
             </Button>
           </div>
-          <Progress value={pct} label={t`Downloading local detector`} className="w-full" />
+          <Progress value={pct} label={t`Downloading AI check`} className="w-full" />
         </div>
       </BubbleFrame>
     );
@@ -178,7 +162,6 @@ export function AiCheckBubble({
       <BubbleFrame>
         <BubbleHeader
           title={<Trans>AI check</Trans>}
-          subtitle={<Trans>Local detector inactive</Trans>}
           right={
             <Button variant="quiet" size="meta" onClick={onOpenSettings}>
               <Trans>Settings</Trans>
@@ -188,11 +171,8 @@ export function AiCheckBubble({
         <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-foreground">
-                <Trans>Local detector turned off</Trans>
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">
-                <Trans>{downloadMb} MB stays cached on this device (0 MB active memory).</Trans>
+              <div className="text-xs text-foreground">
+                <Trans>Turned off</Trans>
               </div>
             </div>
             <Button size="xs" onClick={() => detector.setEnabled(true)}>
@@ -210,7 +190,6 @@ export function AiCheckBubble({
       <BubbleFrame>
         <BubbleHeader
           title={<Trans>AI check</Trans>}
-          subtitle={<Trans>Local detector inactive</Trans>}
           right={
             <Button variant="quiet" size="meta" onClick={onOpenSettings}>
               <Trans>Settings</Trans>
@@ -220,11 +199,8 @@ export function AiCheckBubble({
         <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-ink-fill p-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-foreground">
-                <Trans>Local detector stopped</Trans>
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">
-                <Trans>Ran into a runtime or memory error on this device.</Trans>
+              <div className="text-xs text-foreground">
+                <Trans>Stopped after an error</Trans>
               </div>
             </div>
             <Button size="xs" onClick={() => detector.retry()}>
@@ -241,25 +217,17 @@ export function AiCheckBubble({
     const isPaused = documentCheck.status.kind === "paused";
     const { done, total } = documentCheck.status;
     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-    const isCpu = documentCheck.backend === "cpu" || state.backend === "cpu";
-    const topElevated = elevated.slice(0, MAX_LIST_ROWS - 1);
     const nextPending = pending[0] ?? null;
 
     return (
       <BubbleFrame>
         <BubbleHeader
-          title={isPaused ? <Trans>AI check paused</Trans> : <Trans>Scoring in background</Trans>}
+          title={isPaused ? <Trans>AI check paused</Trans> : <Trans>Checking</Trans>}
           subtitle={
             <span className="tabular-nums">
-              {isCpu ? (
-                <Trans>
-                  CPU mode ({done} of {total} paragraphs)
-                </Trans>
-              ) : (
-                <Trans>
-                  {done} of {total} paragraphs
-                </Trans>
-              )}
+              <Trans>
+                {done} of {total} paragraphs
+              </Trans>
             </span>
           }
           right={
@@ -275,19 +243,13 @@ export function AiCheckBubble({
 
         <Progress value={pct} label={t`Paragraphs checked`} className="w-full" />
 
-        {topElevated.length > 0 || nextPending ? (
-          <div className="flex flex-col gap-0.5">
-            {topElevated.map((item) => (
+        {elevated.length > 0 || nextPending ? (
+          <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
+            {elevated.map((item) => (
               <FindingJumpRow
                 key={item.block.blockId}
                 snippet={item.snippet}
-                meta={
-                  item.band === "high" ? (
-                    <Trans>Paragraph {item.block.paragraphNumber} (high phrasing signal)</Trans>
-                  ) : (
-                    <Trans>Paragraph {item.block.paragraphNumber} (elevated signal)</Trans>
-                  )
-                }
+                meta={<Trans>Paragraph {item.block.paragraphNumber}</Trans>}
                 badge={`${item.pct}%`}
                 band={item.band}
                 onClick={() => onJumpToParagraph(item.block.blockId)}
@@ -298,9 +260,9 @@ export function AiCheckBubble({
                 snippet={nextPending.snippet}
                 meta={
                   isPaused ? (
-                    <Trans>Paragraph {nextPending.block.paragraphNumber} (paused)</Trans>
+                    <Trans>Paragraph {nextPending.block.paragraphNumber}, paused</Trans>
                   ) : (
-                    <Trans>Paragraph {nextPending.block.paragraphNumber} (scoring next)</Trans>
+                    <Trans>Paragraph {nextPending.block.paragraphNumber}, next</Trans>
                   )
                 }
                 badge="…"
@@ -319,20 +281,17 @@ export function AiCheckBubble({
           disabled={elevated.length === 0}
           onClick={onSendFindings}
         >
-          <Trans>Send findings to chat</Trans>
+          <Trans>Ask AI about all {elevatedCount}</Trans>
         </Button>
       </BubbleFrame>
     );
   }
 
   // 6. Ready (done / idle)
-  const topElevated = elevated.slice(0, MAX_LIST_ROWS);
-
   return (
     <BubbleFrame>
       <BubbleHeader
         title={<Trans>AI check</Trans>}
-        subtitle={<Trans>Preliminary phrasing signal</Trans>}
         right={
           <Button variant="quiet" size="meta" onClick={onOpenSettings}>
             <Trans>Settings</Trans>
@@ -358,18 +317,12 @@ export function AiCheckBubble({
             </div>
           </div>
 
-          <div className="flex flex-col gap-0.5">
-            {topElevated.map((item) => (
+          <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
+            {elevated.map((item) => (
               <FindingJumpRow
                 key={item.block.blockId}
                 snippet={item.snippet}
-                meta={
-                  item.band === "high" ? (
-                    <Trans>Paragraph {item.block.paragraphNumber} (high phrasing signal)</Trans>
-                  ) : (
-                    <Trans>Paragraph {item.block.paragraphNumber} (elevated signal)</Trans>
-                  )
-                }
+                meta={<Trans>Paragraph {item.block.paragraphNumber}</Trans>}
                 badge={`${item.pct}%`}
                 band={item.band}
                 onClick={() => onJumpToParagraph(item.block.blockId)}
@@ -379,7 +332,7 @@ export function AiCheckBubble({
         </>
       ) : (
         <p className="rounded-md bg-ink-fill px-2.5 py-2 text-xs text-muted-foreground">
-          <Trans>No elevated passages in this document.</Trans>
+          <Trans>Nothing flagged.</Trans>
         </p>
       )}
 
@@ -391,7 +344,7 @@ export function AiCheckBubble({
         disabled={elevated.length === 0}
         onClick={onSendFindings}
       >
-        <Trans>Send findings to chat</Trans>
+        <Trans>Ask AI about all {elevatedCount}</Trans>
       </Button>
     </BubbleFrame>
   );
@@ -415,14 +368,16 @@ function BubbleHeader({
   right,
 }: {
   title: React.ReactNode;
-  subtitle: React.ReactNode;
+  subtitle?: React.ReactNode;
   right?: React.ReactNode;
 }) {
   return (
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0">
         <div className="text-[13px] font-semibold leading-snug text-foreground">{title}</div>
-        <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{subtitle}</div>
+        {subtitle ? (
+          <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{subtitle}</div>
+        ) : null}
       </div>
       {right ? <div className="shrink-0">{right}</div> : null}
     </div>

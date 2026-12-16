@@ -31,7 +31,7 @@ function trimExcerpt(value: string, maxChars = MAX_SNIPPET_CHARS): string {
 }
 
 /**
- * Formats the collapsed `FoldedOccurrence` payload for both "Send findings to chat"
+ * Formats the collapsed `FoldedOccurrence` payload for both the AI check bubble's "Ask AI about all"
  * (whole document) and finding popover "Ask AI" (single paragraph/finding).
  *
  * Wording follows `.agy/skills/ai-checker/SKILL.md` and `information-architecture.md` §3.5:
@@ -46,12 +46,12 @@ export function formatPreliminaryCheckTurn(
   const single = count === 1 ? ordered[0] : null;
 
   const summary = single
-    ? `Preliminary AI check: ${title} (Paragraph ${single.paragraphNumber})`
-    : `Preliminary AI check: ${title} (${count} ${count === 1 ? "paragraph" : "paragraphs"})`;
+    ? `AI check: ${title} (Paragraph ${single.paragraphNumber})`
+    : `AI check: ${title} (${count} ${count === 1 ? "paragraph" : "paragraphs"})`;
 
   const intro = single
-    ? `Preliminary AI-cadence check on ${title}, Paragraph ${single.paragraphNumber} (local detector).`
-    : `Preliminary AI-cadence check on ${title} (local detector).`;
+    ? `Preliminary AI-cadence check on ${title}, Paragraph ${single.paragraphNumber}.`
+    : `Preliminary AI-cadence check on ${title}.`;
 
   const guidance =
     "These scores are surface-phrasing signals only, not verdicts: human prose can score high, and AI prose can score low. " +

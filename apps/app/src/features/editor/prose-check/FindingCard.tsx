@@ -135,24 +135,15 @@ function FindingCardBody({
             isHigh ? "bg-destructive-tint text-cinnabar" : "bg-warning-tint text-warning-ink",
           )}
         >
-          <Trans>{pct}% AI signal</Trans>
+          {pct}%
         </span>
       </div>
 
-      <p className="m-0 text-xs leading-relaxed text-muted-foreground">
-        <Trans>
-          Local detector flagged this phrasing in a paragraph scoring {pct}%. Re-read in context to
-          judge whether it reads stiff.
-        </Trans>
-      </p>
-
-      <p className="m-0 text-[11px] text-muted-foreground">
-        {isCpuTruncated ? (
-          <Trans>Preliminary signal only, not a verdict. First ~200 words scored on CPU.</Trans>
-        ) : (
-          <Trans>Preliminary signal only, not a verdict.</Trans>
-        )}
-      </p>
+      {isCpuTruncated ? (
+        <p className="m-0 text-[11px] text-muted-foreground">
+          <Trans>Only the first ~200 words were checked.</Trans>
+        </p>
+      ) : null}
 
       <div className="flex items-center gap-1.5 pt-1">
         <Button size="xs" onClick={onAskAi}>

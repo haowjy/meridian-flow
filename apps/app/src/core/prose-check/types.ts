@@ -7,7 +7,7 @@ export type FlaggedSpan = {
   start: number;
   end: number;
   excerpt: string;
-  /** Short title shown in popover ("Elevated phrasing signal"). */
+  /** Short title shown in popover ("May read as AI-written"). */
   label: string;
   /** Per-span mean c_tok logit. */
   strength: number;

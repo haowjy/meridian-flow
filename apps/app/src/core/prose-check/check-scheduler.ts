@@ -29,7 +29,7 @@ const MOUNT_DELAY_MS = 2_000;
 const TYPING_DEBOUNCE_MS = 2_500;
 /** A released view keeps the worker this long, so switching documents doesn't reload it. */
 const RELEASE_UNLOAD_MS = 2_000;
-const FINDING_LABEL = "Elevated phrasing signal";
+const FINDING_LABEL = "May read as AI-written";
 
 type Backend = "gpu" | "cpu";
 
