@@ -44,7 +44,6 @@ import { recentOpening } from "../context/recent-opening";
 import { useRecordOpenedDocument } from "../context/use-record-opened-document";
 import type { PanePlace } from "../pane-place";
 import { useChatNavigation } from "../routing/chat-navigation";
-import type { ReviewTarget } from "../routing/project-address";
 import { type Item, useShownDraft } from "../views";
 import {
   type Described,
@@ -375,7 +374,7 @@ export function SideViewProvider({
           ...(item.workId ? { workId: item.workId } : {}),
           ...(item.rootThreadId ? { rootThreadId: item.rootThreadId } : {}),
           ...(item.mount ? { mount: item.mount } : {}),
-          ...(draft?.review ? { review: draft.review } : {}),
+          ...(draft?.review ? { review: true as const } : {}),
           ...(draft?.review && draft.changeId ? { changeId: draft.changeId } : {}),
         });
       } else writeLastShownChat(accountId, projectId, item.chatId);
@@ -473,7 +472,7 @@ export type PlacedItem =
 
 export type Place = (
   item: PlacedItem,
-  draft?: DraftPin & { review?: ReviewTarget; changeId?: string },
+  draft?: DraftPin & { review?: true; changeId?: string },
 ) => PanePlace;
 
 export function usePlace(): Place {

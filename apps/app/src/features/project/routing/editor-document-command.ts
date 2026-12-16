@@ -13,12 +13,7 @@ import {
 } from "./local-document-address";
 import { reviewOpenedFromMark } from "./main-review";
 import type { OpenContextRoute } from "./ProjectNavigationContext";
-import {
-  type ProjectAddress,
-  type ProjectDestination,
-  type ReviewTarget,
-  scratchOwnerKey,
-} from "./project-address";
+import { type ProjectAddress, type ProjectDestination, scratchOwnerKey } from "./project-address";
 import type { createProjectNavigation } from "./project-navigation";
 
 type Navigation = ReturnType<typeof createProjectNavigation>;
@@ -174,7 +169,7 @@ export function prepareEditorDestination(
   address: ProjectAddress,
   target: ContextRouteRequest,
   itemKey?: string,
-  review?: ReviewTarget,
+  review?: true,
   changeId?: string,
 ) {
   const destination: ProjectDestination = target.path

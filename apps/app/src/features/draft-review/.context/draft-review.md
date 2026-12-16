@@ -11,29 +11,37 @@ A draft-only chapter forks over empty Live; see the
 
 A draft page with changes reviews against Live without an address; the
 clean view lives in the page's `ReviewSurface`; it and the focused change
-reset when the document or draft changes. Main's address names any other review
-target and its focused change; the side keeps the same in its slot, as it has
-no address. Open can push a review entry;
-Close and Escape go Back only if the entry belongs to that review, otherwise
-replace. Stepper and target changes replace, so Back doesn't visit every
-change. An inner menu, dialog or field gets Escape before the review.
+reset when the document or draft changes. Main's address can also carry
+`?review=live` and the focused change; the side keeps the same in its slot,
+as it has no address. Open can push a review entry; Close and Escape go Back
+only if the entry belongs to that review, otherwise replace. Stepper moves
+replace, so Back doesn't visit every change. An inner menu, dialog or field
+gets Escape before the review.
 
-Keep the Loro sync plugin before Review Changes in ProseMirror state order (TipTap reverses extensions at equal priority). Review reads the just-written fork for splits, joins and changes to linked groups. Text alone cannot change piece links, but typing a linked block back to its Live text can split a review row. The surface uses row membership and kinds for navigation, not word diffs: read current words from plugin state, not the last published list.
+Keep the Loro sync plugin before Review Changes in ProseMirror state order
+(TipTap reverses extensions at equal priority). `loroSyncPlugin` reports
+`writtenTextBlocks` for local text-only writes so Review Changes updates
+affected rows incrementally and falls back to reading the just-written fork
+for splits, joins, restores, or linked-group changes. Text alone cannot
+change piece links, but typing a linked block back to its Live text can
+split a review row. Config-only updates (focus, layout, hidden rows,
+permissions) redraw decorations without recomputing rows. The surface uses
+row membership and kinds for navigation, not word diffs: read current rows
+and words from plugin state, not the last published list.
 
-The formatting toolbar stays intact in Review mode: `[⊞] [Draft ⌄] [Changes N]` keeps the side-by-side toggle to the left of `Draft ⌄` so `Draft ⌄` and `Changes N` stay anchored horizontally when toggling clean view, while review always compares the active Draft against Live. Opening any Draft with pending changes shows diffs by default; clicking `Changes N` toggles clean view (`ReviewSurface.cleanKey`) on or off without navigating. Stepper and whole-file actions float in a bottom-center review dock (`EditorSurfaceFrame`) aligned with the resting chat composer. Layout is a device preference, not an address. Inline mode draws deleted word runs as non-editable `Decoration.widget` spans at the exact draft offset inside same-type edited textblocks, falling back to block-level widgets for removed blocks, type/attribute changes, notes, and frontmatter. Side-by-side serializes the reference column through `DOMSerializer` with `nestingAttrs` for lists/quotes, paired with a static `LIVE` / `DRAFT` `ReviewSideHeader` in `EditorSurfaceFrame`'s subheader slot. Per-change `Discard`/`Apply` pills appear on focus or hover. Keep old text in decorations so Undo and Loro see only the draft. A draft-only document can be inspected per change but applied or discarded only as a chapter.
+The formatting toolbar stays intact in Review mode: `[⊞] [Draft ⌄] [Changes N]` keeps the side-by-side toggle to the left of `Draft ⌄` so `Draft ⌄` and `Changes N` stay anchored horizontally when toggling clean view, while review always compares the active Draft against Live. Opening any Draft with pending changes shows diffs by default; clicking `Changes N` toggles clean view (`ReviewSurface.cleanKey`) on or off without navigating. Stepper and whole-file actions float in a bottom-center review dock (`EditorSurfaceFrame`) aligned with the resting chat composer. Layout is a device preference, not an address. 
 
-ProseMirror reuses a widget's click handlers along with its DOM. Its key
-must include the comparison target and actions as well as drawn content,
-or a widget reused against another draft can still press Live. **Take** copies a paragraph from another draft into the current draft. It uses
-the source block and draft IDs ([`takenBlockId`](../../../core/editor/extensions/review-changes/review-rows.ts)),
-not text equality: a
-repeat Take shouldn't duplicate a block and applying both drafts shouldn't
-merge their text into the same block. Comparing with another file is read-only.
+Never insert a review node inside an editable textblock. Inline non-editable nodes break caret movement, Backspace, selection and IME composition. Inline deletions must be CSS-generated content on the draft, not document text or widget children. A deletion follows the preceding draft grapheme, or precedes the first one at the start of a block; only an empty block carries it on the block itself, whose `::before` list markers own. Replacements put the draft first so typing never pushes it behind a deleted word. Removed blocks, type/attribute changes, notes, and frontmatter still use block-level widgets. Side-by-side serializes the reference column through `DOMSerializer` with `nestingAttrs` for lists/quotes, paired with a static `LIVE` / `DRAFT` `ReviewSideHeader` in `EditorSurfaceFrame`'s subheader slot. Each change has one `Discard`/`Apply` pill beside its first block. The stepper follows the selection head in a changed block; moving into unchanged prose leaves the current change alone. Keep old text in decorations so Undo and Loro see only the draft. A draft-only document can be inspected per change but applied or discarded only as a chapter.
+
+Widget clicks and mousedown are delegated to `props.handleDOMEvents`, reading
+current plugin state rather than closing over `config` or `row`. The inline
+action pill (`.meridian-review-anchor`) is keyed only on its row id and
+button visibility—never on paragraph words—so typing does not rebuild it.
 
 Close when a press settles the document’s last change. If a read comes
-back empty, wait for the draft’s pending-document list too. A fork can look empty during sync. Step across chapters only
-against Live, landing on the preceding chapter's last change when stepping
-back across its boundary.
+back empty, wait for the draft’s pending-document list too. A fork can look
+empty during sync. Stepping past either end crosses to the adjacent changed
+chapter, landing on the preceding chapter's last change when stepping back.
 
 ## Presses
 

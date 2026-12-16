@@ -11,7 +11,6 @@ import { navigateDocument, useLastShownDocument } from "@/client/project-shell/s
 import type { ReviewMode, ReviewSurface } from "@/features/draft-review/review-mode";
 import { useOptionalPanePlace } from "./pane-place";
 import type { MainReviewControls } from "./routing/main-review";
-import type { ReviewTarget } from "./routing/project-address";
 import { type DocumentPaint, useOwnerDraftRows } from "./views";
 
 export type DraftAddressAdmission = "pending" | "admitted" | "followed" | "unavailable" | "failed";
@@ -19,7 +18,7 @@ export type DraftAddressAdmission = "pending" | "admitted" | "followed" | "unava
 export type MainReviewAddress = {
   documentId: string | undefined;
   itemKey: string | undefined;
-  review: ReviewTarget | undefined;
+  review: boolean | undefined;
   changeId: string | undefined;
   controls: MainReviewControls | undefined;
 };
@@ -45,7 +44,7 @@ export function useHostReviewMode(
       ? address
       : null;
   const side = place === "side" && slot?.review && slot.documentId === documentId ? slot : null;
-  const explicitTarget = main?.review ?? side?.review ?? null;
+  const explicit = Boolean(main?.review || side?.review);
   const controls = main?.controls ?? null;
 
   const cleanKey = useSyncExternalStore(
@@ -66,8 +65,8 @@ export function useHostReviewMode(
 
   // An explicit review launch (e.g. from sidebar Changes or URL) exits clean view.
   useEffect(() => {
-    if (explicitTarget) surface.setCleanKey(null);
-  }, [explicitTarget, surface]);
+    if (explicit) surface.setCleanKey(null);
+  }, [explicit, surface]);
 
   const rows = useOwnerDraftRows(projectId, draftId);
   const listed =
@@ -81,24 +80,21 @@ export function useHostReviewMode(
   }, [clean, hasRows, listed, surface]);
 
   const defaultActive = Boolean(documentId && draft && !clean && (listed === true || hasRows));
-  const target: ReviewTarget | null = explicitTarget ?? (defaultActive ? "live" : null);
+  const reviewing = explicit || defaultActive;
   const localChangeId = scopeKey && localChange?.scope === scopeKey ? localChange.id : null;
-  const changeId = explicitTarget
-    ? ((main ? main.changeId : side?.changeId) ?? null)
-    : localChangeId;
+  const changeId = explicit ? ((main ? main.changeId : side?.changeId) ?? null) : localChangeId;
 
   return useMemo((): ReviewMode | null => {
-    if (!documentId || !draft || !target || !scopeKey) return null;
+    if (!documentId || !draft || !reviewing || !scopeKey) return null;
     const base = {
       projectId,
       documentId,
       draftId: draft.draftId,
       itemKey: draft.itemKey,
-      target,
       changeId,
       listed,
     };
-    const write = (next: { review?: string; changeId?: string }) =>
+    const write = (next: { review?: true; changeId?: string }) =>
       navigateDocument(accountId, projectId, {
         documentId,
         ...(slot?.workId ? { workId: slot.workId } : {}),
@@ -107,7 +103,7 @@ export function useHostReviewMode(
         ...next,
       });
 
-    if (explicitTarget && controls) {
+    if (explicit && controls) {
       return {
         ...base,
         close: () => {
@@ -115,19 +111,17 @@ export function useHostReviewMode(
           controls.close();
         },
         focus: controls.focus,
-        retarget: controls.retarget,
       };
     }
 
-    if (explicitTarget) {
+    if (explicit) {
       return {
         ...base,
         close: () => {
           surface.setCleanKey(scopeKey);
           write({});
         },
-        focus: (id) => write({ review: target, changeId: id }),
-        retarget: (review) => write({ review }),
+        focus: (id) => write({ review: true, changeId: id }),
       };
     }
 
@@ -135,7 +129,6 @@ export function useHostReviewMode(
       ...base,
       close: () => surface.setCleanKey(scopeKey),
       focus: (id) => setLocalChange({ scope: scopeKey, id }),
-      retarget: () => {},
     };
   }, [
     accountId,
@@ -143,8 +136,8 @@ export function useHostReviewMode(
     documentId,
     draft,
     scopeKey,
-    target,
-    explicitTarget,
+    reviewing,
+    explicit,
     changeId,
     listed,
     controls,

@@ -7,15 +7,15 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Review changes
 
 A draft page with changes reviews against Live unless the writer chose the
-clean view; an address or side slot names any other target and the focused
-change. The editor supplies its current rows.
+clean view; an address or side slot can name the focused change. The editor
+supplies its current rows.
 
 ```mermaid
 stateDiagram-v2
   [*] --> reviewing: a draft page with changes
   [*] --> plain: a draft page without changes
   plain --> reviewing: the first change arrives
-  reviewing --> reviewing: the stepper, a press, Retarget (replace)
+  reviewing --> reviewing: the stepper, a press (replace)
   reviewing --> clean: Changes N, or Esc (an addressed review also goes Back, or replace)
   clean --> reviewing: Changes N, or an addressed review opens
   reviewing --> plain: the last change pressed (at once)

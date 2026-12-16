@@ -16,7 +16,7 @@ export type ShownDocument = {
   workId?: string;
   rootThreadId?: string;
   mount?: ShownMount;
-  review?: string;
+  review?: true;
   changeId?: string;
 };
 
@@ -52,7 +52,10 @@ function parseShownDocument(value: unknown): ShownDocument | undefined {
   const rootThreadId =
     typeof value.rootThreadId === "string" && value.rootThreadId ? value.rootThreadId : undefined;
   const mount = parseShownMount(value.mount);
-  const review = typeof value.review === "string" && value.review ? value.review : undefined;
+  const review =
+    value.review === true || (typeof value.review === "string" && value.review.length > 0)
+      ? true
+      : undefined;
   const changeId =
     review && typeof value.changeId === "string" && value.changeId ? value.changeId : undefined;
   return {
