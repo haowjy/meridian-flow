@@ -75,7 +75,6 @@ type ContextTreeInput = {
   meta?: TreeEnv["meta"];
   folderEnd?: TreeEnv["folderEnd"];
   crossedOut?: TreeEnv["crossedOut"];
-  editCopy?: TreeEnv["editCopy"];
   notes?: TreeNotesEnv;
   expandDelete?: (entries: readonly DragEntry[]) => readonly DragEntry[];
   onExtractToSpace?: TreeEnv["onExtractToSpace"];
@@ -97,7 +96,6 @@ export function useContextTree({
   meta,
   folderEnd,
   crossedOut,
-  editCopy,
   notes,
   expandDelete,
   onExtractToSpace,
@@ -257,7 +255,6 @@ export function useContextTree({
             },
             notices,
             onRequestDelete,
-            editCopy,
             onExtractToSpace,
             importHere: importable
               ? {
@@ -296,7 +293,6 @@ export function useContextTree({
       notices,
       requestCreate,
       onRequestDelete,
-      editCopy,
       onExtractToSpace,
       onCreateDone,
       openWhenListed,
@@ -421,10 +417,7 @@ export function ContextTreePanel({
   sourceView,
   showAgentFolders = false,
   ...input
-}: Omit<
-  ContextTreeInput,
-  "meta" | "folderEnd" | "crossedOut" | "editCopy" | "notes" | "onExtractToSpace"
-> & {
+}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "notes" | "onExtractToSpace"> & {
   drop: SourceDrop;
   label?: string;
   extraActions?: ReactNode;

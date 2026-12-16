@@ -1,6 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { type CSSProperties, useState } from "react";
-import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
+import { useState } from "react";
 import { useSyncedTextField } from "@/core/properties/use-synced-text-field";
 import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
@@ -8,12 +7,8 @@ import { UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";
 
-const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
-
 export const DEFINITION_INPUT_BASE =
-  "focus-ring block rounded-md border border-transparent bg-transparent px-2 py-1 text-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill focus:border-focus focus:bg-ink-fill read-only:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent";
-
-const INPUT_BASE = cn(DEFINITION_INPUT_BASE, "w-[calc(100%+1rem)] -ml-2");
+  "focus-ring block w-full rounded-md border border-border-subtle bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function DefinitionNameInput({
   editor,
@@ -22,9 +17,7 @@ export function DefinitionNameInput({
   ariaLabel,
   editable,
   held,
-  flashed = false,
   write,
-  onRevealKey,
 }: {
   editor: Editor;
   value: string;
@@ -32,9 +25,7 @@ export function DefinitionNameInput({
   ariaLabel: string;
   editable: boolean;
   held: boolean;
-  flashed?: boolean;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const [unaddressable, setUnaddressable] = useState(false);
   const handlers = useSyncedTextField<
@@ -51,11 +42,7 @@ export function DefinitionNameInput({
   });
 
   return (
-    <div
-      data-definition-field="name"
-      style={flashed ? FLASH_STYLE : undefined}
-      className={cn(flashed && "meridian-agent-flash rounded-md")}
-    >
+    <div>
       <input
         {...handlers}
         type="text"
@@ -65,12 +52,9 @@ export function DefinitionNameInput({
         spellCheck={false}
         readOnly={held}
         disabled={!editable}
-        className={cn(
-          INPUT_BASE,
-          "text-lg leading-6 font-semibold tracking-[-0.01em] max-md:min-h-11 coarse:min-h-11",
-        )}
+        className={cn(DEFINITION_INPUT_BASE, "font-medium max-md:min-h-10 coarse:min-h-10")}
       />
-      {unaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("name")} /> : null}
+      {unaddressable ? <UnaddressableRowNotice /> : null}
     </div>
   );
 }
@@ -82,9 +66,7 @@ export function DefinitionDescriptionInput({
   ariaLabel,
   editable,
   held,
-  flashed = false,
   write,
-  onRevealKey,
 }: {
   editor: Editor;
   value: string;
@@ -92,9 +74,7 @@ export function DefinitionDescriptionInput({
   ariaLabel: string;
   editable: boolean;
   held: boolean;
-  flashed?: boolean;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const [unaddressable, setUnaddressable] = useState(false);
   const handlers = useSyncedTextField<
@@ -111,24 +91,18 @@ export function DefinitionDescriptionInput({
   });
 
   return (
-    <div
-      data-definition-field="description"
-      style={flashed ? FLASH_STYLE : undefined}
-      className={cn(flashed && "meridian-agent-flash rounded-md")}
-    >
+    <div>
       <textarea
         {...handlers}
-        rows={1}
+        rows={2}
         defaultValue={value}
         placeholder={placeholder}
         aria-label={ariaLabel}
         readOnly={held}
         disabled={!editable}
-        className={cn(INPUT_BASE, "resize-none overflow-hidden text-[0.8125rem] leading-[1.35rem]")}
+        className={cn(DEFINITION_INPUT_BASE, "resize-none overflow-hidden leading-relaxed")}
       />
-      {unaddressable ? (
-        <UnaddressableRowNotice onReveal={() => onRevealKey("description")} />
-      ) : null}
+      {unaddressable ? <UnaddressableRowNotice /> : null}
     </div>
   );
 }

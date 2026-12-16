@@ -102,7 +102,9 @@ export type EditorSurfaceOptions = {
   localContentReady?: boolean;
   held?: boolean;
   fold?: SourcePrefixFold | null;
-  bodyStyle?: "source" | "reading";
+  livePreview?: boolean;
+  bodyStyle?: "source" | "reading" | "raw";
+  paintPending?: boolean;
   lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   onEditor?: (editor: Editor | null) => void;
@@ -215,7 +217,9 @@ function ActiveSessionEditorView({
     ariaLabel,
     held = false,
     fold = null,
+    livePreview = false,
     bodyStyle = "source",
+    paintPending = false,
     lead = null,
     extraNotices = null,
     onEditor,
@@ -351,6 +355,7 @@ function ActiveSessionEditorView({
         class: cn(
           editorProseClass(showToolbar ? "docked" : "none"),
           bodyStyle === "reading" && "definition-body-prose",
+          bodyStyle === "raw" && "definition-raw-prose",
         ),
         "aria-label": ariaLabel ?? t`Collaborative document editor`,
         "aria-describedby": leaveHintId,
@@ -368,10 +373,16 @@ function ActiveSessionEditorView({
     atReferenceCatalog,
     referenceDrop,
     wikilinkPasteCatalog,
-    surface: { editable: effectiveEditable, editorProps, publishPresence: active, fold },
+    surface: {
+      editable: effectiveEditable,
+      editorProps,
+      publishPresence: active,
+      fold,
+      livePreview,
+    },
   });
 
-  usePaintPending(editor === null);
+  usePaintPending(editor === null || paintPending);
   useRefreshTurnCardsOnEdit(editor, documentId);
 
   const onEditorRef = useRef(onEditor);
@@ -616,6 +627,8 @@ function ActiveSessionEditorView({
         >
           <EditorCanvas
             editor={editor}
+            hideBody={paintPending}
+            definitionSurface={bodyStyle === "reading" || bodyStyle === "raw"}
             active={active}
             commentMargin={editorComments.rightColumnOpen}
             hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
@@ -792,6 +805,8 @@ export function PendingEditorShell({
 
 function EditorCanvas({
   editor,
+  hideBody = false,
+  definitionSurface = false,
   active,
   commentMargin = false,
   hasChapterComments = false,
@@ -807,6 +822,8 @@ function EditorCanvas({
   onScroll,
 }: {
   editor: Editor | null;
+  hideBody?: boolean;
+  definitionSurface?: boolean;
   active: boolean;
   commentMargin?: boolean;
   hasChapterComments?: boolean;
@@ -858,14 +875,23 @@ function EditorCanvas({
     >
       {referencesPanel}
       {editor && lead ? (
-        <div className={cn(editorProseHorizontalInset, "shrink-0 pt-5")}>{lead}</div>
+        <div
+          className={cn(
+            editorProseHorizontalInset,
+            "shrink-0 pt-5",
+            definitionSurface && "definition-lead",
+          )}
+        >
+          {lead}
+        </div>
       ) : null}
       {editor ? (
         <EditorContent
           editor={editor}
-          className={
-            lead && !hasChapterComments ? "flex min-h-48 flex-1 flex-col" : editorColumnFill
-          }
+          className={cn(
+            lead && !hasChapterComments ? "flex min-h-48 flex-1 flex-col" : editorColumnFill,
+            hideBody && "invisible",
+          )}
         />
       ) : (
         <DelayedContentSkeleton />

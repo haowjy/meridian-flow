@@ -31,11 +31,16 @@ Write it into the typing block and use Mars's emitter so names that resemble
 YAML values stay strings. Leave mode unset for Agents usable by both writers and
 other Agents.
 
-Fields and Source share a code block. Mars owns the YAML and body boundary;
-the second parser supplies ranges only. Verify the frontmatter and unchanged
-body before dispatch. For two keys dispatch the later range first, in two
-single-step transactions in one Undo step, or Loro replaces unchanged text
-between the edits. Rebase against the reading at dispatch, not at render.
+Fields and Raw share one `code_block` document. Mars owns the YAML and body
+boundary; the second parser supplies ranges only, and `MarkdownLivePreviewExtension`
+styles the body in reading mode while keeping raw Markdown marks on the active
+line. Start `loadMars()` at chunk load and hold paint (`usePaintPending`) while
+pending with the fields preference so reload never flashes raw YAML. Verify the
+frontmatter and unchanged body before dispatch. For two keys dispatch the later
+range first, in two single-step transactions in one Undo step, or Loro replaces
+unchanged text between the edits. Rebase against the reading at dispatch, not at
+render. Never jump to Raw from Properties: an unaddressable value says so inline
+and stays read-only there.
 
 ## Save and upstream
 

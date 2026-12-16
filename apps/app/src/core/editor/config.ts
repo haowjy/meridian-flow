@@ -22,6 +22,7 @@ import { Frontmatter, FrontmatterEntry } from "./extensions/Frontmatter";
 import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
 import { MarkdownAutoformatExtension } from "./extensions/MarkdownAutoformatExtension";
+import { MarkdownLivePreviewExtension } from "./extensions/markdown-live-preview";
 import {
   CommentBlock,
   InlineComment,
@@ -93,6 +94,7 @@ export type CreateEditorExtensionsOptions = {
   schemaType?: TrackedSchemaType;
   filetype?: Filetype;
   fold?: () => SourcePrefixFold | null;
+  livePreview?: () => boolean;
   /**
    * This client's presence, held by whatever decides when it is on the wire —
    * normally the `DocumentSession`'s (`local-presence.ts`).
@@ -252,6 +254,7 @@ export function createEditorExtensions({
   schemaType = "document",
   filetype,
   fold,
+  livePreview,
   presence,
   user,
   assetRenderContext,
@@ -280,6 +283,9 @@ export function createEditorExtensions({
       wikilinkPaste,
     }),
     ...(schemaType === "code" && fold ? [SourcePrefixFoldExtension.configure({ fold })] : []),
+    ...(schemaType === "code" && livePreview
+      ? [MarkdownLivePreviewExtension.configure({ active: livePreview })]
+      : []),
     ...collaboration,
     UndoRedoKeymapExtension.configure({ history }),
     KeptExtension,
@@ -473,6 +479,7 @@ export function createEditorConfig({
   schemaType,
   filetype,
   fold,
+  livePreview,
   presence,
   user,
   assetRenderContext,
@@ -497,6 +504,7 @@ export function createEditorConfig({
         schemaType: resolvedSchemaType,
         filetype,
         fold,
+        livePreview,
         presence,
         user,
         assetRenderContext,

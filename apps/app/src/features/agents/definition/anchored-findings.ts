@@ -43,7 +43,7 @@ function resolveFindingAnchor(
   const [head, second, third] = finding.path;
   if (head === undefined) return null;
   const key = String(head);
-  if (!ownedKeys.has(key)) return "other";
+  if (!ownedKeys.has(key)) return `field:${key}`;
 
   if (reading) {
     const rawValue = reading.frontmatter.find(([k]) => k === key)?.[1];

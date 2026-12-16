@@ -19,8 +19,8 @@ export function DefinitionViewToggle({
   const pressed = draftReview || inSource;
   const locked = draftReview || (inSource && !canReturnToFields);
   const tooltip = draftReview
-    ? t`Raw Markdown is shown while reviewing AI changes`
-    : t`View and edit the underlying Markdown file (YAML settings and instructions)`;
+    ? t`Raw file is shown while reviewing AI changes`
+    : t`View and edit the raw file (YAML properties and Markdown)`;
 
   return (
     <Tooltip>
@@ -41,7 +41,7 @@ export function DefinitionViewToggle({
           }}
         >
           <Code2 aria-hidden className="size-3.5 shrink-0" />
-          <span>{t`Markdown`}</span>
+          <span>{t`Raw`}</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-64">

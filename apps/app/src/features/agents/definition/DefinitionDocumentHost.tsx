@@ -1,42 +1,33 @@
 import type { Editor } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isMap, isScalar, parseDocument } from "yaml";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
+import { usePaintPending } from "@/components/app/PaintHold";
 import { endUndoStep } from "@/core/editor/editor-history";
-import { FIELD_WRITE_META } from "@/core/editor/extensions/source-prefix-fold";
+import { refreshMarkdownLivePreview } from "@/core/editor/extensions/markdown-live-preview";
+import {
+  FIELD_WRITE_META,
+  refreshSourcePrefixFold,
+} from "@/core/editor/extensions/source-prefix-fold";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentToolbarPortal } from "@/features/editor/document-state-slot";
 import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
-import { loadMars } from "@/lib/mars-schema";
+import { loadedMars, loadMars } from "@/lib/mars-schema";
 import { agentFrontmatterTemplate } from "../agent-file-template";
 import { findingsOfFile } from "../findings";
 import { packageFolderOf, statusOf } from "../package-save";
 import { DefinitionFields, DefinitionFieldsSkeleton } from "./DefinitionFields";
 import { DefinitionUnreadableNotice } from "./DefinitionUnreadableNotice";
 import { DefinitionViewToggle } from "./DefinitionViewToggle";
-import { definitionReading, frontmatterBlock, useDefinitionReading } from "./definition-reading";
+import { definitionReading, useDefinitionReading } from "./definition-reading";
 import type { DefinitionTarget } from "./definition-target";
 import { unreadableNoticeOf, useDefinitionView } from "./definition-view";
 import { ImportedFileHeader } from "./ImportedFileHeader";
 
 export { type DefinitionTarget, definitionTargetOf } from "./definition-target";
 
-function findFrontmatterKeyOffset(text: string, bodyStart: number, key: string): number | null {
-  const { start, block } = frontmatterBlock(text, bodyStart);
-  const doc = parseDocument(block, { keepSourceTokens: true });
-  if (doc.contents && isMap(doc.contents)) {
-    for (const pair of doc.contents.items) {
-      if (isScalar(pair.key) && String(pair.key.value) === key && pair.key.range) {
-        return start + pair.key.range[0];
-      }
-    }
-  }
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const lineMatch = new RegExp(`^['"]?${escaped}['"]?\\s*:`, "m").exec(block);
-  return lineMatch ? start + lineMatch.index : null;
-}
+// Start loading Mars as soon as this chunk executes, before any effect runs.
+void loadMars();
 
 export function DefinitionEditorView({
   projectId,
@@ -51,11 +42,7 @@ export function DefinitionEditorView({
   const reviewMode = useReviewMode();
   const inReview = reviewMode?.documentId === editorProps.documentId;
   const [editor, setEditor] = useState<Editor | null>(null);
-  const pendingRevealKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    void loadMars();
-  }, []);
+  const hadMarsRef = useRef(Boolean(loadedMars()));
 
   const reading = useDefinitionReading(editor, target.kind, target.slug);
   const text = editor?.state.doc.firstChild?.textContent ?? "";
@@ -68,6 +55,25 @@ export function DefinitionEditorView({
     reading,
     inReview,
   });
+
+  // When Mars finishes loading after editor mount, refresh the fold and live preview
+  // synchronously before paint so the frontmatter never flashes unfolded.
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (reading !== null && !hadMarsRef.current) {
+      hadMarsRef.current = true;
+      refreshSourcePrefixFold(editor);
+      refreshMarkdownLivePreview(editor);
+    }
+  }, [editor, reading]);
+
+  const pendingFields =
+    !inReview &&
+    view.preference === "fields" &&
+    view.state.kind === "pending" &&
+    (!loadedMars() || text.length > 0);
+
+  usePaintPending(pendingFields);
 
   const filesQuery = useAgentFiles(projectId);
   const pkg = useMemo(
@@ -83,35 +89,6 @@ export function DefinitionEditorView({
   const fileFindings = useMemo(
     () => findingsOfFile(status?.findings ?? [], target.levelPath.slice(pkg.folder.length)),
     [pkg.folder.length, status?.findings, target.levelPath],
-  );
-
-  // Move caret to the revealed key once the fold is removed in Source view.
-  useEffect(() => {
-    const key = pendingRevealKeyRef.current;
-    if (!key || !editor || editor.isDestroyed || view.fold !== null) return;
-    pendingRevealKeyRef.current = null;
-    const node = editor.state.doc.firstChild;
-    if (node?.type.name !== "code_block") return;
-    const current = definitionReading(target.kind, target.slug, node);
-    if (current?.bodyStart == null || current.bodyStart === 0) {
-      editor.view.focus();
-      return;
-    }
-    const offset = findFrontmatterKeyOffset(node.textContent, current.bodyStart, key);
-    if (offset === null) return;
-    const pos = Math.min(editor.state.doc.content.size, offset + 1);
-    editor.view.dispatch(
-      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)).scrollIntoView(),
-    );
-    editor.view.focus();
-  }, [editor, target.kind, target.slug, view.fold]);
-
-  const revealKey = useCallback(
-    (key: string) => {
-      pendingRevealKeyRef.current = key;
-      view.showSource();
-    },
-    [view.showSource],
   );
 
   const addSettings = useCallback(async () => {
@@ -147,8 +124,6 @@ export function DefinitionEditorView({
       const origin = status?.import ? (
         <ImportedFileHeader
           projectId={projectId}
-          scheme={target.scheme}
-          path={target.treePath}
           status={status}
           documentId={editorProps.documentId}
           upstreamPath={target.levelPath}
@@ -171,7 +146,6 @@ export function DefinitionEditorView({
               fileFindings={fileFindings}
               editable={effectiveEditable}
               held={view.state.kind === "fields-held"}
-              onRevealKey={revealKey}
             />
           </>
         );
@@ -187,12 +161,9 @@ export function DefinitionEditorView({
       filesQuery,
       inReview,
       projectId,
-      revealKey,
       status,
       target.kind,
-      target.scheme,
       target.slug,
-      target.treePath,
       view.preference,
       view.state,
     ],
@@ -215,14 +186,13 @@ export function DefinitionEditorView({
     [addSettings, notice, view.showSource, view.state.kind],
   );
 
-  const inSource = !(
+  const inFieldsPresentation =
     view.effectiveKind === "fields" ||
     view.effectiveKind === "fields-held" ||
-    (view.effectiveKind === "pending" && view.preference === "fields")
-  );
+    (view.effectiveKind === "pending" && view.preference === "fields");
 
-  const bodyStyle =
-    view.effectiveKind === "fields" || view.effectiveKind === "fields-held" ? "reading" : "source";
+  const inSource = !inFieldsPresentation;
+  const bodyStyle = inFieldsPresentation ? "reading" : "raw";
 
   return (
     <>
@@ -239,7 +209,9 @@ export function DefinitionEditorView({
       <EditorView
         {...editorProps}
         fold={view.fold}
+        livePreview={inFieldsPresentation}
         bodyStyle={bodyStyle}
+        paintPending={pendingFields}
         lead={lead}
         extraNotices={extraNotices}
         onEditor={setEditor}

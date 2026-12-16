@@ -24,6 +24,11 @@ export function foldedBody(state: EditorState): string | null {
   return range ? state.doc.textBetween(range.start, range.end) : null;
 }
 
+export function foldedBodyStart(state: EditorState): number {
+  const range = foldKey.getState(state);
+  return range ? range.start - 1 : 0;
+}
+
 const startKeys = new Set(["ArrowLeft", "ArrowUp", "Home", "Backspace"]);
 
 const selectBody = keydownHandler({

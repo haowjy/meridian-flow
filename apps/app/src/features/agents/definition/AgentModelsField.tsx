@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { AgentFinding } from "@meridian/contracts/agents";
 import type { ModelList, ModelOption } from "@meridian/contracts/protocol";
 import type {
   JsonValue,
@@ -8,7 +9,7 @@ import type {
 } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { AlertTriangle, ChevronDown, Plus } from "lucide-react";
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useState } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -31,9 +32,10 @@ import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
-import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { summarizeModels, summarizeReasoning } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 const DEFAULT_EFFORT_SENTINEL = "__default__";
@@ -138,20 +140,28 @@ export function AgentModelsField({
   findings,
   editable,
   held,
+  modelsOpen,
+  onToggleModels,
+  effortVisible,
+  effortOpen,
+  onToggleEffort,
   modelsFlashed,
   effortFlashed,
   write,
-  onRevealKey,
 }: {
   editor: Editor;
   reading: ReadableDefinitionReading;
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  modelsOpen: boolean;
+  onToggleModels: () => void;
+  effortVisible: boolean;
+  effortOpen: boolean;
+  onToggleEffort: () => void;
   modelsFlashed: boolean;
   effortFlashed: boolean;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const fields = reading.fields as MarsAgentFields;
   const modelQuery = useModelOptions(true);
@@ -162,15 +172,17 @@ export function AgentModelsField({
   const [experimentalOpen, setExperimentalOpen] = useState(false);
   const [modelsUnaddressable, setModelsUnaddressable] = useState(false);
   const [effortUnaddressable, setEffortUnaddressable] = useState(false);
-  const [showReasoningRow, setShowReasoningRow] = useState(false);
   const [pendingFocusWhenKey, setPendingFocusWhenKey] = useState<string | null>(null);
-  const reasoningSelectRef = useRef<HTMLButtonElement | null>(null);
   const reasoningId = useId();
   const experimentalNoteId = useId();
 
   const agentEffort = fields.effort;
   const hasAgentEffort = agentEffort !== null && agentEffort !== "auto";
-  const showReasoning = agentEffort !== null || showReasoningRow;
+  const modelsSummary = summarizeModels(
+    entries.map((entry) => entry.model),
+    modelList,
+  );
+  const reasoningSummary = summarizeReasoning(agentEffort);
 
   const mutateModels = useCallback(
     (
@@ -210,13 +222,16 @@ export function AgentModelsField({
     ...(findings.get("field:models") ?? []),
     ...(findings.get("field:model") ?? []),
   ];
+  const allModelsFindings: AgentFinding[] = [
+    ...modelsFieldFindings,
+    ...entries.flatMap((entry) => findings.get(`model:${entry.model}`) ?? []),
+  ];
 
   const handleAgentEffortChange = (nextValue: string) => {
     if (held || !editable) return;
     if (!nextValue) {
       const ok = write([{ kind: "remove", path: ["effort"] }]);
       setEffortUnaddressable(!ok);
-      if (ok) setShowReasoningRow(false);
       return;
     }
     const ok = write([{ kind: "set", path: ["effort"], value: nextValue }]);
@@ -252,7 +267,17 @@ export function AgentModelsField({
 
   return (
     <>
-      <DefinitionRow label={<Trans>Models</Trans>} fieldId="models" flashed={modelsFlashed}>
+      <PropertyFieldRow
+        label={<Trans>Models</Trans>}
+        summary={modelsSummary.text}
+        mutedSummary={modelsSummary.muted}
+        fieldId="models"
+        open={modelsOpen}
+        onToggle={onToggleModels}
+        findings={modelsFieldFindings}
+        badgeFindings={allModelsFindings}
+        flashed={modelsFlashed}
+      >
         <div className="flex flex-col">
           {keyed.map(({ entry, occurrence, rowKey }, index) => {
             const resolved = resolveModelOption(entry.model, modelList);
@@ -564,40 +589,20 @@ export function AgentModelsField({
               </>
             )}
           </ResponsivePicker>
-
-          {!showReasoning ? (
-            <button
-              type="button"
-              disabled={!editable || held}
-              onClick={() => {
-                setShowReasoningRow(true);
-                requestAnimationFrame(() => reasoningSelectRef.current?.focus());
-              }}
-              className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-            >
-              <Plus aria-hidden className="size-3" />
-              <span>
-                <Trans>Reasoning</Trans>
-              </span>
-            </button>
-          ) : null}
         </div>
 
-        {modelsUnaddressable ? (
-          <UnaddressableRowNotice
-            onReveal={() =>
-              onRevealKey(reading.frontmatter.some(([k]) => k === "model") ? "model" : "models")
-            }
-          />
-        ) : null}
-        <FieldFindings findings={modelsFieldFindings} />
-      </DefinitionRow>
+        {modelsUnaddressable ? <UnaddressableRowNotice /> : null}
+      </PropertyFieldRow>
 
-      {showReasoning ? (
-        <DefinitionRow
+      {effortVisible ? (
+        <PropertyFieldRow
           label={<Trans>Reasoning</Trans>}
+          summary={reasoningSummary.text}
+          mutedSummary={reasoningSummary.muted}
           fieldId="effort"
-          htmlFor={reasoningId}
+          open={effortOpen}
+          onToggle={onToggleEffort}
+          findings={findings.get("field:effort")}
           flashed={effortFlashed}
         >
           <Select
@@ -608,7 +613,6 @@ export function AgentModelsField({
             }
           >
             <SelectTrigger
-              ref={reasoningSelectRef}
               id={reasoningId}
               size="sm"
               aria-label={t`Reasoning`}
@@ -628,11 +632,8 @@ export function AgentModelsField({
               ) : null}
             </SelectContent>
           </Select>
-          {effortUnaddressable ? (
-            <UnaddressableRowNotice onReveal={() => onRevealKey("effort")} />
-          ) : null}
-          <FieldFindings findings={findings.get("field:effort")} />
-        </DefinitionRow>
+          {effortUnaddressable ? <UnaddressableRowNotice /> : null}
+        </PropertyFieldRow>
       ) : null}
     </>
   );
