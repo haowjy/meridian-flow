@@ -1,31 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { UpdateImportResponse } from "@meridian/contracts/agents";
+import type { AgentsLevel, UpdateImportResponse } from "@meridian/contracts/agents";
 import { Button } from "@/components/ui/button";
 import { importName } from "./package-reference";
-import { FileLink, FileList } from "./ResultLists";
+import { FileLink, GroupedFileChanges, packageRelativePath } from "./ResultLists";
 
 type PackageUpdateEntry = Extract<UpdateImportResponse, { ok: true }>["packages"][number];
-type AppliedChange = { path: string; kind: "replaced" | "added" | "deleted" };
-
-function appliedChangesOf(entry: PackageUpdateEntry): AppliedChange[] {
-  return [
-    ...entry.replaced.map((path) => ({ path, kind: "replaced" as const })),
-    ...entry.created.map((path) => ({ path, kind: "added" as const })),
-    ...entry.deleted.map((path) => ({ path, kind: "deleted" as const })),
-  ];
-}
-
-function appliedLine({ path, kind }: AppliedChange): string {
-  switch (kind) {
-    case "replaced":
-      return t`${path} updated`;
-    case "added":
-      return t`${path} added`;
-    case "deleted":
-      return t`${path} removed`;
-  }
-}
 
 function appliedSummary(entry: PackageUpdateEntry): string {
   const parts: string[] = [];
@@ -41,29 +21,49 @@ function appliedSummary(entry: PackageUpdateEntry): string {
   return parts.join(", ");
 }
 
-function AppliedFiles({ entry }: { entry: PackageUpdateEntry }) {
+function AppliedFiles({
+  entry,
+  level,
+  onOpenFile,
+}: {
+  entry: PackageUpdateEntry;
+  level: AgentsLevel;
+  onOpenFile: (levelPath: string) => void;
+}) {
+  const toItem = (path: string, openable: boolean) => {
+    const levelPath = path.startsWith(entry.folder) ? path : `${entry.folder}${path}`;
+    return {
+      key: path,
+      label: packageRelativePath(entry.folder, path),
+      onOpen: openable ? () => onOpenFile(levelPath) : undefined,
+    };
+  };
   return (
-    <FileList summary={appliedSummary(entry)}>
-      {appliedChangesOf(entry).map((change) => (
-        <li key={`${change.kind}:${change.path}`} className="wrap-anywhere font-mono">
-          {appliedLine(change)}
-        </li>
-      ))}
-    </FileList>
+    <GroupedFileChanges
+      summary={appliedSummary(entry)}
+      level={level}
+      groups={[
+        { heading: t`Added`, files: entry.created.map((path) => toItem(path, true)) },
+        { heading: t`Changed`, files: entry.replaced.map((path) => toItem(path, true)) },
+        { heading: t`Removed`, files: entry.deleted.map((path) => toItem(path, false)) },
+      ]}
+    />
   );
 }
 
 export function UpdateResult({
   packages,
+  level,
   onOpenFile,
   onCompareFile,
 }: {
   packages: PackageUpdateEntry[];
+  level: AgentsLevel;
   onOpenFile: (levelPath: string) => void;
   onCompareFile: (folder: string, levelPath: string) => void;
 }) {
   return (
-    <div className="flex max-h-80 flex-col gap-2 overflow-y-auto p-2 text-xs" data-update-result>
+    <div className="flex max-h-80 flex-col gap-2 overflow-y-auto p-1 text-xs" data-update-result>
       {packages.map((entry) => {
         const keptEdits = [...entry.keptEdited, ...entry.keptNewCollision];
         return (
@@ -71,7 +71,7 @@ export function UpdateResult({
             {packages.length > 1 ? (
               <p className="font-medium text-muted-foreground">{importName(entry.folder)}</p>
             ) : null}
-            <AppliedFiles entry={entry} />
+            <AppliedFiles entry={entry} level={level} onOpenFile={onOpenFile} />
 
             {keptEdits.length > 0 ? (
               <div className="flex flex-col gap-1">
@@ -80,13 +80,14 @@ export function UpdateResult({
                 </p>
                 <ul className="space-y-1">
                   {keptEdits.map((file) => {
-                    const levelPath = `${entry.folder}${file}`;
+                    const relative = packageRelativePath(entry.folder, file);
+                    const levelPath = `${entry.folder}${relative}`;
                     return (
-                      <li key={file} className="flex items-center justify-between gap-2">
+                      <li key={file} className="flex min-w-0 items-center justify-between gap-2">
                         <FileLink
-                          label={file}
+                          label={relative}
+                          level={level}
                           onOpen={() => onOpenFile(levelPath)}
-                          className="min-w-0 truncate font-mono"
                         />
                         <Button
                           type="button"
@@ -114,13 +115,14 @@ export function UpdateResult({
                 </p>
                 <ul className="space-y-1">
                   {entry.keptUpstreamRemoved.map((file) => {
-                    const levelPath = `${entry.folder}${file}`;
+                    const relative = packageRelativePath(entry.folder, file);
+                    const levelPath = `${entry.folder}${relative}`;
                     return (
-                      <li key={file}>
+                      <li key={file} className="flex min-w-0">
                         <FileLink
-                          label={file}
+                          label={relative}
+                          level={level}
                           onOpen={() => onOpenFile(levelPath)}
-                          className="truncate font-mono"
                         />
                       </li>
                     );

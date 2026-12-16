@@ -153,56 +153,6 @@ export function importFetchErrorMessage(code: string): string {
   }
 }
 
-export function leftOutReason(reason: string): string {
-  switch (reason) {
-    case "command-not-run":
-      return t`Commands aren't run in Flow`;
-    case "hooks-not-run":
-      return t`Hooks aren't run in Flow`;
-    case "mcp-not-run":
-      return t`MCP servers aren't imported`;
-    case "non-text":
-      return t`Not a text file`;
-    case "too-large":
-      return t`Over 2 MB`;
-    case "link":
-      return t`Symbolic link`;
-    case "unstable-path":
-      return t`Path name isn't supported`;
-    case "plugin-not-in-tree":
-      return t`Not in this repository`;
-    default:
-      return reason;
-  }
-}
-
-export function firstImportedFile(
-  packages: readonly ImportedPackage[],
-): { level: AgentsLevel; path: string } | null {
-  const candidates: { level: AgentsLevel; path: string }[] = [];
-  for (const pkg of packages) {
-    for (const entry of pkg.outcome.changes) {
-      if (entry.change !== "deleted") {
-        candidates.push({ level: pkg.level, path: entry.path });
-      }
-    }
-    if (pkg.outcome.changes.length === 0) {
-      for (const file of pkg.textFiles ?? []) {
-        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
-      }
-      for (const file of pkg.outcome.leftOut) {
-        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
-      }
-    }
-  }
-  const skill = candidates.find(({ path }) => /(?:^|\/)SKILL\.md$/.test(path));
-  if (skill) return skill;
-  const agent = candidates.find(({ path }) => /(?:^|\/)agents\/[^/]+\.md$/.test(path));
-  if (agent) return agent;
-  const content = candidates.find(({ path }) => !/(?:^|\/)(?:import|mars)\.toml$/.test(path));
-  return content ?? candidates[0] ?? null;
-}
-
 export function openAgentsManager(
   projectId: string,
   selection?: Extract<AgentsManagerSelection, { kind: "builtin" | "package" }>,
@@ -224,6 +174,16 @@ export function selectAgentsManagerItem(
 export function backToAgentsManagerList(projectId: string) {
   cancelImportInspect(projectId);
   write(projectId, { ...read(projectId), selection: null });
+}
+
+export function backToImportSource(projectId: string) {
+  const current = read(projectId);
+  abortInspect(projectId);
+  if (current.phase.kind !== "review") return;
+  write(projectId, {
+    ...current,
+    phase: { kind: "paste", url: current.phase.url, error: null },
+  });
 }
 
 export function openAgentImport(

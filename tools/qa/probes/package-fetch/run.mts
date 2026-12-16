@@ -549,7 +549,12 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
 };
 const userReview = await reviewDeps(source("c"), "empty-project");
 assert.deepEqual(userReview.dependencies, [
-  { name: "spare", title: "spare", url: "github.com/example/spare" },
+  {
+    name: "spare",
+    title: "spare",
+    url: "github.com/example/spare",
+    items: [{ kind: "skill", name: "third", description: "Use third." }],
+  },
 ]);
 const homeC = (
   await catalog.importPackage({
@@ -581,7 +586,13 @@ const projectFiles = async (projectId = "dependencies") =>
 const firstDeps = await depsImport("a");
 assert.equal(firstDeps.status, "imported");
 assert.deepEqual(firstDeps.review.dependencies, [
-  { name: "base", title: "base", url: "github.com/example/base" },
+  {
+    name: "base",
+    title: "base",
+    url: "github.com/example/base",
+    version: "v2.0.0",
+    items: [{ kind: "skill", name: "one", description: "Use one." }],
+  },
 ]);
 assert.deepEqual(
   firstDeps.packages.map(({ folder }) => folder),

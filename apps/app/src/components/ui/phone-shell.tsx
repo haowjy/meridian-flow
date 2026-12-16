@@ -8,6 +8,7 @@ import {
   DialogPortal,
   DialogTitle,
   focusContentOnOpen,
+  isFloatingOverlayTarget,
   useOpenerFocus,
 } from "@/components/ui/dialog";
 import { ignoreFieldEscape } from "@/components/ui/field-escape";
@@ -37,6 +38,12 @@ export function PhoneTakeover({
         data-slot="dialog-content"
         {...focus}
         onEscapeKeyDown={ignoreFieldEscape}
+        onPointerDownOutside={(event) => {
+          if (isFloatingOverlayTarget(event.target)) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (isFloatingOverlayTarget(event.target)) event.preventDefault();
+        }}
         className="fixed inset-0 z-50 flex flex-col bg-paper outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       >
         {/* Solid background, no backdrop-filter: iOS repaints a blurred header badly. */}

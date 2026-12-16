@@ -96,14 +96,14 @@ function DialogContent({
           onEscapeKeyDown?.(event);
         }}
         onPointerDownOutside={(event) => {
-          if (isSonnerToastTarget(event.target)) {
+          if (isFloatingOverlayTarget(event.target)) {
             event.preventDefault();
             return;
           }
           onPointerDownOutside?.(event);
         }}
         onInteractOutside={(event) => {
-          if (isSonnerToastTarget(event.target)) {
+          if (isFloatingOverlayTarget(event.target)) {
             event.preventDefault();
             return;
           }
@@ -126,8 +126,13 @@ function DialogContent({
   );
 }
 
-function isSonnerToastTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[data-sonner-toaster]") !== null;
+export function isFloatingOverlayTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest(
+      "[data-sonner-toaster], [data-floating-notice], [data-slot='popover-content']",
+    ) !== null
+  );
 }
 
 type AutoFocusHandler = (event: Event) => void;

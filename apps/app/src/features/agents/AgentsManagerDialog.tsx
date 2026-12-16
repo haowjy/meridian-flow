@@ -8,6 +8,7 @@ import {
 } from "@meridian/contracts/agents";
 import { ArrowLeft, Feather, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
@@ -20,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneTakeover } from "@/components/ui/phone-shell";
+import { usePortalContainer } from "@/components/ui/portal-container";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -29,7 +31,6 @@ import { useEntryActions } from "@/features/project/context/entry-drag/entry-act
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
-import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
 import {
   copyBuiltinToProject,
@@ -39,6 +40,7 @@ import {
 import {
   type AgentsManagerSelection,
   backToAgentsManagerList,
+  backToImportSource,
   closeAgentsManager,
   sameManagerSelection,
   selectAgentsManagerItem,
@@ -120,8 +122,102 @@ function makePackageRailItem(pkg: AgentPackageStatus, pkgFiles: PackageFiles): R
 
 export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
   const state = useAgentsManagerState(projectId);
-  if (!state.open) return null;
-  return <AgentsManagerDialog projectId={projectId} />;
+  const openFile = useOpenAgentFile(projectId);
+  const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
+  const openManagerFile = useCallback(
+    (level: PackageRef["level"], path: string) => {
+      closeAgentsManager(projectId);
+      openFile(level, path);
+    },
+    [openFile, projectId],
+  );
+  return (
+    <>
+      {state.open ? <AgentsManagerDialog projectId={projectId} /> : null}
+      <ManagerFloatingReceipts
+        projectId={projectId}
+        onCompareFile={(pkg, path) =>
+          setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
+        }
+        onOpenFile={openManagerFile}
+      />
+      {diffTarget ? (
+        <ManagerDiffDialogHost
+          projectId={projectId}
+          diffTarget={diffTarget}
+          onClose={() => setDiffTarget(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+const FLOATING_RECEIPT_PILL = "surface-float pointer-events-auto max-w-full rounded-full pr-1 pl-3";
+
+function ManagerFloatingReceipts({
+  projectId,
+  onCompareFile,
+  onOpenFile,
+}: {
+  projectId: string;
+  onCompareFile: (pkg: PackageRef, path: string) => void;
+  onOpenFile: (level: PackageRef["level"], path: string) => void;
+}) {
+  const deleteNotice = useDraftNotice(deleteNoticeKey(projectId));
+  const portalContainer = usePortalContainer();
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      data-floating-notice
+      className="pointer-events-none fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 empty:hidden"
+    >
+      {deleteNotice?.surface.kind === "packages" ? (
+        <DraftNoticeLine notice={deleteNotice} className={FLOATING_RECEIPT_PILL} />
+      ) : null}
+      <PackageActionReceipts
+        projectId={projectId}
+        surface="manager"
+        className="flex max-w-full flex-col items-center gap-2"
+        itemClassName={FLOATING_RECEIPT_PILL}
+        onCompareFile={onCompareFile}
+        onOpenFile={onOpenFile}
+      />
+      <PackageActionReceipts
+        projectId={projectId}
+        surface="package"
+        className="flex max-w-full flex-col items-center gap-2"
+        itemClassName={FLOATING_RECEIPT_PILL}
+      />
+    </div>,
+    portalContainer ?? document.body,
+  );
+}
+
+function ManagerDiffDialogHost({
+  projectId,
+  diffTarget,
+  onClose,
+}: {
+  projectId: string;
+  diffTarget: DiffTarget;
+  onClose: () => void;
+}) {
+  const files = useAgentFiles(projectId);
+  const documentOf = useAgentFileDocument(projectId);
+  const diffStatus = statusOf(files?.packages, diffTarget.pkg);
+  const diffImportInfo = packageImportOf(diffStatus);
+  return (
+    <SavedDiffDialog
+      projectId={projectId}
+      pkg={diffTarget.pkg}
+      saveId={diffStatus?.saveId ?? null}
+      change={diffTarget.change}
+      documentId={documentOf(diffTarget.pkg.level, diffTarget.change.path)}
+      compareWith={diffTarget.compareWith}
+      upstreamCommit={diffImportInfo?.commit ?? null}
+      onClose={onClose}
+    />
+  );
 }
 
 function AgentsManagerDialog({ projectId }: { projectId: string }) {
@@ -131,9 +227,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     () =>
       commands.filter(
         (record): record is AgentCommand<"agent_import"> =>
-          !record.projectionOnly &&
-          record.kind === "agent_import" &&
-          (record.state !== "done" || !record.observed),
+          !record.projectionOnly && record.kind === "agent_import" && record.state !== "done",
       ),
     [commands],
   );
@@ -150,12 +244,9 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const registry = useDocumentSessionRegistry();
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const deleteEntries = useDeleteContextEntries(projectId, "packages", LIVE_VERSION);
-  const deleteNotice = useDraftNotice(deleteNoticeKey(projectId));
   const openFile = useOpenAgentFile(projectId);
   const openInEditor = useOpenInEditor(projectId);
-  const documentOf = useAgentFileDocument(projectId);
   const [builtinFile, setBuiltinFile] = useState<AgentFileStatus | null>(null);
-  const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
 
   const visiblePackages = useMemo(
     () => visibleAgentPackages(files?.packages, projectTree, userTree),
@@ -330,8 +421,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   const activePackageStatus =
     activeSelection.kind === "package" ? statusOf(visiblePackages, activeSelection.pkg) : undefined;
-  const activePackageImport =
-    activeSelection.kind === "package" ? packageImportOf(activePackageStatus) : null;
 
   const activeJob =
     activeSelection.kind === "pending"
@@ -339,7 +428,12 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       : undefined;
   const rightPane =
     activeSelection.kind === "import" ? (
-      <PackageImportPane projectId={projectId} canEditSpace={canEditSpace} phase={state.phase} />
+      <PackageImportPane
+        projectId={projectId}
+        canEditSpace={canEditSpace}
+        phase={state.phase}
+        isPhone={Boolean(isPhone)}
+      />
     ) : activeSelection.kind === "pending" ? (
       activeJob ? (
         <ImportJobPane job={activeJob} projectId={projectId} />
@@ -378,33 +472,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     };
   }
 
-  const receipts = (
-    <>
-      {deleteNotice?.surface.kind === "packages" ? (
-        <DraftNoticeLine notice={deleteNotice} className="shrink-0 border-b border-border-subtle" />
-      ) : null}
-      <PackageActionReceipts
-        projectId={projectId}
-        surface="manager"
-        className={cn(
-          "max-h-40 shrink-0 overflow-y-auto overscroll-y-contain border-border-subtle border-b pl-2",
-          isPhone ? "pr-2" : "pr-12",
-        )}
-        onCompareFile={(pkg, path) =>
-          setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
-        }
-        onOpenFile={openManagerFile}
-      />
-      {activeSelection.kind === "package" && (!isPhone || phoneDetail) ? (
-        <PackageActionReceipts
-          projectId={projectId}
-          pkg={activeSelection.pkg}
-          surface="package"
-          className={cn("shrink-0 border-border-subtle border-b pl-2", isPhone ? "pr-2" : "pr-12")}
-        />
-      ) : null}
-    </>
-  );
   const rail = (
     <>
       <ListRow
@@ -433,8 +500,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       </nav>
     </>
   );
-  const diffStatus = diffTarget ? statusOf(visiblePackages, diffTarget.pkg) : undefined;
-  const diffImportInfo = diffTarget ? packageImportOf(diffStatus) : activePackageImport;
 
   return (
     <>
@@ -455,14 +520,23 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
               phoneDetail ? (
                 <IconButton
                   size="sm"
-                  label={t`Back to packages`}
-                  onClick={() => backToAgentsManagerList(projectId)}
+                  label={
+                    activeSelection.kind === "import" && state.phase.kind === "review"
+                      ? t`Back to import`
+                      : t`Back to packages`
+                  }
+                  onClick={() => {
+                    if (activeSelection.kind === "import" && state.phase.kind === "review") {
+                      backToImportSource(projectId);
+                    } else {
+                      backToAgentsManagerList(projectId);
+                    }
+                  }}
                 >
                   <ArrowLeft aria-hidden />
                 </IconButton>
               ) : undefined
             }
-            belowTitle={receipts}
           >
             {phoneDetail ? (
               rightPane
@@ -488,10 +562,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                 {rail}
               </aside>
 
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">
-                {receipts}
-                {rightPane}
-              </div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">{rightPane}</div>
             </div>
           </DialogContent>
         )}
@@ -502,19 +573,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         onClose={() => setBuiltinFile(null)}
         onEditCopy={canEditSpace && projectTree ? copyBuiltin : undefined}
       />
-
-      {diffTarget ? (
-        <SavedDiffDialog
-          projectId={projectId}
-          pkg={diffTarget.pkg}
-          saveId={diffStatus?.saveId ?? null}
-          change={diffTarget.change}
-          documentId={documentOf(diffTarget.pkg.level, diffTarget.change.path)}
-          compareWith={diffTarget.compareWith}
-          upstreamCommit={diffImportInfo?.commit ?? null}
-          onClose={() => setDiffTarget(null)}
-        />
-      ) : null}
     </>
   );
 }

@@ -76,12 +76,7 @@ stateDiagram-v2
 
 ## Package navigation
 
-At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back
-returns to that list without closing the manager. Leaving Import cancels only
-the read-only check. File actions use the editor subheader, separate from the
-formatting toolbar. The result uses the editor's floating action notice dock:
-typing can bring back Save and Discard without moving the prose or hiding the
-latest Undo.
+At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back returns to the source page from Import review, and to the installed list from there, without closing the manager. On desktop, Import review also drills in from the source page with Back. Leaving Import cancels only the read-only check. File actions use the editor subheader, separate from the formatting toolbar. The result uses the editor's floating action notice dock: typing can bring back Save and Discard without moving the prose or hiding the latest Undo.
 
 ## Agent import review
 
@@ -92,7 +87,7 @@ stateDiagram-v2
   Inspecting --> Review: reviewed source revision
   Inspecting --> Source: failure or Cancel
   Review --> Review: recheck for another destination or plugin
-  Review --> Source: edit URL
+  Review --> Source: Back (keeps URL)
   Review --> [*]: journal Import
 ```
 

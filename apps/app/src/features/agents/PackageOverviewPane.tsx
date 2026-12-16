@@ -210,6 +210,7 @@ export function PackageOverviewPane({
             </p>
             <ErrorGroups
               errors={errors}
+              level={pkg.level}
               label={(file) => file}
               open={(file) => onOpenFile(pkg.level, `${pkg.folder}${file}`)}
             />
@@ -219,6 +220,7 @@ export function PackageOverviewPane({
         {warningCount > 0 ? (
           <CollapsiblePackageNotes
             key={`${pkg.level}|${pkg.folder}`}
+            level={pkg.level}
             count={warningCount}
             missingDependencies={missingDependencies}
             warnings={warnings}
@@ -241,27 +243,29 @@ export function PackageOverviewPane({
               }
             }}
           />
-        ) : (
+        ) : status ? (
           <p className="text-sm text-muted-foreground">
-            {status?.state === "removed" ? (
+            {status.state === "removed" ? (
               <Trans>Removed. Save to stop using it.</Trans>
             ) : (
               <Trans>No Agents or skills in this package yet.</Trans>
             )}
           </p>
-        )}
+        ) : null}
       </div>
     </PaneScrollBody>
   );
 }
 
 function CollapsiblePackageNotes({
+  level,
   count,
   missingDependencies,
   warnings,
   onOpenFile,
   importDependency,
 }: {
+  level: AgentsLevel;
   count: number;
   missingDependencies: AgentFinding[];
   warnings: Map<string, Set<string>>;
@@ -289,6 +293,7 @@ function CollapsiblePackageNotes({
       {open ? (
         <div className="border-t border-border-subtle px-3 py-2.5 text-warning-ink">
           <NoteGroups
+            level={level}
             missingDependencies={missingDependencies}
             warnings={warnings}
             label={(file) => file}
