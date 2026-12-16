@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
@@ -145,8 +146,13 @@ export async function prepareLevelFiles(
       const vacant = new Set<string>();
       const deleted = new Set<string>();
       const pruned = new Map<string, string>();
-      const deleteChecks: Array<{ path: string; documentId: DocumentId; base: string }> = [];
-      for (const { path, base, target, documentId: expected } of edits) {
+      const deleteChecks: Array<{
+        path: string;
+        documentId: DocumentId;
+        base?: string;
+        digest?: string;
+      }> = [];
+      for (const { path, base, target, deleteDigest, documentId: expected } of edits) {
         const found = paths.classify(path);
         if (found.kind === "obstructed") {
           results.set(path, { outcome: "skipped", clashes: 1 });
@@ -155,14 +161,17 @@ export async function prepareLevelFiles(
           results.set(path, { outcome: "kept", clashes: 0 });
         } else {
           const documentId = found.document.id as DocumentId;
-          if (base === undefined || (expected && expected !== documentId)) {
+          if (
+            (base === undefined && deleteDigest === undefined) ||
+            (expected && expected !== documentId)
+          ) {
             results.set(path, { outcome: "kept", documentId, clashes: 0 });
           } else if (target === undefined) {
-            deleteChecks.push({ path, documentId, base });
+            deleteChecks.push({ path, documentId, base, digest: deleteDigest });
           } else {
             const merged = await documentSync.mergeWrittenText({
               documentId,
-              base,
+              base: base as string,
               target,
               origin,
             });
@@ -183,9 +192,13 @@ export async function prepareLevelFiles(
           batch.map(({ documentId }) => documentSync.readWrittenText(documentId)),
         );
         for (let j = 0; j < batch.length; j++) {
-          const { path, documentId, base } = batch[j];
+          const { path, documentId, base, digest } = batch[j];
           const live = texts[j];
-          if (live === base) {
+          if (
+            live !== null &&
+            live !== undefined &&
+            (digest ? createHash("sha256").update(live).digest("hex") === digest : live === base)
+          ) {
             deleted.add(documentId);
             results.set(path, { outcome: "deleted", documentId, clashes: 0 });
           } else {
