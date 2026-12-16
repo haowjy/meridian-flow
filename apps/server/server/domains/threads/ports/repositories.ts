@@ -80,6 +80,7 @@ export interface BlockRepository {
   upsert(input: UpsertBlockInput): Promise<Block>;
   replaceExisting(input: UpsertBlockInput): Promise<Block | null>;
   findById(id: string): Promise<Block | null>;
+  listByIds(ids: readonly string[]): Promise<Block[]>;
   listByTurn(turnId: TurnId): Promise<Block[]>;
   listByTurnIds(turnIds: readonly TurnId[]): Promise<Block[]>;
   listToolBlocks(keys: readonly { turnId: TurnId; toolCallId: string }[]): Promise<Block[]>;
@@ -278,7 +279,6 @@ export interface ThreadRepository {
     | null
   >;
   findLiveByProjectRef(projectId: ProjectId, ref: string): Promise<Thread | null>;
-  findLiveMcpChangeLog(userId: UserId, projectId: ProjectId): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,
@@ -303,6 +303,7 @@ export interface ThreadRepository {
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;
   setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<void>;
+  setMcpWorkspaceFingerprint(id: ThreadId, fingerprint: string): Promise<void>;
   setActiveLeaf(id: ThreadId, leafTurnId: TurnId | null): Promise<void>;
   bakeInitialPrompt(
     id: ThreadId,
@@ -403,6 +404,7 @@ export interface CreateTurnInput {
   runnerKind?: string;
   writeMode?: AiWriteMode | null;
   status?: TurnStatus;
+  completedAt?: string | null;
   executionId?: string | null;
   reservedForUserTurnIds?: readonly string[] | null;
   requestParams?: JsonValue | null;
@@ -447,23 +449,37 @@ export interface ReadTranscriptItemsInput {
   through?: TranscriptKey;
 }
 
+export type LineageTurnHeader = Pick<
+  Turn,
+  "id" | "threadId" | "position" | "role" | "origin" | "status" | "metadata"
+>;
+
+export interface FindMatchingTurnIdsInput {
+  turnIds: readonly TurnId[];
+  blockTypes: readonly string[];
+  query?: string;
+  toolNames?: readonly string[];
+}
+
+export interface HydratedTurn {
+  turn: Turn;
+  blocks: Block[];
+}
+
 export interface TurnRepository {
   readonly [TURN_GRAPH]: TurnGraph;
   create(input: CreateTurnInput): Promise<Turn>;
   findById(id: TurnId): Promise<Turn | null>;
   findByControlId(threadId: ThreadId, controlId: string): Promise<Turn | null>;
-  findLatestHandoffSeed(threadId: ThreadId): Promise<Turn | null>;
   listLatestLocalRequesterText(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, string>>;
   listPendingPlaceholders(
     limit: number,
     afterTurnId?: TurnId,
   ): Promise<Array<Pick<Turn, "id" | "threadId" | "role">>>;
   readTranscriptItems(input: ReadTranscriptItemsInput): Promise<TranscriptItemRow[]>;
-  countConversationTurns(spans: readonly TranscriptSpan[], beforePosition: number): Promise<number>;
-  findConversationTurnByOrdinal(
-    spans: readonly TranscriptSpan[],
-    ordinal: number,
-  ): Promise<Turn | null>;
+  listVisibleLineageTurns(spans: readonly TranscriptSpan[]): Promise<LineageTurnHeader[]>;
+  findMatchingTurnIds(input: FindMatchingTurnIdsInput): Promise<TurnId[]>;
+  loadTurnsWithBlocks(turnIds: readonly TurnId[]): Promise<Map<TurnId, HydratedTurn>>;
   findFirstUnsettledTranscriptTurn(spans: readonly TranscriptSpan[]): Promise<Turn | null>;
   hasTranscriptPosition(spans: readonly TranscriptSpan[], position: number): Promise<boolean>;
   listUnsettledForThread(threadId: ThreadId): Promise<Turn[]>;

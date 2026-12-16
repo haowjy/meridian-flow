@@ -45,7 +45,6 @@ export function createInspectionToolRegistrations(deps: {
       input: ThreadLsInputSchema,
       sequential: true,
       historySummary: threadHistorySummary,
-      historyKind: "routine",
       renderResult: renderAsText(renderThreadLsOutput),
       execution: {
         type: "server",
@@ -76,7 +75,6 @@ export function createInspectionToolRegistrations(deps: {
       input: ThreadHistoryInputSchema,
       sequential: true,
       historySummary: threadHistorySummary,
-      historyKind: "routine",
       documentText: historyDocumentText,
       renderResult: renderAsText(renderThreadHistoryOutput),
       execution: {

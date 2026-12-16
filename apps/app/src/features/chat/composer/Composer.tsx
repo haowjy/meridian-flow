@@ -555,7 +555,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </div>
       ) : null}
       {takeover ? <div>{takeover}</div> : null}
-      <div data-composer-wrap="" className={cn(takeover && "hidden")}>
+      <div className={cn(takeover && "hidden")}>
         {attached}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly. */}
         <div

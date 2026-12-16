@@ -95,7 +95,7 @@ const WORK_FIELDS = {
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files; restorable 30d" },
   switch: { optional: ["work"], note: "omit, null or none for no current Work" },
-  write_mode: { required: ["mode"], note: "next reply" },
+  write_mode: { required: ["mode"], note: "draft or direct (auto-apply)" },
 } as const;
 
 const workCommands = Object.entries(WORK_FIELDS);
@@ -434,7 +434,6 @@ export function createCoreToolRegistrations(
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
       historySummary: documentHistorySummary,
-      historyKind: "routine",
       sequential: true,
       timeoutMs: 30_000,
       formatExecutionError: documentExecutionError(() => "read"),
@@ -490,8 +489,6 @@ export function createCoreToolRegistrations(
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
       historySummary: workHistorySummary,
-      historyKind: (input) =>
-        input.command === "list" || input.command === "show" ? "routine" : "receipt",
       sequential: true,
       timeoutMs: 30_000,
       renderResult: renderAsText(renderWorkResult),
@@ -506,7 +503,6 @@ export function createCoreToolRegistrations(
       },
       input: LsToolInputSchema,
       execution: { type: "server", handler: handlers.ls },
-      historyKind: "routine",
       timeoutMs: 30_000,
       renderResult: renderAsText(renderLsResult),
     },
@@ -522,7 +518,6 @@ export function createCoreToolRegistrations(
       input: grepInput,
       execution: { type: "server", handler: handlers.grep },
       documentText: grepDocumentText,
-      historyKind: "routine",
       timeoutMs: 30_000,
       renderResult: renderAsText((value, input) => renderGrepResult(value, input)),
     },
@@ -537,8 +532,6 @@ export function createCoreToolRegistrations(
       },
       input: CommentToolInputSchema,
       execution: { type: "server", handler: handlers.comment },
-      historyKind: (input) =>
-        input.action === "list" || input.action === "read" ? "routine" : "receipt",
       sequential: true,
       timeoutMs: 30_000,
     },
@@ -566,10 +559,6 @@ export function createCoreToolRegistrations(
               (await hasRealSandbox(writerId)) ? bashTaskDefinition : null,
             input: BashTaskToolInputSchema,
             execution: { type: "server" as const, handler: handlers.bash_task },
-            historyKind: (input: Record<string, unknown>) =>
-              input.action === "status" || input.action === "wait"
-                ? ("routine" as const)
-                : ("receipt" as const),
             sequential: true,
             timeoutMs: DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs + 15_000,
             renderResult: renderAsText(renderBashTaskResult),

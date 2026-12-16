@@ -4,7 +4,6 @@ import { PluginKey } from "@tiptap/pm/state";
 import type { DecorationSet } from "@tiptap/pm/view";
 import {
   Bold,
-  ChevronRight,
   Code,
   Italic,
   Link as LinkIcon,
@@ -219,10 +218,9 @@ function TurnInto({ model, editor }: { model: FormattingMenuModel; editor: Edito
 
   if (blockedReason) {
     return (
-      <EditorMenuItem blockedReason={blockedReason}>
+      <EditorMenuItem blockedReason={blockedReason} chevron>
         <Repeat aria-hidden />
         {label}
-        <ChevronRight className="ml-auto" aria-hidden />
       </EditorMenuItem>
     );
   }

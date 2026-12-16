@@ -3,6 +3,7 @@ import type { McpConnectionId, McpPinId } from "@meridian/contracts/mcp";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import { SummaryRejectionReasonCodec } from "@meridian/contracts/runtime";
 import {
+  isConversationTurn,
   type JsonObject,
   type JsonValue,
   type ProviderErrorResponse,
@@ -17,6 +18,13 @@ export const SystemUpdateMetadataCodec = z
   .object({
     kind: z.literal("system_update"),
     section: z.string().min(1),
+  })
+  .passthrough();
+
+export const SystemNotificationMetadataCodec = z
+  .object({
+    kind: z.literal("system_update"),
+    source: z.string().min(1),
   })
   .passthrough();
 
@@ -85,30 +93,6 @@ export const DerivationSeedMetadataCodec = z.object({
   derivation: z.enum(["fork", "handoff"]),
 });
 
-export const HandoffFailureReasonCodec = z.enum([
-  ...SummaryRejectionReasonCodec.options,
-  "handoff_brief_failed",
-  "interrupted",
-]);
-export const HandoffFailureOutcomeCodec = z.object({
-  reason: HandoffFailureReasonCodec,
-  phase: z.enum(["launch", "source_prepare", "summary", "recovery"]),
-});
-export type HandoffFailureOutcome = z.infer<typeof HandoffFailureOutcomeCodec>;
-
-export const HandoffSeedMetadataCodec = DerivationSeedMetadataCodec.extend({
-  derivation: z.literal("handoff"),
-  sourceThreadId: z.string().min(1),
-  sourceRef: z.string().min(1),
-  sourceTitle: z.string().nullable(),
-  cutoffTurnId: z.string().min(1),
-  summarizer: z
-    .object({ path: z.enum(["branch", "rolling"]), segments: z.number().int().nonnegative() })
-    .optional(),
-  reason: HandoffFailureOutcomeCodec.shape.reason.optional(),
-  phase: HandoffFailureOutcomeCodec.shape.phase.optional(),
-}).passthrough();
-
 const modelElisionsCodec = z.array(
   z.object({
     blockId: z.string(),
@@ -147,7 +131,6 @@ export type CompactionFailureOutcome = z.infer<typeof CompactionFailureOutcomeCo
 
 type AssertClassified<_Reason extends TypedFailureReason> = true;
 type _FailureReasonsAreClassified = [
-  AssertClassified<z.infer<typeof HandoffFailureReasonCodec>>,
   AssertClassified<z.infer<typeof CompactionFailureReasonCodec>>,
 ];
 
@@ -234,6 +217,7 @@ export type HistoryItemClass =
   | { kind: "writer_request"; delivery?: "steer" }
   | { kind: "agent_request"; source: AgentRequestSource }
   | { kind: "child_completion" }
+  | { kind: "system_notification"; source: string }
   | { kind: "work_update" }
   | { kind: "notice" }
   | { kind: "skill_body" }
@@ -244,6 +228,10 @@ export type HistoryItemClass =
   | { kind: "system_update" }
   | { kind: "assistant_response" }
   | { kind: "other" };
+
+export function systemNotificationMetadata(source: string): JsonObject {
+  return { kind: "system_update", source };
+}
 
 export function writerSendMetadata(
   metadata: JsonValue | null | undefined,
@@ -509,8 +497,14 @@ export function classifyHistoryItem(
     return { kind: "system_update" };
   }
 
-  if (turn.role === "system" && ChildCompletionMetadataCodec.safeParse(turn.metadata).success) {
-    return { kind: "child_completion" };
+  if (turn.role === "system") {
+    const notification = SystemNotificationMetadataCodec.safeParse(turn.metadata);
+    if (notification.success) {
+      return { kind: "system_notification", source: notification.data.source };
+    }
+    if (ChildCompletionMetadataCodec.safeParse(turn.metadata).success) {
+      return { kind: "child_completion" };
+    }
   }
 
   if (turn.role === "user") {
@@ -529,6 +523,22 @@ export function classifyHistoryItem(
     return { kind: "assistant_response" };
   }
   return { kind: "other" };
+}
+
+export function isHistoryEntryTurn(
+  turn: Pick<Turn, "role" | "origin" | "status" | "metadata">,
+): boolean {
+  if (turn.role === "compaction") return turn.status === "complete";
+  if (isConversationTurn(turn)) return true;
+  const kind = classifyHistoryItem(turn).kind;
+  return kind === "child_completion" || kind === "system_notification";
+}
+
+export function isInformationalSystemTurn(
+  turn: Pick<Turn, "role" | "origin" | "status" | "metadata">,
+): boolean {
+  if (turn.role !== "system" || isHistoryEntryTurn(turn)) return false;
+  return classifyHistoryItem(turn).kind !== "fork_or_handoff_seed";
 }
 
 export function activeCompaction(turns: readonly Turn[]): Turn | null {

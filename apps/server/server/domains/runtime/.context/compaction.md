@@ -38,7 +38,7 @@ not for speculative successor attempts.
 
 ## Projection
 
-Use the same `projectActiveHistory` for requests, summaries and handoffs.
+Use the same `projectActiveHistory` for requests and summaries.
 Tool notices outside the effective bake don't survive. Freeze whether the
 summary heading could advertise `thread_history` at completion; a later
 tool notice must not rewrite it. Old turns without the fact omit the hint.

@@ -47,6 +47,7 @@ export function createThreadControls(deps: {
   answerRunState(threadId: ThreadId): Promise<RunState>;
   acknowledge(threadId: ThreadId, ids: readonly string[]): Promise<void>;
   hasCompletedReply(threadId: ThreadId): Promise<boolean>;
+  applyWriteModeIfIdle(threadId: ThreadId): Promise<void>;
 }) {
   async function enqueueRow(
     input: { threadId: ThreadId; id: string; control: ControlBody },
@@ -119,8 +120,11 @@ export function createThreadControls(deps: {
         input.threadId,
         async () => {
           const { created, handedBack } = await enqueueRow(input, draft);
-          if (created && input.control.kind === "write_mode" && input.provenance.kind === "writer")
-            await deps.setWorkDefault(input.threadId, input.control.mode);
+          if (created && input.control.kind === "write_mode") {
+            if (input.provenance.kind === "writer")
+              await deps.setWorkDefault(input.threadId, input.control.mode);
+            await deps.applyWriteModeIfIdle(input.threadId);
+          }
           const turn = await deps.findControlTurn(input.threadId, input.id);
           const runState = await deps.answerRunState(input.threadId);
           return {

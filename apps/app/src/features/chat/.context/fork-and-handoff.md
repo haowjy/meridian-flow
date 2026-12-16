@@ -29,13 +29,11 @@ same ID, and submission recovery waits for creation. The optimistic prefix
 omits model responses because the server's inherited read lacks them; Info
 must not flash and vanish.
 
-## The brief card
+## The handoff header
 
-The brief is not an inbox item: it holds the destination like a reply but has
-no lease. Messages chain after it. Revalidate on its thread-status signal.
-Only the newest seed can carry a failure or Retry; a busy chat queues Retry
-without a second press. Waiting or ambiguous answers keep the same ID; a refusal
-drops the stand-in. Stop targets a seed the server has, then restores focus to Retry.
+Handoff settles its seed turn synchronously at creation time with no background
+brief job, no Stop, and no Retry. The seed row renders `Handed off from <source>`
+unconditionally.
 
 Freeze the source title for display so later renames can't rewrite the
 derivation's seed, never for navigation. A trashed source is named but not an

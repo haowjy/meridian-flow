@@ -1,5 +1,6 @@
 import {
   type AgentEditResultV1,
+  createReplyMutations,
   documentObservation,
   type FrontierLookup,
   isAgentEditResultEnvelope,
@@ -7,6 +8,7 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { ProjectId, TurnBlockId } from "@meridian/contracts";
 import { type DocumentRevisionEvidence, parseLoroRoomName } from "@meridian/contracts/protocol";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, JsonValue } from "@meridian/contracts/threads";
 import {
   type DocumentObservation,
@@ -15,7 +17,12 @@ import {
   TREE_NAMES_ROOM,
 } from "../../../../shared/model-evidence.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../../observability/index.js";
-import type { DocumentEvidence, RecordedFrontier } from "../../ports/document-evidence.js";
+import type { BlockRepository } from "../../../threads/index.js";
+import type {
+  DocumentEvidence,
+  FrontierLookups,
+  RecordedFrontier,
+} from "../../ports/document-evidence.js";
 
 import { type GrepToolResult, isGrepResult } from "../../tools/grep-result.js";
 
@@ -125,18 +132,7 @@ export function frontierLookupMany(
         { documentIds: unique },
         await blockIds(),
       );
-      const byDocument = new Map<string, RecordedFrontier[]>();
-      for (const row of rows) {
-        const room = parseLoroRoomName(row.roomKey);
-        if (!room || room.kind === "tree") continue;
-        const docId = room.documentId;
-        const list = byDocument.get(docId);
-        if (list) list.push(row);
-        else byDocument.set(docId, [row]);
-      }
-      for (const docId of unique) {
-        out.set(docId, documentObservation(byDocument.get(docId) ?? []));
-      }
+      return groupByDocument(unique, rows);
     } catch (error) {
       emitEvent(deps.eventSink, {
         level: "warn",
@@ -171,6 +167,102 @@ export function shownLookup(
       });
       return [];
     }
+  };
+}
+
+function groupByDocument(
+  uniqueDocumentIds: readonly string[],
+  rows: readonly RecordedFrontier[],
+): Map<string, DocumentObservation> {
+  const out = new Map<string, DocumentObservation>();
+  const byDocument = new Map<string, RecordedFrontier[]>();
+  for (const row of rows) {
+    const room = parseLoroRoomName(row.roomKey);
+    if (!room || room.kind === "tree") continue;
+    const docId = room.documentId;
+    const list = byDocument.get(docId);
+    if (list) list.push(row);
+    else byDocument.set(docId, [row]);
+  }
+  for (const docId of uniqueDocumentIds) {
+    out.set(docId, documentObservation(byDocument.get(docId) ?? []));
+  }
+  return out;
+}
+
+export function createMcpFrontierLookups(
+  deps: FrontierRecordingDeps & {
+    blocks: Pick<BlockRepository, "listByIds">;
+  },
+  threadId: ThreadId,
+  turnId: TurnId,
+): { frontiers: FrontierLookups; shownNames: () => Promise<Uint8Array[]> } {
+  const correlation = { threadId, turnId };
+  const logFailure = (error: unknown) => {
+    emitEvent(deps.eventSink, {
+      level: "warn",
+      source: "runtime.orchestrator",
+      name: "observation_frontier.lookup_failed",
+      correlation,
+      payload: unknownToEventPayload(error),
+    });
+  };
+  const recordingMany = async (
+    documentIds: readonly string[],
+  ): Promise<ReadonlyMap<string, DocumentObservation>> => {
+    const unique = [...new Set(documentIds)];
+    if (unique.length === 0) return new Map();
+    try {
+      const rows = await deps.documentEvidence.frontiersByThread({ documentIds: unique }, threadId);
+      return groupByDocument(unique, rows);
+    } catch (error) {
+      logFailure(error);
+      return new Map();
+    }
+  };
+  const recording: FrontierLookup = async (documentId) => {
+    try {
+      const rows = await deps.documentEvidence.frontiersByThread({ documentId }, threadId);
+      return documentObservation(rows);
+    } catch (error) {
+      logFailure(error);
+      return null;
+    }
+  };
+  const planningShown = async (documentId: string): Promise<readonly ShownBlock[]> => {
+    try {
+      const rows = await deps.documentEvidence.frontiersByThread({ documentId }, threadId);
+      if (rows.length === 0) return [];
+      const blockIds = [...new Set(rows.map((row) => row.blockId))];
+      const blocks = await deps.blocks.listByIds(blockIds);
+      const byId = new Map(blocks.map((block) => [block.id as string, block]));
+      return rows.flatMap((row) => shownIn(byId.get(row.blockId), row, documentId));
+    } catch (error) {
+      logFailure(error);
+      return [];
+    }
+  };
+  const shownNames = async (): Promise<Uint8Array[]> => {
+    try {
+      const rows = await deps.documentEvidence.frontiersByThread(
+        { room: TREE_NAMES_ROOM },
+        threadId,
+      );
+      return rows.map((row) => row.snapshot);
+    } catch (error) {
+      logFailure(error);
+      return [];
+    }
+  };
+  return {
+    frontiers: {
+      recording,
+      recordingMany,
+      planning: recording,
+      planningShown,
+      reply: createReplyMutations(),
+    },
+    shownNames,
   };
 }
 

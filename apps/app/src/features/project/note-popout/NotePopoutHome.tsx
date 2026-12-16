@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { classifyTreeEntry } from "@meridian/contracts/address";
-import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
+import { SearchField } from "@/components/ui/search-field";
 import { followLinkFrom } from "@/core/editor/links/editor";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import { ReferenceCard } from "@/features/editor/references/ReferenceCard";
@@ -190,20 +191,7 @@ export function NotePopoutHome({
 
         {allNotes.length > 0 ? (
           <>
-            <div className="relative">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t`Search notes`}
-                aria-label={t`Search notes`}
-                className="focus-ring h-7 w-full rounded-md border border-border-subtle bg-background pr-2.5 pl-8 text-xs text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+            <SearchField value={query} onChange={setQuery} label={t`Find a note`} />
 
             <div className="flex items-center gap-1.5">
               <FilterPill

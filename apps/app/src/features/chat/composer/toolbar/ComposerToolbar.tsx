@@ -105,32 +105,13 @@ export function ComposerToolbar({
       ? inlineOwners.current.get(currentView.controlId)
       : overflowTrigger.current;
   };
-  const coversBox = useRef(false);
-  coversBox.current = panel?.size === "split";
-  const splitOpen = view.kind !== "closed" && panel?.size === "split";
-  useLayoutEffect(() => {
-    const wrap = root.current?.closest<HTMLElement>("[data-composer-wrap]");
-    if (!wrap) return;
-    if (splitOpen) wrap.setAttribute("data-picker-open", "");
-    else wrap.removeAttribute("data-picker-open");
-    return () => wrap.removeAttribute("data-picker-open");
-  }, [splitOpen]);
   const virtualRef = useMemo(
     () => ({
       current: {
         get contextElement() {
           return resolveAnchorHost();
         },
-        getBoundingClientRect: () => {
-          const host = resolveAnchorHost();
-          if (!host) return new DOMRect();
-          const trigger = host.getBoundingClientRect();
-          const box = host.closest("[data-composer]")?.getBoundingClientRect();
-          if (box && coversBox.current) return box;
-          return box
-            ? new DOMRect(trigger.x, box.top, trigger.width, trigger.bottom - box.top)
-            : trigger;
-        },
+        getBoundingClientRect: () => resolveAnchorHost()?.getBoundingClientRect() ?? new DOMRect(),
       },
     }),
     [anchorHost],
@@ -307,14 +288,12 @@ export function ComposerToolbar({
           tabIndex={-1}
           align="start"
           side="top"
-          sideOffset={panel?.size === "split" ? 8 : undefined}
           aria-label={panel?.ariaLabel ?? t`More composer controls`}
           aria-busy={locked || undefined}
           data-page={panel ? panel.focus.pageId : "root"}
           className={cn(
             dropdownSurfaceVariants({ measure: panel?.size ?? "compact" }),
-            panel?.size === "split" &&
-              "rounded-xl p-0 [--dropdown-preferred-width:var(--radix-popover-trigger-width)]",
+            panel?.size === "split" && "rounded-xl p-0",
           )}
           onEscapeKeyDown={(event) => {
             event.preventDefault();

@@ -1,10 +1,11 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnBlockId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import {
   type Block,
   isPendingPlaceholder,
   type JsonValue,
   type OrchestratorEvent,
+  readMcpChangeLog,
   type Thread,
   type Turn,
 } from "@meridian/contracts/threads";
@@ -867,20 +868,24 @@ export function createRuntimeDelivery(
     }
   }
 
+  async function drainQueuedControls(threadId: ThreadId) {
+    for (;;) {
+      await materializePrefix(threadId);
+      const { eligible } = await eligiblePending(threadId);
+      const dueSwitch = queuedWriteModeSwitch(eligible);
+      if (!dueSwitch) break;
+      await applyDueSwitch(threadId, dueSwitch);
+    }
+  }
+
   async function runExternalTurn<TResult extends ExternalTurnToolResult>(
     input: RunExternalTurnInput<TResult>,
-  ): Promise<{ turn: Turn; result: TResult }> {
+  ): Promise<{ turn: Turn; result: TResult; toolResultBlockId: TurnBlockId }> {
     const { threadId } = input;
     const claim = await acquireRunClaim(threadId, input.signal);
     try {
       const { thread, createdTurn } = await threadLock.withThreadLock(threadId, async () => {
-        for (;;) {
-          await materializePrefix(threadId);
-          const { eligible } = await eligiblePending(threadId);
-          const dueSwitch = queuedWriteModeSwitch(eligible);
-          if (!dueSwitch) break;
-          await applyDueSwitch(threadId, dueSwitch);
-        }
+        await drainQueuedControls(threadId);
         const liveThread = await deps.repos.threads.findById(threadId);
         if (!liveThread) throw new Error(`Thread not found: ${threadId}`);
         const leaf = liveThread.activeLeafTurnId as TurnId | null;
@@ -913,6 +918,7 @@ export function createRuntimeDelivery(
       });
 
       let toolResult: TResult | undefined;
+      let toolResultBlockId: TurnBlockId | undefined;
       let executionError: unknown;
       let hasError = false;
       try {
@@ -964,6 +970,7 @@ export function createRuntimeDelivery(
               status: "complete",
             })
           : null;
+        toolResultBlockId = toolResultBlock?.id as TurnBlockId | undefined;
         const events: OrchestratorEvent[] = [
           { type: "turn.created", turn: { ...createdTurn, blocks: [] } },
           { type: "block.upserted", block: toolUseBlock },
@@ -983,12 +990,14 @@ export function createRuntimeDelivery(
           await deps.repos.threads.updateCost(threadId, "0", 1);
           return { result: completedTurn, events };
         });
+        await threadLock.withThreadLock(threadId, () => drainQueuedControls(threadId));
       }
 
       if (hasError) throw executionError;
       return {
         turn: (await deps.repos.turns.findById(createdTurn.id)) ?? createdTurn,
         result: toolResult as TResult,
+        toolResultBlockId: toolResultBlockId as TurnBlockId,
       };
     } finally {
       await claim.release();
@@ -1073,6 +1082,20 @@ export function createRuntimeDelivery(
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
+      // Only an external MCP log applies a writer's switch at once: it has no reply to wait for,
+      // and its pure reads never drain the queue. A held claim means an external turn is running;
+      // its own drain picks the switch up.
+      async applyWriteModeIfIdle(threadId) {
+        const thread = await deps.repos.threads.findById(threadId);
+        if (!thread || readMcpChangeLog(thread.metadata) === null) return;
+        const claim = await deps.runClaim.hold(threadId);
+        if (!claim) return;
+        try {
+          await drainQueuedControls(threadId);
+        } finally {
+          await claim.release();
+        }
+      },
     }),
     async yieldsAtBoundary(threadId: ThreadId) {
       return next((await eligiblePending(threadId)).eligible, "boundary").kind === "yield";

@@ -8,7 +8,6 @@ import {
   apiThreadControlsPath,
   apiThreadControlWithdrawPath,
   apiThreadForkPath,
-  apiThreadHandoffBriefPath,
   apiThreadHandoffPath,
   apiThreadMessagePath,
   apiThreadModelRequestsDebugPath,
@@ -25,7 +24,6 @@ import {
   deserializeTransport,
   enqueueThreadControlResponseSchema,
   type ForkThreadRequest,
-  type HandoffBriefRetryRequest,
   type HandoffThreadRequest,
   type ModelRequestDebugListResponse,
   type ReplyRetryRequest,
@@ -106,13 +104,6 @@ export function previewThreadSwap(
     schema: threadSwapPreviewSchema,
     signal,
   });
-}
-
-export function retryHandoffBrief(
-  threadId: string,
-  request: HandoffBriefRetryRequest,
-): Promise<Turn> {
-  return postJson(apiThreadHandoffBriefPath(threadId), request, { schema: turnSchema });
 }
 
 export function retryReply(

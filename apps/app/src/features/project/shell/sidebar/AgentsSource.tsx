@@ -478,10 +478,16 @@ export function AgentsSource({
               {dirtyPackages.map((pkg) => {
                 const title = packageTitleOf(pkg);
                 const count = pkg.changes.length;
+                const note =
+                  pkg.state === "removed"
+                    ? t`Removed`
+                    : count > 0
+                      ? plural(count, { one: "# change", other: "# changes" })
+                      : t`Unsaved`;
                 return (
                   <DropdownMenuItem
                     key={`${pkg.level}|${pkg.folder}`}
-                    className="flex items-center justify-between gap-2"
+                    note={note}
                     onSelect={() =>
                       setDetailsTarget({
                         kind: "package",
@@ -490,13 +496,6 @@ export function AgentsSource({
                     }
                   >
                     <span className="min-w-0 flex-1 truncate">{title}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                      {pkg.state === "removed"
-                        ? t`Removed`
-                        : count > 0
-                          ? plural(count, { one: "# change", other: "# changes" })
-                          : t`Unsaved`}
-                    </span>
                   </DropdownMenuItem>
                 );
               })}
@@ -523,22 +522,22 @@ export function AgentsSource({
             disabled={!projectTree}
             onSelect={() => startCreating("agent", "project")}
           >
-            <Bot className="size-4" aria-hidden />
+            <Bot aria-hidden />
             <Trans>New Agent in this project</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("agent", "user")}>
-            <Bot className="size-4" aria-hidden />
+            <Bot aria-hidden />
             <Trans>New Agent in all projects</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectTree}
             onSelect={() => startCreating("skill", "project")}
           >
-            <BookOpen className="size-4" aria-hidden />
+            <BookOpen aria-hidden />
             <Trans>New skill in this project</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("skill", "user")}>
-            <BookOpen className="size-4" aria-hidden />
+            <BookOpen aria-hidden />
             <Trans>New skill in all projects</Trans>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -548,21 +547,21 @@ export function AgentsSource({
               openAgentImport(projectId, "project");
             }}
           >
-            <Download className="size-4" aria-hidden />
+            <Download aria-hidden />
             <Trans>Import from GitHub</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
             onSelect={() => openFolderAt("project")}
           >
-            <FolderOpen className="size-4" aria-hidden />
+            <FolderOpen aria-hidden />
             <Trans>Open project folder</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!userTree?.findFolder(agentsRootOf("user").path)}
             onSelect={() => openFolderAt("user")}
           >
-            <FolderOpen className="size-4" aria-hidden />
+            <FolderOpen aria-hidden />
             <Trans>Open all-projects folder</Trans>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -572,12 +571,7 @@ export function AgentsSource({
 
   const beforeList = (
     <div className="flex flex-col gap-1.5 px-2 pb-1.5">
-      <SearchField
-        value={search}
-        onChange={setSearch}
-        label={t`Search Agents and skills`}
-        className="bg-card"
-      />
+      <SearchField value={search} onChange={setSearch} label={t`Find an Agent or skill`} />
       <fieldset
         aria-label={t`Filter by type`}
         className="m-0 flex items-center gap-1 rounded-md border-0 bg-ink-fill p-0.5"

@@ -34,6 +34,9 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { ChooserMark } from "@/components/ui/marks";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { openLinkForm } from "@/core/editor/links/editor";
 import {
@@ -552,16 +555,10 @@ export const DocumentToolbar = memo(function DocumentToolbar({
             return (
               <span key={id} className="contents">
                 {index === HISTORY_CONTROL_COUNT ? (
-                  <span
+                  <ToolbarDivider
                     ref={dividerRef}
-                    aria-hidden
-                    className={cn(
-                      "flex h-3.5 shrink-0 items-center px-0.5",
-                      !showDivider && HIDDEN_SLOT_CLASS,
-                    )}
-                  >
-                    <span className="h-full w-px bg-border-subtle" />
-                  </span>
+                    className={cn(!showDivider && HIDDEN_SLOT_CLASS)}
+                  />
                 ) : null}
                 <span
                   ref={bindSlot(id)}
@@ -637,14 +634,14 @@ function ToolbarViewModePicker({
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+      <ToolbarDivider />
       <EditorMenu
         editor={editor}
         id="toolbar-view-mode"
         open={open}
         onOpenChange={setOpen}
         align="end"
-        className="w-60"
+        className="w-68"
         trigger={<ViewModeTrigger viewMode={viewMode} label={label} tooltip={tooltip} />}
       >
         <EditorMenuRadioGroup
@@ -681,36 +678,19 @@ function ToolbarViewModePicker({
             <EditorMenuSeparator />
             <div className="px-2 py-1.5">
               <div className="mb-1.5 text-xs font-medium text-foreground">{t`Inline comments`}</div>
-              <fieldset
-                aria-label={t`Inline comments`}
-                className="m-0 grid grid-cols-3 gap-0.5 rounded-md border-0 bg-ink-fill p-0.5"
-              >
-                {(
-                  [
-                    ["collapsed", t`Collapsed`],
-                    ["expanded", t`Expanded`],
-                    ["hidden", t`Hidden`],
-                  ] as const
-                ).map(([value, optionLabel]) => {
-                  const active = inlineCommentDisplay === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onInlineCommentDisplayChange(value)}
-                      className={cn(
-                        "rounded-[5px] px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus",
-                        active
-                          ? "bg-card text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {optionLabel}
-                    </button>
-                  );
-                })}
-              </fieldset>
+              <SegmentedTabs<InlineCommentDisplay>
+                label={t`Inline comments`}
+                value={inlineCommentDisplay}
+                onChange={onInlineCommentDisplayChange}
+                tone="flat"
+                fill
+                className="w-full"
+                options={[
+                  { value: "collapsed", label: t`Collapsed` },
+                  { value: "expanded", label: t`Expanded` },
+                  { value: "hidden", label: t`Hidden` },
+                ]}
+              />
             </div>
           </>
         ) : null}
@@ -735,12 +715,9 @@ function ViewModeTrigger({
         {...rest}
         type="button"
         size="xs"
-        variant="ghost"
+        variant="quiet"
         aria-label={tooltip}
-        className={cn(
-          "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
-          viewMode !== "writing" && "font-medium text-foreground",
-        )}
+        className={cn(viewMode !== "writing" && "text-foreground")}
       >
         {viewMode === "clean" ? (
           <EyeOff className="size-3.5" aria-hidden />
@@ -748,7 +725,7 @@ function ViewModeTrigger({
           <Eye className="size-3.5" aria-hidden />
         )}
         <span className="hidden @xl:inline">{label}</span>
-        <ChevronDown className="size-3 opacity-60" aria-hidden />
+        <ChooserMark />
       </Button>
     </ToolbarControlTooltip>
   );
@@ -806,9 +783,7 @@ function ToolbarMenuControl({
   const blockedReason = blockedReasonMessage(id, editor ? state.blockedBy : "editor-loading");
 
   if (!editor || blockedReason) {
-    return (
-      <MenuTrigger label={label} blockedReason={blockedReason} active={state.active} icon={icon} />
-    );
+    return <MenuTrigger label={label} blockedReason={blockedReason} icon={icon} />;
   }
 
   return (
@@ -818,7 +793,7 @@ function ToolbarMenuControl({
       open={open}
       onOpenChange={setOpen}
       align="start"
-      trigger={<MenuTrigger label={label} active={state.active} icon={icon} />}
+      trigger={<MenuTrigger label={label} icon={icon} />}
     >
       {children(editor)}
     </EditorMenu>
@@ -846,13 +821,11 @@ function MoreTrigger({ label, ...rest }: ComponentProps<"button"> & { label: str
 function MenuTrigger({
   label,
   blockedReason,
-  active,
   icon: Icon,
   ...rest
 }: ComponentProps<"button"> & {
   label: string;
   blockedReason?: string | null;
-  active: boolean;
   icon: LucideIcon;
 }) {
   const blocked = Boolean(blockedReason);
@@ -865,11 +838,10 @@ function MenuTrigger({
         variant="ghost"
         size="xs"
         aria-label={label}
-        aria-pressed={active || undefined}
         aria-disabled={blocked || undefined}
         className={cn(
           "gap-px px-1 has-[>svg]:px-1 coarse:min-w-11",
-          toolbarControlClass({ active, blocked }),
+          toolbarControlClass({ blocked }),
         )}
       >
         <Icon className="size-3.5" aria-hidden />

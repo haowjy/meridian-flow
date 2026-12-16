@@ -1,16 +1,16 @@
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
 import { useCallback, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 import {
+  dropdownCheckedRowClass,
   dropdownGroupLabelClass,
   dropdownMenuContentClass,
   dropdownMenuItemClass,
   dropdownMenuSeparatorClass,
   dropdownPageClass,
-  dropdownPanelClass,
   dropdownRowVariants,
 } from "./dropdown-presentation";
 import { withRowNote } from "./marks";
@@ -76,6 +76,7 @@ function DropdownMenuItem({
   inset,
   variant = "default",
   selected = false,
+  chevron = false,
   note,
   children,
   ...props
@@ -84,6 +85,7 @@ function DropdownMenuItem({
     inset?: boolean;
     variant?: "default" | "destructive";
     selected?: boolean;
+    chevron?: boolean;
   }) {
   return (
     <DropdownMenuPrimitive.Item
@@ -94,7 +96,11 @@ function DropdownMenuItem({
       className={cn(dropdownRowVariants({ selected }), dropdownMenuItemClass, className)}
       {...props}
     >
-      {withRowNote(children, note)}
+      {withRowNote(
+        children,
+        note,
+        chevron ? <ChevronRightIcon aria-hidden className="size-4" /> : undefined,
+      )}
     </DropdownMenuPrimitive.Item>
   );
 }
@@ -109,16 +115,16 @@ function DropdownMenuCheckboxItem({
   return (
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
-      className={cn(dropdownRowVariants(), dropdownMenuItemClass, "pr-8", className)}
+      className={cn(
+        dropdownRowVariants({ selected: checked === true }),
+        dropdownMenuItemClass,
+        dropdownCheckedRowClass,
+        className,
+      )}
       checked={checked}
       {...props}
     >
       {withRowNote(children, note)}
-      <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
-        <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="size-4" />
-        </DropdownMenuPrimitive.ItemIndicator>
-      </span>
     </DropdownMenuPrimitive.CheckboxItem>
   );
 }
@@ -141,7 +147,7 @@ function DropdownMenuRadioItem({
       className={cn(
         dropdownRowVariants(),
         dropdownMenuItemClass,
-        "data-[state=checked]:bg-ink-fill-strong",
+        dropdownCheckedRowClass,
         className,
       )}
       {...props}
@@ -199,7 +205,8 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         dropdownRowVariants(),
-        "cursor-default data-[inset]:pl-8 data-[state=open]:bg-ink-fill-strong [&_svg:not([class*='text-'])]:text-muted-foreground",
+        dropdownMenuItemClass,
+        "data-[state=open]:bg-ink-fill-strong",
         className,
       )}
       {...props}
@@ -219,8 +226,8 @@ function DropdownMenuSubContent({
       data-slot="dropdown-menu-sub-content"
       className={cn(
         dropdownPageClass,
-        dropdownPanelClass,
-        "z-50 min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+        dropdownMenuContentClass,
+        "origin-(--radix-dropdown-menu-content-transform-origin) [--radix-menu-content-available-height:var(--radix-dropdown-menu-content-available-height)]",
         className,
       )}
       {...props}

@@ -19,7 +19,7 @@ refetching the full snapshot: `meridian.usage` carries both the settled `ModelRe
 (upserted onto the turn's `responses`) and running `threadUsage` totals, every
 non-assistant turn (user, handoff seed, compaction, system) arrives as
 `meridian.turn.created` (or `meridian.write_mode.switched` for mode
-dividers), and cancelled autocompactions and settled handoffs emit `RUN_FINISHED` /
+dividers), and cancelled autocompactions emit `RUN_FINISHED` /
 `RUN_ERROR`. Snapshot refetches are only for replay gaps and unanchored dividers.
 Missing targets request history, not synthetic turns.
 
@@ -59,7 +59,6 @@ What only the app holds:
   resolver marks unavailable targets as "No longer available".
 - `StopStatus` belongs to the tab that pressed Stop. A failed status stays after
   the chat goes idle and with text in the composer, so Retry stays reachable.
-- A compaction divider's Stop is this Stop; only a handoff brief's own Stop uses
-  the turn cancel route.
+- A compaction divider's Stop is this Stop.
 - While a hand-back is in flight, `hiddenWriterTurns` keeps its rows out of the
   transcript.

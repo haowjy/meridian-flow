@@ -1297,7 +1297,7 @@ CREATE INDEX "turns_epoch_boundaries" ON "turns" USING btree ("thread_id","posit
 CREATE INDEX "turns_unsettled" ON "turns" USING btree ("thread_id","position") WHERE "turns"."status" IN ('pending','streaming','awaiting_answer');--> statement-breakpoint
 CREATE INDEX "turns_execution" ON "turns" USING btree ("thread_id","execution_id") WHERE "turns"."execution_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_parent_position" ON "turns" USING btree ("parent_turn_id","position" DESC NULLS LAST) WHERE "turns"."parent_turn_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "turns_pending_placeholders" ON "turns" USING btree ("id") WHERE "turns"."status" = 'pending' AND "turns"."role" IN ('compaction', 'system');--> statement-breakpoint
+CREATE INDEX "turns_pending_placeholders" ON "turns" USING btree ("id") WHERE "turns"."status" = 'pending' AND "turns"."role" IN ('compaction');--> statement-breakpoint
 CREATE INDEX "turns_thread_roots" ON "turns" USING btree ("thread_id","position") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_stripe_grant" ON "credit_lots" USING btree ("stripe_grant_id") WHERE "credit_lots"."stripe_grant_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_free_tier_grant" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'grant' AND "credit_lots"."grant_reason" LIKE 'free_tier_%';--> statement-breakpoint

@@ -10,7 +10,7 @@
 }
 
 @media (pointer: coarse) {
-  [data-document-identity-row] :is(button, a) {
+  [data-document-identity-row] :is(button, a):not([data-version-chip]) {
     min-width: 44px;
     min-height: 44px;
   }

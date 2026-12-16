@@ -1,16 +1,22 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
-import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
+import { MessageSquare, Pin, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
-import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
-import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
+import {
+  focusPickerOnOpen,
+  Picker,
+  PickerResults,
+  PickerSearch,
+  PickerSection,
+  PickerSeparator,
+} from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
@@ -35,7 +41,7 @@ export function SidePicker({
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -54,6 +60,7 @@ export function SidePicker({
       </PopoverTrigger>
       <PopoverContent
         {...densityPopoverCollisionProps}
+        ref={contentRef}
         align="start"
         className={cn(
           dropdownSurfaceVariants({ measure: "catalog" }),
@@ -61,30 +68,16 @@ export function SidePicker({
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          searchRef.current?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
       >
-        {open ? (
-          <SidePickerLists
-            projectId={projectId}
-            searchRef={searchRef}
-            onDone={() => setOpen(false)}
-          />
-        ) : null}
+        {open ? <SidePickerLists projectId={projectId} onDone={() => setOpen(false)} /> : null}
       </PopoverContent>
     </Popover>
   );
 }
 
-function SidePickerLists({
-  projectId,
-  searchRef,
-  onDone,
-}: {
-  projectId: string;
-  searchRef: React.RefObject<HTMLInputElement | null>;
-  onDone: () => void;
-}) {
+function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const main = useMainForSide();
   const place = usePlace();
   const shown = useSideItem().item;
@@ -108,12 +101,11 @@ function SidePickerLists({
     <DocumentChoices
       projectId={projectId}
       current={shown?.kind === "document" ? shown.documentId : null}
-      searchRef={searchRef}
       choose={openDocumentInSide}
       onNewDocument={onNewDocument}
     />
   ) : (
-    <ChatChoices projectId={projectId} searchRef={searchRef} choose={choose} />
+    <ChatChoices projectId={projectId} choose={choose} />
   );
 }
 
@@ -121,11 +113,9 @@ const chatItem = (chatId: string): PlacedItem => ({ kind: "chat", chatId });
 
 function ChatChoices({
   projectId,
-  searchRef,
   choose,
 }: {
   projectId: string;
-  searchRef: React.RefObject<HTMLInputElement | null>;
   choose: (item: PlacedItem) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -155,7 +145,6 @@ function ChatChoices({
   return (
     <Picker label={t`Beside`} busy={search ? searchFeed.isFetching : undefined}>
       <PickerSearch
-        ref={searchRef}
         value={query}
         onChange={setQuery}
         onSubmit={() => {
@@ -163,17 +152,6 @@ function ChatChoices({
           if (first) choose(chatItem(first.id));
         }}
         label={t`Find a chat`}
-        action={
-          <IconButton
-            variant="default"
-            size="sm"
-            label={t`New chat`}
-            onClick={() => choose({ kind: "chat", chatId: null })}
-            className="shrink-0"
-          >
-            <MessageSquarePlus aria-hidden />
-          </IconButton>
-        }
       />
       <PickerResults bound="fill" stale={Boolean(search) && searchFeed.isPlaceholderData}>
         {search ? (
@@ -216,6 +194,19 @@ function ChatChoices({
           </>
         )}
       </PickerResults>
+      <div className="shrink-0">
+        <PickerSeparator />
+        <PickerSection>
+          <li>
+            <ListRow
+              density="menu"
+              leading={<Plus aria-hidden className="text-muted-foreground" />}
+              onOpen={() => choose({ kind: "chat", chatId: null })}
+              title={<Trans>New chat</Trans>}
+            />
+          </li>
+        </PickerSection>
+      </div>
     </Picker>
   );
 }

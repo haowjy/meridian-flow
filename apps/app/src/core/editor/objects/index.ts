@@ -1,4 +1,5 @@
 export {
+  canonicalFenceLanguage,
   FENCE_LANGUAGE_IDS,
   fenceLanguageLabel,
   PLAIN_LANGUAGE,

@@ -95,19 +95,21 @@ export function readHandoffSeed(turn: Turn): HandoffSeedFacts | null {
   };
 }
 
-export function isHandoffSeed(turn: Turn): boolean {
-  return readHandoffSeed(turn) !== null;
-}
-
-export function readHandoffBrief(turn: Turn): string | null {
+export function readHandoffSeedModelText(turn: Turn): string | null {
   for (const block of turn.blocks ?? []) {
     if (block.blockType !== "custom") continue;
     const content = record(block.content);
-    if (content?.kind !== "handoff-brief") continue;
+    if (content?.kind !== "handoff-seed") continue;
     const props = record(content.props);
-    return props?.state === "available" ? text(props.brief) : null;
+    if (typeof props?.modelText === "string" && props.modelText.trim().length > 0) {
+      return props.modelText;
+    }
   }
   return null;
+}
+
+export function isHandoffSeed(turn: Turn): boolean {
+  return readHandoffSeed(turn) !== null;
 }
 
 export type ThreadReference = { threadId: string; title: string | null };

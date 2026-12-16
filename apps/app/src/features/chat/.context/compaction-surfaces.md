@@ -43,8 +43,7 @@ instructions; `Summarize` creates a sibling compaction) and shows `< k / N >` wh
 
 ## Composer during a run
 
-Only a handoff brief has its own Stop; every other run, compaction included, uses
-the chat's Stop.
+Every run, compaction included, uses the chat's Stop.
 
 ## Queued commands
 

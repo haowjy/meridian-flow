@@ -77,7 +77,6 @@
         "apps/server/server/domains/runtime/loop/lifecycle/forget-failed-attempt.ts",
         "apps/server/server/domains/runtime/loop/lifecycle/run-session.ts",
         "apps/server/server/domains/runtime/loop/prompt/inbox-context.ts",
-        "apps/server/server/domains/runtime/handoff/brief-service.ts",
         "apps/server/server/domains/runtime/loop/delivery/delivery-service.ts",
         "apps/server/server/domains/runtime/spawn/thread-ls.ts",
         "apps/server/server/domains/runtime/spawn/resolve-readable-thread.ts",

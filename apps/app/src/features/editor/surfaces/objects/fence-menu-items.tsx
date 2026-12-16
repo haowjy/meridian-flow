@@ -3,7 +3,12 @@ import type { Editor } from "@tiptap/core";
 import { Code2, Copy, CopyPlus, Trash2, WrapText } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { FENCE_LANGUAGE_IDS, fenceLanguageLabel, PLAIN_LANGUAGE } from "@/core/editor/objects";
+import {
+  canonicalFenceLanguage,
+  FENCE_LANGUAGE_IDS,
+  fenceLanguageLabel,
+  PLAIN_LANGUAGE,
+} from "@/core/editor/objects";
 import {
   EditorMenuCheckboxItem,
   EditorMenuItem,
@@ -19,8 +24,7 @@ import { copyText, deleteObject, duplicateObject, setFenceLanguage } from "./obj
 import type { RunVerb } from "./verb-feedback";
 
 export function fenceLanguage(target: ObjectSurfaceTarget): string {
-  const attribute = target.node.attrs.language;
-  return typeof attribute === "string" && attribute ? attribute : PLAIN_LANGUAGE;
+  return canonicalFenceLanguage(target.node.attrs.language);
 }
 
 type FenceMenuProps = {
@@ -29,12 +33,15 @@ type FenceMenuProps = {
 };
 
 export function FenceLanguageItems({ editor, target }: FenceMenuProps) {
+  const current = fenceLanguage(target);
   return (
     <EditorMenuRadioGroup
-      value={fenceLanguage(target)}
-      onValueChange={(next) =>
-        setFenceLanguage(editor, target.pos, next === PLAIN_LANGUAGE ? "" : next)
-      }
+      value={current}
+      onValueChange={(next) => {
+        // Radix reports the checked item again on re-pick; keep the writer's alias (js stays js).
+        if (next === current) return;
+        setFenceLanguage(editor, target.pos, next === PLAIN_LANGUAGE ? "" : next);
+      }}
     >
       {FENCE_LANGUAGE_IDS.map((id) => (
         <EditorMenuRadioItem key={id} value={id}>
@@ -62,6 +69,7 @@ export function FenceShapeItems({ editor, target }: FenceMenuProps) {
         <CopyPlus aria-hidden />
         {t`Duplicate`}
       </EditorMenuItem>
+      <EditorMenuSeparator />
       <EditorMenuItem variant="destructive" onSelect={() => deleteObject(editor, target.pos)}>
         <Trash2 aria-hidden />
         {t`Delete`}

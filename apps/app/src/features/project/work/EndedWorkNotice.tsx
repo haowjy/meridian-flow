@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { type Work, workLifecycleState } from "@meridian/contracts/works";
 import { Archive, Trash2 } from "lucide-react";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorkCommandFailures } from "@/client/query/work-command-selectors";
 import { useWorkMutations } from "@/client/query/work-mutations";
 import { DocumentNotice } from "@/components/app/DocumentNotice";
@@ -31,6 +32,7 @@ export function EndedWorkNotice({
   showFailure?: boolean;
   className?: string;
 }) {
+  const { canEditSpace } = useSpaceRole(projectId);
   const bringBack = useBringWorkBack(projectId);
   const failure = useWorkCommandFailures(projectId, WAYS_BACK).get(work.id);
   const strip = variant === "strip";
@@ -51,22 +53,26 @@ export function EndedWorkNotice({
         >
           <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <p className="min-w-0 flex-1 text-muted-foreground">{sentence}</p>
-          <Button
-            size="xs"
-            variant="quiet"
-            onClick={() => void bringBack(work)}
-            className="shrink-0"
-          >
-            {action}
-          </Button>
+          {canEditSpace ? (
+            <Button
+              size="xs"
+              variant="quiet"
+              onClick={() => void bringBack(work)}
+              className="shrink-0"
+            >
+              {action}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <DocumentNotice
           icon={<Icon className="size-4" aria-hidden />}
           action={
-            <Button size="sm" variant="outline" onClick={() => void bringBack(work)}>
-              {action}
-            </Button>
+            canEditSpace ? (
+              <Button size="sm" variant="outline" onClick={() => void bringBack(work)}>
+                {action}
+              </Button>
+            ) : undefined
           }
         >
           {sentence}

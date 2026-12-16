@@ -104,6 +104,14 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
         .where(and(eq(schema.turnBlocks.id, id), inConversation));
       return row ? mapBlock(row) : null;
     },
+    async listByIds(ids) {
+      if (ids.length === 0) return [];
+      const rows = await currentDrizzleDb(db)
+        .select()
+        .from(schema.turnBlocks)
+        .where(and(inArray(schema.turnBlocks.id, [...ids]), inConversation));
+      return rows.map(mapBlock);
+    },
     async listByTurn(turnId) {
       const rows = await currentDrizzleDb(db)
         .select()

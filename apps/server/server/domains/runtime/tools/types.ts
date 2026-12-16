@@ -58,6 +58,7 @@ export interface ToolExecutionContext {
   workBinding?: ThreadWorkBinding;
   commandOwner?: Pick<ModelEditKey, "accountId" | "projectId">;
   agentSlug: string | null;
+  authorLabel?: string | null;
   signal?: AbortSignal;
   emitOutputDelta?: (
     toolCallId: string,
@@ -79,6 +80,7 @@ export interface ToolExecutionContext {
   request?: RequestToolHandlerContext["request"];
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
+  writeModeApplies?: "immediate" | "next_reply";
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   held?: ResolvedToolSurface;
@@ -110,6 +112,7 @@ export interface ToolHandlerContext {
   responseIdentity?: ResponseAuthorship;
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
+  authorLabel?: string | null;
   emitOutputDelta?: (chunk: { stream: "stdout" | "stderr"; text: string }) => void;
   emitConnectionCall?: (event: {
     sequence: number;
@@ -119,6 +122,7 @@ export interface ToolHandlerContext {
   }) => void;
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
+  writeModeApplies?: "immediate" | "next_reply";
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
   held?: ResolvedToolSurface;
@@ -163,7 +167,6 @@ export type ToolHandler<TContext extends ToolHandlerContext = ToolHandlerContext
 export interface ToolRegistration {
   documentText?: DocumentTextPolicy;
   historySummary?: (input: JsonObject, result: JsonValue) => string | undefined;
-  historyKind?: "routine" | ((input: JsonObject) => "routine" | "receipt");
   source: "core" | "spawn" | "skill" | "mcp";
   definition: Tool;
   /** Optional per-writer tool definition override (return null to hide the tool for this writer). */

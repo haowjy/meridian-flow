@@ -22,11 +22,7 @@ export function FindingsChip({
 }) {
   const [open, setOpen] = useState(false);
   const chip = (
-    <Chip
-      asChild
-      tone={tone}
-      className={cn("focus-ring cursor-pointer", touch ? "h-11" : "coarse:h-11")}
-    >
+    <Chip asChild tone={tone} interactive className={cn(touch && "h-11")}>
       <button
         type="button"
         aria-label={label}

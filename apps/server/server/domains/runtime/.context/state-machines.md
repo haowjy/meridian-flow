@@ -6,7 +6,6 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [run lease Quint model](../spec/run-lease.qnt) (`pnpm check:specs`, `pnpm spec:approve run-lease`)
 - [report publication Quint model](../spec/report-publication.qnt) (`pnpm spec:approve report-publication`)
-- [brief lifecycle Quint model](../spec/brief-lifecycle.qnt) (`pnpm spec:approve brief-lifecycle`)
 - [run lease](../adapters/drizzle-run-claim.ts)
 - [agent loop](../loop/execution/execute-loop.ts)
 - [swap preview](../loop/controls/preview-thread-swap.ts)
@@ -23,9 +22,9 @@ A run is one stretch of the server working a chat; a turn is one history entry. 
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: reserved reply, compaction turn, handoff seed
+  [*] --> pending: reserved reply, compaction turn
   [*] --> streaming: assistant turn written by the loop
-  [*] --> complete: system row, including a swap prompt boundary
+  [*] --> complete: system row, including a swap prompt boundary or handoff seed
   pending --> streaming: the reserved reply starts generating
   pending --> complete: finalizer, success
   pending --> cancelled: finalizer, cancelled
@@ -41,7 +40,7 @@ stateDiagram-v2
   error --> [*]
 ```
 
-`awaiting_answer` is terminal for the run, not for the ask. Treating it as live would recover a turn waiting for the writer. Keep the ask and turn settlement together; an unavailable chat cancels instead of opening the ask. `pending` also covers compaction and handoff seed work. The finalizer records `external_session_ref` only on transitions into `complete` or `awaiting_answer`; `cancelled` and `error` leave it unset so a broken external session is never resumed.
+`awaiting_answer` is terminal for the run, not for the ask. Treating it as live would recover a turn waiting for the writer. Keep the ask and turn settlement together; an unavailable chat cancels instead of opening the ask. `pending` also covers compaction work. The finalizer records `external_session_ref` only on transitions into `complete` or `awaiting_answer`; `cancelled` and `error` leave it unset so a broken external session is never resumed.
 
 ## Run lease and phase
 

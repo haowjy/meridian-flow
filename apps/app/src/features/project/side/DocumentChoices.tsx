@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { FilePlus } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
@@ -59,23 +59,19 @@ export function DocumentChoices({
   projectId,
   current,
   choose,
-  lead,
   onNewDocument,
   editableOnly = true,
   showOpenTabs = true,
   recentLinks = false,
-  searchRef,
   targetFolder,
 }: {
   projectId: string;
   current: string | null;
   choose: (documentId: string) => void;
-  lead?: ReactNode;
   onNewDocument?: () => void;
   editableOnly?: boolean;
   showOpenTabs?: boolean;
   recentLinks?: boolean;
-  searchRef?: Ref<HTMLInputElement>;
   targetFolder?: BrowseFolderTarget | null;
 }) {
   const [inFolder, setInFolder] = useState(false);
@@ -138,7 +134,6 @@ export function DocumentChoices({
   return (
     <Picker label={t`Documents`}>
       <PickerSearch
-        ref={searchRef}
         value={query}
         onChange={setQuery}
         onSubmit={() => {
@@ -189,7 +184,6 @@ export function DocumentChoices({
           </PickerSection>
         ) : (
           <>
-            {inFolder ? null : lead}
             {!inFolder && tabs.length > 0 ? (
               <PickerSection>
                 {tabs.map(({ document }) =>

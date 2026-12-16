@@ -124,15 +124,17 @@ export function ResizeHandle({
       )
         return;
       beginMeasured();
-      if (event.key === "ArrowLeft") nextWidth = liveWidthRef.current - keyboardStepPx;
-      if (event.key === "ArrowRight") nextWidth = liveWidthRef.current + keyboardStepPx;
+      if (event.key === "ArrowLeft")
+        nextWidth = liveWidthRef.current - keyboardStepPx * dragDirection;
+      if (event.key === "ArrowRight")
+        nextWidth = liveWidthRef.current + keyboardStepPx * dragDirection;
       if (event.key === "Home") nextWidth = boundsRef.current.min;
       if (event.key === "End") nextWidth = boundsRef.current.max;
       if (nextWidth === null) return;
       event.preventDefault();
       onCommit(writeWidth(nextWidth));
     },
-    [beginMeasured, keyboardStepPx, onCommit, writeWidth],
+    [beginMeasured, dragDirection, keyboardStepPx, onCommit, writeWidth],
   );
 
   return (
@@ -155,7 +157,7 @@ export function ResizeHandle({
         onKeyDown={onKeyDown}
         className={cn(
           "group absolute z-20 flex touch-none select-none items-center justify-center focus-ring",
-          "top-0 left-1/2 h-full w-3 -translate-x-1/2 cursor-col-resize",
+          "top-0 left-0 h-full w-2 cursor-col-resize",
           className,
         )}
         style={{ touchAction: "none" }}

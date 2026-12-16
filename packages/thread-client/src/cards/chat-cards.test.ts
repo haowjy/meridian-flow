@@ -51,7 +51,6 @@ const base = (
   sends: new Map(),
   handBack: [],
   retries: [],
-  briefStops: [],
   controls: [],
   ...over,
   turns: normalizeTurns(over.turns ?? { turns: [] }),
@@ -139,23 +138,6 @@ it("anchors a refused Retry on its reply for the view even when the reply was fo
     }),
   );
   expect(past.cards).toEqual([]);
-  const seed = turn("seed", "system", null, {
-    status: "error",
-    metadata: { kind: "derivation_seed", derivation: "handoff", sourceThreadId: "source" },
-  });
-  const briefRetry = { kind: "lost" as const, turnId: "seed", requestId: "brief", attempt: 1 };
-  expect(chatCards(base({ turns: { turns: [seed] }, retries: [briefRetry] })).cards).toMatchObject([
-    { copy: "brief-failed", action: "retry_brief" },
-    { copy: "brief-retry-lost" },
-  ]);
-  expect(
-    chatCards(
-      base({
-        turns: { turns: [seed, { ...seed, id: "new-seed", status: "complete" } as Turn] },
-        retries: [briefRetry],
-      }),
-    ).cards,
-  ).toEqual([]);
 });
 
 it("cards a manual compaction's failure with Try again, never an autocompaction's, and none once a /compact is queued", () => {

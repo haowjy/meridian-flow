@@ -251,16 +251,6 @@ export function MainTabMenu({
           holdFocus(target);
         }}
       >
-        <DropdownMenuItem
-          onSelect={() => {
-            focusAfter.current = () =>
-              window.document.querySelector<HTMLElement>("[data-recents-door]");
-            void commands.closeAll({ keepMain });
-          }}
-        >
-          <Trans>Close all</Trans>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
         {listed.map((tab) => (
           <TabMenuItem
             key={mainTabKey(tab)}
@@ -273,6 +263,16 @@ export function MainTabMenu({
             }}
           />
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            focusAfter.current = () =>
+              window.document.querySelector<HTMLElement>("[data-recents-door]");
+            void commands.closeAll({ keepMain });
+          }}
+        >
+          <Trans>Close all</Trans>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -384,7 +384,6 @@ function DocumentTabChip({
   return (
     <TabChipFrame
       active={active}
-      surface={reviewing ? "review" : "page"}
       divider={divider}
       tabProps={{
         ...drag,
@@ -649,14 +648,12 @@ export function scrollStripWithWheel(event: WheelEvent<HTMLDivElement>) {
 
 export function TabChipFrame({
   active,
-  surface = "page",
   divider,
   children,
   tabProps,
   className,
 }: {
   active: boolean;
-  surface?: "page" | "review";
   divider: boolean;
   children: ReactNode;
   tabProps?: HTMLAttributes<HTMLDivElement>;
@@ -666,12 +663,7 @@ export function TabChipFrame({
     <div
       {...tabProps}
       data-active-tab={active || undefined}
-      className={cn(
-        "group scroll-mx-6 gap-1.5",
-        tabChipClass(active),
-        active && surface === "review" && "[--tab-chip-surface:var(--color-review)]",
-        className,
-      )}
+      className={cn("group scroll-mx-6 gap-1.5", tabChipClass(active), className)}
     >
       {divider ? (
         <span

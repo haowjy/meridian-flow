@@ -22,9 +22,17 @@ export function useWorkRename(projectId: string, work: Work) {
   };
 }
 
-export function WorkHeading({ projectId, work }: { projectId: string; work: Work }) {
+export function WorkHeading({
+  projectId,
+  work,
+  canEdit = true,
+}: {
+  projectId: string;
+  work: Work;
+  canEdit?: boolean;
+}) {
   const rename = useWorkRename(projectId, work);
-  const archived = isWorkArchived(work);
+  const readOnly = !canEdit || isWorkArchived(work);
   return (
     <h1 className={headingClass}>
       <TitleEditSlot
@@ -36,7 +44,7 @@ export function WorkHeading({ projectId, work }: { projectId: string; work: Work
         fieldClassName="flex min-w-0"
       >
         {({ start, triggerRef }) =>
-          archived ? (
+          readOnly ? (
             <span title={work.name} className="min-w-0 truncate">
               {work.name}
             </span>

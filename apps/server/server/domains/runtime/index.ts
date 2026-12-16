@@ -7,13 +7,12 @@ export type { ShownLinkShowing } from "../../shared/model-evidence.js";
 export { TREE_NAMES_ROOM } from "../../shared/model-evidence.js";
 export { createDrizzleRuntimeDelivery } from "./adapters/drizzle/runtime-delivery.js";
 export { createDrizzleGivenAddresses } from "./adapters/drizzle-given-addresses.js";
-export { createDrizzleHandoffStatusReader } from "./adapters/drizzle-handoff-status-reader.js";
 export {
   createDrizzleRunClaim,
   type DrizzleRunClaimOptions,
 } from "./adapters/drizzle-run-claim.js";
 export { readRunStateAtHead } from "./adapters/drizzle-run-state.js";
-export { asMultiThreadLocker, createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
+export { asMultiThreadLocker } from "./adapters/drizzle-thread-lock.js";
 export { createDrizzleAdmissionRecords } from "./admission/drizzle-admission-records.js";
 export { threadHasLiveWork } from "./admission/thread-has-live-work.js";
 export {
@@ -25,11 +24,7 @@ export {
 } from "./admission/user-turn-admission.js";
 export { createWriterTurnProducer } from "./admission/writer-turn-producer.js";
 export { findModelTokenRate } from "./costing/pricing.js";
-export {
-  createHandoffBriefs,
-  type HandoffBriefs,
-  HandoffRetryError,
-} from "./handoff/brief-service.js";
+export { createHandoffSeedRenderer } from "./handoff/seed.js";
 export { keepOpenInstructions } from "./loop/compaction/important-files.js";
 export type {
   CompactedThrough,
@@ -78,6 +73,10 @@ export {
   beginPromptEpoch,
 } from "./loop/lifecycle/begin-prompt-epoch.js";
 export { createCommandRecovery } from "./loop/lifecycle/command-recovery.js";
+export {
+  createMcpFrontierLookups,
+  recordStoredResult,
+} from "./loop/lifecycle/frontier-recording.js";
 export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/lifecycle/orphaned-placeholder.js";
 export {
@@ -129,6 +128,7 @@ export {
   type PrefixCacheStateRequest,
   type PrefixCacheStateServiceDeps,
 } from "./loop/prefix-cache-state.js";
+export { formatNotices } from "./loop/prompt/context-builder.js";
 export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/prompt/media-context.js";
 export { linkExpirySeconds } from "./loop/prompt/media-link-window.js";
 export type { ReferenceReader } from "./loop/prompt/reference-context.js";
@@ -156,6 +156,7 @@ export {
   RuntimeShuttingDownError,
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
+export { systemUpdate } from "./loop/system-update.js";
 export type { ThreadLock } from "./loop/thread-lock.js";
 export { createModelCall, type ModelCall, type ModelDiscovery } from "./model-call.js";
 export type { ChatMediaPort } from "./ports/chat-media.js";
@@ -167,7 +168,6 @@ export type {
 } from "./ports/connections.js";
 export type { ConversationSummarizer, SummaryOutcome } from "./ports/conversation-summarizer.js";
 export type { DocumentEvidence, FrontierLookups } from "./ports/document-evidence.js";
-export type { HandoffBriefStopper } from "./ports/handoff-briefs.js";
 export type { LinkWindow, MediaResolverPort, ResolvedMedia } from "./ports/media-resolver.js";
 export { MediaResolutionError, unavailableMediaResolver } from "./ports/media-resolver.js";
 export {

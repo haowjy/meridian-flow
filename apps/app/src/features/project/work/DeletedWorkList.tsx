@@ -21,14 +21,18 @@ export function DeletedWorkList({
   projectId: string;
   entries: readonly (ListedWorkEntry | GoneEntry)[];
   list: string;
-  onRestore: (work: Work, place: WorkPlace) => void;
+  onRestore?: (work: Work, place: WorkPlace) => void;
 }) {
   const { nameOf } = useWorks(projectId);
   if (!entries.length)
     return (
       <div className="px-0.5">
         <ListLine>
-          <Trans>Deleted Work can be restored.</Trans>
+          {onRestore ? (
+            <Trans>Deleted Work can be restored.</Trans>
+          ) : (
+            <Trans>No deleted Works.</Trans>
+          )}
         </ListLine>
       </div>
     );
@@ -55,19 +59,21 @@ export function DeletedWorkList({
               <DeletedRow
                 work={entry.work}
                 word={
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onRestore(entry.work, {
-                        list,
-                        after: ids.slice(0, ids.indexOf(entry.work.id)).reverse(),
-                      })
-                    }
-                    aria-label={t`Restore ${nameOf(entry.work)}`}
-                    className="text-button shrink-0 text-sm coarse:min-h-11"
-                  >
-                    <Trans>Restore</Trans>
-                  </button>
+                  onRestore ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRestore(entry.work, {
+                          list,
+                          after: ids.slice(0, ids.indexOf(entry.work.id)).reverse(),
+                        })
+                      }
+                      aria-label={t`Restore ${nameOf(entry.work)}`}
+                      className="text-button shrink-0 text-sm coarse:min-h-11"
+                    >
+                      <Trans>Restore</Trans>
+                    </button>
+                  ) : null
                 }
               />
               {entry.failure ? (

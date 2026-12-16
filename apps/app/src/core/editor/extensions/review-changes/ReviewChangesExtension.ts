@@ -1,12 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { type RoomDocs, readDocument, type ShapeBlock } from "@meridian/document-model";
 import { blocksOf, inlineNodes, loroSyncKey, nodeOf } from "@meridian/loro-prosemirror";
+import { nestNodes } from "@meridian/prosemirror-schema";
 import { type Editor, Extension } from "@tiptap/core";
-import type { Node } from "@tiptap/pm/model";
+import { DOMSerializer, type Node, type Schema } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 import { PropertiesReviewView } from "@/components/properties/PropertiesReviewView";
+import { nestingAttrs } from "../nesting";
 import {
   blockText,
   draftDifferenceRows,
@@ -74,9 +76,7 @@ function blockPositions(doc: Node): Map<string, number> {
   return positions;
 }
 
-function textRanges(node: Node, pos: number, spans: readonly (readonly [number, number])[]) {
-  const ranges: [number, number][] = [];
-  if (spans.length === 0) return ranges;
+function createTextMapper(node: Node, pos: number) {
   const map: {
     offset: number;
     textLength: number;
@@ -108,7 +108,7 @@ function textRanges(node: Node, pos: number, spans: readonly (readonly [number, 
       offset += length;
     }
   });
-  const at = (text: number, side: "start" | "end") => {
+  return (text: number, side: "start" | "end") => {
     for (const run of map) {
       if (text > run.offset + run.textLength) continue;
       if (!run.atom) return run.pos + Math.max(0, text - run.offset);
@@ -121,6 +121,13 @@ function textRanges(node: Node, pos: number, spans: readonly (readonly [number, 
     const last = map.at(-1);
     return last ? last.pos + last.pmLength : pos + 1;
   };
+}
+
+function textRanges(
+  at: (text: number, side: "start" | "end") => number,
+  spans: readonly (readonly [number, number])[],
+) {
+  const ranges: [number, number][] = [];
   for (const [from, to] of spans) {
     if (to <= from) continue;
     const start = at(from, "start");
@@ -141,65 +148,181 @@ function addedSpans(paragraph: ReviewParagraph): [number, number][] {
   return spans;
 }
 
-function blockElement(level: number): HTMLElement {
-  return document.createElement(level ? `h${Math.min(6, Math.max(1, level))}` : "p");
+function removedSpans(paragraph: ReviewParagraph): [number, number][] {
+  const spans: [number, number][] = [];
+  let offset = 0;
+  for (const part of paragraph.words) {
+    if (part.kind === "added") continue;
+    if (part.kind === "removed") spans.push([offset, offset + part.text.length]);
+    offset += part.text.length;
+  }
+  return spans;
+}
+
+function inlineDeletionRuns(paragraph: ReviewParagraph): { offset: number; text: string }[] {
+  const runs: { offset: number; text: string }[] = [];
+  let offset = 0;
+  for (const part of paragraph.words) {
+    if (part.kind === "removed") {
+      const prev = runs.at(-1);
+      if (prev && prev.offset === offset) prev.text += part.text;
+      else runs.push({ offset, text: part.text });
+    } else {
+      offset += part.text.length;
+    }
+  }
+  return runs;
+}
+
+function inlineDeletionSpan(text: string, focused: boolean) {
+  return () => {
+    const span = document.createElement("span");
+    span.className = `meridian-review-del meridian-review-del-inline${focused ? " is-focused" : ""}`;
+    span.contentEditable = "false";
+    span.textContent = text;
+    return span;
+  };
+}
+
+type Nesting = ReadonlyMap<string, Record<string, string>>;
+
+/** List and quote drawing for each reference block, read from its siblings as the editor does. */
+function nestingOf(
+  blocks: readonly ShapeBlock[],
+  into = new Map<string, Record<string, string>>(),
+) {
+  const facts = nestNodes(
+    blocks.map((block) => ({ type: { name: block.node }, attrs: block.attrs })),
+  );
+  facts.forEach((fact, index) => {
+    const attrs = nestingAttrs(fact, facts[index + 1]);
+    if (attrs) into.set(blocks[index].id, attrs);
+  });
+  for (const block of blocks) if (block.kind === "container") nestingOf(block.children, into);
+  return into;
+}
+
+function wrapDomRemovedSpans(
+  root: HTMLElement,
+  spans: readonly (readonly [number, number])[],
+): void {
+  if (spans.length === 0) return;
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) texts.push(text as Text);
+
+  let cursor = 0;
+  let spanIdx = 0;
+  for (const textNode of texts) {
+    const raw = textNode.data;
+    const start = cursor;
+    const end = cursor + raw.length;
+    cursor = end;
+    while (spanIdx < spans.length && spans[spanIdx][1] <= start) spanIdx++;
+    if (spanIdx >= spans.length) break;
+
+    const pieces: globalThis.Node[] = [];
+    let local = 0;
+    let i = spanIdx;
+    while (i < spans.length && spans[i][0] < end) {
+      const [sFrom, sTo] = spans[i];
+      const clipFrom = Math.max(0, sFrom - start);
+      const clipTo = Math.min(raw.length, sTo - start);
+      if (clipFrom > local) pieces.push(document.createTextNode(raw.slice(local, clipFrom)));
+      if (clipTo > clipFrom) {
+        const del = document.createElement("span");
+        del.className = "meridian-review-del";
+        del.textContent = raw.slice(clipFrom, clipTo);
+        pieces.push(del);
+      }
+      local = Math.max(local, clipTo);
+      if (sTo <= end) i++;
+      else break;
+    }
+    if (pieces.length > 0) {
+      if (local < raw.length) pieces.push(document.createTextNode(raw.slice(local)));
+      textNode.replaceWith(...pieces);
+    }
+    spanIdx = i;
+  }
+}
+
+const serializers = new WeakMap<Schema, DOMSerializer>();
+
+function serializerFor(schema: Schema): DOMSerializer {
+  let serializer = serializers.get(schema);
+  if (!serializer) {
+    serializer = DOMSerializer.fromSchema(schema);
+    serializers.set(schema, serializer);
+  }
+  return serializer;
+}
+
+function serializeBlock(schema: Schema, node: Node, nesting: Nesting): HTMLElement {
+  const element = serializerFor(schema).serializeNode(node) as HTMLElement;
+  const id = node.attrs.id;
+  // The draft column draws the same block ids; only the editable copy may carry them.
+  element.removeAttribute("data-block-id");
+  for (const inner of element.querySelectorAll("[data-block-id]"))
+    inner.removeAttribute("data-block-id");
+  const nest = typeof id === "string" ? nesting.get(id) : undefined;
+  if (nest)
+    for (const [name, value] of Object.entries(nest)) {
+      if (name === "class") element.classList.add(...value.split(" "));
+      else element.setAttribute(name, value);
+    }
+  return element;
 }
 
 function blockReference(
+  schema: Schema,
   block: ShapeBlock,
   removed: boolean,
   labels: ReviewChangesConfig["labels"],
+  nesting: Nesting,
 ) {
   if (block.node === "horizontal_rule") {
     const rule = document.createElement("hr");
     rule.className = `meridian-review-ref${removed ? " meridian-review-del" : ""}`;
     return rule;
   }
-  const element = document.createElement("p");
-  element.className = "meridian-review-ref";
-  const text =
-    block.node === "figure"
-      ? String(block.attrs.caption || block.attrs.alt || "") || labels.image
-      : [...textOf([block]).values()].join(" ");
-  if (!removed) element.textContent = text;
-  else {
-    const span = document.createElement("span");
-    span.className = "meridian-review-del";
-    span.textContent = text;
-    element.append(span);
+  if (block.node === "figure") {
+    const element = document.createElement("p");
+    element.className = "meridian-review-ref";
+    const text = String(block.attrs.caption || block.attrs.alt || "") || labels.image;
+    if (!removed) element.textContent = text;
+    else {
+      const span = document.createElement("span");
+      span.className = "meridian-review-del";
+      span.textContent = text;
+      element.append(span);
+    }
+    return element;
   }
-  return element;
+  const serialized = serializeBlock(schema, nodeOf(schema, block), nesting);
+  serialized.classList.add("meridian-review-ref");
+  if (removed) serialized.classList.add("meridian-review-del-block");
+  return serialized;
 }
 
 function referenceElement(
+  schema: Schema,
   paragraph: ReviewParagraph,
   labels: ReviewChangesConfig["labels"],
+  nesting: Nesting,
 ): HTMLElement {
   const live = paragraph.reference;
-  if (live && live.kind !== "text")
-    return blockReference(live, paragraph.kind === "removed", labels);
-  const element = blockElement(Number(live?.attrs.level ?? 0));
-  element.className = "meridian-review-ref";
-  if (!live) return element;
-  if (paragraph.kind === "removed") {
-    const removed = document.createElement("span");
-    removed.className = "meridian-review-del";
-    removed.textContent = blockText(live);
-    element.append(removed);
-    return element;
+  if (!live) {
+    const empty = document.createElement("p");
+    empty.className = "meridian-review-ref";
+    return empty;
   }
-  if (paragraph.kind === "edited")
-    for (const part of paragraph.words) {
-      if (part.kind === "added") continue;
-      if (part.kind === "same") element.append(part.text);
-      else {
-        const removed = document.createElement("span");
-        removed.className = "meridian-review-del";
-        removed.textContent = part.text;
-        element.append(removed);
-      }
-    }
-  else element.textContent = blockText(live);
+  if (live.kind !== "text")
+    return blockReference(schema, live, paragraph.kind === "removed", labels, nesting);
+  const element = serializeBlock(schema, nodeOf(schema, live), nesting);
+  element.classList.add("meridian-review-ref");
+  if (paragraph.kind === "removed") wrapDomRemovedSpans(element, [[0, blockText(live).length]]);
+  else if (paragraph.kind === "edited") wrapDomRemovedSpans(element, removedSpans(paragraph));
   return element;
 }
 
@@ -226,7 +349,12 @@ const textUnchanged = (paragraph: ReviewParagraph) =>
  * their labels. A widget whose key holds still is reused as it is, click handlers included, so
  * anything it draws must be in the key.
  */
-function drawnKey(row: ReviewRow, config: ReviewChangesConfig, focused: boolean): string {
+function drawnKey(
+  row: ReviewRow,
+  config: ReviewChangesConfig,
+  focused: boolean,
+  nesting: Nesting,
+): string {
   const parts = [
     config.target,
     String(focused),
@@ -236,30 +364,34 @@ function drawnKey(row: ReviewRow, config: ReviewChangesConfig, focused: boolean)
     ...Object.values(config.labels),
   ];
   for (const paragraph of row.paragraphs) {
-    const reference = paragraph.reference;
-    parts.push(paragraph.id, paragraph.kind, paragraph.before ?? "");
-    if (reference)
-      parts.push(
-        reference.node,
-        JSON.stringify(reference.attrs),
-        reference.kind === "text" ? blockText(reference) : [...textOf([reference]).values()].join(),
-      );
+    parts.push(
+      paragraph.id,
+      paragraph.kind,
+      paragraph.before ?? "",
+      JSON.stringify(paragraph.reference),
+      JSON.stringify(nesting.get(paragraph.id) ?? null),
+    );
     for (const word of paragraph.words) parts.push(word.kind, word.text);
   }
   return `${row.id}:${textHash(parts.join("\u0000")).toString(36)}`;
 }
 
-function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement | null {
-  if (config.against === "file") return null;
+function hasPairActions(config: ReviewChangesConfig): boolean {
+  if (config.against === "file") return false;
+  if (config.against === "draft") return true;
+  return config.canDiscard !== false || config.canApply !== false;
+}
+
+function buildPairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement {
   const pair = document.createElement("span");
   pair.className = "meridian-review-pair";
-  const button = (kind: string, label: string, glyph: string, act: () => void) => {
+  pair.contentEditable = "false";
+  const button = (kind: string, label: string, act: () => void) => {
     const element = document.createElement("button");
     element.type = "button";
     element.className = `meridian-review-act meridian-review-${kind}`;
     element.setAttribute("aria-label", label);
-    element.title = label;
-    element.dataset.glyph = glyph;
+    element.textContent = label;
     element.addEventListener("mousedown", (event) => event.preventDefault());
     element.addEventListener("click", (event) => {
       event.preventDefault();
@@ -269,29 +401,27 @@ function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement |
     return element;
   };
   if (config.against === "draft") {
-    const take = button("take", config.labels.take, "take", () => config.take(row));
-    take.textContent = config.labels.take;
-    pair.append(take);
+    pair.append(button("take", config.labels.take, () => config.take(row)));
     return pair;
   }
   const buttons = [
     ...(config.canDiscard === false
       ? []
       : [
-          button(
-            "discard",
-            row.removed ? config.labels.restore : config.labels.discard,
-            row.removed ? "restore" : "discard",
-            () => config.press("discard", row),
+          button("discard", row.removed ? config.labels.restore : config.labels.discard, () =>
+            config.press("discard", row),
           ),
         ]),
     ...(config.canApply === false
       ? []
-      : [button("apply", config.labels.apply, "apply", () => config.press("apply", row))]),
+      : [button("apply", config.labels.apply, () => config.press("apply", row))]),
   ];
-  if (buttons.length === 0) return null;
   pair.append(...buttons);
   return pair;
+}
+
+function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement | null {
+  return hasPairActions(config) ? buildPairElement(row, config) : null;
 }
 
 function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, view: EditorView) {
@@ -334,25 +464,47 @@ function appendRemovedProperties(cell: HTMLElement, editor: Editor, paragraph: R
   cell.append(renderer.element);
 }
 
-function rowWidget(
-  editor: Editor,
-  row: ReviewRow,
-  config: ReviewChangesConfig,
-  focused: boolean,
+function canRenderInlineParagraph(
+  paragraph: ReviewParagraph,
   doc: Node,
   positions: ReadonlyMap<string, number>,
+): boolean {
+  if (paragraph.kind !== "edited" && paragraph.kind !== "added") return false;
+  const pos = positions.get(paragraph.id);
+  if (pos === undefined) return false;
+  const node = doc.nodeAt(pos);
+  if (!node?.isTextblock || node.type.name === "frontmatter") return false;
+  if (paragraph.kind === "added") return true;
+  const ref = paragraph.reference;
+  return (
+    ref?.kind === "text" &&
+    nodeOf(node.type.schema, { ...ref, id: node.attrs.id }).hasMarkup(node.type, node.attrs)
+  );
+}
+
+function paragraphWidget(
+  editor: Editor,
+  schema: Schema,
+  row: ReviewRow,
+  paragraph: ReviewParagraph,
+  config: ReviewChangesConfig,
+  focused: boolean,
+  withPair: boolean,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
+  nesting: Nesting,
 ) {
   return (view: EditorView) => {
     const wrap = cellOf(row, config, focused, view);
-    for (const paragraph of row.paragraphs) {
-      if (isFrontmatterParagraph(paragraph, doc, positions)) {
-        appendRemovedProperties(wrap, editor, paragraph);
-        continue;
-      }
-      if (textUnchanged(paragraph)) wrap.append(noteElement(paragraph, config));
-      else if (paragraph.kind !== "added") wrap.append(referenceElement(paragraph, config.labels));
+    if (paragraph.kind === "removed") wrap.classList.add("meridian-review-removed");
+    if (isFrontmatterParagraph(paragraph, doc, positions)) {
+      appendRemovedProperties(wrap, editor, paragraph);
+    } else if (textUnchanged(paragraph)) {
+      wrap.append(noteElement(paragraph, config));
+    } else if (paragraph.kind !== "added") {
+      wrap.append(referenceElement(schema, paragraph, config.labels, nesting));
     }
-    const pair = pairElement(row, config);
+    const pair = withPair ? pairElement(row, config) : null;
     if (pair) wrap.append(pair);
     return wrap;
   };
@@ -360,6 +512,7 @@ function rowWidget(
 
 function sideCell(
   editor: Editor,
+  schema: Schema,
   row: ReviewRow,
   paragraph: ReviewParagraph,
   config: ReviewChangesConfig,
@@ -367,15 +520,20 @@ function sideCell(
   first: boolean,
   doc: Node,
   positions: ReadonlyMap<string, number>,
+  nesting: Nesting,
 ) {
   return (view: EditorView) => {
     const cell = cellOf(row, config, focused, view);
+    if (paragraph.kind === "removed") cell.classList.add("meridian-review-removed");
+    if (paragraph.kind === "added") cell.classList.add("meridian-review-is-empty");
     if (isFrontmatterParagraph(paragraph, doc, positions)) {
       if (paragraph.kind === "removed") appendRemovedProperties(cell, editor, paragraph);
       else cell.append(emptyCell());
     } else {
       cell.append(
-        paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
+        paragraph.kind === "added"
+          ? emptyCell()
+          : referenceElement(schema, paragraph, config.labels, nesting),
       );
       if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
     }
@@ -386,8 +544,9 @@ function sideCell(
 }
 
 function emptyCell(): HTMLElement {
-  const element = document.createElement("p");
-  element.className = "meridian-review-ref";
+  const element = document.createElement("div");
+  element.className = "meridian-review-empty";
+  element.setAttribute("aria-hidden", "true");
   return element;
 }
 
@@ -395,16 +554,29 @@ function draftHole() {
   const element = document.createElement("div");
   element.className = "meridian-review-hole";
   element.contentEditable = "false";
+  element.setAttribute("aria-hidden", "true");
   return element;
 }
 
-function sideReference(text: string, node: Node) {
+function sideReference(
+  schema: Schema,
+  liveBlock: ShapeBlock | undefined,
+  node: Node,
+  nesting: Nesting,
+) {
   return () => {
-    const element = blockElement(Number(node.attrs.level ?? 0));
-    element.className = "meridian-review-ref meridian-review-same";
-    element.contentEditable = "false";
-    element.textContent = node.type.name === "frontmatter" ? t`Properties` : text;
-    return element;
+    const wrap = document.createElement("div");
+    wrap.className = "meridian-review-same";
+    wrap.contentEditable = "false";
+    if (node.type.name === "frontmatter") {
+      const label = document.createElement("p");
+      label.className = "meridian-review-frontmatter-label";
+      label.textContent = t`Properties`;
+      wrap.append(label);
+      return wrap;
+    }
+    wrap.append(serializeBlock(schema, liveBlock ? nodeOf(schema, liveBlock) : node, nesting));
+    return wrap;
   };
 }
 
@@ -425,37 +597,42 @@ function buildDecorations(
   rows: readonly ReviewRow[],
 ): DecorationSet {
   const doc = state.doc;
+  const schema = state.schema;
   const side = config.layout === "side";
   const positions = blockPositions(doc);
   const decorations: Decoration[] = [];
   const rowed = new Set<string>();
+  const reference = referenceOf(state, config);
+  const referenceBlocks = reference ? readDocument(reference) : [];
+  const nesting = nestingOf(referenceBlocks);
   let order = -10_000;
+
   for (const row of rows) {
     if (config.hidden.has(row.id)) continue;
     const focused = row.id === config.focus;
     const tone = focused ? " is-focused" : "";
-    const drawn = drawnKey(row, config, focused);
-    if (!side) {
-      const at = row.anchor ? positions.get(row.anchor) : undefined;
-      decorations.push(
-        Decoration.widget(
-          at ?? doc.content.size,
-          rowWidget(editor, row, config, focused, doc, positions),
-          {
-            side: -1,
-            key: `review:${drawn}`,
-            ...reviewCellEvents,
-          },
-        ),
-      );
-    }
+    const drawn = drawnKey(row, config, focused, nesting);
+    let pairPlaced = false;
+
     row.paragraphs.forEach((paragraph, index) => {
+      const inlinePara = !side && canRenderInlineParagraph(paragraph, doc, positions);
       if (side) {
         const before = paragraph.before === null ? undefined : positions.get(paragraph.before);
         const at = before ?? doc.content.size;
         const removed = paragraph.kind === "removed";
         const key = `review:${paragraph.id}:${drawn}`;
-        const cell = sideCell(editor, row, paragraph, config, focused, index === 0, doc, positions);
+        const cell = sideCell(
+          editor,
+          schema,
+          row,
+          paragraph,
+          config,
+          focused,
+          index === 0,
+          doc,
+          positions,
+          nesting,
+        );
         decorations.push(
           Decoration.widget(at, cell, {
             side: removed ? order++ : -1,
@@ -471,56 +648,106 @@ function buildDecorations(
               ignoreSelection: true,
             }),
           );
+      } else if (!inlinePara) {
+        const before =
+          paragraph.kind === "removed"
+            ? paragraph.before === null
+              ? undefined
+              : positions.get(paragraph.before)
+            : positions.get(paragraph.id);
+        const at =
+          before ?? (row.anchor ? positions.get(row.anchor) : undefined) ?? doc.content.size;
+        const withPair = !pairPlaced;
+        if (withPair) pairPlaced = true;
+        decorations.push(
+          Decoration.widget(
+            at,
+            paragraphWidget(
+              editor,
+              schema,
+              row,
+              paragraph,
+              config,
+              focused,
+              withPair,
+              doc,
+              positions,
+              nesting,
+            ),
+            {
+              side: paragraph.kind === "removed" ? order++ : -1,
+              key: `review:${paragraph.id}:${String(withPair)}:${drawn}`,
+              ...reviewCellEvents,
+            },
+          ),
+        );
       }
+
       if (paragraph.kind === "removed") return;
       const pos = positions.get(paragraph.id);
       if (pos === undefined) return;
       const node = doc.nodeAt(pos);
       if (!node) return;
       rowed.add(paragraph.id);
-      const whole = paragraph.kind === "added" && !node.isTextblock ? " meridian-review-added" : "";
+      const addedBlock = paragraph.kind === "added" ? " meridian-review-added" : "";
       decorations.push(
         Decoration.node(pos, pos + node.nodeSize, {
-          class: `meridian-review-draft${whole}${tone}`,
+          class: `meridian-review-draft${addedBlock}${tone}`,
           "data-review-row": row.id,
         }),
       );
+      if (inlinePara && !pairPlaced && hasPairActions(config)) {
+        pairPlaced = true;
+        decorations.push(
+          Decoration.widget(pos + node.nodeSize - 1, () => buildPairElement(row, config), {
+            side: 1000,
+            key: `pair:${drawn}`,
+            ...reviewCellEvents,
+          }),
+        );
+      }
       if (!node.isTextblock || node.type.name === "frontmatter") return;
-      const spans =
-        paragraph.kind === "added"
-          ? [[0, node.textContent.length] as [number, number]]
-          : addedSpans(paragraph);
-      for (const [from, to] of textRanges(node, pos, spans))
+      if (paragraph.kind === "added") return;
+      const atOffset = createTextMapper(node, pos);
+      const spans = addedSpans(paragraph);
+      for (const [from, to] of textRanges(atOffset, spans))
         decorations.push(Decoration.inline(from, to, { class: `meridian-review-ins${tone}` }));
+
+      if (inlinePara && paragraph.kind === "edited") {
+        for (const run of inlineDeletionRuns(paragraph)) {
+          const pmPos = atOffset(run.offset, "start");
+          decorations.push(
+            Decoration.widget(pmPos, inlineDeletionSpan(run.text, focused), {
+              side: -1,
+              key: `del:${row.id}:${paragraph.id}:${run.offset}:${String(focused)}:${textHash(run.text).toString(36)}`,
+              ignoreSelection: true,
+            }),
+          );
+        }
+      }
     });
   }
+
   if (side) {
-    const reference = referenceOf(state, config);
-    const live = reference ? textOf(readDocument(reference)) : new Map<string, string>();
+    const liveBlocks = new Map(referenceBlocks.map((block) => [block.id, block]));
     doc.forEach((node, offset) => {
       const id = node.attrs.id;
       if (typeof id === "string" && rowed.has(id)) return;
-      const text = live.get(id) ?? node.textContent;
+      const liveBlock = typeof id === "string" ? liveBlocks.get(id) : undefined;
+      const drawn = JSON.stringify([
+        liveBlock ?? node.toJSON(),
+        typeof id === "string" ? (nesting.get(id) ?? null) : null,
+      ]);
       decorations.push(
-        Decoration.widget(offset, sideReference(text, node), {
+        Decoration.widget(offset, sideReference(schema, liveBlock, node, nesting), {
           side: -1,
-          key: `same:${id}:${node.type.name}${node.attrs.level ?? ""}:${textHash(text).toString(36)}`,
+          key: `same:${id}:${node.type.name}:${textHash(drawn).toString(36)}`,
           ignoreSelection: true,
         }),
       );
     });
   }
   return DecorationSet.create(doc, decorations);
-}
-
-function textOf(blocks: readonly ShapeBlock[]): Map<string, string> {
-  const texts = new Map<string, string>();
-  for (const block of blocks)
-    texts.set(
-      block.id,
-      block.kind === "text" ? blockText(block) : [...textOf(block.children).values()].join("\n"),
-    );
-  return texts;
 }
 
 function referenceOf(state: EditorState, config: ReviewChangesConfig): RoomDocs | null {
@@ -626,6 +853,20 @@ export const ReviewChangesExtension = Extension.create({
             return isVisibleReview(config)
               ? { class: `meridian-review meridian-review-${config.layout}` }
               : {};
+          },
+          handleDOMEvents: {
+            mousedown(view, event) {
+              const target = event.target;
+              if (!(target instanceof Element) || target.closest("button")) return false;
+              const rowEl = target.closest<HTMLElement>("[data-review-row]");
+              const rowId = rowEl?.dataset.reviewRow;
+              if (!rowId) return false;
+              const state = reviewChangesKey.getState(view.state);
+              if (!state?.config || !isVisibleReview(state.config)) return false;
+              const row = state.rows.find((r) => r.id === rowId);
+              if (row && state.config.focus !== row.id) state.config.focusRow(row);
+              return false;
+            },
           },
         },
         view: () => {

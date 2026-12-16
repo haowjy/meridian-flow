@@ -26,13 +26,14 @@ import { useAccountId } from "@/client/account/account-context";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import type { OpenDocument } from "@/client/stores";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
@@ -538,7 +539,6 @@ export function NotePopoutHost({
     <NotePopoutTabStrip
       notes={popout.notes}
       activeId={activeId}
-      activeDraftSurface={paint.draft !== null ? "review" : "page"}
       panelWidth={windowed ? 0 : (effectiveGeometry?.width ?? 0)}
       resolveTitle={resolveNoteTitle}
       onSelectHome={popout.selectHome}
@@ -600,23 +600,25 @@ export function NotePopoutHost({
               activeNoteInfo && associationLabel ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button
+                    <Button
                       type="button"
+                      variant="quiet"
+                      size="xs"
                       data-note-popout-association
                       aria-label={associationLabel}
                       title={associationLabel}
-                      className="focus-ring interactive order-first inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground"
+                      className="order-first tabular-nums"
                     >
                       <FileText className="size-3.5" aria-hidden />
                       {activeNoteInfo.forDocs.length > 0 ? (
                         <span>{activeNoteInfo.forDocs.length}</span>
                       ) : null}
-                    </button>
+                    </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
-                    <div className={dropdownGroupLabelClass}>
+                    <DropdownMenuLabel>
                       {activeNoteInfo.folder ? t`In ${activeNoteInfo.folder}` : t`In this space`}
-                    </div>
+                    </DropdownMenuLabel>
                     {activeNoteInfo.forDocs.length > 0 ? (
                       activeNoteInfo.forDocs.map((doc) => (
                         <DropdownMenuItem
@@ -738,7 +740,6 @@ export function NotePopoutHost({
 function NotePopoutTabStrip({
   notes,
   activeId,
-  activeDraftSurface,
   panelWidth,
   resolveTitle,
   onSelectHome,
@@ -747,7 +748,6 @@ function NotePopoutTabStrip({
 }: {
   notes: readonly PopoutNote[];
   activeId: string | null;
-  activeDraftSurface: "page" | "review";
   panelWidth: number;
   resolveTitle: (documentId: string, fallback?: string) => string;
   onSelectHome: () => void;
@@ -794,7 +794,6 @@ function NotePopoutTabStrip({
             <TabChipFrame
               key={note.documentId}
               active={isActive}
-              surface={isActive ? activeDraftSurface : "page"}
               divider={!isActive && !previousActive}
               className={cn(
                 "@container/tab w-40 max-w-48 shrink scroll-mx-4",

@@ -1,4 +1,4 @@
-import { Layers } from "lucide-react";
+import { Circle, Layers } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import type { WorkRef } from "@/lib/work-name";
@@ -13,9 +13,10 @@ export function WorkIdentity({
   work: WorkRef | null | undefined;
   unavailableLabel: string;
 }) {
+  const Icon = !work || work.isNoWork ? Circle : Layers;
   return (
     <span className={cn("flex min-w-0 items-center gap-1.5", className)} {...props}>
-      <Layers aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       {work ? (
         <WorkName work={work} />
       ) : (

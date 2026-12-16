@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Link2, MessageSquare } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import type { RightColumnMode } from "./useCommentMarginState";
 
 type EditorCommentsBarProps = {
@@ -17,11 +17,6 @@ type EditorCommentsBarProps = {
   onPrefetchReferences?: () => void;
   onJumpToChapterComments: () => void;
 };
-
-const toggleButtonClass =
-  "focus-ring relative inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground";
-const activeUnderlineClass =
-  "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground";
 
 export function EditorCommentsBar({
   showComments,
@@ -65,18 +60,20 @@ export function EditorCommentsBar({
         {showComments ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
                 type="button"
+                variant="quiet"
+                size="xs"
+                className="coarse:min-w-11"
                 aria-label={commentsTooltip}
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
-                className={cn(toggleButtonClass, commentsActive && activeUnderlineClass)}
               >
                 <MessageSquare className="size-3.5" aria-hidden />
                 {openCommentCount > 0 ? (
-                  <span className="font-medium tabular-nums">{openCommentCount}</span>
+                  <span className="tabular-nums">{openCommentCount}</span>
                 ) : null}
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{commentsTooltip}</TooltipContent>
           </Tooltip>
@@ -85,20 +82,20 @@ export function EditorCommentsBar({
         {showReferences ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
                 type="button"
+                variant="quiet"
+                size="xs"
+                className="coarse:min-w-11"
                 aria-label={referencesTooltip}
                 aria-pressed={referencesActive}
                 onClick={onToggleReferences}
                 onPointerEnter={onPrefetchReferences}
                 onFocus={onPrefetchReferences}
-                className={cn(toggleButtonClass, referencesActive && activeUnderlineClass)}
               >
                 <Link2 className="size-3.5" aria-hidden />
-                {referenceCount > 0 ? (
-                  <span className="font-medium tabular-nums">{referenceCount}</span>
-                ) : null}
-              </button>
+                {referenceCount > 0 ? <span className="tabular-nums">{referenceCount}</span> : null}
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{referencesTooltip}</TooltipContent>
           </Tooltip>

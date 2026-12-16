@@ -5,7 +5,7 @@ Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabul
 ## Start here
 
 - [review lifetime](DraftReviewProvider.tsx)
-- [review toolbar](ReviewBar.tsx)
+- [review dock](ReviewBar.tsx)
 - [review widgets](../../core/editor/extensions/review-changes/ReviewChangesExtension.ts)
 - [change navigation](ReviewStepper.tsx)
 - [press and Undo](usePressCommands.ts)

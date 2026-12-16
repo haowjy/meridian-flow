@@ -429,10 +429,12 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
+        ...(ctx.authorLabel !== undefined ? { authorLabel: ctx.authorLabel } : {}),
         held: ctx.held,
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),
+        writeModeApplies: ctx.writeModeApplies ?? "next_reply",
         ...(ctx.model ? { model: ctx.model } : {}),
         emitOutputDelta: ctx.emitOutputDelta
           ? (chunk) => ctx.emitOutputDelta?.(call.id, chunk)

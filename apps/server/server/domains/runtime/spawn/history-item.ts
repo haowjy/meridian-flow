@@ -17,41 +17,24 @@ import {
   isNotesStepHeldResult,
   toolContentText,
 } from "@meridian/contracts/threads";
-import type { BlockRepository } from "../../threads/index.js";
-import { classifyHistoryItem } from "../../threads/index.js";
+import {
+  classifyHistoryItem,
+  isHistoryEntryTurn,
+  isWriteModeSwitchTurn,
+} from "../../threads/index.js";
 import { componentHistoryText } from "../loop/prompt/component-model-text.js";
 import { elideReferenceRead } from "../loop/prompt/reference-context.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { orderLikeSchema } from "./history-call-line.js";
 import type { HistoryTurn } from "./history-result.js";
 
-export type HistoryInclude =
-  | "routine_calls"
-  | "tool_results"
-  | "thinking"
-  | "system_messages"
-  | "system_prompt"
-  | "timestamps";
+export type HistoryInclude = "tools" | "system_prompt" | "timestamps";
 
 const stringify = (value: JsonValue | undefined) =>
   typeof value === "string" ? value : JSON.stringify(value ?? null);
 const toolKey = (turnId: string, toolCallId: string, type: string) =>
   JSON.stringify([turnId, toolCallId, type]);
 export const historyTime = (turn: Turn) => turn.createdAt.slice(0, 16).replace("T", " ");
-
-export async function loadHistoryToolPairs(
-  blocks: BlockRepository,
-  entries: readonly { block: Block | null }[],
-): Promise<ReadonlyMap<string, Block>> {
-  const keys = new Map<string, { turnId: Block["turnId"]; toolCallId: string }>();
-  for (const { block } of entries) {
-    if (block?.blockType !== "tool_use" && block?.blockType !== "tool_result") continue;
-    const toolCallId = String((block.content as JsonObject).toolCallId);
-    keys.set(JSON.stringify([block.turnId, toolCallId]), { turnId: block.turnId, toolCallId });
-  }
-  const pairs = await blocks.listToolBlocks([...keys.values()]);
-  return toolPairMap(pairs);
-}
 
 export function toolPairMap(blocks: readonly Block[]): ReadonlyMap<string, Block> {
   return new Map(
@@ -64,39 +47,40 @@ export function toolPairMap(blocks: readonly Block[]): ReadonlyMap<string, Block
   );
 }
 
-export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "cancelled"> & {
-  system: boolean;
-} {
+export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "cancelled"> {
   const kind = classifyHistoryItem(turn);
   const metadata = turn.metadata as JsonObject | null;
   const base = turn.status === "cancelled" ? { cancelled: true as const } : {};
+  if (kind.kind === "compaction") {
+    return { ...base, role: "system", label: "compaction summary" };
+  }
   if (isConversationTurn(turn)) {
-    if (turn.role === "assistant")
-      return { ...base, system: false, role: "assistant", label: "assistant" };
+    if (turn.role === "assistant") return { ...base, role: "assistant", label: "assistant" };
     if (turn.origin === "writer")
       return {
         ...base,
-        system: false,
         role: "user",
         label: `user${kind.kind === "writer_request" && kind.delivery === "steer" ? ", steer" : ""}`,
       };
     return {
       ...base,
-      system: false,
       role: "user",
       label: `agent${kind.kind === "agent_request" && kind.source === "child_seed" ? ", spawn prompt" : ""}`,
     };
   }
   return {
     ...base,
-    system: true,
     role: "system",
     label:
       kind.kind === "child_completion"
         ? `system: child ${metadata?.handle} finished (${metadata?.outcome})`
-        : kind.kind === "work_update"
-          ? "system: Work update"
-          : `system: ${kind.kind}`,
+        : kind.kind === "system_notification"
+          ? `system: ${kind.source}`
+          : isWriteModeSwitchTurn(turn)
+            ? "system: write mode"
+            : kind.kind === "work_update"
+              ? "system: Work update"
+              : `system: ${kind.kind}`,
   };
 }
 
@@ -105,12 +89,12 @@ export type DescribedBlock =
   | { kind: "message"; text: string }
   | { kind: "thinking"; text: string }
   | { kind: "system"; label: string; text: string }
+  | { kind: "card"; label: string; text: string }
   | {
       kind: "tool";
       tool: string;
       withheld: boolean;
       summary?: string;
-      routine: boolean;
       open: boolean;
       isError: boolean;
       args: JsonObject;
@@ -156,7 +140,6 @@ export function describeBlock(input: {
     const modelContent = (result?.content ?? []) as unknown as ToolContentPart[];
     const typed = result?.result as JsonValue | undefined;
     const held = isNotesStepHeldResult(typed);
-    const kind = registration?.historyKind;
     const summary = !result
       ? undefined
       : held
@@ -169,7 +152,6 @@ export function describeBlock(input: {
       tool: name,
       withheld: !call || registration?.capability === "return_result",
       ...(summary ? { summary } : {}),
-      routine: typeof kind === "function" ? kind(args) === "routine" : kind === "routine",
       open: !result,
       isError,
       args,
@@ -220,9 +202,9 @@ export function describeBlock(input: {
   const metadata = turn.metadata as JsonObject | null;
   if (classifyHistoryItem(turn).kind === "compaction" && typeof metadata?.instructions === "string")
     text = `instructions: ${metadata.instructions}${text ? `\n${text}` : ""}`;
-  return cardKind
-    ? { kind: "system", label: `system: ${cardKind}`, text }
-    : { kind: "message", text };
+  if (cardKind) return { kind: "card", label: cardKind, text };
+  if (!isHistoryEntryTurn(turn)) return { kind: "system", label: describeTurn(turn).label, text };
+  return { kind: "message", text };
 }
 
 const jsonObject = (value: JsonValue | undefined) =>
@@ -252,23 +234,4 @@ export function editEvidence(described: Extract<DescribedBlock, { kind: "tool" }
         },
       ];
   return evidence.map((ref) => ({ ...ref, revision: null }));
-}
-
-export function displayIndexes(blocks: readonly Block[]): ReadonlyMap<number, number> {
-  const calls = new Set(
-    blocks
-      .filter((block) => block.blockType === "tool_use")
-      .map((block) => String((block.content as JsonObject).toolCallId)),
-  );
-  const indexes = new Map<number, number>();
-  let index = 0;
-  for (const block of [...blocks].sort((left, right) => left.sequence - right.sequence)) {
-    if (
-      block.blockType === "tool_result" &&
-      calls.has(String((block.content as JsonObject).toolCallId))
-    )
-      continue;
-    indexes.set(block.sequence, ++index);
-  }
-  return indexes;
 }

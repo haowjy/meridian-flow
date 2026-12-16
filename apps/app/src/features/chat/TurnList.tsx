@@ -32,11 +32,10 @@ import { ChatColumn } from "./ChatColumn";
 import { useChatSurfaceBottomInset } from "./ChatSurface";
 import { readChatViewRecord, writeChatViewRecord } from "./chat-view-record";
 import { CompactionDivider } from "./compaction/CompactionDivider";
-import { HandoffBriefCard } from "./derivation/HandoffBriefCard";
+import { HandoffSeedCard } from "./derivation/HandoffSeedCard";
 import { ForkPointRule, InheritedSourceHeader } from "./derivation/InheritedMarks";
 import type { InheritedView } from "./derivation/inherited-view";
 import { ThreadReferenceChip } from "./derivation/ThreadReferenceChip";
-import type { HandoffBrief } from "./derivation/useHandoffBrief";
 import { DeliveryEventRows } from "./subagent/DeliveryEventRows";
 import { QueuedControlRows } from "./thread-controls/QueuedControlRows";
 import type { QueuedControl } from "./thread-controls/thread-controls";
@@ -69,7 +68,6 @@ export type TurnListProps = {
   controls?: ThreadControls | null;
   chatStop?: ChatStop | null;
   queue?: TurnQueueControls | null;
-  brief?: HandoffBrief | null;
   inlineEdit?: TurnListInlineEdit | null;
   onEditMessage?: ((turnId: string) => void) | null;
   onEditCompaction?: ((turnId: string) => void) | null;
@@ -118,7 +116,6 @@ export function TurnList({
   controls = null,
   chatStop = null,
   queue = null,
-  brief = null,
   inlineEdit = null,
   onEditMessage = null,
   onEditCompaction = null,
@@ -342,7 +339,6 @@ export function TurnList({
       const items = view.items.get(row.turn.id);
       const queuedWriter = Boolean(writer && row.queued && local);
       const compaction = row.kind === "compaction" && local;
-      const handoff = row.kind === "handoff-seed" && local;
       const assistant = Boolean(items && row.response);
       const settledLocalWriter = Boolean(
         writer &&
@@ -393,10 +389,6 @@ export function TurnList({
             compaction && (chatStop?.status === "pending" || chatStop?.status === "stopping")
           }
           onStop={compaction ? chatStop?.stop : undefined}
-          brief={handoff ? brief : null}
-          briefQueued={
-            handoff && busy && row.turn.status === "pending" && !brief?.canStop(row.turn)
-          }
           owners={row.inherited ? (inherited?.owners ?? null) : null}
           threadUsage={
             assistant && local && usageAssistantIdx !== null && rowIndex === usageAssistantIdx
@@ -407,8 +399,6 @@ export function TurnList({
       );
     },
     [
-      brief,
-      busy,
       chatStop,
       controls,
       inlineEdit,
@@ -542,8 +532,6 @@ const TranscriptRow = memo(function TranscriptRow({
   standIn,
   stopping,
   onStop,
-  brief,
-  briefQueued,
   owners,
   threadUsage,
 }: {
@@ -565,8 +553,6 @@ const TranscriptRow = memo(function TranscriptRow({
   standIn: boolean;
   stopping: boolean;
   onStop?: () => void;
-  brief?: HandoffBrief | null;
-  briefQueued: boolean;
   owners: InheritedView["owners"] | null;
   threadUsage: TurnListProps["threadUsage"];
 }) {
@@ -596,16 +582,7 @@ const TranscriptRow = memo(function TranscriptRow({
       </div>
     );
   } else if (row.kind === "handoff-seed") {
-    content = (
-      <HandoffBriefCard
-        turn={turn}
-        latest={row.latest}
-        stopping={brief?.stopping.has(turn.id) ?? false}
-        queued={briefQueued}
-        onStop={brief?.canStop(turn) ? brief.stop : undefined}
-        onRetry={brief?.retry}
-      />
-    );
+    content = <HandoffSeedCard turn={turn} />;
   } else if (row.kind === "delivery") {
     content = <DeliveryEventRows groups={row.deliveries} />;
   } else if (writer) {

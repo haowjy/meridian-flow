@@ -219,27 +219,10 @@ it("draws one failure for a chain of failed retries, the newest, and none for a 
   });
   expect(ids(optimistic)).toEqual(["u1", `${OPTIMISTIC_TURN_ID_PREFIX}9`]);
 
-  const seed = turn("s", "system", null, {
-    status: "error",
-    blocks: [],
-    metadata: {
-      kind: "derivation_seed",
-      derivation: "handoff",
-      sourceThreadId: "x",
-      cutoffTurnId: "y",
-    },
-  });
-  const seedLatest = (more: Turn[]) =>
-    viewTranscript({ turns: [seed, ...more], activity: { awaitingSubagents: false } }).rows.find(
-      (row) => row.kind === "handoff-seed",
-    );
-  expect(seedLatest([])).toMatchObject({ latest: true });
-  expect(seedLatest([turn("w", "user", "s")])).toMatchObject({ latest: false });
   const agentMessage = turn("m", "user", "s", {
     origin: "system",
     metadata: { kind: "inbox_message" },
   });
-  expect(seedLatest([agentMessage])).toMatchObject({ latest: false });
 
   const afterAgent = (reply: Turn) =>
     viewTranscript({

@@ -23,6 +23,7 @@ import {
   extraInputMillicredits,
   type ModelTokenRateSource,
 } from "../../costing/pricing.js";
+import { sinceLastCompaction } from "../canonical-history.js";
 import { projectActiveHistory } from "../compaction/index.js";
 import type { HostedHarness } from "../execution/hosted-harness.js";
 import {
@@ -174,6 +175,13 @@ export async function previewThreadSwap(
     !!response && (response.provider !== targetProvider || response.model !== targetModel);
   const effortChanged = !!lastSetup && effort !== lastSetup.resolvedEffort;
   const startDecision = await runnerStartFor(activeTurns, runner, repos);
+  const lastAssistantRunner = sinceLastCompaction(activeTurns).findLast(
+    (turn) =>
+      !turn.forgottenByTurnId &&
+      turn.role === "assistant" &&
+      turn.status !== "pending" &&
+      turn.status !== "streaming",
+  )?.runnerKind;
   const sessionUnavailable =
     runner !== LOOP_RUNNER &&
     startDecision.mode === "resume" &&
@@ -181,9 +189,14 @@ export async function previewThreadSwap(
       startDecision.sessionId !== undefined &&
       Boolean(await deps.hostedHarness?.hasSession(thread.userId, startDecision.sessionId))
     );
+  const mcpTransition =
+    startDecision.mode === "project" &&
+    startDecision.reason === "runner_changed" &&
+    lastAssistantRunner === "mcp";
   const runnerChanged =
-    startDecision.mode === "project" && startDecision.reason === "runner_changed";
-  const runnerProjected = startDecision.mode === "project" || sessionUnavailable;
+    startDecision.mode === "project" && startDecision.reason === "runner_changed" && !mcpTransition;
+  const runnerProjected =
+    (startDecision.mode === "project" && !mcpTransition) || sessionUnavailable;
   const effortInvalidates = model?.effortInvalidatesCache !== false;
   const cold =
     !previousWarm ||

@@ -64,7 +64,7 @@ export const createCommentHandler =
         ...(call.execution.aiWriteMode === "draft" ? { draftId: call.execution.draftId } : {}),
       },
     };
-    const authorName = ctx.agentSlug || "Agent";
+    const authorName = ctx.authorLabel || ctx.agentSlug || "Agent";
     const { comments } = deps;
     try {
       switch (action) {

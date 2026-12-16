@@ -26,6 +26,7 @@ import { useThreadAgent } from "@/client/query/useAgentFiles";
 import type { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
+import { dropdownRowVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { ListLine } from "@/components/ui/list-row";
 import { Picker, PickerSearch } from "@/components/ui/picker";
@@ -69,7 +70,7 @@ type AgentPickerPanelProps = {
 };
 
 const PICKER_FOOTER_ACTION =
-  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:bg-ink-fill focus-visible:text-foreground focus-visible:outline-none";
 
 export function AgentPickerPanel({
   status,
@@ -304,8 +305,8 @@ export function AgentPickerPanel({
           aria-current={isCurrent || undefined}
           aria-describedby={unusable ? `agent-unusable-${agent.slug}` : undefined}
           className={cn(
-            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
-            isSelected ? "bg-ink-fill-strong" : "hover:bg-ink-fill",
+            dropdownRowVariants({ selected: isSelected }),
+            "h-auto cursor-pointer items-start gap-1.5 py-1.5 coarse:h-auto coarse:min-h-11",
           )}
           onClick={() => selectAgent(agent)}
           onKeyDown={(event) => {
@@ -359,7 +360,7 @@ export function AgentPickerPanel({
               toggleFavoriteAgent(agent.slug);
             }}
           >
-            <Star aria-hidden className={cn("size-3.5", fav && "fill-current")} />
+            <Star aria-hidden className={cn("size-3.5!", fav && "fill-current")} />
           </button>
         </div>
       </li>
@@ -384,7 +385,7 @@ export function AgentPickerPanel({
             }}
             className="flex min-h-0 flex-1 flex-col border-b border-border-subtle bg-card @[24rem]/agents:border-r @[24rem]/agents:border-b-0"
           >
-            <div className="shrink-0 p-2.5 pb-2">
+            <div className="shrink-0 px-1.5 pt-1.5">
               <PickerSearch
                 ref={searchRef}
                 value={query}
@@ -395,7 +396,7 @@ export function AgentPickerPanel({
                   const first = needle ? orderedAgents.find(pickable) : undefined;
                   if (first) selectAgent(first);
                 }}
-                label={t`Search Agents`}
+                label={t`Find an Agent`}
               />
             </div>
 
@@ -823,12 +824,9 @@ function ModelChoices({
           aria-current={selected || undefined}
           aria-disabled={disabled || undefined}
           className={cn(
-            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
-            disabled
-              ? "pointer-events-none opacity-50"
-              : selected
-                ? "cursor-pointer bg-ink-fill-strong"
-                : "cursor-pointer hover:bg-ink-fill",
+            dropdownRowVariants({ interactive: !disabled, selected: !disabled && selected }),
+            "h-auto items-start py-1.5 coarse:h-auto coarse:min-h-11",
+            disabled ? "pointer-events-none opacity-50" : "cursor-pointer",
           )}
           onClick={() => {
             if (!disabled) onChoose(option.id);
@@ -881,7 +879,7 @@ function ModelChoices({
               onToggleFavoriteModel(option.id);
             }}
           >
-            <Star aria-hidden className={cn("size-3.5", fav && "fill-current")} />
+            <Star aria-hidden className={cn("size-3.5!", fav && "fill-current")} />
           </button>
         </div>
       </li>
@@ -933,7 +931,7 @@ function ModelChoices({
               type="button"
               aria-expanded={open}
               aria-describedby={open ? noteId : undefined}
-              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:bg-ink-fill focus-visible:text-foreground focus-visible:outline-none"
               onClick={() => {
                 const next = !open;
                 onExperimentalOpen(next);

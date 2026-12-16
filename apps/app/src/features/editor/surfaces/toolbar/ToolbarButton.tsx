@@ -24,7 +24,7 @@ export function toolbarControlClass({
 }): string {
   return cn(
     active && "text-foreground hover:text-foreground",
-    blocked && "cursor-not-allowed opacity-50 hover:text-current active:scale-100",
+    blocked && "cursor-not-allowed opacity-50 hover:text-current",
   );
 }
 

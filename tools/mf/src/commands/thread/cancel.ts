@@ -7,7 +7,7 @@ import { terminalResult } from "./result";
 
 export const threadCancelCommand: CommandSpec = {
   path: ["thread", "cancel"],
-  summary: "Cancel one turn (a handoff brief's Stop; the chat's Stop is `thread stop`)",
+  summary: "Cancel one running turn (the chat's Stop is `thread stop`)",
   args: "<thread>",
   route: "POST /api/threads/:threadId/turns/:turnId/cancel",
   options: {

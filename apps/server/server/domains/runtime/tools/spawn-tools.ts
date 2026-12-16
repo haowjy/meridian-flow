@@ -150,7 +150,6 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
       capability: "thread_report",
       renderResult: renderAsText(renderThreadReportOutput),
       historySummary: threadHistorySummary,
-      historyKind: "routine",
       advertise: true,
     },
     {
@@ -208,7 +207,6 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
           ctx.returnResult(input as ReturnResultCapture),
       },
       capability: "return_result",
-      historyKind: "routine",
       advertise: false,
     },
   ];

@@ -507,6 +507,25 @@
   }
 }
 
+/* Menu rows show keyboard focus as a lighter grey, overriding a Button's ring; a selected row is already grey, and forced colors drop backgrounds, so those keep the ring. */
+@utility menu-focus-ring {
+  outline: 2px none var(--color-focus);
+  outline-offset: -2px;
+  :root[data-focus-keys] &:focus-visible {
+    outline-style: none !important;
+  }
+  :root[data-focus-keys] &:is([aria-current]:not([aria-current="false"]), [aria-checked="true"], [aria-selected="true"]):focus-visible,
+  :root[data-focus-keys] &[data-selected="true"]:has(> [data-list-item]:focus-visible) {
+    outline-style: solid !important;
+  }
+  @media (forced-colors: active) {
+    :root[data-focus-keys] &:focus-visible,
+    :root[data-focus-keys] &:has(> [data-list-item]:focus-visible) {
+      outline-style: solid !important;
+    }
+  }
+}
+
 @media (forced-colors: active) {
   :is(
       [role="tab"][aria-selected="true"]:not(:empty),

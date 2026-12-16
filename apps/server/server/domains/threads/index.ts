@@ -34,7 +34,6 @@ export {
   ForkCutoffError,
   type ForkCutoffErrorCode,
   forkThreadAgent,
-  HandoffInProgressError,
   handoffThreadAgent,
   SubagentDerivationError,
   type ThreadAgentSwapDeps,
@@ -42,7 +41,6 @@ export {
 export { ExecutionReportConflictError } from "./domain/execution-report-conflict.js";
 export {
   compactionFailedCopy,
-  handoffBriefFailedCopy,
   replyFailedCopy,
   turnFailedCopy,
 } from "./domain/failure-copy.js";
@@ -101,12 +99,8 @@ export {
   transitionThreadTrash,
 } from "./domain/thread-trash-lifecycle.js";
 export {
-  countConversationTurnsBefore,
-  cursorAfter,
   InvalidTranscriptCursorError,
   readTranscriptPage,
-  readTranscriptPageForProjection,
-  readTranscriptTurn,
   resolveTranscriptSpans,
   type TranscriptOrder,
   type TranscriptOwner,
@@ -151,14 +145,13 @@ export {
   derivationSeedMetadata,
   encodeMediaInclusionMetadata,
   foregroundMessageMetadata,
-  type HandoffFailureOutcome,
-  HandoffFailureOutcomeCodec,
-  HandoffSeedMetadataCodec,
   handoffSeedMetadata,
   InboxMessageMetadataCodec,
   inboxMessageMetadata,
   isCompactionNotesTurn,
   isCompactionSummaryTurn,
+  isHistoryEntryTurn,
+  isInformationalSystemTurn,
   isPromptEpochMetadata,
   isSystemUpdateMetadata,
   isWriteModeSwitchTurn,
@@ -170,11 +163,13 @@ export {
   replyFailureMetadata,
   SavedSubagentReportMetadataCodec,
   SteerMetadataCodec,
+  SystemNotificationMetadataCodec,
   SystemUpdateMetadataCodec,
   type SystemUpdateSection,
   savedSubagentReportMetadata,
   skillBodyMetadata,
   steerMetadata,
+  systemNotificationMetadata,
   WorkUpdateMetadataCodec,
   WriteModeSwitchMetadataCodec,
   workUpdateMetadata,
@@ -192,7 +187,7 @@ export type {
   CreateAskInput,
   StoredAsk,
 } from "./ports/ask-repository.js";
-export type { HandoffBriefHold, HandoffBriefLauncher } from "./ports/handoff-brief-launcher.js";
+export type { HandoffSeedRenderer } from "./ports/handoff-seed-renderer.js";
 export * from "./ports/index.js";
 export { createThreadRuntimeService, type ThreadRuntimeService } from "./runtime-service.js";
 export {

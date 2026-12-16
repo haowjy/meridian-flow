@@ -7,6 +7,7 @@ import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import {
   type ReactNode,
+  type Ref,
   type RefObject,
   type UIEventHandler,
   useCallback,
@@ -62,11 +63,14 @@ import {
 } from "./comments";
 import { CommentSurfaceProvider } from "./comments/CommentSurfaceProvider";
 import {
+  DocumentBottomDockSlotHost,
+  DocumentBottomNoticeSlotHost,
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
+  DocumentSubheaderSlotHost,
   DocumentToolbarSlotHost,
+  useBottomDockMounted,
   useToolbarTaken,
-  useToolbarTone,
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
@@ -707,43 +711,40 @@ function ActiveSessionEditorView({
                 </CommentSurfaceProvider>
               ) : null
             }
+            bottomNotices={
+              active ? (
+                <>
+                  <DocumentBottomNoticeSlotHost />
+                  {editorComments.deleted ? (
+                    <ActionNotice
+                      sentence={t`Comment deleted`}
+                      action={{
+                        label: t`Undo`,
+                        onClick: () => void editorComments.undoDelete(),
+                        pending: editorComments.undoPending,
+                      }}
+                      onDismiss={() => editorComments.setDeleted(null)}
+                      className={cn(dropdownPanelClass, "pointer-events-auto")}
+                    />
+                  ) : null}
+                </>
+              ) : null
+            }
+            bottomTrailing={
+              <>
+                {proseCheck.pillSegment}
+                {projectId && documentInTrash ? (
+                  <InTrashStatus documentId={documentId} />
+                ) : (
+                  <SyncStatus session={session} />
+                )}
+                {editor && showWordCount ? <WordCount editor={editor} /> : null}
+              </>
+            }
+            bottomTrailingAbove={proseCheck.bubble}
+            bottomTrailingRef={proseCheck.anchorRef}
             scrollRef={scrollContainerRef}
           />
-          {active && editorComments.deleted ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center px-3">
-              <ActionNotice
-                sentence={t`Comment deleted`}
-                action={{
-                  label: t`Undo`,
-                  onClick: () => void editorComments.undoDelete(),
-                  pending: editorComments.undoPending,
-                }}
-                onDismiss={() => editorComments.setDeleted(null)}
-                className={cn(dropdownPanelClass, "pointer-events-auto")}
-              />
-            </div>
-          ) : null}
-          <div
-            ref={proseCheck.anchorRef}
-            className="pointer-events-none absolute right-4 bottom-3 z-30 flex max-w-[calc(100%-2rem)] flex-col items-end"
-          >
-            {proseCheck.bubble ? (
-              <div className="pointer-events-auto">{proseCheck.bubble}</div>
-            ) : null}
-            <div
-              className={cn(
-                "pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden",
-              )}
-            >
-              {proseCheck.pillSegment}
-              {projectId && documentInTrash ? (
-                <InTrashStatus documentId={documentId} />
-              ) : (
-                <SyncStatus session={session} />
-              )}
-              {editor && showWordCount ? <WordCount editor={editor} /> : null}
-            </div>
-          </div>
           {proseCheck.popover}
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>
@@ -790,6 +791,10 @@ function EditorCanvas({
   lead,
   toolbar,
   commentsBar,
+  bottomNotices,
+  bottomTrailing,
+  bottomTrailingAbove,
+  bottomTrailingRef,
   referencesPanel,
   comments,
   scrollRef,
@@ -803,6 +808,10 @@ function EditorCanvas({
   lead?: ReactNode;
   toolbar?: ReactNode;
   commentsBar?: ReactNode;
+  bottomNotices?: ReactNode;
+  bottomTrailing?: ReactNode;
+  bottomTrailingAbove?: ReactNode;
+  bottomTrailingRef?: Ref<HTMLDivElement>;
   referencesPanel?: ReactNode;
   comments?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
@@ -810,7 +819,7 @@ function EditorCanvas({
 }) {
   const touch = useCoarsePointer();
   const taken = useToolbarTaken() && active;
-  const toolbarTone = useToolbarTone();
+  const hasBottomDock = useBottomDockMounted() && active;
   useEffect(
     () =>
       editor && touch && scrollRef?.current
@@ -825,15 +834,21 @@ function EditorCanvas({
       toolbarLeading={active ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
-      toolbarTone={taken ? toolbarTone : null}
       toolbarTrailing={
         active ? (
-          <div className="flex min-w-0 items-center gap-2">
-            {commentsBar}
+          <div className="flex min-w-0 items-center gap-1">
             <DocumentStateSlotHost />
+            {commentsBar}
           </div>
         ) : null
       }
+      subheader={active ? <DocumentSubheaderSlotHost /> : null}
+      bottomNotices={bottomNotices}
+      bottomDock={active ? <DocumentBottomDockSlotHost /> : null}
+      bottomTrailing={bottomTrailing}
+      bottomTrailingAbove={bottomTrailingAbove}
+      bottomTrailingRef={bottomTrailingRef}
+      hasBottomDock={hasBottomDock}
       commentMargin={commentMargin}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor-pane meridian-editor main-pane"

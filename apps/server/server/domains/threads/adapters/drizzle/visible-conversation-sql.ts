@@ -67,6 +67,15 @@ export function projectChatPreviewLateral(headTurnId: SQL): SQL {
   ) AS conversation_preview`;
 }
 
+export function visibleMcpChangeLogSql(
+  columns: { turnCount: SQLWrapper; metadata: SQLWrapper } | SQL = sql`t`,
+): SQL {
+  if ("turnCount" in columns) {
+    return sql`(${columns.turnCount} > 0 OR NOT COALESCE(${columns.metadata} ? 'mcpChangeLog', false))`;
+  }
+  return sql`(${columns}.turn_count > 0 OR NOT COALESCE(${columns}.metadata ? 'mcpChangeLog', false))`;
+}
+
 export function exactUtcTimestampSql(value: SQL): SQL<string> {
   return sql<string>`to_char(${value} AT TIME ZONE 'UTC',
     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
