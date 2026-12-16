@@ -85,6 +85,8 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
           <Trans>Chat home</Trans>
         </h1>
 
+        {/* The shelf's 16rem basis is the five-row Recent list: tall panes centre composer and
+            list, and short ones give up this space before the list. */}
         <div aria-hidden className="min-h-0 flex-1" />
 
         {canEditSpace ? (
@@ -101,7 +103,7 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
         {showShelf ? (
           <div
             className={cn(
-              "mx-auto flex min-h-0 w-full max-w-xl flex-[2] flex-col",
+              "mx-auto flex min-h-0 w-full max-w-xl flex-[1_1_16rem] flex-col",
               canEditSpace && "mt-7",
             )}
           >
@@ -176,7 +178,7 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
             <div aria-hidden className="min-h-0 flex-1 pb-6" />
           </>
         ) : (
-          <div aria-hidden className={cn("min-h-0 flex-[2]", canEditSpace && "mt-7")} />
+          <div aria-hidden className={cn("min-h-0 flex-[1_1_16rem]", canEditSpace && "mt-7")} />
         )}
       </ChatColumn>
     </section>
