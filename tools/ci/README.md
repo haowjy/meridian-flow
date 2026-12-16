@@ -1,10 +1,5 @@
 # CI checks
 
-[PR Lint](../../.github/workflows/pr-lint.yml) runs on non-draft pull requests
-(`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) with no
-workspace install; it checks the PR body against `.github/PULL_REQUEST_TEMPLATE.md`
-without running unit or DB tests.
-
 [CI](../../.github/workflows/ci.yml) runs as the release gate when
 [Deploy Staging](../../.github/workflows/deploy-staging.yml) calls it via
 `workflow_call` (whenever at least one service needs deploying), and on manual
@@ -43,7 +38,7 @@ forces `check:db` to run the full DB suite). `run-check-group.mjs` runs one grou
 `node tools/ci/run-check-group.mjs static`.
 The test group forwards trailing arguments to Vitest; static and typecheck reject them.
 Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
-`check:db` stays local (exiting immediately on no-change or docs-only diffs); the `db-tests`
+`check:db` and `check:pr-body` stay local (`check:db` exits immediately on no-change or docs-only diffs; `check:pr-body` validates the branch's PR body against the template); the `db-tests`
 job starts the dev Postgres image, proves migrations from empty and runs the full DB suite,
 while `qa-probes` runs the [QA probes selected for manual CI](../qa/AGENTS.md) in parallel
 beside it. `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
@@ -142,8 +137,11 @@ whole hook, or `pnpm typecheck:staged` to isolate typechecking.
 source under `apps/` or `packages/` (tests excepted), the body must carry a
 screenshot or GIF, or a "Browser: none" claim with its reason. When the diff changes a symbol
 fingerprinted by a `*.spec.json` manifest, `## Verification` must include a
-`Spec <name>: <why it still holds>` line for each affected spec. Locally, `pnpm check:pr-body
-[body.md]` checks a draft or the branch's open PR on demand. `pnpm changelog` runs
+`Spec <name>: <why it still holds>` line for each affected spec. `pnpm check` runs
+`check:pr-body` concurrently with the other checks: it skips with one line when the branch
+has no open PR, `gh` is missing, or GitHub is unreachable; prints failures without failing
+`pnpm check` on a draft PR; and fails `pnpm check` on a ready PR. Pass a file path
+(`pnpm check:pr-body <body.md>`) to check a body file before posting. `pnpm changelog` runs
 `build-changelog.mjs`, which uses that same parser to build Markdown or JSON from
 PRs merged into `main`. GitHub results arrive in 50-PR pages; ranged builds stop
 once the pages pass their cutoff, while `--all` follows every page. Pass `--input
