@@ -140,6 +140,7 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
 
 const packageUpdateSchema = z.object({
   folder: z.string(),
+  change: z.enum(["added", "updated", "removed"]),
   replaced: z.array(z.string()),
   created: z.array(z.string()),
   deleted: z.array(z.string()),
@@ -150,22 +151,30 @@ const packageUpdateSchema = z.object({
   skipped: z.array(z.string()),
 });
 
-export const importPackageResponseSchema = z.discriminatedUnion("ok", [
+const updateSuccessSchema = z.object({
+  ok: z.literal(true),
+  status: z.enum(["updated", "up-to-date"]),
+  folder: z.string(),
+  packages: z.array(packageUpdateSchema),
+});
+const importSuccessSchema = z.object({
+  ok: z.literal(true),
+  status: z.literal("imported"),
+  folder: z.string(),
+  packages: z.array(
+    z.object({
+      level: saveOutcomeSchema.shape.level,
+      folder: z.string(),
+      outcome: saveOutcomeSchema,
+      textFiles: z.array(z.string()).optional(),
+    }),
+  ),
+});
+
+export const importPackageResponseSchema = z.union([
   importFetchFailureSchema,
-  z.object({
-    ok: z.literal(true),
-    status: z.enum(["imported", "updated", "up-to-date"]),
-    folder: z.string(),
-    updates: z.array(packageUpdateSchema).optional(),
-    packages: z.array(
-      z.object({
-        level: saveOutcomeSchema.shape.level,
-        folder: z.string(),
-        outcome: saveOutcomeSchema,
-        textFiles: z.array(z.string()).optional(),
-      }),
-    ),
-  }),
+  importSuccessSchema,
+  updateSuccessSchema,
 ]);
 
 export type ImportFetchFailure = z.infer<typeof importFetchFailureSchema>;
@@ -185,15 +194,7 @@ export const updateImportRequestSchema = z
     message: "A project update needs a projectId",
   });
 
-export const updateImportResponseSchema = z.union([
-  importFetchFailureSchema,
-  z.object({ ok: z.literal(true), status: z.literal("up-to-date"), packages: z.tuple([]) }),
-  z.object({
-    ok: z.literal(true),
-    status: z.literal("updated"),
-    packages: z.array(packageUpdateSchema),
-  }),
-]);
+export const updateImportResponseSchema = z.union([importFetchFailureSchema, updateSuccessSchema]);
 
 export const upstreamFileResponseSchema = z.object({
   text: z.string().nullable(),

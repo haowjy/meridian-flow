@@ -172,12 +172,10 @@ export class CommandDriver {
     }));
   }
 
-  dismiss(id: string, related: readonly string[] = []): Promise<void> {
+  dismiss(id: string): Promise<void> {
     return this.mutate(({ records }) => {
       const record = records.find((candidate) => candidate.id === id);
-      const linked = related.map((id) => records.find((record) => record.id === id));
-      if (!record || [record, ...linked].some((r) => r?.state === "sending"))
-        return { change: {}, result: undefined };
+      if (!record || record.state === "sending") return { change: {}, result: undefined };
       const waiting =
         record.state === "never" && this.ports.kinds[record.kind]?.holdsLane === true
           ? records.filter(
@@ -189,7 +187,7 @@ export class CommandDriver {
             )
           : [];
       return {
-        change: { remove: [id, ...related, ...waiting.map((other) => other.id)] },
+        change: { remove: [id, ...waiting.map((other) => other.id)] },
         result: undefined,
       };
     });
@@ -322,7 +320,9 @@ export class CommandDriver {
     const journaled = new Set(this.records.map((record) => record.id));
     for (const id of this.observedHere) if (!journaled.has(id)) this.observedHere.delete(id);
     for (const id of this.reacted) if (!journaled.has(id)) this.reacted.delete(id);
-    const gone = [...this.lingering.values()].filter((record) => !journaled.has(record.id));
+    const gone = [...this.lingering.values()]
+      .filter((record) => !journaled.has(record.id))
+      .map((record) => ({ ...record, projectionOnly: true as const }));
     this.shown = [
       ...this.records.map((record) =>
         record.observed === this.observedHere.has(record.id)
@@ -547,8 +547,7 @@ export class CommandDriver {
         };
         return { change: { put: [sent] }, result: sent };
       } catch {
-        const never = settled(stored, { status: "never" });
-        return { change: { put: [never] }, result: null };
+        return { change: this.settlement(records, stored, { status: "never" }), result: null };
       }
     });
   }
@@ -567,9 +566,23 @@ export class CommandDriver {
       const stored = records.find((candidate) => candidate.id === record.id);
       if (stored?.state !== "sending" || stored.sendId !== record.sendId)
         return { change: {}, result: undefined };
-      return { change: { put: [settled(stored, outcome)] }, result: undefined };
+      return { change: this.settlement(records, stored, outcome), result: undefined };
     });
     this.retryAt.delete(record.id);
+  }
+
+  private settlement(records: readonly CommandRecord[], record: CommandRecord, outcome: Outcome) {
+    const next = settled(record, outcome);
+    const retireEarlier = this.ports.kinds[record.kind]?.retireEarlier;
+    const remove = retireEarlier
+      ? records
+          .filter(
+            (other) =>
+              other.seq < next.seq && other.state !== "sending" && retireEarlier(next, other),
+          )
+          .map(({ id }) => id)
+      : undefined;
+    return { put: [next], remove };
   }
 }
 

@@ -15,7 +15,6 @@ import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { definitionTargetOf } from "@/features/agents/definition/definition-target";
 import {
-  DocumentStatePortal,
   DocumentSubheaderPortal,
   useHasDocumentStateSlot,
 } from "@/features/editor/document-state-slot";
@@ -65,7 +64,6 @@ export function ContextDocumentHost({
   const paint = useHostDocumentPaint();
   const hasToolbarSlot = useHasDocumentStateSlot();
   const touch = presentation.bindingOwner === "mobile-project-document-host";
-  const AgentStatePortal = touch ? DocumentSubheaderPortal : DocumentStatePortal;
   const shownDraftId = paint?.draft?.draftId ?? null;
   const editable = presentation.editable && !readOnly;
   const renderEditor = (
@@ -155,7 +153,7 @@ export function ContextDocumentHost({
                 />
               ) : null}
               {active && hasToolbarSlot && session.room.kind === "live" && !shownDraftId ? (
-                <AgentStatePortal>
+                <DocumentSubheaderPortal>
                   <AgentFileState
                     projectId={projectId}
                     document={document}
@@ -163,7 +161,7 @@ export function ContextDocumentHost({
                     writable={editable}
                     touch={touch}
                   />
-                </AgentStatePortal>
+                </DocumentSubheaderPortal>
               ) : null}
               <SurfaceErrorBoundary
                 onReset={() => {

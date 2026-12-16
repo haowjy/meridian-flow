@@ -6,7 +6,6 @@ import {
   type AgentCommand,
   type PackageAction,
   publicPackageAction,
-  type StoredPackageAction,
 } from "../domains/packages/index.js";
 import { requireSpaceRole } from "../domains/projects/index.js";
 import { CommandConflictError } from "../shared/commands/command-record.js";
@@ -37,7 +36,7 @@ export async function withAgentImportEdit<T>(
   return withEditGrants(app.fileAccess, [grant], action);
 }
 
-export async function runAgentPackageCommand<R>(
+export async function runAgentPackageCommand<R extends { affectedFolders?: readonly string[] }>(
   event: H3Event,
   auth: Awaited<ReturnType<typeof requireAppUser>>,
   kind: AgentCommand["kind"],
@@ -80,24 +79,13 @@ export function runAgentPackageAction<R extends object>(
   ) => Promise<PackageAction<R>>,
   outcomeOf?: (response: R) => "done" | "refused",
 ) {
-  const scope = { level: body.level, projectId: body.projectId };
-  return runAgentPackageCommand<StoredPackageAction<R>>(
+  return runAgentPackageCommand<PackageAction<R>>(
     event,
     auth,
     kind,
     commandId,
     body,
-    async (write) => {
-      let settled: StoredPackageAction<R> | undefined;
-      const action = await plan(async (effect) => {
-        settled = await write(async () => {
-          const result = await effect();
-          return result === undefined ? undefined : { ...result, scope };
-        });
-        return settled as Awaited<ReturnType<typeof effect>>;
-      });
-      return settled ?? { ...action, scope };
-    },
+    plan,
     (action) => outcomeOf?.(action.response) ?? "done",
     publicPackageAction,
   );

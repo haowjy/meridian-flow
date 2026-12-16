@@ -14,6 +14,7 @@ import type { DocumentSession } from "@/core/editor/document-session";
 import { cn } from "@/lib/utils";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
+import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageSave } from "./PackageSave";
 import { packageFolderOf, statusOf } from "./package-reference";
 import { UpstreamFileActions } from "./UpstreamFileActions";
@@ -98,36 +99,48 @@ function LevelFileState({
   );
 
   return (
-    <span
-      className={cn("flex min-w-0 shrink-0 items-center gap-1", touch && "flex-wrap px-2")}
-      data-agent-file-state
-    >
-      {trouble ? (
-        <TroubleChip name={file?.slug ?? at.path.split("/").at(-1) ?? at.path} trouble={trouble} />
-      ) : null}
-      {status?.import && file?.upstream === "edited" && !agentsFileOf(at.path) ? (
-        <UpstreamFileActions
-          projectId={projectId}
-          pkg={pkg}
-          path={at.path}
-          status={status}
-          documentId={session.documentId}
-          writable={writable}
-          touch={touch}
-        />
-      ) : null}
+    <div>
+      <span
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-1 px-2",
+          !trouble && !status?.import && "empty:hidden",
+        )}
+        data-agent-file-state
+      >
+        {trouble ? (
+          <TroubleChip
+            name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
+            trouble={trouble}
+          />
+        ) : null}
+        {status?.import && file?.upstream === "edited" && !agentsFileOf(at.path) ? (
+          <UpstreamFileActions
+            projectId={projectId}
+            pkg={pkg}
+            path={at.path}
+            status={status}
+            documentId={session.documentId}
+            writable={writable}
+            touch={touch}
+          />
+        ) : null}
+        {writable ? (
+          <PackageSave
+            projectId={projectId}
+            pkg={pkg}
+            status={status}
+            look="file"
+            filePath={at.path}
+            documentId={session.documentId}
+            surface={`file:${at.path}`}
+            wrap
+          />
+        ) : null}
+      </span>
       {writable ? (
-        <PackageSave
-          projectId={projectId}
-          pkg={pkg}
-          status={status}
-          look="file"
-          filePath={at.path}
-          documentId={session.documentId}
-          wrap={touch}
-        />
+        <PackageActionReceipts projectId={projectId} pkg={pkg} surface={`file:${at.path}`} />
       ) : null}
-    </span>
+    </div>
   );
 }
 

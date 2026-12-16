@@ -16,7 +16,10 @@ export interface ApplyFilesInput {
   /** Keys are stored paths relative to the level root, not raw repository paths. */
   files: Record<
     string,
-    { base?: string; target?: string; documentId?: string; keepWithFolder?: boolean }
+    { documentId?: string } & (
+      | { base?: string; target?: string; deleteDigest?: never; keepWithFolder?: never }
+      | { deleteDigest: string; keepWithFolder: boolean; base?: never; target?: never }
+    )
   >;
   restoreDeletes?: Record<string, string>;
   /** A revert acts on files, not their containing folders. */

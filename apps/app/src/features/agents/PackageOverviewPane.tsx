@@ -1,17 +1,15 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {
-  type AgentFileChange,
-  type AgentFileStatus,
-  type AgentFinding,
-  type AgentPackageStatus,
-  type AgentsLevel,
-  updateImportResponseSchema,
+import type {
+  AgentFileChange,
+  AgentFileStatus,
+  AgentFinding,
+  AgentPackageStatus,
+  AgentsLevel,
 } from "@meridian/contracts/agents";
 import { BookOpen, Bot, ChevronRight, GitBranch, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAgentCommands } from "@/client/query/agent-commands";
-import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
@@ -114,8 +112,8 @@ export function PackageOverviewPane({
   skillMetaBySlug: ItemMetaMap;
   onOpenFile: (level: AgentsLevel, path: string) => void;
 }) {
-  const updates = useAgentCommands(projectId, "overview");
-  const takeUpstream = usePackageReverts(projectId, "deleted-upstream");
+  const updates = useAgentCommands(projectId, "manager");
+  const takeUpstream = usePackageReverts(projectId, "package");
 
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
@@ -126,9 +124,6 @@ export function PackageOverviewPane({
     writable && status?.state !== "removed" && (Boolean(importInfo?.url) || hasUnreadableImport);
   const update = updates.record("agent_update", pkg);
   const updating = update?.state === "sending";
-  const outcome =
-    update?.state === "done" ? updateImportResponseSchema.parse(update.outcome?.result) : null;
-
   const deletedUpstream = importInfo?.deleted ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
   const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
@@ -163,19 +158,18 @@ export function PackageOverviewPane({
 
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {writable ? (
-            <PackageSave projectId={projectId} pkg={pkg} status={status} look="overview" />
+            <PackageSave
+              projectId={projectId}
+              pkg={pkg}
+              status={status}
+              look="overview"
+              surface="package"
+            />
           ) : status && status.changes.length > 0 ? (
             <PackageChanges projectId={projectId} pkg={pkg} status={status} showLabel />
           ) : null}
 
-          {update?.state === "never" ? (
-            <RowWord
-              tone="warning"
-              word={<Trans>Retry</Trans>}
-              sentence={t`Couldn't update`}
-              onAction={() => updates.retry(update.id)}
-            />
-          ) : canUpdate ? (
+          {canUpdate ? (
             <Button
               type="button"
               variant="outline"
@@ -197,12 +191,6 @@ export function PackageOverviewPane({
       </header>
 
       <div className="flex flex-col gap-5">
-        {outcome?.ok && outcome.status === "up-to-date" ? (
-          <p role="status" className="text-xs text-muted-foreground">
-            <Trans>Up to date</Trans>
-          </p>
-        ) : null}
-
         {deletedUpstream.length > 0 ? (
           <section className="flex flex-col gap-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">

@@ -16,6 +16,7 @@ export function ActionNotice({
   sentence,
   name,
   action,
+  children,
   onDismiss,
   failure,
   className,
@@ -25,11 +26,13 @@ export function ActionNotice({
   name?: string | null;
   action?: {
     label: ReactNode;
+    ariaLabel?: string;
     onClick: () => void;
     pending?: boolean;
     ref?: Ref<HTMLButtonElement>;
   };
-  onDismiss: () => void;
+  children?: ReactNode;
+  onDismiss?: () => void;
   failure?: Pick<ComponentProps<typeof InlineErrorRow>, "message" | "onRetry" | "onDismiss"> | null;
   className?: string;
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
@@ -82,15 +85,19 @@ export function ActionNotice({
               ref={action.ref}
               type="button"
               className="text-button shrink-0 text-xs coarse:min-h-11 coarse:min-w-11"
+              aria-label={action.ariaLabel}
               disabled={action.pending}
               onClick={action.onClick}
             >
               {action.label}
             </button>
           ) : null}
-          <IconButton label={t`Dismiss`} className="shrink-0" onClick={onDismiss}>
-            <X aria-hidden />
-          </IconButton>
+          {children}
+          {onDismiss ? (
+            <IconButton label={t`Dismiss`} className="shrink-0" onClick={onDismiss}>
+              <X aria-hidden />
+            </IconButton>
+          ) : null}
         </>
       )}
     </div>

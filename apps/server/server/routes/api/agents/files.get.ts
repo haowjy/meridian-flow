@@ -9,5 +9,9 @@ export default defineEventHandler(async (event) => {
   const projectId = parseOptionalRequestId(getQuery(event).projectId, "projectId");
   if (projectId)
     await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
-  return serializeTransport(await app.agentCatalog.files(user.userId, { projectId }));
+  const [files, actionHeads] = await Promise.all([
+    app.agentCatalog.files(user.userId, { projectId }),
+    app.agentCommandHistory.heads(user.userId, projectId),
+  ]);
+  return serializeTransport({ ...files, actionHeads });
 });

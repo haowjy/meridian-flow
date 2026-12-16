@@ -1,6 +1,7 @@
 import { numberedView } from "@meridian/agent-edit";
 import type { UserId } from "@meridian/contracts";
 import type {
+  AgentsLevel,
   ImportPackageRequest,
   ImportPackageResponse,
   InspectImportRequest,
@@ -803,23 +804,24 @@ export async function createProductionApp(input: {
     documents: createDrizzleFigureDocumentRepository({ db }),
     signedUrlExpiresAt: () => new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   });
+  const agentFilesHint = (userId: UserId, projectId: string | undefined, level: AgentsLevel) =>
+    runAfterDrizzleCommit(() => {
+      if (level === "project" && projectId) {
+        projectWakeHub.publish({
+          type: "agent-files-hint",
+          projectId: projectId as import("@meridian/contracts/runtime").ProjectId,
+        });
+      } else if (level === "user") {
+        projectWakeHub.publishToUser(userId, (id) => ({
+          type: "agent-files-hint",
+          projectId: id as import("@meridian/contracts/runtime").ProjectId,
+        }));
+      }
+    });
   const agentCatalog = createBoundAgentCatalog({
     store: agentRevisions,
     levelFiles: createAgentLevelFiles({ db, documentSync, treeLists }),
-    onSaved: (userId, projectId, level) =>
-      runAfterDrizzleCommit(() => {
-        if (level === "project" && projectId) {
-          projectWakeHub.publish({
-            type: "agent-files-hint",
-            projectId: projectId as import("@meridian/contracts/runtime").ProjectId,
-          });
-        } else if (level === "user") {
-          projectWakeHub.publishToUser(userId, (id) => ({
-            type: "agent-files-hint",
-            projectId: id as import("@meridian/contracts/runtime").ProjectId,
-          }));
-        }
-      }),
+    onSaved: agentFilesHint,
     builtins,
     modelFor: modelFor(gateway),
     offeredModels: offeredModelRows(gateway, flowBackedProviders),
@@ -1183,7 +1185,7 @@ export async function createProductionApp(input: {
     outputs: outputs.comments,
     hint: documentReadHints.hint,
   });
-  const agentCommands = createAgentCommands(db);
+  const agentCommands = createAgentCommands(db, agentFilesHint);
   const coreToolDeps = {
     comments,
     documentView,

@@ -16,7 +16,7 @@ export function ImportJobPane({
   job: AgentCommand<"agent_import">;
   projectId: string;
 }) {
-  const commands = useAgentCommands(projectId, "import");
+  const commands = useAgentCommands(projectId, "manager");
   const expired =
     job.outcome?.status === "never" &&
     (job.outcome.result as { error?: { code?: string } } | undefined)?.error?.code ===

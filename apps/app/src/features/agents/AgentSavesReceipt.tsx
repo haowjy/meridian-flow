@@ -34,10 +34,10 @@ function OutcomePart({ outcome, projectId }: { outcome: SaveOutcome; projectId: 
           {saveResultHeading(outcome)}
         </span>
         <span className="shrink-0">{scopeLabelOf(outcome.level)}</span>
-        {projectId && outcome.undo ? (
-          <PublishedPackageReceipt projectId={projectId} outcome={outcome} />
-        ) : null}
       </div>
+      {projectId && outcome.undo ? (
+        <PublishedPackageReceipt projectId={projectId} outcome={outcome} />
+      ) : null}
       <SaveResult outcome={outcome} projectId={projectId} />
     </div>
   );

@@ -47,7 +47,7 @@ export interface PackageSaver {
     userId: string,
     scope: RevertScope,
     inverse: PackageInverse,
-  ): Promise<{ kept: number }>;
+  ): Promise<{ changed: number; kept: number }>;
   savePackage(
     userId: string,
     input: {
@@ -58,21 +58,11 @@ export interface PackageSaver {
       by?: "writer" | "ai";
     },
   ): Promise<PackageAction<{ outcomes: SaveOutcome[] }>>;
-  savePackages(
-    userId: string,
-    input: {
-      by?: "writer" | "ai";
-      projectId?: string;
-      packages: "all" | Array<{ level: AgentsLevel; folder: string; paths?: readonly string[] }>;
-    },
-  ): Promise<SaveOutcome[]>;
 }
 type PackageSaveOutcome = SaveOutcome & {
   textFiles?: string[];
   beforePublication?: string | null;
 };
-
-const WRITER_LEVELS = ["user", "project"] as const;
 
 function writtenFiles(
   files: Record<string, string> | undefined,
@@ -407,28 +397,22 @@ export function createPackageSaver(input: {
   const saver = {
     async settlePackages(
       userId: string,
-      { projectId, packages, by = "writer" }: Parameters<PackageSaver["savePackages"]>[1],
+      {
+        projectId,
+        packages,
+        by = "writer",
+      }: {
+        projectId?: string;
+        packages: readonly { level: AgentsLevel; folder: string; paths?: readonly string[] }[];
+        by?: "writer" | "ai";
+      },
     ): Promise<PackageSaveOutcome[]> {
-      const targetLevels: readonly AgentsLevel[] =
-        packages === "all" ? WRITER_LEVELS : [...new Set(packages.map(({ level }) => level))];
+      const targetLevels = [...new Set(packages.map(({ level }) => level))];
       const [all, saves, writerModels] = await Promise.all([
         levels.fromFiles(userId, projectId, targetLevels),
         levels.readSaves(userId, projectId),
         resolveModels(userId),
       ]);
-      const targets =
-        packages === "all"
-          ? WRITER_LEVELS.flatMap((level) => {
-              const folders = new Set([
-                ...packagesOf(all.find((item) => item.level === level)).keys(),
-                ...saves[level].map((save) => save.folder),
-              ]);
-              return [...folders]
-                .sort(byFolder)
-                .map((folder) => ({ level, folder, paths: undefined }));
-            })
-          : packages;
-
       const namesOf = (all: PackageLevel[]) =>
         new Map(winners(agentsOf(all)).map((entry) => [entry.slug, entry.value !== null]));
 
@@ -438,7 +422,7 @@ export function createPackageSaver(input: {
       const outcomes: PackageSaveOutcome[] = [];
       let savedLevels = await levels.fromSaves(saves);
       let before = namesOf(savedLevels);
-      for (const { level, folder, paths } of targets) {
+      for (const { level, folder, paths } of packages) {
         const owner = levels.ownerOf(level, userId, projectId);
         if (!owner) continue;
         const current = all.find((item) => item.level === level);
@@ -628,7 +612,11 @@ export function createPackageSaver(input: {
     ) {
       const prepared = await levelFiles.prepareFiles({ userId, ...scope, ...inverse });
       const results = await prepared.applyFiles();
-      let kept = Object.values(results).filter(
+      const writes = Object.values(results);
+      let changed = writes.filter(
+        ({ outcome }) => outcome === "merged" || outcome === "deleted" || outcome === "restored",
+      ).length;
+      let kept = writes.filter(
         ({ outcome, clashes }) => outcome === "skipped" || outcome === "kept" || clashes > 0,
       ).length;
       if (publication) {
@@ -641,11 +629,12 @@ export function createPackageSaver(input: {
                 ? { packageRevisionId: publication.before, savedBy: "writer" }
                 : undefined,
           }));
-          if (!row) kept++;
+          if (row) changed++;
+          else kept++;
         }
       }
       input.onSaved?.(userId, scope.projectId, scope.level);
-      return { kept };
+      return { changed, kept };
     },
   };
   return {
@@ -674,11 +663,6 @@ export function createPackageSaver(input: {
             }
           : undefined,
       };
-    },
-    async savePackages(...args: Parameters<PackageSaver["savePackages"]>): Promise<SaveOutcome[]> {
-      return (await saver.settlePackages(...args)).map(
-        ({ textFiles: _textFiles, beforePublication: _before, ...outcome }) => outcome,
-      );
     },
     keepLastGood,
     statuses,

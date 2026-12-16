@@ -69,12 +69,12 @@ the typing the writer just saw.
 
 The file toolbar saves or discards only the open file. The package page and
 sidebar apply those actions to the whole package. Save changes publication;
-Undo Save leaves Live alone. The latest package action's Undo comes from
-the command journal, not package status or the editor's own Undo stack.
+Undo Save leaves Live alone. The package head determines which action still offers Undo; the journal remembers
+where the writer acted, not a second history. The editor's own Undo is separate.
 The AI's Save card points to the same server outcome and submits the same Undo.
 
 Discard and Take upstream's send one server Revert. Let the rooms and tree
 deliver the result; never also write it through the editor. A receipt belongs
-to the package surface, not the row that may disappear. Closing the manager
+to the surface that submitted the command, not a row that may disappear. Closing the manager
 does not dismiss or cancel it. [State machines](state-machines.md) cover command
 delivery and the Live file's relationship to publication and upstream.

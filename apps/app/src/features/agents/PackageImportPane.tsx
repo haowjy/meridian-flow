@@ -62,7 +62,7 @@ export function PackageImportPane({
   canEditSpace: boolean;
   phase: AgentImportPhase;
 }) {
-  const commands = useAgentCommands(projectId, "import");
+  const commands = useAgentCommands(projectId, "manager");
   const folderPicker = useRef<HTMLInputElement>(null);
   const archivePicker = useRef<HTMLInputElement>(null);
   const urlId = useId();

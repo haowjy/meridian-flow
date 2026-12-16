@@ -6,11 +6,13 @@ import {
   type ReasoningLevel,
   reasoningLevelSchema,
 } from "./execution-knobs.js";
+import type { AgentsLevel } from "./location.js";
 import {
   type AgentFinding,
   type AgentPackageStatus,
   agentFindingSchema,
   agentPackageStatusSchema,
+  agentsLevelSchema,
 } from "./save.js";
 
 export * from "./execution-knobs.js";
@@ -101,9 +103,16 @@ export interface AgentFileStatus {
   change: "added" | "changed" | null;
   upstream?: "same" | "edited" | "added";
 }
+export interface AgentPackageActionHead {
+  level: AgentsLevel;
+  folder: string;
+  commandId: string;
+}
+
 export interface AgentFiles {
   files: AgentFileStatus[];
   packages: AgentPackageStatus[];
+  actionHeads?: AgentPackageActionHead[];
 }
 export const agentFilesSchema = z.object({
   files: z.array(
@@ -124,6 +133,9 @@ export const agentFilesSchema = z.object({
     }),
   ),
   packages: z.array(agentPackageStatusSchema),
+  actionHeads: z
+    .array(z.object({ level: agentsLevelSchema, folder: z.string(), commandId: z.uuid() }))
+    .optional(),
 }) satisfies z.ZodType<AgentFiles>;
 export const savedAgentFileQuerySchema = z.object({ level: agentLevelSchema, path: z.string() });
 export const savedAgentFileSchema = z.object({ text: z.string() });

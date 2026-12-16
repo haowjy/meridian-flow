@@ -123,10 +123,13 @@ export async function planVersionWrites(
           .filter(({ files }) => Object.keys(files).length)
           .map(({ upstream }) => store.keepSource(UPSTREAM_COORDINATE, upstream)),
       );
-      return changes.map(({ folder, edits }) => {
+      return changes.map(({ folder, edits, ...entry }) => {
+        const change: "added" | "updated" | "removed" =
+          "newFolder" in entry ? (entry.newFolder ? "added" : "updated") : "removed";
         const { applyFiles: _, ...lists } = edits;
         return {
           folder,
+          change,
           ...lists,
           ...actualPaths(result, folder, edits),
           skipped: Object.keys(edits.applyFiles).filter((path) => {

@@ -51,9 +51,9 @@ export async function writeImportLevel<T>(
   scope: ImportScope,
   runWrite: RunWrite<T>,
   plan: (here: ImportLevel, live: LevelFiles) => Promise<WritePlan<T> | { answer: T }>,
-  { dependencies = false } = {},
+  onExhausted: () => T,
 ): Promise<T> {
-  for (;;) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const live = await levelFiles.read(scope);
     const here = levelImports(scope.level, live);
     const step = await plan(here, live);
@@ -74,10 +74,11 @@ export async function writeImportLevel<T>(
       const live = await levelFiles.read(scope);
       const current = levelImports(scope.level, live);
       if (!isDeepStrictEqual(recordsOf(here), recordsOf(current))) return;
-      if (dependencies && !isDeepStrictEqual(dependenciesAt(here), dependenciesAt(current))) return;
+      if (!isDeepStrictEqual(dependenciesAt(here), dependenciesAt(current))) return;
       if (recheck && !(await recheck(current, live))) return;
       return finish(await prepared.applyFiles());
     });
     if (outcome !== undefined) return outcome;
   }
+  return onExhausted();
 }

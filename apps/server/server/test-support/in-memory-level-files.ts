@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { AgentsLevel } from "@meridian/contracts/agents";
 import { mergeCodeText } from "../domains/collab/domain/code-merge.js";
 import type { AgentLevelFiles, FileChange } from "../domains/packages/index.js";
@@ -47,7 +47,7 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
       return {
         async applyFiles() {
           const result = Object.fromEntries(
-            entries.map(([path, { base, target }]): [string, FileChange] => {
+            entries.map(([path, { base, target, deleteDigest }]): [string, FileChange] => {
               const live = levels[level].get(path);
               if (obstructed(level, path)) return [path, { outcome: "skipped", clashes: 1 }];
               if (live === undefined) {
@@ -55,9 +55,9 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
                   write(level, path, target);
                   return [path, { outcome: "created", text: target, clashes: 0 }];
                 }
-              } else if (base !== undefined) {
+              } else if (base !== undefined || deleteDigest !== undefined) {
                 if (target !== undefined) {
-                  const merged = mergeCodeText({ base, live, target });
+                  const merged = mergeCodeText({ base: base as string, live, target });
                   write(level, path, merged.text);
                   return [
                     path,
@@ -68,7 +68,11 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
                     },
                   ];
                 }
-                if (live === base) {
+                if (
+                  deleteDigest
+                    ? createHash("sha256").update(live).digest("hex") === deleteDigest
+                    : live === base
+                ) {
                   levels[level].delete(path);
                   const deleteId = randomUUID();
                   trash.set(deleteId, live);
@@ -79,6 +83,15 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
               return [path, { outcome: "kept", clashes: 0 }];
             }),
           );
+          for (const [path, { keepWithFolder }] of entries) {
+            const deletion = result[path];
+            if (!keepWithFolder || deletion?.outcome !== "deleted" || !deletion.deleteId) continue;
+            const prefix = path.slice(0, path.lastIndexOf("/") + 1);
+            if (![...levels[level].keys()].some((other) => other.startsWith(prefix))) continue;
+            write(level, path, trash.get(deletion.deleteId) as string);
+            trash.delete(deletion.deleteId);
+            result[path] = { outcome: "kept", clashes: 0 };
+          }
           const emptied = new Set(pruneFolders);
           for (const [path, { outcome }] of Object.entries(result)) {
             if (outcome !== "deleted") continue;

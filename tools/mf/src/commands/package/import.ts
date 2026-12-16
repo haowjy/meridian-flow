@@ -32,15 +32,19 @@ export const packageImportCommand: CommandSpec = {
     );
     if (!result.ok)
       throw new CliError("http_error", result.error.message, { details: result.error });
-    ctx.out.result({ ...result, commandId }, ({ packages, status }) =>
-      packages
-        .flatMap(({ level, folder, outcome }) => [
-          `${level === "user" ? "~/" : ""}.mars/${folder}: ${status === "imported" ? outcome.outcome : status} (${outcome.changes.length} saved changes)`,
-          ...outcome.findings.map(
-            ({ file, severity, message }) => `  ${severity}: ${file}: ${message}`,
-          ),
-        ])
-        .join("\n"),
+    ctx.out.result({ ...result, commandId }, (reply) =>
+      reply.status !== "imported"
+        ? reply.status === "up-to-date"
+          ? "Up to date"
+          : reply.packages.map(({ folder, change }) => `${folder}: ${change}`).join("\n")
+        : reply.packages
+            .flatMap(({ level, folder, outcome }) => [
+              `${level === "user" ? "~/" : ""}.mars/${folder}: ${outcome.outcome} (${outcome.changes.length} saved changes)`,
+              ...outcome.findings.map(
+                ({ file, severity, message }) => `  ${severity}: ${file}: ${message}`,
+              ),
+            ])
+            .join("\n"),
     );
   },
 };

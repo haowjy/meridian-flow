@@ -54,11 +54,16 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   baseline. Neither publishes. Plan before locking; under the owner key, merge
   against current text, keep obstructions, and touch only the proposed identities.
 - The actor's action outcome holds the inverse: actual before/after text,
-  identities of newly created files, and exact Trash delete IDs. Only Save puts
+  identities and digests of newly created files, and exact Trash delete IDs. Only Save puts
   a publication pointer in it. Undo consumes the inverse under the same owner key
   as the write, so replay can't apply it again. Public command reads must never
   expose the inverse itself: it can contain text from a Space the actor has since
   lost access to. Neither copy nor export carries a command outcome.
+- One head per owner and package points to the latest successful command.
+  Set it under the same owner key as the write, including packages changed
+  through dependency resolution. The files read carries IDs only: an AI card
+  and a browser receipt cannot both offer Undo for a package, and dismissing
+  a receipt cannot make an older offer current.
 
 ## Resolution and bindings
 
@@ -85,7 +90,8 @@ definitions that chats can bind. See [Agent definitions and availability][defini
 
 Package commands claim and settle their outcome in the owner write transaction
 that applies their effects. Fetch and room preparation run before the claim.
-A placement recheck that needs a new plan rolls the claim back. Level reads
+A placement recheck that needs a new plan rolls the claim back. Bound replanning
+to three attempts so repeated changes end in a retryable result. Level reads
 use the surrounding owner transaction when there is one, so import's Save
 can see its new rooms; standalone reads take a repeatable snapshot.
 
@@ -137,7 +143,8 @@ Import, dependency, baseline and Update behavior lives in
 - Review reads both editable levels and defaults to the existing copy when
   the preferred level has none. Selecting a separate copy is explicit; the
   journal stores the reviewed destination and never switches it during delivery.
-  Initial Import publishes; Undo Import only changes Live. Save the remaining
+  Initial Import publishes; Undo Import only changes Live. Keep the import record
+  and manifest when later edits leave the folder in place. Save the remaining
   Live package (or its deletion) to change what new chats use.
 - Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
   don't edit the bundle. Only automatic grant uses offline sources; mark the

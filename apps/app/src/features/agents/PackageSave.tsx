@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { type AgentPackageStatus, agentsLocationOf } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
-import { useAgentCommands } from "@/client/query/agent-commands";
+import { type AgentActionSurface, useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { Button } from "@/components/ui/button";
 import { LabelNote } from "@/components/ui/marks";
@@ -22,7 +22,7 @@ export function PackageSave({
   filePath,
   documentId,
   wrap = false,
-  surface: atSurface,
+  surface,
 }: {
   projectId: string;
   pkg: PackageRef;
@@ -32,14 +32,14 @@ export function PackageSave({
   filePath?: string;
   documentId?: string;
   wrap?: boolean;
-  surface?: string;
+  surface: AgentActionSurface;
 }) {
-  const surface = atSurface ?? (filePath ? `file:${filePath}` : look);
   const saves = useAgentCommands(projectId, surface, documentId);
   const record = saves.record("agent_save", pkg);
   const reverts = usePackageReverts(projectId, surface, documentId);
   const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
   const label = packageLabel(pkg);
+  const compact = look === "package";
   const changes = status?.changes.filter(({ path }) => !filePath || path === filePath) ?? [];
   const unsaved =
     status &&
@@ -51,7 +51,11 @@ export function PackageSave({
       : status.state !== "saved");
   return (
     <span
-      className={cn(wrap ? "contents" : "flex min-w-0 max-w-full flex-wrap items-center gap-x-1")}
+      className={cn(
+        wrap
+          ? "contents"
+          : cn("flex min-w-0 max-w-full items-center gap-x-1", !compact && "flex-wrap"),
+      )}
       data-package-save
     >
       {before}
@@ -63,7 +67,7 @@ export function PackageSave({
             status={status}
             word={look === "file" ? <Trans>Unsaved</Trans> : undefined}
             showLabel={look === "overview"}
-            writable={look !== "file"}
+            revertSurface={look !== "file" ? surface : undefined}
           />
         ) : (
           <LabelNote className="shrink-0 px-1">
@@ -92,17 +96,23 @@ export function PackageSave({
             });
           }}
         >
-          {filePath ? <Trans>Save file</Trans> : <Trans>Save package</Trans>}
+          {compact ? (
+            <Trans>Save</Trans>
+          ) : filePath ? (
+            <Trans>Save file</Trans>
+          ) : (
+            <Trans>Save package</Trans>
+          )}
         </Button>
       ) : null}
       {status?.changes.some(({ path }) => !filePath || path === filePath) &&
       (look !== "file" || Boolean(filePath)) ? (
         <PackageRevertAction
           action={discard}
-          word={filePath ? t`Discard file edits` : t`Discard package edits`}
+          label={filePath ? t`Discard file edits` : t`Discard package edits: ${label}`}
+          word={compact ? t`Discard` : filePath ? t`Discard file edits` : t`Discard package edits`}
         />
       ) : null}
-      {look === "file" ? <PackageActionReceipts projectId={projectId} pkg={pkg} /> : null}
     </span>
   );
 }
@@ -122,14 +132,19 @@ export function AgentFileSave({
   const files = useAgentFiles(at ? projectId : "");
   if (!at) return null;
   const pkg = { level: at.level, folder: packageFolderOf(at.path) };
+  const surface = `changes:${at.path}` as const;
   return (
-    <PackageSave
-      projectId={projectId}
-      pkg={pkg}
-      status={statusOf(files?.packages, pkg)}
-      look="file"
-      filePath={at.path}
-      before={before}
-    />
+    <>
+      <PackageSave
+        surface={surface}
+        projectId={projectId}
+        pkg={pkg}
+        status={statusOf(files?.packages, pkg)}
+        look="file"
+        filePath={at.path}
+        before={before}
+      />
+      <PackageActionReceipts projectId={projectId} pkg={pkg} surface={surface} />
+    </>
   );
 }

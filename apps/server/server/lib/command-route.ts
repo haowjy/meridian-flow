@@ -1,4 +1,5 @@
 import type { CommandId, ProjectId, UserId } from "@meridian/contracts";
+import { undoAgentPackageResponseSchema } from "@meridian/contracts/agents";
 import {
   COMMAND_CONFLICT_CODE,
   COMMAND_KINDS,
@@ -57,11 +58,19 @@ function publicOutcome(
   found: Extract<Awaited<ReturnType<CommandStore["lookup"]>>, { kind: "stored" }>,
 ) {
   const { commandKind, outcome } = found;
-  if (!isPackageAction(commandKind) || outcome.status === "never") return outcome;
+  if (outcome.status === "never") return outcome;
+  if (commandKind === "agent_undo") {
+    const { result } = outcome.result as { result: unknown };
+    return {
+      ...outcome,
+      result: undoAgentPackageResponseSchema.parse(result) as typeof outcome.result,
+    };
+  }
+  if (!isPackageAction(commandKind)) return outcome;
   return {
     ...outcome,
     result: publicPackageAction(
-      outcome.result as unknown as StoredPackageAction,
+      (outcome.result as unknown as StoredPackageAction).result,
     ) as typeof outcome.result,
   };
 }

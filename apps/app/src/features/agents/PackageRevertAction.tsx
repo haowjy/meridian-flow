@@ -1,10 +1,14 @@
 import { t } from "@lingui/core/macro";
 import type { RevertPackageRequest } from "@meridian/contracts/agents";
-import { useAgentCommands } from "@/client/query/agent-commands";
+import { type AgentActionSurface, useAgentCommands } from "@/client/query/agent-commands";
 import { Button } from "@/components/ui/button";
 import type { PackageRef } from "./package-reference";
 
-export function usePackageReverts(projectId: string, surface: string, documentId?: string) {
+export function usePackageReverts(
+  projectId: string,
+  surface: AgentActionSurface,
+  documentId?: string,
+) {
   const commands = useAgentCommands(projectId, surface, documentId);
   return (pkg: PackageRef, to: RevertPackageRequest["to"], paths?: string[]) => ({
     label: to === "saved" ? t`Discard` : t`Take upstream's`,
