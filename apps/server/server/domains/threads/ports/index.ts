@@ -13,6 +13,7 @@ export type {
   ChatStateReader,
   ConversationCompactionMarker,
   ConversationSearchCandidate,
+  ConversationTurnSegment,
   ConversationWindowEntry,
   ConversationWindowMode,
   CreateBlockInput,

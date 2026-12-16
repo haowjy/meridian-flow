@@ -11,6 +11,7 @@ import { estimateModelPartTokens, type TokenizerFamily } from "@meridian-flow/ru
 import { z } from "zod";
 import type { OwnerLookup } from "../../context/index.js";
 import type {
+  ConversationTurnSegment,
   ConversationWindowEntry,
   ThreadRepositories,
   TranscriptOwner,
@@ -28,7 +29,6 @@ import {
   type DescribedBlock,
   describeBlock,
   describeTurn,
-  displayIndexes,
   editEvidence,
   editRecord,
   type HistoryInclude,
@@ -305,24 +305,35 @@ export async function readThreadHistory(input: {
   });
 }
 
-function projectTurnBlocks(input: {
-  turn: Turn;
-  blocks: readonly Block[];
+function projectEntryBlocks(input: {
+  segments: readonly ConversationTurnSegment[];
   registry: ToolRegistry;
 }) {
-  const toolPairs = toolPairMap(input.blocks);
-  const indexes = displayIndexes(input.blocks);
-  const described = input.blocks.flatMap((block) => {
-    const item = describeBlock({
-      turn: input.turn,
-      block,
-      registry: input.registry,
-      toolPairs,
-    });
-    const index = indexes.get(block.sequence);
-    return item.kind === "merged" || index === undefined ? [] : [{ index, item }];
-  });
+  const described: Array<{
+    index: number;
+    turn: Turn;
+    item: Exclude<DescribedBlock, { kind: "merged" }>;
+  }> = [];
+  let nextIndex = 0;
+  for (const { turn, blocks } of input.segments) {
+    const toolPairs = toolPairMap(blocks);
+    const sorted = [...blocks].sort((left, right) => left.sequence - right.sequence);
+    for (const block of sorted) {
+      const item = describeBlock({
+        turn,
+        block,
+        registry: input.registry,
+        toolPairs,
+      });
+      if (item.kind === "merged") continue;
+      described.push({ index: ++nextIndex, turn, item });
+    }
+  }
   return { described };
+}
+
+function isEntrySettled(entry: ConversationWindowEntry): boolean {
+  return entry.segments.every((segment) => isTerminalTurnStatus(segment.turn.status));
 }
 
 function projectCompactionSummary(input: {
@@ -334,9 +345,8 @@ function projectCompactionSummary(input: {
   cap: ReturnType<typeof capper>["cap"];
   tokens: ReturnType<typeof capper>["tokens"];
 }): { view: CompactionSummaryView; usedTokens: number } {
-  const { described } = projectTurnBlocks({
-    turn: input.turn,
-    blocks: input.blocks,
+  const { described } = projectEntryBlocks({
+    segments: [{ turn: input.turn, blocks: [...input.blocks] }],
     registry: input.registry,
   });
   const text = described
@@ -397,12 +407,11 @@ function buildPageTurn(input: {
   budget?: TurnBudget;
 }): { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] } {
   const { entry, target, owners, registry, include, reports, budget } = input;
-  const { turn, blocks, ordinal } = entry;
+  const { turn, segments, ordinal } = entry;
   const heading = describeTurn(turn);
-  const live = !isTerminalTurnStatus(turn.status);
   const showTools = include.has("tools") || include.has("tool_results");
   const showToolResults = include.has("tool_results");
-  const { described } = projectTurnBlocks({ turn, blocks, registry });
+  const { described } = projectEntryBlocks({ segments, registry });
   const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
 
   const docs: DocumentRevisionEvidence[] = [];
@@ -419,7 +428,8 @@ function buildPageTurn(input: {
   for (let pos = 0; pos < described.length; pos += 1) {
     const entryItem = described[pos];
     if (!entryItem) continue;
-    const { index, item } = entryItem;
+    const { index, turn: itemTurn, item } = entryItem;
+    const live = !isTerminalTurnStatus(itemTurn.status);
 
     if (item.kind === "thinking") {
       if (!include.has("thinking")) {
@@ -603,7 +613,10 @@ function buildPageTurn(input: {
     }
   }
 
-  const saved = reports.get(turn.id);
+  const saved = segments
+    .map((segment) => reports.get(segment.turn.id))
+    .filter((item): item is SavedExecutionReport => item !== undefined)
+    .at(-1);
   const report = saved ? reportView(saved, REPORT_LINES) : undefined;
   if (report && budget) usedTokens += budget.tokens(report.content) + 20;
 
@@ -704,8 +717,8 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     ? await loadSystemPrompt(repos, target, systemPromptFocusTurn, cap)
     : undefined;
 
-  const settledEntries = window.entries.filter((entry) => isTerminalTurnStatus(entry.turn.status));
-  const liveEntries = window.entries.filter((entry) => !isTerminalTurnStatus(entry.turn.status));
+  const settledEntries = window.entries.filter(isEntrySettled);
+  const liveEntries = window.entries.filter((entry) => !isEntrySettled(entry));
 
   const windowSize = settledEntries.length;
   const previewBudget =
@@ -778,9 +791,10 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     if (!built) continue;
     documents.push(...built.docs);
     const compactionsBefore: CompactionSummaryView[] = [];
+    const entryStartPos = entry.segments[0]?.turn.position ?? entry.turn.position;
     for (
       let nextCompaction = pendingCompactions[compactionIdx];
-      nextCompaction && nextCompaction.position < entry.turn.position;
+      nextCompaction && nextCompaction.position < entryStartPos;
       compactionIdx += 1, nextCompaction = pendingCompactions[compactionIdx]
     ) {
       compactionsBefore.push(nextCompaction.view);
@@ -896,10 +910,9 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
 
     for (const candidate of page) {
       afterOrdinal = candidate.ordinal;
-      const { turn, blocks, ordinal } = candidate;
-      const live = !isTerminalTurnStatus(turn.status);
+      const { turn, segments, ordinal } = candidate;
       const heading = describeTurn(turn);
-      const { described } = projectTurnBlocks({ turn, blocks, registry: p.registry });
+      const { described } = projectEntryBlocks({ segments, registry: p.registry });
       const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
       const parts: string[] = [];
       const candidateDocs: DocumentRevisionEvidence[] = [];
@@ -907,7 +920,8 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
       for (let pos = 0; pos < described.length; pos += 1) {
         const entryItem = described[pos];
         if (!entryItem) continue;
-        const { item } = entryItem;
+        const { turn: itemTurn, item } = entryItem;
+        const live = !isTerminalTurnStatus(itemTurn.status);
         if (item.kind === "message") {
           if (heading.role === "assistant" && !showTools && pos !== lastMsgPos) continue;
           parts.push(item.text);
@@ -996,10 +1010,9 @@ async function expandHistory(p: Projection, expand: number | string) {
   const found = window.entries[0];
   if (!found) return threadReadError("item_not_found", `Turn ${number} not found in ${target.ref}`);
 
-  const { turn, blocks } = found;
+  const { turn, segments } = found;
   const heading = describeTurn(turn);
-  const live = !isTerminalTurnStatus(turn.status);
-  const { described } = projectTurnBlocks({ turn, blocks, registry: p.registry });
+  const { described } = projectEntryBlocks({ segments, registry: p.registry });
   const ownerRef = ownerRefFor(turn, target, window.owners);
   const systemPrompt = p.include.has("system_prompt")
     ? await loadSystemPrompt(repos, target, turn, cap)
@@ -1023,13 +1036,14 @@ async function expandHistory(p: Projection, expand: number | string) {
     const match = described.find((entry) => entry.index === k);
     if (!match)
       return threadReadError("item_not_found", `Item ${number}.${itemPart} not found in ${ref}`);
-    const { item } = match;
+    const { item, turn: itemTurn } = match;
+    const live = !isTerminalTurnStatus(itemTurn.status);
     let full: HistoryItem;
     const docs: DocumentRevisionEvidence[] = [];
     if (item.kind === "tool") {
       if (item.write) docs.push(...editEvidence(item));
       const args = cap(
-        item.write ? editRecord(turn, item.args) : JSON.stringify(item.args),
+        item.write ? editRecord(itemTurn, item.args) : JSON.stringify(item.args),
         budget,
       );
       budget -= args.shownTokens;
@@ -1064,8 +1078,9 @@ async function expandHistory(p: Projection, expand: number | string) {
   }
 
   const docs: DocumentRevisionEvidence[] = [];
-  const items: HistoryItem[] = described.map(({ index, item }) => {
+  const items: HistoryItem[] = described.map(({ index, turn: itemTurn, item }) => {
     if (item.kind === "tool") {
+      const live = !isTerminalTurnStatus(itemTurn.status);
       const line = {
         ...callItem(item, live),
         index,
@@ -1099,7 +1114,11 @@ async function expandHistory(p: Projection, expand: number | string) {
         : {}),
     } as HistoryItem;
   });
-  const saved = (await reportsByTurn(repos, target)).get(turn.id);
+  const allReports = await reportsByTurn(repos, target);
+  const saved = segments
+    .map((segment) => allReports.get(segment.turn.id))
+    .filter((item): item is SavedExecutionReport => item !== undefined)
+    .at(-1);
   let report = saved ? reportView(saved) : undefined;
   if (report) {
     const capped = cap(report.content, Math.max(budget, 200));
@@ -1168,26 +1187,8 @@ export async function readConversationExcerpt(input: {
 
     const prev = convEntries.length >= 2 ? convEntries[convEntries.length - 2] : undefined;
     const cutoffRole = describeTurn(cutoff.turn).role;
-    let selected: ConversationWindowEntry[];
-    if (cutoffRole === "assistant") {
-      if (prev && describeTurn(prev.turn).role === "user") {
-        selected = [prev, cutoff];
-      } else if (prev) {
-        const priorUser = await readConversationWindow(input.repos, input.thread, {
-          mode: { kind: "before", before: cutoff.ordinal, limit: 1 },
-          leafTurnIdOverride: input.cutoffTurnId,
-          userOnly: true,
-        });
-        const lastUser = priorUser.entries.find(
-          (entry) => entry.ordinal !== undefined && !describeTurn(entry.turn).system,
-        );
-        selected = lastUser ? [lastUser, cutoff] : [cutoff];
-      } else {
-        selected = [cutoff];
-      }
-    } else {
-      selected = prev && describeTurn(prev.turn).role === "assistant" ? [prev, cutoff] : [cutoff];
-    }
+    const selected =
+      prev && describeTurn(prev.turn).role !== cutoffRole ? [prev, cutoff] : [cutoff];
 
     const turns: ProjectedHistoryTurn[] = [];
     for (const entry of selected) {

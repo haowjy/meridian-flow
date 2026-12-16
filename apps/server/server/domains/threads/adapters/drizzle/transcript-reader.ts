@@ -7,6 +7,7 @@ import { currentDrizzleDb, type DrizzleDb } from "../../../../shared/drizzle-tra
 import type {
   ConversationCompactionMarker,
   ConversationSearchCandidate,
+  ConversationTurnSegment,
   ConversationWindowEntry,
   RawConversationWindow,
   ReadTranscriptItemsInput,
@@ -143,20 +144,43 @@ function visibleLineageCteSql(spans: readonly TranscriptSpan[]): SQL {
       FROM live_lineage t
       WHERE NOT ${isForgottenOnLineageSql("t", "live_lineage")}
     ),
-    numbered AS (
+    conv_turns AS (
       SELECT
         t.id,
         t.position,
         t.role,
         t.status,
-        ROW_NUMBER() OVER (ORDER BY t.position ASC)::int AS ordinal
+        LAG(t.role) OVER (ORDER BY t.position ASC) AS prev_role
       FROM visible_turns t
       WHERE ${conversationTurnSql}
+    ),
+    numbered_turns AS (
+      SELECT
+        c.id,
+        c.position,
+        c.role,
+        c.status,
+        SUM(
+          CASE
+            WHEN c.role = 'user' OR c.prev_role IS DISTINCT FROM 'assistant' THEN 1
+            ELSE 0
+          END
+        ) OVER (ORDER BY c.position ASC)::int AS ordinal
+      FROM conv_turns c
+    ),
+    numbered AS (
+      SELECT
+        nt.ordinal,
+        MIN(nt.position)::int AS position,
+        MAX(nt.position)::int AS end_position,
+        MIN(nt.role) AS role
+      FROM numbered_turns nt
+      GROUP BY nt.ordinal
     )
   `;
 }
 
-type NumberedRow = { id: string; ordinal: number; position: number };
+type NumberedRow = { ordinal: number; position: number; end_position: number };
 
 function selectAroundWindow(
   leDesc: readonly NumberedRow[],
@@ -380,7 +404,7 @@ export function createDrizzleTranscriptReader(
         if (mode.kind === "ordinal") {
           const rows = await turns().execute(sql`
             ${cte}
-            SELECT n.id, n.ordinal, n.position
+            SELECT n.ordinal, n.position, n.end_position
             FROM numbered n
             WHERE n.ordinal = ${mode.ordinal}
             LIMIT 1
@@ -394,7 +418,7 @@ export function createDrizzleTranscriptReader(
           clamped = mode.kind !== "tail";
           const rows = await turns().execute(sql`
             ${cte}
-            SELECT n.id, n.ordinal, n.position
+            SELECT n.ordinal, n.position, n.end_position
             FROM numbered n
             WHERE ${filteredCond}
             ORDER BY n.ordinal DESC
@@ -404,7 +428,7 @@ export function createDrizzleTranscriptReader(
         } else if (mode.kind === "before") {
           const rows = await turns().execute(sql`
             ${cte}
-            SELECT n.id, n.ordinal, n.position
+            SELECT n.ordinal, n.position, n.end_position
             FROM numbered n
             WHERE ${filteredCond} AND n.ordinal < ${mode.before}
             ORDER BY n.ordinal DESC
@@ -414,7 +438,7 @@ export function createDrizzleTranscriptReader(
         } else if (mode.kind === "from") {
           const rows = await turns().execute(sql`
             ${cte}
-            SELECT n.id, n.ordinal, n.position
+            SELECT n.ordinal, n.position, n.end_position
             FROM numbered n
             WHERE ${filteredCond}
               AND n.ordinal >= ${mode.from}
@@ -427,7 +451,7 @@ export function createDrizzleTranscriptReader(
           const rows = await turns().execute(sql`
             ${cte}
             (
-              SELECT n.id, n.ordinal, n.position, 'le' AS side
+              SELECT n.ordinal, n.position, n.end_position, 'le' AS side
               FROM numbered n
               WHERE ${filteredCond} AND n.ordinal <= ${mode.around}
               ORDER BY n.ordinal DESC
@@ -435,7 +459,7 @@ export function createDrizzleTranscriptReader(
             )
             UNION ALL
             (
-              SELECT n.id, n.ordinal, n.position, 'gt' AS side
+              SELECT n.ordinal, n.position, n.end_position, 'gt' AS side
               FROM numbered n
               WHERE ${filteredCond} AND n.ordinal > ${mode.around}
               ORDER BY n.ordinal ASC
@@ -492,11 +516,11 @@ export function createDrizzleTranscriptReader(
           const lowerCond =
             firstSelected.ordinal === 1
               ? sql`t.position > 0`
-              : sql`t.position > COALESCE((SELECT max(n.position) FROM numbered n WHERE n.ordinal < ${firstSelected.ordinal}), 0)`;
+              : sql`t.position > COALESCE((SELECT max(n.end_position) FROM numbered n WHERE n.ordinal < ${firstSelected.ordinal}), 0)`;
           const upperCond =
             lastSelected.ordinal === totalTurns
               ? sql`TRUE`
-              : sql`t.position < ${lastSelected.position}`;
+              : sql`t.position < ${lastSelected.end_position}`;
           const sysResult = await turns().execute(sql`
             ${cte}
             SELECT t.id, t.position
@@ -525,25 +549,59 @@ export function createDrizzleTranscriptReader(
         }
       }
 
+      let memberRows: { id: string; ordinal: number; position: number }[] = [];
+      if (selected.length > 0) {
+        const membersResult = await turns().execute(sql`
+          ${cte}
+          SELECT nt.id, nt.ordinal, nt.position
+          FROM numbered_turns nt
+          WHERE nt.ordinal IN (${sql.join(
+            selected.map((row) => sql`${row.ordinal}`),
+            sql`, `,
+          )})
+          ORDER BY nt.position ASC
+        `);
+        memberRows = Array.from(
+          membersResult as unknown as Iterable<{ id: string; ordinal: number; position: number }>,
+        );
+      }
+
       const allTurnIds = [
-        ...selected.map((row) => row.id),
+        ...memberRows.map((row) => row.id),
         ...systemTurnRows.map((row) => row.id),
         ...windowCompactionRefs.map((row) => row.id),
       ];
       const { turnById, blocksByTurn } = await loadTurnsAndBlocks(turns(), allTurnIds);
 
+      const membersByOrdinal = new Map<number, string[]>();
+      for (const row of memberRows) {
+        const list = membersByOrdinal.get(row.ordinal) ?? [];
+        list.push(row.id);
+        membersByOrdinal.set(row.ordinal, list);
+      }
+
       const entries: ConversationWindowEntry[] = [
         ...selected.flatMap((row): ConversationWindowEntry[] => {
-          const turn = turnById.get(row.id);
-          return turn
-            ? [{ ordinal: row.ordinal, turn, blocks: blocksByTurn.get(row.id) ?? [] }]
-            : [];
+          const segments: ConversationTurnSegment[] = (
+            membersByOrdinal.get(row.ordinal) ?? []
+          ).flatMap((id) => {
+            const turn = turnById.get(id);
+            return turn ? [{ turn, blocks: blocksByTurn.get(id) ?? [] }] : [];
+          });
+          const last = segments.at(-1);
+          return last ? [{ ordinal: row.ordinal, turn: last.turn, segments }] : [];
         }),
         ...systemTurnRows.flatMap((row): ConversationWindowEntry[] => {
           const turn = turnById.get(row.id);
-          return turn ? [{ turn, blocks: blocksByTurn.get(row.id) ?? [] }] : [];
+          return turn
+            ? [{ turn, segments: [{ turn, blocks: blocksByTurn.get(row.id) ?? [] }] }]
+            : [];
         }),
-      ].sort((left, right) => left.turn.position - right.turn.position);
+      ].sort(
+        (left, right) =>
+          (left.segments[0]?.turn.position ?? left.turn.position) -
+          (right.segments[0]?.turn.position ?? right.turn.position),
+      );
 
       const windowCompactions: ConversationCompactionMarker[] = windowCompactionRefs.flatMap(
         (ref) => {
@@ -584,8 +642,9 @@ export function createDrizzleTranscriptReader(
       );
       conditions.push(sql`EXISTS (
         SELECT 1
-        FROM turn_blocks b
-        WHERE b.turn_id = n.id
+        FROM numbered_turns nt
+        JOIN turn_blocks b ON b.turn_id = nt.id
+        WHERE nt.ordinal = n.ordinal
           AND b.block_type IN (${blockTypeSql})
           AND (
             strpos(lower(COALESCE(b.model_text, '')), lower(${input.query})) > 0
@@ -594,21 +653,46 @@ export function createDrizzleTranscriptReader(
       )`);
       const rows = await turns().execute(sql`
         ${cte}
-        SELECT n.id, n.ordinal
+        SELECT n.ordinal
         FROM numbered n
         WHERE ${sql.join(conditions, sql` AND `)}
         ORDER BY n.ordinal ASC
         LIMIT ${input.limit}
       `);
-      const matched = Array.from(rows as unknown as Iterable<{ id: string; ordinal: number }>);
+      const matched = Array.from(rows as unknown as Iterable<{ ordinal: number }>);
       if (matched.length === 0) return [];
+      const membersResult = await turns().execute(sql`
+        ${cte}
+        SELECT nt.id, nt.ordinal, nt.position
+        FROM numbered_turns nt
+        WHERE nt.ordinal IN (${sql.join(
+          matched.map((row) => sql`${row.ordinal}`),
+          sql`, `,
+        )})
+        ORDER BY nt.position ASC
+      `);
+      const memberRows = Array.from(
+        membersResult as unknown as Iterable<{ id: string; ordinal: number; position: number }>,
+      );
       const { turnById, blocksByTurn } = await loadTurnsAndBlocks(
         turns(),
-        matched.map((row) => row.id),
+        memberRows.map((row) => row.id),
       );
+      const membersByOrdinal = new Map<number, string[]>();
+      for (const row of memberRows) {
+        const list = membersByOrdinal.get(row.ordinal) ?? [];
+        list.push(row.id);
+        membersByOrdinal.set(row.ordinal, list);
+      }
       return matched.flatMap((row) => {
-        const turn = turnById.get(row.id);
-        return turn ? [{ ordinal: row.ordinal, turn, blocks: blocksByTurn.get(row.id) ?? [] }] : [];
+        const segments: ConversationTurnSegment[] = (
+          membersByOrdinal.get(row.ordinal) ?? []
+        ).flatMap((id) => {
+          const turn = turnById.get(id);
+          return turn ? [{ turn, blocks: blocksByTurn.get(id) ?? [] }] : [];
+        });
+        const last = segments.at(-1);
+        return last ? [{ ordinal: row.ordinal, turn: last.turn, segments }] : [];
       });
     },
     async hasTranscriptTurn(spans, turnId) {

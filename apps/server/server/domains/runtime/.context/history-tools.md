@@ -15,19 +15,23 @@ Use `resolveReadableThread` for history, read-only report access and
 A direct handoff connects its destination and the owner of the cutoff in both directions;
 it grants no access to earlier handoffs or the other side's lineage.
 
-`thread_history` numbers conversation turns continuously (`1..N`) across compactions,
-rendering compactions as inline markers rather than page barriers. On a default page,
-writer messages show whole while an assistant turn shows only its last message block
-(even if tool calls follow it), ending with one short line naming hidden items when
-anything is omitted (e.g. `(2 earlier messages, 2 tool calls: expand: 2)`); only a turn
-with no message at all shows the `Tools: …` line. `expand: N` lists the whole turn in
-order with `N.K` numbers, `expand: "N.K"` opens one item in full, and `include: ["tools"]`
-/ `["tool_results"]` adds tool calls and earlier messages inline (`include: ["thinking"]`
-adds thinking). Inline compaction summaries cap at 600 tokens with a `from: N` hint unless
-the window opens at that compaction's opening ordinal (`from: N`), which renders the
-summary in full against the page budget. Parameter combinations never refuse (`expand` >
-`query` > `around` > `from`/`before` > tail), and out-of-range ordinals clamp to the last
-page. In-progress turns keep their ordinal in the `In progress:` section.
+`thread_history` numbers conversation entries continuously (`1..N`) across compactions,
+rendering compactions as inline markers rather than page barriers. Each user-role message
+(writer request or injected user-role message such as a steer) gets its own ordinal, and
+all consecutive assistant turns between two user-role messages merge into one AI entry
+with one ordinal. On a default page, user messages show whole while an AI entry shows
+only the last message block across its merged assistant turns (even if tool calls follow
+it), ending with one short line naming hidden items when anything is omitted (e.g.
+`(2 earlier messages, 2 tool calls: expand: 2)`); only an AI entry with no message at all
+shows the `Tools: …` line. `expand: N` lists all items across the merged turns in order
+with continuous `N.K` numbers, `expand: "N.K"` opens one item in full, and
+`include: ["tools"]` / `["tool_results"]` adds tool calls and earlier messages inline
+(`include: ["thinking"]` adds thinking). Inline compaction summaries cap at 600 tokens
+with a `from: N` hint unless the window opens at that compaction's opening ordinal
+(`from: N`), which renders the summary in full against the page budget. Parameter
+combinations never refuse (`expand` > `query` > `around` > `from`/`before` > tail), and
+out-of-range ordinals clamp to the last page. In-progress entries keep their ordinal in
+the `In progress:` section.
 
 When a handed-off chat reads its cutoff owner and the owner has switched branches before
 the cutoff, `thread_history` anchors the read at `originTurnId` so seed ordinals stay valid.

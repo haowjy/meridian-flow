@@ -463,10 +463,15 @@ export interface ReadConversationWindowInput {
   includeSystemMessages?: boolean;
 }
 
+export interface ConversationTurnSegment {
+  turn: Turn;
+  blocks: Block[];
+}
+
 export interface ConversationWindowEntry {
   ordinal?: number;
   turn: Turn;
-  blocks: Block[];
+  segments: ConversationTurnSegment[];
 }
 
 export interface ConversationCompactionMarker {
@@ -499,7 +504,7 @@ export interface SearchConversationCandidatesInput {
 export interface ConversationSearchCandidate {
   ordinal: number;
   turn: Turn;
-  blocks: Block[];
+  segments: ConversationTurnSegment[];
 }
 
 export interface TurnRepository {

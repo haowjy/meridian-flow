@@ -352,14 +352,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(text).not.toContain("Later:");
     });
 
-    it("renders final-message-only default with hidden-items line, tool-only summary, inline tools + in-between messages, matching expand N / N.K, and aligned search", async () => {
+    it("merges consecutive assistant turns into one entry, shows only the last message block by default, and aligns expand N / N.K and search", async () => {
+      // Entry 1: user
       await appendTurn({
         role: "user",
         blocks: [
           { blockType: "text", modelText: "Edit chapter 1", content: { text: "Edit chapter 1" } },
         ],
       });
-      // Turn 2: reasoning (2.1), earlier message (2.2), read tool (2.3), earlier message (2.4), failed edit tool (2.5), final message (2.6)
+      // Entry 2 (merged from two consecutive assistant turns with a system notice between them):
+      // Turn 2a: reasoning (2.1), earlier message (2.2), read tool (2.3)
       await appendTurn({
         role: "assistant",
         blocks: [
@@ -388,6 +390,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               },
             },
           },
+        ],
+      });
+      // Intervening system notice does not split the AI entry
+      await appendTurn({
+        role: "system",
+        origin: "system",
+        metadata: { kind: "child_completion", handle: "p1", outcome: "succeeded" },
+        blocks: [{ blockType: "text", modelText: "Child p1 finished", content: { text: "ok" } }],
+      });
+      // Turn 2b: earlier message (2.4), failed edit tool (2.5), final message (2.6)
+      await appendTurn({
+        role: "assistant",
+        blocks: [
           {
             blockType: "text",
             modelText: "Found the mismatch; applying edit.",
@@ -418,7 +433,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
-      // Turn 3: tool-only turn (e.g. MCP change log)
+      // Entry 3: user
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Now apply the fixes.",
+            content: { text: "Now apply the fixes." },
+          },
+        ],
+      });
+      // Entry 4: tool-only AI entry (no message at all -> shows Tools: line)
       await appendTurn({
         role: "assistant",
         blocks: [
@@ -456,8 +482,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
-
-      // Turn 4: assistant turn with a trailing tool call after its last message block
+      // Entry 5: user
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Patch chapter 2 too.",
+            content: { text: "Patch chapter 2 too." },
+          },
+        ],
+      });
+      // Entry 6: AI entry with a trailing tool call after its last message block
       await appendTurn({
         role: "assistant",
         blocks: [
@@ -504,7 +540,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const caller = await requireThread(OWNER_THREAD_ID);
 
-      // Default view: last message block only + hidden-items line (even when tools follow), and tool-only summary only when no message exists
+      // Default view: 6 entries (consecutive assistant turns merged into entry 2), last message block only + hidden-items line
       const defaultRes = await readThreadHistory({
         repos,
         registry,
@@ -515,18 +551,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect("output" in defaultRes).toBe(true);
       if (!("output" in defaultRes)) return;
       const defaultText = renderHistoryResult(defaultRes.output);
+      expect(defaultText).toContain("Conversation c1 · 6 turns · showing 1–6");
       expect(defaultText).toContain("Done checking chapter 1.");
       expect(defaultText).not.toContain("secret thinking");
       expect(defaultText).not.toContain("Let me read chapter 1 first.");
       expect(defaultText).not.toContain("Found the mismatch; applying edit.");
       expect(defaultText).toContain("(2 earlier messages, 2 tool calls, thinking: expand: 2)");
       expect(defaultText).toContain(
-        'Tools: edit, write (expand: thread_history({"ref":"c1","expand":3}))',
+        'Tools: edit, write (expand: thread_history({"ref":"c1","expand":4}))',
       );
-      expect(defaultText).not.toContain("(2 tool calls: expand: 3)");
+      expect(defaultText).not.toContain("(2 tool calls: expand: 4)");
       expect(defaultText).toContain("Applying final patch now.");
       expect(defaultText).not.toContain("First note before reading.");
-      expect(defaultText).toContain("(1 earlier message, 2 tool calls: expand: 4)");
+      expect(defaultText).toContain("(1 earlier message, 2 tool calls: expand: 6)");
       expect(defaultText).not.toContain("Tools: read, edit");
 
       // include: ["tools"] shows in-between messages and compact tools with real displayIndexes
@@ -592,7 +629,33 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(renderHistoryResult(expandRes.output)).toContain("match not found");
       expect(expandRes.metadata.documentRevisions.length).toBeGreaterThan(0);
 
-      // Search aligns with page projection: default matches final message, not in-between messages
+      // Search aligns with merged entry projection: default matches only last message, not earlier messages from either constituent turn
+      const defaultFirstTurnSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "Let me read chapter 1 first" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in defaultFirstTurnSearch &&
+          defaultFirstTurnSearch.output.view === "search" &&
+          defaultFirstTurnSearch.output.matches,
+      ).toEqual([]);
+
+      const toolsFirstTurnSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "Let me read chapter 1 first", include: ["tools"] },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in toolsFirstTurnSearch &&
+          toolsFirstTurnSearch.output.view === "search" &&
+          toolsFirstTurnSearch.output.matches.map((m) => m.number),
+      ).toEqual([2]);
+
       const defaultInBetweenSearch = await readThreadHistory({
         repos,
         registry,
@@ -643,7 +706,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         "output" in defaultTrailingToolMsgSearch &&
           defaultTrailingToolMsgSearch.output.view === "search" &&
           defaultTrailingToolMsgSearch.output.matches.map((m) => m.number),
-      ).toEqual([4]);
+      ).toEqual([6]);
 
       const defaultEarlierInTrailingToolTurnSearch = await readThreadHistory({
         repos,

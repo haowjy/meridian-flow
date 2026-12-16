@@ -235,22 +235,3 @@ export function editEvidence(described: Extract<DescribedBlock, { kind: "tool" }
       ];
   return evidence.map((ref) => ({ ...ref, revision: null }));
 }
-
-export function displayIndexes(blocks: readonly Block[]): ReadonlyMap<number, number> {
-  const calls = new Set(
-    blocks
-      .filter((block) => block.blockType === "tool_use")
-      .map((block) => String((block.content as JsonObject).toolCallId)),
-  );
-  const indexes = new Map<number, number>();
-  let index = 0;
-  for (const block of [...blocks].sort((left, right) => left.sequence - right.sequence)) {
-    if (
-      block.blockType === "tool_result" &&
-      calls.has(String((block.content as JsonObject).toolCallId))
-    )
-      continue;
-    indexes.set(block.sequence, ++index);
-  }
-  return indexes;
-}

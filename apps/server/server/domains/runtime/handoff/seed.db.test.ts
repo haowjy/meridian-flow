@@ -346,7 +346,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           { blockType: "text", modelText: longFinalReply, content: { text: longFinalReply } },
         ],
       });
-      // Assistant turn whose last message block is followed by a trailing tool call
+      // Entry 4: user
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Apply trailing patch.",
+            content: { text: "Apply trailing patch." },
+          },
+        ],
+      });
+      // Entry 5: assistant turn whose last message block is followed by a trailing tool call
       const a6 = await appendTurn({
         role: "assistant",
         blocks: [
@@ -392,43 +403,42 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         '[1] assistant\nTools: edit (expand: thread_history({"ref":"c14","expand":1}))',
       );
 
-      // Two consecutive assistant turns with no prior user turn: does not pair [1] with [2], includes [2] whole
+      // Two consecutive assistant turns with no prior user turn merge into [1] assistant, showing last message whole + hidden tool call
       const consecutiveAssistant = await renderer.renderSeed({
         owner,
         cutoffTurn: a2,
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(consecutiveAssistant.modelText).not.toContain("[1] assistant");
-      expect(consecutiveAssistant.modelText).toContain("[2] assistant");
+      expect(consecutiveAssistant.modelText).toContain("[1] assistant");
+      expect(consecutiveAssistant.modelText).not.toContain("[2] assistant");
       expect(consecutiveAssistant.modelText).toContain("END_OF_LONG_REPLY");
+      expect(consecutiveAssistant.modelText).toContain("(1 tool call: expand: 1)");
       expect(consecutiveAssistant.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
-      expect(consecutiveAssistant.modelText).toContain(
-        '- Earlier turns: thread_history({"ref":"c14","before":2})',
-      );
+      expect(consecutiveAssistant.modelText).not.toContain("Earlier turns:");
 
-      // Multi-turn reply: shows [3] user whole + [5] assistant's final message whole, nothing in between
+      // Multi-turn reply: [2] user whole + merged [3] assistant's last message whole, earlier turn + in-between messages hidden
       const multiTurnReply = await renderer.renderSeed({
         owner,
         cutoffTurn: a5,
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(multiTurnReply.modelText).toContain("[3] user");
+      expect(multiTurnReply.modelText).toContain("[2] user");
       expect(multiTurnReply.modelText).toContain("END_OF_USER_PROMPT");
+      expect(multiTurnReply.modelText).toContain("[3] assistant");
       expect(multiTurnReply.modelText).not.toContain("[4] assistant");
       expect(multiTurnReply.modelText).not.toContain("EARLIER_ASSISTANT_TURN_TEXT");
-      expect(multiTurnReply.modelText).toContain("[5] assistant");
       expect(multiTurnReply.modelText).toContain("END_OF_LONG_REPLY");
       expect(multiTurnReply.modelText).not.toContain("HIDDEN_THINKING_TEXT");
       expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BEFORE_TOOL");
       expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BETWEEN_TOOLS");
       expect(multiTurnReply.modelText).toContain(
-        "(2 earlier messages, 2 tool calls, thinking: expand: 5)",
+        "(3 earlier messages, 2 tool calls, thinking: expand: 3)",
       );
       expect(multiTurnReply.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
       expect(multiTurnReply.modelText).toContain(
-        '- Earlier turns: thread_history({"ref":"c14","before":3})',
+        '- Earlier turns: thread_history({"ref":"c14","before":2})',
       );
 
       // historyReadable = false (tools excludes thread_history): omits nav block and expand hints
@@ -449,9 +459,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         inheritedBake: null,
       });
       expect(unreadableMultiTurn.modelText).toContain(
-        "(2 earlier messages, 2 tool calls, thinking)",
+        "(3 earlier messages, 2 tool calls, thinking)",
       );
-      expect(unreadableMultiTurn.modelText).not.toContain(": expand: 5");
+      expect(unreadableMultiTurn.modelText).not.toContain(": expand: 3");
       expect(unreadableMultiTurn.modelText).not.toContain("thread_history(");
 
       // Cutoff assistant turn with trailing tool call after its last message block still shows that last message
@@ -461,11 +471,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(trailingToolTurn.modelText).toContain("[3] user");
-      expect(trailingToolTurn.modelText).toContain("[6] assistant");
+      expect(trailingToolTurn.modelText).toContain("[4] user");
+      expect(trailingToolTurn.modelText).toContain("[5] assistant");
       expect(trailingToolTurn.modelText).toContain("LAST_MESSAGE_BEFORE_TRAILING_TOOL");
       expect(trailingToolTurn.modelText).not.toContain("EARLIER_BEFORE_TRAILING_TOOL");
-      expect(trailingToolTurn.modelText).toContain("(1 earlier message, 2 tool calls: expand: 6)");
+      expect(trailingToolTurn.modelText).toContain("(1 earlier message, 2 tool calls: expand: 5)");
       expect(trailingToolTurn.modelText).not.toContain("Tools: edit, write");
     });
   });
