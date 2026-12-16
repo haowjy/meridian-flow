@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, i18n } from "@/lib/i18n";
+import { i18n } from "@/lib/i18n";
 import { DEBUG_FEATURE_ALLOWED } from "../debug-gate";
 import {
   type Backend,
@@ -37,7 +37,7 @@ const IDLE_UNLOAD_MS = 3 * 60 * 1000;
 const HIDDEN_GRACE_MS = 5_000;
 
 function isEnglishLocale(): boolean {
-  return (i18n.locale || DEFAULT_LOCALE) === "en";
+  return i18n.locale === "en";
 }
 
 function isFakeScorerEnabled(): boolean {
@@ -141,6 +141,8 @@ class MeldRuntimeController {
 
   /** Re-derives this tab's state from the locale, shared install, preference and failure record. */
   private async refresh(): Promise<void> {
+    // The latest refresh wins: any later call, even one that returns early, discards this one.
+    const seq = ++this.refreshSeq;
     if (!isEnglishLocale()) {
       this.downloadAbort?.abort();
       this.unloadWorker();
@@ -157,16 +159,14 @@ class MeldRuntimeController {
       return;
     }
     if (this.downloadAbort) return;
-    const seq = ++this.refreshSeq;
     if (!this.capabilities) {
       this.capabilitiesPromise ??= probeDeviceCapabilities();
       this.capabilities = await this.capabilitiesPromise;
     }
     const caps = this.capabilities;
-    if (seq !== this.refreshSeq || this.downloadAbort || !isEnglishLocale()) return;
     const installed = await isModelInstalled();
     const backend = caps.kind === "capable" ? await selectBackend(caps) : null;
-    if (seq !== this.refreshSeq || this.downloadAbort || !isEnglishLocale()) return;
+    if (seq !== this.refreshSeq || this.downloadAbort) return;
 
     if (caps.kind === "unsupported") {
       this.unloadWorker();
@@ -397,12 +397,10 @@ class MeldRuntimeController {
 
   /** Throws `WorkerCancelledError` when stopped on purpose; any other error is a real failure. */
   async scoreParagraph(canonicalText: string): Promise<ScoreJobResult> {
-    if (!isEnglishLocale()) throw new WorkerCancelledError();
     if (DEBUG_FEATURE_ALLOWED && isFakeScorerEnabled()) {
       // A task boundary, like the worker's postMessage: resolving in a microtask lets the
       // scheduler's results flush re-enter React's render loop on a large paste.
       await new Promise((resolve) => setTimeout(resolve, 0));
-      if (!isEnglishLocale()) throw new WorkerCancelledError();
       return scoreParagraphFake(canonicalText);
     }
     // One automatic step-down from Tier 1 to Tier 2 per call.

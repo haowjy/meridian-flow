@@ -357,7 +357,7 @@ class DocumentCheckScheduler {
         block.lookup = "pending";
         this.setResult(block);
       }
-      if (backend) this.lookUp();
+      this.lookUp();
     }
     this.flush();
     this.pump();
@@ -485,6 +485,8 @@ class DocumentCheckScheduler {
 
   /** Batches IndexedDB reads for blocks not looked up yet; a full cache never loads the worker. */
   private lookUp(): void {
+    // Cache keys depend on the backend's token limit; a backend arriving re-queues every block.
+    if (!this.backend) return;
     const batch: Array<{ blockId: string; textHash: string; key: string }> = [];
     for (const block of this.blocks.values()) {
       if (block.lookup !== "pending" || block.stale || !block.prep) continue;
