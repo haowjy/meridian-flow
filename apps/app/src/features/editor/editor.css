@@ -382,7 +382,7 @@
 }
 
 .meridian-editor .ProseMirror td.selectedCell {
-  background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  background-color: var(--color-primary-tint);
 }
 
 .meridian-editor .ProseMirror th.selectedCell {
@@ -769,7 +769,7 @@
 .meridian-comment-block-rail:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
 }
 
 .meridian-comment-block-content-hidden {
@@ -937,7 +937,7 @@
 
 .meridian-figure-node__label {
   border-radius: var(--radius-sm);
-  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  background: var(--color-primary-tint);
   color: var(--color-jade-text);
   font-size: var(--text-xs);
   font-weight: 650;

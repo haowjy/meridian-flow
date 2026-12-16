@@ -38,7 +38,6 @@
   --chat-row-status-center-offset: 7px;
   --chat-tool-list-indent: 13px;
   --chat-geometry-receipt-indent: 36px;
-  --prose-space-inline: 4px;
   --prose-space-row: 4px;
   --prose-space-block: 8px;
   --prose-space-heading-large-top: 24px;
@@ -134,7 +133,7 @@
     scrollbar-color: transparent transparent;
   }
   *:hover {
-    scrollbar-color: color-mix(in oklab, var(--color-foreground) 15%, transparent) transparent;
+    scrollbar-color: var(--color-border) transparent;
   }
   *::-webkit-scrollbar {
     width: 6px;
@@ -148,7 +147,7 @@
     border-radius: calc(infinity * 1px);
   }
   *:hover::-webkit-scrollbar-thumb {
-    background: color-mix(in oklab, var(--color-foreground) 15%, transparent);
+    background: var(--color-border);
   }
   *::-webkit-scrollbar-thumb:hover {
     background: color-mix(in oklab, var(--color-foreground) 30%, transparent);
@@ -220,7 +219,7 @@
 
 @utility streaming-dot {
   @apply size-1.5 shrink-0 rounded-full bg-primary;
-  --streaming-halo: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  --streaming-halo: var(--color-primary-tint);
   box-shadow: 0 0 0 3px var(--streaming-halo);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -752,7 +751,7 @@
 
 @keyframes block-reveal {
   0%, 100% { outline-color: transparent; background-color: transparent; }
-  20%, 70% { outline-color: color-mix(in oklab, var(--color-primary) 40%, transparent); background-color: color-mix(in oklab, var(--color-primary) 12%, transparent); }
+  20%, 70% { outline-color: color-mix(in oklab, var(--color-primary) 40%, transparent); background-color: var(--color-primary-tint); }
 }
 
 .block-reveal-flash {
@@ -764,7 +763,7 @@
 @media (prefers-reduced-motion: reduce) {
   .block-reveal-flash {
     outline-color: var(--color-primary);
-    background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+    background-color: var(--color-primary-tint);
     animation: none;
   }
 }

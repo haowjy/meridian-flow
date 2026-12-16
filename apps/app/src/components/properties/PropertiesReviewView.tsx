@@ -173,8 +173,8 @@ export function PropertiesReviewView({
             data-property-diff={row.kind}
             className={cn(
               "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 @max-sm/properties:grid-cols-1",
-              row.kind === "added" && "bg-review/50",
-              row.kind === "removed" && "bg-destructive/5",
+              row.kind === "added" && "bg-diff-add",
+              row.kind === "removed" && "bg-diff-del",
             )}
           >
             <div className="flex min-w-0 items-center gap-1.5">
@@ -182,7 +182,8 @@ export function PropertiesReviewView({
               <span
                 className={cn(
                   "truncate text-xs text-muted-foreground",
-                  row.kind === "removed" && "text-destructive/80 line-through",
+                  row.kind === "removed" &&
+                    "text-destructive/80 line-through decoration-diff-del-strike",
                 )}
               >
                 {row.key}
@@ -194,7 +195,7 @@ export function PropertiesReviewView({
                   <span className="inline-flex items-center">
                     <ReadOnlyValue value={row.before} struck />
                   </span>
-                  <span className="inline-flex items-center rounded-xs bg-review/60 px-1 py-0.5">
+                  <span className="inline-flex items-center rounded-sm bg-diff-add px-1 py-0.5">
                     <ReadOnlyValue value={row.after} />
                   </span>
                 </>

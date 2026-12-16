@@ -21,11 +21,13 @@
   --color-border: color-mix(in oklab, var(--color-foreground) 15%, transparent);
   --color-border-subtle: color-mix(in oklab, var(--color-foreground) 9%, transparent);
   --color-page-edge: color-mix(in oklab, var(--color-foreground) 9%, var(--color-background));
+  --color-scrim: oklch(0.08 0.006 60 / 0.55);
   --color-focus: oklch(0.74 0.12 165);
 
   --color-brand-jade: oklch(0.68 0.09 175);
   --color-primary: oklch(0.72 0.12 165);
   --color-primary-foreground: oklch(0.18 0.02 165);
+  --color-primary-tint: color-mix(in oklab, var(--color-primary) 12%, transparent);
   --color-jade-text: oklch(0.8 0.11 165);
 
   --color-destructive: oklch(0.76 0.13 22);
@@ -36,8 +38,13 @@
   --color-cinnabar: oklch(0.68 0.16 30);
 
   --color-selection: oklch(0.42 0.09 255);
-  --color-comment-bg: oklch(0.33 0.05 94);
   --color-comment-bg-active: oklch(0.4 0.08 92);
+
+  --color-diff-add: color-mix(in oklab, var(--color-primary) 11%, transparent);
+  --color-diff-add-strong: color-mix(in oklab, var(--color-primary) 18%, transparent);
+  --color-diff-del: color-mix(in oklab, var(--color-destructive) 10%, transparent);
+  --color-diff-del-strong: color-mix(in oklab, var(--color-destructive) 17%, transparent);
+  --color-diff-del-strike: color-mix(in oklab, var(--color-destructive) 48%, transparent);
 
   --color-inline-comment-ink: oklch(0.79 0.016 245);
   --color-inline-comment-delim: oklch(0.69 0.018 245);
@@ -56,4 +63,7 @@
 
   --color-collab-agent: oklch(0.7 0.13 275);
 
+  --shadow-raise: 0 1px 2px rgb(0 0 0 / 0.36);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-modal: 0 2px 6px rgb(0 0 0 / 0.35), 0 16px 40px -8px rgb(0 0 0 / 0.65);
 }

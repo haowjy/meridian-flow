@@ -42,7 +42,7 @@ export function AcceptInvitePage({ token }: { token: string }) {
 
   return (
     <main className="grid h-full place-items-center bg-chrome px-4 py-10 text-foreground">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-paper p-6 shadow-xs">
+      <div className="w-full max-w-sm rounded-xl border border-border bg-paper p-6 shadow-raise">
         <div className="flex flex-col items-center text-center">
           <MeridianMark className="size-8" />
           <h1 className={`mt-3 ${role.sectionHeading}`}>
