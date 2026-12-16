@@ -2,11 +2,18 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { FieldDef, SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
+import { AlignLeft, CheckSquare } from "lucide-react";
 import { useId, useState } from "react";
-import { Switch } from "@/components/ui/switch";
 import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { type AnchoredFindings, SKILL_OWNED_KEYS } from "./anchored-findings";
-import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  fieldIconComponentForShape,
+  PROPERTY_ICON_CLASS,
+  PropertyCheckbox,
+  PropertyFieldRow,
+  PropertyInlineRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
 import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
 import {
@@ -29,6 +36,7 @@ export function SkillFields({
   openFieldId,
   onToggleField,
   onOpenField,
+  onCloseField,
   flashedFields,
   write,
 }: {
@@ -41,6 +49,7 @@ export function SkillFields({
   openFieldId: string | null;
   onToggleField: (id: string) => void;
   onOpenField: (id: string) => void;
+  onCloseField: (id: string, options?: { restoreFocus?: boolean }) => void;
   flashedFields: ReadonlySet<string>;
   write: WriteField;
 }) {
@@ -54,10 +63,11 @@ export function SkillFields({
     key: "model-invocable" | "user-invocable",
     checked: boolean,
     setUnaddressable: (value: boolean) => void,
-  ) => {
-    if (held || !editable) return;
-    const ok = write([{ kind: "set", path: [key], value: checked }]);
+  ): boolean => {
+    if (held || !editable) return false;
+    const ok = write([{ kind: "set", path: [key], value: checked }], { discrete: true });
     setUnaddressable(!ok);
+    return ok;
   };
 
   const { catalog, catalogRows, unknownRows } = partitionExtraFrontmatter(
@@ -84,7 +94,9 @@ export function SkillFields({
     }
     const option: AddFieldOption = {
       id: def.key,
+      icon: fieldIconComponentForShape(def.shape),
       label: <span className="font-mono text-xs">{def.key}</span>,
+      searchText: def.key,
       summary: def.summary,
       onSelect: () => addCatalogField(def),
     };
@@ -101,6 +113,7 @@ export function SkillFields({
   return (
     <div className="flex flex-col gap-0.5">
       <PropertyFieldRow
+        icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Name</Trans>}
         summary={fields.name?.trim() || slug}
         mutedSummary={!fields.name?.trim()}
@@ -111,17 +124,18 @@ export function SkillFields({
         flashed={flashedFields.has("name")}
       >
         <DefinitionNameInput
-          editor={editor}
           value={fields.name ?? ""}
           placeholder={slug}
           ariaLabel={t`Name`}
           editable={editable}
           held={held}
           write={write}
+          onClose={(opts) => onCloseField("name", opts)}
         />
       </PropertyFieldRow>
 
       <PropertyFieldRow
+        icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Description</Trans>}
         summary={fields.description?.trim() || t`Empty`}
         mutedSummary={!fields.description?.trim()}
@@ -132,69 +146,57 @@ export function SkillFields({
         flashed={flashedFields.has("description")}
       >
         <DefinitionDescriptionInput
-          editor={editor}
           value={fields.description ?? ""}
           placeholder={t`When to use this skill`}
           ariaLabel={t`Description`}
           editable={editable}
           held={held}
           write={write}
+          onClose={(opts) => onCloseField("description", opts)}
         />
       </PropertyFieldRow>
 
-      <PropertyFieldRow
+      <PropertyInlineRow
+        icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Agents can load it</Trans>}
-        summary={fields["model-invocable"] ? t`Yes` : t`No`}
+        labelHtmlFor={modelId}
         fieldId="model-invocable"
-        open={openFieldId === "model-invocable"}
-        onToggle={() => onToggleField("model-invocable")}
         findings={findings.get("field:model-invocable")}
         flashed={flashedFields.has("model-invocable")}
       >
-        <div className="flex items-center gap-2 py-0.5">
-          <Switch
-            id={modelId}
-            aria-label={t`Agents can load it`}
-            checked={fields["model-invocable"]}
-            disabled={!editable}
-            aria-readonly={held || undefined}
-            onCheckedChange={(checked) =>
-              toggleSwitch("model-invocable", checked, setModelUnaddressable)
-            }
-          />
-          <label htmlFor={modelId} className="text-xs text-muted-foreground">
-            {fields["model-invocable"] ? t`Yes` : t`No`}
-          </label>
-        </div>
+        <PropertyCheckbox
+          id={modelId}
+          ariaLabel={t`Agents can load it`}
+          checked={fields["model-invocable"]}
+          disabled={!editable}
+          readOnly={held}
+          onCheckedChange={(checked) =>
+            toggleSwitch("model-invocable", checked, setModelUnaddressable)
+          }
+        />
         {modelUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyFieldRow>
+      </PropertyInlineRow>
 
-      <PropertyFieldRow
+      <PropertyInlineRow
+        icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>In the / menu</Trans>}
-        summary={fields["user-invocable"] ? t`Yes` : t`No`}
+        labelHtmlFor={userId}
         fieldId="user-invocable"
-        open={openFieldId === "user-invocable"}
-        onToggle={() => onToggleField("user-invocable")}
         findings={findings.get("field:user-invocable")}
         flashed={flashedFields.has("user-invocable")}
       >
-        <div className="flex items-center gap-2 py-0.5">
-          <Switch
-            id={userId}
-            aria-label={t`In the / menu`}
-            checked={fields["user-invocable"]}
-            disabled={!editable}
-            aria-readonly={held || undefined}
-            onCheckedChange={(checked) =>
-              toggleSwitch("user-invocable", checked, setUserUnaddressable)
-            }
-          />
-          <label htmlFor={userId} className="text-xs text-muted-foreground">
-            {fields["user-invocable"] ? t`Yes` : t`No`}
-          </label>
-        </div>
+        <PropertyCheckbox
+          id={userId}
+          ariaLabel={t`In the / menu`}
+          checked={fields["user-invocable"]}
+          disabled={!editable}
+          readOnly={held}
+          onCheckedChange={(checked) =>
+            toggleSwitch("user-invocable", checked, setUserUnaddressable)
+          }
+        />
         {userUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyFieldRow>
+      </PropertyInlineRow>
 
       {catalogRows.map(({ def, value }) => (
         <GenericFieldRow
@@ -208,6 +210,7 @@ export function SkillFields({
           ignoredTooltip={t`It applies when this skill runs in another tool.`}
           open={openFieldId === def.key}
           onToggle={() => onToggleField(def.key)}
+          onClose={(opts) => onCloseField(def.key, opts)}
           findings={findings.get(`field:${def.key}`)}
           editable={editable}
           held={held}
@@ -232,6 +235,7 @@ export function SkillFields({
             unknownMark={unknownDiagnostic?.message}
             open={openFieldId === key}
             onToggle={() => onToggleField(key)}
+            onClose={(opts) => onCloseField(key, opts)}
             findings={rowFindings}
             editable={editable}
             held={held}

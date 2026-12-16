@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
 import type { ToolCatalog } from "@meridian-flow/mars-schema";
-import { Plus, X } from "lucide-react";
+import { Plus, Wrench, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,12 @@ import { loadedMars } from "@/lib/mars-schema";
 import { cn } from "@/lib/utils";
 import { toolLabel } from "../tool-label";
 import type { AnchoredFindings } from "./anchored-findings";
-import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  FieldFindings,
+  PROPERTY_ICON_CLASS,
+  PropertyFieldRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { flowToolCatalog } from "./field-catalog";
 import { readAgentToolRules, summarizeTools, type ToolAction } from "./property-summaries";
@@ -164,6 +169,7 @@ export function AgentToolsField({
 
   return (
     <PropertyFieldRow
+      icon={<Wrench aria-hidden className={PROPERTY_ICON_CLASS} />}
       label={<Trans>Tools</Trans>}
       summary={summary.text}
       mutedSummary={summary.muted}

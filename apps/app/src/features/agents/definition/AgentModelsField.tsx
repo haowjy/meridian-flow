@@ -8,8 +8,8 @@ import type {
   ModelEntry,
 } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { AlertTriangle, ChevronDown, Plus } from "lucide-react";
-import { useCallback, useId, useLayoutEffect, useState } from "react";
+import { AlertTriangle, ChevronDown, CircleChevronDown, Cpu, Plus } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -32,8 +32,13 @@ import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
-import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
-import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
+import {
+  FieldFindings,
+  PROPERTY_ICON_CLASS,
+  PropertyFieldRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
+import { type CloseField, DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { definitionFieldCatalog, flowEffortOptions, initialValueForShape } from "./field-catalog";
 import { modelEntryFlowUseOf } from "./flow-use";
@@ -199,6 +204,7 @@ export function AgentModelsField({
   effortVisible,
   effortOpen,
   onToggleEffort,
+  onCloseEffort,
   modelsFlashed,
   effortFlashed,
   write,
@@ -213,6 +219,7 @@ export function AgentModelsField({
   effortVisible: boolean;
   effortOpen: boolean;
   onToggleEffort: () => void;
+  onCloseEffort?: CloseField;
   modelsFlashed: boolean;
   effortFlashed: boolean;
   write: WriteField;
@@ -356,6 +363,7 @@ export function AgentModelsField({
   return (
     <>
       <PropertyFieldRow
+        icon={<Cpu aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Models</Trans>}
         summary={modelsSummary.text}
         mutedSummary={modelsSummary.muted}
@@ -726,6 +734,7 @@ export function AgentModelsField({
 
       {effortVisible ? (
         <PropertyFieldRow
+          icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
           label={<Trans>Reasoning</Trans>}
           summary={reasoningSummary.text}
           mutedSummary={reasoningSummary.muted}
@@ -735,40 +744,88 @@ export function AgentModelsField({
           findings={findings.get("field:effort")}
           flashed={effortFlashed}
         >
-          <Select
-            value={agentEffortValue || DEFAULT_EFFORT_SENTINEL}
-            disabled={!editable || held}
-            onValueChange={(nextValue) =>
-              handleAgentEffortChange(nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue)
-            }
-          >
-            <SelectTrigger
-              id={reasoningId}
-              size="sm"
-              aria-label={t`Reasoning`}
-              className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectItem value={DEFAULT_EFFORT_SENTINEL} note={autoEffortSummary}>
-                {t`The model's own`}
-              </SelectItem>
-              {selectableEffortOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value} note={option.summary}>
-                  {reasoningName(option.value)}
-                </SelectItem>
-              ))}
-              {agentEffortValue &&
-              !selectableEffortOptions.some((option) => option.value === agentEffortValue) ? (
-                <SelectItem value={agentEffortValue}>{agentEffortValue}</SelectItem>
-              ) : null}
-            </SelectContent>
-          </Select>
+          <InlineEffortSelect
+            id={reasoningId}
+            value={agentEffortValue}
+            autoEffortSummary={autoEffortSummary}
+            selectableEffortOptions={selectableEffortOptions}
+            editable={editable}
+            held={held}
+            onChange={handleAgentEffortChange}
+            onClose={onCloseEffort ?? (() => onToggleEffort())}
+          />
           {effortUnaddressable ? <UnaddressableRowNotice /> : null}
         </PropertyFieldRow>
       ) : null}
     </>
+  );
+}
+
+function InlineEffortSelect({
+  id,
+  value,
+  autoEffortSummary,
+  selectableEffortOptions,
+  editable,
+  held,
+  onChange,
+  onClose,
+}: {
+  id: string;
+  value: string;
+  autoEffortSummary: string | undefined;
+  selectableEffortOptions: readonly { value: string; summary?: string }[];
+  editable: boolean;
+  held: boolean;
+  onChange: (next: string) => void;
+  onClose: CloseField;
+}) {
+  const initialRef = useRef(value);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    triggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <Select
+      value={value || DEFAULT_EFFORT_SENTINEL}
+      disabled={!editable || held}
+      onValueChange={(nextValue) =>
+        onChange(nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue)
+      }
+    >
+      <SelectTrigger
+        ref={triggerRef}
+        id={id}
+        size="sm"
+        aria-label={t`Reasoning`}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (value !== initialRef.current) onChange(initialRef.current);
+            onClose({ restoreFocus: true });
+          }
+        }}
+        className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="start">
+        <SelectItem value={DEFAULT_EFFORT_SENTINEL} note={autoEffortSummary}>
+          {t`The model's own`}
+        </SelectItem>
+        {selectableEffortOptions.map((option) => (
+          <SelectItem key={option.value} value={option.value} note={option.summary}>
+            {reasoningName(option.value)}
+          </SelectItem>
+        ))}
+        {value && !selectableEffortOptions.some((option) => option.value === value) ? (
+          <SelectItem value={value}>{value}</SelectItem>
+        ) : null}
+      </SelectContent>
+    </Select>
   );
 }
 

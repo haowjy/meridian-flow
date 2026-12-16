@@ -5,9 +5,10 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import type { FieldDef, FieldShape } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { PropertyListField } from "@/components/properties/PropertyListField";
 import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
+import { Chip } from "@/components/ui/chip";
 import {
   Select,
   SelectContent,
@@ -15,12 +16,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { isPrimitiveList } from "@/core/properties/property-kind";
-import { useSyncedTextField } from "@/core/properties/use-synced-text-field";
-import type { PropertyChange, PropertyPath } from "@/core/properties/yaml-write";
+import type { PropertyPath } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
-import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  fieldIconForValue,
+  PropertyCheckbox,
+  PropertyFieldRow,
+  PropertyInlineRow,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
+import {
+  type CloseField,
+  InlineNumberField,
+  InlineTextField,
+  isStayingInFieldRow,
+} from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { initialValueForShape } from "./field-catalog";
 import type { FlowUse } from "./flow-use";
@@ -89,6 +100,7 @@ export function GenericFieldRow({
   unknownMark,
   open,
   onToggle,
+  onClose,
   findings,
   editable,
   held,
@@ -107,6 +119,7 @@ export function GenericFieldRow({
   unknownMark?: string;
   open: boolean;
   onToggle: () => void;
+  onClose?: CloseField;
   findings?: readonly AgentFinding[];
   editable: boolean;
   held: boolean;
@@ -116,9 +129,24 @@ export function GenericFieldRow({
 }) {
   const fieldKey = String(path[path.length - 1]);
   const fieldId = path.join(".");
+  const switchId = useId();
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const [unaddressable, setUnaddressable] = useState(false);
   const resolvedShape = shape ?? inferFieldShape(value);
   const { text, muted } = summarizeGenericValue(value);
+
+  const handleClose: CloseField = (options) => {
+    if (onClose) {
+      onClose(options);
+      return;
+    }
+    onToggle();
+    if (options?.restoreFocus) {
+      requestAnimationFrame(() => {
+        rowRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
+      });
+    }
+  };
 
   const commitValue = (nextValue: JsonValue): boolean => {
     if (held || !editable) return false;
@@ -133,10 +161,84 @@ export function GenericFieldRow({
     setUnaddressable(!ok);
   };
 
+  const rowIcon = fieldIconForValue(value, resolvedShape);
+
+  if (
+    (resolvedShape.type === "bool" || resolvedShape.type === "any") &&
+    typeof value === "boolean"
+  ) {
+    return (
+      <PropertyInlineRow
+        rowRef={rowRef}
+        icon={rowIcon}
+        label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
+        labelHtmlFor={switchId}
+        fieldId={fieldId}
+        findings={findings}
+        flowUse={flowUse}
+        ignoredTooltip={ignoredTooltip}
+        unknownMark={unknownMark}
+        flashed={flashed}
+        indent={indent}
+        trailing={
+          editable ? (
+            <button
+              type="button"
+              disabled={held}
+              aria-label={t`Remove ${fieldKey}`}
+              onClick={removeField}
+              className="focus-ring grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive-tint hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-9 max-md:opacity-100 coarse:size-9 coarse:opacity-100"
+            >
+              <Trash2 aria-hidden className="size-3" />
+            </button>
+          ) : null
+        }
+      >
+        <PropertyCheckbox
+          id={switchId}
+          ariaLabel={t`Value of ${fieldKey}`}
+          checked={value}
+          disabled={!editable}
+          readOnly={held}
+          onCheckedChange={(checked) => commitValue(checked)}
+        />
+        {unaddressable ? <UnaddressableRowNotice /> : null}
+      </PropertyInlineRow>
+    );
+  }
+
+  const isMultilineString =
+    (resolvedShape.type === "string" && resolvedShape.multiline) ||
+    (typeof value === "string" && value.includes("\n"));
+
+  const chipItems =
+    Array.isArray(value) && value.length > 0 && isPrimitiveList(value)
+      ? value.map((item) => String(item))
+      : null;
+
+  const summaryNode = chipItems ? (
+    <span className="flex flex-wrap items-center gap-1">
+      {chipItems.map((item, idx) => (
+        <Chip
+          key={`${item}#${idx}`}
+          kind="label"
+          tone="neutral"
+          className="max-w-full py-0 font-normal"
+        >
+          <span className="truncate">{item}</span>
+        </Chip>
+      ))}
+    </span>
+  ) : (
+    text
+  );
+
   return (
     <PropertyFieldRow
+      rowRef={rowRef}
+      icon={rowIcon}
       label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
-      summary={text}
+      summary={summaryNode}
       mutedSummary={muted}
       fieldId={fieldId}
       open={open}
@@ -148,7 +250,6 @@ export function GenericFieldRow({
       flashed={flashed}
       indent={indent}
     >
-      {helpSummary ? <p className="mb-1.5 text-xs text-muted-foreground">{helpSummary}</p> : null}
       <GenericValueEditor
         editor={editor}
         path={path}
@@ -158,11 +259,15 @@ export function GenericFieldRow({
         held={held}
         write={write}
         onCommit={commitValue}
+        onClose={handleClose}
         onUnaddressable={setUnaddressable}
       />
       {unaddressable ? <UnaddressableRowNotice /> : null}
+      {helpSummary ? (
+        <p className="mt-1 px-2 text-xs text-muted-foreground">{helpSummary}</p>
+      ) : null}
       {editable ? (
-        <div className="mt-2 flex justify-end">
+        <div className="mt-1.5 flex justify-end">
           <button
             type="button"
             disabled={held}
@@ -189,6 +294,7 @@ function GenericValueEditor({
   held,
   write,
   onCommit,
+  onClose,
   onUnaddressable,
 }: {
   editor: Editor;
@@ -199,58 +305,24 @@ function GenericValueEditor({
   held: boolean;
   write: WriteField;
   onCommit: (next: JsonValue) => boolean;
+  onClose: CloseField;
   onUnaddressable: (value: boolean) => void;
 }) {
   const fieldKey = String(path[path.length - 1]);
 
   switch (shape.type) {
-    case "bool":
-      if (typeof value === "boolean") {
-        return (
-          <div className="flex items-center gap-2 py-0.5">
-            <Switch
-              aria-label={t`Value of ${fieldKey}`}
-              checked={value}
-              disabled={!editable}
-              aria-readonly={held || undefined}
-              onCheckedChange={(checked) => onCommit(checked)}
-            />
-            <span className="text-xs text-muted-foreground">{value ? t`Yes` : t`No`}</span>
-          </div>
-        );
-      }
-      break;
-
     case "enum":
       if (typeof value === "string" || value === null) {
-        const current = value ?? "";
-        const hasCurrent = shape.values.some((item) => item.value === current);
         return (
-          <Select
-            value={current}
-            disabled={!editable || held}
-            onValueChange={(nextValue) => onCommit(nextValue)}
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label={t`Value of ${fieldKey}`}
-              className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-10"
-            >
-              <SelectValue placeholder={t`Choose…`} />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {shape.values.map((option) => (
-                <SelectItem
-                  key={option.value}
-                  value={option.value}
-                  note={option.summary ?? undefined}
-                >
-                  {option.value}
-                </SelectItem>
-              ))}
-              {current && !hasCurrent ? <SelectItem value={current}>{current}</SelectItem> : null}
-            </SelectContent>
-          </Select>
+          <InlineEnumSelect
+            fieldKey={fieldKey}
+            value={value}
+            options={shape.values}
+            editable={editable}
+            held={held}
+            onCommit={onCommit}
+            onClose={onClose}
+          />
         );
       }
       break;
@@ -258,14 +330,15 @@ function GenericValueEditor({
     case "string":
       if (value === null || typeof value === "string") {
         return (
-          <GenericTextInput
-            editor={editor}
-            path={path}
-            value={value}
+          <InlineTextField
+            value={value ?? ""}
             multiline={shape.multiline || (typeof value === "string" && value.includes("\n"))}
+            placeholder={t`Empty`}
+            ariaLabel={t`Value of ${fieldKey}`}
             editable={editable}
             held={held}
-            write={write}
+            onCommit={(next) => onCommit(value === null && next === "" ? null : next)}
+            onClose={onClose}
             onUnaddressable={onUnaddressable}
           />
         );
@@ -277,42 +350,15 @@ function GenericValueEditor({
         const rawItems = Array.isArray(value)
           ? value.filter((item): item is string => typeof item === "string")
           : [value];
-        const selected = new Set(rawItems);
-        const knownValues = new Set(shape.of.values.map((option) => option.value));
-        const extraValues = rawItems.filter((item) => !knownValues.has(item));
-        const options = [
-          ...shape.of.values,
-          ...extraValues.map((item) => ({ value: item, summary: null })),
-        ];
         return (
-          <div className="flex flex-wrap gap-1">
-            {options.map((option) => {
-              const active = selected.has(option.value);
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  disabled={!editable || held}
-                  title={option.summary ?? undefined}
-                  onClick={() => {
-                    const next = active
-                      ? [...selected].filter((v) => v !== option.value)
-                      : [...selected, option.value];
-                    onCommit(next);
-                  }}
-                  className={cn(
-                    "focus-ring inline-flex h-6 items-center rounded-md border px-2 text-xs transition-colors disabled:opacity-50 max-md:min-h-9",
-                    active
-                      ? "border-primary bg-primary-tint text-jade-text"
-                      : "border-border-subtle bg-ink-fill text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option.value}
-                </button>
-              );
-            })}
-          </div>
+          <InlineEnumListField
+            items={rawItems}
+            options={shape.of.values}
+            editable={editable}
+            held={held}
+            onCommit={onCommit}
+            onClose={onClose}
+          />
         );
       }
       if (
@@ -336,13 +382,14 @@ function GenericValueEditor({
       }
       if (Array.isArray(value) && isPrimitiveList(value)) {
         return (
-          <PropertyListField
+          <InlineListField
             editor={editor}
             fieldKey={fieldKey}
             values={value}
             editable={editable}
             held={held}
             onCommit={onCommit}
+            onClose={onClose}
           />
         );
       }
@@ -399,12 +446,13 @@ function GenericValueEditor({
     case "any":
       if (typeof value === "number") {
         return (
-          <GenericNumberInput
-            fieldKey={fieldKey}
+          <InlineNumberField
             value={value}
+            ariaLabel={t`Value of ${fieldKey}`}
             editable={editable}
             held={held}
-            onCommit={onCommit}
+            onCommit={(next) => onCommit(next)}
+            onClose={onClose}
           />
         );
       }
@@ -433,19 +481,21 @@ function GenericValueEditor({
             held={held}
             write={write}
             onCommit={onCommit}
+            onClose={onClose}
             onUnaddressable={onUnaddressable}
           />
         );
       }
       if (Array.isArray(value) && isPrimitiveList(value)) {
         return (
-          <PropertyListField
+          <InlineListField
             editor={editor}
             fieldKey={fieldKey}
             values={value}
             editable={editable}
             held={held}
             onCommit={onCommit}
+            onClose={onClose}
           />
         );
       }
@@ -775,113 +825,214 @@ function NestedMapEditor({
   );
 }
 
-function GenericTextInput({
-  editor,
-  path,
-  value,
-  multiline,
-  editable,
-  held,
-  write,
-  onUnaddressable,
-}: {
-  editor: Editor;
-  path: PropertyPath;
-  value: string | null;
-  multiline: boolean;
-  editable: boolean;
-  held: boolean;
-  write: WriteField;
-  onUnaddressable: (unaddressable: boolean) => void;
-}) {
-  const stringValue = value ?? "";
-  const fieldKey = String(path[path.length - 1]);
-  const handlers = useSyncedTextField<
-    HTMLTextAreaElement,
-    ReadableDefinitionReading,
-    readonly PropertyChange[]
-  >({
-    editor,
-    read: (latest) => {
-      const current = readValueAtPath(latest, path);
-      return typeof current === "string" ? current : "";
-    },
-    changes: (latest, next) => {
-      const current = readValueAtPath(latest, path);
-      return [
-        {
-          kind: "set",
-          path,
-          value: current === null && next === "" ? null : next,
-        },
-      ];
-    },
-    value: stringValue,
-    write,
-    onUnaddressable,
-  });
-
-  return (
-    <textarea
-      {...handlers}
-      rows={multiline ? 2 : 1}
-      defaultValue={stringValue}
-      placeholder={t`Empty`}
-      aria-label={t`Value of ${fieldKey}`}
-      readOnly={held}
-      disabled={!editable}
-      className={cn(INPUT_CLASS, "resize-none overflow-hidden")}
-    />
-  );
-}
-
-function GenericNumberInput({
+function InlineEnumSelect({
   fieldKey,
   value,
+  options,
   editable,
   held,
   onCommit,
+  onClose,
 }: {
   fieldKey: string;
-  value: number;
+  value: string | null;
+  options: readonly { value: string; summary?: string | null }[];
   editable: boolean;
   held: boolean;
   onCommit: (next: JsonValue) => boolean;
+  onClose: CloseField;
 }) {
-  const [draft, setDraft] = useState(String(value));
+  const initialRef = useRef(value);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const current = value ?? "";
+  const hasCurrent = options.some((item) => item.value === current);
 
-  const commit = () => {
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      setDraft(String(value));
+  useEffect(() => {
+    triggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <Select
+      value={current}
+      disabled={!editable || held}
+      onValueChange={(nextValue) => onCommit(nextValue)}
+    >
+      <SelectTrigger
+        ref={triggerRef}
+        size="sm"
+        aria-label={t`Value of ${fieldKey}`}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (value !== initialRef.current) onCommit(initialRef.current);
+            onClose({ restoreFocus: true });
+          }
+        }}
+        className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-10"
+      >
+        <SelectValue placeholder={t`Choose…`} />
+      </SelectTrigger>
+      <SelectContent align="start">
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value} note={option.summary ?? undefined}>
+            {option.value}
+          </SelectItem>
+        ))}
+        {current && !hasCurrent ? <SelectItem value={current}>{current}</SelectItem> : null}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function InlineEnumListField({
+  items,
+  options: knownOptions,
+  editable,
+  held,
+  onCommit,
+  onClose,
+}: {
+  items: readonly string[];
+  options: readonly { value: string; summary?: string | null }[];
+  editable: boolean;
+  held: boolean;
+  onCommit: (next: JsonValue) => boolean;
+  onClose: CloseField;
+}) {
+  const initialRef = useRef(items);
+  const containerRef = useRef<HTMLFieldSetElement | null>(null);
+  const selected = new Set(items);
+  const knownValues = new Set(knownOptions.map((option) => option.value));
+  const extraValues = items.filter((item) => !knownValues.has(item));
+  const options = [...knownOptions, ...extraValues.map((item) => ({ value: item, summary: null }))];
+
+  useEffect(() => {
+    containerRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({
+      preventScroll: true,
+    });
+  }, []);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLFieldSetElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (JSON.stringify(items) !== JSON.stringify(initialRef.current)) {
+        onCommit([...initialRef.current]);
+      }
+      onClose({ restoreFocus: true });
       return;
     }
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(value));
-      return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      onClose({ restoreFocus: true });
     }
-    if (parsed !== value) onCommit(parsed);
+  };
+
+  const handleBlur = (event: FocusEvent<HTMLFieldSetElement>) => {
+    if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
+      onClose({ restoreFocus: false });
+    }
   };
 
   return (
-    <input
-      type="text"
-      inputMode="decimal"
-      value={draft}
-      aria-label={t`Value of ${fieldKey}`}
-      readOnly={held}
-      disabled={!editable}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          commit();
-          event.currentTarget.blur();
-        }
-      }}
-      className={cn(INPUT_CLASS, "max-w-44 tabular-nums")}
-    />
+    <fieldset
+      ref={containerRef}
+      onKeyDown={handleKeyDown}
+      onBlur={handleBlur}
+      className="m-0 flex flex-wrap gap-1 border-0 p-0 py-0.5"
+    >
+      {options.map((option) => {
+        const active = selected.has(option.value);
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            disabled={!editable || held}
+            title={option.summary ?? undefined}
+            onClick={() => {
+              const next = active
+                ? [...selected].filter((v) => v !== option.value)
+                : [...selected, option.value];
+              onCommit(next);
+            }}
+            className={cn(
+              "focus-ring inline-flex h-6 items-center rounded-md border px-2 text-xs transition-colors disabled:opacity-50 max-md:min-h-9",
+              active
+                ? "border-primary bg-primary-tint text-jade-text"
+                : "border-border-subtle bg-ink-fill text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {option.value}
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function InlineListField({
+  editor,
+  fieldKey,
+  values,
+  editable,
+  held,
+  onCommit,
+  onClose,
+}: {
+  editor: Editor;
+  fieldKey: string;
+  values: readonly (string | number | boolean)[];
+  editable: boolean;
+  held: boolean;
+  onCommit: (next: (string | number | boolean)[]) => boolean;
+  onClose: CloseField;
+}) {
+  const initialRef = useRef(values);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const handleBlur = (event: FocusEvent<HTMLFieldSetElement>) => {
+    if (
+      event.relatedTarget instanceof HTMLElement &&
+      event.relatedTarget.closest(
+        "[data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [role='listbox']",
+      )
+    ) {
+      return;
+    }
+    if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
+      onClose({ restoreFocus: false });
+    }
+  };
+
+  return (
+    <fieldset
+      onBlur={handleBlur}
+      className="m-0 rounded-md border border-border-subtle bg-ink-fill px-1.5 py-0.5 transition-colors focus-within:border-focus [&_input]:border-0 [&_input]:bg-transparent [&_input]:shadow-none [&_input]:outline-none [&_input]:ring-0"
+    >
+      <PropertyListField
+        editor={editor}
+        fieldKey={fieldKey}
+        values={values}
+        editable={editable}
+        held={held}
+        inputRef={(el) => {
+          inputRef.current = el;
+        }}
+        onCommit={onCommit}
+        onEmptyEnter={() => onClose({ restoreFocus: true })}
+        onEmptyEscape={() => {
+          if (JSON.stringify(values) !== JSON.stringify(initialRef.current)) {
+            onCommit([...initialRef.current]);
+          }
+          onClose({ restoreFocus: true });
+        }}
+      />
+    </fieldset>
   );
 }

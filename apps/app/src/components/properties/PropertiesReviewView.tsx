@@ -172,16 +172,16 @@ export function PropertiesReviewView({
             key={row.key}
             data-property-diff={row.kind}
             className={cn(
-              "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 @max-sm/properties:grid-cols-1",
+              "flex w-full items-start gap-2 rounded-sm px-1.5 py-1 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:gap-1",
               row.kind === "added" && "bg-diff-add",
               row.kind === "removed" && "bg-diff-del",
             )}
           >
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex w-36 shrink-0 items-center gap-2 py-0.5 @max-sm/frontmatter:w-auto">
               <PropertyKindIcon kind={propKind} fieldKey={row.key} />
               <span
                 className={cn(
-                  "truncate text-xs text-muted-foreground",
+                  "min-w-0 truncate text-xs text-muted-foreground",
                   row.kind === "removed" &&
                     "text-destructive/80 line-through decoration-diff-del-strike",
                 )}
@@ -189,7 +189,7 @@ export function PropertiesReviewView({
                 {row.key}
               </span>
             </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2 @max-sm/properties:pl-5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 px-2 py-0.5 @max-sm/frontmatter:px-0">
               {row.kind === "changed" ? (
                 <>
                   <span className="inline-flex items-center">

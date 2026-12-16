@@ -13,7 +13,7 @@ import {
 import { useModelOptions } from "@/client/query/useModelOptions";
 import {
   FrontmatterDisclosure,
-  frontmatterFormClass,
+  frontmatterBodyClass,
 } from "@/core/editor/extensions/FrontmatterNodeView";
 import { frontmatterUiKey } from "@/core/editor/extensions/frontmatter-ui";
 import { RawYamlRepair } from "@/core/editor/extensions/RawYamlRepair";
@@ -71,6 +71,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
     () => node.textContent === "" && ui.action?.action === "add",
   );
   const [openFieldId, setOpenFieldId] = useState<string | null>(null);
+  const pointerDownTargetRowRef = useRef<string | null>(null);
   const write = useFieldWrite(editor, kind, slug, getPos);
   const ownedKeys = kind === "skill" ? SKILL_OWNED_KEYS : AGENT_OWNED_KEYS;
   const anchored = useAnchoredFindings(fileFindings, reading, kind, ownedKeys);
@@ -89,6 +90,18 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
     onJumpToField: handleJumpToField,
   });
 
+  useEffect(() => {
+    const clearTarget = () => {
+      pointerDownTargetRowRef.current = null;
+    };
+    window.addEventListener("pointerup", clearTarget);
+    window.addEventListener("pointercancel", clearTarget);
+    return () => {
+      window.removeEventListener("pointerup", clearTarget);
+      window.removeEventListener("pointercancel", clearTarget);
+    };
+  }, []);
+
   // Close the open field row when clicking outside it (ignoring portalled menus/dialogs).
   useEffect(() => {
     if (!openFieldId) return;
@@ -106,25 +119,47 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
         `[data-definition-field="${CSS.escape(openFieldId)}"]`,
       );
       if (openRow?.contains(target)) return;
+      // If clicking another property row in this card, let its click switch rows after blur commits,
+      // so collapsing a tall row (e.g. Description) doesn't shift the target row away before mouseup.
+      const otherRow = target.closest("[data-definition-field]");
+      if (otherRow && containerRef.current?.contains(otherRow)) return;
+      if (
+        document.activeElement instanceof HTMLElement &&
+        openRow?.contains(document.activeElement)
+      ) {
+        document.activeElement.blur();
+      }
       setOpenFieldId(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [openFieldId]);
 
+  const closeField = useCallback((id: string, options?: { restoreFocus?: boolean }) => {
+    if (
+      !options?.restoreFocus &&
+      pointerDownTargetRowRef.current &&
+      pointerDownTargetRowRef.current !== id
+    ) {
+      return;
+    }
+    setOpenFieldId((current) => (current === id ? null : current));
+    if (options?.restoreFocus) {
+      requestAnimationFrame(() => {
+        const trigger = containerRef.current?.querySelector<HTMLButtonElement>(
+          `[data-definition-field="${CSS.escape(id)}"] > button`,
+        );
+        trigger?.focus();
+      });
+    }
+  }, []);
+
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     handleEditorUndoKeyDown(editor, event, false);
     if (event.key !== "Escape" || !openFieldId || event.defaultPrevented) return;
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     event.preventDefault();
-    const closingId = openFieldId;
-    setOpenFieldId(null);
-    requestAnimationFrame(() => {
-      const trigger = containerRef.current?.querySelector<HTMLButtonElement>(
-        `[data-definition-field="${CSS.escape(closingId)}"] > button`,
-      );
-      trigger?.focus();
-    });
+    closeField(openFieldId, { restoreFocus: true });
   };
 
   const toggleField = useCallback((id: string) => {
@@ -152,6 +187,13 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
       data-definition-kind={kind}
       data-definition-held={held || undefined}
       onKeyDown={handleKeyDown}
+      onPointerDownCapture={(event) => {
+        pointerDownTargetRowRef.current =
+          event.target instanceof HTMLElement
+            ? (event.target.closest<HTMLElement>("[data-definition-field]")?.dataset
+                .definitionField ?? null)
+            : null;
+      }}
     >
       <div ref={toggleRef}>
         <FrontmatterDisclosure
@@ -171,7 +213,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
       </div>
 
       {cardOpen ? (
-        <div className={frontmatterFormClass}>
+        <div className={frontmatterBodyClass}>
           {held && (
             <RawYamlRepair
               editor={editor}
@@ -193,6 +235,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
                   openFieldId={openFieldId}
                   onToggleField={toggleField}
                   onOpenField={setOpenFieldId}
+                  onCloseField={closeField}
                   flashedFields={flashedFields}
                   write={write}
                 />
@@ -209,6 +252,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
                   openFieldId={openFieldId}
                   onToggleField={toggleField}
                   onOpenField={setOpenFieldId}
+                  onCloseField={closeField}
                   flashedFields={flashedFields}
                   write={write}
                 />
