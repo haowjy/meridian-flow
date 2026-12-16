@@ -35,13 +35,16 @@ export function createAgentLevelFiles(
     return new Map(rows.map((row) => [row.id, row.seq]));
   }
 
-  async function storedText(documentId: DocumentId, version: bigint | undefined, cache: boolean) {
-    const cacheable =
-      cache && version !== undefined && !deps.documentSync.hasBufferedLiveWrites(documentId);
+  async function storedText(
+    documentId: DocumentId,
+    version: bigint | undefined,
+    populateCache: boolean,
+  ) {
+    const cacheable = version !== undefined && !deps.documentSync.hasBufferedLiveWrites(documentId);
     const cached = cacheable ? texts.get(documentId) : undefined;
     if (cached && cached.version === version) return cached.text;
     const text = await deps.documentSync.readWrittenText(documentId);
-    if (cacheable && !deps.documentSync.hasBufferedLiveWrites(documentId)) {
+    if (populateCache && cacheable && !deps.documentSync.hasBufferedLiveWrites(documentId)) {
       texts.delete(documentId);
       texts.set(documentId, { version, text });
       if (texts.size > CACHED_TEXTS) texts.delete(texts.keys().next().value as string);
