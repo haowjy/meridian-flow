@@ -7,6 +7,7 @@ import {
   storedHref,
 } from "@meridian/contracts";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Mark, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import {
   type EditorState,
@@ -93,7 +94,7 @@ function transformComposerPastedHTML(html: string): string {
 }
 
 const composerReferenceKey = new PluginKey("composerReference");
-const INTERNAL_LINK_INPUT = /(?:^|[^!\\])\[([^\]\n\0]+)\]\(([^)\s\0]+)\)$/;
+const MARKDOWN_LINK_INPUT = /(?:^|[^\\])(!?)\[([^[\]\n\0]*)\]\(([^)\s\0]+)\)$/;
 
 function composerReferenceNodeForHref(
   schema: Schema,
@@ -134,6 +135,95 @@ function composerReferenceNodeForHref(
   );
 }
 
+function composerLinkNodeForHref(
+  schema: Schema,
+  input: {
+    href: string;
+    label: string;
+    title: string | null;
+    marks: readonly Mark[];
+  },
+  catalog: ReferenceBrowserCatalog | null,
+): PMNode | null {
+  const target = classifyLinkTarget(input.href);
+  if (!target) return null;
+  if (isInternalLinkTarget(target)) {
+    return composerReferenceNodeForHref(schema, input, catalog);
+  }
+  const linkMark = schema.marks.link;
+  if (!linkMark || !input.label) return null;
+  return schema.text(input.label, [
+    linkMark.create({ href: input.href, title: input.title, ref: null }),
+    ...input.marks,
+  ]);
+}
+
+function composerImageReferenceForSrc(
+  schema: Schema,
+  input: {
+    src: string;
+    alt: string;
+    title: string | null;
+    ref: unknown;
+    marks: readonly Mark[];
+  },
+  catalog: ReferenceBrowserCatalog | null,
+): PMNode | null {
+  const refType = schema.nodes.reference;
+  if (!refType) return null;
+  const parsedRef = parseLinkRef(input.ref);
+  const byRef =
+    parsedRef?.kind === "doc"
+      ? catalog?.resolveReference?.({ kind: "file", id: parsedRef.documentId })
+      : null;
+  const resolved = input.src ? resolveDocumentHref(input.src, "/") : null;
+  const row = byRef ?? (resolved ? catalog?.resolveUri?.(resolved.uri) : null);
+  if (row && row.action.reference.kind === "document") {
+    const target = row.action.reference;
+    return refType.create(
+      {
+        href: storedHref({ kind: "document", uri: target.uri }, ""),
+        ref: `doc:${target.documentId}`,
+        title: input.title,
+        label: input.alt || target.label,
+      },
+      null,
+      input.marks,
+    );
+  }
+  if (parsedRef?.kind === "doc" && input.src) {
+    return refType.create(
+      {
+        href: input.src,
+        ref: `doc:${parsedRef.documentId}`,
+        title: input.title,
+        label: input.alt || input.src.split("/").filter(Boolean).at(-1) || "image",
+      },
+      null,
+      input.marks,
+    );
+  }
+  return null;
+}
+
+function composerImageNodeForSrc(
+  schema: Schema,
+  input: {
+    src: string;
+    alt: string;
+    title: string | null;
+    marks: readonly Mark[];
+  },
+  catalog: ReferenceBrowserCatalog | null,
+): PMNode | null {
+  if (!classifyLinkTarget(input.src)) return null;
+  const refNode = composerImageReferenceForSrc(schema, { ...input, ref: null }, catalog);
+  if (refNode) return refNode;
+  const imageType = schema.nodes.image;
+  if (!imageType) return null;
+  return imageType.create({ src: input.src, alt: input.alt || null, title: input.title });
+}
+
 /**
  * Resolve address-only and ahead links through the catalog on paste; keep
  * unresolved internal links as `reference` chips (`ref: null`) so the link
@@ -163,41 +253,20 @@ function normalizePastedComposerSlice(
       return label ? schema.text(label, node.marks) : null;
     }
     if (node.type.name === "image") {
-      const src = String(node.attrs.src ?? "");
-      const alt = typeof node.attrs.alt === "string" ? node.attrs.alt : "";
-      const parsedRef = parseLinkRef(node.attrs.ref);
-      const byRef =
-        parsedRef?.kind === "doc"
-          ? catalog?.resolveReference?.({ kind: "file", id: parsedRef.documentId })
-          : null;
-      const resolved = src ? resolveDocumentHref(src, "/") : null;
-      const row = byRef ?? (resolved ? catalog?.resolveUri?.(resolved.uri) : null);
-      if (row && row.action.reference.kind === "document") {
-        const target = row.action.reference;
+      const refNode = composerImageReferenceForSrc(
+        schema,
+        {
+          src: String(node.attrs.src ?? ""),
+          alt: typeof node.attrs.alt === "string" ? node.attrs.alt : "",
+          title: typeof node.attrs.title === "string" ? node.attrs.title : null,
+          ref: node.attrs.ref,
+          marks: node.marks,
+        },
+        catalog,
+      );
+      if (refNode) {
         changed = true;
-        return schema.nodes.reference.create(
-          {
-            href: storedHref({ kind: "document", uri: target.uri }, ""),
-            ref: `doc:${target.documentId}`,
-            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
-            label: alt || target.label,
-          },
-          null,
-          node.marks,
-        );
-      }
-      if (parsedRef?.kind === "doc" && src) {
-        changed = true;
-        return schema.nodes.reference.create(
-          {
-            href: src,
-            ref: `doc:${parsedRef.documentId}`,
-            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
-            label: alt || src.split("/").filter(Boolean).at(-1) || "image",
-          },
-          null,
-          node.marks,
-        );
+        return refNode;
       }
       return node;
     }
@@ -307,13 +376,13 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
                 const $from = state.doc.resolve(from);
                 if ($from.parent.type.spec.code) return false;
                 const before = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
-                const match = INTERNAL_LINK_INPUT.exec(`${before})`);
+                const match = MARKDOWN_LINK_INPUT.exec(`${before})`);
                 if (!match) return false;
-                const label = match[1] ?? "";
-                const rawHref = match[2] ?? "";
-                const target = classifyLinkTarget(rawHref);
-                if (!target || !isInternalLinkTarget(target)) return false;
-                const offset = match[0].startsWith("[") ? 0 : 1;
+                const isImage = match[1] === "!";
+                const label = match[2] ?? "";
+                const rawHref = match[3] ?? "";
+                if (!isImage && !label) return false;
+                const offset = match[0].startsWith(isImage ? "!" : "[") ? 0 : 1;
                 const linkStart = from - (match[0].length - offset - 1);
                 const codeMark = state.schema.marks.code;
                 if (codeMark && state.doc.rangeHasMark(linkStart, from, codeMark)) return false;
@@ -322,11 +391,17 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
                   .resolve(linkStart)
                   .marks()
                   .filter((mark) => mark.type !== linkMark && mark.type !== codeMark);
-                const node = composerReferenceNodeForHref(
-                  state.schema,
-                  { href: rawHref, label, title: null, marks },
-                  referenceCatalogRef.current,
-                );
+                const node = isImage
+                  ? composerImageNodeForSrc(
+                      state.schema,
+                      { src: rawHref, alt: label, title: null, marks },
+                      referenceCatalogRef.current,
+                    )
+                  : composerLinkNodeForHref(
+                      state.schema,
+                      { href: rawHref, label, title: null, marks },
+                      referenceCatalogRef.current,
+                    );
                 if (!node) return false;
                 const autoClosed =
                   autoPairPluginKey
@@ -334,10 +409,24 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
                     ?.closers.some((entry) => entry.pos === to && entry.spec.close === ")") &&
                   to + 1 <= state.doc.content.size &&
                   state.doc.textBetween(to, to + 1) === ")";
-                const replaceEnd = autoClosed ? to + 1 : to;
-                const tr = state.tr.replaceWith(linkStart, replaceEnd, node);
-                if (autoClosed) tr.setMeta(autoPairPluginKey, { consumed: to });
-                view.dispatch(tr.scrollIntoView());
+                const replaceEnd = to + 1;
+                // Commit the typed `)` inside the typing undo group, then convert in its own group
+                // so Undo right after takes back only the conversion and restores the typed markdown.
+                if (autoClosed) {
+                  view.dispatch(
+                    state.tr
+                      .setSelection(TextSelection.create(state.doc, replaceEnd))
+                      .setMeta(autoPairPluginKey, { consumed: to }),
+                  );
+                } else {
+                  view.dispatch(state.tr.insertText(")", from, to));
+                }
+                const convertTr = closeHistory(
+                  view.state.tr.replaceWith(linkStart, replaceEnd, node),
+                );
+                if (linkMark) convertTr.removeStoredMark(linkMark);
+                view.dispatch(convertTr.scrollIntoView());
+                view.dispatch(closeHistory(view.state.tr));
                 return true;
               },
               transformPasted: (slice, view) =>
