@@ -74,10 +74,16 @@
   margin-top: var(--prose-space-block);
 }
 
+.meridian-editor .ProseMirror .meridian-review-pair + .meridian-review-ref {
+  margin-top: 0;
+}
+
 .meridian-editor .ProseMirror .meridian-review-ref + .meridian-review-ref {
   margin-top: var(--prose-space-block);
 }
 
+.meridian-editor .ProseMirror [data-review-before]::before,
+.meridian-editor .ProseMirror [data-review-after]::after,
 .meridian-editor .ProseMirror .meridian-review-del {
   background: var(--color-diff-del);
   border-radius: 3px;
@@ -86,12 +92,26 @@
   text-decoration-color: var(--color-diff-del-strike);
 }
 
-.meridian-editor .ProseMirror .meridian-review-del-inline {
-  margin-right: 0.25em;
-  padding-inline: 0.1em;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: default;
+.meridian-editor .ProseMirror [data-review-before]::before {
+  content: attr(data-review-before);
+}
+
+.meridian-editor .ProseMirror [data-review-after]::after {
+  content: attr(data-review-after);
+}
+
+/* Let the empty paragraph's caret precede its generated text. */
+.meridian-editor .ProseMirror [data-review-after] > br.ProseMirror-trailingBreak:only-child {
+  display: none;
+}
+
+.meridian-editor .ProseMirror .meridian-review-ins[data-review-after]::after {
+  margin-inline-start: 0.2em;
+}
+
+.meridian-editor .ProseMirror .meridian-review-anchor {
+  height: 0;
+  margin-block: var(--prose-space-block) 0;
 }
 
 .meridian-editor .ProseMirror .meridian-review-del-block {
@@ -101,13 +121,18 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-ins {
-  padding-inline: 0.1em;
   background: var(--color-diff-add);
   border-radius: 3px;
 }
 
+.meridian-editor .ProseMirror.meridian-review-side .meridian-review-ins {
+  padding-inline: 0.1em;
+}
+
 .meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-del,
-.meridian-editor .ProseMirror .meridian-review-del-inline.is-focused {
+.meridian-editor .ProseMirror .is-focused[data-review-before]::before,
+.meridian-editor .ProseMirror .is-focused[data-review-after]::after,
+.meridian-editor .ProseMirror .is-focused [data-review-after]::after {
   background: var(--color-diff-del-strong);
 }
 
@@ -119,10 +144,11 @@
   background: var(--color-diff-add-strong);
 }
 
+/* Reserve the first line even while hidden so hover never moves the prose. */
 .meridian-editor .ProseMirror .meridian-review-pair {
-  position: absolute;
-  bottom: calc(100% + 2px);
-  right: 0;
+  float: right;
+  position: relative;
+  margin-left: 0.5rem;
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -137,15 +163,6 @@
   user-select: none;
   -webkit-user-select: none;
   transition: opacity var(--default-transition-duration) ease;
-}
-
-/* Bridge the 2px gap between a hovered block and its action pill so pointer travel doesn't drop :hover. */
-.meridian-editor .ProseMirror .meridian-review-pair::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 100%;
-  height: 4px;
 }
 
 .meridian-editor .ProseMirror .meridian-review-act {
@@ -278,16 +295,13 @@
   grid-column: 1;
 }
 
-.meridian-editor .ProseMirror.meridian-review-side .meridian-review-pair {
-  right: calc(-100% - var(--review-side-gutter));
-}
-
 .meridian-editor .ProseMirror .meridian-review-pair:hover,
 .meridian-editor .ProseMirror .meridian-review-pair:focus-within,
-.meridian-editor .ProseMirror .meridian-review-draft.is-focused .meridian-review-pair,
-.meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-pair,
-.meridian-editor .ProseMirror .meridian-review-draft:hover .meridian-review-pair,
-.meridian-editor .ProseMirror .meridian-review-chg:hover .meridian-review-pair,
+.meridian-editor .ProseMirror .meridian-review-chg:is(.is-focused, :hover) .meridian-review-pair,
+.meridian-editor
+  .ProseMirror
+  .meridian-review-anchor:has(+ .meridian-review-draft:is(.is-focused, :hover))
+  .meridian-review-pair,
 .meridian-editor
   .ProseMirror
   .meridian-review-chg:has(+ .meridian-review-draft:hover)
@@ -302,11 +316,15 @@
 
 @media (forced-colors: active) {
   .meridian-editor .ProseMirror .meridian-review-ins,
+  .meridian-editor .ProseMirror [data-review-before]::before,
+  .meridian-editor .ProseMirror [data-review-after]::after,
   .meridian-editor .ProseMirror .meridian-review-del {
     forced-color-adjust: none;
     text-decoration: underline;
   }
 
+  .meridian-editor .ProseMirror [data-review-before]::before,
+  .meridian-editor .ProseMirror [data-review-after]::after,
   .meridian-editor .ProseMirror .meridian-review-del {
     text-decoration-style: dotted;
   }

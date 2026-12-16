@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import type { WordPart } from "@meridian/agent-edit/diff";
 import { type RoomDocs, readDocument, type ShapeBlock } from "@meridian/document-model";
 import {
   blockOf,
@@ -55,8 +56,8 @@ export type ReviewChangesConfig = {
   };
   press: (verdict: ReviewVerdict, row: ReviewRow) => void;
   take: (row: ReviewRow) => void;
-  focusRow: (row: ReviewRow) => void;
-  onRows: (rows: readonly ReviewRow[]) => void;
+  focusRow: (id: string) => void;
+  onRows: (rows: readonly ReviewRow[], caretRow?: string) => void;
 };
 
 type Reference = {
@@ -83,6 +84,13 @@ const inactive: ReviewState = {
   rows: [],
   decorations: DecorationSet.empty,
 };
+
+export function caretReviewRow(view: EditorView): string | undefined {
+  const { $head } = view.state.selection;
+  if (!$head.depth || !view.hasFocus()) return;
+  const block = view.nodeDOM($head.before());
+  return block instanceof HTMLElement ? block.dataset.reviewRow : undefined;
+}
 
 export function setReviewChanges(view: EditorView, config: ReviewChangesConfig | null): void {
   view.dispatch(
@@ -162,51 +170,50 @@ function textRanges(
   return ranges;
 }
 
-function addedSpans(paragraph: ReviewParagraph): [number, number][] {
-  const spans: [number, number][] = [];
-  let offset = 0;
-  for (const part of paragraph.words) {
-    if (part.kind === "removed") continue;
-    if (part.kind === "added") spans.push([offset, offset + part.text.length]);
-    offset += part.text.length;
-  }
-  return spans;
-}
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function removedSpans(paragraph: ReviewParagraph): [number, number][] {
-  const spans: [number, number][] = [];
-  let offset = 0;
-  for (const part of paragraph.words) {
-    if (part.kind === "added") continue;
-    if (part.kind === "removed") spans.push([offset, offset + part.text.length]);
-    offset += part.text.length;
-  }
-  return spans;
-}
-
-function inlineDeletionRuns(paragraph: ReviewParagraph): { offset: number; text: string }[] {
-  const runs: { offset: number; text: string }[] = [];
-  let offset = 0;
-  for (const part of paragraph.words) {
-    if (part.kind === "removed") {
-      const prev = runs.at(-1);
-      if (prev && prev.offset === offset) prev.text += part.text;
-      else runs.push({ offset, text: part.text });
-    } else {
-      offset += part.text.length;
+// A pure insertion or deletion can keep both ends of the word. A substitution
+// (make → take) still reads as two whole words, draft first so typing stays put.
+function inlineWords(words: readonly WordPart[]) {
+  const result: WordPart[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const old = words[i];
+    const next = words[i + 1];
+    if (old.kind !== "removed" || next?.kind !== "added") {
+      result.push(old);
+      continue;
     }
+    i++;
+    const a = Array.from(graphemes.segment(old.text), (g) => g.segment);
+    const b = Array.from(graphemes.segment(next.text), (g) => g.segment);
+    const limit = Math.min(a.length, b.length);
+    let start = 0;
+    while (start < limit && a[start] === b[start]) start++;
+    let end = 0;
+    while (start + end < limit && a.at(-1 - end) === b.at(-1 - end)) end++;
+    if (start + end < limit) {
+      result.push(next, old);
+      continue;
+    }
+    if (start) result.push({ kind: "same", text: b.slice(0, start).join("") });
+    const longer = a.length > b.length ? a : b;
+    result.push({
+      kind: longer === a ? "removed" : "added",
+      text: longer.slice(start, longer.length - end).join(""),
+    });
+    if (end) result.push({ kind: "same", text: b.slice(-end).join("") });
   }
-  return runs;
+  return result;
 }
 
-function inlineDeletionSpan(text: string, focused: boolean) {
-  return () => {
-    const span = document.createElement("span");
-    span.className = `meridian-review-del meridian-review-del-inline${focused ? " is-focused" : ""}`;
-    span.contentEditable = "false";
-    span.textContent = text;
-    return span;
-  };
+function changedSpans(words: readonly WordPart[], kind: "added" | "removed"): [number, number][] {
+  const spans: [number, number][] = [];
+  let offset = 0;
+  for (const part of words) {
+    if (part.kind === kind) spans.push([offset, offset + part.text.length]);
+    if (part.kind === kind || part.kind === "same") offset += part.text.length;
+  }
+  return spans;
 }
 
 type Nesting = ReadonlyMap<string, Record<string, string>>;
@@ -347,7 +354,8 @@ function referenceElement(
   const element = serializeBlock(schema, nodeOf(schema, live), nesting);
   element.classList.add("meridian-review-ref");
   if (paragraph.kind === "removed") wrapDomRemovedSpans(element, [[0, blockText(live).length]]);
-  else if (paragraph.kind === "edited") wrapDomRemovedSpans(element, removedSpans(paragraph));
+  else if (paragraph.kind === "edited")
+    wrapDomRemovedSpans(element, changedSpans(paragraph.words, "removed"));
   return element;
 }
 
@@ -382,6 +390,7 @@ function drawnKey(
   nesting: Nesting,
 ): string {
   const parts = [
+    config.layout,
     config.target,
     ...(row.members ?? []),
     String(focused),
@@ -445,10 +454,6 @@ function buildPairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElem
   return pair;
 }
 
-function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement | null {
-  return hasPairActions(config) ? buildPairElement(row, config) : null;
-}
-
 function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, view: EditorView) {
   const cell = document.createElement("div");
   cell.className = `meridian-review-chg${focused ? " is-focused" : ""}`;
@@ -457,7 +462,7 @@ function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, v
   cell.addEventListener("mousedown", (event) => {
     if ((event.target as HTMLElement).closest("button")) return;
     event.preventDefault();
-    config.focusRow(row);
+    config.focusRow(row.id);
     view.focus();
   });
   return cell;
@@ -514,7 +519,7 @@ function paragraphWidget(
   paragraph: ReviewParagraph,
   config: ReviewChangesConfig,
   focused: boolean,
-  withPair: boolean,
+  first: boolean,
   doc: Node,
   positions: ReadonlyMap<string, number>,
   nesting: Nesting,
@@ -530,8 +535,7 @@ function paragraphWidget(
     } else if (paragraph.kind !== "added") {
       wrap.append(referenceElement(schema, paragraph, config.labels, nesting));
     }
-    const pair = withPair ? pairElement(row, config) : null;
-    if (pair) wrap.append(pair);
+    if (first && hasPairActions(config)) wrap.prepend(buildPairElement(row, config));
     return wrap;
   };
 }
@@ -564,8 +568,7 @@ function sideCell(
       );
       if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
     }
-    const pair = first ? pairElement(row, config) : null;
-    if (pair) cell.append(pair);
+    if (first && hasPairActions(config)) cell.prepend(buildPairElement(row, config));
     return cell;
   };
 }
@@ -641,14 +644,14 @@ function buildDecorations(
 
     row.paragraphs.forEach((paragraph, index) => {
       if (touched && !touched.has(paragraph.id)) return;
-      const drawn = drawnKey(row, paragraph, config, focused, nesting);
+      const first = index === 0;
+      const key = `review:${first}:${drawnKey(row, paragraph, config, focused, nesting)}`;
       const blockId = paragraph.id;
       const inlinePara = !side && canRenderInlineParagraph(paragraph, doc, positions);
       if (side) {
         const before = paragraph.before === null ? undefined : positions.get(paragraph.before);
         const at = before ?? doc.content.size;
         const removed = paragraph.kind === "removed";
-        const key = `review:${paragraph.id}:${drawn}`;
         const cell = sideCell(
           editor,
           schema,
@@ -656,7 +659,7 @@ function buildDecorations(
           paragraph,
           config,
           focused,
-          index === 0,
+          first,
           doc,
           positions,
           nesting,
@@ -686,7 +689,6 @@ function buildDecorations(
             : positions.get(paragraph.id);
         const at =
           before ?? (row.anchor ? positions.get(row.anchor) : undefined) ?? doc.content.size;
-        const withPair = index === 0;
         decorations.push(
           Decoration.widget(
             at,
@@ -697,14 +699,14 @@ function buildDecorations(
               paragraph,
               config,
               focused,
-              withPair,
+              first,
               doc,
               positions,
               nesting,
             ),
             {
               side: paragraph.kind === "removed" ? order++ : -1,
-              key: `review:${paragraph.id}:${String(withPair)}:${drawn}`,
+              key,
               blockId,
               ...reviewCellEvents,
             },
@@ -730,35 +732,65 @@ function buildDecorations(
           { blockId },
         ),
       );
-      if (inlinePara && index === 0 && hasPairActions(config)) {
+      if (inlinePara && first && hasPairActions(config)) {
         decorations.push(
-          Decoration.widget(pos + node.nodeSize - 1, () => buildPairElement(row, config), {
-            side: 1000,
-            key: `pair:${drawn}`,
-            blockId,
-            ...reviewCellEvents,
-          }),
+          Decoration.widget(
+            pos,
+            () => {
+              const anchor = document.createElement("div");
+              anchor.className = "meridian-review-anchor";
+              anchor.append(buildPairElement(row, config));
+              return anchor;
+            },
+            {
+              side: -1,
+              key,
+              blockId,
+              ...reviewCellEvents,
+            },
+          ),
         );
       }
       if (!node.isTextblock || node.type.name === "frontmatter") return;
       if (paragraph.kind === "added") return;
       const atOffset = createTextMapper(node, pos);
-      const spans = addedSpans(paragraph);
+      const words = inlinePara ? inlineWords(paragraph.words) : paragraph.words;
+      const spans = changedSpans(words, "added");
       for (const [from, to] of textRanges(atOffset, spans))
         decorations.push(
           Decoration.inline(from, to, { class: `meridian-review-ins${tone}` }, { blockId }),
         );
 
       if (inlinePara && paragraph.kind === "edited") {
-        for (const run of inlineDeletionRuns(paragraph)) {
-          const pmPos = atOffset(run.offset, "start");
+        let offset = 0;
+        let anchor = 0;
+        for (const part of words) {
+          if (part.kind !== "removed") {
+            // Decorate just one grapheme: ProseMirror splits longer ranges at
+            // mark boundaries, which would repeat the generated text.
+            const last = graphemes.segment(part.text).containing(part.text.length - 1);
+            anchor = offset + (last?.index ?? 0);
+            offset += part.text.length;
+            continue;
+          }
+          if (!offset) {
+            decorations.push(
+              Decoration.node(
+                pos,
+                pos + node.nodeSize,
+                { [node.content.size ? "data-review-before" : "data-review-after"]: part.text },
+                { blockId },
+              ),
+            );
+            continue;
+          }
           decorations.push(
-            Decoration.widget(pmPos, inlineDeletionSpan(run.text, focused), {
-              side: -1,
-              blockId,
-              key: `del:${row.id}:${paragraph.id}:${run.offset}:${String(focused)}:${textHash(run.text).toString(36)}`,
-              ignoreSelection: true,
-            }),
+            Decoration.inline(
+              atOffset(anchor, "start"),
+              atOffset(offset, "end"),
+              { "data-review-after": part.text },
+              { blockId },
+            ),
           );
         }
       }
@@ -958,13 +990,9 @@ export const ReviewChangesExtension = Extension.create({
             mousedown(view, event) {
               const target = event.target;
               if (!(target instanceof Element) || target.closest("button")) return false;
-              const rowEl = target.closest<HTMLElement>("[data-review-row]");
-              const rowId = rowEl?.dataset.reviewRow;
-              if (!rowId) return false;
-              const state = reviewChangesKey.getState(view.state);
-              if (!state?.config || !isVisibleReview(state.config)) return false;
-              const row = state.rows.find((r) => r.id === rowId);
-              if (row && state.config.focus !== row.id) state.config.focusRow(row);
+              const id = target.closest<HTMLElement>("[data-review-row]")?.dataset.reviewRow;
+              const config = reviewChangesKey.getState(view.state)?.config;
+              if (id && config && config.focus !== id) config.focusRow(id);
               return false;
             },
           },
@@ -1004,12 +1032,17 @@ export const ReviewChangesExtension = Extension.create({
               }
               if (!state || !config) return;
               const prior = reviewChangesKey.getState(previous);
-              if (
-                !prior ||
-                !sameTarget(prior.config, config) ||
-                !sameRowList(prior.rows, state.rows)
-              )
-                config.onRows(state.rows);
+              const rowsChanged =
+                !prior || !sameTarget(prior.config, config) || !sameRowList(prior.rows, state.rows);
+              const { selection, doc } = view.state;
+              // A stepper click changes the config, not the selection. Leave its destination alone.
+              const caretRow =
+                isVisibleReview(config) &&
+                (rowsChanged || doc !== previous.doc || !selection.eq(previous.selection))
+                  ? caretReviewRow(view)
+                  : undefined;
+              if (rowsChanged) config.onRows(state.rows, caretRow);
+              else if (caretRow && caretRow !== config.focus) config.focusRow(caretRow);
             },
             destroy() {
               imported = null;

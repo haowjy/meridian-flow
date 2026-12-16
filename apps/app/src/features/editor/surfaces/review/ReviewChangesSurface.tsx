@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import {
+  caretReviewRow,
   type ReviewChangesConfig,
   type ReviewVerdict,
   setReviewChanges,
@@ -121,18 +122,19 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
         if (next) latest.current.mode?.focus(next.id);
         editor.view.focus();
       },
-      focusRow: (row) => latest.current.mode?.focus(row.id),
-      onRows: (all) => {
+      focusRow: (id) => latest.current.mode?.focus(id),
+      onRows: (all, caretRow) => {
         rows.current = all;
         surface?.publishRows(all.filter((row) => !hidden.has(row.id)));
-        settle();
+        settle(caretRow);
       },
     };
-    const settle = () => {
+    const settle = (caretRow?: string) => {
       const { mode } = latest.current;
       const left = (rows.current ?? []).filter((row) => !hidden.has(row.id));
       closeIfEmpty();
       if (!mode || left.length === 0) return;
+      if (caretRow && caretRow !== mode.changeId) return mode.focus(caretRow);
       if (left.some((row) => row.id === mode.changeId)) return landed(pane, mode.documentId);
       const named = mode.changeId
         ? left.find((row) => row.members?.includes(mode.changeId ?? ""))
@@ -196,7 +198,9 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   useEffect(() => {
     if (!focus || editor.isDestroyed) return;
     const frame = requestAnimationFrame(() => {
-      const element = editor.view.dom.querySelector(`[data-review-row="${CSS.escape(focus)}"]`);
+      const { view } = editor;
+      if (caretReviewRow(view) === focus) return;
+      const element = view.dom.querySelector(`[data-review-row="${CSS.escape(focus)}"]`);
       element?.scrollIntoView({ block: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
