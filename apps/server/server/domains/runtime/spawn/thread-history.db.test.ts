@@ -197,6 +197,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           ],
         });
       }
+      const longCompactionSummary = [
+        "Earlier turns settled the harbor chase.",
+        ...Array.from(
+          { length: 70 },
+          (_, idx) =>
+            `Section ${idx + 1}: Kael met Mira at the salt dock, agreed on the ferry schedule, and logged the harbour ledger discrepancy for chapter revision.`,
+        ),
+        "TAIL_MARKER_SECTION_FINAL: harbor ferry departs at dawn.",
+      ].join("\n");
       await appendTurn({
         role: "compaction",
         promptBakeId: compactedBake.id,
@@ -204,8 +213,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         blocks: [
           {
             blockType: "text",
-            modelText: "Earlier turns settled the harbor chase.",
-            content: { text: "Earlier turns settled the harbor chase." },
+            modelText: longCompactionSummary,
+            content: { text: longCompactionSummary },
           },
         ],
       });
@@ -246,8 +255,29 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(renderedTail).toContain(
         "Compaction summary:\nEarlier turns settled the harbor chase.",
       );
+      expect(renderedTail).toMatch(
+        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c1","from":5\}\)\]/,
+      );
+      expect(renderedTail).not.toContain("TAIL_MARKER_SECTION_FINAL");
       expect(renderedTail).toContain("[4] assistant");
       expect(renderedTail).toContain("[5] user");
+
+      // Opening the window at the compaction's opening ordinal renders the summary in full
+      const expandedCompaction = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { ref: "c1", from: 5 },
+        tokenizer: "o200k",
+      });
+      expect("output" in expandedCompaction).toBe(true);
+      if ("output" in expandedCompaction) {
+        const renderedExpanded = renderHistoryResult(expandedCompaction.output);
+        expect(renderedExpanded).toContain(
+          "TAIL_MARKER_SECTION_FINAL: harbor ferry departs at dawn.",
+        );
+        expect(renderedExpanded).not.toContain('thread_history({"ref":"c1","from":5})');
+      }
 
       // Out-of-range from clamps to last page with header note
       const clamped = await readThreadHistory({
@@ -589,6 +619,118 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const text = renderHistoryResult(kaelSearch.output);
         expect(text).toContain('Search "salt-marsh" in c1 — 1 match');
         expect(text).toContain('Open: thread_history({"ref":"c1","around":2})');
+      }
+
+      // Capped scan reports where it stopped and gives a continuation call that finds later matches
+      const bulkTurns: Array<typeof schema.turns.$inferInsert> = [];
+      const bulkBlocks: Array<typeof schema.turnBlocks.$inferInsert> = [];
+      let parentId = lastTurnId;
+      for (let i = 0; i < 605; i += 1) {
+        const id = crypto.randomUUID() as TurnId;
+        const pos = nextPosition++;
+        bulkTurns.push({
+          id,
+          threadId: OWNER_THREAD_ID,
+          parentTurnId: parentId,
+          position: pos,
+          role: "user",
+          origin: "writer",
+          status: "complete",
+          totalInputTokens: 0,
+          totalOutputTokens: 0,
+          totalCostUsd: "0",
+          responseCount: 0,
+        } as never);
+        bulkBlocks.push({
+          id: crypto.randomUUID(),
+          turnId: id,
+          blockType: "text",
+          sequence: 0,
+          modelText: "CAPPED_FALSE_POSITIVE_TOKEN",
+          content: {
+            type: "reference",
+            kind: "document",
+            documentId: "00000000-0000-4000-8000-0000000007d1",
+            uri: "ch1.md",
+            text: "@ch1.md",
+            read: { revision: "1", result: { text: "CAPPED_FALSE_POSITIVE_TOKEN" } },
+          },
+        } as never);
+        parentId = id;
+      }
+      const realMatchTurnId = crypto.randomUUID() as TurnId;
+      bulkTurns.push({
+        id: realMatchTurnId,
+        threadId: OWNER_THREAD_ID,
+        parentTurnId: parentId,
+        position: nextPosition++,
+        role: "user",
+        origin: "writer",
+        status: "complete",
+        totalInputTokens: 0,
+        totalOutputTokens: 0,
+        totalCostUsd: "0",
+        responseCount: 0,
+      } as never);
+      bulkBlocks.push({
+        id: crypto.randomUUID(),
+        turnId: realMatchTurnId,
+        blockType: "text",
+        sequence: 0,
+        modelText: "Real discussion of CAPPED_FALSE_POSITIVE_TOKEN at the end.",
+        content: { text: "Real discussion of CAPPED_FALSE_POSITIVE_TOKEN at the end." },
+      } as never);
+      await db.insert(schema.turns).values(bulkTurns);
+      await db.insert(schema.turnBlocks).values(bulkBlocks);
+      lastTurnId = realMatchTurnId;
+      await db
+        .update(schema.threads)
+        .set({ activeLeafTurnId: realMatchTurnId })
+        .where(eq(schema.threads.id, OWNER_THREAD_ID));
+
+      const cappedSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller: await requireThread(OWNER_THREAD_ID),
+        input: { query: "CAPPED_FALSE_POSITIVE_TOKEN", limit: 5, before: 700 },
+        tokenizer: "o200k",
+      });
+      expect("output" in cappedSearch && cappedSearch.output.view === "search").toBe(true);
+      if ("output" in cappedSearch && cappedSearch.output.view === "search") {
+        expect(cappedSearch.output.matches).toEqual([]);
+        expect(cappedSearch.output.scanStoppedAt).toBe(602);
+        expect(cappedSearch.output.continueSearch).toEqual({
+          ref: "c1",
+          query: "CAPPED_FALSE_POSITIVE_TOKEN",
+          from: 603,
+          before: 700,
+          limit: 5,
+        });
+        const renderedCapped = renderHistoryResult(cappedSearch.output);
+        expect(renderedCapped).toContain(
+          'Search "CAPPED_FALSE_POSITIVE_TOKEN" in c1 — 0 matches so far (scan stopped at turn 602)',
+        );
+        expect(renderedCapped).toContain(
+          'Continue: thread_history({"ref":"c1","query":"CAPPED_FALSE_POSITIVE_TOKEN","from":603,"before":700,"limit":5})',
+        );
+
+        const nextSearch = cappedSearch.output.continueSearch;
+        if (!nextSearch) throw new Error("Expected continueSearch on capped scan");
+        const resumedSearch = await readThreadHistory({
+          repos,
+          registry,
+          caller: await requireThread(OWNER_THREAD_ID),
+          input: nextSearch,
+          tokenizer: "o200k",
+        });
+        expect("output" in resumedSearch && resumedSearch.output.view === "search").toBe(true);
+        if ("output" in resumedSearch && resumedSearch.output.view === "search") {
+          expect(resumedSearch.output.scanStoppedAt).toBeUndefined();
+          expect(resumedSearch.output.matches.map((m) => m.number)).toEqual([608]);
+          const renderedResumed = renderHistoryResult(resumedSearch.output);
+          expect(renderedResumed).toContain('Search "CAPPED_FALSE_POSITIVE_TOKEN" in c1 — 1 match');
+          expect(renderedResumed).not.toContain("Continue:");
+        }
       }
     });
 

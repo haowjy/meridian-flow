@@ -16,17 +16,21 @@ A direct handoff connects its destination and the owner of the cutoff in both di
 it grants no access to earlier handoffs or the other side's lineage.
 
 `thread_history` numbers conversation turns continuously (`1..N`) across compactions,
-rendering compactions as inline markers rather than page barriers. Parameter combinations
-never refuse (`expand` > `query` > `around` > `from`/`before` > tail), and out-of-range
-ordinals clamp to the last page. In-progress turns keep their ordinal in the `In progress:`
-section.
+rendering compactions as inline markers rather than page barriers. Inline compaction
+summaries cap at 600 tokens with a `from: N` hint unless the window opens at that
+compaction's opening ordinal (`from: N`), which renders the summary in full against the
+page budget. Parameter combinations never refuse (`expand` > `query` > `around` >
+`from`/`before` > tail), and out-of-range ordinals clamp to the last page. In-progress
+turns keep their ordinal in the `In progress:` section.
 
 When a handed-off chat reads its cutoff owner and the owner has switched branches before
 the cutoff, `thread_history` anchors the read at `originTurnId` so seed ordinals stay valid.
 
 `query` uses a two-stage search (SQL `strpos` candidate pre-filter followed by projection
 matching on `describeBlock` output) so elided `@`-reference bodies and `write`/`edit`
-document payloads never produce false positives or leak into snippets.
+document payloads never produce false positives or leak into snippets. When the candidate
+batch cap stops a scan before the range finishes, the result states the last scanned turn
+and gives a `from: K+1` continuation call rather than reporting a final count.
 
 Expanded edit quotes are dated evidence, not current document reads; compaction drops them but keeps history results with no quoted edits.
 

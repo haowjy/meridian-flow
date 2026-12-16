@@ -323,21 +323,43 @@ function projectTurnBlocks(input: {
   return { described };
 }
 
-function projectCompactionSummary(
-  turn: Turn,
-  blocks: readonly Block[],
-  registry: ToolRegistry,
-  cap: ReturnType<typeof capper>["cap"],
-): CompactionSummaryView {
-  const { described } = projectTurnBlocks({ turn, blocks, registry });
+function projectCompactionSummary(input: {
+  turn: Turn;
+  blocks: readonly Block[];
+  startOrdinal: number;
+  expandFull: boolean;
+  registry: ToolRegistry;
+  cap: ReturnType<typeof capper>["cap"];
+  tokens: ReturnType<typeof capper>["tokens"];
+}): { view: CompactionSummaryView; usedTokens: number } {
+  const { described } = projectTurnBlocks({
+    turn: input.turn,
+    blocks: input.blocks,
+    registry: input.registry,
+  });
   const text = described
     .flatMap(({ item }) => (item.kind === "message" ? [item.text] : []))
     .join("\n")
     .trim();
-  const capped = cap(text, COMPACTION_SUMMARY_TOKENS);
+  if (input.expandFull) {
+    return {
+      view: { text, startOrdinal: input.startOrdinal },
+      usedTokens: input.tokens(text),
+    };
+  }
+  const capped = input.cap(text, COMPACTION_SUMMARY_TOKENS);
   return {
-    text: capped.text,
-    ...(capped.truncated ? { truncated: true as const } : {}),
+    view: {
+      text: capped.text,
+      startOrdinal: input.startOrdinal,
+      ...(capped.truncated
+        ? {
+            truncated: true as const,
+            truncatedTokens: Math.max(1, capped.totalTokens - capped.shownTokens),
+          }
+        : {}),
+    },
+    usedTokens: capped.shownTokens,
   };
 }
 
@@ -614,11 +636,30 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
       ? Math.max(PREVIEW_FLOOR, Math.floor(PREVIEW_SHARE / (windowSize - 1)))
       : PREVIEW_TOKENS;
 
+  const pendingCompactions = window.windowCompactions.map((c) => {
+    const projected = projectCompactionSummary({
+      turn: c.turn,
+      blocks: c.blocks,
+      startOrdinal: c.startOrdinal,
+      expandFull: mode.kind === "from" && mode.from === c.startOrdinal,
+      registry: p.registry,
+      cap,
+      tokens,
+    });
+    return {
+      startOrdinal: c.startOrdinal,
+      position: c.turn.position,
+      ...projected,
+    };
+  });
+
   const builtByTurnId = new Map<
     string,
     { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] }
   >();
-  let previewsUsed = systemPrompt ? tokens(systemPrompt) : 0;
+  let previewsUsed =
+    (systemPrompt ? tokens(systemPrompt) : 0) +
+    pendingCompactions.reduce((sum, c) => sum + c.usedTokens, 0);
 
   // Project non-focus settled turns first so the focus turn receives the remaining page budget.
   for (const entry of settledEntries) {
@@ -659,11 +700,6 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
 
   const documents: DocumentRevisionEvidence[] = [];
   const settled: HistoryTurn[] = [];
-  const pendingCompactions = window.windowCompactions.map((c) => ({
-    startOrdinal: c.startOrdinal,
-    position: c.turn.position,
-    view: projectCompactionSummary(c.turn, c.blocks, p.registry, cap),
-  }));
   let compactionIdx = 0;
 
   for (const entry of settledEntries) {
@@ -769,10 +805,12 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
   const matches: HistorySearchMatch[] = [];
   const documents: DocumentRevisionEvidence[] = [];
   let hasMore = false;
+  let scanCapped = false;
   let afterOrdinal: number | undefined;
   const batchSize = Math.max(limit * 3, 60);
 
   for (let batch = 0; batch < MAX_SEARCH_BATCHES; batch += 1) {
+    const isLastBatch = batch === MAX_SEARCH_BATCHES - 1;
     const { candidates, owners } = await searchConversationCandidates(repos, target, {
       query,
       blockTypes,
@@ -781,11 +819,14 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
       from: input.from,
       before: input.before,
       afterOrdinal,
-      limit: batchSize,
+      limit: isLastBatch ? batchSize + 1 : batchSize,
     });
     if (candidates.length === 0) break;
 
-    for (const candidate of candidates) {
+    const hasMoreCandidates = isLastBatch && candidates.length > batchSize;
+    const page = hasMoreCandidates ? candidates.slice(0, batchSize) : candidates;
+
+    for (const candidate of page) {
       afterOrdinal = candidate.ordinal;
       const { turn, blocks, ordinal } = candidate;
       const live = !isTerminalTurnStatus(turn.status);
@@ -832,7 +873,29 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
     }
 
     if (hasMore || candidates.length < batchSize) break;
+    if (hasMoreCandidates) scanCapped = true;
   }
+
+  const scanStoppedAt =
+    scanCapped &&
+    afterOrdinal !== undefined &&
+    (input.before === undefined || afterOrdinal + 1 < input.before)
+      ? afterOrdinal
+      : undefined;
+  const continueSearch: ThreadHistoryInput | undefined =
+    scanStoppedAt !== undefined
+      ? {
+          ref: target.ref as string,
+          query,
+          from: scanStoppedAt + 1,
+          ...(input.before !== undefined ? { before: input.before } : {}),
+          ...(userOnly ? { user_only: true } : {}),
+          ...(input.include !== undefined && input.include.length > 0
+            ? { include: input.include }
+            : {}),
+          ...(input.limit !== undefined ? { limit: input.limit } : {}),
+        }
+      : undefined;
 
   const result: HistoryResult = {
     ref: target.ref as string,
@@ -840,6 +903,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
     query,
     matches,
     hasMore,
+    ...(scanStoppedAt !== undefined ? { scanStoppedAt, continueSearch } : {}),
   };
   return { output: result, metadata: { documentRevisions: uniqueDocuments(documents) } };
 }

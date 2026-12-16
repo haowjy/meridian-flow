@@ -57,7 +57,9 @@ export type HistoryItem =
 
 export interface CompactionSummaryView {
   text: string;
+  startOrdinal?: number;
   truncated?: true;
+  truncatedTokens?: number;
 }
 
 export interface HistoryTurn {
@@ -113,6 +115,8 @@ export type HistoryResult =
       query: string;
       matches: HistorySearchMatch[];
       hasMore: boolean;
+      scanStoppedAt?: number;
+      continueSearch?: ThreadHistoryInput;
     };
 
 const call = (input: ThreadHistoryInput) => `thread_history(${JSON.stringify(input)})`;
@@ -254,8 +258,17 @@ function reportBlock(result: { ref: string }, turn: HistoryTurn, report: SavedRe
   );
 }
 
-function renderCompactionSummary(summary: CompactionSummaryView): string {
-  return `Compaction summary:\n${summary.text}${summary.truncated ? "\n[compaction summary truncated]" : ""}`;
+function renderCompactionSummary(result: { ref: string }, summary: CompactionSummaryView): string {
+  if (!summary.truncated) return `Compaction summary:\n${summary.text}`;
+  const extra =
+    summary.truncatedTokens !== undefined
+      ? `+${formatNumber(summary.truncatedTokens)} tokens`
+      : null;
+  if (summary.startOrdinal !== undefined) {
+    const openCall = call({ ref: result.ref, from: summary.startOrdinal });
+    return `Compaction summary:\n${summary.text}\n${extra ? `[${extra}: ${openCall}]` : `(truncated: ${openCall})`}`;
+  }
+  return `Compaction summary:\n${summary.text}\n${extra ? `[${extra} truncated]` : "[compaction summary truncated]"}`;
 }
 
 function renderTurn(
@@ -301,15 +314,21 @@ function renderTurn(
 }
 
 function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>): string {
+  const matchCount = `${result.matches.length} ${result.matches.length === 1 ? "match" : "matches"}`;
   const countText = result.hasMore
     ? `showing first ${result.matches.length} matches (more exist; narrow query or pass from/before)`
-    : `${result.matches.length} ${result.matches.length === 1 ? "match" : "matches"}`;
+    : result.scanStoppedAt !== undefined
+      ? `${matchCount} so far (scan stopped at turn ${result.scanStoppedAt})`
+      : matchCount;
   const blocks = [`Search ${JSON.stringify(result.query)} in ${result.ref} — ${countText}`];
   for (const match of result.matches) {
     const meta = `${match.from ? ` (from ${match.from})` : ""}${match.at ? `  ${match.at}` : ""}`;
     blocks.push(
       `[${match.number}] ${match.label}${meta}: ${match.snippet}\n  Open: ${call({ ref: result.ref, around: match.number })}`,
     );
+  }
+  if (result.continueSearch !== undefined) {
+    blocks.push(`Continue: ${call(result.continueSearch)}`);
   }
   return blocks.join("\n\n");
 }
@@ -358,7 +377,7 @@ export function renderHistoryResult(result: HistoryResult): string {
   for (const turn of result.turns) {
     if (turn.compactionsBefore) {
       for (const summary of turn.compactionsBefore) {
-        blocks.push(renderCompactionSummary(summary));
+        blocks.push(renderCompactionSummary(result, summary));
       }
     }
     blocks.push(renderTurn(result, turn, false));
@@ -366,7 +385,7 @@ export function renderHistoryResult(result: HistoryResult): string {
 
   if (result.view === "page" && result.trailingCompactions) {
     for (const summary of result.trailingCompactions) {
-      blocks.push(renderCompactionSummary(summary));
+      blocks.push(renderCompactionSummary(result, summary));
     }
   }
 
