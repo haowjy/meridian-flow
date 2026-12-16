@@ -161,10 +161,12 @@ export function PickerSeparator({ className }: { className?: string }) {
 export function PickerResults({
   bound = "popover",
   stale = false,
+  className,
   children,
 }: {
   bound?: "popover" | "fill";
   stale?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -214,6 +216,7 @@ export function PickerResults({
         "app-scroll flex flex-col gap-1 transition-opacity",
         bound === "popover" ? "max-h-72" : "min-h-0 flex-1",
         stale && "opacity-60",
+        className,
       )}
     >
       <ScrollContainerProvider value={scroller}>{children}</ScrollContainerProvider>
