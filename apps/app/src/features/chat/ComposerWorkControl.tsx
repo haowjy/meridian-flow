@@ -3,8 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { Work } from "@meridian/contracts/works";
 import { useAccountEpochSignal } from "@/client/account/account-context";
 import { announce } from "@/client/announcements";
-import { isMeridianApiError } from "@/client/api/http-client";
-import { useRebindThreadWork } from "@/client/query/useRebindThreadWork";
+import { useSetChatWork } from "@/client/query/draft-commands";
 import { useWorks } from "@/client/query/useWorks";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -23,26 +22,29 @@ export function useComposerWorkToolbarControl({
   threadId: string;
   work: Work;
 }): ComposerToolbarControl {
-  const { nameOf } = useWorks(projectId);
-  const mutation = useRebindThreadWork(projectId, threadId);
+  const { works, noWork, nameOf } = useWorks(projectId);
+  const setChatWork = useSetChatWork(projectId, threadId);
   const accountSignal = useAccountEpochSignal();
   const name = nameOf(work);
+  const previousWorkId = work.isNoWork ? null : work.id;
   const panel = useWorkToolbarPanel({
     projectId,
     ariaLabel: t`Change work for this chat`,
     currentWorkId: work.id,
     onChoose: (target) => {
       if (target.id === work.id) return;
-      mutation.mutate(target, {
-        onSuccess: ({ after, changed }) => {
-          if (changed && !accountSignal.aborted) {
-            const current = nameOf({ id: after.workId, name: after.name, isNoWork: !after.handle });
-            announce(t`This chat now uses ${current}.`);
-          }
+      void setChatWork(target, {
+        onSuccess: ({ workId }) => {
+          if (workId === previousWorkId || accountSignal.aborted) return;
+          const after =
+            workId === null
+              ? noWork
+              : (works?.find((candidate) => candidate.id === workId) ?? target);
+          if (!after) return;
+          announce(t`This chat now uses ${nameOf(after)}.`);
         },
         onError: (error) => {
-          if (accountSignal.aborted || !isMeridianApiError(error) || (error.status ?? 500) >= 500)
-            return;
+          if (accountSignal.aborted) return;
           notifyFailure({
             key: `thread-work:${threadId}`,
             title: t`Couldn't change Work`,
