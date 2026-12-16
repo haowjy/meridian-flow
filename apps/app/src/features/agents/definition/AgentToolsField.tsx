@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
-import { isAgentTool, isDocumentEditCapability, TOOL_CATALOG } from "@meridian/contracts/agents";
+import type { ToolCatalog } from "@meridian-flow/mars-schema";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -12,18 +12,38 @@ import { toolLabel } from "../tool-label";
 import type { AnchoredFindings } from "./anchored-findings";
 import { FieldFindings, PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { flowToolCatalog } from "./field-catalog";
 import { readAgentToolRules, summarizeTools, type ToolAction } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
-function isFlowToolKey(capability: string, action: ToolAction): boolean {
+function collectFlowNativeTools(catalog: ToolCatalog | null): ReadonlySet<string> {
+  const names = new Set<string>();
+  if (!catalog) return names;
+  for (const cap of catalog.capabilities) {
+    if (cap.native?.kind === "tools") {
+      for (const tool of cap.native.tools) names.add(tool);
+    } else if (cap.native?.kind === "scoped-tools") {
+      for (const tool of cap.native.unscoped) names.add(tool);
+      for (const tool of cap.native.scoped) names.add(tool);
+    }
+  }
+  if (catalog.mcp.support.kind === "connection-tools") {
+    for (const tool of catalog.mcp.support.tools) names.add(tool);
+  }
+  return names;
+}
+
+function isFlowToolKey(
+  capability: string,
+  action: ToolAction,
+  nativeTools: ReadonlySet<string>,
+): boolean {
   try {
     const rule = loadedMars()?.project([{ capability, action }], "meridian-flow").rules[0];
     if (!rule) return false;
-    if (rule.status === "unknown") {
-      const { capability: name } = rule.rule;
-      return isAgentTool(name) || isDocumentEditCapability(name);
-    }
-    return rule.status !== "absent";
+    if (rule.status === "absent") return false;
+    if (rule.status === "unknown") return nativeTools.has(rule.rule.capability);
+    return true;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "input.invalid") return false;
     throw error;
@@ -53,8 +73,36 @@ export function AgentToolsField({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [unaddressable, setUnaddressable] = useState(false);
 
+  const catalog = flowToolCatalog();
+  const nativeTools = collectFlowNativeTools(catalog);
   const existingKeys = new Set(rules.map(([key]) => key));
-  const pickableTools = ["*", ...TOOL_CATALOG].filter((key) => !existingKeys.has(key));
+  const pickableTools: Array<{ key: string; label: string; detail?: string }> = catalog
+    ? [
+        ...(existingKeys.has(catalog.wildcard)
+          ? []
+          : [
+              {
+                key: catalog.wildcard,
+                label: toolLabel(catalog.wildcard) ?? catalog.wildcard,
+                detail: t`Default for tools not listed`,
+              },
+            ]),
+        ...catalog.capabilities
+          .filter(
+            (cap) =>
+              cap.native !== null && cap.native.kind !== "absent" && !existingKeys.has(cap.name),
+          )
+          .map((cap) => ({
+            key: cap.name,
+            label: toolLabel(cap.name) ?? cap.name,
+            detail:
+              cap.native?.kind === "tools" &&
+              (cap.native.tools.length > 1 || cap.native.tools[0] !== cap.name)
+                ? `${cap.name} → ${cap.native.tools.join(", ")}`
+                : cap.name,
+          })),
+      ]
+    : [];
   const summary = summarizeTools(rules);
 
   const fieldFindings = findings.get("field:tools");
@@ -102,7 +150,7 @@ export function AgentToolsField({
         {rules.map(([key, action]) => {
           const base = key.replace(/\(.*$/, "");
           const isPlain = base === key;
-          const isFlow = isFlowToolKey(key, action);
+          const isFlow = isFlowToolKey(key, action, nativeTools);
           const plainLabel = isPlain ? toolLabel(key) : null;
           const showAsk = action === "ask";
           const rowFindings = findings.get(`tools:${key}`);
@@ -210,22 +258,19 @@ export function AgentToolsField({
               </ListLine>
             ) : (
               <ul className="flex flex-col">
-                {pickableTools.map((toolKey) => {
-                  const label = toolLabel(toolKey) ?? toolKey;
-                  return (
-                    <li key={toolKey}>
-                      <ListRow
-                        density="menu"
-                        title={label}
-                        detail={toolKey !== "*" ? toolKey : undefined}
-                        onOpen={() => {
-                          setPickerOpen(false);
-                          addRule(toolKey);
-                        }}
-                      />
-                    </li>
-                  );
-                })}
+                {pickableTools.map((option) => (
+                  <li key={option.key}>
+                    <ListRow
+                      density="menu"
+                      title={option.label}
+                      detail={option.detail}
+                      onOpen={() => {
+                        setPickerOpen(false);
+                        addRule(option.key);
+                      }}
+                    />
+                  </li>
+                ))}
               </ul>
             )}
           </ResponsivePicker>

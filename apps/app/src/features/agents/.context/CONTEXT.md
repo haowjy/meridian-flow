@@ -44,12 +44,19 @@ and stays read-only there.
 
 Generic rows and `+ Add` read Mars's `fieldCatalog(kind)` for value shapes,
 defaults and summaries, falling back to shape inference only for keys Mars
-doesn't read. Unknown and retired keys take their marks from Mars's live
-diagnostics (`field.unknown` is Info, so it comes from `reading.diagnostics`
-rather than `shownFindings`). `flow-use.ts` classifies every Mars field as
-`uses`, `ignores` (shown muted and editable with "Flow doesn't use this") or
-`describes`, typed against Mars's field interfaces so a Mars bump with a new
-field fails typecheck until classified.
+doesn't read. Specialized rows (such as `models`) own only the fields they
+render and delegate remaining nested fields (such as per-model `sandbox`,
+`approval`, `network`) to `NestedObjectFieldsEditor`. Tools and effort pickers
+read Mars's `toolCatalog("meridian-flow")` and `effortOptions("meridian-flow")`
+rather than local lists. Unknown and retired keys take their marks from Mars's
+live diagnostics (`field.unknown` is Info, so it comes from
+`reading.diagnostics` rather than `shownFindings`). `flow-use.ts` classifies
+every Mars field (and `ModelEntry` field) as `uses`, `ignores` (shown muted and
+editable with "Flow doesn't use this") or `describes`, typed against Mars's
+field interfaces so a Mars bump with a new field fails typecheck until
+classified. `PropertyPath` accepts numeric sequence indices so edits to nested
+keys and sequence items splice only the changed range at any depth without
+re-emitting untouched entries or dropping their comments.
 
 ## Save and upstream
 

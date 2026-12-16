@@ -1,9 +1,18 @@
 import type { AgentFinding } from "@meridian/contracts/agents";
-import type { Diagnostic, FieldDef, FieldShape, JsonValue } from "@meridian-flow/mars-schema";
+import type {
+  Diagnostic,
+  Effort,
+  FieldDef,
+  FieldShape,
+  JsonValue,
+  ToolCatalog,
+} from "@meridian-flow/mars-schema";
 import { loadedMars } from "@/lib/mars-schema";
 import type { DefinitionKind, ReadableDefinitionReading } from "./definition-reading";
 
 const catalogCache = new Map<DefinitionKind, readonly FieldDef[]>();
+let toolCatalogCache: ToolCatalog | undefined;
+let effortOptionsCache: readonly { value: Effort | "auto"; summary: string }[] | undefined;
 
 export function definitionFieldCatalog(kind: DefinitionKind): readonly FieldDef[] {
   const cached = catalogCache.get(kind);
@@ -13,6 +22,22 @@ export function definitionFieldCatalog(kind: DefinitionKind): readonly FieldDef[
   const defs = mars.fieldCatalog(kind);
   catalogCache.set(kind, defs);
   return defs;
+}
+
+export function flowToolCatalog(): ToolCatalog | null {
+  if (toolCatalogCache) return toolCatalogCache;
+  const mars = loadedMars();
+  if (!mars) return null;
+  toolCatalogCache = mars.toolCatalog("meridian-flow");
+  return toolCatalogCache;
+}
+
+export function flowEffortOptions(): readonly { value: Effort | "auto"; summary: string }[] {
+  if (effortOptionsCache) return effortOptionsCache;
+  const mars = loadedMars();
+  if (!mars) return [];
+  effortOptionsCache = mars.effortOptions("meridian-flow");
+  return effortOptionsCache;
 }
 
 export function initialValueForShape(

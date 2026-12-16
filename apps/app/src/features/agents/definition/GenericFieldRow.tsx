@@ -52,40 +52,19 @@ function readValueAtPath(
   let current: JsonValue | undefined = reading.frontmatter.find(([k]) => k === path[0])?.[1];
   for (let i = 1; i < path.length; i += 1) {
     if (current === undefined) return undefined;
+    const seg = path[i];
     if (Array.isArray(current)) {
-      const idx = Number(path[i]);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= current.length) return undefined;
-      current = current[idx];
-    } else if (isPlainObject(current)) {
-      current = current[path[i]];
+      if (typeof seg !== "number" || !Number.isInteger(seg) || seg < 0 || seg >= current.length) {
+        return undefined;
+      }
+      current = current[seg];
+    } else if (isPlainObject(current) && typeof seg === "string") {
+      current = current[seg];
     } else {
       return undefined;
     }
   }
   return current;
-}
-
-function applyRelativeObjectChange(
-  root: Record<string, JsonValue>,
-  rel: readonly string[],
-  value: JsonValue | undefined,
-) {
-  let cursor: Record<string, JsonValue> = root;
-  for (let i = 0; i < rel.length - 1; i += 1) {
-    const seg = rel[i];
-    const next = cursor[seg];
-    if (!isPlainObject(next)) {
-      if (value === undefined) return;
-      const created: Record<string, JsonValue> = {};
-      cursor[seg] = created;
-      cursor = created;
-    } else {
-      cursor = next;
-    }
-  }
-  const leaf = rel[rel.length - 1];
-  if (value === undefined) delete cursor[leaf];
-  else cursor[leaf] = value;
 }
 
 const INPUT_CLASS = cn(
@@ -135,7 +114,7 @@ export function GenericFieldRow({
   indent?: boolean;
   write: WriteField;
 }) {
-  const fieldKey = path[path.length - 1];
+  const fieldKey = String(path[path.length - 1]);
   const fieldId = path.join(".");
   const [unaddressable, setUnaddressable] = useState(false);
   const resolvedShape = shape ?? inferFieldShape(value);
@@ -222,7 +201,7 @@ function GenericValueEditor({
   onCommit: (next: JsonValue) => boolean;
   onUnaddressable: (value: boolean) => void;
 }) {
-  const fieldKey = path[path.length - 1];
+  const fieldKey = String(path[path.length - 1]);
 
   switch (shape.type) {
     case "bool":
@@ -261,11 +240,12 @@ function GenericValueEditor({
             </SelectTrigger>
             <SelectContent align="start">
               {shape.values.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  <span>{option.value}</span>
-                  {option.summary ? (
-                    <span className="ml-2 text-muted-foreground">{option.summary}</span>
-                  ) : null}
+                <SelectItem
+                  key={option.value}
+                  value={option.value}
+                  note={option.summary ?? undefined}
+                >
+                  {option.value}
                 </SelectItem>
               ))}
               {current && !hasCurrent ? <SelectItem value={current}>{current}</SelectItem> : null}
@@ -503,26 +483,28 @@ function NestedObjectListEditor({
   onCommit: (next: JsonValue) => boolean;
   onUnaddressable: (value: boolean) => void;
 }) {
-  const makeEntryWrite =
-    (index: number): WriteField =>
-    (changesOrFn, options) =>
-      write((latest) => {
-        const resolved = typeof changesOrFn === "function" ? changesOrFn(latest) : changesOrFn;
+  const removeEntry = (index: number) => {
+    if (held || !editable) return;
+    if (items.length <= 1) {
+      onCommit([]);
+      return;
+    }
+    const ok = write([{ kind: "remove", path: [...path, index] }], { discrete: true });
+    onUnaddressable(!ok);
+  };
+
+  const addEntry = () => {
+    if (held || !editable) return;
+    const ok = write(
+      (latest) => {
         const currentList = readValueAtPath(latest, path);
-        if (!Array.isArray(currentList)) return [];
-        const nextList = currentList.map((item) =>
-          isPlainObject(item) ? structuredClone(item) : item,
-        );
-        const target = nextList[index];
-        if (!isPlainObject(target)) return [];
-        for (const change of resolved) {
-          if (change.kind === "rename") continue;
-          const rel = change.path.slice(path.length + 1);
-          if (rel.length === 0) continue;
-          applyRelativeObjectChange(target, rel, change.kind === "set" ? change.value : undefined);
-        }
-        return [{ kind: "set", path, value: nextList }];
-      }, options);
+        if (!Array.isArray(currentList)) return [{ kind: "set", path, value: [{}] }];
+        return [{ kind: "set", path: [...path, currentList.length], value: {} }];
+      },
+      { discrete: true },
+    );
+    onUnaddressable(!ok);
+  };
 
   return (
     <div className="flex flex-col gap-2">
@@ -539,12 +521,12 @@ function NestedObjectListEditor({
         >
           <NestedObjectFieldsEditor
             editor={editor}
-            path={[...path, String(index)]}
+            path={[...path, index]}
             objectValue={item}
             fields={fields}
             editable={editable}
             held={held}
-            write={makeEntryWrite(index)}
+            write={write}
             onUnaddressable={onUnaddressable}
           />
           {editable ? (
@@ -552,7 +534,7 @@ function NestedObjectListEditor({
               <button
                 type="button"
                 disabled={held}
-                onClick={() => onCommit(items.filter((_, i) => i !== index))}
+                onClick={() => removeEntry(index)}
                 className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-destructive-tint hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-9"
               >
                 <Trash2 aria-hidden className="size-3" />
@@ -570,7 +552,7 @@ function NestedObjectListEditor({
           <button
             type="button"
             disabled={held}
-            onClick={() => onCommit([...items, {}])}
+            onClick={addEntry}
             className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
           >
             <Plus aria-hidden className="size-3" />
@@ -584,11 +566,16 @@ function NestedObjectListEditor({
   );
 }
 
-function NestedObjectFieldsEditor({
+export function NestedObjectFieldsEditor({
   editor,
   path,
   objectValue,
   fields,
+  ownedKeys,
+  flowUseForKey,
+  showUnsetButtons = true,
+  openChild: controlledOpenChild,
+  onOpenChildChange,
   editable,
   held,
   write,
@@ -598,15 +585,27 @@ function NestedObjectFieldsEditor({
   path: PropertyPath;
   objectValue: Record<string, JsonValue>;
   fields: readonly FieldDef[];
+  ownedKeys?: ReadonlySet<string>;
+  flowUseForKey?: (key: string) => FlowUse | undefined;
+  showUnsetButtons?: boolean;
+  openChild?: string | null;
+  onOpenChildChange?: (key: string | null) => void;
   editable: boolean;
   held: boolean;
   write: WriteField;
   onUnaddressable: (value: boolean) => void;
 }) {
-  const [openChild, setOpenChild] = useState<string | null>(null);
+  const [internalOpenChild, setInternalOpenChild] = useState<string | null>(null);
+  const openChild = controlledOpenChild !== undefined ? controlledOpenChild : internalOpenChild;
+  const setOpenChild = onOpenChildChange ?? setInternalOpenChild;
+
   const fieldByKey = new Map(fields.map((def) => [def.key, def]));
-  const presentKeys = Object.keys(objectValue);
-  const unsetFields = fields.filter((def) => def.status === "current" && !(def.key in objectValue));
+  const presentKeys = Object.keys(objectValue).filter((key) => !ownedKeys?.has(key));
+  const unsetFields = showUnsetButtons
+    ? fields.filter(
+        (def) => def.status === "current" && !ownedKeys?.has(def.key) && !(def.key in objectValue),
+      )
+    : [];
 
   const addSubField = (def: FieldDef) => {
     if (held || !editable) return;
@@ -633,8 +632,9 @@ function NestedObjectFieldsEditor({
             value={objectValue[childKey]}
             shape={def?.shape}
             helpSummary={def?.summary}
+            flowUse={flowUseForKey?.(childKey)}
             open={openChild === childKey}
-            onToggle={() => setOpenChild((prev) => (prev === childKey ? null : childKey))}
+            onToggle={() => setOpenChild(openChild === childKey ? null : childKey)}
             editable={editable}
             held={held}
             write={write}
@@ -795,7 +795,7 @@ function GenericTextInput({
   onUnaddressable: (unaddressable: boolean) => void;
 }) {
   const stringValue = value ?? "";
-  const fieldKey = path[path.length - 1];
+  const fieldKey = String(path[path.length - 1]);
   const handlers = useSyncedTextField<
     HTMLTextAreaElement,
     ReadableDefinitionReading,

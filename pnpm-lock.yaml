@@ -184,8 +184,8 @@ settings:
 catalogs:
   default:
     '@meridian-flow/mars-schema':
-      specifier: 0.49.3
-      version: 0.49.3
+      specifier: 0.49.4
+      version: 0.49.4
     '@meridian-flow/runtime':
       specifier: ^0.12.2
       version: 0.12.2
@@ -289,7 +289,7 @@ importers:
         version: 6.12.0(@babel/core@7.29.16(supports-color@7.2.0))(react@19.3.1)
       '@meridian-flow/mars-schema':
         specifier: 'catalog:'
-        version: 0.49.3
+        version: 0.49.4
       '@meridian-flow/runtime':
         specifier: 'catalog:'
         version: 0.12.2(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)
@@ -539,7 +539,7 @@ importers:
         version: 3.1185.0
       '@meridian-flow/mars-schema':
         specifier: 'catalog:'
-        version: 0.49.3
+        version: 0.49.4
       '@meridian-flow/runtime':
         specifier: 'catalog:'
         version: 0.12.2(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)
@@ -2292,8 +2292,8 @@ packages:
       rolldown:
         optional: true
 
-  '@meridian-flow/mars-schema@0.49.3':
-    resolution: {integrity: sha512-pHfspT/OaN55+OaxDE6rV/1FQ7IGpVSl6UBm6A0oMoGAY0c0ngUr0MaMlk11V0NA1kTeuItRnFTALe1Y1vQT9g==}
+  '@meridian-flow/mars-schema@0.49.4':
+    resolution: {integrity: sha512-VO+orvtER4UdNEp6XCj/V/uxvx8Ngnio5VPdwb2sL2pM0SCgac5D3WDYWBa8l0UVGoBunBPdhxxvfqw07Q0Hcg==}
 
   '@meridian-flow/runtime@0.12.2':
     resolution: {integrity: sha512-wjRkAUbLsaDVyuKuRvysF8Upokz5h9eIqbBQh38sCzMHk+cBgNZJN9t6TY6Vd3l6xfWih4D8J8X4Waq1J0yuew==}
@@ -7624,7 +7624,7 @@ snapshots:
       - esbuild
       - supports-color
 
-  '@meridian-flow/mars-schema@0.49.3': {}
+  '@meridian-flow/mars-schema@0.49.4': {}
 
   '@meridian-flow/runtime@0.12.2(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)':
     dependencies:
