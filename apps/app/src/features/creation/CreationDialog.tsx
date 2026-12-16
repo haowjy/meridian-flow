@@ -54,8 +54,8 @@ export function CreationDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl grid-rows-[auto_minmax(0,1fr)] gap-5">
-        <DialogHeader className="text-left sm:text-left">
+      <DialogContent size="form" className="grid-rows-[auto_minmax(0,1fr)]">
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
         </DialogHeader>
@@ -104,9 +104,9 @@ export function CreationDialog({
               </div>
             ) : null}
           </DialogBody>
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="quiet">
                 <Trans>Cancel</Trans>
               </Button>
             </DialogClose>

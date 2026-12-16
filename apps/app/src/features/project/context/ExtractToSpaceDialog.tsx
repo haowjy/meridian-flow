@@ -58,7 +58,7 @@ export function ExtractToSpaceDialog({
 
   return (
     <Dialog open={folder !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="form">
         <DialogHeader>
           <DialogTitle>
             <Trans>Extract to space</Trans>
@@ -101,7 +101,7 @@ export function ExtractToSpaceDialog({
           {failed ? <InlineErrorRow message={t`Couldn't extract folder.`} /> : null}
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={extract.isPending}>
+            <Button type="button" variant="quiet" onClick={onClose} disabled={extract.isPending}>
               <Trans>Cancel</Trans>
             </Button>
             <Button type="submit" disabled={!title.trim() || extract.isPending}>

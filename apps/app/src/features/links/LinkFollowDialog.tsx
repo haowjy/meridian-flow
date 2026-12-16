@@ -44,8 +44,8 @@ export function LinkFollowDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-w-[calc(100vw-2rem)] rounded-lg sm:max-w-md">
-        <DialogTitle>{followOutcomeTitle(outcome)}</DialogTitle>
+      <DialogContent size="form">
+        <DialogTitle className="pr-8">{followOutcomeTitle(outcome)}</DialogTitle>
         <FollowOutcomeContent
           outcome={outcome}
           projectId={projectId}

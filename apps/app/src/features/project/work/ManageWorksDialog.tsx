@@ -167,7 +167,7 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
-      <DialogContent className="flex h-[80svh] max-w-3xl flex-col gap-3">
+      <DialogContent size="manager" className="flex max-h-[75svh] flex-col gap-3">
         <DialogHeader>
           <div className="flex items-center gap-2">
             {view.kind === "work" ? (

@@ -101,14 +101,14 @@ export function CreateOutputDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent size="form" className="flex flex-col">
         <DialogHeader>
           <DialogTitle>
             <Trans>New output</Trans>
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="flex flex-col gap-5 py-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          <DialogBody className="flex flex-col gap-4 py-1">
             <fieldset className="flex flex-col gap-2">
               <legend className={cn(role.groupLabel, "mb-1")}>
                 <Trans>Kind</Trans>

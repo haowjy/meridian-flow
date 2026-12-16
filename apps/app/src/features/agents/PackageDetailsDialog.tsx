@@ -120,8 +120,8 @@ export function PackageDetailsDialog({
   return (
     <>
       <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="flex max-h-[85svh] w-[calc(100vw-1rem)] flex-col overflow-hidden p-5 sm:w-full sm:max-w-md sm:p-6">
-          <DialogHeader className="shrink-0 pr-8 text-left">
+        <DialogContent size="form" className="flex max-h-[85svh] flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className={scopeLabel === title ? "sr-only" : undefined}>
               {scopeLabel}
@@ -390,7 +390,7 @@ export function PackageDetailsDialog({
               {writable && pkg ? (
                 <PackageSave projectId={projectId} pkg={pkg} status={status} />
               ) : null}
-              <Button type="button" variant="outline" size="sm" onClick={onClose}>
+              <Button type="button" variant="quiet" size="sm" onClick={onClose}>
                 <Trans>Close</Trans>
               </Button>
             </div>

@@ -154,7 +154,7 @@ export function FollowOutcomeContent({
       ) : null}
 
       <DialogFooter>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+        <Button type="button" variant="quiet" size="sm" onClick={onClose}>
           {outcome.state === "checking" ? t`Cancel` : t`Close`}
         </Button>
         {outcome.state === "failed" ? (

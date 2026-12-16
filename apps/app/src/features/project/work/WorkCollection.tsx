@@ -321,7 +321,7 @@ function NewWorkButton({ onNew, variant }: { onNew: () => void; variant?: "outli
 
 function StartWork({ onNew }: { onNew: () => void }) {
   return (
-    <div className="flex flex-col items-center px-2 py-16 text-center sm:py-20">
+    <div className="flex flex-col items-center px-2 py-10 text-center sm:py-12">
       <h2 className={role.sectionHeading}>
         <Trans>Start a Work</Trans>
       </h2>

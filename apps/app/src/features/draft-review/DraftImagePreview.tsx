@@ -1,6 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { FileCard } from "@/components/app/FileCard";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAssetImageRenderState } from "@/core/editor/asset-image-render-state";
 
 export type DraftImagePreviewTarget = {
@@ -19,9 +25,7 @@ export function DraftImagePreview({
 }) {
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[min(90vw,48rem)]">
-        {target ? <PreviewBody target={target} /> : null}
-      </DialogContent>
+      <DialogContent size="viewer">{target ? <PreviewBody target={target} /> : null}</DialogContent>
     </Dialog>
   );
 }
@@ -34,8 +38,10 @@ function PreviewBody({ target }: { target: DraftImagePreviewTarget }) {
   });
   return (
     <>
-      <DialogTitle className="truncate">{target.name}</DialogTitle>
-      <DialogDescription>{t`Waiting for your review`}</DialogDescription>
+      <DialogHeader>
+        <DialogTitle className="truncate">{target.name}</DialogTitle>
+        <DialogDescription>{t`Waiting for your review`}</DialogDescription>
+      </DialogHeader>
       <div className="grid min-h-32 place-items-center">
         {state.kind === "file" ? (
           <FileCard

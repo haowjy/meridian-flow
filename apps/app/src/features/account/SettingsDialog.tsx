@@ -179,7 +179,11 @@ export function SettingsDialog() {
           <SectionContent section={section} presentation="phone" />
         </PhoneSettingsContent>
       ) : (
-        <DialogContent className="@container/settings flex h-[min(48rem,calc(100svh-3rem))] max-w-[min(60rem,calc(100%-2rem))] gap-0 overflow-hidden rounded-lg p-0">
+        <DialogContent
+          size="viewer"
+          padding="none"
+          className="@container/settings flex h-[min(48rem,calc(100svh-3rem))] gap-0 overflow-hidden"
+        >
           {/* A container can't query itself, so the direction switch lives one level in. */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col @[40rem]/settings:flex-row">
             <aside className="flex shrink-0 flex-col gap-3 border-b border-border-subtle bg-ink-fill px-3 pt-4 pb-2 @[40rem]/settings:w-52 @[40rem]/settings:gap-4 @[40rem]/settings:border-r @[40rem]/settings:border-b-0 @[40rem]/settings:py-5 @[52rem]/settings:w-56">
