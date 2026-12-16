@@ -375,16 +375,53 @@ const PART_KIND = {
   [DIFF_INSERT]: "added",
 } as const;
 
+function coalesceWhitespaceBridges(parts: WordPart[]): WordPart[] {
+  const out: WordPart[] = [];
+  let i = 0;
+  while (i < parts.length) {
+    if (parts[i].kind === "same") {
+      out.push(parts[i++]);
+      continue;
+    }
+    let removed = "";
+    let added = "";
+    while (i < parts.length) {
+      const part = parts[i];
+      if (part.kind === "removed") {
+        removed += part.text;
+        i++;
+      } else if (part.kind === "added") {
+        added += part.text;
+        i++;
+      } else if (
+        part.text.trim().length === 0 &&
+        i + 1 < parts.length &&
+        parts[i + 1].kind !== "same"
+      ) {
+        removed += part.text;
+        added += part.text;
+        i++;
+      } else {
+        break;
+      }
+    }
+    if (removed) out.push({ kind: "removed", text: removed });
+    if (added) out.push({ kind: "added", text: added });
+  }
+  return out;
+}
+
 export function wordDiff(a: string, b: string): WordPart[] {
   const wa = splitWords(a);
   const wb = splitWords(b);
   let i = 0;
   let j = 0;
-  return diffKeys(wa, wb).map(([op, n]) => {
+  const raw = diffKeys(wa, wb).map(([op, n]) => {
     const from = op === DIFF_INSERT ? wb : wa;
     const at = op === DIFF_INSERT ? j : i;
     if (op !== DIFF_INSERT) i += n;
     if (op !== DIFF_DELETE) j += n;
     return { kind: PART_KIND[op as keyof typeof PART_KIND], text: from.slice(at, at + n).join("") };
   });
+  return coalesceWhitespaceBridges(raw);
 }

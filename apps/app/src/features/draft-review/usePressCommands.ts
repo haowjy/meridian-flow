@@ -17,7 +17,7 @@ import {
   type SkippedPressList,
 } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
-import type { Work } from "@meridian/contracts/works";
+import { type Work, workLifecycleState } from "@meridian/contracts/works";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import {
@@ -467,9 +467,11 @@ export function usePressCommands({
         );
       return step.undo(true);
     };
+    const workEnded = work !== null && workLifecycleState(work) !== "active";
     return {
       projectId,
       work,
+      workEnded,
       draftId,
       drafts,
       noticeKeys: (workWide ? [workKey, ...drafts] : drafts).map(keyOf),

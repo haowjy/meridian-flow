@@ -1,11 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { DraftListScope } from "@meridian/contracts/drafts";
 import { workDraftName } from "@meridian/contracts/drafts";
-import { readSegment, type TreeListRef } from "@meridian/contracts/protocol";
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
-import { Folder as FolderIcon, Loader2, MessageSquare } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -21,8 +20,8 @@ import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
-import { ListLine, ListRow } from "@/components/ui/list-row";
-import { DisclosureMark, LabelNote } from "@/components/ui/marks";
+import { ListLine } from "@/components/ui/list-row";
+import { LabelNote } from "@/components/ui/marks";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileSave } from "@/features/agents/PackageSave";
 import {
@@ -30,21 +29,17 @@ import {
   noticeAction,
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
-import { ChangeKindBadge, DraftFileRow } from "@/features/draft-review/DraftFileRow";
+import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
+import { DraftFolderRow } from "@/features/draft-review/DraftFolderRow";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
   type ChangeGroup,
   groupByChangedFolder,
   groupFiles,
   groupsOf,
-  landingFaultSentence,
   type WorkTreeChanges,
 } from "@/features/draft-review/tree-groups";
-import {
-  folderChangeBadge,
-  folderChangeTooltip,
-  hasApply,
-} from "@/features/draft-review/tree-line";
+import { hasApply } from "@/features/draft-review/tree-line";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
@@ -289,9 +284,11 @@ export function useSpaceChangesView({
     ? "loading"
     : sections.find((section) => section.list.status === "error")?.list;
   const [onlyFolder] = changedFolders;
-  const canApplyAll = canApply && files.every((file) => hasApply(file.item));
+  const canApplyActive = canApply && !controller.workEnded;
+  const canDiscardActive = canDiscard && !controller.workEnded;
+  const canApplyAll = canApplyActive && files.every((file) => hasApply(file.item));
   const spaceActions =
-    hasFiles && (canDiscard || canApplyAll) ? (
+    hasFiles && (canDiscardActive || canApplyAll) ? (
       <ReviewActions
         scope="all"
         density="full"
@@ -300,7 +297,7 @@ export function useSpaceChangesView({
         disabled={controller.dispositionLocked}
         className={nested && !touch ? "gap-1" : undefined}
         onDiscard={
-          canDiscard
+          canDiscardActive
             ? () => {
                 void controller.pressDraft(
                   "discard",
@@ -339,8 +336,8 @@ export function useSpaceChangesView({
           projectId={projectId}
           section={section}
           controller={controller}
-          canApply={canApply}
-          canDiscard={canDiscard}
+          canApply={canApplyActive}
+          canDiscard={canDiscardActive}
           nested={nested}
           touch={touch}
           isOpen={isOpen}
@@ -494,7 +491,7 @@ function DraftChangesSection({
               const folder = item.group.folder;
               if (!folder) return null;
               return (
-                <FolderGroupRow
+                <DraftFolderRow
                   key={`folder:${folder.id}`}
                   folder={folder}
                   depth={item.depth}
@@ -532,52 +529,3 @@ type ChangeItem = { key: string } & (
   | { kind: "folder"; group: ChangeGroup<ReviewFileTarget>; depth: number }
   | { kind: "file"; file: ReviewFileTarget; depth: number }
 );
-
-function FolderGroupRow({
-  folder,
-  depth,
-  open,
-  onToggle,
-  files,
-}: {
-  folder: NonNullable<ChangeGroup<ReviewFileTarget>["folder"]>;
-  depth: number;
-  open: boolean;
-  onToggle: () => void;
-  files: readonly ReviewFileTarget[];
-}) {
-  const { name, change } = folder;
-  const isCommentFolder = readSegment(name).name === COMMENT_FOLDER;
-  const badgeKind = folderChangeBadge(change);
-  const trailing =
-    badgeKind || files.length > 0 ? (
-      <span className="inline-flex shrink-0 items-center gap-1">
-        <ChangeKindBadge kind={badgeKind} />
-        {files.length > 0 ? <DisclosureMark open={open} /> : null}
-      </span>
-    ) : undefined;
-  return (
-    <li data-change-folder={folder.id}>
-      <ListRow
-        icon={isCommentFolder ? MessageSquare : FolderIcon}
-        depth={depth}
-        onOpen={onToggle}
-        crossedOut={change.kind === "deleted"}
-        tooltip={folderChangeTooltip(change) ?? undefined}
-        controlProps={files.length > 0 ? { "aria-expanded": open } : undefined}
-        trailing={trailing}
-        title={isCommentFolder ? t`Comments` : name}
-        below={
-          folder.fault ? (
-            <div className="pl-1">
-              <InlineErrorRow
-                message={landingFaultSentence(folder.fault)}
-                className="p-0 text-xs"
-              />
-            </div>
-          ) : null
-        }
-      />
-    </li>
-  );
-}

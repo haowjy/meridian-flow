@@ -1,23 +1,60 @@
 import { t } from "@lingui/core/macro";
-import { Plural, Trans } from "@lingui/react/macro";
+import { Plural } from "@lingui/react/macro";
 import { useRef, useState } from "react";
+import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { DraftNoticeLine, noticeAction } from "@/features/draft-review/CommandNotice";
 import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
+import { DraftFolderRow } from "@/features/draft-review/DraftFolderRow";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
+import { type ChangeGroup, groupFiles } from "@/features/draft-review/tree-groups";
 import { hasApply } from "@/features/draft-review/tree-line";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import type { DraftDockModel } from "./useDraftDock";
 
+type DockItem = { key: string } & (
+  | { kind: "folder"; group: ChangeGroup<ReviewFileTarget>; depth: number }
+  | { kind: "file"; file: ReviewFileTarget; depth: number }
+);
+
+function flattenGroups(
+  groups: readonly ChangeGroup<ReviewFileTarget>[],
+  folded: ReadonlySet<string>,
+  depth = 0,
+): DockItem[] {
+  const items: DockItem[] = [];
+  for (const group of groups) {
+    if (group.folder) {
+      items.push({ key: `folder:${group.folder.id}`, kind: "folder", group, depth });
+      if (folded.has(group.folder.id)) continue;
+    }
+    const childDepth = group.folder ? depth + 1 : depth;
+    for (const file of group.files) {
+      items.push({ key: file.documentId, kind: "file", file, depth: childDepth });
+    }
+    items.push(...flattenGroups(group.inner, folded, childDepth));
+  }
+  return items;
+}
+
 export function DraftDock({ dock }: { dock: DraftDockModel }) {
   const [expanded, setExpanded] = useState(false);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const touch = useCoarsePointer();
 
   const root = useRef<HTMLDivElement>(null);
   useFocusSuccession(root, dock.mounted, noticeAction);
-  const count = dock.files.length;
+  const count = dock.totalCount;
   if (!dock.mounted) return null;
+
+  const toggleFolder = (folderId: string) =>
+    setFolded((current) => {
+      const next = new Set(current);
+      if (!next.delete(folderId)) next.add(folderId);
+      return next;
+    });
+  const items = expanded && count > 0 ? flattenGroups(dock.groups, folded) : [];
 
   return (
     <div
@@ -49,7 +86,17 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
           >
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-jade-text" />
             <span className="min-w-0 truncate text-foreground">
-              <Plural value={count} one="# document changed" other="# documents changed" />
+              {dock.files.length > 0 && dock.folderCount === 0 ? (
+                <Plural
+                  value={dock.files.length}
+                  one="# document changed"
+                  other="# documents changed"
+                />
+              ) : dock.files.length === 0 && dock.folderCount > 0 ? (
+                <Plural value={dock.folderCount} one="# folder changed" other="# folders changed" />
+              ) : (
+                <Plural value={count} one="# change" other="# changes" />
+              )}
             </span>
           </FoldToggle>
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: Stops the verb buttons from also toggling this row. */}
@@ -74,35 +121,40 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
           </div>
         </div>
       ) : null}
-      {expanded && count > 0 ? (
+      {expanded && items.length > 0 ? (
         <ul className={"app-scroll max-h-[min(40svh,20rem)] px-1"}>
-          {dock.files.map((file) => (
-            <DraftFileRow
-              key={file.documentId}
-              projectId={dock.projectId}
-              draftId={dock.draftId}
-              file={file}
-              depth={0}
-              fault={null}
-              active={false}
-              canApply={file.canApply && hasApply(file.item)}
-              canDiscard={file.canDiscard}
-              controller={dock.controller}
-              touch={touch}
-            />
-          ))}
+          {items.map((item) => {
+            if (item.kind === "folder") {
+              const folder = item.group.folder;
+              if (!folder) return null;
+              return (
+                <DraftFolderRow
+                  key={item.key}
+                  folder={folder}
+                  depth={item.depth}
+                  open={!folded.has(folder.id)}
+                  onToggle={() => toggleFolder(folder.id)}
+                  files={groupFiles(item.group)}
+                />
+              );
+            }
+            return (
+              <DraftFileRow
+                key={item.key}
+                projectId={dock.projectId}
+                draftId={dock.draftId}
+                file={item.file}
+                depth={item.depth}
+                fault={dock.tree?.faults.get(item.file.documentId) ?? null}
+                active={false}
+                canApply={item.file.canApply && hasApply(item.file.item)}
+                canDiscard={item.file.canDiscard}
+                controller={dock.controller}
+                touch={touch}
+              />
+            );
+          })}
         </ul>
-      ) : null}
-      {dock.more > 0 ? (
-        <div className="flex pr-2 pb-1 pl-[var(--chat-card-pad-x)] @max-[25rem]/dock:pl-1">
-          <button
-            type="button"
-            className="text-button flex items-center text-xs coarse:min-h-11"
-            onClick={dock.showChanges}
-          >
-            <Trans>Show {dock.more} more in the sidebar</Trans>
-          </button>
-        </div>
       ) : null}
     </div>
   );

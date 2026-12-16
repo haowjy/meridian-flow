@@ -287,8 +287,8 @@ export function createLoroRoomTransport({
     mergeVersion(server, joinVersion);
     // Nothing counts as saved on this connection until the server's saved frame says so.
     saved.clear();
-    if (permission === "write") emitAccess("edit");
-    else emitAccess("read", why);
+    access = permission === "write" ? "edit" : "read";
+    readOnlyWhy = permission === "write" ? undefined : why;
     if (presence) {
       presence.resetRemote();
       write({
@@ -304,7 +304,9 @@ export function createLoroRoomTransport({
     sendLacking();
     catchUp = { want: joinVersion, handed: new Map(copy.version()) };
     settleCatchUp();
+    // Emit connected before access so restoring edit access on a rejoined room never flashes offline.
     emitStatus({ kind: "connected" });
+    emitAccess(access, readOnlyWhy);
     emitSaved();
   };
 

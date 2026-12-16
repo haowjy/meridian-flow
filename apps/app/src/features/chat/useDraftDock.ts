@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { refreshTurnCards } from "@/client/query/useTurnLiveLineage";
+import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { useDraftNotice } from "@/features/draft-review/CommandNotice";
+import { type ChangeGroup, groupByChangedFolder } from "@/features/draft-review/tree-groups";
 import { hasApply } from "@/features/draft-review/tree-line";
 import { useBoundWorkDraftCommands } from "@/features/draft-review/usePressCommands";
-import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-store";
-import { useWorkScope } from "@/features/project/use-work-scope";
+import { useDraftsTreeChanges } from "@/features/project/tree-version";
 
 export type DraftDockModel = ReturnType<typeof useDraftDock>;
 
@@ -25,14 +26,15 @@ export function useDraftDock({
     controller.owner.snapshot,
     controller.owner.snapshot,
   );
-  const { projectId, draftId, work } = controller;
+  const { projectId, draftId } = controller;
   const owned = useDraftNotice(draftId);
   const here =
     active && owned?.surface.kind === "strip" && owned.surface.threadId === threadId ? owned : null;
   const notice = here;
   const ownerDrafts = useOwnerDrafts(projectId, draftId);
   const listed = ownerDrafts.files ?? [];
-  const { setWorkId } = useWorkScope(projectId);
+  const versions = useMemo(() => (draftId ? [draftTreeVersion(draftId)] : []), [draftId]);
+  const tree = useDraftsTreeChanges(projectId, versions).get(draftId ?? "") ?? null;
 
   const queryClient = useQueryClient();
   const waiting = listed.map((file) => file.item.itemKey).join();
@@ -43,26 +45,44 @@ export function useDraftDock({
     refreshTurnCards(queryClient);
   }, [queryClient, waiting]);
 
-  const files = listed;
+  const files = controller.workEnded
+    ? listed.map((file) => ({ ...file, canApply: false, canDiscard: false }))
+    : listed;
+  const visibleFolders = useMemo(
+    () => new Set((ownerDrafts.folders ?? []).map((folder) => folder.id)),
+    [ownerDrafts.folders],
+  );
+  const groups: readonly ChangeGroup<(typeof files)[number]>[] = useMemo(() => {
+    if (!tree) return [{ folder: null, files, inner: [] }];
+    return groupByChangedFolder(files, {
+      ...tree,
+      folders: new Set([...tree.folders].filter((id) => visibleFolders.has(id))),
+    });
+  }, [files, tree, visibleFolders]);
+
   const applicable = files.filter((file) => file.canApply && hasApply(file.item));
   const discardable = files.some((file) => file.canDiscard);
-  const more = ownerDrafts.folders?.length ?? 0;
+  const folderCount = ownerDrafts.folders?.length ?? 0;
+  const totalCount = files.length + folderCount;
+  const hasScopeApply =
+    !controller.workEnded && (ownerDrafts.lists?.some((scope) => scope.canApply) ?? false);
+  const hasScopeDiscard =
+    !controller.workEnded && (ownerDrafts.lists?.some((scope) => scope.canDiscard) ?? false);
 
   return {
     controller,
     projectId,
     draftId,
     files,
+    groups,
+    tree,
     notice,
-    mounted: files.length > 0 || notice !== null,
-    more,
-    showChanges: () => {
-      if (work) setWorkId(work.id, "draft");
-      useSidebarTabs.getState().reveal("space", "changes", work?.id);
-    },
-    canApply: applicable.length > 0,
-    canDiscard: discardable,
-    canCommand: files.length > 0 && !generating && !controller.dispositionLocked,
+    mounted: totalCount > 0 || notice !== null,
+    folderCount,
+    totalCount,
+    canApply: applicable.length > 0 || (files.length === 0 && folderCount > 0 && hasScopeApply),
+    canDiscard: discardable || (files.length === 0 && folderCount > 0 && hasScopeDiscard),
+    canCommand: totalCount > 0 && !generating && !controller.dispositionLocked,
     apply: () => void controller.pressDraft("apply"),
     discard: () => void controller.pressDraft("discard"),
   };
