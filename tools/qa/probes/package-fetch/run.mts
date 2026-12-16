@@ -252,6 +252,9 @@ assert.deepEqual(
 assert.deepEqual(
   tagged.leftOut.map(({ path, reason }) => [path, reason]),
   [
+    ["docs/guide.md", "unowned"],
+    ["docs/LICENSE.md", "unowned"],
+    ["README.md", "unowned"],
     ["skills/two/name~abcde", "unstable-path"],
     ["skills/two/r@live/x", "unstable-path"],
     ["skills/two/trailing /keep.txt", "unstable-path"],

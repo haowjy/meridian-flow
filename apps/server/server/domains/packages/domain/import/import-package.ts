@@ -132,6 +132,7 @@ export function createPackageImporter(deps: {
         })),
       });
       const absent = new Set(dropped.map(({ path }) => path));
+      const noted = new Set(source.leftOut.map(({ path }) => path));
       return {
         ok: true,
         revision: { commit: tree.commit, version: tree.version, path: tree.path },
@@ -149,7 +150,9 @@ export function createPackageImporter(deps: {
         plugin: source.plugin?.name ?? null,
         plugins: source.plugins,
         items: source.items.filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath))),
-        leftOut: [...source.leftOut, ...dropped].sort((a, b) => a.path.localeCompare(b.path)),
+        leftOut: [...source.leftOut, ...dropped.filter(({ path }) => !noted.has(path))].sort(
+          (a, b) => a.path.localeCompare(b.path),
+        ),
         findings: [...source.translationFindings, ...findings].map((finding) =>
           losesRestriction(finding) ? { ...finding, restrictionLost: true } : finding,
         ),

@@ -153,6 +153,31 @@ export function importFetchErrorMessage(code: string): string {
   }
 }
 
+export function leftOutReason(reason: string): string {
+  switch (reason) {
+    case "command-not-run":
+      return t`Commands aren't run in Flow`;
+    case "hooks-not-run":
+      return t`Hooks aren't run in Flow`;
+    case "mcp-not-run":
+      return t`MCP servers aren't imported`;
+    case "non-text":
+      return t`Not a text file`;
+    case "too-large":
+      return t`Over 2 MB`;
+    case "link":
+      return t`Symbolic link`;
+    case "unstable-path":
+      return t`Path name isn't supported`;
+    case "plugin-not-in-tree":
+      return t`Not in this repository`;
+    case "unowned":
+      return t`Not part of any Agent or skill`;
+    default:
+      return reason;
+  }
+}
+
 export function openAgentsManager(
   projectId: string,
   selection?: Extract<AgentsManagerSelection, { kind: "builtin" | "package" }>,

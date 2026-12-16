@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
 import {
@@ -46,6 +47,7 @@ import {
   type ImportSource,
   type InspectSuccess,
   inspectImportSource,
+  leftOutReason,
   runAgentImport,
   setImportUrl,
   toggleImportItem,
@@ -476,7 +478,100 @@ function ImportReviewPage({
       {review.dependencies.length > 0 ? (
         <AlsoInstallsSection packageTitle={review.title} dependencies={review.dependencies} />
       ) : null}
+
+      {review.leftOut.length > 0 ? (
+        <LeftOutSection
+          key={`${review.title}:${review.revision.commit}`}
+          leftOut={review.leftOut}
+        />
+      ) : null}
     </>
+  );
+}
+
+const LEFT_OUT_PREVIEW_COUNT = 10;
+
+function LeftOutFileChip({ path }: { path: string }) {
+  return (
+    <span
+      title={path}
+      {...linkChipAttributes({ state: "filled", icon: "file" })}
+      className="mx-0 inline-block max-w-full truncate whitespace-nowrap align-middle text-foreground"
+    >
+      {path}
+    </span>
+  );
+}
+
+function LeftOutSection({ leftOut }: { leftOut: InspectSuccess["leftOut"] }) {
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const byReason = new Map<string, string[]>();
+  for (const entry of leftOut) {
+    const group = byReason.get(entry.reason);
+    if (group) group.push(entry.path);
+    else byReason.set(entry.reason, [entry.path]);
+  }
+  const groups = [...byReason.entries()];
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+        <span>
+          <Trans>Left out</Trans>
+        </span>
+        <span className="tabular-nums">{leftOut.length}</span>
+      </h3>
+      <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
+        {groups.map(([reason, paths]) => {
+          const label = leftOutReason(reason);
+          if (paths.length === 1) {
+            const [path] = paths;
+            return (
+              <li
+                key={`${reason}:${path}`}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3.5 py-2 text-xs"
+              >
+                <LeftOutFileChip path={path} />
+                <span className="text-muted-foreground">{label}</span>
+              </li>
+            );
+          }
+          const isExpanded = expanded.has(reason);
+          const visible = isExpanded ? paths : paths.slice(0, LEFT_OUT_PREVIEW_COUNT);
+          const remaining = paths.length - visible.length;
+          return (
+            <li key={reason} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs">
+              <div className="flex items-baseline gap-2 text-muted-foreground">
+                <span>{label}</span>
+                <span className="tabular-nums">{paths.length}</span>
+              </div>
+              <ul className="flex flex-col gap-1">
+                {visible.map((path) => (
+                  <li key={path} className="flex min-w-0">
+                    <LeftOutFileChip path={path} />
+                  </li>
+                ))}
+              </ul>
+              {remaining > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpanded((current) => {
+                      const next = new Set(current);
+                      next.add(reason);
+                      return next;
+                    })
+                  }
+                  className="focus-ring self-start rounded-sm text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                >
+                  {t`Show ${remaining} more`}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
