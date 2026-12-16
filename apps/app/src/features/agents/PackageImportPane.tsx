@@ -369,7 +369,11 @@ function ReviewStep({
                   <li key={dependency.name}>
                     {dependency.url ? (
                       <a
-                        href={dependency.url}
+                        href={
+                          /^https?:\/\//i.test(dependency.url)
+                            ? dependency.url
+                            : `https://${dependency.url}`
+                        }
                         target="_blank"
                         rel="noreferrer"
                         className="focus-ring inline-flex items-center gap-1 rounded-sm font-medium text-foreground hover:text-jade-text hover:underline"

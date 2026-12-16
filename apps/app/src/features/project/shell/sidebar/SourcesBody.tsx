@@ -1108,7 +1108,7 @@ function FootSource({
 }
 
 const TAB_BUTTON =
-  "focus-ring grid size-6 shrink-0 place-items-center rounded-md transition-colors coarse:size-11";
+  "focus-ring grid size-6 shrink-0 place-items-center rounded-md transition-colors coarse:h-11 coarse:w-9";
 
 function SourceTab({
   source,
