@@ -16,6 +16,7 @@ import { AgentFileState } from "@/features/agents/AgentFileState";
 import { definitionTargetOf } from "@/features/agents/definition/definition-target";
 import {
   DocumentStatePortal,
+  DocumentSubheaderPortal,
   useHasDocumentStateSlot,
 } from "@/features/editor/document-state-slot";
 import type { EditorViewProps } from "@/features/editor/EditorView";
@@ -63,6 +64,8 @@ export function ContextDocumentHost({
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
   const hasToolbarSlot = useHasDocumentStateSlot();
+  const touch = presentation.bindingOwner === "mobile-project-document-host";
+  const AgentStatePortal = touch ? DocumentSubheaderPortal : DocumentStatePortal;
   const shownDraftId = paint?.draft?.draftId ?? null;
   const editable = presentation.editable && !readOnly;
   const renderEditor = (
@@ -152,15 +155,15 @@ export function ContextDocumentHost({
                 />
               ) : null}
               {active && hasToolbarSlot && session.room.kind === "live" && !shownDraftId ? (
-                <DocumentStatePortal>
+                <AgentStatePortal>
                   <AgentFileState
                     projectId={projectId}
                     document={document}
                     session={session}
                     writable={editable}
-                    touch={presentation.bindingOwner === "mobile-project-document-host"}
+                    touch={touch}
                   />
-                </DocumentStatePortal>
+                </AgentStatePortal>
               ) : null}
               <SurfaceErrorBoundary
                 onReset={() => {
