@@ -8,9 +8,10 @@ import {
   type ThreadVisibility,
 } from "@meridian/contracts/threads";
 import { searchLikePatternSql } from "@meridian/database/schema";
+import { markdownParser, markdownPlainText } from "@meridian/markup";
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
-import { searchSnippet, searchTextMatches } from "../../domain/search-text.js";
+import { searchSnippet } from "../../domain/search-text.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { notHandedBackSql } from "./handed-back.js";
@@ -19,6 +20,7 @@ import {
   exactUtcTimestampSql,
   mapProjectChatRow,
   type ProjectChatSqlRow,
+  readableChatSql,
   visibleMcpChangeLogSql,
 } from "./visible-conversation-sql.js";
 
@@ -30,6 +32,8 @@ type RunningHelperSqlRow = {
   created_by_user_id: string;
   last_activity_at_exact: string;
 };
+
+const markdown = markdownParser().freeze();
 
 type MatchedBlockSqlRow = { thread_id: string; turn_id: string; model_text: string };
 
@@ -124,16 +128,8 @@ export function createDrizzleProjectChatFeedRepository(
         FROM threads t
         LEFT JOIN thread_user_state tus
           ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
-        WHERE t.project_id = ${input.projectId}::uuid
-          -- Checked once, apart from the chats, so they stay one newest-first index walk.
-          AND EXISTS (
-            SELECT 1 FROM projects p
-            JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
-            WHERE p.id = ${input.projectId}::uuid AND p.deleted_at IS NULL
-          )
-          AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
+        WHERE ${readableChatSql({ thread: "t", projectId: input.projectId, userId: input.userId })}
           AND t.kind = 'primary'
-          AND t.deleted_at IS NULL
           AND ${visibleMcpChangeLogSql()}
           AND ${workFilter}
           AND ${searchFilter}
@@ -166,13 +162,7 @@ export function createDrizzleProjectChatFeedRepository(
         `)) as unknown as Iterable<RunningHelperSqlRow>,
       );
       const messageMatches = search
-        ? await readMessageMatches(
-            conn,
-            rawRows
-              .filter((row) => !searchTextMatches(row.title, search))
-              .map((row) => row.thread_id),
-            search,
-          )
+        ? await readMessageMatches(conn, primaryIds, search)
         : new Map<string, ProjectChatMatch>();
       const allIds =
         helperRows.length > 0
@@ -222,6 +212,8 @@ async function readMessageMatches(
         threadIds.map((id) => sql`${id}::uuid`),
         sql`, `,
       )}]) AS m(thread_id)
+      -- A chat found by its title needs no message to explain it.
+      JOIN threads t ON t.id = m.thread_id AND t.search_title NOT LIKE ${searchLikePatternSql(search)}
       CROSS JOIN LATERAL (
         SELECT b.turn_id, b.model_text
         FROM turns tr
@@ -236,7 +228,9 @@ async function readMessageMatches(
   );
   const matches = new Map<string, ProjectChatMatch>();
   for (const row of rows) {
-    const cut = searchSnippet(row.model_text, search);
+    // Writers read replies rendered, so the snippet is the message's words without markdown. A
+    // query that only matched markup (a link's address) leaves the chat with no snippet.
+    const cut = searchSnippet(markdownPlainText(markdown.parse(row.model_text)), search);
     if (cut) matches.set(row.thread_id, { turnId: row.turn_id, ...cut });
   }
   return matches;

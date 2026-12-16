@@ -12,8 +12,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [Space chat search](../spawn/thread-search.ts)
 
 History, `thread_search`, read-only report access, and `spawn.from` share one read
-scope: any chat the writer can see in the caller's Space, the chat feed's visibility rule
-([why][kb-reading]). Sending messages has separate authority. A handoff's destination
+scope: any chat the writer can see in the caller's Space while they are a member, the chat
+feed's visibility rule, resolved by `findReadableByRef` ([why][kb-reading]). Sending messages has separate authority. A handoff's destination
 reads its cutoff owner only up to the cutoff.
 
 `thread_search` is the writer's chat search (`searchProjectChats`), not a second matcher.

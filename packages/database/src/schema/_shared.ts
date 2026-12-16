@@ -23,12 +23,13 @@ export const jsonbDefault = (name: string) => jsonb(name).notNull().default(sql`
 export const millicredits = (name: string) => bigint(name, { mode: "number" });
 
 /**
- * The one search normalization (NFKC, lower case, whitespace runs as one space), applied to
- * stored search columns and to queries alike. `normalizeSearchText` in the server is its
- * JavaScript twin; change both together.
+ * The one search normalization: NFKC, then each code point's simple lower case, then runs of
+ * Unicode White_Space as one space. `pg_c_utf8` pins lower() and [[:space:]] to Postgres's own
+ * Unicode tables rather than the host's libc. `normalizeSearchText` in the server implements
+ * the same rule code point by code point; change both together.
  */
 export const searchNormalizedSql = (value: SQL) =>
-  sql`regexp_replace(lower(normalize(${value}, NFKC)), '[[:space:]]+', ' ', 'g')`;
+  sql`regexp_replace(lower(normalize(${value}, NFKC) COLLATE pg_c_utf8), '[[:space:]]+', ' ', 'g')`;
 
 /** A `LIKE` pattern matching `query` anywhere in a column built with `searchNormalizedSql`. */
 export const searchLikePatternSql = (query: string) =>

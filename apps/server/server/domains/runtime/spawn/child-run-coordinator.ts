@@ -80,7 +80,7 @@ export interface ChildRunCoordinatorDeps
   repos: {
     threads: Pick<
       ThreadRepository,
-      "updateSpawnLifecycle" | "findLiveByProjectRef" | "findById" | "lockByIdIncludingDeleted"
+      "updateSpawnLifecycle" | "findReadableByRef" | "findById" | "lockByIdIncludingDeleted"
     >;
     turns: Pick<TurnRepository, "findById">;
     subagentThreads: SubagentThreadFactory;

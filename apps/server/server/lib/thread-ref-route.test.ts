@@ -16,7 +16,7 @@ function deps() {
       ),
     },
     threads: {
-      findLiveByProjectRef: vi.fn(async (_projectId: string, ref: string) =>
+      findReadableByRef: vi.fn(async (_reader: unknown, ref: string) =>
         ref === "c3" ? thread : null,
       ),
     },
@@ -29,6 +29,6 @@ describe("handleGetThreadByRef", () => {
     await expect(
       handleGetThreadByRef(d, { projectId: "p1", userId: "someone" as UserId, ref: "c3" }),
     ).rejects.toMatchObject({ statusCode: 404 });
-    expect(d.threads.findLiveByProjectRef).not.toHaveBeenCalled();
+    expect(d.threads.findReadableByRef).not.toHaveBeenCalled();
   });
 });

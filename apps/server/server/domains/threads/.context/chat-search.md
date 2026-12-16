@@ -20,6 +20,16 @@ the source for them; matches on a branch the writer edited away still count.
   `threads.search_title`) normalized once by `searchNormalizedSql`; its JavaScript
   twin is `normalizeSearchText` in [search-text](../domain/search-text.ts). Change
   both together. Query-time normalization costs about 40× a stored scan.
+- The rule is NFKC, then each code point's *simple* lower case, then White_Space runs
+  as one space. It has no context, so JavaScript can repeat it exactly: the default
+  `lower()` follows the host's libc and `toLowerCase` the full, contextual mapping
+  (`İ`, final sigma), and the two disagreed. `COLLATE pg_c_utf8` pins SQL to Postgres's
+  own Unicode tables. Checked over every code point against Postgres 19: they differ
+  only on code points Postgres's Unicode version doesn't assign yet.
+- Who can read a chat is one rule, `readableChatSql`: a live chat in a live Space the
+  writer is a member of now, their own or shared with the Space. The feed and every
+  ref lookup (`findReadableByRef`) use it, so removing a member also cuts off their
+  running agents.
 - The query walks the Space's chats newest first and stops at a page. Two things keep
   it a walk: membership is checked once, apart from `threads`, and the message
   `EXISTS` carries `OFFSET 0` so Postgres can't hash every match in the database.
@@ -29,8 +39,10 @@ the source for them; matches on a branch the writer edited away still count.
   chat text, warm. Document search (#1173) decides indexes for chats and documents
   together; the measurements are in the PR that added this search.
 - `match` (turn, snippet, highlight ranges in UTF-16 units) explains a chat found by
-  a message whose title doesn't match: the newest matching message, cut from the
-  original text by `searchSnippet`, which `thread_history` also uses.
+  a message whose title doesn't match (decided in SQL): the newest matching message,
+  read as plain text the way chat previews read it (`markdownPlainText`), then cut by
+  `searchSnippet`, which `thread_history` also uses on raw text. A query that only
+  matched markup, such as a link's address, leaves the chat without a `match`.
 - Each keystroke that reaches the server is a scan of the Space, so every chat search
   box in the app settles typing first (`SettledSearchField`, or `SettledPickerSearch`
   in a picker), and shows `match` as the row's second line with

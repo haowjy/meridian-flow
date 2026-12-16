@@ -28,11 +28,11 @@ export async function authorizeThreadMessage(input: {
   callerThread: Thread;
   targetRef: string;
   mode: ThreadMessageMode;
-  threads: Pick<ThreadRepository, "findLiveByProjectRef" | "findById">;
+  threads: Pick<ThreadRepository, "findReadableByRef" | "findById">;
 }): Promise<ThreadMessageTargetOutcome> {
   if (parseThreadRef(input.targetRef) === null) return notFound();
-  const target = await input.threads.findLiveByProjectRef(
-    input.callerThread.projectId,
+  const target = await input.threads.findReadableByRef(
+    { projectId: input.callerThread.projectId, userId: input.callerThread.userId },
     input.targetRef,
   );
   if (!target) return notFound();

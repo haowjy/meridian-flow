@@ -12,20 +12,19 @@ export function threadReadError(
 ): { ok: false; error: MeridianError } {
   return { ok: false, error: meridianErrorFromSystem(code, message) };
 }
-/**
- * An agent reads any chat its writer can see in the chat's Space: their own, or one shared
- * with the Space. It is the chat feed's visibility rule.
- */
+/** An agent reads any chat its writer can read now: the chat feed's rule (`readableChatSql`). */
 export async function resolveReadableThread(input: {
   caller: Thread;
   ref?: string;
-  threads: Pick<ThreadRepository, "findLiveByProjectRef">;
+  threads: Pick<ThreadRepository, "findReadableByRef">;
 }): Promise<ReadableThreadOutcome> {
   const ref = input.ref === undefined || input.ref === "current" ? input.caller.ref : input.ref;
   if (!ref || !parseThreadRef(ref)) return threadReadError("thread_not_found", "Thread not found");
-  const target = await input.threads.findLiveByProjectRef(input.caller.projectId, ref);
-  if (!target || (target.userId !== input.caller.userId && target.visibility !== "space"))
-    return threadReadError("thread_not_found", "Thread not found");
+  const target = await input.threads.findReadableByRef(
+    { projectId: input.caller.projectId, userId: input.caller.userId },
+    ref,
+  );
+  if (!target) return threadReadError("thread_not_found", "Thread not found");
   return { ok: true, target };
 }
 

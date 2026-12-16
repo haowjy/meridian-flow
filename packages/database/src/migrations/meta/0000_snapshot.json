@@ -2182,7 +2182,7 @@
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "as": "regexp_replace(lower(normalize(title, NFKC)), '[[:space:]]+', ' ', 'g')",
+            "as": "regexp_replace(lower(normalize(title, NFKC) COLLATE pg_c_utf8), '[[:space:]]+', ' ', 'g')",
             "type": "stored"
           }
         },
@@ -2772,7 +2772,7 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "as": "CASE WHEN block_type = 'text' THEN regexp_replace(lower(normalize(model_text, NFKC)), '[[:space:]]+', ' ', 'g') END",
+            "as": "CASE WHEN block_type = 'text' THEN regexp_replace(lower(normalize(model_text, NFKC) COLLATE pg_c_utf8), '[[:space:]]+', ' ', 'g') END",
             "type": "stored"
           }
         },

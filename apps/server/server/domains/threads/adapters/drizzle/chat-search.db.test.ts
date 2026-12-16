@@ -23,7 +23,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
   describe("chat search (postgres)", async () => {
     const { createDb } = await import("@meridian/database");
     const schema = await import("@meridian/database/schema");
-    const { eq } = await import("drizzle-orm");
+    const { and, eq } = await import("drizzle-orm");
     const { assertThrowawayDatabaseForRunDbTests, conformanceUserValues } = await import(
       "@meridian/database/__test-support__/db-fixtures"
     );
@@ -177,6 +177,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         owner: MEMBER,
         messages: [{ role: "user", text: "My lighthouse secret." }],
       });
+      await chat("writerShared", {
+        shared: true,
+        messages: [{ role: "user", text: "The quillfeather map is shared." }],
+      });
       await chat("deleted", { deleted: true, messages: [{ role: "user", text: "lighthouse" }] });
       await chat("otherSpace", {
         space: OTHER_SPACE,
@@ -268,6 +272,31 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         query: "type",
       });
       expect(keys).toEqual([]);
+    });
+
+    it("stops reading the Space once the writer is no longer a member", async () => {
+      const caller = await repos.threads.findById(chats.get("memberPrivate")?.id as ThreadId);
+      const target = await repos.threads.findById(chats.get("writerShared")?.id as ThreadId);
+      if (!caller || !target) throw new Error("missing chats");
+      const read = () =>
+        resolveReadableThread({ caller, ref: target.ref ?? "", threads: repos.threads });
+      expect((await read()).ok).toBe(true);
+      const membership = and(
+        eq(schema.spaceMembers.spaceId, SPACE),
+        eq(schema.spaceMembers.userId, MEMBER),
+      );
+      await db.delete(schema.spaceMembers).where(membership);
+      try {
+        expect((await read()).ok).toBe(false);
+        expect(
+          (await resolveReadableThread({ caller, ref: "current", threads: repos.threads })).ok,
+        ).toBe(false);
+        expect(await search("quillfeather", MEMBER)).toEqual([]);
+      } finally {
+        await db
+          .insert(schema.spaceMembers)
+          .values({ spaceId: SPACE, userId: MEMBER, role: "edit" });
+      }
     });
   });
 }

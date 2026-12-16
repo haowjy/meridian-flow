@@ -1,8 +1,24 @@
 export const SEARCH_SNIPPET_CHARS = 160;
 
-/** The JavaScript twin of `searchNormalizedSql` in `@meridian/database`; change both together. */
+const WHITESPACE_RUNS = /\p{White_Space}+/gu;
+const WHITESPACE = /^\p{White_Space}$/u;
+
+/**
+ * Each code point's simple lower case, as Postgres's `pg_c_utf8` lower() gives it. A code
+ * point's full lower case is longer only for U+0130 (İ → i + combining dot), whose simple form
+ * is that first code point; lowering one code point at a time also skips final-sigma context.
+ */
+function lowerCodePoints(text: string): string {
+  let lowered = "";
+  for (const codePoint of text) {
+    lowered += String.fromCodePoint(codePoint.toLowerCase().codePointAt(0) as number);
+  }
+  return lowered;
+}
+
+/** `searchNormalizedSql` in `@meridian/database`, step for step; change both together. */
 export function normalizeSearchText(text: string): string {
-  return text.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
+  return lowerCodePoints(text.normalize("NFKC")).replace(WHITESPACE_RUNS, " ");
 }
 
 export function searchTextMatches(text: string, query: string): boolean {
@@ -30,17 +46,20 @@ export function searchSnippet(
 ): SearchSnippet | null {
   const needle = normalizeSearchText(query);
   if (needle.length === 0) return null;
-  const display = text.replace(/\s+/gu, " ").trim();
+  const display = text.replace(WHITESPACE_RUNS, " ").trim();
   if (!normalizeSearchText(display).includes(needle)) return null;
 
   const segmentStarts: number[] = [];
   const segmentOfNormalized: number[] = [];
   let normalized = "";
   for (const { segment, index } of graphemes.segment(display)) {
-    const piece = segment.normalize("NFKC").toLowerCase();
-    for (let i = 0; i < piece.length; i += 1) segmentOfNormalized.push(segmentStarts.length);
+    for (const codePoint of lowerCodePoints(segment.normalize("NFKC"))) {
+      const unit = WHITESPACE.test(codePoint) ? " " : codePoint;
+      if (unit === " " && normalized.endsWith(" ")) continue;
+      for (let i = 0; i < unit.length; i += 1) segmentOfNormalized.push(segmentStarts.length);
+      normalized += unit;
+    }
     segmentStarts.push(index);
-    normalized += piece;
   }
   segmentStarts.push(display.length);
 
@@ -52,7 +71,12 @@ export function searchSnippet(
   ) {
     const first = segmentOfNormalized[at] ?? 0;
     const last = segmentOfNormalized[at + needle.length - 1] ?? first;
-    matches.push([segmentStarts[first] ?? 0, segmentStarts[last + 1] ?? display.length]);
+    const from = segmentStarts[first] ?? 0;
+    const to = segmentStarts[last + 1] ?? display.length;
+    // Two matches inside one grapheme (a ligature such as ﬃ) map to the same range.
+    const previous = matches.at(-1);
+    if (previous && from <= previous[1]) previous[1] = Math.max(previous[1], to);
+    else matches.push([from, to]);
   }
   // Normalizing graphemes one by one can miss a match whole-text normalization finds
   // (a character whose NFKC form contains a space); show the text's start without ranges.
