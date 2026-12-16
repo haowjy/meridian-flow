@@ -18,6 +18,7 @@ import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
 import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { flowUseOf } from "./flow-use";
 import { GenericFieldRow } from "./GenericFieldRow";
 import { readAgentToolRules, summarizeRole } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
@@ -316,6 +317,7 @@ export function AgentFields({
           editor={editor}
           path={[key]}
           value={value}
+          flowUse={flowUseOf("agent", key)}
           open={openFieldId === key}
           onToggle={() => onToggleField(key)}
           findings={findings.get(`field:${key}`)}

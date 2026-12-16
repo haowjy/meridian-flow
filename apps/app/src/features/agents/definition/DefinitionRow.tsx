@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
+import type { FlowUse } from "./flow-use";
 
 const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
@@ -18,6 +19,7 @@ export function PropertyFieldRow({
   onToggle,
   findings,
   badgeFindings,
+  flowUse,
   flashed = false,
   rowRef,
   indent = false,
@@ -31,11 +33,13 @@ export function PropertyFieldRow({
   onToggle: () => void;
   findings?: readonly AgentFinding[];
   badgeFindings?: readonly AgentFinding[];
+  flowUse?: FlowUse;
   flashed?: boolean;
   rowRef?: Ref<HTMLDivElement>;
   indent?: boolean;
   children: ReactNode;
 }) {
+  const ignored = flowUse === "ignores";
   const indicator = badgeFindings ?? findings;
   const hasError = indicator?.some((f) => f.severity === "error") ?? false;
   const hasWarning = !hasError && (indicator?.some((f) => f.severity === "warning") ?? false);
@@ -64,11 +68,19 @@ export function PropertyFieldRow({
         <span
           className={cn(
             "min-w-0 flex-1 truncate",
-            mutedSummary ? "text-muted-foreground" : "text-foreground",
+            mutedSummary || ignored ? "text-muted-foreground" : "text-foreground",
           )}
         >
           {summary}
         </span>
+        {ignored ? (
+          <span
+            title={t`It applies when this Agent runs in another tool.`}
+            className="shrink-0 text-[0.6875rem] text-muted-foreground"
+          >
+            <Trans>Flow doesn't use this</Trans>
+          </span>
+        ) : null}
         {!open && (hasError || hasWarning) ? (
           <span
             title={firstSentence}
