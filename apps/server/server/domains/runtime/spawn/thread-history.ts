@@ -1,7 +1,4 @@
-import {
-  type DocumentRevisionEvidence,
-  userTextBlockModelText,
-} from "@meridian/contracts/protocol";
+import { type DocumentRevisionEvidence, userTurnRuns } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import {
@@ -457,32 +454,24 @@ function projectEntryBlocks(input: { segments: readonly TurnSegment[]; registry:
   for (const { turn, blocks } of input.segments) {
     const toolPairs = toolPairMap(blocks);
     const sorted = [...blocks].sort((left, right) => left.sequence - right.sequence);
-    let userTextParts: string[] = [];
-    const flushUserText = () => {
-      if (userTextParts.length === 0) return;
-      const text = userTextParts.join("");
-      userTextParts = [];
-      if (text.length > 0) {
-        described.push({ index: ++nextIndex, turn, item: { kind: "message", text } });
-      }
-    };
-    for (const block of sorted) {
-      if (turn.role === "user" && block.blockType === "text") {
-        const part = userTextBlockModelText(block);
-        if (part !== null) userTextParts.push(part);
+    const runs =
+      turn.role === "user"
+        ? userTurnRuns(sorted)
+        : sorted.map((block) => ({ kind: "block" as const, block }));
+    for (const run of runs) {
+      if (run.kind === "text") {
+        described.push({ index: ++nextIndex, turn, item: { kind: "message", text: run.text } });
         continue;
       }
-      flushUserText();
       const item = describeBlock({
         turn,
-        block,
+        block: run.block,
         registry: input.registry,
         toolPairs,
       });
       if (item.kind === "merged") continue;
       described.push({ index: ++nextIndex, turn, item });
     }
-    flushUserText();
   }
   return { described };
 }

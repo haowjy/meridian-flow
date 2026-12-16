@@ -149,6 +149,28 @@ export function userTextBlockModelText(block: {
   return block.textContent ? block.textContent : null;
 }
 
+type StoredUserBlock = { blockType: string; content: unknown; textContent?: string | null };
+
+// A writer message is stored as one text block per chip; every reader of a user turn
+// (prompt, harness, thread_history) must see it as one text so the sentence isn't split.
+export function userTurnRuns<B extends StoredUserBlock>(
+  blocks: readonly B[],
+): Array<{ kind: "text"; text: string } | { kind: "block"; block: B }> {
+  const runs: Array<{ kind: "text"; text: string } | { kind: "block"; block: B }> = [];
+  for (const block of blocks) {
+    if (block.blockType !== "text") {
+      runs.push({ kind: "block", block });
+      continue;
+    }
+    const value = userTextBlockModelText(block);
+    if (!value) continue;
+    const last = runs.at(-1);
+    if (last?.kind === "text") last.text += value;
+    else runs.push({ kind: "text", text: value });
+  }
+  return runs;
+}
+
 function assertNever(value: never): never {
   throw new Error(`Unexpected block variant: ${JSON.stringify(value)}`);
 }

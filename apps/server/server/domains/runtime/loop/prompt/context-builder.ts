@@ -1,5 +1,5 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
-import { referenceOccurrenceContent, userTextBlockModelText } from "@meridian/contracts/protocol";
+import { referenceOccurrenceContent, userTurnRuns } from "@meridian/contracts/protocol";
 import type {
   Block,
   StoredMediaPart,
@@ -330,9 +330,12 @@ function storedContentParts(
 
 function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[] {
   const parts: (TextPart | MediaPart)[] = [];
-  for (const block of blocks) {
-    const part = blockToUserPart(block);
-    if (part) parts.push(part);
+  for (const run of userTurnRuns(blocks)) {
+    if (run.kind === "text") parts.push(text(run.text));
+    else if (run.block.blockType === "media") {
+      const image = run.block.content as Partial<MediaPart> | null;
+      if (image?.type === "media" && image.source) parts.push(image as MediaPart);
+    }
   }
   const included = new Set<string>();
   for (const block of blocks) {
@@ -358,21 +361,6 @@ function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[
     else if (media) parts.push(media as unknown as MediaPart);
   }
   return parts;
-}
-
-function blockToUserPart(block: Block): TextPart | MediaPart | null {
-  switch (block.blockType) {
-    case "text": {
-      const value = userTextBlockModelText(block);
-      return value ? text(value) : null;
-    }
-    case "media": {
-      const image = block.content as Partial<MediaPart> | null;
-      return image?.type === "media" && image.source ? (image as MediaPart) : null;
-    }
-    default:
-      return null;
-  }
 }
 
 function blockToAssistantPart(block: Block): AssistantContentPart | null {

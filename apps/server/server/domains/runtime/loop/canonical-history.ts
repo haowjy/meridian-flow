@@ -1,5 +1,5 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
-import { referenceOccurrenceContent, userTextBlockModelText } from "@meridian/contracts/protocol";
+import { referenceOccurrenceContent, userTurnRuns } from "@meridian/contracts/protocol";
 import type {
   Block,
   StoredMediaPart,
@@ -27,25 +27,20 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
   const parts: CanonicalPart[] = [];
   const includedRefs = new Set<string>();
 
-  // A writer message is stored as one text block per chip; the harness joins parts with
-  // newlines, so adjacent user text blocks become one part to keep the message on one line.
-  let userText: { type: "text"; text: string } | null = null;
+  const runs =
+    turn.role === "user"
+      ? userTurnRuns(ordered)
+      : ordered.map((block) => ({ kind: "block" as const, block }));
 
-  for (const block of ordered) {
-    if (block.blockType !== "text") userText = null;
+  for (const run of runs) {
+    if (run.kind === "text") {
+      parts.push({ type: "text", text: run.text });
+      continue;
+    }
+    const { block } = run;
     switch (block.blockType) {
       case "text": {
-        if (turn.role !== "user") {
-          if (block.textContent) parts.push({ type: "text", text: block.textContent });
-          break;
-        }
-        const value = userTextBlockModelText(block);
-        if (!value) break;
-        if (userText) userText.text += value;
-        else {
-          userText = { type: "text", text: value };
-          parts.push(userText);
-        }
+        if (block.textContent) parts.push({ type: "text", text: block.textContent });
         break;
       }
       case "media": {
