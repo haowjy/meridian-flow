@@ -6,6 +6,7 @@ import {
   serializeRemovalIdentity,
 } from "@meridian/contracts";
 import { parseToolAddress, sameMount } from "@meridian/contracts/address";
+import { UNNAMED_DRAFT_LABEL } from "@meridian/contracts/drafts";
 import {
   type DocumentTrashEntry,
   sourcePathOf,
@@ -238,7 +239,7 @@ export function createDrizzleDocumentTrash(deps: {
       JOIN drafts d ON d.id = p.draft_id
       LEFT JOIN LATERAL (
         SELECT coalesce(w.id::text, readable.id) AS id,
-               coalesce(w.name, nullif(${draftLabelSql(sql`readable.id`, "title")}, ''), 'A chat') AS name
+               coalesce(w.name, nullif(btrim(${draftLabelSql(sql`readable.id`, "title")}), ''), ${UNNAMED_DRAFT_LABEL}) AS name
         FROM drafts readable
         LEFT JOIN ${works} w ON w.id = readable.work_id
         WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL

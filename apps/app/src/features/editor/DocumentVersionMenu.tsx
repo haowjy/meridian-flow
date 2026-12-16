@@ -1,7 +1,6 @@
-import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type DocumentId, type DraftId, draftItemKey } from "@meridian/contracts";
-import type { DocumentDraftHint } from "@meridian/contracts/drafts";
+import { type DocumentDraftHint, UNNAMED_DRAFT_LABEL } from "@meridian/contracts/drafts";
 import { useAccountId } from "@/client/account/account-context";
 import { setDocumentView } from "@/client/project-shell/document-views";
 import { useDocumentDraftHints } from "@/client/query/useDocumentDraftHints";
@@ -15,6 +14,7 @@ import { useHostDocumentPaint } from "@/features/project/DocumentReview";
 import { useShellTreeVersion } from "@/features/project/tree-version";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { holdFocus } from "@/lib/focus-follow";
+import { i18n } from "@/lib/i18n";
 
 export function DocumentVersionMenu({
   projectId,
@@ -71,6 +71,7 @@ export function DocumentVersionMenu({
         <Trans>Moves it to {hint.tree.movedTo.path}</Trans>
       )
     ) : undefined;
+  const unnamedDraft = i18n._(UNNAMED_DRAFT_LABEL);
   const hinted = listed
     .filter((hint) => !workDraftIds.has(hint.draftId))
     .map((hint) => ({
@@ -78,7 +79,7 @@ export function DocumentVersionMenu({
       name: (
         <WorkIdentity
           work={draftWork(hint.draftId)}
-          unavailableLabel={hint.label || t`Unnamed draft`}
+          unavailableLabel={hint.label || unnamedDraft}
         />
       ),
       detail: detailOf(hint),
@@ -99,7 +100,7 @@ export function DocumentVersionMenu({
   const workDraft = workEntries.find((draft) => draft.key === shown?.draftId);
   const outOfScope =
     shown && paint?.outOfScope && !workDraft
-      ? (draftName(shown.draftId, shownLabel) ?? t`Unnamed draft`)
+      ? (draftName(shown.draftId, shownLabel) ?? unnamedDraft)
       : null;
 
   const currentDraftName =

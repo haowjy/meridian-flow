@@ -8,7 +8,7 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { workDraftName } from "@meridian/contracts/drafts";
+import { UNNAMED_DRAFT_LABEL, workDraftName } from "@meridian/contracts/drafts";
 import { workLifecycleState } from "@meridian/contracts/works";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, desc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
@@ -120,16 +120,6 @@ export async function workDraftLabels(db: DrizzleDb, workId: WorkId) {
   return rows.map((row) => ({ id: row.id, label: workDraftName(row) }));
 }
 
-export function draftLabel(draft: {
-  workId: WorkId | null;
-  name: string | null;
-  isDefault: boolean;
-  chatTitle?: string | null;
-}): string {
-  if (draft.workId) return workDraftName(draft);
-  return draft.chatTitle?.trim() || "A chat";
-}
-
 export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<string> {
   const [draft] = await currentDrizzleDb(db)
     .select({
@@ -140,7 +130,8 @@ export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<s
     .from(drafts)
     .where(eq(drafts.id, draftId));
   if (!draft) throw new Error(`Draft not found: ${draftId}`);
-  return draftLabel(draft);
+  if (draft.workId) return workDraftName(draft);
+  return draft.chatTitle?.trim() || UNNAMED_DRAFT_LABEL;
 }
 
 /**
