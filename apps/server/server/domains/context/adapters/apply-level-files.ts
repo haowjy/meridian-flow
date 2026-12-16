@@ -144,6 +144,7 @@ export async function prepareLevelFiles(
       const results = new Map<string, FileChange>();
       const vacant = new Set<string>();
       const deleted = new Set<string>();
+      const pruned = new Map<string, string>();
       const deleteChecks: Array<{ path: string; documentId: DocumentId; base: string }> = [];
       for (const { path, base, target, documentId: expected } of edits) {
         const found = paths.classify(path);
@@ -249,6 +250,7 @@ export async function prepareLevelFiles(
           }
         }
         for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
+          if ([...pruned.keys()].some((ancestor) => folder.startsWith(`${ancestor}/`))) continue;
           const id = paths.directoryIds.get(folder);
           if (!id) continue;
           const prefix = `${folder}/`;
@@ -264,6 +266,7 @@ export async function prepareLevelFiles(
             continue;
           for (const document of documents) deleted.delete(document.id);
           deleted.add(id);
+          pruned.set(folder, id);
         }
       }
       if (deleted.size > 0 || restores.length > 0) {
@@ -284,6 +287,10 @@ export async function prepareLevelFiles(
           },
         });
         const deleteIds = new Map(records.map(({ node, id }) => [node, id]));
+        for (const [folder, id] of pruned) {
+          const deleteId = deleteIds.get(id);
+          if (deleteId) results.set(folder, { outcome: "deleted", clashes: 0, deleteId });
+        }
         for (const result of results.values()) {
           if (result.outcome === "deleted" && result.documentId)
             result.deleteId = deleteIds.get(result.documentId);

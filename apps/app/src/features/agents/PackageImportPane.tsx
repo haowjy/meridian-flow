@@ -70,6 +70,14 @@ export function PackageImportPane({
   const pluginId = useId();
   const checking = phase.kind === "inspecting" || (phase.kind === "review" && phase.checking);
   const error = phase.kind === "inspecting" ? null : phase.error;
+  const separateCopyLabel = (level: AgentsLevel) =>
+    level === "project"
+      ? t`Put a separate copy in This Space`
+      : t`Put a separate copy in All my Spaces`;
+  const existingAt = (level: AgentsLevel) =>
+    phase.kind === "review" && phase.review.existing.some((entry) => entry.level === level);
+  const copyChoice = (level: AgentsLevel, other: AgentsLevel) =>
+    !existingAt(level) && existingAt(other) ? separateCopyLabel(level) : scopeLabelOf(level);
 
   const check = (source: ImportSource, options?: { level?: AgentsLevel; plugin?: string }) =>
     void inspectImportSource(projectId, source, { ...options, canEditSpace });
@@ -254,10 +262,10 @@ export function PackageImportPane({
                   }}
                 >
                   <DropdownMenuRadioItem value="project" disabled={!projectId || !canEditSpace}>
-                    <Trans>This Space</Trans>
+                    {copyChoice("project", "user")}
                   </DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="user">
-                    <Trans>All my Spaces</Trans>
+                    {copyChoice("user", "project")}
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
@@ -271,7 +279,7 @@ export function PackageImportPane({
               )
             }
           >
-            <Trans>Import</Trans>
+            {existingAt(phase.level) ? <Trans>Update</Trans> : <Trans>Import</Trans>}
           </Button>
         </footer>
       ) : null}
@@ -317,6 +325,13 @@ function Review({
           </span>
           {review.pin.ref ? <span>{review.pin.ref}</span> : null}
         </p>
+        {review.existing.map(({ level, version }) => (
+          <p key={level} className="mt-1 text-xs text-muted-foreground">
+            {version
+              ? t`Already in ${scopeLabelOf(level)} (${version})`
+              : t`Already in ${scopeLabelOf(level)}`}
+          </p>
+        ))}
       </div>
       {restrictions.length ? (
         <div

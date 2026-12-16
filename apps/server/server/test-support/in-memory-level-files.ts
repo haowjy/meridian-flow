@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { AgentsLevel } from "@meridian/contracts/agents";
 import { mergeCodeText } from "../domains/collab/domain/code-merge.js";
 import type { AgentLevelFiles, FileChange } from "../domains/packages/index.js";
@@ -15,6 +16,7 @@ function parentPaths(path: string) {
 export function createInMemoryLevelFiles(): InMemoryLevelFiles {
   const levels = { user: new Map<string, string>(), project: new Map<string, string>() };
   const folders = { user: new Set<string>(), project: new Set<string>() };
+  const trash = new Map<string, string>();
   const obstructed = (level: AgentsLevel, path: string) =>
     folders[level].has(path) || parentPaths(path).some((parent) => levels[level].has(parent));
   const write = (level: AgentsLevel, path: string, text: string) => {
@@ -30,7 +32,7 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
         directories: [...folders[level]],
       };
     },
-    async prepareFiles({ level, files, pruneFolders }) {
+    async prepareFiles({ level, files, restoreDeletes, pruneFolders, keepFolders }) {
       const entries = Object.entries(files);
       const prepared = new Set(
         entries.flatMap(([path, { base, target }]) =>
@@ -68,7 +70,9 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
                 }
                 if (live === base) {
                   levels[level].delete(path);
-                  return [path, { outcome: "deleted", clashes: 0 }];
+                  const deleteId = randomUUID();
+                  trash.set(deleteId, live);
+                  return [path, { outcome: "deleted", clashes: 0, deleteId }];
                 }
                 return [path, { outcome: "kept", text: live, clashes: 0 }];
               }
@@ -82,12 +86,22 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
               emptied.add(path.slice(0, end));
             }
           }
-          for (const folder of emptied) {
+          for (const folder of keepFolders ? [] : emptied) {
             const prefix = `${folder}/`;
             if ([...levels[level].keys()].some((path) => path.startsWith(prefix))) continue;
             for (const path of folders[level]) {
               if (path === folder || path.startsWith(prefix)) folders[level].delete(path);
             }
+          }
+          for (const [path, deleteId] of Object.entries(restoreDeletes ?? {})) {
+            const text = trash.get(deleteId);
+            if (text === undefined || levels[level].has(path) || obstructed(level, path)) {
+              result[path] = { outcome: "kept", clashes: 0 };
+              continue;
+            }
+            write(level, path, text);
+            trash.delete(deleteId);
+            result[path] = { outcome: "restored", clashes: 0 };
           }
           return result;
         },

@@ -1,0 +1,139 @@
+import type { ApplyFilesInput, FileChanges } from "../../ports/agent-level-files.js";
+import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
+import { sourceDigest } from "../compile-package.js";
+import { PACKAGES_DIR } from "../level-packages.js";
+import { MANIFEST_PATH } from "../mars.js";
+import { folderOf } from "../package-levels.js";
+import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import {
+  chosenImport,
+  IMPORT_RECORD_PATH,
+  type ImportRecord,
+  writeImportRecord,
+} from "./import-record.js";
+import { dependenciesOf, reachableDependencies } from "./level-imports.js";
+import { planUpdate } from "./plan-update.js";
+import type { ImportLevel } from "./write-import-level.js";
+
+type Files = Record<string, string>;
+
+export function planPackageVersion({
+  prior,
+  record,
+  baseline,
+  upstream,
+  folder,
+}: {
+  prior?: { files: Files; text?: string };
+  record: ImportRecord;
+  baseline: Files | null;
+  upstream: Files;
+  folder: string;
+}) {
+  const edits = planUpdate({ baseline, upstream, live: prior?.files ?? {} });
+  const files: ApplyFilesInput["files"] = Object.fromEntries(
+    Object.entries(edits.applyFiles).map(([path, edit]) => [folder + path, edit]),
+  );
+  const target = writeImportRecord({
+    ...record,
+    taken: {
+      ...record.taken,
+      baseline: sourceDigest({ coordinate: UPSTREAM_COORDINATE, files: upstream }),
+    },
+  });
+  if (prior?.text !== target) files[folder + IMPORT_RECORD_PATH] = { base: prior?.text, target };
+  return { files, edits, record, upstream, folder, newFolder: !prior };
+}
+
+function actualPaths(result: FileChanges, folder: string, planned: ReturnType<typeof planUpdate>) {
+  const was = (path: string, outcome: string) => result[folder + path]?.outcome === outcome;
+  return {
+    replaced: planned.replaced.filter((path) => was(path, "merged")),
+    created: planned.created.filter((path) => was(path, "created")),
+    deleted: planned.deleted.filter((path) => was(path, "deleted")),
+  };
+}
+
+export async function planVersionWrites(
+  here: ImportLevel,
+  plans: readonly ReturnType<typeof planPackageVersion>[],
+  load: BaselineLoader,
+  resultReachable?: ReadonlySet<string>,
+) {
+  const reachable = resultReachable && new Set(resultReachable);
+  if (reachable) {
+    const manifests = new Map(
+      plans.flatMap(({ record, edits }) =>
+        Object.hasOwn(edits.applyFiles, MANIFEST_PATH)
+          ? [[record.name, edits.applyFiles[MANIFEST_PATH].target] as const]
+          : [],
+      ),
+    );
+    const children = (name: string) => {
+      const text = manifests.has(name)
+        ? manifests.get(name)
+        : here.held.get(name)?.files[MANIFEST_PATH];
+      return text === undefined ? [] : Object.keys(dependenciesOf({ [MANIFEST_PATH]: text }));
+    };
+    for (const { name, record } of here.held.values()) {
+      if (!chosenImport(record)) continue;
+      for (const used of reachableDependencies(name, children)) reachable.add(used);
+    }
+  }
+  const removals = reachable
+    ? await Promise.all(
+        [...here.held.values()].flatMap((entry) => {
+          const record = entry.record;
+          if (!record || chosenImport(record) || reachable.has(record.name)) return [];
+          return [
+            load(record.taken.baseline).then((baseline) => ({
+              folder: folderOf(entry.folderName),
+              folderName: entry.folderName,
+              base: entry.text,
+              edits: planUpdate({
+                baseline: baseline ?? null,
+                upstream: {},
+                live: entry.files,
+              }),
+            })),
+          ];
+        }),
+      )
+    : [];
+  const files: ApplyFilesInput["files"] = {};
+  for (const change of plans) Object.assign(files, change.files);
+  for (const { folder, edits, base } of removals) {
+    for (const [path, edit] of Object.entries(edits.applyFiles)) files[folder + path] = edit;
+    files[folder + IMPORT_RECORD_PATH] = { base };
+  }
+  const changes = [...plans, ...removals].filter(({ folder }) =>
+    Object.keys(files).some((path) => path.startsWith(folder)),
+  );
+  return {
+    files,
+    pruneFolders: removals.map(({ folderName }) => `${PACKAGES_DIR}${folderName}`),
+    recheck: (current: ImportLevel) =>
+      plans.every(
+        ({ folder, newFolder }) => !newFolder || !current.occupied.has(folder.slice(0, -1)),
+      ),
+    async finish(store: AgentRevisionStore, result: FileChanges) {
+      await Promise.all(
+        plans
+          .filter(({ files }) => Object.keys(files).length)
+          .map(({ upstream }) => store.keepSource(UPSTREAM_COORDINATE, upstream)),
+      );
+      return changes.map(({ folder, edits }) => {
+        const { applyFiles: _, ...lists } = edits;
+        return {
+          folder,
+          ...lists,
+          ...actualPaths(result, folder, edits),
+          skipped: Object.keys(edits.applyFiles).filter((path) => {
+            const outcome = result[folder + path]?.outcome;
+            return outcome === "skipped" || outcome === "kept";
+          }),
+        };
+      });
+    },
+  };
+}

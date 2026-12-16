@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { undoUpdateResponseSchema, updateImportResponseSchema } from "@meridian/contracts/agents";
+import {
+  undoAgentPackageResponseSchema,
+  updateImportResponseSchema,
+} from "@meridian/contracts/agents";
 import { CliError } from "../../core/cli-error";
 import { type CommandSpec, requirePositional } from "../../core/command";
 import { jsonResponse } from "../../core/session";
@@ -22,10 +25,11 @@ export const packageUpdateCommand: CommandSpec = {
   options: packageLevelOptions,
   async run(ctx) {
     const { session, request } = await destination(ctx);
+    const commandId = randomUUID();
     const result = await session.request(
       "POST",
       "/api/agents/imports/update",
-      { ...request, commandId: randomUUID() },
+      { ...request, commandId },
       {
         timeoutMs: 120_000,
         decode: jsonResponse(updateImportResponseSchema),
@@ -33,7 +37,7 @@ export const packageUpdateCommand: CommandSpec = {
     );
     if (!result.ok)
       throw new CliError("http_error", result.error.message, { details: result.error });
-    ctx.out.result(result, ({ status, packages }) =>
+    ctx.out.result({ ...result, commandId }, ({ status, packages }) =>
       status === "up-to-date"
         ? "Up to date"
         : packages
@@ -50,26 +54,21 @@ export const packageUpdateCommand: CommandSpec = {
   },
 };
 
-export const packageUndoUpdateCommand: CommandSpec = {
-  path: ["package", "undo-update"],
-  summary: "Undo the last update across the packages it changed without saving",
-  args: "<folder>",
-  route: "POST /api/agents/imports/update/undo",
-  examples: ["./mf package undo-update creative-writing-skills --all-projects"],
-  options: packageLevelOptions,
+export const packageUndoCommand: CommandSpec = {
+  path: ["package", "undo"],
+  summary: "Undo a package command by its command ID",
+  args: "<command-id>",
+  route: "POST /api/agents/undo",
+  examples: ["./mf package undo <command-id>"],
   async run(ctx) {
-    const { session, request } = await destination(ctx);
+    const originalCommandId = requirePositional(ctx, 0, "<command-id>");
+    const session = await ctx.session();
     const result = await session.request(
       "POST",
-      "/api/agents/imports/update/undo",
-      { ...request, commandId: randomUUID() },
-      {
-        timeoutMs: 120_000,
-        decode: jsonResponse(undoUpdateResponseSchema),
-      },
+      "/api/agents/undo",
+      { commandId: randomUUID(), originalCommandId },
+      { timeoutMs: 120_000, decode: jsonResponse(undoAgentPackageResponseSchema) },
     );
-    if (!result.ok)
-      throw new CliError("http_error", result.error.message, { details: result.error });
-    ctx.out.result(result, ({ packages }) => `Undid update: ${packages.join(", ")}`);
+    ctx.out.result(result, ({ kept }) => (kept ? `Undone; kept ${kept} later changes` : "Undone"));
   },
 };

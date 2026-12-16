@@ -19,11 +19,12 @@ export const packageImportCommand: CommandSpec = {
     const url = requirePositional(ctx, 0, "<url>");
     const session = await ctx.session();
     const scope = await packageScope(ctx, session);
-    const { pin } = await inspect(session, { url, ...scope });
+    const { pin, level } = await inspect(session, { url, ...scope });
+    const commandId = randomUUID();
     const result = await session.request(
       "POST",
       "/api/agents/imports",
-      { commandId: randomUUID(), source: { kind: "github", url, pin }, ...scope },
+      { commandId, source: { kind: "github", url, pin }, ...scope, level },
       {
         timeoutMs: 120_000,
         decode: jsonResponse(importPackageResponseSchema),
@@ -31,10 +32,10 @@ export const packageImportCommand: CommandSpec = {
     );
     if (!result.ok)
       throw new CliError("http_error", result.error.message, { details: result.error });
-    ctx.out.result(result, ({ packages }) =>
+    ctx.out.result({ ...result, commandId }, ({ packages, status }) =>
       packages
         .flatMap(({ level, folder, outcome }) => [
-          `${level === "user" ? "~/" : ""}.mars/${folder}: ${outcome.outcome} (${outcome.changes.length} saved changes)`,
+          `${level === "user" ? "~/" : ""}.mars/${folder}: ${status === "imported" ? outcome.outcome : status} (${outcome.changes.length} saved changes)`,
           ...outcome.findings.map(
             ({ file, severity, message }) => `  ${severity}: ${file}: ${message}`,
           ),

@@ -1,4 +1,9 @@
-export { createAgentCommandHistory } from "./adapters/drizzle-agent-command-history.js";
+export {
+  createAgentCommandHistory,
+  isPackageAction,
+  publicPackageAction,
+  type StoredPackageAction,
+} from "./adapters/drizzle-agent-command-history.js";
 export { type AgentCommand, createAgentCommands } from "./adapters/drizzle-agent-commands.js";
 export { createDrizzleAgentRevisionStore } from "./adapters/drizzle-agent-revision-store.js";
 export { createWritingPackInstaller } from "./adapters/drizzle-writing-pack.js";
@@ -31,6 +36,7 @@ export {
 } from "./domain/compile-package.js";
 export { generalAgentSource, readBuiltinPackages } from "./domain/default-package-seeding.js";
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
+export type { PackageAction } from "./domain/package-inverse.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export type { SkillFiles } from "./domain/types.js";
 export {

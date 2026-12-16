@@ -29,17 +29,6 @@ export function agentFileAt(
   return files.find((file) => file.level === at.level && file.path === at.path) ?? null;
 }
 
-export function levelLabel(level: AgentLevel): string {
-  switch (level) {
-    case "project":
-      return t`Space`;
-    case "user":
-      return t`Yours`;
-    case "builtin":
-      return t`Built-in`;
-  }
-}
-
 function whose(level: AgentLevel, slug: string): string {
   switch (level) {
     case "project":

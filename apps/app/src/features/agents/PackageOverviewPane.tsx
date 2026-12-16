@@ -6,7 +6,6 @@ import {
   type AgentFinding,
   type AgentPackageStatus,
   type AgentsLevel,
-  undoUpdateResponseSchema,
   updateImportResponseSchema,
 } from "@meridian/contracts/agents";
 import { BookOpen, Bot, ChevronRight, GitBranch, RefreshCw } from "lucide-react";
@@ -17,14 +16,13 @@ import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
-import { closeAgentsManager, compactSourceLabel, openAgentImport } from "./agents-manager-store";
+import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
 import { type PackageRef, packageImportOf, packageTitleOf } from "./package-reference";
 import { ErrorGroups, NoteGroups } from "./ResultLists";
-import { type PackageUpdateState, UndoUpdate, UpdateResult } from "./UpdateResult";
 
 export type DiffTarget = {
   pkg: PackageRef;
@@ -106,7 +104,6 @@ export function PackageOverviewPane({
   agentMetaByKey,
   skillMetaBySlug,
   onOpenFile,
-  onOpenDiff,
 }: {
   projectId: string;
   pkg: PackageRef;
@@ -116,7 +113,6 @@ export function PackageOverviewPane({
   agentMetaByKey: ItemMetaMap;
   skillMetaBySlug: ItemMetaMap;
   onOpenFile: (level: AgentsLevel, path: string) => void;
-  onOpenDiff: (target: DiffTarget) => void;
 }) {
   const updates = useAgentCommands(projectId, "overview");
   const takeUpstream = usePackageReverts(projectId, "deleted-upstream");
@@ -126,48 +122,12 @@ export function PackageOverviewPane({
   const importInfo = packageImportOf(status);
   const hasUnreadableImport =
     status?.findings.some((finding) => finding.code === "flow.import-record-unreadable") ?? false;
-  const hasDuplicateImport =
-    status?.findings.some((finding) => finding.code === "flow.import-duplicate") ?? false;
   const canUpdate =
-    writable &&
-    status?.state !== "removed" &&
-    !hasDuplicateImport &&
-    (Boolean(importInfo?.url) || hasUnreadableImport);
+    writable && status?.state !== "removed" && (Boolean(importInfo?.url) || hasUnreadableImport);
   const update = updates.record("agent_update", pkg);
-  const undoUpdate = updates.record("agent_update_undo", pkg);
-  const latest =
-    update && undoUpdate
-      ? update.seq > undoUpdate.seq
-        ? update
-        : undoUpdate
-      : (update ?? undoUpdate);
+  const updating = update?.state === "sending";
   const outcome =
-    latest?.state === "done"
-      ? latest.kind === "agent_update"
-        ? updateImportResponseSchema.parse(latest.outcome?.result)
-        : undoUpdateResponseSchema.parse(latest.outcome?.result)
-      : null;
-  const updateState: PackageUpdateState | null =
-    latest?.state === "sending"
-      ? { kind: latest.kind === "agent_update" ? "updating" : "undoing" }
-      : outcome?.ok
-        ? "status" in outcome
-          ? outcome.status === "updated"
-            ? { kind: "updated", packages: outcome.packages }
-            : { kind: "up-to-date" }
-          : { kind: "undone", packages: outcome.packages }
-        : null;
-  const undoUpdateAction = () =>
-    latest === undoUpdate && undoUpdate?.state === "never"
-      ? updates.retry(undoUpdate.id)
-      : void updates.submit("agent_update_undo", pkg, pkg);
-  const undoableUpdate =
-    writable &&
-    (updateState?.kind === "updated" ||
-      (updateState?.kind !== "updating" &&
-        updateState?.kind !== "undone" &&
-        updateState?.kind !== "undoing" &&
-        Boolean(importInfo?.undoable)));
+    update?.state === "done" ? updateImportResponseSchema.parse(update.outcome?.result) : null;
 
   const deletedUpstream = importInfo?.deleted ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
@@ -203,29 +163,12 @@ export function PackageOverviewPane({
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {writable ? (
-            <PackageSave
-              projectId={projectId}
-              pkg={pkg}
-              status={status}
-              look="overview"
-              onOpenFile={() => closeAgentsManager(projectId)}
-            />
+            <PackageSave projectId={projectId} pkg={pkg} status={status} look="overview" />
           ) : status && status.changes.length > 0 ? (
             <PackageChanges projectId={projectId} pkg={pkg} status={status} showLabel />
           ) : null}
 
-          {latest === undoUpdate && undoUpdate?.state === "never" ? (
-            <RowWord
-              tone="warning"
-              word={<Trans>Retry</Trans>}
-              sentence={t`Couldn't undo`}
-              onAction={undoUpdateAction}
-            />
-          ) : undoableUpdate && updateState?.kind !== "updated" ? (
-            <UndoUpdate pkg={pkg} onUndo={undoUpdateAction} />
-          ) : null}
-
-          {latest === update && update?.state === "never" ? (
+          {update?.state === "never" ? (
             <RowWord
               tone="warning"
               word={<Trans>Retry</Trans>}
@@ -237,7 +180,7 @@ export function PackageOverviewPane({
               type="button"
               variant="outline"
               size="sm"
-              disabled={updateState?.kind === "updating" || updateState?.kind === "undoing"}
+              disabled={updating}
               onClick={() => {
                 if (hasUnreadableImport) {
                   onOpenFile(pkg.level, `${pkg.folder}import.toml`);
@@ -246,33 +189,18 @@ export function PackageOverviewPane({
                 void updates.submit("agent_update", pkg, pkg);
               }}
             >
-              <RefreshCw
-                aria-hidden
-                className={cn("size-3.5", updateState?.kind === "updating" && "animate-spin")}
-              />
-              {updateState?.kind === "updating" ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}
+              <RefreshCw aria-hidden className={cn("size-3.5", updating && "animate-spin")} />
+              {updating ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}
             </Button>
           ) : null}
         </div>
       </header>
 
       <div className="flex flex-col gap-5">
-        {updateState ? (
-          <UpdateResult
-            pkg={pkg}
-            state={updateState}
-            undoable={undoableUpdate}
-            onUndo={undoUpdateAction}
-            onDismiss={() => latest && updates.dismiss(latest.id)}
-            onOpenFile={(levelPath) => onOpenFile(pkg.level, levelPath)}
-            onCompareFile={(folder, levelPath) =>
-              onOpenDiff({
-                pkg: { level: pkg.level, folder },
-                change: { path: levelPath, change: "changed" },
-                compareWith: "upstream",
-              })
-            }
-          />
+        {outcome?.ok && outcome.status === "up-to-date" ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            <Trans>Up to date</Trans>
+          </p>
         ) : null}
 
         {deletedUpstream.length > 0 ? (

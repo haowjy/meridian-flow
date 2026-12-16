@@ -273,22 +273,23 @@ async function bring(
   selection?: string[],
   plugin?: string,
 ) {
-  const result = await catalog.importPackage({
-    fetcher: cached,
-    userId,
-    request: {
-      url: source(repo),
-      pin: review.pin,
-      level,
-      selection,
-      ...(level === "project" && { projectId }),
-      ...(plugin && { hint: { plugin } }),
-    },
-    runWrite,
-  });
+  const result = (
+    await catalog.importPackage({
+      fetcher: cached,
+      userId,
+      request: {
+        url: source(repo),
+        pin: review.pin,
+        level,
+        selection,
+        ...(level === "project" && { projectId }),
+        ...(plugin && { hint: { plugin } }),
+      },
+      runWrite,
+    })
+  ).response;
   assert.ok(result.ok);
-  assert.equal(result.packages.length, 1);
-  return result.packages[0];
+  return { ...result.packages[0], folder: result.folder, status: result.status };
 }
 
 const packagePaths = (files: Record<string, string>, folder: string) =>
@@ -300,7 +301,7 @@ const packagePaths = (files: Record<string, string>, folder: string) =>
 levelFiles.write("project", "packages/tagged/handmade.md", "Writer's file");
 const first = await bring("tagged", tagged, "project", [one]);
 assert.equal(first.folder, "packages/tagged (2)/");
-assert.equal(first.outcome.outcome, "saved");
+assert.equal(first.outcome?.outcome, "saved");
 const savedFirst = await levelFiles.read({ level: "project", userId, projectId });
 assert.deepEqual(packagePaths(savedFirst.files, first.folder), [
   "LICENSE",
@@ -350,7 +351,6 @@ assert.deepEqual(
     chosen: true,
     requiredBy: [],
     deleted: [],
-    undoable: false,
   },
 );
 const baseline = await store.readSourceByDigest("upstream", record.record.taken.baseline ?? "");
@@ -391,11 +391,14 @@ assert.deepEqual(
   (await store.readSaved({ userId })).map(({ folder }) => folder),
   ["packages/tagged/"],
 );
-assert.deepEqual((await catalog.userSkills(userId, {})).map(({ slug }) => slug).sort(), [
-  "one",
-  "two",
-]);
-console.log("two concurrent first Imports into Home published one package with both skills");
+assert.equal((await catalog.userSkills(userId, {})).length, 1);
+assert.ok(homeImports.some(({ status }) => status === "updated"));
+const homeFiles = await levelFiles.read({ level: "user", userId });
+assert.equal(homeFiles.files["packages/tagged/" + one], skill("one"));
+assert.equal(homeFiles.files["packages/tagged/" + two], skill("two"));
+console.log(
+  "concurrent first and repeat Imports into Home installed one package and staged the added skill",
+);
 
 const readmeReview = await inspect("readme");
 assert.ok(readmeReview.ok);
@@ -518,7 +521,7 @@ const reviewDeps = async (url: string, projectId: string) => {
   const review = await catalog.inspectImport({
     fetcher: tracing,
     userId,
-    request: { projectId, url, level: "project" },
+    request: { projectId, url, level: "project", keepLevel: true },
   });
   assert.ok(review.ok);
   return review;
@@ -526,25 +529,29 @@ const reviewDeps = async (url: string, projectId: string) => {
 const depsImport = async (repo: string, projectId = "dependencies") => {
   const url = source(repo);
   const review = await reviewDeps(url, projectId);
-  const result = await catalog.importPackage({
-    fetcher: tracing,
-    userId,
-    request: { projectId, url, level: "project", pin: review.pin },
-    runWrite,
-  });
+  const result = (
+    await catalog.importPackage({
+      fetcher: tracing,
+      userId,
+      request: { projectId, url, level: "project", pin: review.pin },
+      runWrite,
+    })
+  ).response;
   assert.ok(result.ok);
-  return { review, packages: result.packages };
+  return { review, packages: result.packages, folder: result.folder };
 };
 const userReview = await reviewDeps(source("c"), "empty-project");
 assert.deepEqual(userReview.dependencies, [
   { name: "spare", title: "spare", url: "github.com/example/spare" },
 ]);
-const homeC = await catalog.importPackage({
-  fetcher: tracing,
-  userId,
-  request: { url: source("c"), level: "user", pin: userReview.pin },
-  runWrite,
-});
+const homeC = (
+  await catalog.importPackage({
+    fetcher: tracing,
+    userId,
+    request: { url: source("c"), level: "user", pin: userReview.pin },
+    runWrite,
+  })
+).response;
 assert.ok(homeC.ok);
 assert.deepEqual(
   homeC.packages.map(({ folder }) => folder),
@@ -632,10 +639,7 @@ assert.ok(gone.packages[0].outcome.findings.some(({ code }) => code === "flow.de
 console.log("a missing dependency repository left the import's own files with a Warning");
 
 const chosenBase = await depsImport("base/tree/v1.0.0/nested");
-assert.deepEqual(
-  chosenBase.packages.map(({ folder }) => folder),
-  ["packages/base/"],
-);
+assert.equal(chosenBase.folder, "packages/base/");
 assert.equal(
   (await catalog.files(userId, { projectId: "dependencies" })).packages.find(
     ({ folder }) => folder === "packages/base/",
@@ -646,14 +650,8 @@ console.log("choosing Base directly promoted the same folder");
 
 levelFiles.remove("project", "packages/base/import.toml");
 const hand = await depsImport("a");
-assert.deepEqual(
-  hand.packages.map(({ folder }) => folder),
-  ["packages/a/"],
-);
+assert.equal(hand.folder, "packages/a/");
 assert.deepEqual(hand.review.dependencies, []);
-assert.ok(
-  !hand.packages[0].outcome.findings.some(({ code }) => code === "flow.dependency-missing"),
-);
 assert.equal((await projectFiles())["packages/base/mars.toml"], manifest("base"));
 assert.equal((await projectFiles())["packages/base/import.toml"], undefined);
 assert.ok(
@@ -683,7 +681,7 @@ const take = async (repo: string, hint?: { plugin: string }) => {
   const request = { ...scope, url: source(repo), hint };
   const review = await changeCatalog.inspectImport({ fetcher: tracing, userId, request });
   assert.ok(review.ok);
-  const result = await changeCatalog.importPackage({
+  const { response: result } = await changeCatalog.importPackage({
     fetcher: tracing,
     userId,
     request: { ...request, pin: review.pin },
@@ -692,10 +690,33 @@ const take = async (repo: string, hint?: { plugin: string }) => {
   assert.ok(result.ok);
   return result.packages[0].folder;
 };
-const update = (folder: string) =>
-  changeCatalog.updateImport({ fetcher: tracing, userId, request: { ...scope, folder }, runWrite });
-const undo = (folder: string) =>
-  changeCatalog.undoImportUpdate({ userId, request: { ...scope, folder }, runWrite });
+const inverses = new Map<
+  string,
+  NonNullable<Awaited<ReturnType<typeof changeCatalog.updateImport>>["inverse"]>
+>();
+function remember(
+  folder: string,
+  { response, inverse }: Awaited<ReturnType<typeof changeCatalog.updateImport>>,
+) {
+  if (inverse) inverses.set(folder, inverse);
+  return response;
+}
+const update = async (folder: string) =>
+  remember(
+    folder,
+    await changeCatalog.updateImport({
+      fetcher: tracing,
+      userId,
+      request: { ...scope, folder },
+      runWrite,
+    }),
+  );
+const undo = async (folder: string) => {
+  const inverse = inverses.get(folder);
+  assert.ok(inverse);
+  inverses.delete(folder);
+  return changeCatalog.undoPackage(userId, scope, inverse);
+};
 const recordAt = async (folder: string) => {
   const result = readImportRecord((await read())[`${folder}import.toml`]);
   assert.ok("record" in result);
@@ -846,7 +867,6 @@ assert.equal(statusOf("replace"), "same");
 assert.equal(statusOf("edit"), "edited");
 assert.equal(statusOf("writer-only"), "added");
 assert.deepEqual((await packageStatus(folder))?.import?.deleted, [paths["stay-deleted"]]);
-assert.equal((await packageStatus(folder))?.import?.undoable, true);
 assert.equal((await packageStatus(folder))?.state, "unsaved");
 assert.deepEqual(await changeStore.readSaved({ projectId }), savedBefore);
 assert.deepEqual(
@@ -879,7 +899,7 @@ const replacementEdit = v2[paths.replace].replace(
 const creationEdit = `${v2[paths["create-edit"]]}Writer edited the new file\n`;
 write(paths.replace, replacementEdit);
 write(paths["create-edit"], creationEdit);
-assert.deepEqual(await undo(folder), { ok: true, packages: [folder] });
+assert.deepEqual(await undo(folder), { kept: 1 });
 const undone = await read();
 assert.equal(
   undone[folder + paths.replace],
@@ -890,9 +910,8 @@ assert.equal(undone[folder + paths["create-edit"]], creationEdit);
 assert.equal(undone[folder + paths.delete], v1[paths.delete]);
 assert.equal(undone[folder + paths.edit], after[folder + paths.edit]);
 assert.deepEqual(await recordAt(folder), firstRecord);
-assert.equal((await packageStatus(folder))?.import?.undoable, false);
 assert.deepEqual(await changeStore.readSaved({ projectId }), savedBefore);
-assert.equal((await undo(folder)).ok, false);
+
 console.log("Undo restored the previous baseline and kept edits made before and after Update");
 
 write(
@@ -906,21 +925,21 @@ for (const [file, text] of Object.entries(missingBefore)) {
   if (file.startsWith(folder) && file !== `${folder}import.toml`)
     assert.equal((await read())[file], text);
 }
-assert.equal((await packageStatus(folder))?.import?.undoable, false);
-const missingAfter = await read();
-assert.deepEqual(await undo(folder), {
-  ok: false,
-  error: { code: "baseline_unavailable", message: "The earlier version isn't available." },
-});
-assert.deepEqual(await read(), missingAfter);
-changeFiles.write(scope.level, "packages/z-copy/import.toml", missingAfter[`${folder}import.toml`]);
+assert.deepEqual(await undo(folder), { kept: 0 });
+assert.deepEqual(await read(), missingBefore);
+assert.ok((await update(folder)).ok);
+changeFiles.write(
+  scope.level,
+  "packages/z-copy/import.toml",
+  missingBefore[`${folder}import.toml`],
+);
 const duplicate = await update("packages/z-copy/");
-assert.ok(!duplicate.ok && duplicate.error.code === "duplicate_import");
+assert.ok(duplicate.ok);
 changeFiles.write(scope.level, "packages/bad/import.toml", "[malformed");
 const unreadable = await update("packages/bad/");
 assert.ok(!unreadable.ok && unreadable.error.code === "import_unreadable");
 console.log(
-  "Missing baselines preserved writer text and prevented Undo; malformed and duplicate records returned errors",
+  "Missing baselines preserved text; copied records can update, and malformed records return errors",
 );
 
 release("typing", "v1.0.0", older, {
@@ -933,34 +952,36 @@ release("typing", "v2.0.0", latest, {
   [one]: "The old opening.\nA new ending.\n",
 });
 let typingAttempts = 0;
-const typingUpdate = await changeCatalog.updateImport({
-  fetcher: tracing,
-  userId,
-  request: { ...scope, folder: typingFolder },
-  runWrite: (operation) =>
-    runWrite(async () => {
-      if (++typingAttempts === 1) {
-        changeFiles.write(scope.level, "agents/unrelated.md", "An unrelated edit.\n");
-        changeFiles.write(
-          scope.level,
-          typingFolder + one,
-          "A writer's opening.\nThe old ending.\n",
-        );
-      }
-      return operation();
-    }),
-});
+const typingUpdate = remember(
+  typingFolder,
+  await changeCatalog.updateImport({
+    fetcher: tracing,
+    userId,
+    request: { ...scope, folder: typingFolder },
+    runWrite: (operation) =>
+      runWrite(async () => {
+        if (++typingAttempts === 1) {
+          changeFiles.write(scope.level, "agents/unrelated.md", "An unrelated edit.\n");
+          changeFiles.write(
+            scope.level,
+            typingFolder + one,
+            "A writer's opening.\nThe old ending.\n",
+          );
+        }
+        return operation();
+      }),
+  }),
+);
 assert.ok(typingUpdate.ok && typingUpdate.status === "updated", JSON.stringify(typingUpdate));
 assert.equal(typingAttempts, 1);
 assert.equal((await read())["agents/unrelated.md"], "An unrelated edit.\n");
 assert.equal((await read())[typingFolder + one], "A writer's opening.\nA new ending.\n");
-assert.deepEqual((await recordAt(typingFolder)).previous?.replaced, [one]);
-assert.ok((await undo(typingFolder)).ok);
+assert.deepEqual(await undo(typingFolder), { kept: 0 });
 assert.equal((await read())[typingFolder + one], "A writer's opening.\nThe old ending.\n");
 console.log("Update merged typing at the write boundary and Undo kept it");
 
 let graphAttempts = 0;
-const graphUpdate = await changeCatalog.updateImport({
+const { response: graphUpdate } = await changeCatalog.updateImport({
   fetcher: tracing,
   userId,
   request: { ...scope, folder: typingFolder },
@@ -1033,7 +1054,6 @@ assert.deepEqual(sharedUpdate.packages.map(({ folder }) => folder).sort(), [
 ]);
 const sharedRecord = await recordAt("packages/shared/");
 assert.equal(sharedRecord.taken.commit, latest);
-assert.equal(sharedRecord.previous?.update, (await recordAt(requester)).previous?.update);
 assert.deepEqual((await packageStatus("packages/shared/"))?.import?.requiredBy, [
   "requester-a",
   "requester-b",
@@ -1042,23 +1062,7 @@ assert.equal((await read())["packages/old-dep/import.toml"], undefined);
 assert.equal((await read())["packages/old-dep/README.md"], "Writer's notes");
 assert.equal((await read())[`packages/old-dep/${two}`], undefined);
 assert.equal((await packageStatus(otherRequester))?.state, "saved");
-const retiredRecordPath = "packages/old-dep/import.toml";
-changeFiles.write(scope.level, retiredRecordPath, "[malformed");
-assert.equal((await packageStatus(requester))?.import?.undoable, false);
-assert.equal((await packageStatus("packages/shared/"))?.import?.undoable, false);
-assert.deepEqual(await undo("packages/shared/"), {
-  ok: false,
-  error: { code: "nothing_to_undo", message: "There is no update to undo." },
-});
-assert.equal((await read())[retiredRecordPath], "[malformed");
-changeFiles.remove(scope.level, retiredRecordPath);
-assert.equal((await packageStatus(requester))?.import?.undoable, true);
-const cohortUndo = await undo("packages/shared/");
-assert.ok(cohortUndo.ok);
-assert.deepEqual(
-  cohortUndo.packages.sort(),
-  sharedUpdate.packages.map(({ folder }) => folder).sort(),
-);
+assert.deepEqual(await undo(requester), { kept: 0 });
 assert.deepEqual(await read(), dependencyBefore);
 console.log(
   "Updating one requester moved the shared dependency once, added and retired dependencies, and undid the whole group",

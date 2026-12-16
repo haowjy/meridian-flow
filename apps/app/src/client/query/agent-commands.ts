@@ -1,12 +1,11 @@
 import { t } from "@lingui/core/macro";
 import type { CommandKind, CommandRecord } from "@meridian/command-driver";
-import {
-  type AgentFiles,
-  type AgentPackageStatus,
-  type AgentsLevel,
-  type ImportCommandRequest,
-  type RevertPackageRequest,
-  undoImportResponseSchema,
+import type {
+  AgentFiles,
+  AgentPackageStatus,
+  AgentsLevel,
+  ImportCommandRequest,
+  RevertPackageRequest,
 } from "@meridian/contracts/agents";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -27,26 +26,20 @@ import { whenRead } from "./when-read";
 
 const PATHS = {
   agent_save: "/save",
-  agent_save_undo: "/save/undo",
   agent_revert: "/revert",
-  agent_revert_undo: "/revert/undo",
   agent_update: "/imports/update",
-  agent_update_undo: "/imports/update/undo",
   agent_import: "/imports",
-  agent_import_undo: "/imports/undo",
+  agent_undo: "/undo",
 } as const;
 
 export type AgentCommandKind = keyof typeof PATHS;
 type Ref = { level: AgentsLevel; folder: string };
 type Request = {
-  agent_save: Ref;
-  agent_save_undo: { saveId: string };
+  agent_save: Ref & { path?: string };
   agent_revert: Pick<RevertPackageRequest, "to" | "paths">;
-  agent_revert_undo: { revertCommandId: string };
   agent_update: Ref;
-  agent_update_undo: Ref;
   agent_import: Omit<ImportCommandRequest, "level" | "projectId">;
-  agent_import_undo: { undo: string };
+  agent_undo: { commandId: string };
 };
 
 type AgentCommandBody<K extends AgentCommandKind> = {
@@ -55,7 +48,6 @@ type AgentCommandBody<K extends AgentCommandKind> = {
   surface: string;
   request: Request[K];
   title?: string;
-  editDigest?: string | null;
   rooms?: readonly RoomAcknowledgement[];
 };
 
@@ -81,8 +73,8 @@ export function agentCommandDomain(
         method: "POST",
         path: `/api/agents${PATHS[kind]}`,
         body:
-          kind === "agent_revert_undo"
-            ? { ...request }
+          kind === "agent_undo"
+            ? { originalCommandId: (request as Request["agent_undo"]).commandId }
             : {
                 level: ref.level,
                 ...((ref.level === "project" || kind === "agent_save") &&
@@ -97,16 +89,9 @@ export function agentCommandDomain(
           : true;
       },
       onSettled: (record) => onSettled?.(record),
-      retain: (record) => {
-        if (kind === "agent_revert") return true;
-        if (kind === "agent_import" || kind === "agent_revert_undo") return record.state === "done";
-        if (kind !== "agent_import_undo") return false;
-        const result = undoImportResponseSchema.safeParse(record.outcome?.result);
-        return (
-          record.state === "done" ||
-          (result.success && !result.data.ok && result.data.error.code === "later-save")
-        );
-      },
+      retain: (record) =>
+        record.state === "never" ||
+        (record.state === "done" && (kind === "agent_undo" || canUndo(record))),
     };
   }
   return {
@@ -179,7 +164,6 @@ export function useAgentCommands(projectId: string, surface: string, documentId?
     ref: Ref,
     request: Request[K],
     title?: string,
-    editDigest?: string | null,
   ) {
     const lane = `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
     const rooms =
@@ -192,12 +176,13 @@ export function useAgentCommands(projectId: string, surface: string, documentId?
     return {
       kind,
       lanes: [lane],
-      body: { ref, request, projectId, surface, title, editDigest, rooms },
+      body: { ref, request, projectId, surface, title, rooms },
     };
   }
   const report = (detail: unknown) =>
     notifyFailure({ key: "agent-command-journal", title: t`Couldn't save to this device`, detail });
   return {
+    records,
     record<K extends AgentCommandKind>(kind: K, ref: Ref, match?: (body: Request[K]) => boolean) {
       return records.findLast(
         (r) =>
@@ -213,12 +198,12 @@ export function useAgentCommands(projectId: string, surface: string, documentId?
         return undefined;
       });
     },
-    save(refs: readonly AgentPackageStatus[]) {
+    saveAll(refs: readonly Ref[]) {
       void driver
         ?.submitMany(
-          refs.map(({ level, folder, editDigest }) => {
+          refs.map(({ level, folder }) => {
             const ref = { level, folder };
-            return input("agent_save", ref, ref, undefined, editDigest);
+            return input("agent_save", ref, ref);
           }),
         )
         .catch(report);
@@ -240,7 +225,7 @@ export function projectAgentFiles(
     (r) =>
       (r.state === "sending" ||
         (r.state === "done" && !r.observed && readStartedAt <= (r.settledAt ?? 0))) &&
-      (r.kind === "agent_save" || r.kind === "agent_revert" || r.kind === "agent_save_undo"),
+      (r.kind === "agent_save" || r.kind === "agent_revert"),
   );
   if (!overlays.length && !edit) return files;
   return {
@@ -255,7 +240,6 @@ export function projectAgentFiles(
         status = {
           ...status,
           state: "unsaved",
-          editDigest: null,
           changes: [...status.changes, { path: edit.path, change: "changed" }],
         };
       };
@@ -271,19 +255,18 @@ export function projectAgentFiles(
 
 function projectPackage(pkg: AgentPackageStatus, command: AgentCommand): AgentPackageStatus {
   if (!sameAgentPackage(pkg, command.body.ref)) return pkg;
-  if (command.kind === "agent_save_undo") {
-    const { saveId } = command.body.request as Request["agent_save_undo"];
-    if (pkg.undoable?.saveId !== saveId) return pkg;
-    return { ...pkg, undoable: null, undoneSaveIds: [...pkg.undoneSaveIds, saveId] };
-  }
-  const errors = pkg.findings.filter(({ severity }) => severity === "error");
   const paths =
-    command.kind === "agent_revert"
-      ? (command.body.request as Request["agent_revert"]).paths
-      : undefined;
-  const changes =
     command.kind === "agent_save"
-      ? pkg.changes.filter(({ path }) => errors.some(({ file }) => pkg.folder + file === path))
-      : pkg.changes.filter(({ path }) => paths && !paths.includes(path));
+      ? [(command.body.request as Request["agent_save"]).path].filter((path) => path !== undefined)
+      : (command.body.request as Request["agent_revert"]).paths;
+  const inScope = (path: string) => !paths?.length || paths.includes(path);
+  const errors = pkg.findings.filter(({ severity }) => severity === "error");
+  const changes = pkg.changes.filter(
+    ({ path }) => !inScope(path) || errors.some(({ file }) => pkg.folder + file === path),
+  );
   return { ...pkg, changes, state: changes.length || errors.length ? "unsaved" : "saved" };
+}
+
+export function canUndo(record: Pick<CommandRecord, "outcome">) {
+  return (record.outcome?.result as { undoable?: boolean } | undefined)?.undoable === true;
 }

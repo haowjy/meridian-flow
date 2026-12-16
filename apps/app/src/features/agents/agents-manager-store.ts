@@ -267,6 +267,7 @@ export async function inspectImportSource(
   const plugin = options.plugin ?? previous?.review.plugin ?? null;
   const fields = {
     level,
+    ...(options.level || (previous && !options.plugin) ? { keepLevel: true } : {}),
     ...(projectId ? { projectId } : {}),
     ...(plugin ? { hint: { plugin } } : {}),
   };
@@ -313,7 +314,7 @@ export async function inspectImportSource(
               )
               .map(({ sourcePath }) => sourcePath),
           ),
-          level,
+          level: response.level,
           error: null,
         }
       : failed(importFetchErrorMessage(response.error.code));

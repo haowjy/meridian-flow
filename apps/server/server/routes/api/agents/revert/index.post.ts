@@ -1,10 +1,7 @@
 import type { CommandId } from "@meridian/contracts";
-import {
-  revertPackageRequestSchema,
-  revertPackageResponseSchema,
-} from "@meridian/contracts/agents";
+import { revertPackageRequestSchema } from "@meridian/contracts/agents";
 import { createError, defineEventHandler, readBody } from "nitro/h3";
-import { runAgentPackageCommand } from "../../../../lib/agent-package-http.js";
+import { runAgentPackageAction } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 
 export default defineEventHandler(async (event) => {
@@ -13,15 +10,12 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success)
     throw createError({ statusCode: 400, message: "Invalid package revert request" });
   const { commandId, ...request } = parsed.data;
-  return runAgentPackageCommand(
+  return runAgentPackageAction(
     event,
     auth,
     "agent_revert",
     commandId as CommandId,
     request,
-    async (write) =>
-      write(await auth.app.agentCommandHistory.prepareRevert(auth.user.userId, request)),
-    undefined,
-    (result) => revertPackageResponseSchema.parse(result),
+    async (write) => write(await auth.app.agentCatalog.prepareRevert(auth.user.userId, request)),
   );
 });

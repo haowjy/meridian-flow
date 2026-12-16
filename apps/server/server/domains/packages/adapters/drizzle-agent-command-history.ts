@@ -1,81 +1,57 @@
 import type { UserId } from "@meridian/contracts";
-import type {
-  RevertPackageRequest,
-  UndoImportResponse,
-  UndoRevertResponse,
-} from "@meridian/contracts/agents";
+import type { StoredResult } from "@meridian/contracts/commands";
 import type { Database } from "@meridian/database";
 import { commands } from "@meridian/database/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createCommandStore } from "../../../shared/commands/drizzle-commands.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { PackageSaver, RevertReceipt } from "../domain/save-packages.js";
+import type { PackageAction } from "../domain/package-inverse.js";
+import type { PackageSaver } from "../domain/save-packages.js";
+import type { AgentCommand } from "./drizzle-agent-commands.js";
 
-type StoredRevert = RevertReceipt["response"] & {
-  inverse: RevertReceipt["inverse"];
-  scope: Pick<RevertPackageRequest, "level" | "projectId">;
-};
+export type StoredPackageAction<R = object> = PackageAction<R> & { scope: AgentCommand["scope"] };
 
-type UndoResults = {
-  agent_import_undo: Extract<UndoImportResponse, { ok: true }>;
-  agent_revert_undo: UndoRevertResponse;
-};
+export const isPackageAction = (kind: string) =>
+  kind === "agent_save" ||
+  kind === "agent_revert" ||
+  kind === "agent_import" ||
+  kind === "agent_update";
 
-export function createAgentCommandHistory(
-  db: Database,
-  saver: Pick<PackageSaver, "prepareRevert" | "undoRevert">,
-) {
+export function publicPackageAction<R extends object>({ response, inverse }: PackageAction<R>) {
+  return { ...response, undoable: inverse !== undefined };
+}
+
+export function createAgentCommandHistory(db: Database, saver: Pick<PackageSaver, "undoPackage">) {
   const store = createCommandStore(db);
-
-  async function undoOf<K extends keyof UndoResults>(
+  async function read(
     accountId: UserId,
-    kind: K,
     commandId: string,
-  ) {
-    const [prior] = await currentDrizzleDb(db)
-      .select({ outcome: commands.outcome })
-      .from(commands)
-      .where(
-        and(
-          eq(commands.accountId, accountId),
-          eq(commands.kind, kind),
-          sql`${commands.outcome}->>'status' = 'done'`,
-          sql`${commands.outcome}->'result'->>'undid' = ${commandId}`,
-        ),
-      )
-      .limit(1);
-    if (prior?.outcome.status === "done")
-      return prior.outcome.result as unknown as UndoResults[K] & { undid: string };
+  ): Promise<StoredPackageAction | undefined> {
+    const found = await store.lookup({ commandId, accountId });
+    if (
+      found.kind === "stored" &&
+      isPackageAction(found.commandKind) &&
+      found.outcome.status === "done"
+    )
+      return found.outcome.result as unknown as StoredPackageAction;
   }
 
   return {
-    undoOf,
-    async revert(accountId: UserId, commandId: string): Promise<StoredRevert | undefined> {
-      const found = await store.lookup({ commandId, accountId });
-      if (
-        found.kind === "stored" &&
-        found.commandKind === "agent_revert" &&
-        found.outcome.status === "done"
-      )
-        return found.outcome.result as unknown as StoredRevert;
+    async scope(accountId: UserId, commandId: string) {
+      return (await read(accountId, commandId))?.scope;
     },
-    async prepareRevert(accountId: UserId, request: Omit<RevertPackageRequest, "commandId">) {
-      const apply = await saver.prepareRevert(accountId, request);
-      return async (): Promise<StoredRevert> => {
-        const { response, inverse } = await apply();
-        return {
-          ...response,
-          inverse,
-          scope: { level: request.level, projectId: request.projectId },
-        };
-      };
-    },
-    async undoRevert(accountId: UserId, undid: string, receipt: StoredRevert) {
-      const prior = await undoOf(accountId, "agent_revert_undo", undid);
-      const result = prior
-        ? { restored: [], kept: [] }
-        : await saver.undoRevert(accountId, receipt.scope, receipt.inverse);
-      return { ...result, undid };
+    async undo(accountId: UserId, commandId: string) {
+      // The undo command already holds this scope's owner key. Consume the inverse
+      // with the edit, so a second command naming it cannot undo twice.
+      const original = await read(accountId, commandId);
+      if (!original?.inverse) return { kept: 0 };
+      const { inverse, ...consumed } = original;
+      const result = await saver.undoPackage(accountId, original.scope, inverse);
+      await currentDrizzleDb(db)
+        .update(commands)
+        .set({ outcome: { status: "done", result: consumed as unknown as StoredResult } })
+        .where(and(eq(commands.id, commandId), eq(commands.accountId, accountId)));
+      return result;
     },
   };
 }
