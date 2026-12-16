@@ -7,7 +7,7 @@ import type {
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Columns2, FileDown, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Columns2, FileDown, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { documentOriginalUrl } from "@/client/api/document-originals-api";
@@ -27,12 +27,9 @@ import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
 import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
 import {
   setReviewLayout,
-  setReviewSideSwapped,
   useChosenReviewLayout,
   useReviewFitsSide,
-  useReviewLayout,
   useReviewMode,
-  useReviewSideSwapped,
 } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
@@ -89,11 +86,8 @@ export function DocumentIdentityBar({
   });
 
   const mode = useReviewMode();
-  const layout = useReviewLayout();
   const chosenLayout = useChosenReviewLayout();
   const fitsSide = useReviewFitsSide();
-  const swapped = useReviewSideSwapped();
-  const sideSwapped = mode !== null && layout === "side" && swapped;
   const draftItemKey = mode?.documentId === document.documentId ? mode.itemKey : null;
   const showChip =
     !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
@@ -166,30 +160,13 @@ export function DocumentIdentityBar({
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          {mode && !sideSwapped ? (
+          {mode ? (
             <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
               <ReviewTargetPicker mode={mode} />
               <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </span>
           ) : null}
-          <DocumentVersionMenu
-            projectId={projectId}
-            document={document}
-            onSelectLive={
-              mode && layout === "side"
-                ? () => {
-                    if (mode.target !== "live") mode.retarget("live");
-                    setReviewSideSwapped(!swapped);
-                  }
-                : undefined
-            }
-          />
-          {mode && sideSwapped ? (
-            <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
-              <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-              <ReviewTargetPicker mode={mode} />
-            </span>
-          ) : null}
+          <DocumentVersionMenu projectId={projectId} document={document} />
           {mode && fitsSide ? (
             <IconButton
               size="xs"

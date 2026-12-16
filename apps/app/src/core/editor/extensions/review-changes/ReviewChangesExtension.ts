@@ -24,7 +24,6 @@ export type ReviewVerdict = "apply" | "discard";
 
 export type ReviewChangesConfig = {
   layout: "inline" | "side" | "count";
-  swapped: boolean;
   against: "live" | "draft" | "file";
   target: string;
   reference: RoomDocs | null;
@@ -841,10 +840,9 @@ export const ReviewChangesExtension = Extension.create({
           decorations: (state) => reviewChangesKey.getState(state)?.decorations,
           attributes: (state): Record<string, string> => {
             const config = reviewChangesKey.getState(state)?.config;
-            if (!isVisibleReview(config)) return {};
-            const swapped =
-              config.layout === "side" && config.swapped ? " meridian-review-swapped" : "";
-            return { class: `meridian-review meridian-review-${config.layout}${swapped}` };
+            return isVisibleReview(config)
+              ? { class: `meridian-review meridian-review-${config.layout}` }
+              : {};
           },
           handleDOMEvents: {
             mousedown(view, event) {

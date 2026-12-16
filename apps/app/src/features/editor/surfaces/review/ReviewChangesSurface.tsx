@@ -17,7 +17,6 @@ import {
   useDraftPage,
   useReviewLayout,
   useReviewMode,
-  useReviewSideSwapped,
   useReviewSurface,
 } from "@/features/draft-review/review-mode";
 import { referenceOf, useReviewReference } from "@/features/draft-review/use-review-reference";
@@ -35,7 +34,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     zeroSnapshot,
   );
   const layout = useReviewLayout();
-  const swapped = useReviewSideSwapped();
   const surface = useReviewSurface();
   const pane = usePanePlace();
   const rows = useRef<readonly ReviewRow[] | null>(null);
@@ -97,7 +95,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     };
     const config: ReviewChangesConfig = {
       layout: reviewing ? layout : "count",
-      swapped,
       against,
       target,
       reference: referenceDocs,
@@ -159,7 +156,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     draftId,
     editor,
     layout,
-    swapped,
     changeId,
     hidden,
     canApply,

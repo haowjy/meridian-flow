@@ -131,19 +131,3 @@ export function useReviewLayout(): ReviewLayout {
   const chosen = useChosenReviewLayout();
   return useReviewFitsSide() ? chosen : "inline";
 }
-
-const SIDE_SWAPPED_KEY = "meridian:review-side-swapped";
-const sideSwappedSubscribers = createPreferenceSubscribers(SIDE_SWAPPED_KEY, () => {});
-
-function readSideSwapped(): boolean {
-  return browserStorage("local")?.getItem(SIDE_SWAPPED_KEY) === "1";
-}
-
-export function setReviewSideSwapped(swapped: boolean): void {
-  browserStorage("local")?.setItem(SIDE_SWAPPED_KEY, swapped ? "1" : "0");
-  sideSwappedSubscribers.notify();
-}
-
-export function useReviewSideSwapped(): boolean {
-  return useSyncExternalStore(sideSwappedSubscribers.subscribe, readSideSwapped, () => false);
-}

@@ -270,23 +270,6 @@
   right: calc(-100% - var(--review-gutter));
 }
 
-.meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped {
-  grid-auto-flow: dense;
-}
-
-.meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped > * {
-  grid-column: 1;
-}
-
-.meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped > .meridian-review-chg,
-.meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped > .meridian-review-same {
-  grid-column: 2;
-}
-
-.meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped .meridian-review-pair {
-  right: 0;
-}
-
 .meridian-editor .ProseMirror .meridian-review-pair:hover,
 .meridian-editor .ProseMirror .meridian-review-pair:focus-within,
 .meridian-editor .ProseMirror .meridian-review-draft.is-focused .meridian-review-pair,
