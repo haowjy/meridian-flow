@@ -50,6 +50,7 @@ import {
 import {
   copyBuiltinToProject,
   findAgentFolder,
+  levelFileAt,
   makeLevelFile,
 } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
@@ -857,12 +858,6 @@ function RowMarks({ row }: { row: FlatAgentRow }) {
   );
 }
 
-function newFilePath(kind: NewKind, name: string): { folders: string[]; leaf: string } {
-  return kind === "agent"
-    ? { folders: ["agents"], leaf: `${name}.md` }
-    : { folders: ["skills", name], leaf: "SKILL.md" };
-}
-
 function NewLevelFileRow({
   kind,
   level,
@@ -889,7 +884,7 @@ function NewLevelFileRow({
       if (!name) return null;
       const named = validateContextEntryName(name, "folder");
       if (named?.level === "error") return named;
-      const { folders, leaf } = newFilePath(kind, name);
+      const { folders, leaf } = levelFileAt(kind, name);
       return view.findPath([rootPath, ...folders, leaf].join("/"))
         ? {
             level: "error",
@@ -902,7 +897,7 @@ function NewLevelFileRow({
     },
     onCommit: (typed) => {
       const name = typed.trim();
-      const file = newFilePath(kind, name);
+      const file = levelFileAt(kind, name);
       const made = makeLevelFile(list, view, rootPath, file);
       void writeFirstAgentText(
         registry,

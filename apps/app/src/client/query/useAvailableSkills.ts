@@ -1,4 +1,3 @@
-import type { AgentSelection } from "@meridian/contracts/agents";
 import type { ThreadAvailableSkill } from "@meridian/contracts/protocol";
 import { useQuery } from "@tanstack/react-query";
 
@@ -31,10 +30,9 @@ export function useThreadAvailableSkills(threadId: string | null): AvailableSkil
 }
 
 export function useSelectionAvailableSkills(
-  selection: AgentSelection | boolean | null,
+  enabled: boolean,
   projectId?: string | null,
 ): AvailableSkillsStatus {
-  const enabled = Boolean(selection);
   const result = unwrapListQuery(
     useQuery({
       queryKey: [...availableSkillsKey, "project", projectId ?? null],

@@ -29,10 +29,7 @@ export function copyBuiltinToProject({
   actions: TreeActions;
   registry: Parameters<typeof writeFirstText>[0];
 }): { kind: "existing"; file: TreeFile } | { kind: "created"; documentId: string } {
-  const at =
-    file.kind === "agent"
-      ? { folders: ["agents"], leaf: `${file.slug}.md` }
-      : { folders: ["skills", file.slug], leaf: "SKILL.md" };
+  const at = levelFileAt(file.kind, file.slug);
   const rootPath = `/${agentsRootOf("project").path}`;
   const existing = projectTree.findPath([rootPath, ...at.folders, at.leaf].join("/"));
   if (existing?.kind === "file") {
@@ -41,6 +38,15 @@ export function copyBuiltinToProject({
   const made = makeLevelFile(actions, projectTree, rootPath, at);
   void writeFirstText(registry, projectId, made.node, text);
   return { kind: "created", documentId: made.node };
+}
+
+export function levelFileAt(
+  kind: AgentFileStatus["kind"],
+  slug: string,
+): { folders: string[]; leaf: string } {
+  return kind === "agent"
+    ? { folders: ["agents"], leaf: `${slug}.md` }
+    : { folders: ["skills", slug], leaf: "SKILL.md" };
 }
 
 export function makeLevelFile(

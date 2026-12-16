@@ -58,7 +58,7 @@ export function CreationComposer({
     unavailableMessage,
     ready: choicesReady,
   } = useNewChatDefaults(projectId, creation.choices);
-  const availableSkills = useSelectionAvailableSkills(agent?.selection ?? null, projectId);
+  const availableSkills = useSelectionAvailableSkills(agent !== null, projectId);
   const [uploadedDraftChatId, setUploadedDraftChatId] = useState<string | null>(null);
   const draftUploads = useMemo(
     () => ({

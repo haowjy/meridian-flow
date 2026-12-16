@@ -294,10 +294,7 @@ export function AgentSkillsField({
   const [unaddressable, setUnaddressable] = useState(false);
 
   // Fetch saved skill descriptions from the project's available skills catalog.
-  const availableSkillsQuery = useSelectionAvailableSkills(
-    { slug: "", definitionRevisionId: "" },
-    projectId,
-  );
+  const availableSkillsQuery = useSelectionAvailableSkills(true, projectId);
   const descriptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const skill of availableSkillsQuery.skills ?? []) {
