@@ -7,7 +7,12 @@ import { classifyWrittenLink, documentRef, type LinkView, parseLinkRef } from "@
 import { classifyFiletype, type TrackedSchemaType } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { codeFileBlock, type MarkupCodec, type PMNode } from "@meridian/markup";
-import { walkLinkOccurrences, writtenAddresses, writtenSourceTarget } from "@meridian/markup/links";
+import {
+  type LinkOccurrence,
+  walkLinkOccurrences,
+  writtenAddresses,
+  writtenSourceTarget,
+} from "@meridian/markup/links";
 import type { Schema } from "prosemirror-model";
 import { type CopyIdentityMap, remapCopiedBlocks } from "./copied-blocks.js";
 import { aheadRegistrations } from "./document-links-port.js";
@@ -45,7 +50,7 @@ export interface BindMarkdownInput {
   holder: BindHolder;
   markdown: string;
   view?: LinkView;
-  /** Keep package-relative paths while assigning ordinary document identities. */
+  /** Keep package-relative paths and bind only targets that already have identities. */
   keepWrittenDestinations?: boolean;
   parse?: (codec: MarkupCodec) => { blocks: readonly PMNode[] };
 }
@@ -89,6 +94,17 @@ function schemaTypeOf(filetype: string | null): TrackedSchemaType {
   if (classification.kind === "tracked") return classification.schemaType;
   if (classification.kind === "unknown") return "document";
   throw new Error(`Cannot bind ${classification.kind} content as a tracked document`);
+}
+
+function writtenPackageLinks(
+  occurrences: readonly LinkOccurrence[],
+  attrs: ReturnType<typeof assignOccurrences>["attrs"],
+) {
+  return attrs.map((attr, index) => ({
+    ...attr,
+    href: occurrences[index].attrs.href,
+    ref: parseLinkRef(attr.ref)?.kind === "ahead" ? null : attr.ref,
+  }));
 }
 
 export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMarkdown"> & {
@@ -145,16 +161,16 @@ export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMa
       scope,
       shown: [],
     });
-    if (assigned.minted.length > 0) {
+    if (!input.keepWrittenDestinations && assigned.minted.length > 0) {
       await deps.registrar.register(aheadRegistrations(assigned.minted));
     }
     return finish(
       rebuildOccurrences(
         written,
         occurrences,
-        assigned.attrs.map((attrs, index) =>
-          input.keepWrittenDestinations ? { ...attrs, href: occurrences[index].attrs.href } : attrs,
-        ),
+        input.keepWrittenDestinations
+          ? writtenPackageLinks(occurrences, assigned.attrs)
+          : assigned.attrs,
       ),
       markdown,
     );
@@ -319,9 +335,7 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
       const nodes = rebuildOccurrences(
         parsed,
         spelled,
-        attrs.map((attrs, index) =>
-          input.keepWrittenDestinations ? { ...attrs, href: occurrences[index].attrs.href } : attrs,
-        ),
+        input.keepWrittenDestinations ? writtenPackageLinks(occurrences, attrs) : attrs,
       );
       const keptRefs = new Set(walkLinkOccurrences(nodes).map(({ attrs }) => attrs.ref));
       const aheadMints = assigned.minted.filter(({ ref }) => keptRefs.has(ref));

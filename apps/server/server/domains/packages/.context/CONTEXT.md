@@ -107,7 +107,9 @@ Import, dependency, baseline and Update behavior lives in
   stem occupies its tree name, but Mars and archives address the file with
   one `.md` suffix. Non-Markdown package files remain literal source. Compare
   Markdown in the shared serializer's written-link spelling, never using
-  workspace or export aliases. Normalize the upstream map after Mars
+  workspace or export aliases. Bind links to files already in the package
+  plan or tree; missing paths stay literal instead of registering an ahead
+  reference in a Space that may not own the package. Normalize the upstream map after Mars
   relocates files so a new import compares equal to its taken baseline.
   Revert and Update apply a three-way block merge to the existing room, and
   their inverses use actual text changed, not the requested target. Package
