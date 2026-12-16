@@ -62,6 +62,23 @@ export const importPackageRequestSchema = z
   ])
   .refine(projectLevelCheck, projectLevelError);
 
+export const importCommandRequestSchema = z
+  .strictObject({
+    ...importTargetFields,
+    selection: importFields.selection,
+    source: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("github"), url: githubSource.url, pin: githubPinSchema }),
+      z.strictObject({ kind: z.literal("upload"), digest: localPinSchema.shape.commit }),
+    ]),
+    uploadName: localSource.upload.optional(),
+  })
+  .refine(projectLevelCheck, projectLevelError)
+  .refine(({ source, uploadName }) => (source.kind === "upload") === (uploadName !== undefined), {
+    path: ["uploadName"],
+    message: "An uploaded source needs a name",
+  });
+export type ImportCommandRequest = z.infer<typeof importCommandRequestSchema>;
+
 export const undoImportRequestSchema = z
   .strictObject({
     projectId: agentsProjectIdSchema.optional(),

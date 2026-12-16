@@ -5,12 +5,7 @@ import {
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import { sourceAddress } from "@meridian/contracts/protocol";
-import {
-  keepPreviousData,
-  type QueryClient,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import {
   useAccountEpochSignal,
@@ -24,33 +19,13 @@ import {
   readUpstreamAgentFile,
 } from "@/client/api/agents-api";
 import { HINT_BACKED_QUERY } from "./AppQueryProvider";
+import { projectAgentFiles, useAgentCommandRecords } from "./agent-commands";
+import { agentFilesKey } from "./agent-files-cache";
 import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
-import { agentCatalogQueryKey } from "./useAgentCatalog";
-import { availableSkillsKey } from "./useAvailableSkills";
 import { useProjectTreeViews } from "./useProjectTree";
-import { invalidateAfterWrite } from "./when-read";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
-
-export const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-files"] as const;
-
-const pendingWrites = new Map<string, number>();
-
-export function hasPendingAgentWrite(projectId: string): boolean {
-  return (pendingWrites.get(projectId) ?? 0) > 0;
-}
-
-export async function runAgentWrite<T>(projectId: string, fn: () => Promise<T>): Promise<T> {
-  pendingWrites.set(projectId, (pendingWrites.get(projectId) ?? 0) + 1);
-  try {
-    return await fn();
-  } finally {
-    const next = (pendingWrites.get(projectId) ?? 1) - 1;
-    if (next <= 0) pendingWrites.delete(projectId);
-    else pendingWrites.set(projectId, next);
-  }
-}
 
 export function useAgentFiles(projectId: string): AgentFiles | null {
   const queryClient = useQueryClient();
@@ -84,7 +59,6 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
     const prev = seenFilesRef.current;
     seenFilesRef.current = { scope, files };
     if (!prev || prev.scope !== scope || prev.files === files) return;
-    if (hasPendingAgentWrite(projectId)) return;
     void queryClient.invalidateQueries({ queryKey: [...agentFilesKey(projectId), accountId] });
   }, [accountId, files, projectId, queryClient, treesReady]);
 
@@ -106,38 +80,8 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
     placeholderData: keepPreviousData,
     ...HINT_BACKED_QUERY,
   });
-  return query.data ?? null;
-}
-
-export async function invalidateAgentReads(
-  queryClient: QueryClient,
-  projectId: string,
-  accountId: string,
-  options: { upstream?: boolean } = {},
-): Promise<void> {
-  const { upstream = true } = options;
-  await Promise.all([
-    invalidateAfterWrite(queryClient, { queryKey: agentFilesKey(projectId) }),
-    invalidateAfterWrite(queryClient, { queryKey: availableSkillsKey }),
-    queryClient.invalidateQueries({
-      queryKey: threadQueryKeys.all,
-      predicate: ({ queryKey }) => queryKey[2] === "agent" && queryKey[3] === accountId,
-    }),
-    queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId, projectId) }),
-    queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId) }),
-    ...(upstream
-      ? [queryClient.invalidateQueries({ queryKey: ["agent-upstream-file", accountId] })]
-      : []),
-  ]);
-}
-
-export function latestAgentFiles(queryClient: QueryClient, projectId: string): AgentFiles | null {
-  const [latest] = queryClient
-    .getQueryCache()
-    .findAll({ queryKey: agentFilesKey(projectId) })
-    .filter((query) => query.state.data !== undefined)
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
-  return (latest?.state.data as AgentFiles | undefined) ?? null;
+  const commands = useAgentCommandRecords(projectId);
+  return useMemo(() => projectAgentFiles(query.data ?? null, commands), [query.data, commands]);
 }
 
 export function useSavedAgentFile(

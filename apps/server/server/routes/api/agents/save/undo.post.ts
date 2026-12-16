@@ -1,15 +1,20 @@
-import { undoSaveRequestSchema } from "@meridian/contracts/agents";
-import { serializeTransport } from "@meridian/contracts/protocol";
+import { type UndoSaveResponse, undoSaveRequestSchema } from "@meridian/contracts/agents";
 import { createError, defineEventHandler, readBody } from "nitro/h3";
-import { requireSpaceRole } from "../../../../domains/projects/index.js";
+import { runAgentPackageCommand } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
+import { splitCommandBody } from "../../../../lib/command-route.js";
 
 export default defineEventHandler(async (event) => {
-  const { app, user } = await requireAppUser(event);
-  const parsed = undoSaveRequestSchema.safeParse(await readBody(event));
-  if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid undo request" });
-  const { projectId, ...rest } = parsed.data;
-  if (projectId)
-    await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "edit");
-  return serializeTransport(await app.agentCatalog.undoSave(user.userId, { projectId, ...rest }));
+  const auth = await requireAppUser(event);
+  const { commandId, body } = splitCommandBody(await readBody(event));
+  const parsed = undoSaveRequestSchema.safeParse(body);
+  if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid package command" });
+  return runAgentPackageCommand<UndoSaveResponse>(
+    event,
+    auth,
+    "agent_save_undo",
+    commandId,
+    parsed.data,
+    async (write) => write(() => auth.app.agentCatalog.undoSave(auth.user.userId, parsed.data)),
+  );
 });

@@ -12,7 +12,7 @@ import {
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { findingSentence } from "./findings";
-import { importName, packageFolderOf, packageTitleOf, statusOf } from "./package-save";
+import { importName, packageFolderOf, packageTitleOf, statusOf } from "./package-reference";
 
 export type FlatAgentRowState = "clean" | "last-good-error" | "unavailable" | "hidden";
 

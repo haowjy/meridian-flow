@@ -1,14 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentPackageStatus } from "@meridian/contracts/agents";
-import { FileDiff, X } from "lucide-react";
+import { FileDiff } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 import { useAgentFileDocument } from "./agent-file-document";
 import { FindingsChip } from "./FindingsChip";
-import { usePackageReverts } from "./package-revert";
-import type { PackageRef } from "./package-save";
+import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
+import type { PackageRef } from "./package-reference";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 
 export function PackageChanges({
@@ -27,7 +26,7 @@ export function PackageChanges({
   writable?: boolean;
 }) {
   const [opened, setOpened] = useState<AgentFileChange | null>(null);
-  const reverts = usePackageReverts(projectId);
+  const reverts = usePackageReverts(projectId, "changes");
   const documentOf = useAgentFileDocument(projectId);
   const { changes } = status;
   const count = !status.saveId
@@ -78,17 +77,11 @@ export function PackageChanges({
                   <ChangeWord change={change.change} />
                 </button>
                 {writable ? (
-                  <IconButton
-                    size="xs"
+                  <PackageRevertAction
+                    available
+                    action={reverts(pkg, "saved", [change.path])}
                     label={t`Discard changes to ${change.path}`}
-                    disabled={reverts.isPending(pkg)}
-                    onClick={() => {
-                      close();
-                      void reverts.revert(pkg, "saved", [change.path]);
-                    }}
-                  >
-                    <X aria-hidden />
-                  </IconButton>
+                  />
                 ) : null}
               </li>
             ))}

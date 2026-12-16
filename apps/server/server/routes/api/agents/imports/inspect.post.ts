@@ -11,5 +11,8 @@ export default defineEventHandler(async (event) => {
   const { projectId } = request;
   if (projectId)
     await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
-  return serializeTransport(await app.agentImports.inspect(user.userId, request, upload));
+  const result = await app.agentImports.inspect(user.userId, request, upload);
+  if (result.ok && upload)
+    await app.agentUploadStaging.keep(user.userId, result.pin.commit, upload.bytes);
+  return serializeTransport(result);
 });

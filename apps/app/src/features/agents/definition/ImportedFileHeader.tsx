@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import type { AgentPackageStatus } from "@meridian/contracts/agents";
-import type { PackageRef } from "../package-save";
+import type { PackageRef } from "../package-reference";
 import { UpstreamFileActions } from "../UpstreamFileActions";
 
 export function ImportedFileHeader({

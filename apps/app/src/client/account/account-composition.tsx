@@ -17,6 +17,8 @@ import { FailureLogProvider } from "@/client/failures/failure-log";
 import { LinkSettlementsProvider } from "@/client/link-settlements";
 import { useConnectivityHints } from "@/client/providers/ConnectivityProvider";
 import { TransportProvider } from "@/client/providers/TransportProvider";
+import { agentCommandDomain } from "@/client/query/agent-commands";
+
 import { chatCommandDomain } from "@/client/query/chat-commands";
 import { copyDomain } from "@/client/query/copy-commands";
 import { draftCommandsDomain } from "@/client/query/draft-commands";
@@ -85,6 +87,8 @@ function AccountCommandDriver({ children }: { children: ReactNode }) {
       domains={(client) =>
         combineDomains(
           workDomain(client),
+          agentCommandDomain(client),
+
           projectDomain(client),
           threadOverridesDomain(client),
           chatCommandDomain(client),

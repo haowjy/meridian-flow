@@ -540,7 +540,6 @@ const SOURCES: Record<SidebarSection, Source> = {
       return (
         <AgentsSource
           projectId={sources.projectId}
-          editorWorkId={sources.editorWorkId}
           activeDocumentId={sources.activeMountAlias !== null ? null : sources.activeDocumentId}
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}

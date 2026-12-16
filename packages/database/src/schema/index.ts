@@ -1,5 +1,6 @@
 export * from "./agent-definition-revisions";
 export * from "./agent-threads";
+export * from "./agent-upload-staging";
 export * from "./billing";
 export * from "./collab";
 export * from "./content";

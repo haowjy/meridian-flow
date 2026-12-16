@@ -81,6 +81,12 @@ definitions that chats can bind. See [Agent definitions and availability][defini
 
 ## Imports
 
+Package commands claim and settle their outcome in the owner write transaction
+that applies their effects. Fetch and room preparation run before the claim.
+A placement recheck that needs a new plan rolls the claim back. Level reads
+use the surrounding owner transaction when there is one, so import's Save
+can see its new rooms; standalone reads take a repeatable snapshot.
+
 Import, dependency, baseline and Update behavior lives in
 [Importing Agents and Skills][imports]. Edit traps:
 
@@ -108,8 +114,9 @@ Import, dependency, baseline and Update behavior lives in
   multipart, and accepted entries count against the same budget as dependency
   fetches. Oversized entries are noted without inflating them; actual
   inflation is budgeted too. The SHA-256 pins the archive bytes. The ZIP is
-  resent for review changes and Import; do not retain a staging copy in the
-  baseline store. An upload is a chosen import, not an upstream or a dependency.
+  sent for review, where a successful check stages the bytes under the acting
+  account and digest for seven days. Import then needs only a JSON reference.
+  Staging expires independently of retained baselines and command outcomes. An upload is a chosen import, not an upstream or a dependency.
   Its resolver-only identity answers from the supplied tree or retained baseline
   and is never fetched. The baseline still marks which files changed.
 - A receipt is scoped by actor, destination, and operation ID and committed

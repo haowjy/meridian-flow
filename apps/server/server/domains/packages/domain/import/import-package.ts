@@ -233,8 +233,11 @@ export function createPackageImporter(deps: {
   }
 
   return {
-    undoImport: (userId: string, request: UndoImportRequest, runWrite: RunWrite) =>
-      receipts.undo(userId, request, runWrite, deps.onSaved),
+    undoImport: (
+      userId: string,
+      request: UndoImportRequest,
+      runWrite: <T>(operation: () => Promise<T>) => Promise<T>,
+    ) => receipts.undo(userId, request, runWrite, deps.onSaved),
     async inspectImport({
       fetcher,
       userId,
@@ -337,7 +340,7 @@ export function createPackageImporter(deps: {
       userId: string;
       request: ImportPackageRequest;
       uploadedTree?: UploadedTree;
-      runWrite: RunWrite;
+      runWrite: RunWrite<ImportPackageResponse>;
     }): Promise<ImportPackageResponse> {
       const { level, projectId, operationId } = request;
       const scope: ImportScope = { level, userId, projectId };

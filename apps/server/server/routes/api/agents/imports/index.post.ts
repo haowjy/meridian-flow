@@ -1,16 +1,47 @@
-import { importPackageRequestSchema } from "@meridian/contracts/agents";
-import { serializeTransport } from "@meridian/contracts/protocol";
-import { defineEventHandler } from "nitro/h3";
-import { withAgentImportEdit } from "../../../../lib/agent-import-http.js";
-import { readAgentImportRequest } from "../../../../lib/agent-import-request.js";
+import { type ImportPackageResponse, importCommandRequestSchema } from "@meridian/contracts/agents";
+import { assertBodySize, createError, defineEventHandler, readBody } from "nitro/h3";
+import { runAgentPackageCommand } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
+import { splitCommandBody } from "../../../../lib/command-route.js";
 
 export default defineEventHandler(async (event) => {
   const auth = await requireAppUser(event);
-  const { request, upload } = await readAgentImportRequest(event, importPackageRequestSchema);
-  return serializeTransport(
-    await withAgentImportEdit(auth, request, () =>
-      auth.app.agentImports.import(auth.user.userId, request, upload),
-    ),
+  await assertBodySize(event, 2 * 1024 * 1024);
+  const { commandId, body } = splitCommandBody(await readBody(event));
+  const parsed = importCommandRequestSchema.safeParse(body);
+  if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid import request" });
+  return runAgentPackageCommand<ImportPackageResponse>(
+    event,
+    auth,
+    "agent_import",
+    commandId,
+    parsed.data,
+    async (write) => {
+      const { source, uploadName, ...target } = parsed.data;
+      const fields = { ...target, operationId: commandId };
+      const userId = auth.user.userId;
+      if (source.kind === "github") {
+        return auth.app.agentImports.import(
+          userId,
+          { ...fields, url: source.url, pin: source.pin },
+          undefined,
+          write,
+        );
+      }
+      const bytes = await auth.app.agentUploadStaging.read(userId, source.digest);
+      if (!bytes || !uploadName)
+        return {
+          ok: false,
+          error: { code: "upload-expired", message: "The reviewed ZIP is no longer available." },
+        };
+      const pin = { commit: source.digest, ref: null, path: "" } as const;
+      return auth.app.agentImports.import(
+        userId,
+        { ...fields, upload: uploadName, pin },
+        { name: uploadName, bytes },
+        write,
+      );
+    },
+    (result) => (result.ok ? "done" : "refused"),
   );
 });

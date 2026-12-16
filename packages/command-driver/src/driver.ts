@@ -112,33 +112,42 @@ export class CommandDriver {
   }
 
   async submit(input: SubmitInput): Promise<CommandRecord> {
-    const kind = this.ports.kinds[input.kind];
-    if (!kind) throw new Error(`Unknown command kind ${input.kind}`);
-    const id = crypto.randomUUID();
-    let record: CommandRecord;
+    const [record] = await this.submitMany([input]);
+    return record;
+  }
+
+  async submitMany(inputs: readonly SubmitInput[]): Promise<CommandRecord[]> {
+    for (const input of inputs)
+      if (!this.ports.kinds[input.kind]) throw new Error(`Unknown command kind ${input.kind}`);
+    if (inputs.length === 0) return [];
+    let created: CommandRecord[];
     try {
-      record = await this.ports.journal.transact(({ records, nextSeq }) => {
-        const created: CommandRecord = {
-          id,
-          seq: nextSeq,
-          kind: input.kind,
-          lanes: typeof input.lanes === "function" ? input.lanes(records) : input.lanes,
-          sendId: crypto.randomUUID(),
-          body: input.body,
-          bodyVersion: kind.version,
-          sent: false,
-          state: "sending",
-          observed: false,
-          attempts: 0,
-          since: Date.now(),
-        };
-        return { change: { put: [created], nextSeq: nextSeq + 1 }, result: created };
+      created = await this.ports.journal.transact(({ records, nextSeq }) => {
+        const batch: CommandRecord[] = [];
+        for (const input of inputs) {
+          batch.push({
+            id: crypto.randomUUID(),
+            seq: nextSeq++,
+            kind: input.kind,
+            lanes:
+              typeof input.lanes === "function" ? input.lanes([...records, ...batch]) : input.lanes,
+            sendId: crypto.randomUUID(),
+            body: input.body,
+            bodyVersion: this.ports.kinds[input.kind].version,
+            sent: false,
+            state: "sending",
+            observed: false,
+            attempts: 0,
+            since: Date.now(),
+          });
+        }
+        return { change: { put: batch, nextSeq }, result: batch };
       });
     } catch (cause) {
       throw new JournalUnavailableError(cause);
     }
     await this.changed();
-    return record;
+    return created;
   }
 
   async observe(match: (record: CommandRecord) => boolean): Promise<void> {

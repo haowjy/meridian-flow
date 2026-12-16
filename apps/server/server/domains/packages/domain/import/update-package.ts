@@ -49,7 +49,7 @@ import {
 
 type Files = Record<string, string>;
 type Edits = ApplyFilesInput["files"];
-type Args = { userId: string; request: UpdateImportRequest; runWrite: RunWrite };
+type Args<R> = { userId: string; request: UpdateImportRequest; runWrite: RunWrite<R> };
 
 const unavailable = () => fail("baseline_unavailable", "The earlier version isn't available.");
 const noUndo = () => fail("nothing_to_undo", "There is no update to undo.");
@@ -105,7 +105,7 @@ export function createPackageUpdater({
       userId,
       request,
       runWrite,
-    }: Args & { fetcher: PackageFetcher }): Promise<UpdateImportResponse> {
+    }: Args<UpdateImportResponse> & { fetcher: PackageFetcher }): Promise<UpdateImportResponse> {
       const { folder, ...scope } = { ...request, userId };
       const budget = createFetchBudget();
       return writeImportLevel<UpdateImportResponse>(
@@ -375,7 +375,11 @@ export function createPackageUpdater({
       );
     },
 
-    async undoImportUpdate({ userId, request, runWrite }: Args): Promise<UndoUpdateResponse> {
+    async undoImportUpdate({
+      userId,
+      request,
+      runWrite,
+    }: Args<UndoUpdateResponse>): Promise<UndoUpdateResponse> {
       const { folder, ...scope } = { ...request, userId };
       return writeImportLevel<UndoUpdateResponse>(levelFiles, scope, runWrite, async (here) => {
         const target = requestedImport(here, folder);

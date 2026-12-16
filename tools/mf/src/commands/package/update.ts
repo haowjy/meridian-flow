@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { undoUpdateResponseSchema, updateImportResponseSchema } from "@meridian/contracts/agents";
 import { CliError } from "../../core/cli-error";
 import { type CommandSpec, requirePositional } from "../../core/command";
@@ -21,10 +22,15 @@ export const packageUpdateCommand: CommandSpec = {
   options: packageLevelOptions,
   async run(ctx) {
     const { session, request } = await destination(ctx);
-    const result = await session.request("POST", "/api/agents/imports/update", request, {
-      timeoutMs: 120_000,
-      decode: jsonResponse(updateImportResponseSchema),
-    });
+    const result = await session.request(
+      "POST",
+      "/api/agents/imports/update",
+      { ...request, commandId: randomUUID() },
+      {
+        timeoutMs: 120_000,
+        decode: jsonResponse(updateImportResponseSchema),
+      },
+    );
     if (!result.ok)
       throw new CliError("http_error", result.error.message, { details: result.error });
     ctx.out.result(result, ({ status, packages }) =>
@@ -53,10 +59,15 @@ export const packageUndoUpdateCommand: CommandSpec = {
   options: packageLevelOptions,
   async run(ctx) {
     const { session, request } = await destination(ctx);
-    const result = await session.request("POST", "/api/agents/imports/update/undo", request, {
-      timeoutMs: 120_000,
-      decode: jsonResponse(undoUpdateResponseSchema),
-    });
+    const result = await session.request(
+      "POST",
+      "/api/agents/imports/update/undo",
+      { ...request, commandId: randomUUID() },
+      {
+        timeoutMs: 120_000,
+        decode: jsonResponse(undoUpdateResponseSchema),
+      },
+    );
     if (!result.ok)
       throw new CliError("http_error", result.error.message, { details: result.error });
     ctx.out.result(result, ({ packages }) => `Undid update: ${packages.join(", ")}`);
