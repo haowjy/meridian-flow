@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import type { AiProviderId } from "@meridian/contracts/providers";
@@ -600,7 +601,13 @@ export function ChatView({
       {
         ...base,
         kind: "fork",
-        draftId: activeThread.draftId,
+        // A collaborator's fork never writes into the source writer's draft: it gets a named
+        // Work's default draft, or its own in No Work.
+        draftId: !isSharedReadOnly
+          ? activeThread.draftId
+          : activeWork && !activeWork.isNoWork && activeWork.draftId
+            ? activeWork.draftId
+            : newDraftId(),
         originTurnId,
         agent,
         agentName: pickFreshDefaultAgent ? (agent?.name ?? null) : activeThread.agentName,

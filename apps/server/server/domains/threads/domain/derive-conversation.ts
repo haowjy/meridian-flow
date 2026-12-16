@@ -229,6 +229,7 @@ export async function forkThreadAgent(
   deps: ThreadAgentSwapDeps,
   input: {
     id: string;
+    draftId?: DraftId;
     threadId: string;
     userId: string;
     originTurnId: string;
@@ -282,7 +283,11 @@ export async function forkThreadAgent(
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
         // A collaborator's fork is theirs: it never writes into the source writer's draft.
-        ...(own ? {} : { draftId: newDraftId() }),
+        draftId: own
+          ? (input.draftId ?? lockedSource.draftId)
+          : input.draftId && input.draftId !== lockedSource.draftId
+            ? input.draftId
+            : newDraftId(),
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,

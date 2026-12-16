@@ -147,6 +147,7 @@ function request(intent: DerivationIntent): Promise<Thread> {
   if (intent.kind === "fork")
     return forkThread(intent.sourceThreadId, {
       id: intent.threadId,
+      draftId: intent.draftId,
       originTurnId: intent.originTurnId,
       ...(intent.agent ? { agentSelection: intent.agent.selection } : {}),
     });
