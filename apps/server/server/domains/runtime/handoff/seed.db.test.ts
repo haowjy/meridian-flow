@@ -277,7 +277,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         blocks: [
           {
             blockType: "tool_use",
-            content: { toolCallId: "tc1", toolName: "edit", args: { path: "ch1.md" } },
+            content: {
+              toolCallId: "tc1",
+              toolName: "edit",
+              input: { path: "ch1.md", oldText: "a", newText: "b" },
+            },
           },
           {
             blockType: "tool_result",
@@ -432,7 +436,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         inheritedBake: null,
       });
       expect(toolOnly.modelText).toContain(
-        '[1] assistant\nTools: edit (expand: thread_history({"ref":"c14","expand":1}))',
+        '[1] assistant\nTools: edit ch1.md (expand: thread_history({"ref":"c14","expand":1}))',
       );
 
       // Two consecutive assistant turns with no prior user turn merge into [1] assistant, showing last message whole + hidden tool call
@@ -480,7 +484,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         destinationBinding: bindingWithTools(["read"]),
         inheritedBake: null,
       });
-      expect(unreadableToolOnly.modelText).toContain("[1] assistant\nTools: edit");
+      expect(unreadableToolOnly.modelText).toContain("[1] assistant\nTools: edit ch1.md");
       expect(unreadableToolOnly.modelText).not.toContain("To read more of");
       expect(unreadableToolOnly.modelText).not.toContain("thread_history(");
 

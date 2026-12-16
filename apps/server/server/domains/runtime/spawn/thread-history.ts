@@ -212,14 +212,59 @@ const callItem = (described: Tool, live: boolean) => ({
 const lineEvidence = (described: Tool) =>
   described.write && !described.withheld ? editEvidence(described) : [];
 
-function summarizeToolNames(names: readonly string[]): string {
-  const counts = new Map<string, number>();
-  for (const name of names) {
-    counts.set(name, (counts.get(name) ?? 0) + 1);
+const TOOL_TARGET_KEYS = [
+  "path",
+  "file_path",
+  "uri",
+  "target",
+  "ref",
+  "query",
+  "pattern",
+  "command",
+  "name",
+  "handle",
+] as const;
+
+function shortToolTarget(described: Tool): string | undefined {
+  if (!described.withheld) {
+    const safeArgs = shortenCallArgs(
+      described.tool,
+      described.write ? withoutDocumentBody(described.args) : described.args,
+    );
+    for (const key of TOOL_TARGET_KEYS) {
+      const value = safeArgs[key];
+      if (typeof value === "string" && value.trim().length > 0) {
+        return value.replace(/\s+/gu, " ").trim();
+      }
+    }
+    const stringValues = Object.values(safeArgs).filter(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    );
+    if (stringValues.length === 1 && stringValues[0]) {
+      return stringValues[0].replace(/\s+/gu, " ").trim();
+    }
   }
-  return [...counts.entries()]
-    .map(([name, count]) => (count === 1 ? name : `${name} ×${count}`))
-    .join(", ");
+  const docUri = described.documents[0]?.uri;
+  return docUri ? docUri.trim() : undefined;
+}
+
+function summarizeToolCalls(calls: readonly Tool[]): string {
+  const counts = new Map<string, number>();
+  for (const call of calls) {
+    const target = shortToolTarget(call);
+    const base = target ? `${call.tool} ${target}` : call.tool;
+    const label = call.isError ? `${base} (failed)` : base;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const entries = [...counts.entries()];
+  const MAX_SHOWN = 8;
+  const shown = entries
+    .slice(0, MAX_SHOWN)
+    .map(([label, count]) => (count === 1 ? label : `${label} ×${count}`));
+  if (entries.length > MAX_SHOWN) {
+    shown.push(`+${entries.length - MAX_SHOWN} more`);
+  }
+  return shown.join(" · ");
 }
 
 function uniqueDocuments(documents: readonly DocumentRevisionEvidence[]) {
@@ -415,7 +460,7 @@ function buildPageTurn(input: {
   const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
 
   const docs: DocumentRevisionEvidence[] = [];
-  const toolNames: string[] = [];
+  const toolCalls: Tool[] = [];
   const items: HistoryItem[] = [];
   let remaining = budget?.limit ?? Number.POSITIVE_INFINITY;
   let usedTokens = budget ? 10 : 0;
@@ -559,7 +604,7 @@ function buildPageTurn(input: {
     }
 
     // item.kind === "tool"
-    toolNames.push(item.tool);
+    toolCalls.push(item);
     if (!showTools) {
       hiddenToolCalls += 1;
       continue;
@@ -624,8 +669,8 @@ function buildPageTurn(input: {
     (item) => item.kind !== "message" || Boolean(item.text?.trim()),
   );
   const toolsSummary =
-    !showTools && !hasVisibleContent && !report && toolNames.length > 0
-      ? summarizeToolNames(toolNames)
+    !showTools && !hasVisibleContent && !report && toolCalls.length > 0
+      ? summarizeToolCalls(toolCalls)
       : undefined;
   if (toolsSummary && budget) usedTokens += budget.tokens(toolsSummary) + 12;
 

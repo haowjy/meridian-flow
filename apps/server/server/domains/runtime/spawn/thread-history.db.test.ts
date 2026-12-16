@@ -634,8 +634,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(defaultText).not.toContain("Found the mismatch; applying edit.");
       expect(defaultText).toContain("(2 earlier messages, 2 tool calls, thinking: expand: 2)");
       expect(defaultText).toContain(
-        'Tools: edit, write (expand: thread_history({"ref":"c1","expand":4}))',
+        'Tools: edit ch1.md · write ch2.md (expand: thread_history({"ref":"c1","expand":4}))',
       );
+      expect(defaultText).not.toContain("new chapter");
       expect(defaultText).not.toContain("(2 tool calls: expand: 4)");
       expect(defaultText).toContain("Applying final patch now.");
       expect(defaultText).not.toContain("First note before reading.");

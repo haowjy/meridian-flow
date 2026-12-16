@@ -27,7 +27,8 @@ merge into one AI entry with one ordinal. On a default page, user and system-not
 entries show whole while an AI entry shows only the last message block across its merged
 assistant turns (even if tool calls follow it), ending with one short line naming hidden
 items when anything is omitted (e.g. `(2 earlier messages, 2 tool calls: expand: 2)`);
-only an AI entry with no message at all shows the `Tools: …` line. `expand: N` lists all
+only an AI entry with no message at all shows a `Tools: …` line with short call summaries
+(tool + target from `shortenCallArgs`, never document bodies). `expand: N` lists all
 items across the merged turns in order with continuous `N.K` numbers, `expand: "N.K"`
 opens one item in full, and `include: ["tools"]` / `["tool_results"]` adds tool calls and
 earlier messages inline (`include: ["thinking"]` adds thinking). Inline compaction
