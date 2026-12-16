@@ -19,8 +19,9 @@ retained binding, not the newest catalog revision.
 
 ## Files
 
-The picker reads saved winners; the tab and Save read all levels' files. Do not
-substitute one query for the other. Text edits require a hint even when the tree
+The picker reads saved winners. The sidebar uses editable file rows but leaves
+out definitions that saved name resolution shadows; the manager and Save still
+read both levels. Do not substitute the picker query for the files query. Text edits require a hint even when the tree
 didn't change. An Agents hint also invalidates catalog and slash-skill reads;
 a first read in flight cannot be allowed to publish stale diagnostics. The files
 read doesn't diagnose a brand-new room before its first Live write, but Save
@@ -45,7 +46,8 @@ doesn't read. Specialized rows (such as `models`) own only the fields they
 render and delegate remaining nested fields (such as per-model `sandbox`,
 `approval`, `network`) to `NestedObjectFieldsEditor`. Tools and effort pickers
 read Mars's `toolCatalog("meridian-flow")` and `effortOptions("meridian-flow")`
-rather than local lists. Unknown and retired keys take their marks from Mars's
+rather than local lists. Add rule uses Mars’s tool-key parser and catalog’s
+pattern support, then writes through the same field splice as existing rules. Unknown and retired keys take their marks from Mars's
 live diagnostics (`field.unknown` is Info, so it comes from
 `reading.diagnostics` rather than `shownFindings`). `flow-use.ts` classifies
 every Mars field (and `ModelEntry` field) as `uses`, `ignores` (shown muted and
@@ -63,7 +65,8 @@ Warnings don't block publication. “Unavailable” is a runtime verdict, not a
 rejected edit. Save that publishes nothing is an answer; An unanswered request replays; Retry is for a definite refusal. Keep diagnostics attached to the file (manifest included). Name warnings
 come from the current project's catalog even for all-projects files.
 
-Undo belongs to the last Save, not the current edit state. Reload restores the
+Save Undo belongs to its Save, not the current edit state. Keep it with the
+other package receipts so only the latest action puts Undo in the foreground. Reload restores the
 offer and resumes any journaled Undo. Undo merges against the current files so it preserves
 subsequent edits. The projected tree overrides a stale removal read when Undo
 restores files. The sidebar uses package status for recoverable removed packages,

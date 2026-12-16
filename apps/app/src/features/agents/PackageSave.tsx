@@ -7,7 +7,11 @@ import {
 } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
-import { useAgentCommands } from "@/client/query/agent-commands";
+import {
+  sameAgentPackage,
+  useAgentCommandRecords,
+  useAgentCommands,
+} from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
@@ -27,6 +31,8 @@ export function PackageSave({
   before,
   onOpenFile,
   filePath,
+  documentId,
+  localChange = false,
   surface: atSurface,
 }: {
   projectId: string;
@@ -36,10 +42,13 @@ export function PackageSave({
   before?: ReactNode;
   onOpenFile?: () => void;
   filePath?: string;
+  documentId?: string;
+  localChange?: boolean;
   surface?: string;
 }) {
   const surface = atSurface ?? (filePath ? `file:${filePath}` : look);
-  const saves = useAgentCommands(projectId, surface);
+  const saves = useAgentCommands(projectId, surface, documentId);
+  const records = useAgentCommandRecords(projectId);
   const record = saves.record("agent_save", pkg);
   const outcome =
     record?.state === "done" && (record.body.editDigest === status?.editDigest || !status)
@@ -47,10 +56,18 @@ export function PackageSave({
           .optional()
           .parse((record.outcome?.result as { outcomes?: unknown[] } | undefined)?.outcomes?.[0])
       : undefined;
-  const reverts = usePackageReverts(projectId, surface);
+  const reverts = usePackageReverts(projectId, surface, documentId);
   const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
   const label = packageLabel(pkg);
-  const unsaved = status && status.state !== "saved";
+  const pendingLocalChange =
+    localChange &&
+    !records.some(
+      (record) =>
+        record.state === "sending" &&
+        sameAgentPackage(pkg, record.body.ref) &&
+        (record.kind === "agent_save" || record.kind === "agent_revert"),
+    );
+  const unsaved = pendingLocalChange || status?.state === "unsaved" || status?.state === "removed";
   const count = outcome ? notSavedCount(outcome) : 0;
   const notSaved = count ? plural(count, { one: "# not saved", other: "# not saved" }) : null;
   const compact = Boolean(notSaved && look === "package");
@@ -58,7 +75,7 @@ export function PackageSave({
     <span className="flex min-w-0 shrink-0 items-center gap-1" data-package-save>
       {before}
       {unsaved ? (
-        status.changes.length ? (
+        status?.changes.length ? (
           <PackageChanges
             projectId={projectId}
             pkg={pkg}
@@ -78,7 +95,7 @@ export function PackageSave({
           <Trans>Saving…</Trans>
         </span>
       ) : null}
-      {outcome ? (
+      {outcome && !pendingLocalChange ? (
         <FindingsChip
           tone={count ? "destructive" : "neutral"}
           heading={saveResultHeading(outcome)}
@@ -130,7 +147,7 @@ export function PackageSave({
           </Button>
         )
       ) : null}
-      {status?.changes.some(({ path }) => !filePath || path === filePath) &&
+      {(pendingLocalChange || status?.changes.some(({ path }) => !filePath || path === filePath)) &&
       (look !== "file" || Boolean(filePath)) ? (
         <PackageRevertAction
           action={discard}

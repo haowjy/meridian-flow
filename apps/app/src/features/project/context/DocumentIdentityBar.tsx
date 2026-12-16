@@ -19,7 +19,6 @@ import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
-import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
@@ -152,11 +151,6 @@ export function DocumentIdentityBar({
             mounted={mounted}
             show={showChip && !placementOpen}
             onChooseHome={() => setFieldOpen(true)}
-          />
-          <AgentFileState
-            projectId={projectId}
-            document={document}
-            writable={!readOnly && !inDraft}
           />
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />

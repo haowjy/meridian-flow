@@ -8,14 +8,20 @@ import {
   type RevertPackageRequest,
   undoImportResponseSchema,
 } from "@meridian/contracts/agents";
+import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import {
   type CommandDomain,
   useCommandDriver,
   useCommands,
 } from "@/client/commands/driver-context";
 import { notifyFailure } from "@/components/app/failure-toast";
+import type {
+  DocumentSessionRegistryPort,
+  RoomAcknowledgement,
+} from "@/core/editor/document-session-registry";
 import { agentFilesKey, invalidateAgentReads } from "./agent-files-cache";
 import { whenRead } from "./when-read";
 
@@ -50,6 +56,7 @@ type AgentCommandBody<K extends AgentCommandKind> = {
   request: Request[K];
   title?: string;
   editDigest?: string | null;
+  rooms?: readonly RoomAcknowledgement[];
 };
 
 export type AgentCommand<K extends AgentCommandKind = AgentCommandKind> = CommandRecord<
@@ -60,7 +67,10 @@ function isAgentCommand(record: CommandRecord): record is AgentCommand {
   return Object.hasOwn(PATHS, record.kind);
 }
 
-export function agentCommandDomain(client: QueryClient): CommandDomain {
+export function agentCommandDomain(
+  client: QueryClient,
+  registry: DocumentSessionRegistryPort,
+): CommandDomain {
   let onSettled: NonNullable<CommandKind["onSettled"]> | undefined;
   const kinds: Record<string, CommandKind<AgentCommandBody<AgentCommandKind>>> = {};
   for (const kind of Object.keys(PATHS) as AgentCommandKind[]) {
@@ -81,6 +91,11 @@ export function agentCommandDomain(client: QueryClient): CommandDomain {
                 ...request,
               },
       }),
+      async ready({ body: { projectId, rooms } }, signal) {
+        return rooms?.length
+          ? registry.whenSentAcknowledged(projectId as ProjectId, rooms, signal)
+          : true;
+      },
       onSettled: (record) => onSettled?.(record),
       retain: (record) => {
         if (kind === "agent_revert") return true;
@@ -155,7 +170,8 @@ export function useAgentCommandRecords(projectId: string) {
 
 export const sameAgentPackage = (a: Ref, b: Ref) => a.level === b.level && a.folder === b.folder;
 
-export function useAgentCommands(projectId: string, surface: string) {
+export function useAgentCommands(projectId: string, surface: string, documentId?: string) {
+  const registry = useDocumentSessionRegistry();
   const driver = useCommandDriver();
   const records = useAgentCommandRecords(projectId);
   function input<K extends AgentCommandKind>(
@@ -166,7 +182,18 @@ export function useAgentCommands(projectId: string, surface: string) {
     editDigest?: string | null,
   ) {
     const lane = `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
-    return { kind, lanes: [lane], body: { ref, request, projectId, surface, title, editDigest } };
+    const rooms =
+      documentId && (kind === "agent_save" || kind === "agent_revert")
+        ? registry.unacknowledgedRooms(
+            projectId as ProjectId,
+            (room) => room.kind === "live" && room.documentId === (documentId as DocumentId),
+          )
+        : undefined;
+    return {
+      kind,
+      lanes: [lane],
+      body: { ref, request, projectId, surface, title, editDigest, rooms },
+    };
   }
   const report = (detail: unknown) =>
     notifyFailure({ key: "agent-command-journal", title: t`Couldn't save to this device`, detail });

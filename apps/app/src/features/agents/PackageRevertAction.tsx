@@ -4,8 +4,8 @@ import { useAgentCommands } from "@/client/query/agent-commands";
 import { Button } from "@/components/ui/button";
 import type { PackageRef } from "./package-reference";
 
-export function usePackageReverts(projectId: string, surface: string) {
-  const commands = useAgentCommands(projectId, surface);
+export function usePackageReverts(projectId: string, surface: string, documentId?: string) {
+  const commands = useAgentCommands(projectId, surface, documentId);
   return (pkg: PackageRef, to: RevertPackageRequest["to"], paths?: string[]) => ({
     label: to === "saved" ? t`Discard` : t`Take upstream's`,
     pending:
