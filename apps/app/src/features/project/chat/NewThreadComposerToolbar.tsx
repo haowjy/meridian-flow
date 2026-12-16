@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import { useWorkDrafts } from "@/client/query/draft-commands";
 import { useWorks } from "@/client/query/useWorks";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
@@ -14,6 +15,7 @@ import {
   createComposerToolbarModel,
 } from "@/features/chat/composer/toolbar";
 import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
+import { nextDraftName } from "@/features/draft-review/draft-names";
 import { useWorkToolbarPanel, type WorkChoice } from "@/features/project/work/WorkMenuPanel";
 
 export function NewThreadComposerToolbar({
@@ -24,9 +26,11 @@ export function NewThreadComposerToolbar({
   overrides,
   rememberedOverrides,
   writeMode,
+  draftId,
   onAgentChange,
   onWorkChange,
   onWriteModeChange,
+  onDraftChange,
 }: {
   projectId: string;
   work: Work | null;
@@ -35,9 +39,11 @@ export function NewThreadComposerToolbar({
   overrides: ThreadOverrides;
   rememberedOverrides?: (slug: string) => ThreadOverrides;
   writeMode: AiWriteMode;
+  draftId: string | null;
   onAgentChange(choice: AgentChoice): void;
   onWorkChange(work: WorkChoice): void;
   onWriteModeChange(mode: AiWriteMode): void;
+  onDraftChange(draftId: string): void;
 }) {
   const agent = useComposerAgentToolbarControl({
     mode: "interactive",
@@ -53,7 +59,23 @@ export function NewThreadComposerToolbar({
     projectId,
     onWorkChange,
   });
-  const mode = useWriteModeToolbarControl({ value: writeMode, onChoose: onWriteModeChange });
+  const workDrafts = useWorkDrafts(projectId, work && !work.isNoWork ? work.id : null);
+  const list = workDrafts.drafts;
+  const mode = useWriteModeToolbarControl({
+    value: writeMode,
+    onChoose: onWriteModeChange,
+    drafts: list
+      ? {
+          list,
+          currentId: draftId,
+          onPick: onDraftChange,
+          onNew: () => {
+            const id = workDrafts.create(nextDraftName(list));
+            if (id) onDraftChange(id);
+          },
+        }
+      : null,
+  });
   return (
     <ComposerToolbar
       ariaLabel={t`Composer controls`}

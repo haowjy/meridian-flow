@@ -41,8 +41,9 @@ export function DocumentVersionMenu({
   const workMenu = useWorkDraftMenu(
     projectId,
     shell,
-    (draftId) => shown?.draftId === draftId,
+    shown?.draftId ?? null,
     (id) => selectDraft(id, draftItemKey(id as DraftId, documentId as DocumentId)),
+    () => setDocumentView(accountId, projectId, documentId, null),
   );
   if (!draftable) return null;
 

@@ -2,13 +2,15 @@ import type { Work } from "@meridian/contracts/works";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { enterScope } from "@/client/project-shell/document-views";
+import { enterScope, followSidebarVersion } from "@/client/project-shell/document-views";
 import {
   NO_SCOPE,
+  type ShownWorkDraft,
   type TreeVersionChoice,
   useProjectScope,
   useShownWorkDraft,
   writeProjectScope,
+  writeShownWorkDraft,
   writeTreeVersionChoice,
 } from "@/client/project-shell/store";
 import { useWorkDrafts, type WorkDraftsState } from "@/client/query/draft-commands";
@@ -90,4 +92,24 @@ export function useScopeDraftOwner(projectId: string): {
         (workId ? catalog.creations.get(workId)?.work.draftId : undefined) ??
         "");
   return useMemo(() => ({ work, draftId, workDrafts }), [work, draftId, workDrafts]);
+}
+
+/** Shows one draft of a named Work in the sidebar and the documents that follow it. */
+export function useShowWorkDraft(projectId: string) {
+  const accountId = useAccountId();
+  const queryClient = useQueryClient();
+  const { work, draftId: shownId } = useScopeDraftOwner(projectId);
+  return useCallback(
+    (target: ShownWorkDraft) => {
+      if (target.workId === work?.id && target.draftId === shownId)
+        followSidebarVersion(accountId, projectId, target.draftId);
+      else {
+        enterScope(queryClient, accountId, projectId, target.draftId);
+        writeShownWorkDraft(accountId, projectId, target);
+      }
+      writeTreeVersionChoice(accountId, projectId, "draft");
+      writeProjectScope(accountId, projectId, target.workId);
+    },
+    [accountId, projectId, queryClient, work?.id, shownId],
+  );
 }

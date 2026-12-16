@@ -1,11 +1,16 @@
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import { useSetChatDraft, useWorkDrafts } from "@/client/query/draft-commands";
+import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import {
   type ComposerAgentControlProps,
   useComposerAgentToolbarControl,
 } from "@/features/agents/ComposerAgentControl";
 import { ComposerToolbar, createComposerToolbarModel } from "@/features/chat/composer/toolbar";
-import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
-import { useChatDraftToolbarControl } from "./ChatDraftControl";
+import {
+  useWriteModeToolbarControl,
+  type WriteModeDrafts,
+} from "@/features/chat/composer/work-controls";
+import { nextDraftName } from "@/features/draft-review/draft-names";
 import { useComposerWorkToolbarControl } from "./ComposerWorkControl";
 
 export function ChatComposerToolbar({
@@ -27,11 +32,28 @@ export function ChatComposerToolbar({
   const writeModeControl = useWriteModeToolbarControl({
     value: writeMode,
     onChoose: onWriteModeChange,
+    drafts: useChatDrafts(projectId, threadId, work),
   });
   const workControl = useComposerWorkToolbarControl({ projectId, threadId, work });
-  const draftControl = useChatDraftToolbarControl({ projectId, threadId, work, writeMode });
   const model = createComposerToolbarModel(
-    [agent, writeModeControl, workControl, draftControl].filter((control) => control !== null),
+    [agent, writeModeControl, workControl].filter((control) => control !== null),
   );
   return <ComposerToolbar ariaLabel="Composer controls" model={model} />;
+}
+
+function useChatDrafts(projectId: string, threadId: string, work: Work): WriteModeDrafts | null {
+  const thread = useDisplayedThread(projectId, threadId);
+  const workDrafts = useWorkDrafts(projectId, work.isNoWork ? null : work.id);
+  const setChatDraft = useSetChatDraft(projectId, work.id);
+  const list = workDrafts.drafts;
+  if (!thread || !list) return null;
+  return {
+    list,
+    currentId: thread.draftId,
+    onPick: (draftId) => setChatDraft(thread, draftId),
+    onNew: () => {
+      const id = workDrafts.create(nextDraftName(list));
+      if (id) setChatDraft(thread, id);
+    },
+  };
 }

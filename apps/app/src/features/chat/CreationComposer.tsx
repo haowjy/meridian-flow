@@ -162,7 +162,11 @@ export function CreationComposer({
             onWorkChange={(selected) =>
               creation.updateChoices({ workId: selected.id, aiWriteMode: writeMode })
             }
+            draftId={context?.workDraftId ?? null}
             onWriteModeChange={(mode) => creation.updateChoices({ aiWriteMode: mode })}
+            onDraftChange={(draftId) =>
+              selected && creation.updateChoices({ draft: { workId: selected.id, draftId } })
+            }
           />
         }
       />

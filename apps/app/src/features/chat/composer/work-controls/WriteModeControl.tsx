@@ -1,70 +1,138 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { type WorkDraft, workDraftName } from "@meridian/contracts/drafts";
 import type { AiWriteMode } from "@meridian/contracts/works";
+import { Zap } from "lucide-react";
 import { useRef } from "react";
 import { handleListKeys } from "@/components/ui/list-keys";
-import { PickerRow } from "@/components/ui/picker";
+import { PickerRow, PickerSeparator } from "@/components/ui/picker";
+import {
+  type DraftVersion,
+  DraftVersionLabel,
+  NewDraftLabel,
+} from "@/features/draft-review/DraftSwitcher";
+import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
 import { ComposerCurrentValueTrigger, type ComposerToolbarControl } from "../toolbar";
+
+/** The Work's drafts a chat can write into, offered beside Auto-apply. */
+export type WriteModeDrafts = {
+  list: readonly WorkDraft[];
+  currentId: string | null;
+  onPick(draftId: string): void;
+  onNew(): void;
+};
 
 export function useWriteModeToolbarControl({
   value,
   onChoose,
+  drafts,
 }: {
   value: AiWriteMode;
   onChoose(mode: AiWriteMode): void;
+  drafts?: WriteModeDrafts | null;
 }): ComposerToolbarControl {
-  const draftRef = useRef<HTMLButtonElement | null>(null);
   const directRef = useRef<HTMLButtonElement | null>(null);
-  const localizedValue = value === "draft" ? t`Draft` : t`Auto-apply`;
+  const selectedRef = useRef<HTMLButtonElement | null>(null);
+  const list = drafts?.list ?? [];
+  const current = list.find((draft) => draft.id === drafts?.currentId);
+  const localizedValue =
+    value === "direct"
+      ? t`Auto-apply`
+      : list.length > 1 && current
+        ? workDraftName(current)
+        : t`Draft`;
+  const label = t`AI writes to: ${localizedValue}`;
+  const toDraft = () => {
+    if (value !== "draft") onChoose("draft");
+  };
+  const rows = drafts
+    ? workDraftVersions(
+        list,
+        (id) => value === "draft" && id === drafts.currentId,
+        (id) => {
+          toDraft();
+          if (id !== drafts.currentId) drafts.onPick(id);
+        },
+      )
+    : [
+        {
+          key: "draft",
+          name: t`Draft`,
+          current: value === "draft",
+          scope: true,
+          onSelect: toDraft,
+        } satisfies DraftVersion,
+      ];
   return {
     id: "write-mode",
     priority: 400,
     item: {
-      ariaLabel: t`AI write mode: ${localizedValue}`,
-      label: <Trans>Write mode</Trans>,
+      ariaLabel: label,
+      label: <Trans>AI writes to</Trans>,
       value: localizedValue,
     },
     inline: ({ trigger }) => (
-      <ComposerCurrentValueTrigger
-        binding={trigger}
-        ariaLabel={t`AI write mode: ${localizedValue}`}
-      >
+      <ComposerCurrentValueTrigger binding={trigger} ariaLabel={label}>
         {localizedValue}
       </ComposerCurrentValueTrigger>
     ),
     panel: {
-      ariaLabel: t`AI write mode`,
+      ariaLabel: t`AI writes to`,
       size: "compact",
       focus: {
         pageId: "choices",
-        repairRevision: value,
+        repairRevision: [value, drafts?.currentId, ...list.map((draft) => draft.id)].join(),
         candidates: [
-          { key: `selected:${value}`, ref: value === "draft" ? draftRef : directRef },
-          { key: "first:draft", ref: draftRef },
+          { key: `selected:${value}:${drafts?.currentId}`, ref: selectedRef },
+          { key: "first:direct", ref: directRef },
         ],
         fallback: "content",
       },
       render: ({ terminalClose }) => (
-        <div
-          role="radiogroup"
-          aria-label={t`AI write mode`}
-          className="space-y-[var(--chat-space-inline)]"
-          onKeyDown={handleListKeys}
-        >
-          {(["draft", "direct"] as const).map((mode) => (
+        <fieldset className="m-0 min-w-0 border-0 p-0" onKeyDown={handleListKeys}>
+          <div role="radiogroup" aria-label={t`AI writes to`}>
             <PickerRow
-              key={mode}
-              ref={mode === "draft" ? draftRef : directRef}
-              checked={value === mode}
+              ref={value === "direct" ? selectedRef : directRef}
+              checked={value === "direct"}
               onSelect={() => {
-                if (mode !== value) onChoose(mode);
+                if (value !== "direct") onChoose("direct");
                 terminalClose();
               }}
             >
-              {mode === "draft" ? <Trans>Draft</Trans> : <Trans>Auto-apply</Trans>}
+              <Zap aria-hidden />
+              <Trans>Auto-apply</Trans>
             </PickerRow>
-          ))}
-        </div>
+            {drafts ? <PickerSeparator /> : null}
+            {rows.map((row) => (
+              <PickerRow
+                key={row.key}
+                ref={row.current ? selectedRef : undefined}
+                checked={row.current}
+                note={row.note}
+                onSelect={() => {
+                  row.onSelect();
+                  terminalClose();
+                }}
+              >
+                <DraftVersionLabel draft={row} />
+              </PickerRow>
+            ))}
+          </div>
+          {drafts ? (
+            <>
+              <PickerSeparator />
+              <PickerRow
+                onSelect={() => {
+                  toDraft();
+                  drafts.onNew();
+                  terminalClose();
+                }}
+              >
+                <NewDraftLabel />
+              </PickerRow>
+            </>
+          ) : null}
+        </fieldset>
       ),
     },
   };

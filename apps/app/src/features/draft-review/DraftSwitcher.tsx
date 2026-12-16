@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { FilePen, Plus, Radio, Trash2 } from "lucide-react";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Chip } from "@/components/ui/chip";
 import {
   DropdownMenu,
@@ -11,14 +11,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { handleListKeys } from "@/components/ui/list-keys";
 import { ChooserMark, DisclosureMark } from "@/components/ui/marks";
-import { PickerRow, PickerSeparator } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
 
 export type DraftVersion = {
   key: string;
   name: ReactNode;
+  /** Set on the draft the chat on screen writes into. */
+  chat?: boolean;
   detail?: ReactNode;
   note?: ReactNode;
   current: boolean;
@@ -50,6 +50,8 @@ export function DraftSwitcher({
   const scoped = drafts.filter((draft) => draft.scope);
   const others = drafts.filter((draft) => !draft.scope);
   const showDelete = Boolean(onDeleteDraft && showing === "draft");
+  // With one draft "Draft" says it all; with several, the chip names which one is on screen.
+  const chipName = showing === "draft" && drafts.length > 1 ? currentDraftName : undefined;
 
   return (
     <DropdownMenu>
@@ -60,7 +62,7 @@ export function DraftSwitcher({
           dense
           tone={showing === "draft" ? "jade" : "neutral"}
           className={cn(
-            "min-w-[4.25rem] justify-between",
+            "min-w-[4.25rem] max-w-[10rem] justify-between",
             touch &&
               "h-8 px-2.5 text-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']",
           )}
@@ -76,7 +78,9 @@ export function DraftSwitcher({
               {label}
               {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
             </span>
-            <span>{showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>}</span>
+            <span className="min-w-0 truncate">
+              {chipName ?? (showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>)}
+            </span>
             <ChooserMark className="-mr-0.5" />
           </button>
         </Chip>
@@ -152,44 +156,6 @@ function OtherDrafts({ drafts, folded }: { drafts: readonly DraftVersion[]; fold
   );
 }
 
-export function WorkDraftRows({
-  drafts,
-  onNewDraft,
-  rowRef,
-  label,
-}: {
-  drafts: readonly DraftVersion[];
-  onNewDraft?: () => void;
-  rowRef?: (draft: DraftVersion, index: number) => Ref<HTMLButtonElement> | undefined;
-  label?: string;
-}) {
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0" onKeyDown={handleListKeys}>
-      <div role="radiogroup" aria-label={label}>
-        {drafts.map((draft, index) => (
-          <PickerRow
-            key={draft.key}
-            checked={draft.current}
-            onSelect={draft.onSelect}
-            ref={rowRef?.(draft, index)}
-            {...draftRowProps(draft)}
-          >
-            <DraftVersionLabel draft={draft} />
-          </PickerRow>
-        ))}
-      </div>
-      {onNewDraft ? (
-        <>
-          <PickerSeparator />
-          <PickerRow onSelect={onNewDraft}>
-            <NewDraftLabel />
-          </PickerRow>
-        </>
-      ) : null}
-    </fieldset>
-  );
-}
-
 const draftDetailRowClass = "h-auto min-h-8 items-start py-1.5 coarse:h-auto coarse:min-h-11";
 
 function draftRowProps(draft: DraftVersion) {
@@ -199,7 +165,7 @@ function draftRowProps(draft: DraftVersion) {
   };
 }
 
-function NewDraftLabel() {
+export function NewDraftLabel() {
   return (
     <>
       <Plus aria-hidden />
@@ -220,12 +186,13 @@ function DraftVersionItem({ draft }: { draft: DraftVersion }) {
   );
 }
 
-function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
+export function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
   if (!draft.detail) {
     return (
       <>
         <FilePen aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">{draft.name}</span>
+        <ChatDraftTag draft={draft} />
       </>
     );
   }
@@ -235,6 +202,7 @@ function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex w-full min-w-0 items-baseline gap-3">
           <span className="min-w-0 flex-1 truncate text-left">{draft.name}</span>
+          <ChatDraftTag draft={draft} />
           {draft.note ? (
             <span className="shrink-0 text-xs font-normal text-muted-foreground">{draft.note}</span>
           ) : null}
@@ -242,5 +210,14 @@ function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
         <span className="text-xs font-normal text-muted-foreground">{draft.detail}</span>
       </span>
     </>
+  );
+}
+
+function ChatDraftTag({ draft }: { draft: DraftVersion }) {
+  if (!draft.chat) return null;
+  return (
+    <span className="shrink-0 text-xs font-normal text-primary">
+      <Trans>This chat</Trans>
+    </span>
   );
 }
