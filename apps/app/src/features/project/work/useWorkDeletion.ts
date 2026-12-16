@@ -12,10 +12,6 @@ const focusing = new Set<string>();
 
 export const workPlace = (workId: string) => places.get(workId) ?? null;
 
-export function rememberWorkPlace(workId: string, place: WorkPlace): void {
-  places.set(workId, place);
-}
-
 export function takeWorkFocus(workId: string): boolean {
   return focusing.delete(workId);
 }

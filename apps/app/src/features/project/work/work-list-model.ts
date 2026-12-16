@@ -18,8 +18,6 @@ export type WorkListEntry = { key: string; failure?: WorkRowFailure } & (
 
 export type GoneWork = { id: string; name: string };
 
-export type ListedWorkEntry = Extract<WorkListEntry, { work: AddressableWork }>;
-
 export type GoneEntry = Extract<WorkListEntry, { state: "gone" }>;
 
 export type WorkListProjection = {
@@ -34,7 +32,7 @@ export function workListEntries(
   windows: readonly WorkDeleteWindow[],
   failures: ReadonlyMap<string, WorkRowFailure>,
   placeOf: (workId: string) => WorkPlace | null,
-): Record<ArchiveTab, WorkListEntry[]> & { deleted: (ListedWorkEntry | GoneEntry)[] } {
+): Record<ArchiveTab, WorkListEntry[]> {
   const known = new Set<string>([...projected.works, ...projected.deleted].map((work) => work.id));
   const goneRows = [...failures.values()].flatMap((failure): GoneEntry[] =>
     failure.operation === "restore" &&
@@ -51,11 +49,11 @@ export function workListEntries(
         ]
       : [],
   );
-  const goneIn = (list: string | null) =>
+  const goneIn = (list: ArchiveTab) =>
     goneRows.filter(
-      (entry) => (placeOf(entry.work.id)?.list.split(":").at(-1) ?? "deleted") === list,
+      (entry) => (placeOf(entry.work.id)?.list.split(":").at(-1) ?? "active") === list,
     );
-  const listed = (work: AddressableWork): ListedWorkEntry =>
+  const listed = (work: AddressableWork): WorkListEntry =>
     projected.restoring.has(work.id)
       ? { key: work.id, work, state: "restoring" }
       : { key: work.id, work, state: "idle", failure: failures.get(work.id) };
@@ -79,16 +77,5 @@ export function workListEntries(
   return {
     active: [...creating, ...tab("active"), ...goneIn("active")],
     archived: [...tab("archived"), ...goneIn("archived")],
-    deleted: [
-      ...projected.deleted.map(
-        (work): ListedWorkEntry => ({
-          key: work.id,
-          work,
-          state: "idle",
-          failure: failures.get(work.id),
-        }),
-      ),
-      ...goneIn("deleted"),
-    ],
   };
 }

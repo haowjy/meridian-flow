@@ -110,7 +110,7 @@ export function TurnEditsReceipt({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: same — mouse-convenience toggle over a semantic inner button. */}
       <div
         onClick={() => setExpanded((value) => !value)}
-        className="flex min-h-[calc(var(--strip-row)-2px)] cursor-pointer flex-wrap items-center gap-x-[var(--chat-space-inline)] px-[var(--chat-card-pad-x)] py-1"
+        className="flex min-h-[calc(var(--strip-row)-2px)] cursor-pointer items-center gap-x-[var(--chat-space-inline)] px-[var(--chat-card-pad-x)] py-1"
       >
         <FoldToggle
           open={expanded}
@@ -121,7 +121,7 @@ export function TurnEditsReceipt({
           aria-controls={panelId}
           inline
           multiline
-          className="-mx-1 min-w-[min(100%,9rem)] flex-1 px-1 coarse:min-h-11"
+          className="-mx-1 min-w-0 flex-1 px-1 coarse:min-h-11"
         >
           <span className="min-w-0 flex-1 font-medium text-foreground">
             {hasEditedDocuments

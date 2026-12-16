@@ -4,18 +4,23 @@ import { useEffect, useState } from "react";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 
+const OFFLINE_GRACE_MS = 2_000;
 const SAVED_CONFIRMATION_VISIBLE_MS = 3_000;
 
-type OutagePhase = "idle" | "awaiting" | "confirmed";
+type OutagePhase = "idle" | "grace" | "awaiting" | "confirmed";
 
 function nextPhase(
   phase: OutagePhase,
   snapshot: DocumentSessionSnapshot,
   deliverable: boolean,
+  hasUnsent: boolean,
 ): OutagePhase {
   if (!deliverable) return "idle";
-  if (snapshot.status === "offline") return "awaiting";
-  if (phase === "idle") return phase;
+  if (snapshot.status === "offline") {
+    if (phase === "awaiting" || hasUnsent) return "awaiting";
+    return "grace";
+  }
+  if (phase === "idle" || phase === "grace") return "idle";
   if (phase === "awaiting") return snapshot.serverHasLocalChanges ? "confirmed" : "awaiting";
   if (snapshot.status !== "synced") return "awaiting";
   return snapshot.serverHasLocalChanges ? "confirmed" : "idle";
@@ -29,7 +34,16 @@ type Tracked = {
 
 function trackSession(session: DocumentSession): Tracked {
   const snapshot = session.getSnapshot();
-  return { session, snapshot, phase: nextPhase("idle", snapshot, session.canDeliverUnsentEdits()) };
+  return {
+    session,
+    snapshot,
+    phase: nextPhase(
+      "idle",
+      snapshot,
+      session.canDeliverUnsentEdits(),
+      session.unacknowledgedVersion().size > 0,
+    ),
+  };
 }
 
 export function SyncStatus({ session }: { session: DocumentSession }) {
@@ -46,14 +60,33 @@ export function SyncStatus({ session }: { session: DocumentSession }) {
     () =>
       session.subscribe((next) => {
         const deliverable = session.canDeliverUnsentEdits();
+        const hasUnsent = session.unacknowledgedVersion().size > 0;
         setStored((current) =>
           current.session === session
-            ? { session, snapshot: next, phase: nextPhase(current.phase, next, deliverable) }
+            ? {
+                session,
+                snapshot: next,
+                phase: nextPhase(current.phase, next, deliverable, hasUnsent),
+              }
             : current,
         );
       }),
     [session],
   );
+
+  useEffect(() => {
+    if (phase !== "grace") return;
+    const timer = setTimeout(
+      () =>
+        setStored((current) =>
+          current.session === session && current.phase === "grace"
+            ? { ...current, phase: "awaiting" }
+            : current,
+        ),
+      OFFLINE_GRACE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [phase, session]);
 
   useEffect(() => {
     if (phase !== "confirmed") return;

@@ -148,6 +148,31 @@ export function groupByChangedFolder<T extends { documentId: string }>(
   return [...(loose.length > 0 ? [{ folder: null, files: loose, inner: [] }] : []), ...heads];
 }
 
+export type FlattenedChangeItem<T extends { documentId: string }> = { key: string } & (
+  | { kind: "folder"; group: ChangeGroup<T>; depth: number }
+  | { kind: "file"; file: T; depth: number }
+);
+
+export function flattenChangeGroups<T extends { documentId: string }>(
+  groups: readonly ChangeGroup<T>[],
+  folded: (folderId: string) => boolean,
+  depth = 0,
+): FlattenedChangeItem<T>[] {
+  const items: FlattenedChangeItem<T>[] = [];
+  for (const group of groups) {
+    if (group.folder) {
+      items.push({ key: `folder:${group.folder.id}`, kind: "folder", group, depth });
+      if (folded(group.folder.id)) continue;
+    }
+    const childDepth = group.folder ? depth + 1 : depth;
+    for (const file of group.files) {
+      items.push({ key: file.documentId, kind: "file", file, depth: childDepth });
+    }
+    items.push(...flattenChangeGroups(group.inner, folded, childDepth));
+  }
+  return items;
+}
+
 export function landingFaultSentence(fault: LandingFault): string {
   switch (fault.kind) {
     case "inside-itself": {

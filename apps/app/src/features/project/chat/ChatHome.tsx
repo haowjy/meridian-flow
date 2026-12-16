@@ -11,7 +11,7 @@ import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
 import { WorkName } from "@/components/app/WorkName";
 import { IconButton } from "@/components/ui/icon-button";
-import { Picker } from "@/components/ui/picker";
+import { Picker, PickerResults } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { ChatColumn } from "@/features/chat/ChatColumn";
@@ -77,31 +77,42 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
   return (
     <section
       aria-label={t`Chat home`}
-      className="relative min-h-0 flex-1 overflow-y-auto"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       {...paneDrop.dropProps}
     >
-      <ChatColumn className="flex min-h-full flex-col justify-center py-12">
+      <ChatColumn className="flex min-h-0 flex-1 flex-col pt-6">
         <h1 className="sr-only">
           <Trans>Chat home</Trans>
         </h1>
 
+        {/* The shelf's 16rem basis is the five-row Recent list: tall panes centre composer and
+            list, and short ones give up this space before the list. */}
+        <div aria-hidden className="min-h-0 flex-1" />
+
         {canEditSpace ? (
-          <CreationComposer
-            ref={composerRef}
-            projectId={projectId}
-            newChatFocusRequestId={chat.newChatFocusRequestId}
-            onNewChatFocusHandled={chat.consumeNewChatFocusRequest}
-          />
+          <div className="shrink-0">
+            <CreationComposer
+              ref={composerRef}
+              projectId={projectId}
+              newChatFocusRequestId={chat.newChatFocusRequestId}
+              onNewChatFocusHandled={chat.consumeNewChatFocusRequest}
+            />
+          </div>
         ) : null}
 
         {showShelf ? (
-          <div className={cn("mx-auto w-full max-w-xl", canEditSpace && "mt-7")}>
+          <div
+            className={cn(
+              "mx-auto flex min-h-0 w-full max-w-xl flex-[1_1_16rem] flex-col",
+              canEditSpace && "mt-7",
+            )}
+          >
             <Picker
               busy={feed.isFetching}
               label={t`Recent chats`}
               onEscape={searchOpen ? closeSearch : undefined}
             >
-              <div className="mb-1.5 flex h-7 items-center justify-between gap-2">
+              <div className="mb-1.5 flex h-7 shrink-0 items-center justify-between gap-2 coarse:h-11">
                 <h2 className={cn(role.subgroupLabel, searchOpen && "hidden sm:block")}>
                   {search ? <Trans>Results</Trans> : <Trans>Recent</Trans>}
                 </h2>
@@ -129,7 +140,11 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
                 )}
               </div>
 
-              <div className={cn("transition-opacity", feed.isPlaceholderData && "opacity-60")}>
+              <PickerResults
+                bound="fill"
+                stale={feed.isPlaceholderData}
+                className="-mx-2.5 px-2.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+              >
                 <ChatFeedList
                   feed={shelfFeed}
                   mode="picker-section"
@@ -149,17 +164,22 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
                     </li>
                   ))}
                 </ChatFeedList>
-              </div>
+              </PickerResults>
             </Picker>
           </div>
         ) : !canEditSpace && !feed.isPending ? (
-          <div className="flex flex-col items-center justify-center text-center">
-            <MessageSquare aria-hidden className={cn("mb-3 size-6", role.secondary)} />
-            <p className={cn("font-medium text-foreground", role.row)}>
-              <Trans>No chats yet</Trans>
-            </p>
-          </div>
-        ) : null}
+          <>
+            <div className="flex shrink-0 flex-col items-center justify-center text-center">
+              <MessageSquare aria-hidden className={cn("mb-3 size-6", role.secondary)} />
+              <p className={cn("font-medium text-foreground", role.row)}>
+                <Trans>No chats yet</Trans>
+              </p>
+            </div>
+            <div aria-hidden className="min-h-0 flex-1 pb-6" />
+          </>
+        ) : (
+          <div aria-hidden className={cn("min-h-0 flex-[1_1_16rem]", canEditSpace && "mt-7")} />
+        )}
       </ChatColumn>
     </section>
   );

@@ -418,8 +418,8 @@ function DeletedRow({
           keptWith ? (
             <RowWord
               tone="note"
-              word={<Trans>With {keptWith}</Trans>}
-              sentence={t`Comes back when ${keptWith} is restored`}
+              word={<Trans>Work deleted</Trans>}
+              sentence={t`${keptWith} was deleted`}
             />
           ) : (
             <RowWord

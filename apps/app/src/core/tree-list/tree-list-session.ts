@@ -4,7 +4,7 @@ import type { LoroDoc } from "loro-crdt";
 import { treeListCopyPrefix } from "../local-copy/copy-names";
 import { type CopiedDocs, LocalRoomCopy } from "../local-copy/local-room-copy";
 import type { CollabRuntime } from "../transport/collab-runtime";
-import type { LoroRoomTransport, RoomConnectionState } from "../transport/loro-room-transport";
+import type { LoroRoomTransport, RoomTransportState } from "../transport/loro-room-transport";
 import { type RoomSyncStatus, syncStatusOf } from "../transport/sync-status";
 
 export type TreeListSnapshot = {
@@ -164,16 +164,19 @@ export class TreeListSession {
       onJoined: this.onJoined,
     });
     this.transport = transport;
-    let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
-    const publishStatus = () => this.publish({ status: syncStatusOf(state, transport.synced) });
-    transport.subscribeAccess((access) => {
-      if (access === "read" || access === "edit") this.publish({ readOnly: access === "read" });
+    let latestState: RoomTransportState | null = null;
+    const publishState = (next: RoomTransportState) =>
+      this.publish({
+        status: syncStatusOf(next.status, transport.synced),
+        ...(next.access !== null ? { readOnly: next.access === "read" } : {}),
+      });
+    transport.subscribeState((next) => {
+      latestState = next;
+      publishState(next);
     });
-    transport.subscribeStatus((next) => {
-      state = next;
-      publishStatus();
+    void transport.whenSynced.then(() => {
+      if (latestState) publishState(latestState);
     });
-    void transport.whenSynced.then(publishStatus);
   }
 
   private publish(change: Partial<TreeListSnapshot>) {

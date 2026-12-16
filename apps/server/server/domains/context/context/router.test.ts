@@ -64,7 +64,6 @@ describe("context router owner resolution", () => {
     handle: testWorkHandle(handle),
     name,
     state,
-    restorableDays: state === "deleted" ? 12 : null,
   });
   const allWorks = [
     work("w1", "Drafting"),

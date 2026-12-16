@@ -2,8 +2,8 @@ import { type WordPart, wordDiff } from "@meridian/agent-edit/diff";
 import {
   type BlockId,
   COMMENT_STYLE_PREFIX,
-  changedBlocks,
   type InlineItem,
+  indexChanges,
   type RoomDocs,
   type ShapeBlock,
   sameValue,
@@ -81,7 +81,7 @@ function single(paragraph: ReviewParagraph, anchor: BlockId | null): ReviewRow {
   };
 }
 
-function allBlocks(blocks: readonly ShapeBlock[], into = new Map<BlockId, ShapeBlock>()) {
+export function allBlocks(blocks: readonly ShapeBlock[], into = new Map<BlockId, ShapeBlock>()) {
   for (const block of blocks) {
     into.set(block.id, block);
     if (block.kind === "container") allBlocks(block.children, into);
@@ -268,15 +268,15 @@ export function fileDifferenceRows(
 
 export function reviewRows(
   draft: RoomDocs,
-  live: readonly ShapeBlock[],
+  liveBlocks: ReadonlyMap<BlockId, ShapeBlock>,
   fork: readonly ShapeBlock[],
-): ReviewRow[] {
-  const liveBlocks = allBlocks(live);
+) {
+  const { changes, structural, linked } = indexChanges(draft);
   const forkBlocks = allBlocks(fork);
   const { order, anchorFrom } = readingOrder(liveBlocks, forkBlocks);
 
   const rows: (ReviewRow & { at: number })[] = [];
-  for (const change of changedBlocks(draft)) {
+  for (const change of changes) {
     const shown = new Map<BlockId, ReviewParagraph>();
     for (const id of change.blocks) {
       const block = changedBlock(
@@ -307,5 +307,63 @@ export function reviewRows(
     });
   }
   rows.sort((a, b) => a.at - b.at);
-  return rows.map(({ at: _at, ...row }) => row);
+  return {
+    rows: rows.map(({ at: _at, ...row }) => row),
+    index: { order, structural, linked, topLevel: new Set(fork.map((block) => block.id)) },
+  };
+}
+
+export function updateReviewRows(
+  previous: readonly ReviewRow[],
+  index: ReturnType<typeof reviewRows>["index"],
+  live: ReadonlyMap<BlockId, ShapeBlock>,
+  touched: readonly ShapeBlock[],
+): ReviewRow[] | null {
+  const rows = previous.slice();
+  for (const block of touched) {
+    const { id } = block;
+    const at = rows.findIndex((row) => row.members?.includes(id));
+    const row = rows[at];
+    const paragraph = changedBlock(id, live.get(id), block, id);
+    if (!paragraph) return null;
+    const changed = paragraph.kind !== "moved" || index.structural.has(id);
+    // A piece link or an inserted/removed ancestor can regroup other rows too.
+    if (changed !== !!row && (index.linked.has(id) || !index.topLevel.has(id))) return null;
+    if (!changed) {
+      if (row) rows.splice(at, 1);
+      continue;
+    }
+    if (row) {
+      rows[at] = { ...row, paragraphs: row.paragraphs.map((p) => (p.id === id ? paragraph : p)) };
+    } else {
+      const order = index.order.get(id) ?? Infinity;
+      const before = rows.findIndex((r) => (index.order.get(r.id) ?? Infinity) > order);
+      rows.splice(before < 0 ? rows.length : before, 0, {
+        id,
+        members: [id],
+        paragraphs: [paragraph],
+        anchor: id,
+        removed: false,
+      });
+    }
+  }
+  return rows;
+}
+
+export function sameRowList(a: readonly ReviewRow[], b: readonly ReviewRow[]) {
+  return (
+    a.length === b.length &&
+    a.every((row, i) => {
+      const other = b[i];
+      return (
+        row === other ||
+        (row.id === other.id &&
+          sameValue(row.members, other.members) &&
+          row.paragraphs.length === other.paragraphs.length &&
+          row.paragraphs.every(
+            (p, j) => p.id === other.paragraphs[j].id && p.kind === other.paragraphs[j].kind,
+          ))
+      );
+    })
+  );
 }

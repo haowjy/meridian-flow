@@ -98,6 +98,15 @@ async function runWorkCommand<Op extends WorkOperation>(
     openDeleteWindow(client, projectId, { workId, commandId: id, openedAt: Date.now() });
   const settled = await driver.whenSettled(id);
   if (operation === "restore" && settled?.state === "done") closeWindows(client, projectId, workId);
+  if (
+    settled?.state === "done" &&
+    (operation === "archive" ||
+      operation === "unarchive" ||
+      operation === "delete" ||
+      operation === "restore")
+  ) {
+    void client.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
+  }
   if (!settled) return new Error("The command was removed before it settled");
   const failed = workCommandOf(settled);
   if (failed?.returned) {

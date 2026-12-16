@@ -222,7 +222,6 @@ export function TrashSource({
               <ListRow
                 key={entry.nodeId}
                 gone
-                detail={deletedFrom(entry, trashLocation(entry))}
                 icon={trashIcon(entry)}
                 title={trashTitle(entry)}
                 notice={notices.word(entry.nodeId)}
@@ -319,12 +318,11 @@ function TrashRow({
       icon={trashIcon(entry)}
       title={trashTitle(entry)}
       meta={entry.kept ? formatElapsed(entry.kept.removal.time, now) : undefined}
-      detail={
-        isHeld(entry) ? (
-          <span title={deletedFrom(entry, location)}>{t`Held by pending Work changes`}</span>
-        ) : (
-          <span title={location}>{deletedFrom(entry, location)}</span>
-        )
+      detail={isHeld(entry) ? t`Held by pending Work changes` : undefined}
+      tooltip={
+        isHeld(entry)
+          ? `${t`Held by pending Work changes`} — ${deletedFrom(entry, location)}`
+          : deletedFrom(entry, location)
       }
       onOpen={comment ? undefined : onOpen}
       current={active && "page"}

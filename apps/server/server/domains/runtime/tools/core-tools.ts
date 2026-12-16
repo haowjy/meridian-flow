@@ -93,7 +93,7 @@ const WORK_FIELDS = {
   update: { required: ["work"], optional: ["name", "goal", "status"] },
   archive: { required: ["work"], note: "chats continue; blocks switching to it" },
   unarchive: { required: ["work"] },
-  delete: { required: ["work"], note: "with chats and files; restorable 30d" },
+  delete: { required: ["work"], note: "with chats and files" },
   switch: { optional: ["work"], note: "omit, null or none for no current Work" },
   write_mode: { required: ["mode"], note: "draft or direct (auto-apply)" },
 } as const;

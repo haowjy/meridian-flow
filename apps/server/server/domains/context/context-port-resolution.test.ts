@@ -114,9 +114,9 @@ describe("thread context-port resolution", () => {
 
 describe("owner lookup", () => {
   const allWorks: WorkOwner[] = [
-    { handle: testWorkHandle("w3"), name: "Tea Notes", state: "active", restorableDays: null },
-    { handle: testWorkHandle("w4"), name: "w9", state: "archived", restorableDays: null },
-    { handle: testWorkHandle("w5"), name: "Gone", state: "deleted", restorableDays: 12 },
+    { handle: testWorkHandle("w3"), name: "Tea Notes", state: "active" },
+    { handle: testWorkHandle("w4"), name: "w9", state: "archived" },
+    { handle: testWorkHandle("w5"), name: "Gone", state: "deleted" },
   ];
   const lookup = createOwnerLookup({
     chats: { byRef: async (_p, ref) => ({ chatId: `id-${ref}`, chatRef: ref, live: true }) },

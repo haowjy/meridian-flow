@@ -16,7 +16,7 @@ import {
   sameValue,
   type TextDocKey,
 } from "./shape.js";
-import { blockDiffers, Side } from "./side.js";
+import { Side, structureDiffers } from "./side.js";
 import {
   type DiscardedChange,
   type DiscardedOverride,
@@ -66,6 +66,10 @@ const BLOCK_MAPS = ["parent", "order", "node", "attrs"] as const satisfies reado
  * session), so another writer's Live edit is not listed as the draft's.
  */
 export function changedBlocks(draft: RoomDocs): BlockChange[] {
+  return indexChanges(draft).changes;
+}
+
+export function indexChanges(draft: RoomDocs) {
   const live = draft.live;
   if (!live) throw new Error("changedBlocks needs a draft copy");
   const sides = { live: new Side(live), fork: new Side(draft) };
@@ -75,16 +79,24 @@ export function changedBlocks(draft: RoomDocs): BlockChange[] {
 
   const changed: BlockId[] = [];
   const under: BlockId[] = [];
+  const structural = new Set<BlockId>();
   for (const id of new Set([...L.ids, ...F.ids])) {
     const inLive = L.shown.has(id);
-    if (inLive !== F.shown.has(id)) changed.push(id);
-    else if (!inLive) {
-      if (overridden.has(id)) under.push(id);
-    } else if (
-      (draft.ownTextOf(id) || overridden.has(id)) &&
-      blockDiffers(sides.live, sides.fork, id)
-    )
+    if (inLive !== F.shown.has(id)) {
       changed.push(id);
+      structural.add(id);
+    } else if (!inLive) {
+      if (overridden.has(id)) under.push(id);
+    } else if (draft.ownTextOf(id) || overridden.has(id)) {
+      if (structureDiffers(sides.live, sides.fork, id)) {
+        structural.add(id);
+        changed.push(id);
+      } else if (
+        sides.live.rule(id)?.textblock &&
+        !sameValue(sides.live.inline(id), sides.fork.inline(id))
+      )
+        changed.push(id);
+    }
   }
   const groups = new Groups(changed);
   const insertedOrRemoved = new Set(changed.filter((id) => L.shown.has(id) !== F.shown.has(id)));
@@ -133,7 +145,7 @@ export function changedBlocks(draft: RoomDocs): BlockChange[] {
     change.blocks.push(id);
   }
   for (const [id, member] of hangsOff) out.get(groups.find(member))?.hidden.push(id);
-  return [...out.values()];
+  return { changes: [...out.values()], structural, linked: new Set(linked.members()) };
 }
 
 function overriddenBlocks(view: StructureView): Set<BlockId> {

@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useWorks } from "@/client/query/useWorks";
 import { useRestoringWorkIds, useWorkCommandFailures } from "@/client/query/work-command-selectors";
-import { useWorkMutations } from "@/client/query/work-mutations";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord, withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
@@ -15,17 +14,10 @@ import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClock } from "@/hooks/use-clock";
 import { RuledList } from "../RuledList";
-import { DeletedWorkList } from "./DeletedWorkList";
 import { GoneWord } from "./GoneWord";
 import { useArchiveFocusFollow } from "./useArchiveFocusFollow";
 import { useWorkArchiveToggle } from "./useWorkArchiveToggle";
-import {
-  rememberWorkPlace,
-  takeWorkFocus,
-  type WorkDeletion,
-  type WorkPlace,
-  workPlace,
-} from "./useWorkDeletion";
+import { takeWorkFocus, type WorkDeletion, type WorkPlace, workPlace } from "./useWorkDeletion";
 import { WorkActionsMenu } from "./WorkActionsMenu";
 import {
   WORK_ROW_OPERATIONS,
@@ -44,7 +36,7 @@ import {
 const archiveTarget = (operation: "archive" | "unarchive"): ArchiveTab =>
   operation === "archive" ? "archived" : "active";
 
-export type WorksListTab = "active" | "archived" | "deleted";
+export type WorksListTab = ArchiveTab;
 
 export function WorkCollection({
   projectId,
@@ -65,7 +57,6 @@ export function WorkCollection({
 }) {
   const { works, deleted, creations, nameOf, isError, isFetching, refetch } = useWorks(projectId);
   const now = useClock(60_000);
-  const { restore } = useWorkMutations(projectId);
   const restoring = useRestoringWorkIds(projectId);
   const failures = useWorkCommandFailures(projectId, WORK_ROW_OPERATIONS);
   const toggleArchive = useWorkArchiveToggle(projectId);
@@ -196,7 +187,6 @@ export function WorkCollection({
           options={[
             { value: "active", label: <Trans>Active</Trans> },
             { value: "archived", label: <Trans>Archived</Trans> },
-            { value: "deleted", label: <Trans>Deleted</Trans> },
           ]}
         />
         {onNew ? <NewWorkButton onNew={onNew} /> : null}
@@ -212,20 +202,6 @@ export function WorkCollection({
           </div>
         ) : works === null ? (
           <LoadingRows />
-        ) : view === "deleted" ? (
-          <DeletedWorkList
-            projectId={projectId}
-            entries={entries.deleted}
-            list={`works:${projectId}:deleted`}
-            onRestore={
-              canEdit
-                ? (work, place) => {
-                    rememberWorkPlace(work.id, place);
-                    void restore({ workId: work.id, name: work.name });
-                  }
-                : undefined
-            }
-          />
         ) : view === "archived" ? (
           <WorkRows
             list={`works:${projectId}:archived`}
