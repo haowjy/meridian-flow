@@ -31,3 +31,8 @@ the source for them; matches on a branch the writer edited away still count.
 - `match` (turn, snippet, highlight ranges in UTF-16 units) explains a chat found by
   a message whose title doesn't match: the newest matching message, cut from the
   original text by `searchSnippet`, which `thread_history` also uses.
+- Each keystroke that reaches the server is a scan of the Space, so every chat search
+  box in the app settles typing first (`SettledSearchField`, or `SettledPickerSearch`
+  in a picker), and shows `match` as the row's second line with
+  [`MatchSnippet`](../../../../../app/src/components/ui/match-snippet.tsx). A title match
+  stays one line.

@@ -5,6 +5,7 @@ import {
   NEUTRAL_CHAT_STATE,
   type ProjectChatHelper,
   type ProjectChatItem,
+  type ProjectChatMatch,
 } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { Pencil, Pin, PinOff, Trash2, Users } from "lucide-react";
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ListRow, ListRowField } from "@/components/ui/list-row";
 import { ListSection } from "@/components/ui/list-section";
+import { MatchSnippet } from "@/components/ui/match-snippet";
 import { OverflowMenu } from "@/components/ui/overflow-menu";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
@@ -448,6 +450,7 @@ type RowChat = {
   userId?: string;
   chatState?: ChatState;
   runningHelpers?: readonly ProjectChatHelper[];
+  match?: ProjectChatMatch;
 };
 
 const ChatRow = memo(function ChatRow({
@@ -528,6 +531,7 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
+            detail={chat.match ? <MatchSnippet {...chat.match} /> : undefined}
             meta={chat.isLocalChangeLog ? <Trans>Local</Trans> : undefined}
             controlProps={
               chatState.state === "needs_you"
