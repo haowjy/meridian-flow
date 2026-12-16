@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Info } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -478,8 +478,15 @@ function BubbleHeader({
  */
 function AboutAiCheck() {
   const hover = useHoverOpen();
+  const [openAbove, setOpenAbove] = useState(false);
   const rootRef = useRef<HTMLSpanElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  const openCard = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    setOpenAbove(Boolean(rect && window.innerHeight - rect.bottom < 160));
+    hover.openNow();
+  };
 
   useEffect(() => {
     if (!hover.open) return;
@@ -499,9 +506,9 @@ function AboutAiCheck() {
     // biome-ignore lint/a11y/noStaticElementInteractions: hover over the icon or the card keeps it open; the button handles keyboard and click.
     <span
       ref={rootRef}
-      onPointerEnter={hover.openNow}
+      onPointerEnter={openCard}
       onPointerLeave={hover.scheduleClose}
-      onFocus={hover.openNow}
+      onFocus={openCard}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) hover.scheduleClose();
       }}
@@ -511,7 +518,7 @@ function AboutAiCheck() {
         type="button"
         aria-label={t`About AI check`}
         aria-expanded={hover.open}
-        onClick={hover.toggle}
+        onClick={() => (hover.open ? hover.closeNow() : openCard())}
         className={cn(
           "focus-ring inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground",
           hover.open && "bg-ink-fill text-foreground",
@@ -520,7 +527,12 @@ function AboutAiCheck() {
         <Info className="size-3.5" aria-hidden />
       </button>
       {hover.open ? (
-        <div className="absolute top-full right-0 left-0 z-10 mt-1 flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-card px-2.5 py-2 text-[11.5px] font-normal leading-relaxed text-muted-foreground shadow-float">
+        <div
+          className={cn(
+            "absolute right-0 left-0 z-10 flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-card px-2.5 py-2 text-[11.5px] font-normal leading-relaxed text-muted-foreground shadow-float",
+            openAbove ? "bottom-full mb-1.5" : "top-full mt-1",
+          )}
+        >
           <p className="m-0">
             <Trans>
               Checks paragraphs of 40 words or more and underlines phrases that may read as
