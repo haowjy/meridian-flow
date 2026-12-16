@@ -33,6 +33,7 @@ import { clampFoldedSummary, openAskAiComposer } from "../surfaces/ask-ai";
 import {
   AiCheckBubble,
   type ElevatedParagraphItem,
+  type FindingListView,
   type PendingParagraphItem,
 } from "./AiCheckBubble";
 import { AiCheckPill } from "./AiCheckPill";
@@ -151,6 +152,7 @@ export function useProseCheckController({
   const detector = useProseCheckDetector();
   const source = useDocumentCheckSource();
   const [showInText, setShowInText] = useShowInText();
+  const [listView, setListView] = useState<FindingListView>({ band: null, sort: "order" });
   const settingsNav = useSettingsNavigation();
 
   const [hovered, setHovered] = useState(false);
@@ -251,7 +253,7 @@ export function useProseCheckController({
     });
   }, [editor, viewKey, marks, documentCheck.results, card?.pinned, card?.findingId]);
 
-  // Derive sorted elevated paragraphs & pending paragraphs for the bubble
+  // Elevated and pending paragraphs for the bubble, in document order
   const { elevated, pending, highCount, moderateCount } = useMemo(() => {
     const elevatedItems: ElevatedParagraphItem[] = [];
     const pendingItems: PendingParagraphItem[] = [];
@@ -284,7 +286,6 @@ export function useProseCheckController({
       }
     }
 
-    elevatedItems.sort((a, b) => (b.result.meld?.pAi ?? 0) - (a.result.meld?.pAi ?? 0));
     return {
       elevated: elevatedItems,
       pending: pendingItems,
@@ -510,6 +511,8 @@ export function useProseCheckController({
           moderateCount={moderateCount}
           showInText={showInText}
           onShowInTextChange={setShowInText}
+          listView={listView}
+          onListViewChange={setListView}
           onJumpToParagraph={handleJumpToParagraph}
           onSent={handleCloseBubble}
           onOpenSettings={handleOpenSettings}
@@ -561,6 +564,8 @@ function ProseCheckBubblePanel({
   moderateCount,
   showInText,
   onShowInTextChange,
+  listView,
+  onListViewChange,
   onJumpToParagraph,
   onSent,
   onOpenSettings,
@@ -577,6 +582,8 @@ function ProseCheckBubblePanel({
   moderateCount: number;
   showInText: boolean;
   onShowInTextChange: (next: boolean) => void;
+  listView: FindingListView;
+  onListViewChange: (next: FindingListView) => void;
   onJumpToParagraph: (blockId: string) => void;
   onSent: () => void;
   onOpenSettings: () => void;
@@ -586,52 +593,54 @@ function ProseCheckBubblePanel({
   const place = useOptionalPlace();
   const chatNav = useOptionalChatNavigation();
 
-  const handleSendFindings = useCallback(() => {
-    if (!projectId || elevated.length === 0 || !holderUri) return;
-    const foldedTurn = formatPreliminaryCheckTurn({
-      documentTitle,
-      backend: documentCheck.backend,
-      paragraphs: elevated.map((item) => ({
-        paragraphNumber: item.block.paragraphNumber,
-        blockNumber: item.block.blockNumber,
-        text: item.block.text,
-        result: item.result,
-      })),
-    });
-    const reference: ReferenceNodeInput = {
-      kind: "document",
+  const handleSendFindings = useCallback(
+    (items: readonly ElevatedParagraphItem[]) => {
+      if (!projectId || items.length === 0 || !holderUri) return;
+      const foldedTurn = formatPreliminaryCheckTurn({
+        documentTitle,
+        backend: documentCheck.backend,
+        paragraphs: items.map((item) => ({
+          paragraphNumber: item.block.paragraphNumber,
+          blockNumber: item.block.blockNumber,
+          text: item.block.text,
+          result: item.result,
+        })),
+      });
+      const reference: ReferenceNodeInput = {
+        kind: "document",
+        documentId,
+        uri: holderUri,
+        label: documentTitle,
+      };
+      const folded: ComposerFoldedAttrs = {
+        summary: clampFoldedSummary(foldedTurn.summary),
+        text: foldedTurn.text,
+      };
+      const doc = buildFoldedMessageDoc({ reference, folded }) as MessageDoc;
+      const targetThreadId = typeof showingChat === "string" ? showingChat : null;
+      const pane = place?.({ kind: "chat", chatId: targetThreadId }) ?? "main";
+      if (pane === "main" && showingChat === undefined) {
+        void chatNav?.openNewChat();
+      }
+      const scope: ComposerDraftScope = targetThreadId
+        ? { kind: "chat", id: targetThreadId }
+        : { kind: pane === "side" ? "side-new-chat" : "new-chat", id: projectId };
+      composerSessionDraft(accountId, scope).appendDoc(doc, { focus: true });
+      onSent();
+    },
+    [
+      accountId,
+      chatNav,
+      documentCheck.backend,
       documentId,
-      uri: holderUri,
-      label: documentTitle,
-    };
-    const folded: ComposerFoldedAttrs = {
-      summary: clampFoldedSummary(foldedTurn.summary),
-      text: foldedTurn.text,
-    };
-    const doc = buildFoldedMessageDoc({ reference, folded }) as MessageDoc;
-    const targetThreadId = typeof showingChat === "string" ? showingChat : null;
-    const pane = place?.({ kind: "chat", chatId: targetThreadId }) ?? "main";
-    if (pane === "main" && showingChat === undefined) {
-      void chatNav?.openNewChat();
-    }
-    const scope: ComposerDraftScope = targetThreadId
-      ? { kind: "chat", id: targetThreadId }
-      : { kind: pane === "side" ? "side-new-chat" : "new-chat", id: projectId };
-    composerSessionDraft(accountId, scope).appendDoc(doc, { focus: true });
-    onSent();
-  }, [
-    accountId,
-    chatNav,
-    documentCheck.backend,
-    documentId,
-    documentTitle,
-    elevated,
-    holderUri,
-    onSent,
-    place,
-    projectId,
-    showingChat,
-  ]);
+      documentTitle,
+      holderUri,
+      onSent,
+      place,
+      projectId,
+      showingChat,
+    ],
+  );
 
   return (
     <AiCheckBubble
@@ -643,6 +652,8 @@ function ProseCheckBubblePanel({
       moderateCount={moderateCount}
       showInText={showInText}
       onShowInTextChange={onShowInTextChange}
+      listView={listView}
+      onListViewChange={onListViewChange}
       onJumpToParagraph={onJumpToParagraph}
       onSendFindings={handleSendFindings}
       onOpenSettings={onOpenSettings}

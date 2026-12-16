@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { Switch } from "@/components/ui/switch";
 import {
   type DocumentCheck,
@@ -29,6 +30,23 @@ export type PendingParagraphItem = {
   snippet: string;
 };
 
+export type FindingListView = {
+  band: ElevatedParagraphItem["band"] | null;
+  sort: "order" | "score";
+};
+
+/** Score sort compares the whole percent shown on each row, then document order. */
+export function arrangeFindings(
+  items: readonly ElevatedParagraphItem[],
+  view: FindingListView,
+): ElevatedParagraphItem[] {
+  const kept = view.band ? items.filter((item) => item.band === view.band) : [...items];
+  if (view.sort === "score") {
+    kept.sort((a, b) => b.pct - a.pct || a.block.paragraphNumber - b.block.paragraphNumber);
+  }
+  return kept;
+}
+
 type AiCheckBubbleProps = {
   detector: LocalDetector;
   documentCheck: DocumentCheck;
@@ -38,8 +56,10 @@ type AiCheckBubbleProps = {
   moderateCount: number;
   showInText: boolean;
   onShowInTextChange: (next: boolean) => void;
+  listView: FindingListView;
+  onListViewChange: (next: FindingListView) => void;
   onJumpToParagraph: (blockId: string) => void;
-  onSendFindings: () => void;
+  onSendFindings: (items: readonly ElevatedParagraphItem[]) => void;
   onOpenSettings: () => void;
 };
 
@@ -52,12 +72,24 @@ export function AiCheckBubble({
   moderateCount,
   showInText,
   onShowInTextChange,
+  listView,
+  onListViewChange,
   onJumpToParagraph,
   onSendFindings,
   onOpenSettings,
 }: AiCheckBubbleProps) {
   const { state } = detector;
-  const elevatedCount = elevated.length;
+  const shown = arrangeFindings(elevated, listView);
+  const sendButton = (
+    <Button
+      size="xs"
+      className="w-full"
+      disabled={shown.length === 0}
+      onClick={() => onSendFindings(shown)}
+    >
+      <SendLabel count={shown.length} band={listView.band} />
+    </Button>
+  );
 
   if (state.kind === "unsupported") return null;
 
@@ -245,7 +277,7 @@ export function AiCheckBubble({
 
         {elevated.length > 0 || nextPending ? (
           <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
-            {elevated.map((item) => (
+            {shown.map((item) => (
               <FindingJumpRow
                 key={item.block.blockId}
                 snippet={item.snippet}
@@ -275,14 +307,7 @@ export function AiCheckBubble({
 
         <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
 
-        <Button
-          size="xs"
-          className="w-full"
-          disabled={elevated.length === 0}
-          onClick={onSendFindings}
-        >
-          <Trans>Ask AI about all {elevatedCount}</Trans>
-        </Button>
+        {sendButton}
       </BubbleFrame>
     );
   }
@@ -301,24 +326,43 @@ export function AiCheckBubble({
 
       {elevated.length > 0 ? (
         <>
-          <div className="flex items-center gap-2.5 rounded-md bg-ink-fill px-2.5 py-2 text-xs">
-            <div className="flex flex-col">
-              <span className="font-semibold tabular-nums text-cinnabar">{highCount}</span>
-              <span className="text-[11px] text-muted-foreground">
-                <Trans>High (80%+)</Trans>
-              </span>
-            </div>
-            <div className="h-6 w-px bg-border-subtle" aria-hidden />
-            <div className="flex flex-col">
-              <span className="font-semibold tabular-nums text-warning-ink">{moderateCount}</span>
-              <span className="text-[11px] text-muted-foreground">
-                <Trans>Medium (50–79%)</Trans>
-              </span>
-            </div>
+          <div className="flex items-stretch gap-1 rounded-md bg-ink-fill p-1 text-xs">
+            <BandFilter
+              count={highCount}
+              label={<Trans>High (80%+)</Trans>}
+              countClass="text-cinnabar"
+              active={listView.band === "high"}
+              onToggle={() =>
+                onListViewChange({ ...listView, band: listView.band === "high" ? null : "high" })
+              }
+            />
+            <BandFilter
+              count={moderateCount}
+              label={<Trans>Medium (50–79%)</Trans>}
+              countClass="text-warning-ink"
+              active={listView.band === "moderate"}
+              onToggle={() =>
+                onListViewChange({
+                  ...listView,
+                  band: listView.band === "moderate" ? null : "moderate",
+                })
+              }
+            />
           </div>
 
+          <SegmentedTabs
+            label={t`Sort flagged paragraphs`}
+            fill
+            value={listView.sort}
+            onChange={(sort) => onListViewChange({ ...listView, sort })}
+            options={[
+              { value: "order", label: <Trans>In order</Trans> },
+              { value: "score", label: <Trans>By score</Trans> },
+            ]}
+          />
+
           <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
-            {elevated.map((item) => (
+            {shown.map((item) => (
               <FindingJumpRow
                 key={item.block.blockId}
                 snippet={item.snippet}
@@ -338,15 +382,44 @@ export function AiCheckBubble({
 
       <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
 
-      <Button
-        size="xs"
-        className="w-full"
-        disabled={elevated.length === 0}
-        onClick={onSendFindings}
-      >
-        <Trans>Ask AI about all {elevatedCount}</Trans>
-      </Button>
+      {sendButton}
     </BubbleFrame>
+  );
+}
+
+function SendLabel({ count, band }: { count: number; band: FindingListView["band"] }) {
+  if (band === "high") return <Trans>Ask AI about {count} high</Trans>;
+  if (band === "moderate") return <Trans>Ask AI about {count} medium</Trans>;
+  return <Trans>Ask AI about all {count}</Trans>;
+}
+
+function BandFilter({
+  count,
+  label,
+  countClass,
+  active,
+  onToggle,
+}: {
+  count: number;
+  label: React.ReactNode;
+  countClass: string;
+  active: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      disabled={count === 0}
+      onClick={onToggle}
+      className={cn(
+        "focus-ring flex flex-1 flex-col rounded px-1.5 py-1 text-left transition-colors hover:bg-card/60 disabled:opacity-50",
+        active && "bg-card shadow-sm ring-1 ring-border",
+      )}
+    >
+      <span className={cn("font-semibold tabular-nums", countClass)}>{count}</span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+    </button>
   );
 }
 
