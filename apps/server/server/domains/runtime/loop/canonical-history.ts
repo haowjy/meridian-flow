@@ -1,5 +1,5 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
-import { referenceOccurrenceContent, userTurnRuns } from "@meridian/contracts/protocol";
+import { userTurnRuns } from "@meridian/contracts/protocol";
 import type {
   Block,
   StoredMediaPart,
@@ -17,7 +17,7 @@ import {
 import { orderTurnsByPosition, SystemUpdateMetadataCodec } from "../../threads/index.js";
 import { componentModelText } from "./prompt/component-model-text.js";
 import { describeMedia } from "./prompt/media-context.js";
-import { referenceReadText } from "./prompt/reference-context.js";
+import { referenceAttachments } from "./prompt/reference-context.js";
 
 const MAX_RECEIPT_SUBJECT = 120;
 
@@ -25,7 +25,6 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
   const ordered = [...blocks].sort((a, b) => a.sequence - b.sequence);
   const update = SystemUpdateMetadataCodec.safeParse(turn.metadata);
   const parts: CanonicalPart[] = [];
-  const includedRefs = new Set<string>();
 
   const runs =
     turn.role === "user"
@@ -124,26 +123,22 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
             const text = componentModelText(content);
             if (text) parts.push({ type: "text", text });
           }
-          const reference = referenceOccurrenceContent(block);
-          if (reference?.kind === "document" && reference.read) {
-            const key = `${reference.documentId}\0${reference.uri}`;
-            if (!includedRefs.has(key)) {
-              includedRefs.add(key);
-              parts.push({
-                type: "text",
-                text: `Reference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
-              });
-              const media = reference.read.media;
-              if (typeof media === "string") {
-                parts.push({ type: "text", text: media });
-              } else if (isRecord(media) && typeof media.mediaType === "string") {
-                parts.push({ type: "media", mediaType: media.mediaType });
-              }
-            }
-          }
         }
         break;
       }
+    }
+  }
+
+  if (turn.role === "user") {
+    for (const { text, media } of referenceAttachments(ordered)) {
+      parts.push({ type: "text", text });
+      if (typeof media === "string") parts.push({ type: "text", text: media });
+      else if (media)
+        parts.push({
+          type: "media",
+          mediaType: media.mediaType,
+          ...(media.filename ? { filename: media.filename } : {}),
+        });
     }
   }
 

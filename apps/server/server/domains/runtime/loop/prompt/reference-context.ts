@@ -10,7 +10,7 @@ import type { ProjectId } from "@meridian/contracts";
 import type { ReadReferenceOccurrence } from "@meridian/contracts/protocol";
 import { type ReferenceOccurrence, referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type { Block, JsonValue } from "@meridian/contracts/threads";
-import type { ModelInfo } from "@meridian-flow/runtime/gateway";
+import type { MediaPart, ModelInfo } from "@meridian-flow/runtime/gateway";
 import { evidenceFrontiers, type ShownLinkShowing } from "../../../../shared/model-evidence.js";
 import type { DocumentEvidence } from "../../ports/document-evidence.js";
 import {
@@ -147,6 +147,35 @@ export async function loadReferenceReads(input: {
     });
   }
   return { blocks: updated, evidence };
+}
+
+export interface ReferenceAttachment {
+  text: string;
+  /** The referenced image as sent, or its text description when the model can't view it. */
+  media: string | MediaPart | undefined;
+}
+
+export function referenceAttachments(blocks: readonly Block[]): ReferenceAttachment[] {
+  const attached = new Set<string>();
+  const attachments: ReferenceAttachment[] = [];
+  for (const block of blocks) {
+    const reference = referenceOccurrenceContent(block);
+    if (reference?.kind !== "document" || !reference.read) continue;
+    const key = `${reference.documentId}\0${reference.uri}`;
+    if (attached.has(key)) continue;
+    attached.add(key);
+    attachments.push({
+      text: `Reference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
+      media: referenceMedia(reference.read.media),
+    });
+  }
+  return attachments;
+}
+
+function referenceMedia(media: JsonValue | undefined): string | MediaPart | undefined {
+  if (typeof media === "string") return media;
+  const part = media as Partial<MediaPart> | null | undefined;
+  return part?.type === "media" && part.source ? (part as MediaPart) : undefined;
 }
 
 export function referenceReadText(result: JsonValue): string {
