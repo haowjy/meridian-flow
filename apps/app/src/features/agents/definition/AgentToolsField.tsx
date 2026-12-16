@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { isAgentTool, TOOL_CATALOG } from "@meridian/contracts/agents";
+import { isAgentTool, isDocumentEditCapability, TOOL_CATALOG } from "@meridian/contracts/agents";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ResponsivePicker } from "@/components/ui/responsive-menu";
+import { loadedMars } from "@/lib/mars-schema";
 import { cn } from "@/lib/utils";
 import type { AnchoredFindings } from "./anchored-findings";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
@@ -12,8 +13,6 @@ import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";
 
 type ToolAction = "allow" | "deny" | "ask";
-
-const FLOW_CAPABILITY_ALIASES = new Set(["edit", "web", "mcp"]);
 
 function toolLabel(toolKey: string): string | null {
   switch (toolKey) {
@@ -37,6 +36,7 @@ function toolLabel(toolKey: string): string | null {
       return t`Load skills`;
     case "ask_user":
       return t`Ask the author a question`;
+    case "agent":
     case "spawn":
       return t`Call other Agents`;
     case "thread_message":
@@ -70,10 +70,19 @@ function toolLabel(toolKey: string): string | null {
   }
 }
 
-function isFlowToolKey(key: string): boolean {
-  if (key === "*") return true;
-  const base = key.replace(/\(.*$/, "");
-  return isAgentTool(base) || FLOW_CAPABILITY_ALIASES.has(base);
+function isFlowToolKey(capability: string, action: ToolAction): boolean {
+  try {
+    const rule = loadedMars()?.project([{ capability, action }], "meridian-flow").rules[0];
+    if (!rule) return false;
+    if (rule.status === "unknown") {
+      const { capability: name } = rule.rule;
+      return isAgentTool(name) || isDocumentEditCapability(name);
+    }
+    return rule.status !== "absent";
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "input.invalid") return false;
+    throw error;
+  }
 }
 
 function readToolRules(reading: ReadableDefinitionReading): [string, ToolAction][] {
@@ -141,7 +150,7 @@ export function AgentToolsField({
         {rules.map(([key, action]) => {
           const base = key.replace(/\(.*$/, "");
           const isPlain = base === key;
-          const isFlow = isFlowToolKey(key);
+          const isFlow = isFlowToolKey(key, action);
           const plainLabel = isPlain ? toolLabel(key) : null;
           const showAsk = action === "ask";
           const rowFindings = findings.get(`tools:${key}`);

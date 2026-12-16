@@ -28,6 +28,9 @@ const agentNamesSchema = z.object({
 });
 export type ResolvedAgentNames = z.infer<typeof agentNamesSchema>;
 
+export const bashPolicySchema = z.object({ deny: z.array(z.string()) });
+export type BashPolicy = z.infer<typeof bashPolicySchema>;
+
 export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
   model: z.string(),
   modelName: z.string().optional(),
@@ -35,6 +38,7 @@ export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
   agents: z.record(z.string(), agentNamesSchema),
   tools: z.array(z.string()).optional(),
   "disallowed-tools": z.array(z.string()).optional(),
+  "bash-policy": bashPolicySchema.optional(),
   effort: reasoningLevelSchema.optional(),
   permission: agentPermissionSchema,
 });

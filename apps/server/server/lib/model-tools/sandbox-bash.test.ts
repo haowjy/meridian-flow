@@ -308,6 +308,7 @@ function createHarness(options: {
     sandboxTaskManager,
     isSubscribed: async () => options.subscribed,
     shownLinks: { forDocument: async () => [] },
+    agentRevisions: { readThreadBinding: async () => null },
     bashRunner: { run: miniBashRun },
   } as unknown as ToolWiringDeps;
 

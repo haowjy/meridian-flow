@@ -1,5 +1,6 @@
 import {
   permissionForTools,
+  projectToolPolicy,
   type ResolvedAgentConfiguration,
   toolsBeyond,
 } from "@meridian/contracts/agents";
@@ -22,6 +23,7 @@ export function resolveAgentConfiguration(input: {
     ...(meta["disallowed-tools"] !== undefined
       ? { "disallowed-tools": meta["disallowed-tools"] }
       : {}),
+    ...(meta["bash-policy"] ? { "bash-policy": meta["bash-policy"] } : {}),
     permission: permissionForTools(meta),
   };
 }
@@ -34,5 +36,22 @@ export function limitChildConfiguration(
   if (denied.size) {
     configuration["disallowed-tools"] = [...(configuration["disallowed-tools"] ?? []), ...denied];
   }
+  narrowBashPolicy(
+    configuration,
+    limits.flatMap((limit) => limit["bash-policy"]?.deny ?? []),
+  );
   configuration.permission = permissionForTools(configuration);
+}
+
+export function narrowBashPolicy(
+  configuration: ResolvedAgentConfiguration,
+  patterns: string[],
+): void {
+  if (!projectToolPolicy(configuration, "subagent").has("bash")) {
+    delete configuration["bash-policy"];
+  } else if (patterns.length) {
+    configuration["bash-policy"] = {
+      deny: [...new Set([...(configuration["bash-policy"]?.deny ?? []), ...patterns])],
+    };
+  }
 }
