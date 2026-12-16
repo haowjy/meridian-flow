@@ -199,7 +199,7 @@ export const agentPackageUpdatesSchema = z.array(
     level: agentsLevelSchema,
     folder: z.string(),
     fromCommit: z.string(),
-    version: z.string(),
+    version: z.string().nullable(),
   }),
 );
 export type AgentPackageUpdate = z.infer<typeof agentPackageUpdatesSchema>[number];

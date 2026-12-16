@@ -33,7 +33,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   give bash access. Scoped Bash matching is a guardrail, not a security
   boundary; the sandbox and file grants remain the boundary. Flow can't enforce path or MCP scopes: a deny is broader
   than written, and a scoped grant doesn't widen access.
-- Save, Import, and Update publish. Space and account Agent files are Live in every mode; the
+- Save, Import, Update, and a whole-package Trash publish. Removing one file does not publish. Space and account Agent files are Live in every mode; the
   Live cut, not a Work draft, supplies unsaved changes. Preserve the last good file
   on an error, including
   its skill support directory. A rejected manifest uses the last good one
@@ -157,8 +157,12 @@ Import, dependency, baseline and Update behavior lives in
   are until their chosen import updates; dependencies do not update on their own.
   A direct import makes the existing dependency a chosen import without moving it.
   A package folder delete checks the remaining chosen imports at that level
-  under the tree owner key. Unneeded dependency folders join the same Trash
-  entry and restore with it. A chosen import stays unless explicitly deleted.
+  under the tree owner key. Unneeded dependency folders join the Trash entry
+  of a deleted package that reached them; an unrelated orphan joins the same
+  action. A chosen import stays unless explicitly deleted. The tree write
+  unpublishes the entire group in the same transaction. A restore reverses only
+  the publication still pointing at that Trash entry so later Saves stay put.
+  Existing chat bindings keep their retained revision.
   Version commands instead reconcile only the paths they planned; their
   inverse must not trash a dependency file the writer changed later.
   The reviewed commit identifies exactly what the writer saw; the taken
@@ -170,9 +174,10 @@ Import, dependency, baseline and Update behavior lives in
   retry per request would spend the GitHub rate limit every Import shares.
   General still works when the grant fails.
 - Release checks run separately from the Agent files read and never write.
-  Deduplicate checks by repository and credential scope for three hours,
-  including unsuccessful checks. Explicit Import and Update resolve fresh
-  releases without the notice cache. Both use the same version planner; when
+  Notices and automatic signup grants share release lookups by repository and
+  credential scope: three hours after success, one hour after a failed lookup.
+  Untagged repositories check the default branch's head. Explicit Import and
+  Update resolve fresh releases without this cache. Both use the same version planner; when
   the graph cannot settle, apply only the chosen import's own translated
   files and keep the installed dependencies.
 

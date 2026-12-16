@@ -844,7 +844,7 @@ export async function createProductionApp(input: {
     modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
   });
   const cachePackageFetches = createPackageFetchCache();
-  const checkPackageUpdates = createPackageUpdateCheck();
+  const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
   const githubCredentialFor = (_userId: string) => ({
     key: "flow",
     token: environment.FLOW_GITHUB_TOKEN,
@@ -880,9 +880,10 @@ export async function createProductionApp(input: {
       userId,
       request,
     ),
+    fetcher = packageFetcherFor(userId),
   ) =>
     agentCatalog.importPackage({
-      fetcher: packageFetcherFor(userId),
+      fetcher,
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -918,7 +919,13 @@ export async function createProductionApp(input: {
   const ensureWritingPack = createWritingPackInstaller({
     db,
     importPackage: async (userId, request) => {
-      const { response, inverse } = await importAgentPackage(userId, request);
+      const { response, inverse } = await importAgentPackage(
+        userId,
+        request,
+        undefined,
+        undefined,
+        withCachedRelease(packageFetcherFor(userId), githubCredentialFor(userId).key),
+      );
       if (inverse?.publication) agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
     },

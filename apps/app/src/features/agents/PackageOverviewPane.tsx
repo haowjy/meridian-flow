@@ -108,7 +108,7 @@ export function PackageOverviewPane({
   status: AgentPackageStatus | undefined;
   files: PackageFiles;
   writable: boolean;
-  updateVersion?: string;
+  updateVersion?: string | null;
   agentMetaByKey: ItemMetaMap;
   skillMetaBySlug: ItemMetaMap;
   onOpenFile: (level: AgentsLevel, path: string) => void;
