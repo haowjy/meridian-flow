@@ -18,7 +18,7 @@ export function createWritingPackInstaller({
 }: {
   db: Database;
   importPackage: (userId: string, request: ImportPackageRequest) => Promise<ImportPackageResponse>;
-  onFailure: (userId: UserId, error: unknown) => void;
+  onFailure: (userId: UserId, error: unknown, code?: string) => void;
 }) {
   // Every authenticated request provisions the user; without this, a failed grant would refetch
   // from GitHub on each one and spend the shared rate limit every other Import relies on.
@@ -60,9 +60,8 @@ export function createWritingPackInstaller({
         await db.update(users).set({ writingPackGivenAt: null }).where(eq(users.id, userId));
         onFailure(
           userId,
-          "thrown" in result
-            ? result.thrown
-            : new Error(`${result.error.code}: ${result.error.message}`),
+          "thrown" in result ? result.thrown : new Error("Writing pack import failed"),
+          "thrown" in result ? undefined : result.error.code,
         );
       } catch (error) {
         onFailure(userId, error);
