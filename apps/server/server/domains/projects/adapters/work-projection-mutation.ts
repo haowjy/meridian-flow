@@ -3,7 +3,7 @@ import type { DraftHint } from "@meridian/contracts/protocol";
 import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
-import { type AnyColumn, and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
 import { workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
@@ -96,18 +96,15 @@ export function createWorkProjectionMutation(input: {
       input.draftOwnerHints.publishDraftHints([...hints.values()]);
       return;
     }
-    const { workIds, draftIds: draftsToRecount } = await resolveOwners({
+    const { workIds } = await resolveOwners({
       works: [...state.reconcileWorkIds],
       drafts: [...state.reconcileDraftIds],
     });
-    if (workIds.length === 0 && draftsToRecount.length === 0) {
+    if (workIds.length === 0) {
       input.draftOwnerHints.publishDraftHints([...hints.values()]);
       return;
     }
-    const draftCounts = await input.pendingCounts.countPendingByOwners({
-      workIds,
-      draftIds: draftsToRecount,
-    });
+    const draftCounts = await input.pendingCounts.countPendingByOwners(workIds);
     const wake = (projectId: string, draft: string, toReview?: number) =>
       hints.set(draft, draftHint(projectId, draft, toReview));
     const perKey = (column: AnyColumn, keys: readonly string[], value: (key: string) => number) =>
@@ -147,14 +144,13 @@ export function createWorkProjectionMutation(input: {
     }
     if (workIds.length > 0) {
       const totals = new Map<string, { documents: number; folders: number }>();
-      for (const row of draftCounts)
-        if (row.workId) {
-          const total = totals.get(row.workId) ?? { documents: 0, folders: 0 };
-          totals.set(row.workId, {
-            documents: total.documents + row.documents,
-            folders: total.folders + row.folders,
-          });
-        }
+      for (const row of draftCounts) {
+        const total = totals.get(row.workId) ?? { documents: 0, folders: 0 };
+        totals.set(row.workId, {
+          documents: total.documents + row.documents,
+          folders: total.folders + row.folders,
+        });
+      }
       const documents = perKey(works.id, workIds, (id) => totals.get(id)?.documents ?? 0);
       const folders = perKey(works.id, workIds, (id) => totals.get(id)?.folders ?? 0);
       const movedWorks = await tx
@@ -196,24 +192,20 @@ export function createWorkProjectionMutation(input: {
             .from(drafts)
             .where(inArray(drafts.id, draftIds));
     const candidateWorkIds = [
-      ...new Set([
-        ...(set.works ?? []),
-        ...owned.flatMap(({ workId }) => (workId ? [workId as WorkId] : [])),
-      ]),
+      ...new Set([...(set.works ?? []), ...owned.map(({ workId }) => workId as WorkId)]),
     ];
-    const namedWorks =
+    const resolvedWorks =
       candidateWorkIds.length === 0
         ? []
         : await tx
             .select({ id: works.id, projectId: works.projectId })
             .from(works)
-            .where(and(inArray(works.id, candidateWorkIds), eq(works.isNoWork, false)));
-    const workIds = namedWorks.map(({ id }) => id as WorkId).sort();
+            .where(inArray(works.id, candidateWorkIds));
+    const workIds = resolvedWorks.map(({ id }) => id as WorkId).sort();
     return {
       workIds,
-      draftIds: owned.flatMap((draft) => (draft.workId === null ? [draft.id] : [])).sort(),
       drafts: owned,
-      works: namedWorks,
+      works: resolvedWorks,
     };
   }
 
@@ -221,14 +213,13 @@ export function createWorkProjectionMutation(input: {
     if (!isInDrizzleTransaction()) {
       throw new Error("Work writes run inside a keyed transaction");
     }
-    const { workIds, draftIds, drafts: ownedDrafts, works: namedWorks } = await resolveOwners(set);
+    const { workIds, drafts: ownedDrafts, works: resolvedWorks } = await resolveOwners(set);
     if (options.seam) await confirmScopedEdits();
     requireWriteKeys({
-      projects: [...ownedDrafts, ...namedWorks].map(({ projectId }) => projectId),
+      projects: [...ownedDrafts, ...resolvedWorks].map(({ projectId }) => projectId),
     });
     const state = worksNoticeState();
     for (const workId of workIds) state.reconcileWorkIds.add(workId);
-    for (const id of draftIds) state.reconcileDraftIds.add(id);
   }
 
   const mutation: WorkProjectionMutation = {

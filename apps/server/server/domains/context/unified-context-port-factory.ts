@@ -101,12 +101,14 @@ function placementFor(
   const destination =
     thread.destination ??
     sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
-  const draft = {
-    draftId: thread.draftOwner.draftId,
-    threadId: thread.threadId as ThreadId,
-    userId: assembly.owner.userId as UserId,
-  };
-  if (destination.kind === "draft") return { kind: "draft", ...draft };
+  if (destination.kind === "draft") {
+    return {
+      kind: "draft",
+      draftId: destination.draftId,
+      threadId: thread.threadId as ThreadId,
+      userId: assembly.owner.userId as UserId,
+    };
+  }
   return { kind: "live" };
 }
 

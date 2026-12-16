@@ -18,6 +18,7 @@ import type {
 import {
   bakedToolSurface,
   bakeIdInEffect,
+  chatWrite,
   declaredTools,
   findCutoffOwnerThreadId,
   type HeldToolSurface,
@@ -474,10 +475,13 @@ function mediaModelForTurn(
 }
 
 function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {
+  const { execution, workspaceFingerprint } = current;
   return {
-    workId: current.execution.scope.workId,
-    draftId: current.execution.draftId,
-    ...(current.workspaceFingerprint ? { workspaceFingerprint: current.workspaceFingerprint } : {}),
+    workId: execution.scope.workId,
+    ...(execution.draftId
+      ? { draftId: execution.draftId, aiWriteMode: execution.aiWriteMode }
+      : { draftId: null, aiWriteMode: "direct" as const }),
+    ...(workspaceFingerprint ? { workspaceFingerprint } : {}),
   };
 }
 
@@ -489,13 +493,20 @@ function workspaceChanged(
   if (lastSeen.workspaceFingerprint && current.workspaceFingerprint) {
     return lastSeen.workspaceFingerprint !== current.workspaceFingerprint;
   }
-  return lastSeen.workId !== current.workId || lastSeen.draftId !== current.draftId;
+  return (
+    lastSeen.workId !== current.workId ||
+    lastSeen.draftId !== current.draftId ||
+    lastSeen.aiWriteMode !== current.aiWriteMode
+  );
 }
 
 function toToolWorkBinding(
   binding: ThreadWorkBinding | null | undefined,
 ): ThreadWorkBinding | undefined {
-  return binding ? { workId: binding.workId, draftId: binding.draftId } : undefined;
+  if (!binding) return undefined;
+  return binding.draftId
+    ? { workId: binding.workId, draftId: binding.draftId, aiWriteMode: binding.aiWriteMode }
+    : { workId: binding.workId, draftId: null, aiWriteMode: "direct" };
 }
 
 function workBindingForRequest(
@@ -506,7 +517,7 @@ function workBindingForRequest(
   return (
     toToolWorkBinding(refresh) ??
     toToolWorkBinding(baked) ??
-    (thread.workId ? { workId: thread.workId, draftId: thread.draftId } : undefined)
+    (thread.workId ? { workId: thread.workId, ...chatWrite(thread) } : undefined)
   );
 }
 

@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -14,7 +13,6 @@ import {
   readWorkLifecycles,
   WorkLifecycleUnavailableError,
 } from "../../../../shared/work-lifecycle.js";
-import type { WorkProjectionMutation } from "../../../projects/index.js";
 import {
   type ChatHintPublisher,
   ThreadMembershipUnavailableError,
@@ -25,19 +23,8 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
-  workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
   chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): ThreadWorksRepository {
-  async function carry(
-    projectId: ProjectId,
-    threadId: ThreadId,
-    workId: WorkId,
-    draftId?: DraftId,
-  ) {
-    const carried = await moveChatDraft(db, threadId, workId, draftId);
-    if (carried) workCounts.recountAtCommit(projectId, { works: [workId] });
-  }
-
   async function promote(threadId: ThreadId, workId: WorkId, projectId: ProjectId) {
     const tx = currentDrizzleDb(db);
     await tx
@@ -59,6 +46,7 @@ export function createDrizzleThreadWorksRepository(
     const [row] = await currentDrizzleDb(db)
       .select({
         draftId: schema.threads.draftId,
+        aiWriteMode: schema.threads.aiWriteMode,
         workId: schema.threadWorks.workId,
         noWork: schema.works.isNoWork,
       })
@@ -106,7 +94,7 @@ export function createDrizzleThreadWorksRepository(
           }
           if (isPrimary) {
             await promote(threadId, workId, projectId);
-            await carry(projectId, threadId, workId);
+            await moveChatDraft(db, threadId, workId);
             chatHints.publishChatRow(threadId);
           } else {
             await tx
@@ -131,7 +119,12 @@ export function createDrizzleThreadWorksRepository(
           if (thread?.projectId !== projectId) throw new ThreadMembershipUnavailableError(threadId);
           const before = await readPlacement(threadId);
           const previousWorkId = before.noWork ? null : before.workId;
-          const unchanged = { draftId: before.draftId, workId: previousWorkId, previousWorkId };
+          const unchanged = {
+            draftId: before.draftId,
+            aiWriteMode: before.aiWriteMode,
+            workId: previousWorkId,
+            previousWorkId,
+          };
           if (thread.deletedAt) return unchanged;
           const named = "draftId" in selection ? selection.draftId : undefined;
           const [target] = named
@@ -168,11 +161,12 @@ export function createDrizzleThreadWorksRepository(
             return unchanged;
           }
           if (target.id !== before.workId) await promote(threadId, target.id, projectId);
-          await carry(projectId, threadId, target.id, named);
+          await moveChatDraft(db, threadId, target.id, named);
           chatHints.publishChatRow(threadId);
           const after = await readPlacement(threadId);
           return {
             draftId: after.draftId,
+            aiWriteMode: after.aiWriteMode,
             workId: after.noWork ? null : after.workId,
             previousWorkId,
           };
@@ -198,7 +192,7 @@ export function createDrizzleThreadWorksRepository(
         .where(eq(schema.threads.id, threadId));
       if (!thread) throw new ThreadMembershipUnavailableError(threadId);
       await promote(threadId, workId, thread.projectId);
-      await carry(thread.projectId, threadId, workId);
+      await moveChatDraft(db, threadId, workId);
       chatHints.publishChatRow(threadId);
     },
 

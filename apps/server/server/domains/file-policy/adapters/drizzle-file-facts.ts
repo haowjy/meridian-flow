@@ -13,13 +13,7 @@ import type {
 import type { Database } from "@meridian/database";
 import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import {
-  draftAudienceSql,
-  draftHandleSql,
-  draftHasLiveChat,
-  draftsIdColumn,
-  lineageHasLiveMember,
-} from "../../../shared/draft-owner.js";
+import { draftHandleSql, lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
@@ -466,16 +460,14 @@ async function readDraftOwner(
       projectId: drafts.projectId,
       deletedAt: drafts.deletedAt,
       workId: drafts.workId,
-      live: draftHasLiveChat(draftsIdColumn),
       handle: draftHandleSql(),
-      audience: draftAudienceSql(draftsIdColumn),
     })
     .from(drafts)
     .where(eq(drafts.id, draftId))
     .limit(1);
   if (!draft) return null;
   const { projectId, workId } = draft;
-  const work = workId ? await readWork(db, workId) : null;
+  const work = await readWork(db, workId);
   return {
     projectId,
     facts: {
@@ -486,8 +478,6 @@ async function readDraftOwner(
       archived: work?.archivedAt != null,
       deleted: draft.deletedAt !== null || work?.deletedAt != null,
       purged: false,
-      frozen: !workId && !draft.live,
-      ...(!workId && draft.audience && { audience: draft.audience }),
     },
   };
 }
@@ -500,6 +490,5 @@ function missingOwner(draftId: DraftId): FileDraftOwnerFacts {
     archived: false,
     deleted: true,
     purged: true,
-    frozen: false,
   };
 }

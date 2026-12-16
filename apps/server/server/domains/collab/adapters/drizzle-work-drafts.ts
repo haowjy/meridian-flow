@@ -1,11 +1,6 @@
 import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
-import type {
-  DraftCounts,
-  DraftDeleteMoved,
-  ProjectDraft,
-  WorkDraft,
-} from "@meridian/contracts/drafts";
+import type { DraftCounts, DraftDeleteMoved, WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
@@ -30,7 +25,7 @@ import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 const DRAFT_PURGE_BATCH = 100;
 
 export type WorkDrafts = {
-  listProject(projectId: string, actor: UserId): Promise<ProjectDraft[]>;
+  listProject(projectId: string, actor: UserId): Promise<WorkDraft[]>;
   list(workId: WorkId, accountId?: UserId): Promise<WorkDraft[]>;
   countReadableByWork(
     workIds: readonly WorkId[],
@@ -83,10 +78,9 @@ export function createDrizzleWorkDrafts(
     pendingFolderCount: drafts.pendingFolderCount,
     createdAt: drafts.createdAt,
   };
-  type Row = Omit<WorkDraft, "workId" | "createdAt"> & { workId: string | null; createdAt: Date };
+  type Row = Omit<WorkDraft, "createdAt"> & { createdAt: Date };
   const answer = (row: Row): WorkDraft => ({
     ...row,
-    workId: row.workId as WorkId,
     createdAt: row.createdAt.toISOString(),
   });
 
@@ -156,7 +150,6 @@ export function createDrizzleWorkDrafts(
       if (workIds.length === 0) return totals;
       const counts = await readableDraftCounts(db, { workIds }, actor, { activeOnly: true });
       for (const { work_id, documents, folders } of counts) {
-        if (!work_id) continue;
         const total = totals.get(work_id) ?? { pendingDocumentCount: 0, pendingFolderCount: 0 };
         total.pendingDocumentCount += documents;
         total.pendingFolderCount += folders;
@@ -277,7 +270,7 @@ export function createDrizzleWorkDrafts(
       const due = await tx()
         .select({ id: drafts.id, workId: drafts.workId, projectId: drafts.projectId })
         .from(drafts)
-        .where(and(isNotNull(drafts.workId), lte(drafts.deletedAt, deletionPurgeCutoff(now))))
+        .where(lte(drafts.deletedAt, deletionPurgeCutoff(now)))
         .orderBy(asc(drafts.deletedAt))
         .limit(DRAFT_PURGE_BATCH);
       let purged = 0;

@@ -86,6 +86,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     return renderShow(value as unknown as WorkShowResult, verbose);
   }
   if (command === "write_mode" && isObject(value) && isAiWriteMode(value.mode)) {
+    if (typeof value.note === "string") return value.note;
     const label = writeModeLabel(value.mode);
     if (value.applies === "immediate") {
       return `AI write mode is now ${label}. Your next edit will use it.`;
@@ -102,6 +103,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       value.handle === null ? "None" : `${JSON.stringify(value.name)} (${value.handle})`;
     return [
       `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.`,
+      isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined,
       draftLabelLine(value.draftLabels),
     ]
       .filter(Boolean)

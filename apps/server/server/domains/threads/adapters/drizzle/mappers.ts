@@ -34,7 +34,6 @@ export function mapThread(
     agentDefinitionRevisionId?: string | null;
     agentName?: string | null;
     pendingWriteMode?: AiWriteMode | null;
-    draftId: string;
   },
 ): Thread {
   return {
@@ -42,7 +41,11 @@ export function mapThread(
     projectId: row.projectId,
     workId: row.workId ?? null,
     aiWriteMode: row.aiWriteMode,
-    effectiveAiWriteMode: effectiveAiWriteMode(row.aiWriteMode, row.pendingWriteMode ?? null),
+    effectiveAiWriteMode: effectiveAiWriteMode(
+      row.aiWriteMode,
+      row.pendingWriteMode ?? null,
+      row.draftId,
+    ),
     userId: row.createdByUserId,
     visibility: row.visibility,
     kind: row.kind as Thread["kind"],

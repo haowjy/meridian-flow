@@ -10,7 +10,6 @@ export { skillLevel, sourceDestination } from "./domain/policy.js";
 export {
   type AgentChain,
   type AgentLink,
-  agentDraftOwner,
   type DraftOwnerRef,
   type FileAccessDenial,
   type FileAccessDenied,

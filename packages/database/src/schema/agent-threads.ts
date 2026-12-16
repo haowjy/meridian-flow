@@ -75,7 +75,7 @@ export const threads = pgTable(
       .references((): PgColumn => promptBakes.id),
     parentThreadId: uuid("parent_thread_id").$type<ThreadId>(),
     rootThreadId: uuid("root_thread_id").$type<ThreadId>().notNull(),
-    draftId: text("draft_id").$type<DraftId>().notNull(),
+    draftId: text("draft_id").$type<DraftId>(),
     originTurnId: uuid("origin_turn_id")
       .$type<TurnId>()
       .references((): PgColumn => turns.id),
@@ -143,6 +143,10 @@ export const threads = pgTable(
     check("threads_spawn_depth_nonneg", sql`${table.spawnDepth} >= 0`),
     check("threads_next_seq_nonneg", sql`${table.nextSeq} >= 0`),
     check("threads_ai_write_mode_valid", sql`${table.aiWriteMode} IN ('direct', 'draft')`),
+    check(
+      "threads_no_draft_direct",
+      sql`${table.draftId} IS NOT NULL OR ${table.aiWriteMode} = 'direct'`,
+    ),
     check("threads_kind_valid", sql`${table.kind} IN ('primary', 'subagent')`),
     check(
       "threads_origin_type_valid",

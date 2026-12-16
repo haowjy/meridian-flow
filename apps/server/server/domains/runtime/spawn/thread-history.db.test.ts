@@ -1,4 +1,3 @@
-import { newDraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { ToolRegistration } from "../tools/types.js";
@@ -146,14 +145,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         name: "Thread History Test",
       });
-      const ownerDraft = newDraftId();
-      await db.insert(schema.drafts).values({
-        id: ownerDraft,
-        projectId: PROJECT_ID,
-        createdBy: USER_ID,
-      });
       await db.insert(schema.threads).values({
-        draftId: ownerDraft,
         id: OWNER_THREAD_ID,
         rootThreadId: OWNER_THREAD_ID,
         projectId: PROJECT_ID,
@@ -1281,14 +1273,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(u2Old).toBeTruthy();
 
       // Create handed-off child anchored at a2Old
-      const childDraft = newDraftId();
-      await db.insert(schema.drafts).values({
-        id: childDraft,
-        projectId: PROJECT_ID,
-        createdBy: USER_ID,
-      });
       await db.insert(schema.threads).values({
-        draftId: childDraft,
         id: CHILD_THREAD_ID,
         rootThreadId: CHILD_THREAD_ID,
         projectId: PROJECT_ID,

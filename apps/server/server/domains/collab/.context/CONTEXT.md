@@ -10,22 +10,18 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 A model's destination comes from the file grant, not from the chat mode alone. Draft text
 lives in a fork, over empty Live for a draft-only document. Scratch and uploads are Live.
-A draft belongs to a Work or is No Work. No Work reach and liveness come from
-all chats naming it ([audience](../../threads/.context/CONTEXT.md#creation-and-derivation)).
-Purge keeps a No Work draft if a surviving chat still names it. Pending counts
-are keyed by draft, not by its naming chats. Moving a chat leaves named Work drafts behind
-and uses the destination draft. When the mover is the sole chat naming a No Work draft,
-moving into a named Work carries that draft into the destination Work (even with no pending
-edits) so its edits stay reachable instead of being stranded; the chat stays on the carried
-draft unless another draft is requested.
+Every draft belongs to a named Work (`drafts.work_id` is `NOT NULL`), and a No Work chat
+names no draft (`threads.draft_id` is `NULL`) and writes in Auto-apply only. Pending counts
+are keyed by draft, not by its naming chats, and roll up into each draft's Work. Moving a
+chat leaves named Work drafts behind and uses the destination draft (or `NULL` and Auto-apply
+when moving to No Work).
 
 Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
 only the owning Space. Review and draft listing add readable attachments; detaching hides
-pending changes without disposing of them. Space draft listing (`GET /api/projects/:id/drafts`)
-excludes No Work drafts because placement only targets named-Work drafts. A write to an
-attachment notifies the owner after commit without rewriting the Work.
+pending changes without disposing of them. A write to an attachment notifies the owner after
+commit without rewriting the Work.
 
-A chat always names a live draft. Deleting a named-Work draft repoints its chats to the Work's
+A chat in a named Work always names a live draft. Deleting a named-Work draft repoints its chats to the Work's
 fallback draft and records the draft's `deleted_at`, the fallback and the moved chat ids in
 the delete command's outcome. Undo passes that delete command id as `undoes` on restore: in
 one transaction it restores the draft only while `deleted_at` still matches and moves back

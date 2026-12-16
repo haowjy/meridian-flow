@@ -1,14 +1,11 @@
 export type DraftPendingCount = {
   draftId: string;
   projectId: string;
-  workId: string | null;
+  workId: string;
   documents: number;
   folders: number;
 };
 
 export type WorkDraftPendingCounts = {
-  countPendingByOwners(input: {
-    workIds: readonly string[];
-    draftIds: readonly string[];
-  }): Promise<readonly DraftPendingCount[]>;
+  countPendingByOwners(workIds: readonly string[]): Promise<readonly DraftPendingCount[]>;
 };

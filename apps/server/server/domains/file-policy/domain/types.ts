@@ -13,7 +13,6 @@ import type {
 } from "@meridian/contracts/runtime";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import type { DraftAudience } from "../../../shared/draft-owner.js";
 import type { TreeOwner } from "../../tree/index.js";
 
 export type FileAccessLevel = "none" | "read" | "edit";
@@ -49,7 +48,7 @@ export interface Principal {
   agent?: {
     projectId: ProjectId;
     chain: AgentChain;
-    draftOwner: DraftOwnerRef;
+    draftOwner: DraftOwnerRef | null;
     writeMode: AiWriteMode;
   };
 }
@@ -111,8 +110,6 @@ export interface FileDraftOwnerFacts {
   archived: boolean;
   deleted: boolean;
   purged: boolean;
-  frozen: boolean;
-  audience?: DraftAudience;
 }
 
 export interface FileFacts {
@@ -180,12 +177,6 @@ export interface FileAccessDenied {
 export function targetDocumentId(target: FileTarget): DocumentId {
   if (target.kind === "container") throw new Error("A container target names no document");
   return target.documentId;
-}
-
-export function agentDraftOwner(principal: Principal): DraftOwnerRef {
-  const ref = principal.agent?.draftOwner;
-  if (!ref) throw new Error("The principal is not an agent");
-  return ref;
 }
 
 export function ownerNode(owner: TreeOwner): FileNode {

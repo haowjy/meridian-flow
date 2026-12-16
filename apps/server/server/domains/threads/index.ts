@@ -86,7 +86,7 @@ export {
   ThreadConversationContextError,
   type ThreadConversationContextErrorCode,
 } from "./domain/thread-conversation-context.js";
-export { threadExecutionContext } from "./domain/thread-execution-context.js";
+export { chatWrite, threadExecutionContext } from "./domain/thread-execution-context.js";
 export {
   type ThreadTrashState,
   type ThreadTrashTransition,

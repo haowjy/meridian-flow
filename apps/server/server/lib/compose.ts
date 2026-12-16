@@ -518,7 +518,7 @@ export async function createProductionApp(input: {
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
   const laneWake = createLaneWakeHub();
-  const projectWakeHub = createProjectWakeHub(db);
+  const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
   const workProjectionMutation = createWorkProjectionMutation({
@@ -545,7 +545,7 @@ export async function createProductionApp(input: {
     },
     fileAccessChanges,
   });
-  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, projectHints);
+  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry);
   const modelsByProviderAndId = new Map<string, ModelInfo>();
   for (const model of gateway.listModels()) {
     modelsByProviderAndId.set(`${model.provider}:${model.id}`, model);

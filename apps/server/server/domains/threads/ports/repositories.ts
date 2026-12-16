@@ -302,7 +302,7 @@ export interface ThreadRepository {
   ): Promise<WorkThreadSummary[]>;
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;
-  setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<void>;
+  setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<AiWriteMode>;
   setMcpWorkspaceFingerprint(id: ThreadId, fingerprint: string): Promise<void>;
   setActiveLeaf(id: ThreadId, leafTurnId: TurnId | null): Promise<void>;
   bakeInitialPrompt(
@@ -551,7 +551,12 @@ export interface ThreadWorksRepository {
     threadId: ThreadId,
     projectId: ProjectId,
     selection: { draftId: DraftId } | { workId: WorkId | null } | { workHandle: string },
-  ): Promise<{ workId: WorkId | null; draftId: DraftId; previousWorkId: WorkId | null }>;
+  ): Promise<{
+    workId: WorkId | null;
+    draftId: DraftId | null;
+    aiWriteMode: AiWriteMode;
+    previousWorkId: WorkId | null;
+  }>;
   rebindPrimaryForRestore(threadId: ThreadId, workId: WorkId): Promise<void>;
   listByThread(threadId: ThreadId): Promise<Array<{ workId: WorkId; isPrimary: boolean }>>;
 }

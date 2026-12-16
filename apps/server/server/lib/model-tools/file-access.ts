@@ -38,10 +38,12 @@ export async function agentPrincipal(
     agent: {
       projectId: thread.projectId as ProjectId,
       chain: await deps.readAgentChain(thread.id as ThreadId),
-      draftOwner: {
-        draftId: execution.draftId,
-        handle: execution.scope.workHandle,
-      },
+      draftOwner: execution.draftId
+        ? {
+            draftId: execution.draftId,
+            handle: execution.scope.workHandle,
+          }
+        : null,
       writeMode: execution.aiWriteMode,
     },
   };
@@ -53,7 +55,7 @@ export async function keptDraft(
   documentId: string,
   execution: ThreadExecutionContext,
 ): Promise<FileDestination | null> {
-  if (grant.facts.mount.mode !== "draftable") return null;
+  if (grant.facts.mount.mode !== "draftable" || !execution.draftId) return null;
   const draft = execution.draftId;
   const drafts = await deps.drafts.draftReview.list({ draft });
   return drafts.some((row) => row.documentId === documentId)

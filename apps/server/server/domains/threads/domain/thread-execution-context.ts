@@ -1,13 +1,23 @@
 import type { Thread } from "@meridian/contracts/threads";
-import type { ThreadExecutionContext, Work } from "@meridian/contracts/works";
+import {
+  type ChatWrite,
+  settledWriteMode,
+  type ThreadExecutionContext,
+  type Work,
+} from "@meridian/contracts/works";
+
+export function chatWrite(source: Pick<Thread, "draftId" | "aiWriteMode">): ChatWrite {
+  return source.draftId
+    ? { aiWriteMode: settledWriteMode(source.aiWriteMode, source.draftId), draftId: source.draftId }
+    : { aiWriteMode: "direct", draftId: null };
+}
 
 export function threadExecutionContext(
   work: Pick<Work, "id" | "handle">,
-  thread: Pick<Thread, "draftId" | "aiWriteMode">,
+  source: Pick<Thread, "draftId" | "aiWriteMode">,
 ): ThreadExecutionContext {
   return {
     scope: { workId: work.id, workHandle: work.handle },
-    aiWriteMode: thread.aiWriteMode,
-    draftId: thread.draftId as ThreadExecutionContext["draftId"],
+    ...chatWrite(source),
   };
 }

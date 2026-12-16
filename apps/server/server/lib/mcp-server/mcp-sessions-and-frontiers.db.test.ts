@@ -215,7 +215,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       overrides: NO_OVERRIDES,
       title: input.title,
       source: input.sourceThread,
-      draftIntent: { kind: "inherit", draftId: input.sourceThread.draftId },
+      draftIntent: { kind: "use", draftId: input.sourceThread.draftId },
       originTurnId: input.originTurnId,
       originType: "fork",
     });
@@ -1019,10 +1019,15 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
   it("8. drains idle MCP write-mode controls immediately and queues them while a turn is in flight", async () => {
     const { userId, projectId } = await seedUserAndSpace();
+    const work = await createWork(
+      { works: app.workRepo },
+      { projectId, createdByUserId: userId, name: "Chapter 1" },
+    );
     const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
     const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
+    await app.threadRepos.threadWorks.setPlacement(thread.id, projectId, { workId: work.id });
 
     // Idle MCP thread: writer switching to Draft applies immediately inside enqueueControl
     const idleSwitch = await app.delivery.enqueueControl({
@@ -1079,6 +1084,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
   it("9. piggybacks <system_update> on UI workspace/notice changes without echoing the model's own work commands", async () => {
     const { userId, projectId } = await seedUserAndSpace();
+    const initialWork = await createWork(
+      { works: app.workRepo },
+      { projectId, createdByUserId: userId, name: "Chapter 1" },
+    );
     const work = await createWork(
       { works: app.workRepo },
       { projectId, createdByUserId: userId, name: "Chapter 2" },
@@ -1086,6 +1095,11 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
+    await callMcpTool(app, userId, "work", {
+      chat,
+      command: "switch",
+      work: initialWork.handle,
+    });
     const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
 
     // Baseline read: no <system_update>

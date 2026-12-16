@@ -2211,7 +2211,7 @@
           "name": "draft_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "origin_turn_id": {
           "name": "origin_turn_id",
@@ -2652,6 +2652,10 @@
         "threads_ai_write_mode_valid": {
           "name": "threads_ai_write_mode_valid",
           "value": "\"threads\".\"ai_write_mode\" IN ('direct', 'draft')"
+        },
+        "threads_no_draft_direct": {
+          "name": "threads_no_draft_direct",
+          "value": "\"threads\".\"draft_id\" IS NOT NULL OR \"threads\".\"ai_write_mode\" = 'direct'"
         },
         "threads_kind_valid": {
           "name": "threads_kind_valid",
@@ -6095,6 +6099,10 @@
         "works_default_ai_write_mode_valid": {
           "name": "works_default_ai_write_mode_valid",
           "value": "\"works\".\"default_ai_write_mode\" IN ('direct', 'draft')"
+        },
+        "works_no_work_direct": {
+          "name": "works_no_work_direct",
+          "value": "NOT \"works\".\"is_no_work\" OR \"works\".\"default_ai_write_mode\" = 'direct'"
         }
       },
       "isRLSEnabled": false
@@ -6784,7 +6792,7 @@
           "name": "work_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "is_default": {
           "name": "is_default",
@@ -6860,7 +6868,6 @@
             }
           ],
           "isUnique": false,
-          "where": "\"drafts\".\"work_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

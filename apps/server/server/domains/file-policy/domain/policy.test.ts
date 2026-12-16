@@ -29,7 +29,6 @@ const ownerFacts = (facts: FileWorkFacts): FileDraftOwnerFacts => ({
   archived: facts.archived,
   deleted: facts.deleted,
   purged: false,
-  frozen: false,
 });
 
 function file(

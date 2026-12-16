@@ -1,4 +1,9 @@
-export { type AiWriteMode, aiWriteModeSchema, effectiveAiWriteMode } from "./ai-write-mode.js";
+export {
+  type AiWriteMode,
+  aiWriteModeSchema,
+  effectiveAiWriteMode,
+  settledWriteMode,
+} from "./ai-write-mode.js";
 
 import { z } from "zod";
 import { decodeWorkHandle, type WorkHandle } from "../handles.js";
@@ -116,11 +121,11 @@ export interface UpdateWorkRequest {
 
 export type ThreadWorkScope = { workId: WorkId; workHandle: WorkHandle | null };
 
-export type ThreadExecutionContext = {
-  scope: ThreadWorkScope;
-  aiWriteMode: AiWriteMode;
-  draftId: DraftId;
-};
+export type ChatWrite =
+  | { aiWriteMode: "direct"; draftId: null }
+  | { aiWriteMode: AiWriteMode; draftId: DraftId };
+
+export type ThreadExecutionContext = { scope: ThreadWorkScope } & ChatWrite;
 
 export { decodeWorkHandle, formatWorkHandle, type WorkHandle } from "../handles.js";
 export * from "./metadata.js";

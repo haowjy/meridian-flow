@@ -6,7 +6,7 @@ import type { AiWriteMode } from "@meridian/contracts/works";
 const OPTIMISTIC_OWNER_ID = "optimistic-local";
 export function makeOptimisticThread(input: {
   id: string;
-  draftId: string;
+  draftId: string | null;
   projectId: string;
   title: string;
   timestamp: string;
