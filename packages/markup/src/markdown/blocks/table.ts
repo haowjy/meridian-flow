@@ -323,6 +323,15 @@ function isPipeTableCell(cell: PMNode): boolean {
     if (child.isText && /[\r\n]/.test(child.text ?? "")) {
       valid = false;
     }
+    // micromark reads `\|` in a cell as an escaped pipe even inside code, so code holding
+    // a pipe after an odd run of backslashes cannot be spelled in a pipe cell.
+    if (
+      child.isText &&
+      child.marks.some((mark) => mark.type.name === "code") &&
+      /(?<!\\)(?:\\\\)*\\\|/.test(child.text ?? "")
+    ) {
+      valid = false;
+    }
   });
   return valid;
 }
