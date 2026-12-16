@@ -347,7 +347,7 @@ function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[
   for (const { text: readText, media } of referenceAttachments(blocks)) {
     parts.push(text(`\n\n${readText}`));
     if (typeof media === "string") parts.push(text(`\n${media}`));
-    else if (media) parts.push(media as unknown as MediaPart);
+    else if (media) parts.push(media);
   }
   return parts;
 }

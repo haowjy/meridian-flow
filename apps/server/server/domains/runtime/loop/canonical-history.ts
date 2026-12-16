@@ -133,8 +133,12 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
     for (const { text, media } of referenceAttachments(ordered)) {
       parts.push({ type: "text", text });
       if (typeof media === "string") parts.push({ type: "text", text: media });
-      else if (isRecord(media) && typeof media.mediaType === "string")
-        parts.push({ type: "media", mediaType: media.mediaType });
+      else if (media)
+        parts.push({
+          type: "media",
+          mediaType: media.mediaType,
+          ...(media.filename ? { filename: media.filename } : {}),
+        });
     }
   }
 
