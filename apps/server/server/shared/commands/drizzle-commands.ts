@@ -25,6 +25,7 @@ export async function lookupCommand(db: DrizzleDb, key: CommandLookupKey): Promi
       requestDigest: commands.requestDigest,
       kind: commands.kind,
       outcome: commands.outcome,
+      reversal: commands.reversal,
     })
     .from(commands)
     .where(eq(commands.id, key.commandId))
@@ -39,7 +40,12 @@ export async function lookupCommand(db: DrizzleDb, key: CommandLookupKey): Promi
   ) {
     return { kind: "conflict" };
   }
-  return { kind: "stored", commandKind: row.kind, outcome: row.outcome };
+  return {
+    kind: "stored",
+    commandKind: row.kind,
+    outcome: row.outcome,
+    reversal: row.reversal ?? undefined,
+  };
 }
 
 const RUNNING_WAIT = "5s";
@@ -80,6 +86,7 @@ export async function awaitCommand(
 export type CommandSettling<R> = {
   outcomeOf(result: R): "done" | "refused";
   refusal?(cause: unknown): R | undefined;
+  reversal?(): unknown;
   beforeClaim?(): void;
   writeAccounts?: readonly string[];
   writeProjects?: readonly string[];
@@ -130,9 +137,13 @@ export async function runCommand<R>(
         settled = refused;
       }
       const outcome: CommandOutcome<R> = { status: settling.outcomeOf(settled), result: settled };
+      const reversal = settling.reversal?.();
       await tx
         .update(commands)
-        .set({ outcome: outcome as CommandOutcome })
+        .set({
+          outcome: outcome as CommandOutcome,
+          ...(reversal !== undefined ? { reversal } : {}),
+        })
         .where(eq(commands.id, envelope.commandId));
       await testHook("command.beforeCommit");
       return settled;

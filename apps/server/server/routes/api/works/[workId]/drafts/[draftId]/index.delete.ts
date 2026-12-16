@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
         draftId,
         userId: user.userId,
       });
-      return moved ? { draft: null, moved } : { draft: null };
+      return moved ? { draft: null, reversal: moved } : { draft: null };
     },
   );
 });

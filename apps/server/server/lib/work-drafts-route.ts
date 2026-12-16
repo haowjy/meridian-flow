@@ -53,10 +53,11 @@ export async function runDraftCommand(
   effect: (
     work: { id: WorkId; projectId: ProjectId },
     body: Record<string, unknown>,
-  ) => Promise<Omit<DraftCommandResult, "status">>,
+  ) => Promise<Omit<DraftCommandResult, "status"> & { reversal?: unknown }>,
 ): Promise<DraftCommandResult> {
   const work = await ownedWork(app, input.workId, input.userId, "edit");
   const { commandId, body } = splitCommandBody(input.rawBody);
+  let reversal: unknown;
   return runRouteCommand<DraftCommandResult>(
     app.commands,
     {
@@ -67,11 +68,16 @@ export async function runDraftCommand(
       selectors: { workId: work.id, draftId: input.draftId ?? null },
       body,
     },
-    async () => ({
-      status: "done",
-      ...(await effect({ id: work.id as WorkId, projectId: work.projectId as ProjectId }, body)),
-    }),
+    async () => {
+      const { reversal: stored, ...publicResult } = await effect(
+        { id: work.id as WorkId, projectId: work.projectId as ProjectId },
+        body,
+      );
+      reversal = stored;
+      return { status: "done", ...publicResult };
+    },
     () => undefined,
+    () => reversal,
   );
 }
 

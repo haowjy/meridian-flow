@@ -1,7 +1,7 @@
 import type { CommandId } from "@meridian/contracts";
 import { CommandIdSchema } from "@meridian/contracts/commands";
-import type { DraftCommandResult } from "@meridian/contracts/drafts";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
+import type { DraftDeleteMoved } from "../../../../../../domains/collab/adapters/drizzle-work-drafts.js";
 import { requireAppUser } from "../../../../../../lib/auth-gate.js";
 import { draftIdParam, runDraftCommand } from "../../../../../../lib/work-drafts-route.js";
 
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
           prior.kind === "stored" &&
           prior.commandKind === "draft_delete" &&
           prior.outcome.status === "done"
-            ? (prior.outcome.result as DraftCommandResult | undefined)?.moved
+            ? (prior.reversal as DraftDeleteMoved | undefined)
             : undefined;
         if (!moved || moved.draftId !== draftId || !moved.deletedAt) return { draft: null };
         return {

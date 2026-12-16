@@ -1,12 +1,13 @@
-import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
+import type { DraftId, ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
-import type { DraftCounts, DraftDeleteMoved, WorkDraft } from "@meridian/contracts/drafts";
+import type { DraftCounts, WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { resolveChatDraft } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -24,6 +25,13 @@ import { readableDraftCounts } from "./drizzle-work-draft-pending.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 const DRAFT_PURGE_BATCH = 100;
+
+export type DraftDeleteMoved = {
+  draftId: DraftId;
+  deletedAt: string;
+  fallback: DraftId;
+  chats: ThreadId[];
+};
 
 export type WorkDrafts = {
   list(workId: WorkId, accountId?: UserId): Promise<WorkDraft[]>;
@@ -184,28 +192,23 @@ export function createDrizzleWorkDrafts(
           .select({ id: drafts.id })
           .from(drafts)
           .where(and(eq(drafts.workId, workId), eq(drafts.isDefault, true)));
-        let fallback = kept?.id ?? null;
-        if (!fallback) {
+        if (!kept) {
           const [oldest] = await tx()
             .select({ id: drafts.id })
             .from(drafts)
             .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
             .orderBy(asc(drafts.createdAt), asc(drafts.id))
             .limit(1);
-          fallback = oldest?.id ?? newDraftId();
           if (oldest)
             await tx().update(drafts).set({ isDefault: true }).where(eq(drafts.id, oldest.id));
-          else
-            await tx()
-              .insert(drafts)
-              .values({
-                id: fallback,
-                projectId,
-                workId,
-                isDefault: true,
-                createdBy: userId as never,
-              });
         }
+        const fallback = await resolveChatDraft(db, {
+          workId,
+          projectId: projectId as ProjectId,
+          userId: userId as UserId,
+          intent: { kind: "workDefault" },
+        });
+        if (!fallback) throw new Error(`Work ${workId} could not resolve a fallback draft`);
         const repointed = await tx()
           .update(threads)
           .set({ draftId: fallback })

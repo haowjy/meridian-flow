@@ -436,6 +436,7 @@ CREATE TABLE "commands" (
 	"thread_id" uuid,
 	"request_digest" text,
 	"outcome" jsonb NOT NULL,
+	"reversal" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

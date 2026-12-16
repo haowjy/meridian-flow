@@ -36,7 +36,7 @@ function canonicalJson(value: unknown): string {
 export type CommandLookup =
   | { kind: "none" }
   | { kind: "conflict" }
-  | { kind: "stored"; commandKind: CommandKind; outcome: CommandOutcome };
+  | { kind: "stored"; commandKind: CommandKind; outcome: CommandOutcome; reversal?: unknown };
 
 export type CommandLookupKey = Pick<CommandEnvelope, "commandId" | "accountId"> & {
   digest?: string;
