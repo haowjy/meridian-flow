@@ -9,7 +9,7 @@ import { isSettingsSection, type SettingsSection } from "@/features/account/sett
 import type { ReviewTarget } from "@/features/draft-review/review-mode";
 
 export type ProjectDestination =
-  | { kind: "new-chat" | "chat-recents" | "editor" }
+  | { kind: "chat-home" | "editor" }
   | { kind: "chat"; chatId: string }
   | { kind: "document"; scheme: ProjectContextTreeScheme; path: string; mountAlias?: string }
   | { kind: "trashed"; documentId: string };
@@ -77,10 +77,10 @@ export function withoutDraft(address: ProjectAddress): ProjectAddress {
 
 function parseDestination(parts: string[]): ProjectDestination | null {
   const [screen, ...rest] = parts;
-  if (screen === undefined) return { kind: "new-chat" };
+  if (screen === undefined) return { kind: "chat-home" };
   if (screen === "chats") {
-    if (rest.length === 0) return { kind: "new-chat" };
-    if (rest.length === 1 && rest[0] === "recent") return { kind: "chat-recents" };
+    if (rest.length === 0) return { kind: "chat-home" };
+    if (rest.length === 1 && rest[0] === "recent") return { kind: "chat-home" };
     const chatId = rest.length === 1 ? uuid(rest[0]) : null;
     return chatId ? { kind: "chat", chatId } : null;
   }
@@ -178,14 +178,11 @@ export function projectAddressHref(address: ProjectAddress): string {
   const push = (...segments: string[]) => parts.push(...segments.map(encodeURIComponent));
   const d = address.destination;
   switch (d.kind) {
-    case "new-chat":
+    case "chat-home":
       push("chats");
       break;
     case "chat":
       push("chats", d.chatId);
-      break;
-    case "chat-recents":
-      push("chats", "recent");
       break;
     case "editor":
       push("editor");

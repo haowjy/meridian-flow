@@ -343,43 +343,17 @@ function ServerPagedChats({
   list: string;
   empty?: ReactNode;
 }) {
-  const list = useRef<HTMLDivElement>(null);
-  const focusFrom = useRef<number | null>(null);
-  const totalLoaded = pinned.length + chats.length;
-  useEffect(() => {
-    const from = focusFrom.current;
-    if (from === null || totalLoaded <= from) return;
-    focusFrom.current = null;
-    const added = list.current?.querySelectorAll<HTMLElement>("[data-paged-chat]")[from];
-    const control = added?.querySelector<HTMLElement>("[data-list-item]");
-    if (control) moveFocus(control, { ring: lastInputWasKeyboard() });
-  }, [totalLoaded]);
   const inLoaded =
     openId !== null &&
     (pinned.some((chat) => chat.id === openId) || chats.some((chat) => chat.id === openId));
   const openPastPage = !inLoaded && openFallback !== null ? openFallback : null;
   const { pinned: pinnedKey, page: pageKey } = chatLists(listKey);
-  const pinnedRows = withDeleted(pinnedKey, pinned, deleted, (chat) => (
-    <div key={chat.id} data-paged-chat>
-      {render(chat)}
-    </div>
-  ));
-  const pageRows = withDeleted(pageKey, chats, deleted, (chat) => (
-    <div key={chat.id} data-paged-chat>
-      {render(chat)}
-    </div>
-  ));
+  const pinnedRows = withDeleted(pinnedKey, pinned, deleted, render);
+  const pageRows = withDeleted(pageKey, chats, deleted, render);
   const isEmpty = pinnedRows.length === 0 && pageRows.length === 0 && !openPastPage;
   return (
-    <div ref={list} aria-busy={feed.isFetchingNextPage || undefined}>
-      <ChatFeedList
-        feed={feed}
-        isEmpty={isEmpty}
-        empty={empty}
-        onLoadMore={() => {
-          focusFrom.current = totalLoaded;
-        }}
-      >
+    <div aria-busy={feed.isFetchingNextPage || undefined}>
+      <ChatFeedList feed={feed} isEmpty={isEmpty} empty={empty}>
         {pinnedRows.length > 0 ? (
           <div data-pinned-list data-chat-list={pinnedKey}>
             {pinnedRows}
