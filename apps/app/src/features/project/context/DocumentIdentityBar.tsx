@@ -37,7 +37,6 @@ import {
   DocumentStatePortal,
   DocumentSubheaderPortal,
 } from "@/features/editor/document-state-slot";
-import { ManuscriptStateSlot, useManuscriptState } from "@/features/editor/ManuscriptStateNotice";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { projectAddressHref } from "../routing/project-address";
 import { ChooseHomeChip, DeviceOnlyChip } from "./IdentityChips";
@@ -93,7 +92,6 @@ export function DocumentIdentityBar({
   const showChip =
     !mounted && !inDraft && !readOnly && location.provisional && location.scheme !== "uploads";
   const placementOpen = fieldOpen && showChip;
-  const manuscriptState = useManuscriptState(projectId, document);
   const originals = useProjectOriginals(
     mounted?.targetSpaceId ?? projectId,
     document.kind !== "new",
@@ -145,7 +143,6 @@ export function DocumentIdentityBar({
               {spaceRole === "comment" ? <Trans>Comment only</Trans> : <Trans>Read-only</Trans>}
             </Chip>
           ) : null}
-          <ManuscriptStateSlot state={manuscriptState} />
           <IdentityChipSlot
             projectId={projectId}
             document={document}

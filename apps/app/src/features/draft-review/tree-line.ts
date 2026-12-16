@@ -1,13 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { titleFromPath } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
-import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
+import type { DraftItem } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
-import {
-  type DisplayLocation,
-  describeMove,
-  folderOf,
-} from "@/features/chat/document-display-name";
+import { type DisplayLocation, folderOf } from "@/features/chat/document-display-name";
 import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 import type { FolderChange } from "./tree-groups";
 
@@ -148,42 +144,4 @@ export function folderChangeLine(change: FolderChange): string {
   const movedLine =
     change.moved === "top" ? t`Moving to the top` : into ? t`Moving into ${into}` : null;
   return [change.was ? t`Was ${change.was}` : null, movedLine].filter(Boolean).join(". ");
-}
-
-export type PendingTreeChange = {
-  work: string | null;
-  line: Exclude<DocumentDraftHint["tree"], null>;
-};
-
-export function treeNoticeSentence(
-  change: PendingTreeChange,
-  from: DisplayLocation | null,
-): string {
-  const { work } = change;
-  if ("deleted" in change.line)
-    return work ? t`${work} is deleting this.` : t`A chat is deleting this.`;
-  const move = from ? describeMove(from, change.line.movedTo) : null;
-  const place = move?.place ?? nameOf(change.line.movedTo);
-  if (move?.kind === "reorder")
-    return work ? t`${work} is reordering this.` : t`A chat is reordering this.`;
-  if (move?.kind === "rename")
-    return work
-      ? t`${work} is renaming this to ${place}.`
-      : t`A chat is renaming this to ${place}.`;
-  return work ? t`${work} is moving this to ${place}.` : t`A chat is moving this to ${place}.`;
-}
-
-export function treeNoticeLabel(
-  changes: readonly PendingTreeChange[],
-  from: DisplayLocation | null,
-): string {
-  const [only] = changes;
-  if (changes.length > 1 || !only) return t`Pending moves and deletes`;
-  if ("deleted" in only.line) return t`Pending delete`;
-  const kind = from ? describeMove(from, only.line.movedTo).kind : "move";
-  return kind === "rename"
-    ? t`Pending rename`
-    : kind === "reorder"
-      ? t`Pending reorder`
-      : t`Pending move`;
 }
