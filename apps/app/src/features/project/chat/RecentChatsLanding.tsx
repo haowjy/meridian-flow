@@ -13,6 +13,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Picker } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
+import { ChatColumn } from "@/features/chat/ChatColumn";
 import { CreationComposer } from "@/features/chat/CreationComposer";
 import type { ComposerHandle } from "@/features/chat/composer";
 import { useChatPaneDrop } from "@/features/chat/use-chat-pane-drop";
@@ -75,7 +76,7 @@ function ChatHome({ projectId }: { projectId: string }) {
       className="relative min-h-0 flex-1 overflow-y-auto"
       {...paneDrop.dropProps}
     >
-      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center px-4 py-12 sm:px-8">
+      <ChatColumn className="flex min-h-full flex-col justify-center py-12">
         <h1 className="sr-only">
           <Trans>Chat home</Trans>
         </h1>
@@ -90,7 +91,7 @@ function ChatHome({ projectId }: { projectId: string }) {
         ) : null}
 
         {showShelf ? (
-          <div className={cn(canEditSpace && "mt-7")}>
+          <div className={cn("mx-auto w-full max-w-xl", canEditSpace && "mt-7")}>
             <Picker
               busy={feed.isFetching}
               label={t`Recent chats`}
@@ -176,7 +177,7 @@ function ChatHome({ projectId }: { projectId: string }) {
             </p>
           </div>
         ) : null}
-      </div>
+      </ChatColumn>
     </section>
   );
 }
