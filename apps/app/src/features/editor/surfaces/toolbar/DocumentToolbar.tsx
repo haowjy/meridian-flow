@@ -803,7 +803,7 @@ function ToolbarMenuControl({
 function MoreTrigger({ label, ...rest }: ComponentProps<"button"> & { label: string }) {
   return (
     <ToolbarControlTooltip label={label}>
-      <Button {...rest} type="button" variant="ghost" size="icon-xs" aria-label={label}>
+      <Button {...rest} type="button" variant="quiet" size="icon-xs" aria-label={label}>
         <Ellipsis aria-hidden />
       </Button>
     </ToolbarControlTooltip>

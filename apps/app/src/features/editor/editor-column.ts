@@ -147,9 +147,10 @@ export const editorColumnChrome =
  * `[data-comments-margin]` on the scroll pane.
  *
  * Feature CSS (note popouts, definition source prose, side-by-side review)
- * overrides column padding by setting `--prose-lead`, `--prose-trail`, or
- * `--prose-pad-inline` inside `@layer components` rather than competing with
- * `@layer utilities`.
+ * changes column padding by setting `--prose-lead`, `--prose-trail`, or
+ * `--prose-pad-inline`, never `padding-*`. `editor.css` stays unlayered on
+ * purpose: it refines the `prose-tokens` utility's descendant typography, and
+ * inside `@layer components` those utility rules would win.
  */
 export const editorProseHorizontalInset = cn(
   "[--prose-lead-default:3rem] [--prose-trail-default:2rem] @2xl:[--prose-lead-default:3.5rem] @2xl:[--prose-trail-default:3.5rem] @3xl:[--prose-lead-default:4rem] @3xl:[--prose-trail-default:4rem]",
