@@ -135,7 +135,11 @@ it("replaces a translated skill path, moves its support files, and drops non-ite
       "skills/example/reference/guide.txt": "from the skill",
     },
   );
-  expect(review.dropped).toEqual([{ path: "example/data.bin", reason: "non-text" }]);
+  expect(review.dropped).toEqual([
+    { path: "docs/banner.png", reason: "unowned" },
+    { path: "example/data.bin", reason: "non-text" },
+    { path: "skills/example/reference/guide.txt", reason: "unowned" },
+  ]);
 });
 
 it("keeps a newer schema's manifest and raw files without rewriting them", () => {

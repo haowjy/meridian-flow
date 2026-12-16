@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
 import {
@@ -46,7 +47,9 @@ import {
   type ImportSource,
   type InspectSuccess,
   inspectImportSource,
+  leftOutReason,
   runAgentImport,
+  setImportLevel,
   setImportUrl,
   toggleImportItem,
 } from "./agents-manager-store";
@@ -98,7 +101,7 @@ export function PackageImportPane({
   const copyChoice = (level: AgentsLevel, other: AgentsLevel) =>
     !existingAt(level) && existingAt(other) ? separateCopyLabel(level) : scopeLabelOf(level);
 
-  const check = (source: ImportSource, options?: { level?: AgentsLevel; plugin?: string }) =>
+  const check = (source: ImportSource, options?: { plugin?: string }) =>
     void inspectImportSource(projectId, source, { ...options, canEditSpace });
 
   function checkZip(file: File) {
@@ -171,8 +174,7 @@ export function PackageImportPane({
                   <DropdownMenuRadioGroup
                     value={phase.level}
                     onValueChange={(value) => {
-                      if (value === "project" || value === "user")
-                        check(phase.source, { level: value });
+                      if (value === "project" || value === "user") setImportLevel(projectId, value);
                     }}
                   >
                     <DropdownMenuRadioItem value="project" disabled={!projectId || !canEditSpace}>
@@ -333,6 +335,7 @@ function ImportReviewPage({
   onToggle: (path: string) => void;
 }) {
   const { review, selected, source } = phase;
+  const dependencies = review.levels[phase.level]?.dependencies ?? review.dependencies;
   const restrictions = shownFindings(review.findings).filter((finding) => finding.restrictionLost);
   const notCarriedOver = [
     ...new Set(
@@ -473,10 +476,103 @@ function ImportReviewPage({
         </p>
       )}
 
-      {review.dependencies.length > 0 ? (
-        <AlsoInstallsSection packageTitle={review.title} dependencies={review.dependencies} />
+      {dependencies.length > 0 ? (
+        <AlsoInstallsSection packageTitle={review.title} dependencies={dependencies} />
+      ) : null}
+
+      {review.leftOut.length > 0 ? (
+        <LeftOutSection
+          key={`${review.title}:${review.revision.commit}`}
+          leftOut={review.leftOut}
+        />
       ) : null}
     </>
+  );
+}
+
+const LEFT_OUT_PREVIEW_COUNT = 10;
+
+function LeftOutFileChip({ path }: { path: string }) {
+  return (
+    <span
+      title={path}
+      {...linkChipAttributes({ state: "filled", icon: "file" })}
+      className="mx-0 inline-block max-w-full truncate whitespace-nowrap align-middle text-foreground"
+    >
+      {path}
+    </span>
+  );
+}
+
+function LeftOutSection({ leftOut }: { leftOut: InspectSuccess["leftOut"] }) {
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const byReason = new Map<string, string[]>();
+  for (const entry of leftOut) {
+    const group = byReason.get(entry.reason);
+    if (group) group.push(entry.path);
+    else byReason.set(entry.reason, [entry.path]);
+  }
+  const groups = [...byReason.entries()];
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+        <span>
+          <Trans>Left out</Trans>
+        </span>
+        <span className="tabular-nums">{leftOut.length}</span>
+      </h3>
+      <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
+        {groups.map(([reason, paths]) => {
+          const label = leftOutReason(reason);
+          if (paths.length === 1) {
+            const [path] = paths;
+            return (
+              <li
+                key={`${reason}:${path}`}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3.5 py-2 text-xs"
+              >
+                <LeftOutFileChip path={path} />
+                <span className="text-muted-foreground">{label}</span>
+              </li>
+            );
+          }
+          const isExpanded = expanded.has(reason);
+          const visible = isExpanded ? paths : paths.slice(0, LEFT_OUT_PREVIEW_COUNT);
+          const remaining = paths.length - visible.length;
+          return (
+            <li key={reason} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs">
+              <div className="flex items-baseline gap-2 text-muted-foreground">
+                <span>{label}</span>
+                <span className="tabular-nums">{paths.length}</span>
+              </div>
+              <ul className="flex flex-col gap-1">
+                {visible.map((path) => (
+                  <li key={path} className="flex min-w-0">
+                    <LeftOutFileChip path={path} />
+                  </li>
+                ))}
+              </ul>
+              {remaining > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpanded((current) => {
+                      const next = new Set(current);
+                      next.add(reason);
+                      return next;
+                    })
+                  }
+                  className="focus-ring self-start rounded-sm text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                >
+                  {t`Show ${remaining} more`}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -576,25 +672,21 @@ function AlsoInstallsRow({
         </div>
       )}
       {open && orderedItems.length > 0 ? (
-        <ul className="divide-y divide-border-subtle border-t border-border-subtle bg-ink-fill/30">
+        <ul className="-mt-0.5 flex flex-col gap-1.5 pr-3.5 pb-2.5 pl-[4.125rem]">
           {orderedItems.map((item) => {
             const Icon = item.kind === "agent" ? Bot : BookOpen;
             return (
-              <li
-                key={`${item.kind}:${item.name}`}
-                className="flex items-start gap-2.5 py-2 pr-3.5 pl-10"
-              >
-                <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block wrap-anywhere text-sm font-medium text-foreground">
-                    {item.name}
+              <li key={`${item.kind}:${item.name}`} className="flex min-w-0 items-center gap-2">
+                <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="shrink-0 text-sm text-foreground">{item.name}</span>
+                {item.description ? (
+                  <span
+                    title={item.description}
+                    className="min-w-0 truncate text-xs text-muted-foreground"
+                  >
+                    {item.description}
                   </span>
-                  {item.description ? (
-                    <span className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
-                      {item.description}
-                    </span>
-                  ) : null}
-                </span>
+                ) : null}
               </li>
             );
           })}

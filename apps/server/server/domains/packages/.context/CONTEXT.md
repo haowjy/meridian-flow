@@ -105,7 +105,8 @@ Import, dependency, baseline and Update behavior lives in
   package/plugin before inspecting the whole tree. Whenever Mars discovers
   Agent or skill items, store only `mars.toml`, `import.toml`, root licence
   files (`LICENSE*`, `COPYING*`, `NOTICE*`), and selected items' folders (each
-  skill folder whole), dropping non-item repository files and unchecked items'
+  skill folder whole), dropping non-item repository files (reported in review's
+  left-out list as `unowned`) and unchecked items'
   subtrees; when Mars finds no items, land the tree as text. Keep Flow's import
   record independent of Mars validation.
 - A package path ending in `.md` is an ordinary Markdown room. A Markdown tree
