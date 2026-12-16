@@ -39,6 +39,7 @@ export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
   tools: z.array(z.string()).optional(),
   "disallowed-tools": z.array(z.string()).optional(),
   "bash-policy": bashPolicySchema.optional(),
+  "skill-deny": z.array(z.string()).optional(),
   effort: reasoningLevelSchema.optional(),
   permission: agentPermissionSchema,
 });

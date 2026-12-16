@@ -8,6 +8,7 @@ import type { AgentRevision } from "../ports/agent-revision-store.js";
 import {
   limitChildConfiguration,
   narrowBashPolicy,
+  narrowSkillPolicy,
   resolveAgentConfiguration,
 } from "./agent-configuration.js";
 import {
@@ -62,7 +63,11 @@ export async function applyInvocationPatch(input: {
   const { baseline, patch, caller } = input;
   const warnings: string[] = [];
   const configuration = { ...baseline };
-  const { tools: denied, bashDeny } = projectSpawnDenials(patch["disallowed-tools"] ?? []);
+  const {
+    tools: denied,
+    bashDeny,
+    skillDeny,
+  } = projectSpawnDenials(patch["disallowed-tools"] ?? []);
   if (patch.permission === "read") denied.push("write");
   if (denied.length) {
     configuration["disallowed-tools"] = [
@@ -105,6 +110,7 @@ export async function applyInvocationPatch(input: {
       available: select(patch.skills.available, baseline.skills.available),
     };
   }
+  narrowSkillPolicy(configuration, skillDeny);
   return { configuration, warnings };
 }
 

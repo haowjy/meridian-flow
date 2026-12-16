@@ -39,7 +39,7 @@ export const resolveGraph = (input: Omit<Parameters<typeof resolve>[0], "engine"
   resolve({ ...input, engine: { mars: MARS_VERSION } });
 
 export const MARS_VERSION = version();
-export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-22`;
+export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-23`;
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
