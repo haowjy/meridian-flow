@@ -7,21 +7,19 @@ import {
 } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
-import {
-  sameAgentPackage,
-  useAgentCommandRecords,
-  useAgentCommands,
-} from "@/client/query/agent-commands";
+import { useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { LabelNote } from "@/components/ui/marks";
+import { cn } from "@/lib/utils";
 import { FindingsChip } from "./FindingsChip";
 import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { type PackageRef, packageFolderOf, packageLabel, statusOf } from "./package-reference";
 import { notSavedCount, SaveResult, saveResultHeading } from "./SaveResult";
+import { UndoSave } from "./UndoSave";
 
 export function PackageSave({
   projectId,
@@ -32,7 +30,7 @@ export function PackageSave({
   onOpenFile,
   filePath,
   documentId,
-  localChange = false,
+  wrap = false,
   surface: atSurface,
 }: {
   projectId: string;
@@ -43,12 +41,11 @@ export function PackageSave({
   onOpenFile?: () => void;
   filePath?: string;
   documentId?: string;
-  localChange?: boolean;
+  wrap?: boolean;
   surface?: string;
 }) {
   const surface = atSurface ?? (filePath ? `file:${filePath}` : look);
   const saves = useAgentCommands(projectId, surface, documentId);
-  const records = useAgentCommandRecords(projectId);
   const record = saves.record("agent_save", pkg);
   const outcome =
     record?.state === "done" && (record.body.editDigest === status?.editDigest || !status)
@@ -57,25 +54,22 @@ export function PackageSave({
           .parse((record.outcome?.result as { outcomes?: unknown[] } | undefined)?.outcomes?.[0])
       : undefined;
   const reverts = usePackageReverts(projectId, surface, documentId);
+  const saveId =
+    status?.undoable?.saveId ?? saves.record("agent_save_undo", pkg)?.body.request.saveId;
   const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
   const label = packageLabel(pkg);
-  const pendingLocalChange =
-    localChange &&
-    !records.some(
-      (record) =>
-        record.state === "sending" &&
-        sameAgentPackage(pkg, record.body.ref) &&
-        (record.kind === "agent_save" || record.kind === "agent_revert"),
-    );
-  const unsaved = pendingLocalChange || status?.state === "unsaved" || status?.state === "removed";
+  const unsaved = status && status.state !== "saved";
   const count = outcome ? notSavedCount(outcome) : 0;
   const notSaved = count ? plural(count, { one: "# not saved", other: "# not saved" }) : null;
   const compact = Boolean(notSaved && look === "package");
   return (
-    <span className="flex min-w-0 shrink-0 items-center gap-1" data-package-save>
+    <span
+      className={cn("flex min-w-0 items-center gap-1", wrap ? "flex-wrap" : "shrink-0")}
+      data-package-save
+    >
       {before}
       {unsaved ? (
-        status?.changes.length ? (
+        status.changes.length ? (
           <PackageChanges
             projectId={projectId}
             pkg={pkg}
@@ -95,7 +89,7 @@ export function PackageSave({
           <Trans>Saving…</Trans>
         </span>
       ) : null}
-      {outcome && !pendingLocalChange ? (
+      {outcome ? (
         <FindingsChip
           tone={count ? "destructive" : "neutral"}
           heading={saveResultHeading(outcome)}
@@ -147,7 +141,7 @@ export function PackageSave({
           </Button>
         )
       ) : null}
-      {(pendingLocalChange || status?.changes.some(({ path }) => !filePath || path === filePath)) &&
+      {status?.changes.some(({ path }) => !filePath || path === filePath) &&
       (look !== "file" || Boolean(filePath)) ? (
         <PackageRevertAction
           action={discard}
@@ -156,6 +150,8 @@ export function PackageSave({
       ) : null}
       {look !== "overview" ? (
         <PackageActionReceipts projectId={projectId} pkg={pkg} save={{ pkg, status, surface }} />
+      ) : saveId ? (
+        <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} surface={surface} />
       ) : null}
     </span>
   );

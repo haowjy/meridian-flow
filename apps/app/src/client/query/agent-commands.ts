@@ -233,6 +233,7 @@ export function projectAgentFiles(
   files: AgentFiles | null,
   records: readonly AgentCommand[],
   readStartedAt: number,
+  edit?: Ref & { path: string },
 ) {
   if (!files) return null;
   const overlays = records.filter(
@@ -241,10 +242,21 @@ export function projectAgentFiles(
         (r.state === "done" && !r.observed && readStartedAt <= (r.settledAt ?? 0))) &&
       (r.kind === "agent_save" || r.kind === "agent_revert" || r.kind === "agent_save_undo"),
   );
-  if (!overlays.length) return files;
+  if (!overlays.length && !edit) return files;
   return {
     ...files,
-    packages: files.packages.map((pkg) => overlays.reduce(projectPackage, pkg)),
+    packages: files.packages.map((pkg) => {
+      const withEdit =
+        edit && sameAgentPackage(pkg, edit) && !pkg.changes.some(({ path }) => path === edit.path)
+          ? {
+              ...pkg,
+              state: "unsaved" as const,
+              editDigest: null,
+              changes: [...pkg.changes, { path: edit.path, change: "changed" as const }],
+            }
+          : pkg;
+      return overlays.reduce(projectPackage, withEdit);
+    }),
   };
 }
 

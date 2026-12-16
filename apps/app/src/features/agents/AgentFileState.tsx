@@ -8,13 +8,10 @@ import {
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { packageFileSegment, sourceAddress } from "@meridian/contracts/protocol";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { useAccountId } from "@/client/account/account-context";
-import { agentFilesKey } from "@/client/query/agent-files-cache";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
 import type { DocumentSession } from "@/core/editor/document-session";
+import { cn } from "@/lib/utils";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageSave } from "./PackageSave";
@@ -97,21 +94,25 @@ function LevelFileState({
   writable: boolean;
 }) {
   useLingui();
-  const files = useAgentFiles(projectId);
   const at = agentsLocationOf(sourceAddress(scheme, path));
-  const file = agentFileAt(files?.files ?? null, scheme, path);
   const pkg = at ? { level: at.level, folder: packageFolderOf(at.path) } : null;
-  const status = pkg ? statusOf(files?.packages, pkg) : undefined;
-  const changed = status?.changes.some((change) => change.path === at?.path);
-  const localChange = usePendingFileEdit(projectId, writable && !changed ? session : null);
+  const files = useAgentFiles(
+    projectId,
+    writable && at && pkg ? { ...pkg, path: at.path, session } : undefined,
+  );
   if (!at || !files || !pkg) return null;
+  const file = agentFileAt(files.files, scheme, path);
+  const status = statusOf(files.packages, pkg);
   const trouble = fileTrouble(
     file,
     findingsOfFile(status?.findings ?? [], at.path.slice(pkg.folder.length)),
   );
 
   return (
-    <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
+    <span
+      className={cn("flex min-w-0 shrink-0 items-center gap-1", touch && "flex-wrap px-2")}
+      data-agent-file-state
+    >
       {trouble ? (
         <TroubleChip name={file?.slug ?? at.path.split("/").at(-1) ?? at.path} trouble={trouble} />
       ) : null}
@@ -134,48 +135,11 @@ function LevelFileState({
           look="file"
           filePath={at.path}
           documentId={session.documentId}
-          localChange={localChange}
+          wrap={touch}
         />
       ) : null}
     </span>
   );
-}
-
-function usePendingFileEdit(projectId: string, session: DocumentSession | null): boolean {
-  const accountId = useAccountId();
-  const client = useQueryClient();
-  const [pending, setPending] = useState<DocumentSession | null>(null);
-  useEffect(() => {
-    if (!session) return;
-    let dirty = false;
-    let epoch = 0;
-    const unsubscribe = session.subscribe(({ status, serverHasLocalChanges }) => {
-      const next =
-        status !== "syncing" &&
-        status !== "detached" &&
-        !serverHasLocalChanges &&
-        session.hasUnsavedEdits();
-      if (next === dirty) return;
-      dirty = next;
-      const cut = ++epoch;
-      if (dirty) {
-        setPending(session);
-      } else {
-        // Package reads can see acknowledged typing before the room's durability hint.
-        void client
-          .invalidateQueries({ queryKey: [...agentFilesKey(projectId), accountId] })
-          .then(() => {
-            if (cut === epoch) setPending(null);
-          });
-      }
-    });
-    return () => {
-      ++epoch;
-      unsubscribe();
-      setPending((current) => (current === session ? null : current));
-    };
-  }, [accountId, client, projectId, session]);
-  return pending === session && pending !== null;
 }
 
 export function TroubleChip({ name, trouble }: { name: string; trouble: FileTrouble }) {

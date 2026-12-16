@@ -6,7 +6,7 @@ import {
 } from "@meridian/contracts/agents";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useAccountEpochSignal,
   useAccountId,
@@ -18,6 +18,7 @@ import {
   readThreadAgent,
   readUpstreamAgentFile,
 } from "@/client/api/agents-api";
+import type { DocumentSession } from "@/core/editor/document-session";
 import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectAgentFiles, useAgentCommandRecords } from "./agent-commands";
 import { agentFilesKey } from "./agent-files-cache";
@@ -27,7 +28,9 @@ import { useProjectTreeViews } from "./useProjectTree";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
 
-export function useAgentFiles(projectId: string): AgentFiles | null {
+type OpenAgentFile = { level: AgentsLevel; folder: string; path: string; session: DocumentSession };
+
+export function useAgentFiles(projectId: string, openFile?: OpenAgentFile): AgentFiles | null {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
@@ -82,10 +85,63 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
     ...HINT_BACKED_QUERY,
   });
   const commands = useAgentCommandRecords(projectId);
-  return useMemo(
-    () => projectAgentFiles(query.data?.files ?? null, commands, query.data?.startedAt ?? 0),
-    [query.data, commands],
+  const pkg =
+    openFile &&
+    query.data?.files.packages.find(
+      ({ level, folder }) => level === openFile.level && folder === openFile.folder,
+    );
+  const alreadyChanged = pkg?.changes.some(({ path }) => path === openFile?.path);
+  const pending = usePendingFileEdit(
+    projectId,
+    openFile && !alreadyChanged ? openFile.session : null,
   );
+  return useMemo(
+    () =>
+      projectAgentFiles(
+        query.data?.files ?? null,
+        commands,
+        query.data?.startedAt ?? 0,
+        pending ? openFile : undefined,
+      ),
+    [query.data, commands, openFile, pending],
+  );
+}
+
+function usePendingFileEdit(projectId: string, session: DocumentSession | null): boolean {
+  const accountId = useAccountId();
+  const client = useQueryClient();
+  const [pending, setPending] = useState<DocumentSession | null>(null);
+  useEffect(() => {
+    if (!session) return;
+    let dirty = false;
+    let epoch = 0;
+    const unsubscribe = session.subscribe(({ status, serverHasLocalChanges }) => {
+      const next =
+        status !== "syncing" &&
+        status !== "detached" &&
+        !serverHasLocalChanges &&
+        session.hasUnsavedEdits();
+      if (next === dirty) return;
+      dirty = next;
+      const cut = ++epoch;
+      if (dirty) {
+        setPending(session);
+      } else {
+        // Package reads can see acknowledged typing before the room's durability hint.
+        void client
+          .invalidateQueries({ queryKey: [...agentFilesKey(projectId), accountId] })
+          .then(() => {
+            if (cut === epoch) setPending(null);
+          });
+      }
+    });
+    return () => {
+      ++epoch;
+      unsubscribe();
+      setPending((current) => (current === session ? null : current));
+    };
+  }, [accountId, client, projectId, session]);
+  return pending === session && pending !== null;
 }
 
 export function useSavedAgentFile(
