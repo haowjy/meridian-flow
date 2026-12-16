@@ -25,6 +25,16 @@ pending changes without disposing of them. Space draft listing (`GET /api/projec
 excludes No Work drafts because placement only targets named-Work drafts. A write to an
 attachment notifies the owner after commit without rewriting the Work.
 
+A chat always names a live draft. Deleting a named-Work draft repoints its chats to the Work's
+fallback draft and records the draft's `deleted_at`, the fallback and the moved chat ids in
+the delete command's outcome. Undo passes that delete command id as `undoes` on restore: in
+one transaction it restores the draft only while `deleted_at` still matches and moves back
+only recorded chats still naming that fallback, so a stale Undo (already restored, deleted
+again, purged, or undone from another tab) settles as done with `draft: null` and changes
+nothing. A plain restore without `undoes` brings the draft back and moves no chat. Both
+delete and restore publish the moved chat rows and a draft hint so other tabs refresh even
+when deleting or restoring an empty draft changes no count.
+
 ## Transaction and lock contracts
 
 Take the [write keys](../../../shared/.context/write-keys.md) together before the claim or

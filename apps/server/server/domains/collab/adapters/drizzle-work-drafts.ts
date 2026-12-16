@@ -1,12 +1,17 @@
 import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
-import type { DraftCounts, ProjectDraft, WorkDraft } from "@meridian/contracts/drafts";
+import type {
+  DraftCounts,
+  DraftDeleteMoved,
+  ProjectDraft,
+  WorkDraft,
+} from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
-import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -49,11 +54,12 @@ export type WorkDrafts = {
     workId: WorkId;
     draftId: DraftId;
     userId: string;
-  }): Promise<void>;
+  }): Promise<DraftDeleteMoved | null>;
   restore(input: {
     projectId: string;
     workId: WorkId;
     draftId: DraftId;
+    undo?: DraftDeleteMoved;
   }): Promise<WorkDraft | null>;
   purgeDeleted(now?: Date): Promise<number>;
 };
@@ -61,7 +67,7 @@ export type WorkDrafts = {
 export function createDrizzleWorkDrafts(
   db: Database,
   deps: {
-    workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAtCommit">;
+    workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAtCommit" | "liveChangedUnder">;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
     publishChatRow?(threadId: ThreadId): void;
@@ -177,7 +183,9 @@ export function createDrizzleWorkDrafts(
             createdBy: userId as never,
           })
           .onConflictDoNothing();
-        return living(workId, id);
+        const created = await living(workId, id);
+        if (created) deps.workProjection.liveChangedUnder([id]);
+        return created;
       }),
 
     rename: ({ projectId, workId, draftId, name }) =>
@@ -186,16 +194,19 @@ export function createDrizzleWorkDrafts(
           .update(drafts)
           .set({ name })
           .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId)));
-        return living(workId, draftId);
+        const renamed = await living(workId, draftId);
+        if (renamed) deps.workProjection.liveChangedUnder([draftId]);
+        return renamed;
       }),
 
     remove: ({ projectId, workId, draftId, userId }) =>
       withWork(projectId, workId, async () => {
-        if (!(await living(workId, draftId))) return;
-        await tx()
+        const [deleted] = await tx()
           .update(drafts)
           .set({ deletedAt: sql`now()`, isDefault: false })
-          .where(eq(drafts.id, draftId));
+          .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+          .returning({ deletedAt: sql<string>`${drafts.deletedAt}::text` });
+        if (!deleted) return null;
         const [kept] = await tx()
           .select({ id: drafts.id })
           .from(drafts)
@@ -232,21 +243,40 @@ export function createDrizzleWorkDrafts(
           workIds: [workId],
           draftIds: [],
         });
+        deps.workProjection.liveChangedUnder([draftId]);
+        return {
+          draftId,
+          deletedAt: deleted.deletedAt,
+          fallback,
+          chats: repointed.map(({ id }) => id),
+        };
       }),
 
-    restore: ({ projectId, workId, draftId }) =>
+    restore: ({ projectId, workId, draftId, undo }) =>
       withWork(projectId, workId, async () => {
-        await tx()
+        const deletedMatches = undo
+          ? sql`${drafts.deletedAt} = ${undo.deletedAt}::timestamptz`
+          : isNotNull(drafts.deletedAt);
+        const [restored] = await tx()
           .update(drafts)
           .set({ deletedAt: null })
-          .where(
-            and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNotNull(drafts.deletedAt)),
-          );
+          .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), deletedMatches))
+          .returning(columns);
+        if (!restored) return null;
+        if (undo && undo.chats.length > 0) {
+          const movedBack = await tx()
+            .update(threads)
+            .set({ draftId })
+            .where(and(inArray(threads.id, undo.chats), eq(threads.draftId, undo.fallback)))
+            .returning({ id: threads.id });
+          for (const { id } of movedBack) deps.publishChatRow?.(id);
+        }
         deps.workProjection.recountAtCommit(projectId, {
           workIds: [workId],
           draftIds: [],
         });
-        return living(workId, draftId);
+        deps.workProjection.liveChangedUnder([draftId]);
+        return answer(restored);
       }),
 
     async purgeDeleted(now = new Date()) {

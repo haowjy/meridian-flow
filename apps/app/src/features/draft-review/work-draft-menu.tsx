@@ -1,4 +1,4 @@
-import { plural } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import type { WorkDraft } from "@meridian/contracts/drafts";
 import { workDraftName } from "@meridian/contracts/drafts";
 import {
@@ -9,6 +9,7 @@ import {
 import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useDraftOnly } from "@/client/query/useOwnerDrafts";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { useOptionalChatOnScreen } from "@/features/project/side/SideView";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
 import type { DraftVersion } from "./DraftSwitcher";
@@ -74,7 +75,8 @@ export function useWorkDraftMenu(
     },
     onDeleteDraft: shown
       ? () => {
-          state.remove(shown);
+          const deleteCommand = state.remove(shown);
+          const name = workDraftName(shown);
           const main = presented?.mainDocumentId(projectId) ?? null;
           let notice: number | null = null;
           if (main && draftOnly(main))
@@ -88,11 +90,27 @@ export function useWorkDraftMenu(
             draftId: deleteNoticeKey(projectId),
             surface: main ? { kind: "page", documentId: main, draftId: null } : { kind: "landing" },
             scope: "draft-deleted",
-            name: workDraftName(shown),
+            name,
             documentIds: [main ?? shown.id],
-            undo: () => {
-              state.restore(shown);
-              return true;
+            undo: async () => {
+              const deleteId = await deleteCommand;
+              if (!deleteId) return true;
+              const outcome = await state.restore(shown, deleteId);
+              if (outcome === "restored" || outcome === "aborted") return true;
+              if (outcome === "unavailable") {
+                notifyFailure({
+                  key: `draft-restore:${shown.id}`,
+                  title: t`${name} can't be brought back`,
+                  brief: true,
+                });
+                return true;
+              }
+              notifyFailure({
+                key: `draft-restore:${shown.id}`,
+                title: t`Couldn't restore ${name}`,
+                brief: true,
+              });
+              return false;
             },
           });
         }
