@@ -1915,6 +1915,23 @@ $$;
 
 CREATE TRIGGER threads_mint_draft BEFORE INSERT ON public.threads FOR EACH ROW EXECUTE FUNCTION public.mint_named_draft();
 
+CREATE FUNCTION public.notify_work_file_access() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND
+     (OLD.archived_at, OLD.deleted_at) IS NOT DISTINCT FROM (NEW.archived_at, NEW.deleted_at) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM pg_notify('file_access_changed', json_build_object('workId', COALESCE(NEW.id, OLD.id))::text);
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER works_notify_file_access
+  AFTER DELETE OR UPDATE OF archived_at, deleted_at
+  ON public.works FOR EACH ROW EXECUTE FUNCTION public.notify_work_file_access();
+
 CREATE FUNCTION public.notify_thread_file_access() RETURNS trigger
     LANGUAGE plpgsql
     AS $$

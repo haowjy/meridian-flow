@@ -1,6 +1,4 @@
-import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-
-export type RoomRegistration = { recheck(why?: ClosedOwnerWhy): Promise<void> };
+export type RoomRegistration = { recheck(): Promise<void> };
 
 export function createRoomAccessIndex() {
   const byOwner = new Map<string, Set<RoomRegistration>>();

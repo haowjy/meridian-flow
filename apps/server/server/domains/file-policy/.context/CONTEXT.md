@@ -24,11 +24,11 @@ for admitted model commands.
 
 Scratch tree and text rooms listen by lineage; every draft room listens by
 draft, including before and after a move between No Work and a named Work.
-The `threads` and `drafts` triggers notify after commit even if the write
-bypasses the application. A descendant's arrival or departure can freeze or
-thaw its root's draft too. Notifications ask the gateway to recheck current
-admission, not to disconnect an unchanged room. Rejoin reads the current
-freeze reason.
+The `works`, `threads`, and `drafts` triggers notify after commit even if
+the write bypasses the application. A descendant's arrival or departure
+can freeze or thaw its root's draft too. Notifications carry keys, not
+reasons: the gateway rechecks current admission and leaves an unchanged
+room alone. Rejoin reads the current read-only reason.
 
 ## AI access
 

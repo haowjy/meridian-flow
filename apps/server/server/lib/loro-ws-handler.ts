@@ -13,7 +13,6 @@ import {
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
   type LoroJoinExtra,
-  loroAccessChangedReason,
   loroRoomName,
   parseLoroRoomName,
   type TreeListRef,
@@ -127,8 +126,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
   const access = createRoomAccessIndex();
   const { presence } = services;
   const unsubscribeAccess = services.fileAccessChanges.subscribe((change) => {
-    const why = "closed" in change ? change.closed : undefined;
-    for (const room of access.matching(fileAccessChangeKey(change))) void room.recheck(why);
+    for (const room of access.matching(fileAccessChangeKey(change))) void room.recheck();
   });
   const unsubscribeEnds = services.documents.onRoomsEnded((documentIds) => {
     const ended = new Set<string>(documentIds);
@@ -166,7 +164,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     connection: LoroGatewayConnection,
     name: string,
     error: { code: (typeof LORO_ROOM_ERROR)[keyof typeof LORO_ROOM_ERROR]["code"]; reason: string },
-    reason = error.reason,
   ) {
     drop(connection, name);
     send(connection, {
@@ -174,7 +171,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
       crdt: CrdtType.Loro,
       roomId: name,
       code: error.code,
-      message: reason,
+      message: error.reason,
     });
   }
 
@@ -392,7 +389,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         for (const unsubscribe of unsubscribers) unsubscribe();
       },
       registration: {
-        async recheck(why) {
+        async recheck() {
           let admitted: boolean;
           try {
             admitted = await source.stillAdmitted();
@@ -408,7 +405,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
             return;
           }
           if (!admitted && connection.joined.get(name) === joined)
-            endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED, loroAccessChangedReason(why));
+            endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED);
         },
       },
     };
