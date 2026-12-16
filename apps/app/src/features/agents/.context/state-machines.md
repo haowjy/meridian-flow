@@ -13,8 +13,8 @@ journals one command per package in one write. The
 reuses the command identity for an unanswered request. A files read retires
 projection, not the Undo receipt. Save and Discard project their selected
 paths against the last Save; the server alone edits shared rooms. Update
-and Take upstream's wait for the files read: upstream text does not
-predict what matches the last Save. File commands record
+and Take upstream's wait for the files read: only the server knows what
+the version plan wrote or kept. File commands record
 the active room's unacknowledged writes and wait for their acknowledgement, not
 publication. Apply new typing after an earlier command's optimistic projection.
 
@@ -55,6 +55,8 @@ stateDiagram-v2
   state Publication {
     [*] --> Unsaved: new or changed Live text
     Unsaved --> Clean: Save publishes this file
+    Clean --> Clean: Update writes and publishes this file
+    Unsaved --> Unsaved: Update keeps the writer’s edit
     Unsaved --> Unsaved: error keeps previous Save
     Clean --> Unsaved: edit or Undo Save moves only the pointer
     Unsaved --> Clean: Discard writes toward Save
@@ -97,7 +99,7 @@ stateDiagram-v2
 Closing cancels inspection, not a journaled Import. Local review stages the ZIP
 under the account and byte digest. The review chooses an existing copy when the
 preferred level is empty; the level menu offers an explicit separate copy.
-Updating an existing copy through Import uses the same Live-only write as Update.
+Updating an existing copy through Import writes and publishes the same scoped paths as Update.
 
 ## Definition Properties
 

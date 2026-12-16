@@ -4,6 +4,7 @@ import { sourceDigest } from "../compile-package.js";
 import { PACKAGES_DIR } from "../level-packages.js";
 import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
+import type { createPackageSaver } from "../save-packages.js";
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
 import {
   chosenImport,
@@ -13,7 +14,7 @@ import {
 } from "./import-record.js";
 import { dependenciesOf, reachableDependencies, requiredByImports } from "./level-imports.js";
 import { planUpdate } from "./plan-update.js";
-import type { ImportLevel } from "./write-import-level.js";
+import type { ImportLevel, ImportScope } from "./write-import-level.js";
 
 type Files = Record<string, string>;
 
@@ -126,6 +127,26 @@ export async function planVersionWrites(
       plans.every(
         ({ folder, newFolder }) => !newFolder || !current.occupied.has(folder.slice(0, -1)),
       ),
+    publish(
+      settle: ReturnType<typeof createPackageSaver>["settlePackages"],
+      { userId, level, projectId }: ImportScope,
+      result: FileChanges,
+    ) {
+      const packages = changes.flatMap(({ folder }) => {
+        const paths = Object.entries(files).flatMap(([path, edit]) => {
+          if (!path.startsWith(folder)) return [];
+          const actual = result[path];
+          return actual &&
+            (actual.outcome === "created" ||
+              actual.outcome === "deleted" ||
+              (actual.outcome === "merged" && actual.text === edit.target))
+            ? [path]
+            : [];
+        });
+        return paths.length ? [{ level, folder, paths }] : [];
+      });
+      return packages.length ? settle(userId, { projectId, packages }) : [];
+    },
     async finish(store: AgentRevisionStore, result: FileChanges) {
       await Promise.all(
         plans

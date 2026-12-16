@@ -349,7 +349,11 @@ export function createPackageSaver(input: {
               path: [],
               message: `Another folder already holds the "${liveRecord?.name}" import.`,
             });
-          const changes = textOnly ? [] : changesOf(savedPackage?.files, pkg, level, folder);
+          const changes = textOnly
+            ? []
+            : changesOf(savedPackage?.files, pkg, level, folder).filter(
+                ({ path }) => path !== folder + IMPORT_RECORD_PATH,
+              );
           const record = (pkg ?? savedPackage)?.importRecord;
           const unsaved = changes.length > 0 || findings.some(isError);
           const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
@@ -452,7 +456,10 @@ export function createPackageSaver(input: {
               }
               if (folder === "" && !Object.hasOwn(files, MANIFEST_PATH))
                 files[MANIFEST_PATH] = defaultManifest(level);
-              candidate = levels.compile({ coordinate: whole.coordinate, files, problems });
+              candidate =
+                pkg || Object.keys(files).length
+                  ? levels.compile({ coordinate: whole.coordinate, files, problems })
+                  : undefined;
             }
             const { effective, kept, leftOut, findings, textFiles } = keepLastGood(
               candidate,

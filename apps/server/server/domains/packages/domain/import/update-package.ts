@@ -9,7 +9,8 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { PackageFetcher } from "../../ports/package-fetcher.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { PACKAGES_DIR } from "../level-packages.js";
-import { fileInverse, type PackageAction } from "../package-inverse.js";
+import { type PackageAction, packageInverse } from "../package-inverse.js";
+import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
 import { IMPORT_RECORD_PATH, type ImportRecord } from "./import-record.js";
@@ -79,10 +80,12 @@ export function createPackageUpdater({
   store,
   levelFiles,
   baseline: load,
+  settlePackages,
 }: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
   baseline: BaselineLoader;
+  settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
 }) {
   return {
     async updateImport({
@@ -122,10 +125,11 @@ export function createPackageUpdater({
             ...group,
             finish: async (result) => {
               const packages = await group.finish(store, result);
+              const publications = await group.publish(settlePackages, scope, result);
               return {
                 response: { ok: true, status: "updated", folder, packages },
                 affectedFolders: packages.map(({ folder }) => folder),
-                inverse: fileInverse(result),
+                inverse: packageInverse(result, publications),
               };
             },
           };

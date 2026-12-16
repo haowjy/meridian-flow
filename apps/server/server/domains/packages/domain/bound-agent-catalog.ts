@@ -380,7 +380,7 @@ export function createBoundAgentCatalog(
     ReturnType<typeof createPackageImporter> &
     ReturnType<typeof createPackageUpdater> = {
     ...saver,
-    ...createPackageUpdater({ ...input, baseline: levels.baseline }),
+    ...createPackageUpdater({ ...input, baseline: levels.baseline, settlePackages }),
     ...createPackageImporter({
       store,
       levelFiles: input.levelFiles,
