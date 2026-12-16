@@ -79,7 +79,7 @@ export function AttachSpaceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="form">
         <DialogHeader>
           <DialogTitle>
             <Trans>Attach space</Trans>
@@ -162,7 +162,7 @@ export function AttachSpaceDialog({
           <DialogFooter>
             <Button
               type="button"
-              variant="ghost"
+              variant="quiet"
               onClick={() => onOpenChange(false)}
               disabled={attach.isPending}
             >

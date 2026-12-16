@@ -138,7 +138,7 @@ function AddressField({ connection }: { connection: McpConnectionView }) {
       <FieldLabel htmlFor={id}>
         <Trans>Address</Trans>
       </FieldLabel>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <Input
           id={id}
           type="url"
@@ -187,7 +187,7 @@ function TokenField({ connection, focus }: { connection: McpConnectionView; focu
       </FieldLabel>
       {editing ? (
         <form
-          className="flex gap-2"
+          className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (token.trim()) save.mutate({ token: token.trim() });

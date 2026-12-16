@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LinkFollowOutcome } from "@/core/editor/links";
 import { linkTargetHref } from "@/core/editor/links";
 
@@ -44,8 +44,10 @@ export function LinkFollowDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-w-[calc(100vw-2rem)] rounded-lg sm:max-w-md">
-        <DialogTitle>{followOutcomeTitle(outcome)}</DialogTitle>
+      <DialogContent size="form">
+        <DialogHeader>
+          <DialogTitle>{followOutcomeTitle(outcome)}</DialogTitle>
+        </DialogHeader>
         <FollowOutcomeContent
           outcome={outcome}
           projectId={projectId}

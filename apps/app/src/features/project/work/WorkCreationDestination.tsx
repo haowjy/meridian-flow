@@ -39,7 +39,7 @@ export function WorkCreationDestination({
                 <Trans>Retry</Trans>
               </Button>
             ) : null}
-            <Button size="sm" variant="outline" onClick={onDiscard}>
+            <Button size="sm" variant="quiet" onClick={onDiscard}>
               <Trans>Discard</Trans>
             </Button>
           </div>

@@ -305,14 +305,9 @@ function WorkRows({
   );
 }
 
-function NewWorkButton({ onNew, variant }: { onNew: () => void; variant?: "outline" }) {
+function NewWorkButton({ onNew }: { onNew: () => void }) {
   return (
-    <Button
-      size="sm"
-      variant={variant}
-      onClick={onNew}
-      className="[@media(pointer:coarse)]:min-h-11"
-    >
+    <Button size="sm" onClick={onNew} className="[@media(pointer:coarse)]:min-h-11">
       <Plus aria-hidden />
       <Trans>New Work</Trans>
     </Button>
@@ -321,7 +316,7 @@ function NewWorkButton({ onNew, variant }: { onNew: () => void; variant?: "outli
 
 function StartWork({ onNew }: { onNew: () => void }) {
   return (
-    <div className="flex flex-col items-center px-2 py-16 text-center sm:py-20">
+    <div className="flex flex-col items-center px-2 py-10 text-center sm:py-12">
       <h2 className={role.sectionHeading}>
         <Trans>Start a Work</Trans>
       </h2>
@@ -329,7 +324,7 @@ function StartWork({ onNew }: { onNew: () => void }) {
         <Trans>A Work groups the chats and drafts for one piece of writing.</Trans>
       </p>
       <div className="mt-5">
-        <NewWorkButton onNew={onNew} variant="outline" />
+        <NewWorkButton onNew={onNew} />
       </div>
     </div>
   );

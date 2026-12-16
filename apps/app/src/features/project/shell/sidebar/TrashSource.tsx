@@ -177,7 +177,7 @@ export function TrashSource({
                 {deletion.isPending ? <Trans>Deleting…</Trans> : <Trans>Delete all</Trans>}
               </Button>
             </DialogTrigger>
-            <DialogContent showCloseButton={false}>
+            <DialogContent size="compact" showCloseButton={false}>
               <DialogHeader>
                 <DialogTitle>
                   {plural(confirmedCount, {
@@ -196,7 +196,7 @@ export function TrashSource({
               </DialogHeader>
               <DialogFooter>
                 <DialogClose asChild>
-                  <Button variant="outline">
+                  <Button variant="quiet">
                     <Trans>Cancel</Trans>
                   </Button>
                 </DialogClose>

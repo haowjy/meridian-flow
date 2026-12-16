@@ -95,7 +95,7 @@ export function ExportProjectDialog({
       }}
     >
       <DialogContent
-        className="sm:max-w-md"
+        size="form"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           firstSwitch.current?.focus();
@@ -175,7 +175,7 @@ export function ExportProjectDialog({
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">
+            <Button variant="quiet">
               <Trans>Cancel</Trans>
             </Button>
           </DialogClose>

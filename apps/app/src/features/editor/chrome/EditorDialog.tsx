@@ -1,25 +1,20 @@
 import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { KeymapBinding } from "@/core/editor/chrome";
 import { cn } from "@/lib/utils";
 
 import { useChromeLayer } from "./chrome-layers";
 
 /**
- * How much screen a dialog is entitled to. The shell owns both numbers, so a
- * surface never has to out-specify them from its own stylesheet: a `form` is a
- * centered card that stops growing once its fields are readable, a `workspace`
- * is a frame whose only ceiling is the viewport, because the content in it — a
- * diagram on a pan/zoom canvas — is the reason the writer opened the dialog.
- * `svh` rather than `vh`: a phone's URL bar must not clip the header off.
+ * A `form` is the shared centered card. A `workspace` is a frame whose only
+ * ceiling is the viewport, because the content in it — a diagram on a pan/zoom
+ * canvas — is the reason the writer opened the dialog. `svh` rather than `vh`:
+ * a phone's URL bar must not clip the header off.
  */
-const DIALOG_SIZES = {
-  form: "max-w-[min(64rem,92vw)]",
-  workspace: "h-[88svh] w-[94vw] max-w-none",
-} as const;
+const WORKSPACE_FRAME = "h-[88svh] w-[94vw] max-w-none";
 
-export type EditorDialogSize = keyof typeof DIALOG_SIZES;
+export type EditorDialogSize = "form" | "workspace";
 
 export type EditorDialogProps = {
   editor: Editor | null;
@@ -66,11 +61,18 @@ export function EditorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={cn(DIALOG_SIZES[size], className)}
+        size={size === "workspace" ? "viewer" : "form"}
+        className={cn(size === "workspace" && WORKSPACE_FRAME, className)}
         onCloseAutoFocus={layer.onCloseAutoFocus}
         onEscapeKeyDown={layer.onEscapeKeyDown}
       >
-        <DialogTitle className={showTitle ? undefined : "sr-only"}>{title}</DialogTitle>
+        {showTitle ? (
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+        ) : (
+          <DialogTitle className="sr-only">{title}</DialogTitle>
+        )}
         {layer.scope(children)}
       </DialogContent>
     </Dialog>
