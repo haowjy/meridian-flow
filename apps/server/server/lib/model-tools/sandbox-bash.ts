@@ -122,6 +122,7 @@ type TrackedScanResult =
 interface AfterExecScan {
   tracked: Map<string, TrackedScanResult>;
   untracked: { path: string; stat: StatEntry }[];
+  missingPackages: string[];
 }
 
 function shellQuote(value: string): string {
@@ -323,6 +324,17 @@ for (const rel of trackedKeys) {
   }
 }
 
+const missingPackages = [];
+const packageDirs = new Set(trackedKeys.flatMap((rel) => {
+  const [agentRoot, packages, folder, file] = rel.split("/");
+  return agentRoot === ${JSON.stringify(AGENTS_ROOT)} && packages === "packages" && folder && file
+    ? [agentRoot + "/packages/" + folder]
+    : [];
+}));
+for (const pkg of packageDirs) {
+  try { fs.lstatSync(path.join(root, pkg)); }
+  catch (err) { if (err && err.code === "ENOENT") missingPackages.push(pkg); }
+}
 const rules = loadFlowIgnore(root);
 const agentRoots = new Set(${JSON.stringify([AGENTS_ROOT, LEGACY_AGENTS_ROOT])});
 function isIgnored(rel, name, isDir) {
@@ -357,7 +369,7 @@ function walk(dir, prefix) {
   }
 }
 walk(root, "");
-process.stdout.write(JSON.stringify({ tracked, untracked }));
+process.stdout.write(JSON.stringify({ tracked, untracked, missingPackages }));
 `.trim();
 
 async function execNodeScript(
@@ -409,9 +421,10 @@ async function execNodeScriptWithJson(
 
 async function scanAfterExec(lease: ChatLease, signal?: AbortSignal): Promise<AfterExecScan> {
   const stdout = await execNodeScript(lease, AFTER_EXEC_SCAN_SCRIPT, undefined, signal);
-  const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[]}') as {
+  const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[],"missingPackages":[]}') as {
     tracked: Record<string, null | "other" | [number, string, string]>;
     untracked: [string, number, string, string][];
+    missingPackages: string[];
   };
   const tracked = new Map<string, TrackedScanResult>();
   for (const [rel, value] of Object.entries(parsed.tracked)) {
@@ -430,7 +443,7 @@ async function scanAfterExec(lease: ChatLease, signal?: AbortSignal): Promise<Af
     path,
     stat: { size, mtimeNs, ino },
   }));
-  return { tracked, untracked };
+  return { tracked, untracked, missingPackages: parsed.missingPackages };
 }
 
 type ClassifiedFile =
@@ -936,10 +949,21 @@ async function pushSandboxToSpace(
     }
   }
 
+  const deletedFiles = new Set(deleted);
+  const packageDeletes = new Map<string, string[]>(
+    scan.missingPackages.flatMap((pkg) => {
+      const files = Object.keys(manifest.entries).filter((file) => file.startsWith(`${pkg}/`));
+      return files.length && files.every((file) => deletedFiles.has(file))
+        ? [[`${pkg}/`, files] as const]
+        : [];
+    }),
+  );
+  for (const files of packageDeletes.values()) for (const file of files) deletedFiles.delete(file);
+
   const plan: FlowPlan = {
     steps: moves.map((move) => ({ op: "mv" as const, from: move.from, to: move.to })),
     writes: textWrites,
-    deletes: deleted,
+    deletes: [...packageDeletes.keys(), ...deletedFiles],
   };
 
   const write = createWriteHandler({
@@ -980,9 +1004,11 @@ async function pushSandboxToSpace(
         manifestDirty = true;
       }
     } else if (item.change.change === "deleted") {
-      if (Object.hasOwn(manifest.entries, diskPath)) {
-        delete manifest.entries[diskPath];
-        manifestDirty = true;
+      for (const file of packageDeletes.get(diskPath) ?? [diskPath]) {
+        if (Object.hasOwn(manifest.entries, file)) {
+          delete manifest.entries[file];
+          manifestDirty = true;
+        }
       }
     } else if (item.change.change === "edited" || item.change.change === "created") {
       const textMeta = textWriteMeta.get(diskPath);
