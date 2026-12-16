@@ -103,6 +103,12 @@ source = "git"
 remote = "git@github.com:haowjy/meridian-flow-docs.git"
 path = "kb"
 
+# Shared UX reference library (pattern teardowns of shipped apps), kept in the personal docs repo.
+[context.ux-references]
+source = "git"
+remote = "git@github.com:haowjy/docs.git"
+path = "personal/research/ux-references"
+
 # -- Workspace root examples -------------------------------------------------
 # Named workspace entries live in meridian.toml / meridian.local.toml.
 
