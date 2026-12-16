@@ -170,7 +170,7 @@ export function PackageActionReceipts({
     <span
       className={cn(
         "flex min-w-0 items-center gap-1",
-        !pkg && "border-b border-border-subtle px-3 py-1 @[40rem]/agents-manager:pr-10",
+        !pkg && "shrink-0 border-b border-border-subtle px-3 py-1 @[40rem]/agents-manager:pr-10",
       )}
     >
       {latest}

@@ -5,7 +5,7 @@ import {
   type AgentPackageStatus,
   importPackageResponseSchema,
 } from "@meridian/contracts/agents";
-import { Feather, FileText, Package, Plus } from "lucide-react";
+import { ArrowLeft, Feather, FileText, Package, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
@@ -15,13 +15,14 @@ import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
+import { ListRow } from "@/components/ui/list-row";
 import { PhoneTakeover } from "@/components/ui/phone-shell";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
-import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
 import {
   copyBuiltinToProject,
@@ -30,6 +31,7 @@ import {
 } from "./agent-file-document";
 import {
   type AgentsManagerSelection,
+  backToAgentsManagerList,
   closeAgentsManager,
   sameManagerSelection,
   selectAgentsManagerItem,
@@ -61,7 +63,7 @@ type RailItem = {
   key: string;
   selection: AgentsManagerSelection;
   label: string;
-  subtitle: string;
+  subtitle?: string;
   icon: typeof Package;
   indicator?: "error" | "unsaved";
 };
@@ -127,6 +129,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     [commands],
   );
   const isPhone = usePhoneShell();
+  const phoneDetail = isPhone && state.selection !== null;
   const files = useAgentFiles(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
@@ -227,14 +230,14 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   const select = useCallback(
     (next: AgentsManagerSelection) => {
-      if (sameManagerSelection(activeSelection, next)) return;
+      if (state.selection && sameManagerSelection(state.selection, next)) return;
       const level =
         next.kind === "import" && activeSelection.kind === "package"
           ? activeSelection.pkg.level
           : undefined;
       selectAgentsManagerItem(projectId, next, level);
     },
-    [activeSelection, projectId],
+    [activeSelection, projectId, state.selection],
   );
 
   const copyBuiltin = useCallback(
@@ -313,14 +316,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     return groups;
   }, [jobs, projectPackages, userPackages, filesByPackageKey, builtinFiles]);
 
-  const phoneItems = useMemo(
-    () => [
-      { key: "import", selection: { kind: "import" } as const, label: t`Import`, icon: Plus },
-      ...railGroups.flatMap((group) => group.items),
-    ],
-    [railGroups],
-  );
-
   const activePackageStatus =
     activeSelection.kind === "package" ? statusOf(visiblePackages, activeSelection.pkg) : undefined;
   const activePackageImport =
@@ -358,14 +353,38 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       />
     );
 
-  const pane = (
+  const receipts = (
+    <PackageActionReceipts
+      projectId={projectId}
+      canEditSpace={canEditSpace}
+      onOpenFile={openManagerFile}
+    />
+  );
+  const rail = (
     <>
-      <PackageActionReceipts
-        projectId={projectId}
-        canEditSpace={canEditSpace}
-        onOpenFile={openManagerFile}
+      <ListRow
+        icon={Plus}
+        title={t`Import`}
+        current={!isPhone && activeSelection.kind === "import" ? "page" : undefined}
+        onOpen={() => select({ kind: "import" })}
       />
-      {rightPane}
+      <nav className="flex flex-col gap-4" aria-label={t`Installed packages`}>
+        {railGroups.map((group) => (
+          <div key={group.key} className="flex flex-col gap-1">
+            <SectionLabel className="px-2">{group.label}</SectionLabel>
+            <div className="flex flex-col gap-0.5">
+              {group.items.map((item) => (
+                <RailItemButton
+                  key={item.key}
+                  item={item}
+                  active={!isPhone && sameManagerSelection(activeSelection, item.selection)}
+                  onSelect={() => select(item.selection)}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
     </>
   );
   const diffStatus = diffTarget ? statusOf(visiblePackages, diffTarget.pkg) : undefined;
@@ -386,40 +405,24 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
               <Trans>Manage installed Agent and skill packages or import new ones.</Trans>
             }
             closeLabel={t`Close`}
-            belowTitle={
-              <nav
-                className="flex items-center gap-1.5 overflow-x-auto pb-2.5"
-                aria-label={t`Agent packages`}
-                style={{
-                  paddingLeft: "calc(0.75rem + env(safe-area-inset-left))",
-                  paddingRight: "calc(0.75rem + env(safe-area-inset-right))",
-                }}
-              >
-                {phoneItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = sameManagerSelection(activeSelection, item.selection);
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => select(item.selection)}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "focus-ring flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors active:scale-[0.98]",
-                        active
-                          ? "border-transparent bg-ink-fill-strong text-foreground"
-                          : "border-border-subtle text-muted-foreground",
-                      )}
-                    >
-                      <Icon className="size-3.5 shrink-0" aria-hidden />
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </nav>
+            leading={
+              phoneDetail ? (
+                <IconButton
+                  size="sm"
+                  label={t`Back to packages`}
+                  onClick={() => backToAgentsManagerList(projectId)}
+                >
+                  <ArrowLeft aria-hidden />
+                </IconButton>
+              ) : undefined
             }
+            belowTitle={receipts}
           >
-            <div className="flex min-h-0 flex-1 flex-col">{pane}</div>
+            {phoneDetail ? (
+              rightPane
+            ) : (
+              <div className="app-scroll flex min-h-0 flex-1 flex-col gap-4 px-3 py-4">{rail}</div>
+            )}
           </PhoneTakeover>
         ) : (
           <DialogContent
@@ -436,43 +439,13 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                   <Trans>Manage installed Agent and skill packages or import new ones.</Trans>
                 </DialogDescription>
 
-                <button
-                  type="button"
-                  onClick={() => select({ kind: "import" })}
-                  aria-current={activeSelection.kind === "import" ? "page" : undefined}
-                  className={cn(
-                    "focus-ring flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm font-medium transition-colors",
-                    activeSelection.kind === "import"
-                      ? "border-transparent bg-ink-fill-strong text-foreground"
-                      : "border-border-subtle bg-paper text-foreground hover:bg-paper/80",
-                  )}
-                >
-                  <Plus aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate">
-                    <Trans>Import</Trans>
-                  </span>
-                </button>
-
-                <nav className="flex flex-col gap-4" aria-label={t`Installed packages`}>
-                  {railGroups.map((group) => (
-                    <div key={group.key} className="flex flex-col gap-1">
-                      <SectionLabel className="px-2">{group.label}</SectionLabel>
-                      <div className="flex flex-col gap-0.5">
-                        {group.items.map((item) => (
-                          <RailItemButton
-                            key={item.key}
-                            item={item}
-                            active={sameManagerSelection(activeSelection, item.selection)}
-                            onSelect={() => select(item.selection)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </nav>
+                {rail}
               </aside>
 
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">{pane}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">
+                {receipts}
+                {rightPane}
+              </div>
             </div>
           </DialogContent>
         )}
@@ -509,41 +482,34 @@ function RailItemButton({
   active: boolean;
   onSelect: () => void;
 }) {
-  const Icon = item.icon;
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "focus-ring flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors",
-        active
-          ? "bg-ink-fill-strong text-foreground"
-          : "text-foreground hover:bg-ink-fill-strong/50",
-      )}
-    >
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.label}</span>
-          {item.indicator === "error" ? (
-            <>
-              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-destructive" />
-              <span className="sr-only">
+    <ListRow
+      icon={item.icon}
+      title={item.label}
+      detail={item.subtitle}
+      current={active ? "page" : undefined}
+      onOpen={onSelect}
+      trailing={
+        item.indicator ? (
+          <span className="flex shrink-0 items-center">
+            <span
+              aria-hidden
+              className={
+                item.indicator === "error"
+                  ? "size-1.5 rounded-full bg-destructive"
+                  : "size-1.5 rounded-full bg-primary"
+              }
+            />
+            <span className="sr-only">
+              {item.indicator === "error" ? (
                 <Trans>Has errors</Trans>
-              </span>
-            </>
-          ) : item.indicator === "unsaved" ? (
-            <>
-              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />
-              <span className="sr-only">
+              ) : (
                 <Trans>Unsaved changes</Trans>
-              </span>
-            </>
-          ) : null}
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>
-      </span>
-    </button>
+              )}
+            </span>
+          </span>
+        ) : undefined
+      }
+    />
   );
 }
