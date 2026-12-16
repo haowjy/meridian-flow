@@ -7,6 +7,7 @@ import {
   type SaveOutcome,
   shownFindings,
 } from "@meridian/contracts/agents";
+import { packageFileSegment } from "@meridian/contracts/protocol";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
 import {
@@ -54,7 +55,7 @@ export interface PackageSaver {
       projectId?: string;
       level: AgentsLevel;
       folder: string;
-      path?: string;
+      paths?: readonly string[];
       by?: "writer" | "ai";
     },
   ): Promise<PackageAction<{ outcomes: SaveOutcome[] }>>;
@@ -441,10 +442,17 @@ export function createPackageSaver(input: {
               const problems: Record<string, string> = {};
               for (const path of paths) {
                 const local = path.slice(folder.length);
-                if (pkg && Object.hasOwn(pkg.files, local)) files[local] = pkg.files[local];
-                else delete files[local];
-                if (pkg && Object.hasOwn(pkg.problems, local))
-                  problems[local] = pkg.problems[local];
+                // Tool addresses use the document's tree name; package snapshots use its .md path.
+                const present = (file: string) =>
+                  (pkg && (Object.hasOwn(pkg.files, file) || Object.hasOwn(pkg.problems, file))) ||
+                  (savedPackage && Object.hasOwn(savedPackage.files, file));
+                const slash = local.lastIndexOf("/") + 1;
+                const markdown =
+                  local.slice(0, slash) + packageFileSegment(local.slice(slash), "markdown");
+                const file = !present(local) && present(markdown) ? markdown : local;
+                if (pkg && Object.hasOwn(pkg.files, file)) files[file] = pkg.files[file];
+                else delete files[file];
+                if (pkg && Object.hasOwn(pkg.problems, file)) problems[file] = pkg.problems[file];
               }
               if (folder === "" && !Object.hasOwn(files, MANIFEST_PATH))
                 files[MANIFEST_PATH] = defaultManifest(level);
@@ -641,12 +649,12 @@ export function createPackageSaver(input: {
     ...saver,
     async savePackage(
       userId: string,
-      { projectId, path, by, ...ref }: Parameters<PackageSaver["savePackage"]>[1],
+      { projectId, paths, by, ...ref }: Parameters<PackageSaver["savePackage"]>[1],
     ) {
       const [saved] = await saver.settlePackages(userId, {
         projectId,
         by,
-        packages: [{ ...ref, paths: path ? [path] : undefined }],
+        packages: [{ ...ref, paths }],
       });
       if (!saved) return { response: { outcomes: [] } };
       const { beforePublication, textFiles: _, ...outcome } = saved;
