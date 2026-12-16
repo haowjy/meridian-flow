@@ -15,10 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-// Keep inputs at 16px below md; iOS zooms the viewport on focus when the field font-size is smaller.
-const textClass = "text-base md:text-sm";
-const labelClass = `${textClass} font-medium`;
-const fieldClass = `bg-card ${textClass}`;
+// Keep labels aligned with the 16px-below-md input scale (iOS zooms focused inputs below 16px).
+const labelClass = "text-base font-medium md:text-sm";
 
 export type CreationValues = { name: string; details: string };
 
@@ -79,7 +77,6 @@ export function CreationDialog({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={namePlaceholder}
-                className={fieldClass}
               />
             </div>
             {children}
@@ -99,7 +96,7 @@ export function CreationDialog({
                     }
                   }}
                   placeholder={details.placeholder}
-                  className={`min-h-40 flex-1 resize-none ${fieldClass}`}
+                  className="min-h-40 flex-1 resize-none"
                 />
               </div>
             ) : null}
