@@ -369,6 +369,12 @@
           "notNull": true,
           "default": "'writer'"
         },
+        "trash_delete_id": {
+          "name": "trash_delete_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "seq": {
           "name": "seq",
           "type": "bigint",

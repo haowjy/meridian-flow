@@ -6,7 +6,7 @@ import {
   agentPackageSaves,
   threadAgentBindings,
 } from "@meridian/database/schema";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import {
   AgentSourceError,
@@ -23,8 +23,9 @@ import type {
   PackageSave,
   SaveOwner,
 } from "../ports/agent-revision-store.js";
+import type { PackageTrash } from "./package-trash.js";
 
-export function createDrizzleAgentRevisionStore(database: Database): AgentRevisionStore {
+export function createDrizzleAgentRevisionStore(database: Database) {
   const db = () => currentDrizzleDb(database);
   const catalogRevision = (row: typeof agentDefinitionRevisions.$inferSelect): CatalogRevision => ({
     id: row.id,
@@ -107,6 +108,12 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
     coordinate: row.coordinate,
     files: (row.source as { files: SkillFiles }).files,
   });
+  const savedRows = (owner: SaveOwner) =>
+    db()
+      .selectDistinctOn([agentPackageSaves.folder])
+      .from(agentPackageSaves)
+      .where(ownerIs(owner))
+      .orderBy(agentPackageSaves.folder, desc(agentPackageSaves.seq));
   const store: AgentRevisionStore = {
     async keepSource(coordinate, files) {
       const digest = sourceDigest({ coordinate, files });
@@ -311,5 +318,37 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
       return rows.length === 1;
     },
   };
-  return store;
+  return {
+    ...store,
+    async publishTrash(owner: SaveOwner, { removed, restored }: PackageTrash): Promise<boolean> {
+      if (!removed.size && !restored.size) return false;
+      const saves = await savedRows(owner);
+      const writes = await Promise.all(
+        saves.map(async (latest) => {
+          const { folder, packageRevisionId, trashDeleteId, seq } = latest;
+          const trash = removed.get(folder);
+          if (trash && packageRevisionId)
+            return { folder, packageRevisionId: null, trashDeleteId: trash };
+          if (!trashDeleteId || restored.get(folder) !== trashDeleteId) return;
+          const [previous] = await db()
+            .select({ packageRevisionId: agentPackageSaves.packageRevisionId })
+            .from(agentPackageSaves)
+            .where(
+              and(
+                ownerIs(owner),
+                eq(agentPackageSaves.folder, folder),
+                lt(agentPackageSaves.seq, seq),
+              ),
+            )
+            .orderBy(desc(agentPackageSaves.seq))
+            .limit(1);
+          return { folder, packageRevisionId: previous.packageRevisionId };
+        }),
+      );
+      const rows = writes.flatMap((write) => (write ? [{ ...ownerColumns(owner), ...write }] : []));
+      if (!rows.length) return false;
+      await db().insert(agentPackageSaves).values(rows);
+      return true;
+    },
+  };
 }
