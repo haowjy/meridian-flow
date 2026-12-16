@@ -31,8 +31,8 @@ export function packageFolderOf(path: string): string {
 }
 
 export function packageLabel({ level, folder }: PackageRef): string {
-  const root = level === "project" ? ".mars/" : "~/.mars/";
-  return folder ? `${root}${folder}` : root;
+  if (folder) return importName(folder);
+  return level === "project" ? t`This Space` : t`All my Spaces`;
 }
 
 export const importName = (folder: string) => folder.replace(/^packages\//, "").replace(/\/$/, "");
@@ -51,7 +51,7 @@ export function packageTitleOf(
   const title = packageImportOf(resolved)?.title?.trim();
   if (title) return title;
   if (pkg.folder) return importName(pkg.folder);
-  return pkg.level === "project" ? t`This project` : t`All projects`;
+  return pkg.level === "project" ? t`This Space` : t`All my Spaces`;
 }
 
 export const statusOf = (

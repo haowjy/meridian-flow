@@ -19,7 +19,7 @@ import { useProject } from "@/client/query/useProjectList";
 import { useProjectWake } from "@/client/query/useProjectWake";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
-import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
+import { AgentsManagerDialogHost } from "@/features/agents/AgentsManagerDialog";
 import { useScopePackageUpdates } from "@/features/agents/package-update";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
@@ -204,7 +204,7 @@ function HydratedReviewProject(props: ResolvedProjectViewProps & ProjectIdentity
     <>
       <HydratedReviewScopes {...props} />
       <ManageWorksDialogHost projectId={props.projectId} />
-      <AgentImportDialogHost projectId={props.projectId} />
+      <AgentsManagerDialogHost projectId={props.projectId} />
       <DragHint />
     </>
   );

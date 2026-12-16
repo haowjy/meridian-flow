@@ -14,6 +14,7 @@ import {
   FileText,
   FolderOpen,
   Info,
+  Package,
   Pencil,
   Plus,
   RotateCcw,
@@ -44,23 +45,18 @@ import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { editCopyOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
 import { makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
-import { openAgentImport } from "@/features/agents/agent-import-store";
+import { openAgentImport, openAgentsManager } from "@/features/agents/agent-import-store";
 import {
   buildFlatAgentRows,
   type FlatAgentRow,
   hiddenBySentence,
 } from "@/features/agents/agents-flat-list";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
-import {
-  PackageDetailsDialog,
-  type PackageDetailsTarget,
-} from "@/features/agents/PackageDetailsDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
 import {
   type PackageRef,
   packageImportOf,
   packageTitleOf,
-  statusOf,
   usePackageSaves,
 } from "@/features/agents/package-save";
 import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
@@ -127,7 +123,6 @@ export function AgentsSource({
   const builtinCopyText = useSavedAgentFile(
     builtinCopy ? { level: "builtin", path: builtinCopy.path, saveId: null } : null,
   );
-  const [detailsTarget, setDetailsTarget] = useState<PackageDetailsTarget | null>(null);
   const [upstreamDiff, setUpstreamDiff] = useState<{
     pkg: PackageRef;
     path: string;
@@ -420,13 +415,13 @@ export function AgentsSource({
           } else if (id === "take-upstream" && row.level !== "builtin") {
             void takeUpstream.take({ level: row.level, path: row.path });
           } else if (id === "package-details") {
-            setDetailsTarget(
+            openAgentsManager(
+              projectId,
               row.level === "builtin"
-                ? { kind: "builtin", path: row.path }
+                ? { kind: "builtin" }
                 : {
                     kind: "package",
                     pkg: { level: row.level, folder: row.folder },
-                    itemPath: row.path,
                   },
             );
           } else if (id === "rename") {
@@ -437,11 +432,8 @@ export function AgentsSource({
         },
       };
     },
-    [writable, openRow, deleteRow, editCopy, takeUpstream],
+    [writable, openRow, deleteRow, editCopy, takeUpstream, projectId],
   );
-
-  const detailsStatus =
-    detailsTarget?.kind === "package" ? statusOf(packages, detailsTarget.pkg) : undefined;
 
   const startCreating = (kind: NewKind, level: AgentsLevel) => {
     fieldOpened.current = true;
@@ -451,9 +443,9 @@ export function AgentsSource({
 
   const isLoading = files === null && projectTree === null && userTree === null;
 
-  const headerActions = writable ? (
+  const headerActions = (
     <>
-      {dirtyPackages.length > 0 ? (
+      {writable && dirtyPackages.length > 0 ? (
         <span className="inline-flex items-center">
           <Button
             type="button"
@@ -489,7 +481,7 @@ export function AgentsSource({
                     key={`${pkg.level}|${pkg.folder}`}
                     note={note}
                     onSelect={() =>
-                      setDetailsTarget({
+                      openAgentsManager(projectId, {
                         kind: "package",
                         pkg: { level: pkg.level, folder: pkg.folder },
                       })
@@ -504,70 +496,85 @@ export function AgentsSource({
         </span>
       ) : null}
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <IconButton size="sm" label={t`New Agent or skill`}>
-            <Plus aria-hidden />
-          </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-56"
-          onCloseAutoFocus={(event) => {
-            if (fieldOpened.current) event.preventDefault();
-            fieldOpened.current = false;
-          }}
-        >
-          <DropdownMenuItem
-            disabled={!projectTree}
-            onSelect={() => startCreating("agent", "project")}
-          >
-            <Bot aria-hidden />
-            <Trans>New Agent in this project</Trans>
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("agent", "user")}>
-            <Bot aria-hidden />
-            <Trans>New Agent in all projects</Trans>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!projectTree}
-            onSelect={() => startCreating("skill", "project")}
-          >
-            <BookOpen aria-hidden />
-            <Trans>New skill in this project</Trans>
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("skill", "user")}>
-            <BookOpen aria-hidden />
-            <Trans>New skill in all projects</Trans>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => {
-              fieldOpened.current = true;
-              openAgentImport(projectId, "project");
+      <IconButton size="sm" label={t`Manage packages`} onClick={() => openAgentsManager(projectId)}>
+        <Package aria-hidden />
+      </IconButton>
+
+      {writable ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton size="sm" label={t`New Agent or skill`}>
+              <Plus aria-hidden />
+            </IconButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="w-56"
+            onCloseAutoFocus={(event) => {
+              if (fieldOpened.current) event.preventDefault();
+              fieldOpened.current = false;
             }}
           >
-            <Download aria-hidden />
-            <Trans>Import from GitHub</Trans>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
-            onSelect={() => openFolderAt("project")}
-          >
-            <FolderOpen aria-hidden />
-            <Trans>Open project folder</Trans>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!userTree?.findFolder(agentsRootOf("user").path)}
-            onSelect={() => openFolderAt("user")}
-          >
-            <FolderOpen aria-hidden />
-            <Trans>Open all-projects folder</Trans>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            <DropdownMenuItem
+              disabled={!projectTree}
+              onSelect={() => startCreating("agent", "project")}
+            >
+              <Bot aria-hidden />
+              <Trans>New Agent in this project</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("agent", "user")}>
+              <Bot aria-hidden />
+              <Trans>New Agent in all projects</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!projectTree}
+              onSelect={() => startCreating("skill", "project")}
+            >
+              <BookOpen aria-hidden />
+              <Trans>New skill in this project</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("skill", "user")}>
+              <BookOpen aria-hidden />
+              <Trans>New skill in all projects</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                fieldOpened.current = true;
+                openAgentsManager(projectId);
+              }}
+            >
+              <Package aria-hidden />
+              <Trans>Manage packages…</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                fieldOpened.current = true;
+                openAgentImport(projectId, "project");
+              }}
+            >
+              <Download aria-hidden />
+              <Trans>Import from GitHub</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
+              onSelect={() => openFolderAt("project")}
+            >
+              <FolderOpen aria-hidden />
+              <Trans>Open project folder</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!userTree?.findFolder(agentsRootOf("user").path)}
+              onSelect={() => openFolderAt("user")}
+            >
+              <FolderOpen aria-hidden />
+              <Trans>Open all-projects folder</Trans>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </>
-  ) : undefined;
+  );
 
   const beforeList = (
     <div className="flex flex-col gap-1.5 px-2 pb-1.5">
@@ -744,24 +751,6 @@ export function AgentsSource({
         file={builtin}
         onClose={() => setBuiltin(null)}
         onEditCopy={writable && projectTree ? copyBuiltin : undefined}
-      />
-      <PackageDetailsDialog
-        projectId={projectId}
-        target={detailsTarget}
-        status={detailsStatus}
-        writable={writable}
-        onOpenFolder={
-          detailsTarget?.kind === "package"
-            ? () =>
-                openFolderAt(
-                  detailsTarget.pkg.level,
-                  detailsTarget.itemPath
-                    ? parentContextEntryPath(detailsTarget.itemPath)
-                    : detailsTarget.pkg.folder,
-                )
-            : undefined
-        }
-        onClose={() => setDetailsTarget(null)}
       />
       {upstreamDiff ? (
         <SavedDiffDialog

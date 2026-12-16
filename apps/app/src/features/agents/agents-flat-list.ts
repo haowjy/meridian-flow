@@ -38,11 +38,11 @@ export type FlatAgentRow = {
 export function scopeLabelOf(level: AgentLevel): string {
   switch (level) {
     case "project":
-      return t`This project`;
+      return t`This Space`;
     case "user":
-      return t`All projects`;
+      return t`All my Spaces`;
     case "builtin":
-      return t`Flow`;
+      return t`Built in`;
   }
 }
 

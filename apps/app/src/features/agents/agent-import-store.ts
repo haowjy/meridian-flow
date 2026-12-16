@@ -8,9 +8,20 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { importAgentPackage, inspectAgentImport } from "@/client/api/agents-api";
 import { invalidateAgentReads, runAgentWrite } from "@/client/query/useAgentFiles";
+import type { PackageRef } from "./package-save";
 
 export type InspectSuccess = Extract<InspectImportResponse, { ok: true }>;
 export type ImportedPackage = Extract<ImportPackageResponse, { ok: true }>["packages"][number];
+
+export type AgentsManagerSelection =
+  | { kind: "import" }
+  | { kind: "package"; pkg: PackageRef }
+  | { kind: "builtin" };
+
+export type RecentImportReceipt = {
+  title: string;
+  packages: readonly ImportedPackage[];
+};
 
 export type AgentImportPhase =
   | { kind: "paste"; url: string; error: string | null }
@@ -34,15 +45,19 @@ export type ImportReview = Extract<AgentImportPhase, { kind: "review" }>;
 
 export type AgentImportState = {
   open: boolean;
+  selection: AgentsManagerSelection | null;
   defaultLevel: AgentsLevel;
   phase: AgentImportPhase;
+  recentImport: RecentImportReceipt | null;
 };
 
 const INITIAL_PASTE: AgentImportPhase = { kind: "paste", url: "", error: null };
 const DEFAULT_STATE: AgentImportState = {
   open: false,
+  selection: null,
   defaultLevel: "project",
   phase: INITIAL_PASTE,
+  recentImport: null,
 };
 
 const states = new Map<string, AgentImportState>();
@@ -167,6 +182,37 @@ function isImporting(phase: AgentImportPhase) {
   return phase.kind === "review" && phase.busy?.kind === "import";
 }
 
+export function openAgentsManager(projectId: string, selection?: AgentsManagerSelection) {
+  if (selection?.kind === "import") {
+    openAgentImport(projectId, "project");
+    return;
+  }
+  const current = read(projectId);
+  write(projectId, {
+    ...current,
+    open: true,
+    selection: selection ?? null,
+    recentImport: null,
+  });
+}
+
+export function selectAgentsManagerItem(projectId: string, selection: AgentsManagerSelection) {
+  const current = read(projectId);
+  const resetResult = current.phase.kind === "result" ? INITIAL_PASTE : current.phase;
+  write(projectId, {
+    ...current,
+    selection,
+    phase: resetResult,
+    recentImport: null,
+  });
+}
+
+export function dismissRecentImport(projectId: string) {
+  const current = read(projectId);
+  if (!current.recentImport) return;
+  write(projectId, { ...current, recentImport: null });
+}
+
 export function openAgentImport(
   projectId: string,
   defaultLevel: AgentsLevel = "project",
@@ -174,27 +220,43 @@ export function openAgentImport(
 ) {
   const current = read(projectId);
   if (isImporting(current.phase) || (!url && current.phase.kind === "result")) {
-    write(projectId, { ...current, open: true, defaultLevel });
+    write(projectId, {
+      ...current,
+      open: true,
+      selection: { kind: "import" },
+      defaultLevel,
+      recentImport: null,
+    });
     return;
   }
   abortInspect(projectId);
   write(projectId, {
     open: true,
+    selection: { kind: "import" },
     defaultLevel,
     phase: { kind: "paste", url: url ?? "", error: null },
+    recentImport: null,
   });
   if (url) void inspectImportUrl(projectId, url);
 }
 
-export function closeAgentImport(projectId: string) {
+export function closeAgentsManager(projectId: string) {
   const current = read(projectId);
   if (isImporting(current.phase)) {
-    write(projectId, { ...current, open: false });
+    write(projectId, { ...current, open: false, recentImport: null });
     return;
   }
   abortInspect(projectId);
-  write(projectId, { ...current, open: false, phase: INITIAL_PASTE });
+  write(projectId, {
+    ...current,
+    open: false,
+    selection: null,
+    phase: INITIAL_PASTE,
+    recentImport: null,
+  });
 }
+
+export const closeAgentImport = closeAgentsManager;
 
 export function setImportUrl(projectId: string, url: string) {
   const current = read(projectId);
@@ -352,14 +414,31 @@ export async function runAgentImport(
         });
         return;
       }
-      write(projectId, {
-        ...latest,
-        phase: {
-          kind: "result",
-          title: review.title,
-          packages: response.packages,
-        },
-      });
+      const firstPkg = response.packages[0];
+      const hasTextOnly = response.packages.some((pkg) => Boolean(pkg.textFiles?.length));
+      if (firstPkg && !hasTextOnly) {
+        write(projectId, {
+          ...latest,
+          selection: {
+            kind: "package",
+            pkg: { level: firstPkg.level, folder: firstPkg.folder },
+          },
+          phase: INITIAL_PASTE,
+          recentImport: {
+            title: review.title,
+            packages: response.packages,
+          },
+        });
+      } else {
+        write(projectId, {
+          ...latest,
+          phase: {
+            kind: "result",
+            title: review.title,
+            packages: response.packages,
+          },
+        });
+      }
       await invalidateAgentReads(queryClient, projectId, accountId);
     } catch {
       const latest = read(projectId);
