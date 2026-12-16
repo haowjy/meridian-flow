@@ -94,7 +94,11 @@ function ImageArtifact({ image }: { image: Extract<ArtifactRef, { type: "image" 
               className="focus-ring block w-full overflow-hidden rounded-md"
               aria-label={t`Close artifact preview`}
             >
-              <img src={image.url} alt={label} className="h-auto w-full" />
+              <img
+                src={image.url}
+                alt={label}
+                className="mx-auto max-h-[70svh] max-w-full rounded-md object-contain"
+              />
             </button>
           </DialogClose>
           {image.label ? (
