@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { DraftListScope } from "@meridian/contracts/drafts";
+import { workDraftName } from "@meridian/contracts/drafts";
 import { readSegment, type TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { Folder as FolderIcon, Loader2, MessageSquare } from "lucide-react";
@@ -30,7 +31,6 @@ import {
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
 import { ChangeKindBadge, DraftFileRow } from "@/features/draft-review/DraftFileRow";
-import { workDraftName } from "@/features/draft-review/draft-names";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
   type ChangeGroup,

@@ -127,24 +127,18 @@ export interface RebindThreadWorkRequest {
   workId: WorkId | null;
 }
 
-export type RebindThreadWorkError =
-  | { code: "thread_unavailable" }
-  | { code: "target_work_unavailable"; workId: WorkId }
-  | { code: "project_mismatch"; workId: WorkId };
-
 export type WorkBindingState = WorkReceiptState & {
   workId: WorkId;
   handle: WorkHandle | null;
 };
 
-export interface RebindThreadWorkResult {
+export interface RebindThreadWorkResponse {
+  draftId: DraftId;
   threadId: ThreadId;
   before: WorkBindingState;
   after: WorkBindingState;
   changed: boolean;
 }
-
-export type RebindThreadWorkResponse = RebindThreadWorkResult;
 
 export { decodeWorkHandle, formatWorkHandle, type WorkHandle } from "../handles.js";
 export * from "./metadata.js";

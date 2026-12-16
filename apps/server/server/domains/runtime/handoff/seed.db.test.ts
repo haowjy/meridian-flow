@@ -1,3 +1,4 @@
+import { newDraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Turn } from "@meridian/contracts/threads";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -156,6 +157,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Seed Test Space",
       });
       await db.insert(schema.threads).values({
+        draftId: newDraftId(),
         id: OWNER_THREAD_ID,
         projectId: PROJECT_ID,
         rootThreadId: OWNER_THREAD_ID,

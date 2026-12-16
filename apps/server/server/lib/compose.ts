@@ -266,6 +266,7 @@ import {
 } from "../domains/tree/index.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { processDetachedWork } from "../shared/detached-work.js";
+import { readDraftLabel, workDraftLabels } from "../shared/draft-owner.js";
 import {
   runAfterDrizzleCommit,
   runInDrizzleSavepoint,
@@ -980,6 +981,7 @@ export async function createProductionApp(input: {
     pendingDraft: workProjectionMutation,
   });
   const workContext = createWorkContextReader({
+    listDrafts: (workId) => workDraftLabels(db, workId),
     threads: threadRepos.threads,
     works: workRepo,
     topPrimaryChats: contextPorts.topPrimaryChats,
@@ -1406,6 +1408,7 @@ export async function createProductionApp(input: {
     eventSink,
   });
   const childRunCoordinator = createChildRunCoordinator({
+    readDraftLabel: (draftId) => readDraftLabel(db, draftId),
     driver: childRunDriver,
     delivery,
     wakes: runClaim,

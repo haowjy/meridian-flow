@@ -2211,8 +2211,7 @@
           "name": "draft_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "NULL"
+          "notNull": true
         },
         "origin_turn_id": {
           "name": "origin_turn_id",

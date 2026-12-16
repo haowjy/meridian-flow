@@ -1,3 +1,4 @@
+import { newDraftId } from "@meridian/contracts";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
   documents,
@@ -65,9 +66,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           draftId: "filefactsa01",
         },
       ]);
-      await db
-        .insert(threads)
-        .values({ id: rootThread, projectId: p, rootThreadId: rootThread, createdByUserId: u });
+      await db.insert(threads).values({
+        draftId: newDraftId(),
+        id: rootThread,
+        projectId: p,
+        rootThreadId: rootThread,
+        createdByUserId: u,
+      });
       await db.insert(treeLists).values([
         { id: scratch, workId: a },
         { id: lineageScratch, rootThreadId: rootThread },

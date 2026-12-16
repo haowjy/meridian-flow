@@ -34,8 +34,11 @@ export function useComposerWorkToolbarControl({
     onChoose: (target) => {
       if (target.id === work.id) return;
       mutation.mutate(target, {
-        onSuccess: () => {
-          if (!accountSignal.aborted) announce(t`This chat now uses ${nameOf(target)}.`);
+        onSuccess: ({ after, changed }) => {
+          if (changed && !accountSignal.aborted) {
+            const current = nameOf({ id: after.workId, name: after.name, isNoWork: !after.handle });
+            announce(t`This chat now uses ${current}.`);
+          }
         },
         onError: (error) => {
           if (accountSignal.aborted || !isMeridianApiError(error) || (error.status ?? 500) >= 500)

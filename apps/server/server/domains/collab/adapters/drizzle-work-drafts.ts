@@ -7,7 +7,7 @@ import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
-import { draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
+import { draftHasLiveChat, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -107,23 +107,25 @@ export function createDrizzleWorkDrafts(
             eq(drafts.projectId, projectId),
             isNull(drafts.deletedAt),
             isNull(works.deletedAt),
-            or(isNotNull(drafts.workId), draftReachesSql(draftsIdColumn, actor, "read")),
+            isNull(works.archivedAt),
+            or(
+              isNotNull(drafts.workId),
+              and(draftHasLiveChat(draftsIdColumn), draftReachesSql(draftsIdColumn, actor, "read")),
+            ),
           ),
         )
         .orderBy(asc(drafts.workId), desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
-      const ids = [...new Set(rows.flatMap((row) => (row.workId ? [row.workId] : [])))];
+      if (rows.length === 0) return [];
       const counts = new Map(
-        (await readableDraftCounts(db, ids, actor)).map((row) => [row.draft_id, row]),
+        (await readableDraftCounts(db, { draftIds: rows.map(({ id }) => id) }, actor)).map(
+          (row) => [row.draft_id, row],
+        ),
       );
       return rows.map((row) => ({
         ...row,
         createdAt: row.createdAt.toISOString(),
-        pendingDocumentCount: row.workId
-          ? (counts.get(row.id)?.documents ?? 0)
-          : row.pendingDocumentCount,
-        pendingFolderCount: row.workId
-          ? (counts.get(row.id)?.folders ?? 0)
-          : row.pendingFolderCount,
+        pendingDocumentCount: counts.get(row.id)?.documents ?? 0,
+        pendingFolderCount: counts.get(row.id)?.folders ?? 0,
       }));
     },
 
@@ -134,7 +136,7 @@ export function createDrizzleWorkDrafts(
           .from(drafts)
           .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
           .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id)),
-        accountId ? readableDraftCounts(db, [workId], accountId) : undefined,
+        accountId ? readableDraftCounts(db, { workIds: [workId] }, accountId) : undefined,
       ]);
       if (!counts) return rows.map(answer);
       const byDraft = new Map(counts.map((count) => [count.draft_id, count]));
@@ -149,8 +151,10 @@ export function createDrizzleWorkDrafts(
 
     async countReadableByWork(workIds, actor) {
       const totals = new Map<WorkId, DraftCounts>();
-      const counts = await readableDraftCounts(db, workIds, actor, { activeOnly: true });
+      if (workIds.length === 0) return totals;
+      const counts = await readableDraftCounts(db, { workIds }, actor, { activeOnly: true });
       for (const { work_id, documents, folders } of counts) {
+        if (!work_id) continue;
         const total = totals.get(work_id) ?? { pendingDocumentCount: 0, pendingFolderCount: 0 };
         total.pendingDocumentCount += documents;
         total.pendingFolderCount += folders;

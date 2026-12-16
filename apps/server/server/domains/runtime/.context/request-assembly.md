@@ -71,8 +71,8 @@ archived-Work rules inline and is appended as a hidden `<system_update>`
 turn whenever the active branch has not been shown one since its last compaction
 (its first turn, a subagent's or fork's first turn, the first turn after
 compaction, or a branch edited before the last shown block) or the workspace
-fingerprint (Work binding/metadata, write mode, attached Spaces) differs from
-the last block shown on that path. That is the only trigger: Work edits, rebinds
+fingerprint (Work binding and metadata, draft labels, write mode, attached
+Spaces) differs from the last block shown on that path. That is the only trigger: Work edits, rebinds
 and write-mode switches enqueue nothing for it. The live fingerprint is read at
 run start, so a change made during a run shows on the next run.
 

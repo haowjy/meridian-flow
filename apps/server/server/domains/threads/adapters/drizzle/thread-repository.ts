@@ -165,7 +165,8 @@ export async function writeThreadCostRecompute(db: DrizzleDb, id: ThreadId) {
 
 async function insertThreadRow(
   db: DrizzleDatabase,
-  values: Omit<typeof schema.threads.$inferInsert, "ref" | "kind" | "aiWriteMode"> & {
+  values: Omit<typeof schema.threads.$inferInsert, "ref" | "kind" | "aiWriteMode" | "draftId"> & {
+    draftId?: DraftId | null;
     kind: ThreadKind;
     aiWriteMode: AiWriteMode;
   },

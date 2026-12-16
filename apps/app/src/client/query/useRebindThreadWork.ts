@@ -34,6 +34,13 @@ export function useRebindThreadWork(projectId: string, threadId: string) {
       }
       return rebindThreadWork(threadId, { workId: work.id });
     },
+    onSuccess: ({ after, draftId }) => {
+      patchThreadWorkBinding(
+        client,
+        { projectId, threadId, workId: after.workId, title: after.name, draftId },
+        accountSignal,
+      );
+    },
     onError: () => {
       if (accountSignal.aborted) return;
       invalidateThreadProjectionDependencies(client, { projectId, threadId });

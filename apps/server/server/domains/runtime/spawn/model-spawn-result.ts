@@ -28,7 +28,8 @@ export function renderSpawnOutput(value: JsonValue): string {
   if (!isSpawnResult(value)) return renderRefusal(value);
   const result = value as SpawnResult;
   const warnings = result.warnings?.map((warning) => `Warning: ${warning}`) ?? [];
-  return [...warnings, renderResult(result, value)].join("\n");
+  const draft = result.draftLabel ? [`Draft: ${JSON.stringify(result.draftLabel)}`] : [];
+  return [...warnings, ...draft, renderResult(result, value)].join("\n");
 }
 
 function renderResult(result: SpawnResult, value: JsonValue): string {

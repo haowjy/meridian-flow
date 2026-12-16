@@ -78,7 +78,6 @@ export const threads = pgTable(
     draftId: text("draft_id")
       .$type<DraftId>()
       .notNull()
-      .default(sql`NULL`)
       .references((): PgColumn => drafts.id),
     originTurnId: uuid("origin_turn_id")
       .$type<TurnId>()

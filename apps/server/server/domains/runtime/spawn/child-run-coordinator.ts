@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
@@ -75,6 +76,7 @@ export interface ChildRunCoordinatorDeps
     activeByoProviders: ReadonlySet<AiProviderId>,
   ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
+  readDraftLabel(draftId: DraftId): Promise<string>;
   repos: {
     threads: Pick<
       ThreadRepository,
@@ -469,6 +471,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       return prepared;
     }
 
+    const placement =
+      request.kind === "spawn"
+        ? { draftLabel: await deps.readDraftLabel(prepared.child.draftId) }
+        : {};
     const cardProps = runCardProps(request, prepared, correlation);
 
     let admitted: TurnId | null = null;
@@ -499,6 +505,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         driver.executeBackground(childRun);
         return {
           status: "background",
+          ...placement,
           execution: childRun.handle.executionTurnId,
           handle: prepared.handle,
           threadId: prepared.child.id,
@@ -533,7 +540,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       const childRun = await driver.admit(prepared, driveInput);
       await onAdmitted(childRun.handle.executionTurnId, childRun.admittedAt);
       const result = await driver.execute(childRun);
-      return prepared.warnings ? { ...result, warnings: prepared.warnings } : result;
+      return {
+        ...result,
+        ...placement,
+        ...(prepared.warnings ? { warnings: prepared.warnings } : {}),
+      };
     } catch (error) {
       if (!admitted) {
         await persistInvocationCard(

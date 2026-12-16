@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
@@ -130,28 +131,27 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
 /** The stored rollups count the origin list only; foreign lists depend on who is asking. */
 export async function readableDraftCounts(
   db: Database,
-  workIds: readonly WorkId[],
+  selection: { workIds: readonly WorkId[] } | { draftIds: readonly DraftId[] },
   actor: UserId,
   options: { activeOnly?: boolean } = {},
 ) {
-  if (!workIds.length) return [];
-  const ids = sql.join(
-    workIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
+  const filter =
+    "workIds" in selection
+      ? sql`d.work_id = ANY(${sql.param(selection.workIds)}::uuid[])`
+      : sql`d.id = ANY(${sql.param(selection.draftIds)}::text[])`;
   const named = sql`SELECT id FROM named`;
   return currentDrizzleDb(db).execute<{
     draft_id: string;
-    work_id: WorkId;
+    work_id: WorkId | null;
     documents: number;
     folders: number;
   }>(sql`
     WITH named AS (
       SELECT d.id, d.project_id, d.work_id FROM drafts d
-      JOIN works w ON w.id = d.work_id
+      LEFT JOIN works w ON w.id = d.work_id
       JOIN projects origin ON origin.id = d.project_id
       JOIN space_members member ON member.space_id = origin.id AND member.user_id = ${actor}::uuid
-      WHERE d.work_id IN (${ids}) AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
+      WHERE ${filter} AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
       ${options.activeOnly ? sql`AND w.archived_at IS NULL AND w.deleted_at IS NULL` : sql``}
     )
     SELECT p.draft_id, d.work_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders

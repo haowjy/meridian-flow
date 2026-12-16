@@ -39,11 +39,14 @@ export default defineEventHandler(async (event) => {
       selectors: { threadId: thread.id },
       body,
     },
-    async () => ({
-      status: "done",
-      threadId: thread.id as ThreadId,
-      ...(await app.threadRepos.threadWorks.setPlacement(thread.id, thread.projectId, selection)),
-    }),
+    async () => {
+      const { draftId, workId } = await app.threadRepos.threadWorks.setPlacement(
+        thread.id,
+        thread.projectId,
+        selection,
+      );
+      return { status: "done", threadId: thread.id as ThreadId, draftId, workId };
+    },
     () => undefined,
   );
 });

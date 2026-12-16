@@ -310,19 +310,6 @@ CREATE FUNCTION public.mint_named_draft() RETURNS trigger
 DECLARE
   draft_project uuid;
 BEGIN
-  -- The server supplies the draft. Bare inserts (including fixtures) can omit it.
-  IF EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
-    RETURN NEW;
-  END IF;
-  IF NEW.draft_id IS NULL AND NEW.parent_thread_id IS NOT NULL THEN
-    SELECT parent.draft_id INTO NEW.draft_id FROM threads parent WHERE parent.id = NEW.parent_thread_id;
-  END IF;
-  IF NEW.draft_id IS NULL THEN
-    NEW.draft_id := (
-      SELECT string_agg(substr('0123456789abcdefghijklmnopqrstuvwxyz', 1 + floor(random() * 36)::int, 1), '')
-      FROM generate_series(1, 12)
-    );
-  END IF;
   INSERT INTO drafts (id, project_id, created_by)
     VALUES (NEW.draft_id, NEW.project_id, NEW.created_by_user_id)
     ON CONFLICT (id) DO NOTHING;

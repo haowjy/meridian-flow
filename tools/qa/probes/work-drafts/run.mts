@@ -170,7 +170,7 @@ try {
     { a: await workCount(a.workId), b: await workCount(b.workId) },
   );
   await raw`delete from threads where draft_id = ${a.draftId} and id <> ${a.threadId}`;
-  await threadWorks.rebindPrimary(a.threadId as ThreadId, b.workId, h.ids.project);
+  await threadWorks.setPlacement(a.threadId as ThreadId, h.ids.project, { workId: b.workId });
   for (let i = 0; i < 40 && (await workCount(b.workId)) !== 0; i++) await sleep(50);
   check(
     (await chatDraft(a.threadId)) === b.draftId &&

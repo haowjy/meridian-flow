@@ -8,9 +8,10 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
+import { workDraftName } from "@meridian/contracts/drafts";
 import { workLifecycleState } from "@meridian/contracts/works";
 import { drafts, threads, works } from "@meridian/database/schema";
-import { and, asc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerIds = { workIds: string[]; draftIds: DraftId[] };
@@ -108,6 +109,26 @@ export function workDefaultDraftSql(): SQL<DraftId | null> {
     WHERE dd.work_id = ${works}.${sql.identifier("id")} AND dd.is_default)`;
 }
 
+const draftLabelColumns = { id: drafts.id, name: drafts.name, isDefault: drafts.isDefault };
+
+export async function workDraftLabels(db: DrizzleDb, workId: WorkId) {
+  const rows = await currentDrizzleDb(db)
+    .select(draftLabelColumns)
+    .from(drafts)
+    .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+    .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
+  return rows.map((row) => ({ id: row.id, label: workDraftName(row) }));
+}
+
+export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<string> {
+  const [draft] = await currentDrizzleDb(db)
+    .select(draftLabelColumns)
+    .from(drafts)
+    .where(eq(drafts.id, draftId));
+  if (!draft) throw new Error(`Draft not found: ${draftId}`);
+  return workDraftName(draft);
+}
+
 export async function resolveChatDraft(
   db: DrizzleDb,
   input: {
@@ -127,22 +148,14 @@ export async function resolveChatDraft(
     FROM works w WHERE w.id = ${input.workId}::uuid AND w.project_id = ${input.projectId}::uuid`)
     : [];
   const namedWork = work && !work.is_no_work ? work : null;
-  const fresh = input.selection === "new";
-  const [byName] =
-    namedWork && input.selection && !fresh
-      ? await tx
-          .select({ id: drafts.id })
-          .from(drafts)
-          .where(
-            and(
-              eq(drafts.workId, namedWork.id),
-              eq(drafts.name, input.selection),
-              isNull(drafts.deletedAt),
-            ),
-          )
-          .orderBy(asc(drafts.createdAt), asc(drafts.id))
-          .limit(1)
-      : [];
+  const label = input.selection?.toLowerCase();
+  const fresh = label === "new";
+  const byName =
+    namedWork && label && !fresh
+      ? (await workDraftLabels(db, namedWork.id)).find(
+          (draft) => draft.label.toLowerCase() === label,
+        )
+      : undefined;
   const requested = byName?.id ?? input.requested ?? input.source ?? null;
   const [named] = requested
     ? await tx
@@ -199,7 +212,7 @@ export async function moveChatDraft(
   db: DrizzleDb,
   threadId: ThreadId,
   workId: WorkId,
-  requested?: DraftId | null,
+  requested?: DraftId,
 ): Promise<boolean> {
   const tx = currentDrizzleDb(db);
   const [row] = await tx.execute<{
@@ -217,7 +230,7 @@ export async function moveChatDraft(
     WHERE t.id = ${threadId}::uuid AND w.id = ${workId}::uuid
   `);
   if (!row) throw new Error("A chat draft move needs an existing chat and Work");
-  if (row.draft_work === row.dest && (requested === undefined || !row.dest)) return false;
+  if (row.draft_work === row.dest && (!requested || !row.dest)) return false;
   requireWriteKeys({ projects: [row.project_id] });
   // Moving the only chat naming a No Work draft must not strand its pending edits.
   const carried = !row.draft_work && !!row.dest && !row.shared;

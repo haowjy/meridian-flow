@@ -32,52 +32,48 @@ export function createDrizzleThreadWorksRepository(
     projectId: ProjectId,
     threadId: ThreadId,
     workId: WorkId,
-    draftId?: DraftId | null,
+    draftId?: DraftId,
   ) {
     const carried = await moveChatDraft(db, threadId, workId, draftId);
     if (carried) workCounts.recountAtCommit(projectId, { workIds: [workId], draftIds: [] });
   }
 
-  async function mutateMembership<T>(
-    threadId: ThreadId,
-    targetWorkId: WorkId,
-    projectId: ProjectId,
-    operation: (input: {
-      activeDb: ReturnType<typeof currentDrizzleDb>;
-      projectId: ProjectId;
-      currentWorkId: WorkId | null;
-    }) => Promise<T>,
-  ): Promise<T> {
-    const writeKeys = { projects: [projectId] };
-    return runInDrizzleTransaction(db, { label: "thread.bind_work", writeKeys }, async () => {
-      const activeDb = currentDrizzleDb(db);
-      const thread = await lockThreadForMutation(db, threadId);
-      if (!thread || thread.deletedAt) throw new ThreadMembershipUnavailableError(threadId);
-      requireWriteKeys({ projects: [thread.projectId] });
-      const [primary] = await activeDb
-        .select({ workId: schema.threadWorks.workId })
-        .from(schema.threadWorks)
-        .where(
-          and(eq(schema.threadWorks.threadId, threadId), eq(schema.threadWorks.isPrimary, true)),
-        );
-      const lifecycles = await readWorkLifecycles(
-        db,
-        primary ? [primary.workId, targetWorkId] : [targetWorkId],
+  async function promote(threadId: ThreadId, workId: WorkId, projectId: ProjectId) {
+    const tx = currentDrizzleDb(db);
+    await tx
+      .update(schema.threadWorks)
+      .set({ isPrimary: false })
+      .where(
+        and(eq(schema.threadWorks.threadId, threadId), eq(schema.threadWorks.isPrimary, true)),
       );
-      for (const [workId, { state }] of lifecycles) {
-        if (state !== "active" && (workId === targetWorkId || state !== "archived")) {
-          throw new WorkLifecycleUnavailableError(workId, state);
-        }
-      }
-      if (lifecycles.get(targetWorkId)?.projectId !== thread.projectId) {
-        throw new ThreadWorkProjectMismatchError(targetWorkId);
-      }
-      return operation({
-        activeDb,
-        projectId: thread.projectId,
-        currentWorkId: primary?.workId ?? null,
+    await tx
+      .insert(schema.threadWorks)
+      .values({ threadId, workId, projectId, isPrimary: true })
+      .onConflictDoUpdate({
+        target: [schema.threadWorks.threadId, schema.threadWorks.workId],
+        set: { isPrimary: true },
       });
-    });
+  }
+
+  async function readPlacement(threadId: ThreadId) {
+    const [row] = await currentDrizzleDb(db)
+      .select({
+        draftId: schema.threads.draftId,
+        workId: schema.threadWorks.workId,
+        noWork: schema.works.isNoWork,
+      })
+      .from(schema.threads)
+      .leftJoin(
+        schema.threadWorks,
+        and(
+          eq(schema.threadWorks.threadId, schema.threads.id),
+          eq(schema.threadWorks.isPrimary, true),
+        ),
+      )
+      .leftJoin(schema.works, eq(schema.works.id, schema.threadWorks.workId))
+      .where(eq(schema.threads.id, threadId));
+    if (!row) throw new ThreadMembershipUnavailableError(threadId);
+    return row;
   }
 
   return {
@@ -87,71 +83,40 @@ export function createDrizzleThreadWorksRepository(
       isPrimary: boolean,
       projectId: ProjectId,
     ): Promise<void> {
-      return mutateMembership(threadId, workId, projectId, async ({ activeDb, projectId }) => {
-        if (isPrimary) {
-          await activeDb
-            .update(schema.threadWorks)
-            .set({ isPrimary: false })
-            .where(
-              and(
-                eq(schema.threadWorks.threadId, threadId),
-                eq(schema.threadWorks.isPrimary, true),
-              ),
-            );
-        }
-
-        await activeDb
-          .insert(schema.threadWorks)
-          .values({
-            threadId,
-            workId,
-            projectId,
-            isPrimary,
-          })
-          .onConflictDoUpdate({
-            target: [schema.threadWorks.threadId, schema.threadWorks.workId],
-            set: { projectId, isPrimary },
-          });
-        if (isPrimary) {
-          await carry(projectId, threadId, workId);
-          chatHints.publishChatRow(threadId);
-        }
-      });
-    },
-
-    async rebindPrimary(threadId, workId, projectId, draftId) {
-      return mutateMembership(
-        threadId,
-        workId,
-        projectId,
-        async ({ activeDb, projectId, currentWorkId }) => {
-          if (currentWorkId === workId) {
-            await carry(projectId, threadId, workId, draftId);
-            if (draftId !== undefined) chatHints.publishChatRow(threadId);
-            return { previousWorkId: currentWorkId, changed: false };
+      return runInDrizzleTransaction(
+        db,
+        { label: "thread.bind_work", writeKeys: { projects: [projectId] } },
+        async () => {
+          const tx = currentDrizzleDb(db);
+          const thread = await lockThreadForMutation(db, threadId);
+          if (!thread || thread.deletedAt) throw new ThreadMembershipUnavailableError(threadId);
+          requireWriteKeys({ projects: [thread.projectId] });
+          const { workId: currentWorkId } = await readPlacement(threadId);
+          const lifecycles = await readWorkLifecycles(
+            db,
+            currentWorkId ? [currentWorkId, workId] : [workId],
+          );
+          for (const [id, { state }] of lifecycles) {
+            if (state !== "active" && (id === workId || state !== "archived")) {
+              throw new WorkLifecycleUnavailableError(id, state);
+            }
           }
-
-          if (currentWorkId) {
-            await activeDb
-              .update(schema.threadWorks)
-              .set({ isPrimary: false })
-              .where(
-                and(
-                  eq(schema.threadWorks.threadId, threadId),
-                  eq(schema.threadWorks.isPrimary, true),
-                ),
-              );
+          if (lifecycles.get(workId)?.projectId !== thread.projectId) {
+            throw new ThreadWorkProjectMismatchError(workId);
           }
-          await activeDb
-            .insert(schema.threadWorks)
-            .values({ threadId, workId, projectId, isPrimary: true })
-            .onConflictDoUpdate({
-              target: [schema.threadWorks.threadId, schema.threadWorks.workId],
-              set: { projectId, isPrimary: true },
-            });
-          await carry(projectId, threadId, workId, draftId);
-          chatHints.publishChatRow(threadId);
-          return { previousWorkId: currentWorkId, changed: true };
+          if (isPrimary) {
+            await promote(threadId, workId, projectId);
+            await carry(projectId, threadId, workId);
+            chatHints.publishChatRow(threadId);
+          } else {
+            await tx
+              .insert(schema.threadWorks)
+              .values({ threadId, workId, projectId, isPrimary: false })
+              .onConflictDoUpdate({
+                target: [schema.threadWorks.threadId, schema.threadWorks.workId],
+                set: { projectId, isPrimary: false },
+              });
+          }
         },
       );
     },
@@ -162,7 +127,13 @@ export function createDrizzleThreadWorksRepository(
         { label: "thread.set_placement", writeKeys: { projects: [projectId] } },
         async () => {
           const tx = currentDrizzleDb(db);
-          const named = "draftId" in selection ? selection.draftId : null;
+          const thread = await lockThreadForMutation(db, threadId);
+          if (thread?.projectId !== projectId) throw new ThreadMembershipUnavailableError(threadId);
+          const before = await readPlacement(threadId);
+          const previousWorkId = before.noWork ? null : before.workId;
+          const unchanged = { draftId: before.draftId, workId: previousWorkId, previousWorkId };
+          if (thread.deletedAt) return unchanged;
+          const named = "draftId" in selection ? selection.draftId : undefined;
           const [target] = named
             ? await tx
                 .select({ id: schema.works.id })
@@ -173,44 +144,38 @@ export function createDrizzleThreadWorksRepository(
                     eq(schema.drafts.id, named),
                     eq(schema.drafts.projectId, projectId),
                     isNull(schema.drafts.deletedAt),
+                    eq(schema.works.projectId, projectId),
                     isNull(schema.works.deletedAt),
                     isNull(schema.works.archivedAt),
                   ),
                 )
-            : "workId" in selection
-              ? await tx
-                  .select({ id: schema.works.id })
-                  .from(schema.works)
-                  .where(
-                    and(
-                      eq(schema.works.projectId, projectId),
-                      selection.workId === null
-                        ? eq(schema.works.isNoWork, true)
-                        : eq(schema.works.id, selection.workId),
-                      isNull(schema.works.deletedAt),
-                      isNull(schema.works.archivedAt),
-                    ),
-                  )
-              : [];
-          if (target) await this.rebindPrimary(threadId, target.id, projectId, named);
-          const [chat] = await tx
-            .select({
-              draftId: schema.threads.draftId,
-              workId: schema.works.id,
-              noWork: schema.works.isNoWork,
-            })
-            .from(schema.threads)
-            .leftJoin(
-              schema.threadWorks,
-              and(
-                eq(schema.threadWorks.threadId, schema.threads.id),
-                eq(schema.threadWorks.isPrimary, true),
-              ),
-            )
-            .leftJoin(schema.works, eq(schema.works.id, schema.threadWorks.workId))
-            .where(and(eq(schema.threads.id, threadId), eq(schema.threads.projectId, projectId)));
-          if (!chat) throw new ThreadMembershipUnavailableError(threadId);
-          return { draftId: chat.draftId, workId: chat.noWork ? null : chat.workId };
+            : await tx
+                .select({ id: schema.works.id })
+                .from(schema.works)
+                .where(
+                  and(
+                    eq(schema.works.projectId, projectId),
+                    "workHandle" in selection
+                      ? eq(schema.works.handle, selection.workHandle)
+                      : "workId" in selection && selection.workId !== null
+                        ? eq(schema.works.id, selection.workId)
+                        : eq(schema.works.isNoWork, true),
+                    isNull(schema.works.deletedAt),
+                    isNull(schema.works.archivedAt),
+                  ),
+                );
+          if (!target || (target.id === before.workId && (!named || named === before.draftId))) {
+            return unchanged;
+          }
+          if (target.id !== before.workId) await promote(threadId, target.id, projectId);
+          await carry(projectId, threadId, target.id, named);
+          chatHints.publishChatRow(threadId);
+          const after = await readPlacement(threadId);
+          return {
+            draftId: after.draftId,
+            workId: after.noWork ? null : after.workId,
+            previousWorkId,
+          };
         },
       );
     },
@@ -232,19 +197,7 @@ export function createDrizzleThreadWorksRepository(
         .from(schema.threads)
         .where(eq(schema.threads.id, threadId));
       if (!thread) throw new ThreadMembershipUnavailableError(threadId);
-      await activeDb
-        .update(schema.threadWorks)
-        .set({ isPrimary: false })
-        .where(
-          and(eq(schema.threadWorks.threadId, threadId), eq(schema.threadWorks.isPrimary, true)),
-        );
-      await activeDb
-        .insert(schema.threadWorks)
-        .values({ threadId, workId, projectId: thread.projectId, isPrimary: true })
-        .onConflictDoUpdate({
-          target: [schema.threadWorks.threadId, schema.threadWorks.workId],
-          set: { projectId: thread.projectId, isPrimary: true },
-        });
+      await promote(threadId, workId, thread.projectId);
       await carry(thread.projectId, threadId, workId);
       chatHints.publishChatRow(threadId);
     },

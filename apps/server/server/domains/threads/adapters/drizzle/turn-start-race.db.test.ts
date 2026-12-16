@@ -1,3 +1,4 @@
+import { newDraftId } from "@meridian/contracts";
 import type { TurnId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { turnGraph } from "../../ports/turn-graph.js";
@@ -51,6 +52,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Turn Start Race",
       });
       await db.insert(schema.threads).values({
+        draftId: newDraftId(),
         rootThreadId: THREAD_ID,
         id: THREAD_ID,
         projectId: PROJECT_ID,
