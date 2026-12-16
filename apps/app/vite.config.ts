@@ -129,6 +129,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
       tsconfigPaths: true,
     },
     optimizeDeps: {
+      // The dependency scan doesn't crawl worker entries: found late, the detector worker's
+      // tokenizer makes Vite re-optimize and reload the page right after the model download.
+      include: ["@huggingface/tokenizers"],
       exclude: ["loro-crdt", "loro-crdt/web", "onnxruntime-web"],
     },
     plugins: [
