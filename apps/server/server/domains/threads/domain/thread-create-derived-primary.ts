@@ -1,4 +1,4 @@
-import { type DraftId, newDraftId } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import type {
   ProjectId,
   PromptBakeId,
@@ -50,7 +50,7 @@ export function buildDerivedPrimaryThreadRow(input: CreateDerivedPrimaryThreadIn
     originType: input.originType,
     originTurnId: input.originTurnId ?? null,
     rootThreadId: newLineage ? input.id : input.source.rootThreadId,
-    draftId: newLineage ? (input.draftId ?? newDraftId()) : input.source.draftId,
+    draftId: newLineage ? (input.draftId ?? input.source.draftId) : input.source.draftId,
     spawnDepth: input.source.spawnDepth,
     spawnStatus: null,
     totalCostUsd: "0",

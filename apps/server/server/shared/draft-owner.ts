@@ -9,8 +9,8 @@ import {
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { workLifecycleState } from "@meridian/contracts/works";
-import { drafts, threads, threadWorks, works } from "@meridian/database/schema";
-import { and, eq, ne, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { drafts, threads, works } from "@meridian/database/schema";
+import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerIds = { workIds: string[]; lineageRootIds: string[] };

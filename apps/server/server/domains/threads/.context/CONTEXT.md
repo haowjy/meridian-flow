@@ -14,8 +14,8 @@ Exactly one primary Work membership is active; No Work is a real Work.
 
 ## Chat visibility
 
-Sharing covers the entire lineage because it shares Scratch and, in No Work, a
-draft. Only the creator can send (Space edit access still applies) and a fork of
+Sharing covers the entire lineage because it shares Scratch and, in No Work, the
+draft its root names. Only the creator can send (Space edit access still applies) and a fork of
 a shared chat is always private, keeping who pays, whose `~/` is accessed, and
 whose MCP sign-ins run tied to one account ([Space Sharing][kb-sharing]). A
 collaborator's fork takes only the settled prefix and a fresh bake (never the
@@ -34,6 +34,15 @@ parent or necessarily the chat the writer acted on.
 forks re-root; spawns and private forks copy the source root. Don't guess a
 missing root. It governs lineage visibility, message grants, restoration
 and purge, and the cascade FK could delete the chat with a different root.
+
+A new root opens on the draft of the chat it came from unless its creator names
+another, so a Handoff or Fork shows the pending edits the writer was looking at.
+For a Handoff that is the chat the writer acted on, not the cutoff owner. A
+collaborator's fork of a shared chat gets a fresh draft: the source writer's
+draft is theirs, like the Scratch and edit targets the fork leaves behind. In No
+Work several roots can therefore name one draft; the earliest root whose lineage
+is live owns it and gives it its handle (`draftOwnerSql`), and it stays writable
+until every lineage naming it is in Trash.
 
 ## Prompt lifetime
 
