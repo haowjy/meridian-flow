@@ -44,7 +44,8 @@ function takenFrom(row: LockedDependency, commit: string, unresolved?: string): 
 }
 
 export type SelectedRoot = { record: ImportRecord; files: Files };
-type Resolved = SelectedRoot & { title: string };
+type ResolvedItem = ReturnType<typeof importSource>["items"][number];
+type Resolved = SelectedRoot & { title: string; items?: ResolvedItem[] };
 type TreeNeed = Extract<Need, { kind: "tree" }>;
 type LevelResolution = { packages: Resolved[]; reachable?: Set<string> };
 
@@ -420,6 +421,11 @@ export async function resolveLevel({
         ...sources.flatMap(({ name, files, source, row, commit }) => {
           if (name === record.name || !source || !row || !commit) return [];
           const prior = held.get(name)?.record;
+          const items = chosenImport(prior)
+            ? source.items
+            : source.items.filter(({ kind, name: slug }) =>
+                selected.get(name)?.has(`${kind}/${slug}`),
+              );
           return [
             {
               record: {
@@ -430,6 +436,7 @@ export async function resolveLevel({
               },
               title: source.name,
               files: chosenImport(prior) ? files : selectedFiles(source, name),
+              items,
             },
           ];
         }),

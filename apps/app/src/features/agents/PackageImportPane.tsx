@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
 import {
@@ -7,12 +7,14 @@ import {
   BookOpen,
   Bot,
   ChevronDown,
+  ChevronRight,
   FileArchive,
   FolderOpen,
   GitBranch,
   Loader2,
+  Package,
 } from "lucide-react";
-import { type DragEvent, type ReactNode, useId, useRef } from "react";
+import { type DragEvent, type ReactNode, useId, useRef, useState } from "react";
 import { useAgentCommands } from "@/client/query/agent-commands";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -383,11 +385,6 @@ function ImportReviewPage({
                 : t`Already in ${scopeLabelOf(level)}`}
             </p>
           ))}
-          {review.dependencies.length > 0 ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t`Also imports: ${review.dependencies.map(({ title, name }) => title || name).join(", ")}`}
-            </p>
-          ) : null}
           {phase.checking ? (
             <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
               <span role="status" className="inline-flex items-center gap-1.5">
@@ -475,7 +472,135 @@ function ImportReviewPage({
           <Trans>No Agents or skills found. The files will import as text.</Trans>
         </p>
       )}
+
+      {review.dependencies.length > 0 ? (
+        <AlsoInstallsSection packageTitle={review.title} dependencies={review.dependencies} />
+      ) : null}
     </>
+  );
+}
+
+function dependencyCountSummary(items: InspectSuccess["dependencies"][number]["items"]): string {
+  const agents = items.filter((item) => item.kind === "agent").length;
+  const skills = items.length - agents;
+  const parts: string[] = [];
+  if (agents > 0) parts.push(plural(agents, { one: "# Agent", other: "# Agents" }));
+  if (skills > 0) parts.push(plural(skills, { one: "# skill", other: "# skills" }));
+  return parts.join(", ");
+}
+
+function AlsoInstallsSection({
+  packageTitle,
+  dependencies,
+}: {
+  packageTitle: string;
+  dependencies: InspectSuccess["dependencies"];
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+        <span>
+          <Trans>Also installs</Trans>
+        </span>
+        <span className="tabular-nums">{dependencies.length}</span>
+      </h3>
+      <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
+        {dependencies.map((dependency) => (
+          <AlsoInstallsRow
+            key={dependency.name}
+            packageTitle={packageTitle}
+            dependency={dependency}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AlsoInstallsRow({
+  packageTitle,
+  dependency,
+}: {
+  packageTitle: string;
+  dependency: InspectSuccess["dependencies"][number];
+}) {
+  const [open, setOpen] = useState(false);
+  const name = dependency.title || dependency.name;
+  const summary = dependencyCountSummary(dependency.items);
+  const orderedItems = [
+    ...dependency.items.filter((item) => item.kind === "agent"),
+    ...dependency.items.filter((item) => item.kind === "skill"),
+  ];
+  const headerContent = (
+    <>
+      {orderedItems.length > 0 ? (
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            "mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+      ) : (
+        <span className="size-4 shrink-0" aria-hidden />
+      )}
+      <Package aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <span className="wrap-anywhere text-sm font-medium text-foreground">{name}</span>
+          {summary ? (
+            <span className="shrink-0 text-xs text-muted-foreground">{summary}</span>
+          ) : null}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {t`Required by ${packageTitle}`}
+        </span>
+      </span>
+    </>
+  );
+
+  return (
+    <li>
+      {orderedItems.length > 0 ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          className="focus-ring flex min-h-9 w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-ink-fill coarse:min-h-11"
+        >
+          {headerContent}
+        </button>
+      ) : (
+        <div className="flex min-h-9 items-start gap-2.5 px-3.5 py-2.5 coarse:min-h-11">
+          {headerContent}
+        </div>
+      )}
+      {open && orderedItems.length > 0 ? (
+        <ul className="divide-y divide-border-subtle border-t border-border-subtle bg-ink-fill/30">
+          {orderedItems.map((item) => {
+            const Icon = item.kind === "agent" ? Bot : BookOpen;
+            return (
+              <li
+                key={`${item.kind}:${item.name}`}
+                className="flex items-start gap-2.5 py-2 pr-3.5 pl-10"
+              >
+                <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block wrap-anywhere text-sm font-medium text-foreground">
+                    {item.name}
+                  </span>
+                  {item.description ? (
+                    <span className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
+                      {item.description}
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </li>
   );
 }
 

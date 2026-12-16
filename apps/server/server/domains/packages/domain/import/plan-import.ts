@@ -69,7 +69,7 @@ export async function planImport(
     focus,
   });
   const plans = await Promise.all(
-    resolved.packages.map(async ({ record, files, title }, index) => {
+    resolved.packages.map(async ({ record, files, title, items }, index) => {
       const prior = (index === 0 ? target : undefined) ?? held.get(record.name);
       const folderName = prior?.record ? prior.folderName : destination(used, record.name);
       const baseline = await loadBaseline(prior?.record?.taken.baseline);
@@ -83,6 +83,7 @@ export async function planImport(
         }),
         folderName,
         title,
+        items,
       };
     }),
   );

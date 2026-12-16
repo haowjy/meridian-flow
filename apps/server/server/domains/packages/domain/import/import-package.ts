@@ -156,10 +156,16 @@ export function createPackageImporter(deps: {
         taken,
         dependencies: dependencies
           .filter(({ record }) => !live.held.has(record.name))
-          .map(({ record, title }) => ({
+          .map(({ record, title, items }) => ({
             name: record.name,
             title,
             ...(record.taken.url ? { url: record.taken.url } : {}),
+            ...(record.taken.version ? { version: record.taken.version } : {}),
+            items: (items ?? []).map(({ kind, name, description }) => ({
+              kind,
+              name,
+              description,
+            })),
           })),
         ...(request.includeTree
           ? {
