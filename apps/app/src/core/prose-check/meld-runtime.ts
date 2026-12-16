@@ -1,3 +1,4 @@
+import { i18n } from "@/lib/i18n";
 import { DEBUG_FEATURE_ALLOWED } from "../debug-gate";
 import {
   type Backend,
@@ -34,6 +35,10 @@ const WATCHDOG_GPU_TIMEOUT_MS = 25_000;
 const WATCHDOG_CPU_TIMEOUT_MS = 45_000;
 const IDLE_UNLOAD_MS = 3 * 60 * 1000;
 const HIDDEN_GRACE_MS = 5_000;
+
+function isEnglishLocale(): boolean {
+  return i18n.locale === "en";
+}
 
 function isFakeScorerEnabled(): boolean {
   if (!DEBUG_FEATURE_ALLOWED || typeof localStorage === "undefined") return false;
@@ -78,6 +83,7 @@ function isTabVisible(): boolean {
 class MeldRuntimeController {
   private state: DetectorState | null = null;
   private capabilities: DeviceCapabilities | null = null;
+  private capabilitiesPromise: Promise<DeviceCapabilities> | null = null;
   private listeners = new Set<() => void>();
   private ready: Promise<void> | null = null;
   private refreshSeq = 0;
@@ -127,14 +133,22 @@ class MeldRuntimeController {
       this.hiddenTimer = null;
       void this.refresh();
     });
-    if (!isFakeScorerEnabled()) {
-      this.capabilities = await probeDeviceCapabilities();
-    }
+    i18n.on("change", () => {
+      void this.refresh();
+    });
     await this.refresh();
   }
 
-  /** Re-derives this tab's state from the shared install, preference and failure record. */
+  /** Re-derives this tab's state from the locale, shared install, preference and failure record. */
   private async refresh(): Promise<void> {
+    // The latest refresh wins: any later call, even one that returns early, discards this one.
+    const seq = ++this.refreshSeq;
+    if (!isEnglishLocale()) {
+      this.downloadAbort?.abort();
+      this.unloadWorker();
+      this.emit({ kind: "unsupported", reason: "language", cached: false });
+      return;
+    }
     if (isFakeScorerEnabled()) {
       this.emit({
         kind: "installed",
@@ -144,9 +158,12 @@ class MeldRuntimeController {
       });
       return;
     }
+    if (this.downloadAbort) return;
+    if (!this.capabilities) {
+      this.capabilitiesPromise ??= probeDeviceCapabilities();
+      this.capabilities = await this.capabilitiesPromise;
+    }
     const caps = this.capabilities;
-    if (!caps || this.downloadAbort) return;
-    const seq = ++this.refreshSeq;
     const installed = await isModelInstalled();
     const backend = caps.kind === "capable" ? await selectBackend(caps) : null;
     if (seq !== this.refreshSeq || this.downloadAbort) return;
