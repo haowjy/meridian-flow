@@ -20,6 +20,29 @@ type DraftFileSummaryInput = Pick<
 
 export type FileChangeView = "changes" | "draft" | "live";
 
+export type ChangeBadgeKind = "new" | "deleted" | "moved" | "renamed";
+
+export function fileChangeBadge(item: DraftFileSummaryInput): ChangeBadgeKind | null {
+  if (item.isNew) return "new";
+  if (item.tree?.deleted) return "deleted";
+  if (item.tree?.movedFrom && item.contextLocation) {
+    const from = item.tree.movedFrom;
+    const to = item.contextLocation;
+    const moved = from.scheme !== to.scheme || folderOf(from.path) !== folderOf(to.path);
+    if (moved) return "moved";
+    if (nameOf(from) !== nameOf(to)) return "renamed";
+  }
+  return null;
+}
+
+export function folderChangeBadge(change: FolderChange): ChangeBadgeKind | null {
+  if (change.kind === "new") return "new";
+  if (change.kind === "deleted") return "deleted";
+  if (change.moved) return "moved";
+  if (change.was) return "renamed";
+  return null;
+}
+
 const nameOf = (location: DisplayLocation | null | undefined) =>
   (location && titleFromPath(location.path)) || t`Untitled document`;
 
