@@ -44,12 +44,14 @@ export function Picker({
   label,
   busy,
   onEscape,
+  className,
   ref,
   children,
 }: {
   label?: string;
   busy?: boolean;
   onEscape?: () => void;
+  className?: string;
   ref?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
@@ -69,7 +71,7 @@ export function Picker({
       role="group"
       aria-label={label}
       aria-busy={busy}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5"
+      className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-1.5", className)}
       onKeyDown={handleKeyDown}
     >
       {children}

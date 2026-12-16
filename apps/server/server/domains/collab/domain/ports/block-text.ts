@@ -7,6 +7,13 @@ import type {
   TreeList,
 } from "../../../tree/index.js";
 
+export type DocumentStatRow = {
+  id: DocumentId;
+  updatedAt: Date;
+  wordCount: number | null;
+  sizeBytes: number | null;
+};
+
 export type BlockText = {
   grepTexts(ids: DocumentId[], reader: { draft: DraftId | null }): Promise<Map<DocumentId, string>>;
   wordCounts(ids: DocumentId[]): Promise<Map<DocumentId, number>>;
@@ -14,6 +21,7 @@ export type BlockText = {
   listProperties(
     list: TreeList,
   ): Promise<Array<{ id: DocumentId; properties: Record<string, JsonValue> }>>;
+  listDocumentStats(list: TreeList): Promise<DocumentStatRow[]>;
   chapterLinkSummaries: ReadChapterLinkSummaries;
   proseNoteLinks: ReadProseNoteLinks;
 };

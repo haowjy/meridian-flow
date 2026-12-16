@@ -33,6 +33,10 @@ export function apiProjectRecentDocumentsPath(projectId: string): string {
   return `${apiProjectPath(projectId)}/recent-documents`;
 }
 
+export function apiProjectDocumentStatsPath(projectId: string): string {
+  return `${apiProjectPath(projectId)}/document-stats`;
+}
+
 export function apiProjectDocumentAddressPath(
   projectId: string,
   scheme: ProjectContextTreeScheme,

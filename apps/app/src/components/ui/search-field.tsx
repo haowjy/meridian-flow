@@ -12,6 +12,7 @@ export function SearchField({
   placeholder,
   disabled,
   onSubmit,
+  onDismiss,
   listItem,
   size = "default",
   className,
@@ -23,11 +24,13 @@ export function SearchField({
   placeholder?: string;
   disabled?: boolean;
   onSubmit?: () => void;
+  onDismiss?: () => void;
   listItem?: boolean;
   size?: "default" | "xs";
   className?: string;
 }) {
   const compact = size === "xs";
+  const showClear = !disabled && (Boolean(value) || Boolean(onDismiss));
   return (
     <div
       className={cn(
@@ -52,11 +55,17 @@ export function SearchField({
         placeholder={placeholder ?? label}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={
-          onSubmit
+          onSubmit || onDismiss
             ? (event) => {
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                onSubmit();
+                if (event.nativeEvent.isComposing) return;
+                if (onSubmit && event.key === "Enter") {
+                  event.preventDefault();
+                  onSubmit();
+                } else if (onDismiss && event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onDismiss();
+                }
               }
             : undefined
         }
@@ -68,14 +77,18 @@ export function SearchField({
           "border-transparent focus-visible:border-transparent",
         )}
       />
-      {value && !disabled ? (
+      {showClear ? (
         <button
           type="button"
-          aria-label={t`Clear search`}
-          title={t`Clear search`}
+          aria-label={onDismiss ? t`Close search` : t`Clear search`}
+          title={onDismiss ? t`Close search` : t`Clear search`}
           onClick={(event) => {
-            onChange("");
-            event.currentTarget.parentElement?.querySelector("input")?.focus();
+            if (onDismiss) {
+              onDismiss();
+            } else {
+              onChange("");
+              event.currentTarget.parentElement?.querySelector("input")?.focus();
+            }
           }}
           className={cn(
             "focus-ring absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground coarse:size-11 coarse:right-0",

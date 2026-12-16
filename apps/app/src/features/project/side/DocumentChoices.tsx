@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { FilePlus } from "lucide-react";
+import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
@@ -36,9 +36,15 @@ import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestion
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import { projectAddressHref } from "../routing/project-address";
 import {
+  BrowseColumnBar,
+  BrowseColumnButton,
+  type ColumnSort,
+  compareBrowseNames,
   SideExplorerBreadcrumbs,
   SideExplorerHeader,
   SideExplorerList,
+  toggleBrowseSort,
+  useBrowseList,
   useSideExplorer,
 } from "./SideExplorer";
 
@@ -47,6 +53,9 @@ const FIND_LIMIT = 24;
 const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
 const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
 const NONE: readonly EntryAction[] = [];
+
+type RecentSort = ColumnSort<"opened" | "name">;
+const DEFAULT_RECENT_SORT: RecentSort = { by: "opened", dir: "desc" };
 
 function recentDocumentHref(item: AccountRecentItem, projectId: string | undefined): string | null {
   if (!projectId || item.address.kind !== "document") return null;
@@ -104,19 +113,45 @@ export function DocumentChoices({
       ? "loading"
       : "ready";
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const [recentSort, setRecentSort] = useState<RecentSort>(DEFAULT_RECENT_SORT);
+  const showColumns = Boolean(toolbarLeading);
   const search = query.trim();
-  const found = search
-    ? matchFileSuggestions(
-        FIND_SCHEMES.flatMap((scheme) =>
-          (trees[scheme].tree?.files() ?? []).flatMap((file) =>
-            (!editableOnly || file.editable) && searchableProsePath(file.path)
-              ? [fileSuggestion(scheme, file)]
-              : [],
+  const browseSearching = showColumns && searchOpen;
+  const browse = useBrowseList(explorer, {
+    showColumns,
+    search: browseSearching ? query : null,
+    editableOnly,
+  });
+  const currentFolderId = explorer.folder?.id ?? null;
+  useEffect(() => {
+    setSearchOpen(false);
+    setQuery("");
+  }, [currentFolderId]);
+  const openSearch = () => {
+    setSearchOpen(true);
+    requestAnimationFrame(() => searchInputRef.current?.focus());
+  };
+  const closeSearch = () => {
+    setQuery("");
+    setSearchOpen(false);
+    requestAnimationFrame(() => searchTriggerRef.current?.focus());
+  };
+  const found =
+    !showColumns && search
+      ? matchFileSuggestions(
+          FIND_SCHEMES.flatMap((scheme) =>
+            (trees[scheme].tree?.files() ?? []).flatMap((file) =>
+              (!editableOnly || file.editable) && searchableProsePath(file.path)
+                ? [fileSuggestion(scheme, file)]
+                : [],
+            ),
           ),
-        ),
-        query,
-      ).slice(0, FIND_LIMIT)
-    : [];
+          query,
+        ).slice(0, FIND_LIMIT)
+      : [];
   const tabs = showOpenTabs
     ? openTabs.filter(
         ({ document }) => !editableOnly || document.kind === "new" || document.editable,
@@ -126,6 +161,15 @@ export function DocumentChoices({
   const recents = recent.documents
     .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))
     .slice(0, RECENT_LIMIT);
+  if (showColumns) {
+    const sign = recentSort.dir === "asc" ? 1 : -1;
+    recents.sort((a, b) => {
+      const byName = compareBrowseNames(a.name, b.name);
+      if (recentSort.by === "name") return sign * byName;
+      const opened = Date.parse(a.openedAt) - Date.parse(b.openedAt);
+      return opened !== 0 ? sign * opened : byName;
+    });
+  }
   const row = (
     documentId: string,
     name: string,
@@ -148,12 +192,19 @@ export function DocumentChoices({
     );
   };
   const submitSearch = () => {
+    if (showColumns) {
+      const first = browse.rows[0];
+      if (!first) return;
+      if (first.node.folder) explorer.jumpAndFocus(first.node.id);
+      else choose(first.node.documentId ?? first.node.id);
+      return;
+    }
     const first = found[0];
     if (first) choose(first.entryId);
   };
   const results = (
     <PickerResults bound="fill">
-      {search ? (
+      {!showColumns && search ? (
         <PickerSection
           label={t`Results`}
           state={
@@ -179,7 +230,7 @@ export function DocumentChoices({
         </PickerSection>
       ) : (
         <>
-          {!inFolder && tabs.length > 0 ? (
+          {!inFolder && !browseSearching && tabs.length > 0 ? (
             <PickerSection>
               {tabs.map(({ document }) =>
                 row(document.documentId, document.name, {
@@ -192,7 +243,15 @@ export function DocumentChoices({
               )}
             </PickerSection>
           ) : null}
+          <SideExplorerList
+            explorer={explorer}
+            current={current}
+            onPick={choose}
+            list={browse}
+            showColumns={showColumns}
+          />
           {!inFolder &&
+          !browseSearching &&
           (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
             <PickerSection
               label={t`Recently opened`}
@@ -206,6 +265,27 @@ export function DocumentChoices({
                     message={<Trans>Couldn't load recent documents.</Trans>}
                     onRetry={recent.refetch}
                   />
+                ) : showColumns && recents.length > 0 ? (
+                  <BrowseColumnBar>
+                    <BrowseColumnButton
+                      align="left"
+                      active={recentSort.by === "name"}
+                      dir={recentSort.dir}
+                      onClick={() => setRecentSort((prev) => toggleBrowseSort(prev, "name", "asc"))}
+                    >
+                      <Trans>Name</Trans>
+                    </BrowseColumnButton>
+                    <BrowseColumnButton
+                      active={recentSort.by === "opened"}
+                      dir={recentSort.dir}
+                      onClick={() =>
+                        setRecentSort((prev) => toggleBrowseSort(prev, "opened", "desc"))
+                      }
+                      className="w-24"
+                    >
+                      <Trans>Opened</Trans>
+                    </BrowseColumnButton>
+                  </BrowseColumnBar>
                 ) : undefined
               }
             >
@@ -218,6 +298,7 @@ export function DocumentChoices({
                     now={now}
                     projectId={project?.id}
                     linkable={recentLinks}
+                    showColumns={showColumns}
                     onChoose={choose}
                     onDelete={deleteEntries}
                   />
@@ -225,12 +306,6 @@ export function DocumentChoices({
               </RecentChoiceSelection>
             </PickerSection>
           ) : null}
-          <SideExplorerList
-            explorer={explorer}
-            label={t`Browse`}
-            current={current}
-            onPick={choose}
-          />
         </>
       )}
     </PickerResults>
@@ -263,22 +338,46 @@ export function DocumentChoices({
     );
   }
   return (
-    <Picker label={t`Documents`}>
+    <Picker label={t`Documents`} className="gap-0">
       <div className="@container flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11">
         {toolbarLeading}
         <ToolbarDivider />
-        <SideExplorerBreadcrumbs explorer={explorer} showRoot />
-        <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
-          <SearchField
-            size="xs"
-            listItem
-            value={query}
-            onChange={setQuery}
-            onSubmit={submitSearch}
-            label={t`Find a document`}
-            placeholder={t`Find`}
-            className="w-24 @md:w-52"
-          />
+        <div className={cn("min-w-0 flex-1 items-center", searchOpen ? "hidden @md:flex" : "flex")}>
+          <SideExplorerBreadcrumbs explorer={explorer} showRoot />
+        </div>
+        <div
+          className={cn(
+            "flex items-center gap-1",
+            searchOpen
+              ? "min-w-0 flex-1 @md:ml-auto @md:flex-none @md:pl-2"
+              : "ml-auto shrink-0 pl-2",
+          )}
+        >
+          {searchOpen ? (
+            <SearchField
+              ref={searchInputRef}
+              size="xs"
+              listItem
+              value={query}
+              onChange={setQuery}
+              onSubmit={submitSearch}
+              onDismiss={closeSearch}
+              label={t`Find a document`}
+              placeholder={t`Find a document`}
+              className="min-w-0 flex-1 @md:w-56 @md:flex-none"
+            />
+          ) : (
+            <IconButton
+              ref={searchTriggerRef}
+              variant="ghost"
+              size="xs"
+              label={t`Find a document`}
+              onClick={openSearch}
+              className="shrink-0"
+            >
+              <Search aria-hidden />
+            </IconButton>
+          )}
           {onNewDocument ? (
             <IconButton
               variant="ghost"
@@ -292,7 +391,12 @@ export function DocumentChoices({
           ) : null}
         </div>
       </div>
-      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col p-2", contentClassName)}>
+      <div
+        className={cn(
+          "@container flex min-h-0 min-w-0 flex-1 flex-col px-2 pt-0 pb-2",
+          contentClassName,
+        )}
+      >
         {notice}
         {results}
       </div>
@@ -361,6 +465,7 @@ function RecentChoiceRow({
   now,
   projectId,
   linkable,
+  showColumns = false,
   onChoose,
   onDelete,
 }: {
@@ -369,6 +474,7 @@ function RecentChoiceRow({
   now: number;
   projectId: string | undefined;
   linkable: boolean;
+  showColumns?: boolean;
   onChoose: (documentId: string) => void;
   onDelete: (entries: readonly DragEntry[]) => void;
 }) {
@@ -399,6 +505,8 @@ function RecentChoiceRow({
   });
   const Icon = fileKindIcon(item.name);
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
+  const place = address ? documentPlace(address.scheme, address.path) : null;
+  const elapsed = formatElapsed(item.openedAt, now);
   const rowNode = (
     <ListRow
       density="menu"
@@ -410,19 +518,29 @@ function RecentChoiceRow({
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       title={item.name}
       suffix={address ? twinSuffix(address.path) : undefined}
+      trailing={
+        showColumns ? (
+          <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+            {place ? (
+              <span className="hidden max-w-64 truncate text-right @md:inline-block">{place}</span>
+            ) : null}
+            <span className="inline-block w-24 truncate text-right tabular-nums">{elapsed}</span>
+          </span>
+        ) : undefined
+      }
       meta={
-        address ? (
+        showColumns ? undefined : place ? (
           <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
-            <span className="min-w-0 truncate">{documentPlace(address.scheme, address.path)}</span>
+            <span className="min-w-0 truncate">{place}</span>
             <span aria-hidden className="shrink-0">
               ·
             </span>
             <span aria-hidden className="shrink-0 tabular-nums">
-              {formatElapsed(item.openedAt, now)}
+              {elapsed}
             </span>
           </span>
         ) : (
-          formatElapsed(item.openedAt, now)
+          elapsed
         )
       }
     />

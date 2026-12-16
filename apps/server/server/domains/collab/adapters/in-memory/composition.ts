@@ -149,6 +149,7 @@ export function createInMemoryCollabDomain(
           wordCounts: async () => new Map(),
           properties: async () => new Map(),
           listProperties: async () => [],
+          listDocumentStats: async () => [],
           chapterLinkSummaries: async () => ({ fresh: [], staleIds: [] }),
           proseNoteLinks: async () => [],
         },
