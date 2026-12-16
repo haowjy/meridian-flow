@@ -15,23 +15,30 @@ Three machines. The device state is shared by every tab; the worker and the queu
 ## Device state
 
 Follows [Load status](../../../../../../.context/state-machines/load-status.md). It is never
-stored per tab: `refresh()` derives it from the Cache API (installed = all four files), the
-`flow:meld-enabled` preference and the failure record. It runs at bootstrap, when the tab becomes
-visible, and on a `storage` event for `flow:meld-device-change`, which install commit, Remove and
-On/Off all write. While this tab downloads, the download's outcome refreshes instead.
+stored per tab: `refresh()` derives it from the active Lingui locale (`i18n.locale === "en"`),
+the Cache API (installed = all four files), the `flow:meld-enabled` preference and the failure
+record. It runs at bootstrap, on `i18n` `"change"` events, when the tab becomes visible, and on
+a `storage` event for `flow:meld-device-change`, which install commit, Remove and On/Off all write.
+While this tab downloads, the download's outcome refreshes instead.
+
+MELD is trained on English, so non-English locales emit `unsupported` (`reason: "language"`),
+abort any active download and unload the worker without deleting cached weights, and hide all
+AI check surfaces including the Settings row (unlike device-unsupported, which offers Remove).
 
 ```mermaid
 stateDiagram-v2
-  [*] --> unsupported: mobile, < 4 GB, or no usable tier
-  [*] --> not_downloaded: capable, not cached
-  [*] --> installed: cached
+  [*] --> unsupported: locale != "en", mobile, < 4 GB, or no usable tier
+  [*] --> not_downloaded: en + capable, not cached
+  [*] --> installed: en + cached
 
   not_downloaded --> downloading: Download or Retry
   downloading --> installed: outcome ok (this tab committed, or another tab had)
   downloading --> not_downloaded: outcome cancelled or failed (lastError)
 
   installed --> not_downloaded: Remove here or elsewhere, or files gone
-  unsupported --> not_downloaded: Remove (if capable)
+  installed --> unsupported: locale != "en"
+  unsupported --> not_downloaded: Remove (if capable), or locale -> "en" (not cached)
+  unsupported --> installed: locale -> "en" (cached)
 ```
 
 `installed` carries `enabled` (On/Off) and `runtime`:
