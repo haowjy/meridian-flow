@@ -105,7 +105,6 @@ export function ReviewBar() {
               discard: deleted ? t`Restore file` : t`Discard file`,
               apply: t`Apply file`,
             }}
-            words={deleted ? { discard: t`Restore file` } : undefined}
             density="full"
             showApplyIcon
             touch={touch}

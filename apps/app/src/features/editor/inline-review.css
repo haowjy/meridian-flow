@@ -145,6 +145,15 @@
   transition: opacity 120ms ease;
 }
 
+/* Bridge the 2px gap between a hovered block and its action pill so pointer travel doesn't drop :hover. */
+.meridian-editor .ProseMirror .meridian-review-pair::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: 4px;
+}
+
 .meridian-editor .ProseMirror .meridian-review-act {
   display: inline-flex;
   align-items: center;
@@ -237,14 +246,25 @@
   -webkit-user-select: none;
 }
 
+.meridian-editor-shell {
+  --review-side-gutter: 2.75rem;
+  --review-side-max: 76rem;
+  --review-side-inset: 3rem;
+}
+
+.meridian-review-side-header {
+  --review-centring: max(0px, (100% - var(--review-side-max)) / 2);
+  padding-inline: calc(var(--review-centring) + var(--review-side-inset));
+  column-gap: var(--review-side-gutter);
+}
+
 .meridian-editor .ProseMirror.meridian-review-side {
-  --review-gutter: 2.75rem;
-  --review-centring: max(0px, (100% - 76rem) / 2);
-  padding-left: calc(var(--review-centring) + 3rem);
-  padding-right: calc(var(--review-centring) + 3rem);
+  --review-centring: max(0px, (100% - var(--review-side-max)) / 2);
+  padding-left: calc(var(--review-centring) + var(--review-side-inset));
+  padding-right: calc(var(--review-centring) + var(--review-side-inset));
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: var(--review-gutter);
+  column-gap: var(--review-side-gutter);
   row-gap: 0.75em;
   align-items: stretch;
   align-content: start;
@@ -267,7 +287,7 @@
 }
 
 .meridian-editor .ProseMirror.meridian-review-side .meridian-review-pair {
-  right: calc(-100% - var(--review-gutter));
+  right: calc(-100% - var(--review-side-gutter));
 }
 
 .meridian-editor .ProseMirror .meridian-review-pair:hover,

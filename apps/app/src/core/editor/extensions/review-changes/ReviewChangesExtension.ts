@@ -247,8 +247,19 @@ function wrapDomRemovedSpans(
   }
 }
 
+const serializers = new WeakMap<Schema, DOMSerializer>();
+
+function serializerFor(schema: Schema): DOMSerializer {
+  let serializer = serializers.get(schema);
+  if (!serializer) {
+    serializer = DOMSerializer.fromSchema(schema);
+    serializers.set(schema, serializer);
+  }
+  return serializer;
+}
+
 function serializeBlock(schema: Schema, node: Node, nesting: Nesting): HTMLElement {
-  const element = DOMSerializer.fromSchema(schema).serializeNode(node) as HTMLElement;
+  const element = serializerFor(schema).serializeNode(node) as HTMLElement;
   const id = node.attrs.id;
   // The draft column draws the same block ids; only the editable copy may carry them.
   element.removeAttribute("data-block-id");
@@ -371,10 +382,10 @@ function hasPairActions(config: ReviewChangesConfig): boolean {
   return config.canDiscard !== false || config.canApply !== false;
 }
 
-function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement | null {
-  if (!hasPairActions(config)) return null;
+function buildPairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement {
   const pair = document.createElement("span");
   pair.className = "meridian-review-pair";
+  pair.contentEditable = "false";
   const button = (kind: string, label: string, act: () => void) => {
     const element = document.createElement("button");
     element.type = "button";
@@ -407,6 +418,10 @@ function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement |
   ];
   pair.append(...buttons);
   return pair;
+}
+
+function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement | null {
+  return hasPairActions(config) ? buildPairElement(row, config) : null;
 }
 
 function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, view: EditorView) {
@@ -675,25 +690,20 @@ function buildDecorations(
       if (!node) return;
       rowed.add(paragraph.id);
       const addedBlock = paragraph.kind === "added" ? " meridian-review-added" : "";
-      const inlineRowClass = inlinePara ? " meridian-review-inline-row" : "";
       decorations.push(
         Decoration.node(pos, pos + node.nodeSize, {
-          class: `meridian-review-draft${addedBlock}${inlineRowClass}${tone}`,
+          class: `meridian-review-draft${addedBlock}${tone}`,
           "data-review-row": row.id,
         }),
       );
       if (inlinePara && !pairPlaced && hasPairActions(config)) {
         pairPlaced = true;
         decorations.push(
-          Decoration.widget(
-            pos + node.nodeSize - 1,
-            () => pairElement(row, config) ?? document.createElement("span"),
-            {
-              side: 1000,
-              key: `pair:${drawn}`,
-              ...reviewCellEvents,
-            },
-          ),
+          Decoration.widget(pos + node.nodeSize - 1, () => buildPairElement(row, config), {
+            side: 1000,
+            key: `pair:${drawn}`,
+            ...reviewCellEvents,
+          }),
         );
       }
       if (!node.isTextblock || node.type.name === "frontmatter") return;
