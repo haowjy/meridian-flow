@@ -18,9 +18,10 @@ import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
 import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import { AgentFileState } from "@/features/agents/AgentFileState";
+import { useOptionalDraftReview } from "@/features/draft-review/DraftReviewProvider";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
 import { ReviewEscapeScope } from "@/features/draft-review/ReviewEscapeScope";
-import { useReviewMode } from "@/features/draft-review/review-mode";
+import { useDraftPage, useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
   DocumentStatePortal,
@@ -487,10 +488,15 @@ export function TrashedDocumentHost({
 }
 
 function useEndedWork(projectId: string, document: OpenDocument): Work | null {
-  const state = useWorkState(
-    projectId,
-    document.kind !== "new" && document.scheme === "scratch" ? document.workId : null,
-  );
+  const reviewWork = useOptionalDraftReview()?.controller.work ?? null;
+  const page = useDraftPage();
+  const workId =
+    document.kind !== "new" && document.scheme === "scratch"
+      ? document.workId
+      : page?.documentId === document.documentId && reviewWork
+        ? reviewWork.id
+        : null;
+  const state = useWorkState(projectId, workId);
   return state.kind === "ended" ? state.work : null;
 }
 
