@@ -29,11 +29,7 @@ import {
   noticeAction,
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
-import {
-  type ChangeBadgeKind,
-  ChangeKindBadge,
-  DraftFileRow,
-} from "@/features/draft-review/DraftFileRow";
+import { ChangeKindBadge, DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { workDraftName } from "@/features/draft-review/draft-names";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
@@ -44,7 +40,11 @@ import {
   landingFaultSentence,
   type WorkTreeChanges,
 } from "@/features/draft-review/tree-groups";
-import { folderChangeTooltip, hasApply } from "@/features/draft-review/tree-line";
+import {
+  folderChangeBadge,
+  folderChangeTooltip,
+  hasApply,
+} from "@/features/draft-review/tree-line";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
@@ -548,14 +548,7 @@ function FolderGroupRow({
 }) {
   const { name, change } = folder;
   const isCommentFolder = readSegment(name).name === COMMENT_FOLDER;
-  const badgeKind: ChangeBadgeKind | null =
-    change.kind === "new"
-      ? "new"
-      : change.kind === "deleted"
-        ? "deleted"
-        : change.moved || change.was
-          ? "moved"
-          : null;
+  const badgeKind = folderChangeBadge(change);
   const trailing =
     badgeKind || files.length > 0 ? (
       <span className="inline-flex shrink-0 items-center gap-1">

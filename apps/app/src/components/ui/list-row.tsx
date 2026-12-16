@@ -200,7 +200,11 @@ export function ListRow({
       {/* Always wrapped: a row gaining or losing its tooltip must not remount the focused control. */}
       <Tooltip open={tooltip ? undefined : false}>
         <TooltipTrigger asChild>{control}</TooltipTrigger>
-        {tooltip ? <TooltipContent side="right">{tooltip}</TooltipContent> : null}
+        {tooltip ? (
+          <TooltipContent side="right" sideOffset={actions || menu ? 54 : undefined}>
+            {tooltip}
+          </TooltipContent>
+        ) : null}
       </Tooltip>
       {accessory}
       {notice}

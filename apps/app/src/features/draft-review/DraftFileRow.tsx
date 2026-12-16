@@ -15,34 +15,29 @@ import { draftCopyView } from "./copy-view";
 import { DraftImagePreview } from "./DraftImagePreview";
 import { ReviewActions } from "./ReviewActions";
 import { landingFaultSentence } from "./tree-groups";
-import { fileChangeLine, opensAsDocument } from "./tree-line";
+import {
+  type ChangeBadgeKind,
+  fileChangeBadge,
+  fileChangeLine,
+  opensAsDocument,
+} from "./tree-line";
 import type { WorkDraftCommands } from "./usePressCommands";
 
-export type ChangeBadgeKind = "new" | "deleted" | "moved";
-
 export function ChangeKindBadge({ kind }: { kind: ChangeBadgeKind | null }) {
-  if (kind === "new") {
-    return (
-      <Chip kind="count" tone="jade" className="rounded-sm">
-        {t`New`}
-      </Chip>
-    );
-  }
-  if (kind === "deleted") {
-    return (
-      <Chip kind="count" tone="destructive" className="rounded-sm">
-        {t`Del`}
-      </Chip>
-    );
-  }
-  if (kind === "moved") {
-    return (
-      <Chip kind="count" tone="neutral" className="rounded-sm">
-        {t`Moved`}
-      </Chip>
-    );
-  }
-  return null;
+  if (!kind) return null;
+  const spec =
+    kind === "new"
+      ? { tone: "jade" as const, label: t`New` }
+      : kind === "deleted"
+        ? { tone: "destructive" as const, label: t`Del` }
+        : kind === "renamed"
+          ? { tone: "neutral" as const, label: t`Renamed` }
+          : { tone: "neutral" as const, label: t`Moved` };
+  return (
+    <Chip kind="count" tone={spec.tone} className="rounded-sm">
+      {spec.label}
+    </Chip>
+  );
 }
 
 export function DraftFileRow({
@@ -109,14 +104,8 @@ export function DraftFileRow({
     } else if (imageOpenable) setPreviewing(true);
   };
   const deleted = file.item.tree?.deleted === true;
-  const badgeKind: ChangeBadgeKind | null = file.item.isNew
-    ? "new"
-    : deleted
-      ? "deleted"
-      : file.item.tree?.movedFrom && file.item.contextLocation
-        ? "moved"
-        : null;
-  const tooltip = fileChangeLine(file.item) ?? undefined;
+  const badgeKind = fileChangeBadge(file.item);
+  const tooltip = badgeKind ? (fileChangeLine(file.item) ?? undefined) : undefined;
   return (
     <li data-change-row={file.documentId}>
       <ListRow
