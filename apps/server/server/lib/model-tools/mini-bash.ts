@@ -4,6 +4,7 @@ import { isFileAccessDenied } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type Base, flush, mergedEvidence, shownInCall } from "./bash-flush.js";
+import { evaluateBashPolicy } from "./bash-policy.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
 import type { FlowEntry, FlowTree, FlowWriteDenial } from "./mini-bash-fs.js";
@@ -154,6 +155,12 @@ export function createBashHandler(deps: ToolWiringDeps) {
     const { command, timeoutMs, background, monitor } = input as BashToolInput;
     const call = await resolveToolCall(deps, "bash", ctx);
     if (isToolError(call)) return call;
+    const binding = await deps.agentRevisions.readThreadBinding(ctx.threadId);
+    const policy = binding?.configuration["bash-policy"];
+    if (policy?.deny.length) {
+      const refusal = evaluateBashPolicy(command, policy);
+      if (refusal) return toolError(refusal);
+    }
     const writerId = call.context.resolution.thread.userId as UserId;
     if (
       deps.sandboxHost &&

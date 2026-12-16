@@ -1,4 +1,5 @@
 import {
+  type BashPolicy,
   DOCUMENT_EDIT_CAPABILITY,
   isAgentTool,
   isDocumentEditCapability,
@@ -7,7 +8,11 @@ import {
 import { projectRules } from "./mars.js";
 
 type Rule = Parameters<typeof projectRules>[0][number];
-export type ToolMetadata = { tools?: string[]; "disallowed-tools"?: string[] };
+export type ToolMetadata = {
+  tools?: string[];
+  "disallowed-tools"?: string[];
+  "bash-policy"?: BashPolicy;
+};
 type ToolWarning = (code: string, message: string, index?: number) => void;
 
 function flowCapability(name: string): string {
@@ -16,15 +21,30 @@ function flowCapability(name: string): string {
 
 function lowerRules(rules: Rule[], warn?: ToolWarning) {
   const projection = projectRules(rules, "meridian-flow");
-  const grants = new Set([...projection.allow, ...projection.ask].map(flowCapability));
+  const isBashScope = (name: string) => name.startsWith("bash(");
+  const grants = new Set(
+    [...projection.allow, ...projection.ask]
+      .filter((name) => !isBashScope(name))
+      .map(flowCapability),
+  );
+  const bashDeny = projection.deny.filter(isBashScope).map((name) => name.slice(5, -1));
   const extraDenies = new Set<string>();
   const broadened: Rule[] = [];
   const scopedWrites: { name: string; index: number }[] = [];
   projection.rules.forEach(({ rule, status, note }, index) => {
     const { capability, pattern, action } = rule;
+    if (capability === "bash" && pattern !== null) {
+      if (action !== "deny") {
+        warn?.(
+          "tools-unscopable",
+          `Tool rule bash(${pattern}) is ignored; Flow only supports scoped bash denies`,
+          index,
+        );
+      }
+      return;
+    }
     const flowTool =
-      (status === "unknown" || status === "absent") &&
-      (isAgentTool(capability) || isDocumentEditCapability(capability));
+      status === "unknown" && (isAgentTool(capability) || isDocumentEditCapability(capability));
     if (flowTool && pattern === null) {
       (action === "deny" ? extraDenies : grants).add(flowCapability(capability));
       return;
@@ -49,12 +69,16 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
     }
   });
   const broadDenies = broadened.length ? projectRules(broadened, "meridian-flow").deny : [];
-  const denies = new Set([...projection.deny, ...broadDenies, ...extraDenies].map(flowCapability));
-  return { grants, denies, defaultAction: projection.default, scopedWrites };
+  const denies = new Set(
+    [...projection.deny.filter((name) => !isBashScope(name)), ...broadDenies, ...extraDenies].map(
+      flowCapability,
+    ),
+  );
+  return { grants, denies, bashDeny, defaultAction: projection.default, scopedWrites };
 }
 
 export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
-  const { grants, denies, defaultAction, scopedWrites } = lowerRules(rules, warn);
+  const { grants, denies, bashDeny, defaultAction, scopedWrites } = lowerRules(rules, warn);
   if (defaultAction === "deny" && !grants.has(DOCUMENT_EDIT_CAPABILITY))
     denies.add(DOCUMENT_EDIT_CAPABILITY);
   for (const { name, index } of scopedWrites) {
@@ -86,20 +110,27 @@ export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
   return {
     ...(tools ? { tools } : {}),
     ...(denies.size ? { "disallowed-tools": [...denies] } : {}),
+    ...(bashDeny.length && !denies.has("bash") && (!tools || tools.includes("bash"))
+      ? { "bash-policy": { deny: bashDeny } }
+      : {}),
   };
 }
 
-export function projectSpawnDenials(names: string[]): string[] {
-  return names.flatMap((capability) => {
+export function projectSpawnDenials(names: string[]): { tools: string[]; bashDeny: string[] } {
+  const tools = new Set<string>();
+  const patterns = new Set<string>();
+  for (const capability of names) {
     try {
-      const { denies, defaultAction } = lowerRules([{ capability, action: "deny" }]);
-      return defaultAction === "deny"
-        ? TOOL_CATALOG.filter((name) => name !== "return_result")
-        : [...denies];
+      const { denies, bashDeny, defaultAction } = lowerRules([{ capability, action: "deny" }]);
+      const deniedTools =
+        defaultAction === "deny" ? TOOL_CATALOG.filter((name) => name !== "return_result") : denies;
+      for (const tool of deniedTools) tools.add(tool);
+      for (const pattern of bashDeny) patterns.add(pattern);
     } catch (error) {
       // Unlike file rules, spawn's strings have not been parsed by Mars. One bad key can't drop other denies.
-      if (error instanceof Error && "code" in error && error.code === "input.invalid") return [];
+      if (error instanceof Error && "code" in error && error.code === "input.invalid") continue;
       throw error;
     }
-  });
+  }
+  return { tools: [...tools], bashDeny: [...patterns] };
 }

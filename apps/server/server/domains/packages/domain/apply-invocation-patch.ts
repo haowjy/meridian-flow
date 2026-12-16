@@ -5,7 +5,11 @@ import type {
   RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import type { AgentRevision } from "../ports/agent-revision-store.js";
-import { limitChildConfiguration, resolveAgentConfiguration } from "./agent-configuration.js";
+import {
+  limitChildConfiguration,
+  narrowBashPolicy,
+  resolveAgentConfiguration,
+} from "./agent-configuration.js";
 import {
   type AgentModels,
   chooseAgentModel,
@@ -58,13 +62,15 @@ export async function applyInvocationPatch(input: {
   const { baseline, patch, caller } = input;
   const warnings: string[] = [];
   const configuration = { ...baseline };
-  const denied = projectSpawnDenials(patch["disallowed-tools"] ?? []);
+  const { tools: denied, bashDeny } = projectSpawnDenials(patch["disallowed-tools"] ?? []);
   if (patch.permission === "read") denied.push("write");
   if (denied.length) {
     configuration["disallowed-tools"] = [
       ...new Set([...(baseline["disallowed-tools"] ?? []), ...denied]),
     ];
   }
+
+  narrowBashPolicy(configuration, bashDeny);
 
   if (patch.subagents !== undefined) {
     const roster = new Map(caller.namedTargets.map((target) => [target.name, target]));

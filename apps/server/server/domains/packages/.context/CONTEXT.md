@@ -28,9 +28,10 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   revision; an existing binding keeps its revision.
 - Flow does not apply Mars shell sandbox, network or approval settings.
   Project file mutations (including `save_agents` and Work edits) through
-  one document-edit capability. Denies win; broaden an unscopable deny and
-  warn, but don't widen an unscopable grant. Path-scoped writes don't grant
-  broad edit access. Runtime also caps tools through the delegation chain.
+  one document-edit capability. Scoped bash denies apply to commands (not the
+  entire bash tool) and accumulate through delegation. Scoped bash grants don't
+  give bash access. Flow can't enforce path or MCP scopes: a deny is broader
+  than written, and a scoped grant doesn't widen access.
 - Only Save publishes. Preserve the last good file on an error, including
   its skill support directory. A rejected manifest uses the last good one
   (or the default for a level root); an import with Agents or skills and no
