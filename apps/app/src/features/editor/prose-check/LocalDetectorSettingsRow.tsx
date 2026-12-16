@@ -14,7 +14,7 @@ const downloadMb = MELD_DOWNLOAD_MB;
 const minFreeGb = MELD_MIN_FREE_GB;
 
 /**
- * Settings -> Preferences -> This device row for the browser-local AI detector.
+ * Settings -> Preferences -> This browser only row for the browser-local AI detector.
  * Renders nothing until the < 20 ms live eligibility check resolves.
  */
 export function LocalDetectorSettingsRow() {
@@ -119,7 +119,7 @@ export function LocalDetectorSettingsRow() {
   }
 
   return (
-    <div className="space-y-2 border-t border-border-subtle pt-4" data-local-detector-settings-row>
+    <div className="space-y-2" data-local-detector-settings-row>
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="text-sm font-medium text-foreground">

@@ -458,7 +458,7 @@ function BubbleFrame({ children }: { children: React.ReactNode }) {
     <div
       role="dialog"
       aria-label={t`AI check summary`}
-      className="flex w-[312px] max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-border-subtle bg-card p-3 text-left text-foreground shadow-float"
+      className="flex max-h-[calc(100dvh-7rem)] w-[312px] max-w-[calc(100vw-2rem)] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-card p-3 text-left text-foreground shadow-float"
     >
       {children}
     </div>
