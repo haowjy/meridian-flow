@@ -141,8 +141,9 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
         named ?? (landingOf(pane, mode.documentId) === "last" ? left.at(-1) : left[0]);
       if (landing) mode.focus(landing.id);
     };
+    const previous = rows.current;
     setReviewChanges(editor.view, config);
-    if (rows.current) {
+    if (rows.current && rows.current === previous) {
       surface?.publishRows(rows.current.filter((row) => !hidden.has(row.id)));
       settle();
     }
