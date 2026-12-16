@@ -171,7 +171,7 @@ export function GenericFieldRow({
       <PropertyInlineRow
         rowRef={rowRef}
         icon={rowIcon}
-        label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
+        label={label ?? fieldKey}
         labelHtmlFor={switchId}
         fieldId={fieldId}
         findings={findings}
@@ -237,7 +237,7 @@ export function GenericFieldRow({
     <PropertyFieldRow
       rowRef={rowRef}
       icon={rowIcon}
-      label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
+      label={label ?? fieldKey}
       summary={summaryNode}
       mutedSummary={muted}
       fieldId={fieldId}
