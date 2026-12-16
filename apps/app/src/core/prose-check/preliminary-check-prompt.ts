@@ -1,4 +1,3 @@
-import { MELD_MODEL_SPEC } from "./model-spec";
 import type { FlaggedSpan, ParagraphCheckResult } from "./types";
 
 export type PreliminaryCheckParagraph = {
@@ -34,8 +33,8 @@ function trimExcerpt(value: string, maxChars: number): string {
  * Formats the collapsed `FoldedOccurrence` payload for both the AI check bubble's "Ask AI about all"
  * (whole document) and the finding card's "Ask AI" (one finding).
  *
- * The quoted phrases are what the agent greps for, so a paragraph's text is quoted only when it has
- * no flagged phrase. The not-a-verdict guidance lives here, not on screen.
+ * The quoted phrases let the assistant locate each passage, so a paragraph's text is quoted only
+ * when it has no flagged phrase. The not-a-verdict guidance lives here, not on screen.
  */
 export function formatPreliminaryCheckTurn(
   input: PreliminaryCheckPromptInput,
@@ -55,18 +54,15 @@ export function formatPreliminaryCheckTurn(
 
   const guidance =
     "Scores are not verdicts. Re-read each in context and revise only where it reads stiff, keeping facts and voice. " +
-    "Find paragraphs past the preloaded opening with `read` (`in: [start, end]`) or `grep` on a quoted phrase.";
+    "For paragraphs past the part of the document already loaded, read further or search for a quoted phrase.";
 
   const lines = ordered.map((item) => {
-    const pct = Math.round((item.result.meld?.pAi ?? 0) * 100);
+    const pct = item.result.meld?.percent ?? 0;
     const block =
       item.blockNumber !== undefined && item.blockNumber !== item.paragraphNumber
         ? ` (block ${item.blockNumber})`
         : "";
-    const partial =
-      item.result.meld?.truncated && item.result.meld.maxTokens <= MELD_MODEL_SPEC.maxTokensCpu
-        ? ", first ~200 words"
-        : "";
+    const partial = item.result.meld?.truncated ? ", only the start was checked" : "";
     const spans = item.focusFinding ? [item.focusFinding] : item.result.findings;
     const quoted =
       spans.length > 0

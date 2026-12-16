@@ -84,11 +84,11 @@ Plain `ort.wasm.min.mjs` (`ort-wasm-simd-threaded.wasm`, 14.2 MB) includes the `
 - `canonicalHash` hashes `canonicalForMeld(rawText)`, and `canonicalHotspots` store UTF-16 `[start, end]` offsets in that canonical string (mapped back to raw block offsets via `canonToRaw` on read).
 - Hotspots are projected through the current text's `canonToRaw` on every result, so a whitespace edit that keeps the hash re-places the underline; a combining mark after the span's end stays inside it.
 
-Writer ignores live in their own IndexedDB database (`flow-prose-check-ignores` / `ignores`, [`ignore-store.ts`](../ignore-store.ts)) keyed only by `canonicalHash`, so cache pruning, GPU↔CPU fallback, `scoringVersion`/`modelVersion` bumps, and Remove never erase writer decisions:
+Writer ignores live in their own IndexedDB database ([`ignore-store.ts`](../ignore-store.ts)) keyed only by `canonicalHash`, so cache pruning, GPU↔CPU fallback, `scoringVersion`/`modelVersion` bumps, and Remove never erase writer decisions. Ignores match by canonical interval overlap rather than exact span equality so a decision survives small hotspot boundary shifts across `maxTokens` or `scoringVersion` changes without hiding unrelated hotspots in the same paragraph.
 
-- Stored span keys are `"${start}:${end}"` in canonical coordinates; identical paragraphs share one entry, while the finding id the editor sees is `"${blockId}/${key}"` so underlines, popover anchors and Ignore address one paragraph.
-- Matching uses canonical interval overlap (`hotspot.start < end && start < hotspot.end`) rather than exact string equality, so an ignore survives minor hotspot boundary shifts when the same text is rescored under a different `maxTokens` (e.g. GPU 512 → CPU 256) or `scoringVersion`, without hiding unrelated hotspots elsewhere in the paragraph.
-- Single ignore, bulk ignore (`addIgnoredFindingKeys`) and restore (`clearIgnoredFindingKeys`) batch into one IndexedDB write per unique `canonicalHash` and write `flow:prose-check-ignores-change` in `localStorage` so other tabs re-read ignores without rescoring.
+## Probing without weights
+
+Set `localStorage["flow:prose-check-fake"] = "1"` and reload to score paragraphs with [`fake-scorer.ts`](../fake-scorer.ts) instead of downloading the 583 MB model. Active only in dev and debug-overlay builds (`DEBUG_FEATURE_ALLOWED`). Fake scores stay in memory and bypass the score cache, so clearing the flag returns to real scoring cleanly.
 
 ## Marks in the text
 

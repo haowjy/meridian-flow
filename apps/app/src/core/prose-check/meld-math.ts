@@ -414,10 +414,18 @@ export function scoreToProbability(score: number): number {
   return 1 / (1 + Math.exp(-score));
 }
 
-export function probabilityToBand(pAi: number): CheckBand {
-  if (pAi >= 0.8) return "high";
-  if (pAi >= 0.5) return "moderate";
+export function probabilityToPercent(pAi: number): number {
+  return Math.round(pAi * 100);
+}
+
+export function percentToBand(percent: number): CheckBand {
+  if (percent >= 80) return "high";
+  if (percent >= 50) return "moderate";
   return "low";
+}
+
+export function probabilityToBand(pAi: number): CheckBand {
+  return percentToBand(probabilityToPercent(pAi));
 }
 
 const utf8Encoder = new TextEncoder();

@@ -265,87 +265,53 @@ export function AiCheckBubble({
     );
   }
 
-  // 5. Scanning or Paused (CPU / background progress)
-  if (documentCheck.status.kind === "scanning" || documentCheck.status.kind === "paused") {
-    const isPaused = documentCheck.status.kind === "paused";
-    const { done, total } = documentCheck.status;
-    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-    const nextPending = pending[0] ?? null;
+  // 5. Scanning, Paused, or Ready
+  const scanStatus =
+    documentCheck.status.kind === "scanning" || documentCheck.status.kind === "paused"
+      ? documentCheck.status
+      : null;
+  const isPaused = scanStatus?.kind === "paused";
+  const scanPct =
+    scanStatus && scanStatus.total > 0
+      ? Math.min(100, Math.round((scanStatus.done / scanStatus.total) * 100))
+      : 0;
+  const nextPending = scanStatus ? (pending[0] ?? null) : null;
 
-    return (
-      <BubbleFrame>
+  return (
+    <BubbleFrame>
+      {scanStatus ? (
+        <>
+          <BubbleHeader
+            title={isPaused ? <Trans>AI check paused</Trans> : <Trans>Checking</Trans>}
+            subtitle={
+              <span className="tabular-nums">
+                <Trans>
+                  {scanStatus.done} of {scanStatus.total} paragraphs
+                </Trans>
+              </span>
+            }
+            right={
+              <Button
+                variant="quiet"
+                size="meta"
+                onClick={() => (isPaused ? documentCheck.resume() : documentCheck.pause())}
+              >
+                {isPaused ? <Trans>Resume</Trans> : <Trans>Pause</Trans>}
+              </Button>
+            }
+          />
+          <Progress value={scanPct} label={t`Paragraphs checked`} className="w-full" />
+        </>
+      ) : (
         <BubbleHeader
-          title={isPaused ? <Trans>AI check paused</Trans> : <Trans>Checking</Trans>}
-          subtitle={
-            <span className="tabular-nums">
-              <Trans>
-                {done} of {total} paragraphs
-              </Trans>
-            </span>
-          }
+          title={<Trans>AI check</Trans>}
           right={
-            <Button
-              variant="quiet"
-              size="meta"
-              onClick={() => (isPaused ? documentCheck.resume() : documentCheck.pause())}
-            >
-              {isPaused ? <Trans>Resume</Trans> : <Trans>Pause</Trans>}
+            <Button variant="quiet" size="meta" onClick={onOpenSettings}>
+              <Trans>Settings</Trans>
             </Button>
           }
         />
-
-        <Progress value={pct} label={t`Paragraphs checked`} className="w-full" />
-
-        {elevated.length > 0 || nextPending ? (
-          <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
-            {shown.map((item) => (
-              <FindingJumpRow
-                key={item.block.blockId}
-                snippet={item.snippet}
-                meta={<Trans>Paragraph {item.block.paragraphNumber}</Trans>}
-                badge={`${item.pct}%`}
-                band={item.band}
-                onClick={() => onJumpToParagraph(item.block.blockId)}
-              />
-            ))}
-            {nextPending ? (
-              <FindingJumpRow
-                snippet={nextPending.snippet}
-                meta={
-                  isPaused ? (
-                    <Trans>Paragraph {nextPending.block.paragraphNumber}, paused</Trans>
-                  ) : (
-                    <Trans>Paragraph {nextPending.block.paragraphNumber}, next</Trans>
-                  )
-                }
-                badge="…"
-                band="pending"
-                onClick={() => onJumpToParagraph(nextPending.block.blockId)}
-              />
-            ) : null}
-          </div>
-        ) : null}
-
-        <IgnoredRow count={ignoredCount} onRestore={onRestoreIgnored} />
-
-        <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
-
-        {actionRow}
-      </BubbleFrame>
-    );
-  }
-
-  // 6. Ready (done / idle)
-  return (
-    <BubbleFrame>
-      <BubbleHeader
-        title={<Trans>AI check</Trans>}
-        right={
-          <Button variant="quiet" size="meta" onClick={onOpenSettings}>
-            <Trans>Settings</Trans>
-          </Button>
-        }
-      />
+      )}
 
       {elevated.length > 0 ? (
         <>
@@ -383,25 +349,42 @@ export function AiCheckBubble({
               { value: "score", label: <Trans>By score</Trans> },
             ]}
           />
-
-          <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
-            {shown.map((item) => (
-              <FindingJumpRow
-                key={item.block.blockId}
-                snippet={item.snippet}
-                meta={<Trans>Paragraph {item.block.paragraphNumber}</Trans>}
-                badge={`${item.pct}%`}
-                band={item.band}
-                onClick={() => onJumpToParagraph(item.block.blockId)}
-              />
-            ))}
-          </div>
         </>
-      ) : (
+      ) : null}
+
+      {elevated.length > 0 || nextPending ? (
+        <div className="-mx-1 flex max-h-[13.5rem] flex-col gap-0.5 overflow-y-auto px-1">
+          {shown.map((item) => (
+            <FindingJumpRow
+              key={item.block.blockId}
+              snippet={item.snippet}
+              meta={<Trans>Paragraph {item.block.paragraphNumber}</Trans>}
+              badge={`${item.pct}%`}
+              band={item.band}
+              onClick={() => onJumpToParagraph(item.block.blockId)}
+            />
+          ))}
+          {nextPending ? (
+            <FindingJumpRow
+              snippet={nextPending.snippet}
+              meta={
+                isPaused ? (
+                  <Trans>Paragraph {nextPending.block.paragraphNumber}, paused</Trans>
+                ) : (
+                  <Trans>Paragraph {nextPending.block.paragraphNumber}, next</Trans>
+                )
+              }
+              badge="…"
+              band="pending"
+              onClick={() => onJumpToParagraph(nextPending.block.blockId)}
+            />
+          ) : null}
+        </div>
+      ) : !scanStatus ? (
         <p className="rounded-md bg-ink-fill px-2.5 py-2 text-xs text-muted-foreground">
           <Trans>Nothing flagged.</Trans>
         </p>
-      )}
+      ) : null}
 
       <IgnoredRow count={ignoredCount} onRestore={onRestoreIgnored} />
 

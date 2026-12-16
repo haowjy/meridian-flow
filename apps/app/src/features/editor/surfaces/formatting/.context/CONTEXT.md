@@ -28,7 +28,3 @@ keeps its slice depths. Keep the row open for an async refusal, and remember
 a clipboard direction the browser exposed but denied while this menu is
 open. Cut copies before deleting. Test emptiness separately from the payload
 so pasted code indentation survives.
-
-Add to chat stages a document reference and folded passage chip into the chat
-composer through `useStageInChat` (`features/chat/stage-in-chat.ts`) instead
-of opening an inline popover or sending immediately.

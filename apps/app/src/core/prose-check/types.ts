@@ -22,10 +22,12 @@ export type ParagraphCheckResult = {
     truncated: boolean;
     score: number; // raw MELD logit
     /**
-     * `sigmoid(score)`, upstream's `p_ai`; the 50%/80% bands read this. MELD's
-     * separate 1%-false-positive `flagged` threshold is not applied here.
+     * `sigmoid(score)`, upstream's `p_ai`. MELD's separate 1%-false-positive
+     * `flagged` threshold is not applied here.
      */
     pAi: number;
+    /** Rounded whole percent (`0–100`) shown in badges; `band` derives from this. */
+    percent: number;
     band: CheckBand;
   };
   findings: readonly FlaggedSpan[];

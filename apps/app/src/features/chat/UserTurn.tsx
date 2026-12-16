@@ -287,7 +287,7 @@ function FoldedBlockDisclosure({ item }: { item: WriterFoldedOccurrence }) {
       {expanded ? (
         <div
           data-folded-block-body=""
-          className="border-t border-border-subtle px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground"
+          className="max-h-64 overflow-y-auto overscroll-contain border-t border-border-subtle px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground"
         >
           {item.text}
         </div>

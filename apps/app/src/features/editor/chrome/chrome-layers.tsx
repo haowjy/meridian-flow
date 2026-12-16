@@ -161,7 +161,10 @@ export function useChromeLayer(
         lane();
         return;
       }
-      editor.commands.focus();
+      // Focus synchronously rather than via TipTap's deferred `commands.focus()`, so
+      // an action that schedules focus onto another surface next frame (e.g. Add to chat / Ask AI)
+      // isn't overwritten by a late rAF from this close.
+      editor.view.focus();
     },
     [chrome, editor, layerId],
   );

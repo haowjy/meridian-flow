@@ -51,6 +51,7 @@ type ScoreJobResult = {
   backend: Backend;
   maxTokens: number;
   ms: number;
+  fake?: boolean;
 };
 
 type StartAttempt = { abort: AbortController; outcome: Promise<StartOutcome> };
@@ -104,6 +105,8 @@ class MeldRuntimeController {
   };
 
   getSnapshot = (): DetectorState | null => this.state;
+
+  isFake = (): boolean => isFakeScorerEnabled();
 
   private emit(next: DetectorState): void {
     if (sameState(this.state, next)) return;

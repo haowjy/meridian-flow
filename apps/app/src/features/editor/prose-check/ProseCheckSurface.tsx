@@ -263,7 +263,7 @@ export function useProseCheckController({
         ignored += 1;
       }
       if (isParagraphFlagged(result)) {
-        const pct = Math.round(result.meld.pAi * 100);
+        const pct = result.meld.percent;
         const band = result.meld.band === "high" ? "high" : "moderate";
         if (band === "high") high += 1;
         else moderate += 1;

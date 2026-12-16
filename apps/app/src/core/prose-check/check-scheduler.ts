@@ -9,7 +9,8 @@ import {
   canonicalizeForMeld,
   countProseWords,
   mapCanonicalSpanToRaw,
-  probabilityToBand,
+  percentToBand,
+  probabilityToPercent,
   scoreToProbability,
   sha256Hex,
 } from "./meld-math";
@@ -23,6 +24,7 @@ import {
 } from "./score-cache";
 import { DocumentCheckSeats } from "./seats";
 import type {
+  CheckBand,
   DocumentCheck,
   DocumentCheckInput,
   DocumentCheckSeat,
@@ -101,12 +103,12 @@ function projectFindings(
   blockId: string,
   rawText: string,
   prep: Prepared,
-  pAi: number,
+  band: CheckBand,
   score: CachedScoreEntry,
   ignoredKeys: readonly string[] | undefined,
 ): { findings: FlaggedSpan[]; ignoredCount: number } {
   // Underlines only on paragraphs at 50%+.
-  if (pAi < 0.5) return { findings: [], ignoredCount: 0 };
+  if (band === "low") return { findings: [], ignoredCount: 0 };
   const findings: FlaggedSpan[] = [];
   let ignoredCount = 0;
   for (const hs of score.canonicalHotspots) {
@@ -500,7 +502,9 @@ class DocumentCheckScheduler {
     const maxTokens = this.maxTokens;
     this.lookupsInFlight++;
     void Promise.all([
-      getCachedScores(batch.map((b) => b.key)),
+      meldRuntime.isFake()
+        ? Promise.resolve(new Map<string, CachedScoreEntry>())
+        : getCachedScores(batch.map((b) => b.key)),
       getIgnoredFindingKeys(batch.map((b) => b.textHash)),
     ]).then(([hits, ignores]) => {
       this.lookupsInFlight--;
@@ -557,7 +561,8 @@ class DocumentCheckScheduler {
           scoredAt: Date.now(),
         };
         // Cached by input even when the view moved on: Undo back to it is a free hit.
-        void putCachedScore(entry);
+        // Fake scores stay in memory so turning the fake off never serves them as real.
+        if (!scored.fake) void putCachedScore(entry);
         this.finish(job, entry);
       },
       () => this.finish(job, null),
@@ -621,11 +626,13 @@ class DocumentCheckScheduler {
       next = { blockId, status: "stale", findings: [], ignoredCount: 0 };
     } else if (score) {
       const pAi = scoreToProbability(score.score);
+      const percent = probabilityToPercent(pAi);
+      const band = percentToBand(percent);
       const { findings, ignoredCount } = projectFindings(
         blockId,
         block.rawText,
         prep,
-        pAi,
+        band,
         score,
         this.ignoredByHash.get(prep.textHash),
       );
@@ -638,7 +645,8 @@ class DocumentCheckScheduler {
           truncated: score.truncated,
           score: score.score,
           pAi,
-          band: probabilityToBand(pAi),
+          percent,
+          band,
         },
         findings,
         ignoredCount,

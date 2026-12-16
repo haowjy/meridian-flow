@@ -70,11 +70,9 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
     scope.projectId && scope.documentId && scope.holderUri && canEditSpace,
   );
   const stageInChat = useStageInChat(scope.projectId);
-  const skipReturnFocus = useRef(false);
 
   const handleAddToChat = () => {
     if (!scope.documentId || !scope.holderUri) return;
-    skipReturnFocus.current = true;
     const { state } = editor;
     let { from, to } = state.selection;
     if (from === to) {
@@ -128,13 +126,6 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
         if (!open) setAnchor(null);
       }}
       at={anchor}
-      returnFocus={() => {
-        if (skipReturnFocus.current) {
-          skipReturnFocus.current = false;
-          return;
-        }
-        editor.commands.focus();
-      }}
     >
       {model ? (
         <>

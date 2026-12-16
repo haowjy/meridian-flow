@@ -29,7 +29,7 @@ function pickWordSpan(
 /**
  * Deterministic, model-free scorer used only when `DEBUG_FEATURE_ALLOWED` and
  * `localStorage["flow:prose-check-fake"] === "1"` are both set. Runs behind the
- * real scheduler, score cache and ignore store.
+ * real scheduler and ignore store, bypassing the IndexedDB score cache.
  */
 export function scoreParagraphFake(canonicalText: string): {
   score: number;
@@ -38,6 +38,7 @@ export function scoreParagraphFake(canonicalText: string): {
   backend: "gpu";
   maxTokens: number;
   ms: number;
+  fake: true;
 } {
   const hash = fnv1a(canonicalText);
   const tweak = (hash >>> 4) % 6;
@@ -79,5 +80,6 @@ export function scoreParagraphFake(canonicalText: string): {
     backend: "gpu",
     maxTokens: MELD_MODEL_SPEC.maxTokensGpu,
     ms: 1,
+    fake: true,
   };
 }
