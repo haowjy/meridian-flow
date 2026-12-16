@@ -11,7 +11,7 @@ import {
   type ImportRecord,
   writeImportRecord,
 } from "./import-record.js";
-import { dependenciesOf, reachableDependencies } from "./level-imports.js";
+import { dependenciesOf, reachableDependencies, requiredByImports } from "./level-imports.js";
 import { planUpdate } from "./plan-update.js";
 import type { ImportLevel } from "./write-import-level.js";
 
@@ -61,46 +61,55 @@ export async function planVersionWrites(
   load: BaselineLoader,
   resultReachable?: ReadonlySet<string>,
 ) {
-  const reachable = resultReachable && new Set(resultReachable);
-  if (reachable) {
-    const manifests = new Map(
-      plans.flatMap(({ record, edits }) =>
-        Object.hasOwn(edits.applyFiles, MANIFEST_PATH)
-          ? [[record.name, edits.applyFiles[MANIFEST_PATH].target] as const]
-          : [],
-      ),
+  const released = new Set<string>();
+  if (resultReachable) {
+    const before = new Map(
+      [...here.held].map(([name, { files }]) => [name, Object.keys(dependenciesOf(files))]),
     );
-    const children = (name: string) => {
-      const text = manifests.has(name)
-        ? manifests.get(name)
-        : here.held.get(name)?.files[MANIFEST_PATH];
-      return text === undefined ? [] : Object.keys(dependenciesOf({ [MANIFEST_PATH]: text }));
-    };
-    for (const { name, record } of here.held.values()) {
-      if (!chosenImport(record)) continue;
-      for (const used of reachableDependencies(name, children)) reachable.add(used);
+    const after = new Map(before);
+    const imports = new Map<string, { record?: ImportRecord }>(here.held);
+    for (const { record, edits } of plans) {
+      imports.set(record.name, { record });
+      for (const dependency of reachableDependencies(record.name, (name) => before.get(name) ?? []))
+        released.add(dependency);
+      const manifest = edits.applyFiles[MANIFEST_PATH];
+      if (manifest)
+        after.set(
+          record.name,
+          manifest.target === undefined
+            ? []
+            : Object.keys(dependenciesOf({ [MANIFEST_PATH]: manifest.target })),
+        );
+    }
+    const requiredBy = requiredByImports(imports, (name) => after.get(name) ?? []);
+    for (const name of released) {
+      if (
+        requiredBy.has(name) ||
+        resultReachable.has(name) ||
+        chosenImport(imports.get(name)?.record)
+      )
+        released.delete(name);
     }
   }
-  const removals = reachable
-    ? await Promise.all(
-        [...here.held.values()].flatMap((entry) => {
-          const record = entry.record;
-          if (!record || chosenImport(record) || reachable.has(record.name)) return [];
-          return [
-            load(record.taken.baseline).then((baseline) => ({
-              folder: folderOf(entry.folderName),
-              folderName: entry.folderName,
-              base: entry.text,
-              edits: planUpdate({
-                baseline: baseline ?? null,
-                upstream: {},
-                live: entry.files,
-              }),
-            })),
-          ];
-        }),
-      )
-    : [];
+  const removals = await Promise.all(
+    [...released].flatMap((name) => {
+      const entry = here.held.get(name);
+      const record = entry?.record;
+      if (!entry || !record) return [];
+      return [
+        load(record.taken.baseline).then((baseline) => ({
+          folder: folderOf(entry.folderName),
+          folderName: entry.folderName,
+          base: entry.text,
+          edits: planUpdate({
+            baseline: baseline ?? null,
+            upstream: {},
+            live: entry.files,
+          }),
+        })),
+      ];
+    }),
+  );
   const files: ApplyFilesInput["files"] = {};
   for (const change of plans) Object.assign(files, change.files);
   for (const { folder, edits, base } of removals) {

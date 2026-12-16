@@ -3,7 +3,12 @@ import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type { LevelFiles } from "../../ports/agent-level-files.js";
 import { PACKAGES_DIR, splitLevel } from "../level-packages.js";
 import { MANIFEST_PATH, readManifest } from "../mars.js";
-import { IMPORT_RECORD_PATH, type ImportRecord, readPackageImport } from "./import-record.js";
+import {
+  chosenImport,
+  IMPORT_RECORD_PATH,
+  type ImportRecord,
+  readPackageImport,
+} from "./import-record.js";
 
 export function levelImports(level: AgentsLevel, live: LevelFiles) {
   const split = splitLevel(level, live);
@@ -64,6 +69,22 @@ export function reachableDependencies(
   }
   visited.delete(name);
   return visited;
+}
+
+export function requiredByImports(
+  imports: ReadonlyMap<string, { record?: ImportRecord }>,
+  dependencies: (name: string) => Iterable<string>,
+) {
+  const requiredBy = new Map<string, string[]>();
+  for (const [name, { record }] of imports) {
+    if (!chosenImport(record)) continue;
+    for (const dep of reachableDependencies(name, dependencies)) {
+      const roots = requiredBy.get(dep) ?? [];
+      roots.push(name);
+      requiredBy.set(dep, roots);
+    }
+  }
+  return requiredBy;
 }
 
 export function destination(occupied: Set<string>, label: string) {

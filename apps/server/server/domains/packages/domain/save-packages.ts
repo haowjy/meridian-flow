@@ -23,7 +23,7 @@ import {
   type PackageDiagnostic,
 } from "./compile-package.js";
 import { chosenImport, IMPORT_RECORD_PATH } from "./import/import-record.js";
-import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
+import { dependenciesOf, requiredByImports } from "./import/level-imports.js";
 import { defaultManifest, splitLevel } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
@@ -317,15 +317,7 @@ export function createPackageSaver(input: {
       const edges = new Map(
         [...imports].map(([name, item]) => [name, Object.keys(dependenciesOf(item.files))]),
       );
-      const requiredBy = new Map<string, string[]>();
-      for (const [name, item] of imports) {
-        if (!chosenImport(item.record)) continue;
-        for (const dep of reachableDependencies(name, (entry) => edges.get(entry) ?? [])) {
-          const roots = requiredBy.get(dep) ?? [];
-          roots.push(name);
-          requiredBy.set(dep, roots);
-        }
-      }
+      const requiredBy = requiredByImports(imports, (name) => edges.get(name) ?? []);
       const folders = new Set([
         ...here.keys(),
         ...saves[level].flatMap((save) => (save.packageRevisionId ? [save.folder] : [])),
