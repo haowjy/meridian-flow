@@ -49,7 +49,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   and groups selected paths into one Save and one Undo per package. Only an
   explicit package root gives the tool the whole Live package. A publication Undo moves the pointer back only
   if that Save is still current, without rewriting Live text or chat bindings.
-  Publish the agent-files hint after commit even if no document changed. An
+  An
   acknowledged room batch can be in memory before its durable content
   sequence advances; don't reuse cached durable text while writes are buffered.
 - Discard uses the last Save as its target; Take upstream's uses the taken
@@ -63,7 +63,8 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   lost access to. Neither copy nor export carries a command outcome.
 - One head per owner and package points to the latest successful command.
   Set it under the same owner key as the write, including packages changed
-  through dependency resolution. The files read carries IDs only: an AI card
+  through dependency resolution. Every head write sends a hint after commit,
+  even when no files changed. The files read carries IDs only: an AI card
   and a browser receipt cannot both offer Undo for a package, and dismissing
   a receipt cannot make an older offer current.
 

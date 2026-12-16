@@ -173,7 +173,6 @@ export function createBoundAgentCatalog(
   input: AgentModels & {
     modelsForUser?: (userId: string) => Promise<AgentModels>;
     store: AgentRevisionStore;
-    onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
     levelFiles: AgentLevelFiles;
     builtins: AgentSourceSnapshot[];
   },
@@ -262,7 +261,6 @@ export function createBoundAgentCatalog(
     store,
     levels,
     levelFiles: input.levelFiles,
-    onSaved: input.onSaved,
     models: input,
     modelsForUser: input.modelsForUser,
   });

@@ -822,7 +822,6 @@ export async function createProductionApp(input: {
   const agentCatalog = createBoundAgentCatalog({
     store: agentRevisions,
     levelFiles: createAgentLevelFiles({ db, documentSync, treeLists }),
-    onSaved: agentFilesHint,
     builtins,
     modelFor: modelFor(gateway),
     offeredModels: offeredModelRows(gateway, flowBackedProviders),
@@ -903,7 +902,11 @@ export async function createProductionApp(input: {
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,
-    importPackage: async (...args) => (await importAgentPackage(...args)).response,
+    importPackage: async (userId, request) => {
+      const { response, inverse } = await importAgentPackage(userId, request);
+      if (inverse?.publication) agentFilesHint(userId as UserId, request.projectId, request.level);
+      return response;
+    },
     onFailure: (userId, error) =>
       emitEvent(eventSink, {
         level: "warn",

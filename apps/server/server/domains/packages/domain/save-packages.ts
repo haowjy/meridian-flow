@@ -142,7 +142,6 @@ export function createPackageSaver(input: {
   levelFiles: AgentLevelFiles;
   models: AgentModels;
   modelsForUser?: (userId: string) => Promise<AgentModels>;
-  onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
   const resolveModels = (userId: string) =>
@@ -514,7 +513,6 @@ export function createPackageSaver(input: {
           outcomes.push(outcome);
           continue;
         }
-        input.onSaved?.(userId, projectId, level);
         saves[level] = [...saves[level].filter((item) => item.folder !== folder), row];
         savedLevels = await levels.fromSaves(saves);
         const after = namesOf(savedLevels);
@@ -613,7 +611,6 @@ export function createPackageSaver(input: {
           },
         );
         const inverse = fileInverse(applied, true);
-        if (inverse) input.onSaved?.(userId, projectId, level);
         return { response: { reverted: [...reverted, ...unreadable] }, inverse };
       };
     },
@@ -644,7 +641,6 @@ export function createPackageSaver(input: {
           else kept++;
         }
       }
-      input.onSaved?.(userId, scope.projectId, scope.level);
       return { changed, kept };
     },
   };
