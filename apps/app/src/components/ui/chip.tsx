@@ -10,25 +10,39 @@ const chipVariants = cva(
   {
     variants: {
       kind: {
-        state: "h-5.5 gap-1.5 rounded-md border px-1.5 transition-colors",
+        state: "h-6 gap-1.5 rounded-md border border-transparent px-2 transition-colors",
         count: "min-w-5 justify-center rounded-full px-1.5 tabular-nums",
         label: "min-w-0 max-w-full shrink rounded-full border px-2 py-px",
         badge:
           "h-4 min-w-4 justify-center rounded-full bg-primary px-1 text-primary-foreground tabular-nums leading-none",
       },
       tone: {
-        neutral: "border-border-subtle text-muted-foreground",
-        jade: "border-primary/40 bg-primary/12 text-jade-text",
+        neutral: "border-transparent bg-transparent text-muted-foreground",
+        jade: "border-transparent bg-primary/12 text-jade-text",
         warning: "border-warning/40 bg-warning-tint text-warning-ink",
         destructive: "border-destructive/40 bg-destructive/12 text-destructive",
       },
+      interactive: { true: "", false: "" },
       dashed: { true: "border-dashed border-border", false: "" },
     },
     compoundVariants: [
       { kind: "count", tone: "neutral", className: "bg-ink-fill" },
-      { kind: "label", tone: "neutral", className: "bg-ink-fill" },
+      { kind: "label", tone: "neutral", className: "border-border-subtle bg-ink-fill" },
+      {
+        kind: "state",
+        tone: "neutral",
+        interactive: true,
+        className:
+          "bg-ink-fill text-foreground hover:bg-ink-fill-strong popup-open:bg-ink-fill-strong",
+      },
+      {
+        kind: "state",
+        tone: "jade",
+        interactive: true,
+        className: "hover:bg-primary/20 popup-open:bg-primary/20",
+      },
     ],
-    defaultVariants: { kind: "state", tone: "neutral", dashed: false },
+    defaultVariants: { kind: "state", tone: "neutral", interactive: false, dashed: false },
   },
 );
 
@@ -44,6 +58,7 @@ export function Chip({
   className,
   kind,
   tone,
+  interactive,
   dashed,
   asChild = false,
   onRemove,
@@ -53,7 +68,7 @@ export function Chip({
   ...props
 }: ChipProps) {
   const classes = cn(
-    chipVariants({ kind, tone: kind === "badge" ? null : tone, dashed }),
+    chipVariants({ kind, tone: kind === "badge" ? null : tone, interactive, dashed }),
     !asChild && Boolean(onRemove) && "gap-1 pr-1",
     className,
   );

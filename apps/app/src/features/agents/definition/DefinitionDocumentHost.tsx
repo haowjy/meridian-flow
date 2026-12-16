@@ -227,7 +227,7 @@ export function DefinitionEditorView({
   return (
     <>
       {editorProps.active ? (
-        <DocumentToolbarPortal tone={inReview ? "review" : "default"}>
+        <DocumentToolbarPortal>
           <DefinitionViewToggle
             inSource={inSource}
             canReturnToFields={view.readable}

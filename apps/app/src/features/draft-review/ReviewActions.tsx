@@ -28,11 +28,11 @@ function reviewActionNames(
 ): { word: string; name: string } {
   if (action === "apply") {
     const name =
-      scope === "change" ? t`Apply` : scope === "document" ? t`Apply draft` : t`Apply all`;
+      scope === "change" ? t`Apply` : scope === "document" ? t`Apply file` : t`Apply all`;
     return { word: scope === "all" ? name : t`Apply`, name };
   }
   const name =
-    scope === "change" ? t`Discard` : scope === "document" ? t`Discard draft` : t`Discard all`;
+    scope === "change" ? t`Discard` : scope === "document" ? t`Discard file` : t`Discard all`;
   return { word: scope === "all" ? name : t`Discard`, name };
 }
 
@@ -42,6 +42,7 @@ type ReviewActionsProps = {
   words?: { discard?: string };
   named?: boolean;
   density: ReviewDensity;
+  showApplyIcon?: boolean;
   collapseBelow?: CollapseBelow;
   row?: boolean;
   onDiscard?: MouseEventHandler<HTMLButtonElement>;
@@ -59,6 +60,7 @@ export function ReviewActions({
   words,
   named = false,
   density,
+  showApplyIcon = false,
   collapseBelow,
   row = false,
   onDiscard,
@@ -105,6 +107,7 @@ export function ReviewActions({
           collapseBelow={collapseBelow}
           {...names("apply")}
           icon={applying ? <Loader2 aria-hidden className="animate-spin" /> : <Check aria-hidden />}
+          showIcon={showApplyIcon}
           busy={applying}
           variant={row ? "row" : "default"}
           touch={touch}
@@ -122,6 +125,7 @@ function ReviewActionButton({
   word,
   name,
   icon,
+  showIcon = false,
   busy = false,
   variant,
   touch,
@@ -133,6 +137,7 @@ function ReviewActionButton({
   word: string;
   name: string;
   icon: ReactNode;
+  showIcon?: boolean;
   busy?: boolean;
   variant: "quiet" | "default" | "row";
   touch: boolean;
@@ -167,6 +172,7 @@ function ReviewActionButton({
           onClick={onClick}
           className={cn(
             variant === "row" && "text-jade-text",
+            showIcon && !iconOnly && "px-2.5 has-[>svg]:px-2.5",
             "coarse:min-w-11",
             iconOnly && "w-6 px-0",
             responsive && COLLAPSE_BUTTON[responsive],
@@ -174,7 +180,7 @@ function ReviewActionButton({
             touch && iconOnly && "w-11",
           )}
         >
-          {busy || iconOnly ? (
+          {busy || iconOnly || showIcon ? (
             icon
           ) : responsive ? (
             <span className={COLLAPSE_ICON[responsive]}>{icon}</span>

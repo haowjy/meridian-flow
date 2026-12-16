@@ -25,6 +25,7 @@ export function FindingsChip({
     <Chip
       asChild
       tone={tone}
+      interactive={tone === "neutral"}
       className={cn("focus-ring cursor-pointer", touch ? "h-11" : "coarse:h-11")}
     >
       <button

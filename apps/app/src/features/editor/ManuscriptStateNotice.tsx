@@ -85,7 +85,7 @@ function ManuscriptStateChip({ state, touch }: { state: ManuscriptState; touch: 
             aria-label={state.sentence}
             title={state.sentence}
             className={cn(
-              "focus-ring flex min-w-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-ink-fill hover:text-foreground",
+              "focus-ring interactive flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 font-medium transition-colors hover:text-foreground",
               height,
             )}
           >

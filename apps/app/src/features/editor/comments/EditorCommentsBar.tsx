@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Link2, MessageSquare } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import type { RightColumnMode } from "./useCommentMarginState";
 
 type EditorCommentsBarProps = {
@@ -19,9 +18,7 @@ type EditorCommentsBarProps = {
 };
 
 const toggleButtonClass =
-  "focus-ring relative inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground";
-const activeUnderlineClass =
-  "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground";
+  "focus-ring interactive inline-flex h-6 shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:text-foreground coarse:min-h-11 coarse:min-w-11";
 
 export function EditorCommentsBar({
   showComments,
@@ -70,11 +67,11 @@ export function EditorCommentsBar({
                 aria-label={commentsTooltip}
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
-                className={cn(toggleButtonClass, commentsActive && activeUnderlineClass)}
+                className={toggleButtonClass}
               >
                 <MessageSquare className="size-3.5" aria-hidden />
                 {openCommentCount > 0 ? (
-                  <span className="font-medium tabular-nums">{openCommentCount}</span>
+                  <span className="tabular-nums">{openCommentCount}</span>
                 ) : null}
               </button>
             </TooltipTrigger>
@@ -92,12 +89,10 @@ export function EditorCommentsBar({
                 onClick={onToggleReferences}
                 onPointerEnter={onPrefetchReferences}
                 onFocus={onPrefetchReferences}
-                className={cn(toggleButtonClass, referencesActive && activeUnderlineClass)}
+                className={toggleButtonClass}
               >
                 <Link2 className="size-3.5" aria-hidden />
-                {referenceCount > 0 ? (
-                  <span className="font-medium tabular-nums">{referenceCount}</span>
-                ) : null}
+                {referenceCount > 0 ? <span className="tabular-nums">{referenceCount}</span> : null}
               </button>
             </TooltipTrigger>
             <TooltipContent>{referencesTooltip}</TooltipContent>

@@ -538,7 +538,6 @@ export function NotePopoutHost({
     <NotePopoutTabStrip
       notes={popout.notes}
       activeId={activeId}
-      activeDraftSurface={paint.draft !== null ? "review" : "page"}
       panelWidth={windowed ? 0 : (effectiveGeometry?.width ?? 0)}
       resolveTitle={resolveNoteTitle}
       onSelectHome={popout.selectHome}
@@ -738,7 +737,6 @@ export function NotePopoutHost({
 function NotePopoutTabStrip({
   notes,
   activeId,
-  activeDraftSurface,
   panelWidth,
   resolveTitle,
   onSelectHome,
@@ -747,7 +745,6 @@ function NotePopoutTabStrip({
 }: {
   notes: readonly PopoutNote[];
   activeId: string | null;
-  activeDraftSurface: "page" | "review";
   panelWidth: number;
   resolveTitle: (documentId: string, fallback?: string) => string;
   onSelectHome: () => void;
@@ -794,7 +791,6 @@ function NotePopoutTabStrip({
             <TabChipFrame
               key={note.documentId}
               active={isActive}
-              surface={isActive ? activeDraftSurface : "page"}
               divider={!isActive && !previousActive}
               className={cn(
                 "@container/tab w-40 max-w-48 shrink scroll-mx-4",

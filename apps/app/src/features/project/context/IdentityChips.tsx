@@ -11,7 +11,7 @@ export function ChooseHomeChip({ onClick }: { onClick: () => void }) {
   return (
     <Tooltip hoverable>
       <TooltipTrigger asChild>
-        <Chip asChild tone="jade" className={`focus-ring ${appear}`}>
+        <Chip asChild tone="neutral" interactive className={`focus-ring cursor-pointer ${appear}`}>
           <button type="button" aria-label={t`File this document`} onClick={onClick}>
             <FolderDown aria-hidden className="size-3" />
             <span className="@max-md:hidden">

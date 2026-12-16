@@ -1,4 +1,3 @@
-import "./review-line.css";
 import { t } from "@lingui/core/macro";
 import { isReservedCommentPath } from "@meridian/contracts/address";
 import { Columns2 } from "lucide-react";
@@ -12,7 +11,6 @@ import { noticeAction } from "./CommandNotice";
 import { useOptionalDraftReview } from "./DraftReviewProvider";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStepper } from "./ReviewStepper";
-import { ReviewTargetPicker } from "./ReviewTargetPicker";
 import {
   landOnLast,
   setReviewLayout,
@@ -96,77 +94,54 @@ export function ReviewBar() {
 
   return (
     <div
-      ref={fitReviewLine}
-      data-review-line
       data-review-bar={mode.documentId}
-      className="flex min-w-0 flex-1 items-center gap-1.5"
+      className="pointer-events-auto flex max-w-full items-center gap-1 rounded-xl border border-border bg-card px-1.5 py-1 shadow-float"
     >
-      <ReviewTargetPicker mode={mode} />
+      <ReviewStepper
+        count={total}
+        crosses={elsewhere}
+        focusedIndex={focused < 0 ? -1 : before + focused}
+        disabled={total <= 1}
+        onStep={step}
+        touch={touch}
+      />
       {wide ? (
-        <IconButton
-          size="xs"
-          variant="quiet"
-          label={layout === "side" ? t`Show inline` : t`Show side by side`}
-          aria-pressed={layout === "side"}
-          onClick={() => setReviewLayout(layout === "side" ? "inline" : "side")}
-        >
-          <Columns2 aria-hidden />
-        </IconButton>
+        <>
+          <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+          <IconButton
+            size="xs"
+            variant="quiet"
+            label={layout === "side" ? t`Show inline` : t`Show side by side`}
+            aria-pressed={layout === "side"}
+            onClick={() => setReviewLayout(layout === "side" ? "inline" : "side")}
+            className="size-6 rounded-md"
+          >
+            <Columns2 aria-hidden />
+          </IconButton>
+        </>
       ) : null}
-      <span data-review-end className="ml-auto flex shrink-0 items-center gap-1.5">
-        <span data-review-secondary className="contents">
-          <ReviewStepper
-            count={total}
-            crosses={elsewhere}
-            focusedIndex={focused < 0 ? -1 : before + focused}
-            disabled={total === 0}
-            onStep={step}
-            touch={touch}
-          />
-        </span>
-        {live && (canDiscardDocument || canApplyDocument) ? (
+      {live && (canDiscardDocument || canApplyDocument) ? (
+        <>
+          <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
           <ReviewActions
             scope="document"
+            named
             labels={{
-              discard: deleted ? t`Restore this chapter` : t`Discard this chapter`,
-              apply: t`Apply this chapter`,
+              discard: deleted ? t`Restore file` : t`Discard file`,
+              apply: t`Apply file`,
             }}
-            words={deleted ? { discard: t`Restore` } : undefined}
-            density="icon"
+            words={deleted ? { discard: t`Restore file` } : undefined}
+            density="full"
+            showApplyIcon
             touch={touch}
             disabled={locked}
             onDiscard={canDiscardDocument ? (event) => pressChapter("discard", event) : undefined}
             onApply={canApplyDocument ? (event) => pressChapter("apply", event) : undefined}
           />
-        ) : null}
-      </span>
+        </>
+      ) : null}
     </div>
   );
-}
-
-function fitReviewLine(line: HTMLDivElement | null) {
-  if (!line) return;
-  const fits = (level: number) =>
-    line.scrollWidth <= line.clientWidth &&
-    (level >= 2 ||
-      [...line.querySelectorAll<HTMLElement>(".truncate")].every(
-        (label) => label.scrollWidth <= label.clientWidth,
-      ));
-  const fit = () => {
-    for (let level = 0; level <= 3; level++) {
-      line.dataset.collapse = String(level);
-      if (fits(level)) break;
-    }
-  };
-  fit();
-  const resize = new ResizeObserver(fit);
-  resize.observe(line);
-  const mutations = new MutationObserver(fit);
-  mutations.observe(line, { childList: true, subtree: true, characterData: true });
-  return () => {
-    resize.disconnect();
-    mutations.disconnect();
-  };
 }
 
 const pageNoticeAction = (page: HTMLElement) => {

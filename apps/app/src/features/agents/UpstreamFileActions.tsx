@@ -40,21 +40,14 @@ export function UpstreamFileActions({
     <>
       {!touch ? (
         <span className="hidden items-center gap-1 sm:inline-flex">
-          <Button
-            type="button"
-            variant="quiet"
-            size="meta"
-            className="-my-1"
-            onClick={() => setCompareOpen(true)}
-          >
+          <Button type="button" variant="quiet" size="xs" onClick={() => setCompareOpen(true)}>
             <Trans>Compare with upstream</Trans>
           </Button>
           {writable ? (
             <Button
               type="button"
               variant="quiet"
-              size="meta"
-              className="-my-1"
+              size="xs"
               disabled={takingUpstream}
               onClick={() => void takeUpstream.take({ level: pkg.level, path })}
             >
@@ -69,6 +62,7 @@ export function UpstreamFileActions({
             <Chip
               asChild
               tone="neutral"
+              interactive
               className={cn("focus-ring cursor-pointer", touch ? "h-11" : "coarse:h-11")}
             >
               <button type="button" aria-label={t`Upstream actions`}>

@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { Layers } from "lucide-react";
+import { FileText, Layers } from "lucide-react";
 import { useRef, useState } from "react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
@@ -51,12 +51,13 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
         <button
           type="button"
           data-review-target={mode.target}
+          aria-label={t`Compare with ${name}`}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className="focus-ring inline-flex min-w-0 shrink items-center gap-1 rounded-sm px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground coarse:min-h-11"
+          className="focus-ring inline-flex h-6 min-w-0 shrink items-center gap-1 rounded-md border border-transparent bg-ink-fill px-2 text-xs font-medium text-foreground transition-colors hover:bg-ink-fill-strong popup-open:bg-ink-fill-strong coarse:min-h-11"
         >
-          <span className="min-w-0 truncate">{t`against ${name}`}</span>
-          <ChooserMark />
+          <span className="max-w-40 min-w-0 truncate">{name}</span>
+          <ChooserMark className="-mr-0.5" />
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -86,6 +87,9 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
                     density="menu"
                     current={target.kind === "live"}
                     onOpen={() => pick("live")}
+                    leading={
+                      <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    }
                     title={t`Live`}
                   />
                 </li>
