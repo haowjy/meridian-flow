@@ -261,10 +261,11 @@ export function useOwnAreaHeading(
   projectId: string,
   own: { scheme: ProjectContextTreeScheme; owner: ContextOwner } | null,
 ): string {
-  const { works, nameOf } = useWorks(projectId);
+  const { nameOf } = useWorks(projectId);
   const workId = own?.owner.workId;
   const rootThreadId = own?.owner.rootThreadId;
-  const work = workId ? works?.find((candidate) => candidate.id === workId) : undefined;
+  const workState = useWorkState(projectId, workId);
+  const work = workState.kind === "unknown" ? undefined : workState.work;
   const lineageTitle = useLineageTitle(projectId, rootThreadId ? { rootThreadId } : null);
   const ownerName = work ? nameOf(work) : lineageTitle;
   if (!own) return "";

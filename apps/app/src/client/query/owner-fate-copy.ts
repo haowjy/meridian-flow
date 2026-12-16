@@ -4,13 +4,15 @@ import type { ReturnedWriteNotice } from "@meridian/thread-client";
 
 const ownerCopy = {
   work_archived: {
+    state: () => t`This Work is archived.`,
     readOnly: () => t`This Work is archived. Unarchive it to edit.`,
     kept: () => t`Saved in the archived Work. Unarchive to see it.`,
     review: () => t`Waiting for review in the archived Work. Unarchive it to review the change.`,
     legacy: () => t`Work archived`,
   },
   work_deleted: {
-    readOnly: () => t`This Work was deleted. Restore it to edit.`,
+    state: () => t`This Work is deleted.`,
+    readOnly: () => t`This Work is deleted. Restore it to edit.`,
     kept: () => t`Saved in the deleted Work. Restore it to see the change.`,
     review: () => t`Waiting for review in the deleted Work. Restore it to review the change.`,
     legacy: () => t`Work deleted`,
@@ -24,6 +26,10 @@ const ownerCopy = {
   purged: { kept: () => t`Draft gone. Change not saved.` },
   block_gone: { legacy: () => t`Paragraph gone` },
 };
+
+export function workEndedState(why: "work_archived" | "work_deleted"): string {
+  return ownerCopy[why].state();
+}
 
 export function workClosedSentence(why: ClosedOwnerWhy): string {
   return ownerCopy[why].readOnly();

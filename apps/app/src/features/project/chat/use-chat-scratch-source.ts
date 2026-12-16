@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { useMemo } from "react";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useWorks } from "@/client/query/useWorks";
-import { workFromSnapshot } from "@/client/query/works-projection-acquisition";
+import { workStateIn } from "@/client/query/work-state";
 import { chatScratchOwner } from "@/features/chat/chat-scratch-owner";
 import type { ScratchSource } from "../context/use-scratch-trees";
 import { useOptionalChatOnScreen } from "../side/SideView";
@@ -11,12 +11,10 @@ export function useChatScratchSource(
   projectId: string,
   threadId: string | null,
 ): ScratchSource | null {
-  const { works, noWork, nameOf } = useWorks(projectId);
+  const { works, deleted, noWork, nameOf } = useWorks(projectId);
   const thread = useDisplayedThread(projectId, threadId);
-  const work =
-    thread?.workId && noWork
-      ? workFromSnapshot({ works: works ?? [], noWork }, thread.workId)
-      : null;
+  const workState = workStateIn({ works, deleted, noWork }, thread?.workId);
+  const work = workState.kind === "unknown" ? null : workState.work;
   const owner = chatScratchOwner({ thread, work });
   const rootThreadId = owner?.kind === "lineage" ? owner.rootThreadId : null;
   const workId = owner?.kind === "work" ? owner.workId : null;

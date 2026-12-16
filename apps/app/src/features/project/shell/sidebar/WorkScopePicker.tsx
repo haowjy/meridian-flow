@@ -49,13 +49,6 @@ export function WorkScopePicker({
           type="button"
           aria-expanded={open}
           aria-haspopup="dialog"
-          title={
-            ended
-              ? ended.deleted
-                ? t`${scopedName} (Deleted)`
-                : t`${scopedName} (Archived)`
-              : undefined
-          }
           className={cn(
             "focus-ring flex h-8 coarse:h-11 shrink-0 items-center gap-2 rounded-md bg-ink-fill px-2 text-left transition-colors hover:bg-ink-fill-strong popup-open:bg-ink-fill-strong",
             role.row,
@@ -63,18 +56,11 @@ export function WorkScopePicker({
           )}
         >
           {scoped ? (
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <WorkIdentity
-                work={scoped}
-                unavailableLabel={t`No Work`}
-                className="min-w-0 font-medium"
-              />
-              {ended ? (
-                <span className="sr-only">
-                  {ended.deleted ? <Trans>(Deleted)</Trans> : <Trans>(Archived)</Trans>}
-                </span>
-              ) : null}
-            </span>
+            <WorkIdentity
+              work={scoped}
+              unavailableLabel={t`No Work`}
+              className="min-w-0 flex-1 font-medium"
+            />
           ) : (
             <span className={cn("min-w-0 flex-1 truncate", role.secondary)}>
               <Trans>Loading Works…</Trans>
