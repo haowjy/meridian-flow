@@ -140,7 +140,7 @@ export function PackageOverviewPane({
             {importInfo?.version ? (
               <span>{importInfo.version}</span>
             ) : importInfo?.url && importInfo.commit ? (
-              <span className="font-mono text-muted-foreground/75">
+              <span className="font-mono text-muted-foreground">
                 {importInfo.commit.slice(0, 7)}
               </span>
             ) : null}
