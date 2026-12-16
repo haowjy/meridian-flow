@@ -107,7 +107,9 @@ Import, dependency, baseline and Update behavior lives in
   workspace or export aliases. Normalize the upstream map after Mars
   relocates files so a new import compares equal to its taken baseline.
   Revert and Update apply a three-way block merge to the existing room, and
-  their inverses use actual text changed, not the requested target.
+  their inverses use actual text changed, not the requested target. Package
+  merges use the room's ordinary update batch, with removals marked not to
+  linger under an editor's caret; unseen concurrent typing still survives.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
   re-translates a pinned import at the same commit. Folders left empty by an

@@ -256,7 +256,8 @@ export function applyOps(
     record(writeText(docs, block.id, block.inline, { rule, shape }, options));
   }
 
-  for (const op of of("delete")) if (view.shown.has(op.block)) writer.remove(op.block);
+  for (const op of of("delete"))
+    if (view.shown.has(op.block)) writer.remove(op.block, options.keepCaret);
   for (const op of of("pieces")) writer.pieces(...op.blocks);
 
   const structure = commitStructure(docs, before, options);
