@@ -85,22 +85,46 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
             className="coarse:min-h-11 min-w-0 flex-1"
           >
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-jade-text" />
-            <span className="min-w-0 truncate text-foreground @max-[18rem]/dock:sr-only">
-              {dock.files.length > 0 && dock.folderCount === 0 ? (
-                <Plural
-                  value={dock.files.length}
-                  one="# document changed"
-                  other="# documents changed"
-                />
-              ) : dock.files.length === 0 && dock.folderCount > 0 ? (
-                <Plural value={dock.folderCount} one="# folder changed" other="# folders changed" />
-              ) : (
+            {dock.files.length > 0 && dock.folderCount === 0 ? (
+              <>
+                <span className="min-w-0 truncate text-foreground @max-[17.5rem]/dock:sr-only">
+                  <Plural
+                    value={dock.files.length}
+                    one="# document changed"
+                    other="# documents changed"
+                  />
+                </span>
+                <span
+                  aria-hidden
+                  className="hidden min-w-0 truncate text-foreground @max-[17.5rem]/dock:inline @max-[14rem]/dock:hidden"
+                >
+                  <Plural value={count} one="# change" other="# changes" />
+                </span>
+              </>
+            ) : dock.files.length === 0 && dock.folderCount > 0 ? (
+              <>
+                <span className="min-w-0 truncate text-foreground @max-[17.5rem]/dock:sr-only">
+                  <Plural
+                    value={dock.folderCount}
+                    one="# folder changed"
+                    other="# folders changed"
+                  />
+                </span>
+                <span
+                  aria-hidden
+                  className="hidden min-w-0 truncate text-foreground @max-[17.5rem]/dock:inline @max-[14rem]/dock:hidden"
+                >
+                  <Plural value={count} one="# change" other="# changes" />
+                </span>
+              </>
+            ) : (
+              <span className="min-w-0 truncate text-foreground @max-[14rem]/dock:sr-only">
                 <Plural value={count} one="# change" other="# changes" />
-              )}
-            </span>
+              </span>
+            )}
             <span
               aria-hidden
-              className="hidden min-w-0 truncate font-medium text-foreground tabular-nums @max-[18rem]/dock:inline"
+              className="hidden min-w-0 truncate font-medium text-foreground tabular-nums @max-[14rem]/dock:inline"
             >
               {count}
             </span>
