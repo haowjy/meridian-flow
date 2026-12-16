@@ -102,7 +102,6 @@ function placementFor(
     thread.destination ??
     sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
   const draft = {
-    owner: thread.draftOwner.owner,
     draftId: thread.draftOwner.draftId,
     threadId: thread.threadId as ThreadId,
     userId: assembly.owner.userId as UserId,
@@ -373,12 +372,7 @@ function buildUnifiedContextPort(input: {
       ? {
           copy: {
             ...input.copy,
-            ownerFate: (owner, draftId) =>
-              readOwnerFate(input.db, {
-                projectId: scope.projectId,
-                owner,
-                ...(draftId ? { draftId } : {}),
-              }),
+            ownerFate: (owner) => readOwnerFate(input.db, { projectId: scope.projectId, ...owner }),
           },
         }
       : {}),
@@ -442,10 +436,7 @@ export function createProductionUnifiedContextPortFactory(options: {
             const command: ContextCommandContext = { draft: null };
             await confirmScopedEdits();
             if (draftWrite) {
-              command.draft = await options.drafts.resolveForWrite(
-                draftWrite.owner,
-                draftWrite.draftId,
-              );
+              command.draft = await options.drafts.resolveForWrite(draftWrite.draftId);
             }
             const draft = command.draft;
             return draft

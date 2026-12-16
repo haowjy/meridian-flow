@@ -1,4 +1,4 @@
-import type { DraftId, DraftOwner } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import type { Mount, MountMode } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { FileAccessDenial } from "@meridian/contracts/protocol";
@@ -40,7 +40,6 @@ export interface AgentLink {
 export type AgentChain = readonly AgentLink[];
 
 export interface DraftOwnerRef {
-  owner: DraftOwner;
   draftId: DraftId;
   handle: string | null;
 }
@@ -107,9 +106,8 @@ export type FileThreadOwner = { visibility: ThreadVisibility; createdByUserId: U
 export interface FileDraftOwnerFacts {
   projectId?: ProjectId;
   draftId: DraftId;
-  owner: DraftOwner | null;
+  workId: WorkId | null;
   handle: string | null;
-  isNoWork: boolean;
   archived: boolean;
   deleted: boolean;
   purged: boolean;

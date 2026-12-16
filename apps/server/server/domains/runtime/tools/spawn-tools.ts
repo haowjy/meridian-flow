@@ -67,6 +67,13 @@ export const SpawnInputSchema = z
         'A conversation ref, not a document (or "current"). The child can read it with thread_history; its history is not copied in.',
       )
       .optional(),
+    draft: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Use "new" for a fresh draft, or give the name of a draft in this Work. Omit to use your current draft. With No Work, use "new" or omit.',
+      ),
     prompt: z.string().min(1).describe("The child's task."),
     name: z
       .string()

@@ -102,8 +102,9 @@ export function apiProjectDocumentDraftsPath(projectId: string, documentId: stri
   return `${apiProjectPath(projectId)}/documents/${documentId}/drafts`;
 }
 
-export function apiProjectDraftsPath(projectId: string, draft: string): string {
-  return `${apiProjectPath(projectId)}/drafts?draft=${encodeURIComponent(draft)}`;
+export function apiProjectDraftsPath(projectId: string, draft?: string): string {
+  const path = `${apiProjectPath(projectId)}/drafts`;
+  return draft === undefined ? path : `${path}?draft=${encodeURIComponent(draft)}`;
 }
 
 export function apiProjectContextLineagePath(projectId: string, rootThreadId: string): string {

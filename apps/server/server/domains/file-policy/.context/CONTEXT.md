@@ -25,8 +25,7 @@ for admitted model commands.
 Scratch tree and text rooms listen by lineage; every draft room listens by
 draft, including before and after a move between No Work and a named Work.
 The `works`, `threads`, and `drafts` triggers notify after commit even if
-the write bypasses the application. A descendant's arrival or departure
-can freeze or thaw its root's draft too. Notifications carry keys, not
+the write bypasses the application. A chat's arrival or departure can freeze or thaw the No Work draft it names. Notifications carry keys, not
 reasons: the gateway rechecks current admission and leaves an unchanged
 room alone. Rejoin reads the current read-only reason.
 
@@ -51,9 +50,9 @@ against the same mount identity, not just the same alias.
 
 ## Write seams
 
-Who reaches a No Work draft comes from every root chat naming it
+Who reaches a No Work draft comes from every chat naming it
 (`DraftAudience`, [threads](../../threads/.context/CONTEXT.md#creation-and-derivation)),
-never from the root that labels it.
+never from the chat that labels it.
 
 Take the owner keys before confirming facts and the Agent chain for the
 bound destination. Do not reuse a preflight grant across a switch or move.

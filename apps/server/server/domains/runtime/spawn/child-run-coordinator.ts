@@ -47,6 +47,7 @@ export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
   agentSlug?: string;
   name?: string;
+  draft?: string;
   from?: string;
   appendSystemPrompt?: string;
   overrides?: InvocationPatch;
@@ -184,6 +185,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           receiver: null,
         });
         if (refusal) throw new WakeRefusedError(refusal, null);
+        const parent = lockedParent ?? input.parentThread;
+        const parentWorkId = (parent.workId ?? input.parentWorkId) as WorkId | undefined;
         const created = await createBoundConversation({
           transaction: deps.repos.transaction,
           agentRevisions: deps.agentRevisions,
@@ -195,7 +198,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               id: crypto.randomUUID() as ThreadId,
               userId: input.parentThread.userId,
               projectId: input.parentThread.projectId,
-              aiWriteMode: (lockedParent ?? input.parentThread).aiWriteMode,
+              aiWriteMode: parent.aiWriteMode,
+              workId: parentWorkId,
+              sourceDraftId: parent.draftId,
+              draft: input.draft,
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,
@@ -208,7 +214,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               threadId: created.id as ThreadId,
               projectId: input.parentThread.projectId,
               parentThreadId: input.parentThread.id as ThreadId,
-              parentWorkId: input.parentWorkId,
+              parentWorkId,
             }),
         });
 

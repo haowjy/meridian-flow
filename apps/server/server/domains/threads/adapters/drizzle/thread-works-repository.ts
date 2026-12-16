@@ -1,7 +1,8 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
-import { and, eq } from "drizzle-orm";
-import { carryRootDraft } from "../../../../shared/draft-owner.js";
+import { and, eq, isNull } from "drizzle-orm";
+import { moveChatDraft } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -27,10 +28,14 @@ export function createDrizzleThreadWorksRepository(
   workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
   chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): ThreadWorksRepository {
-  async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
-    const moved = await carryRootDraft(db, threadId, workId);
-    if (moved.length > 0)
-      workCounts.recountAtCommit(projectId, { workIds: moved, lineageRootIds: [] });
+  async function carry(
+    projectId: ProjectId,
+    threadId: ThreadId,
+    workId: WorkId,
+    draftId?: DraftId | null,
+  ) {
+    const carried = await moveChatDraft(db, threadId, workId, draftId);
+    if (carried) workCounts.recountAtCommit(projectId, { workIds: [workId], draftIds: [] });
   }
 
   async function mutateMembership<T>(
@@ -114,13 +119,15 @@ export function createDrizzleThreadWorksRepository(
       });
     },
 
-    async rebindPrimary(threadId, workId, projectId) {
+    async rebindPrimary(threadId, workId, projectId, draftId) {
       return mutateMembership(
         threadId,
         workId,
         projectId,
         async ({ activeDb, projectId, currentWorkId }) => {
           if (currentWorkId === workId) {
+            await carry(projectId, threadId, workId, draftId);
+            if (draftId !== undefined) chatHints.publishChatRow(threadId);
             return { previousWorkId: currentWorkId, changed: false };
           }
 
@@ -142,9 +149,68 @@ export function createDrizzleThreadWorksRepository(
               target: [schema.threadWorks.threadId, schema.threadWorks.workId],
               set: { projectId, isPrimary: true },
             });
-          await carry(projectId, threadId, workId);
+          await carry(projectId, threadId, workId, draftId);
           chatHints.publishChatRow(threadId);
           return { previousWorkId: currentWorkId, changed: true };
+        },
+      );
+    },
+
+    async setPlacement(threadId, projectId, selection) {
+      return runInDrizzleTransaction(
+        db,
+        { label: "thread.set_placement", writeKeys: { projects: [projectId] } },
+        async () => {
+          const tx = currentDrizzleDb(db);
+          const named = "draftId" in selection ? selection.draftId : null;
+          const [target] = named
+            ? await tx
+                .select({ id: schema.works.id })
+                .from(schema.drafts)
+                .innerJoin(schema.works, eq(schema.works.id, schema.drafts.workId))
+                .where(
+                  and(
+                    eq(schema.drafts.id, named),
+                    eq(schema.drafts.projectId, projectId),
+                    isNull(schema.drafts.deletedAt),
+                    isNull(schema.works.deletedAt),
+                    isNull(schema.works.archivedAt),
+                  ),
+                )
+            : "workId" in selection
+              ? await tx
+                  .select({ id: schema.works.id })
+                  .from(schema.works)
+                  .where(
+                    and(
+                      eq(schema.works.projectId, projectId),
+                      selection.workId === null
+                        ? eq(schema.works.isNoWork, true)
+                        : eq(schema.works.id, selection.workId),
+                      isNull(schema.works.deletedAt),
+                      isNull(schema.works.archivedAt),
+                    ),
+                  )
+              : [];
+          if (target) await this.rebindPrimary(threadId, target.id, projectId, named);
+          const [chat] = await tx
+            .select({
+              draftId: schema.threads.draftId,
+              workId: schema.works.id,
+              noWork: schema.works.isNoWork,
+            })
+            .from(schema.threads)
+            .leftJoin(
+              schema.threadWorks,
+              and(
+                eq(schema.threadWorks.threadId, schema.threads.id),
+                eq(schema.threadWorks.isPrimary, true),
+              ),
+            )
+            .leftJoin(schema.works, eq(schema.works.id, schema.threadWorks.workId))
+            .where(and(eq(schema.threads.id, threadId), eq(schema.threads.projectId, projectId)));
+          if (!chat) throw new ThreadMembershipUnavailableError(threadId);
+          return { draftId: chat.draftId, workId: chat.noWork ? null : chat.workId };
         },
       );
     },

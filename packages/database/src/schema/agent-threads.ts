@@ -77,6 +77,8 @@ export const threads = pgTable(
     rootThreadId: uuid("root_thread_id").$type<ThreadId>().notNull(),
     draftId: text("draft_id")
       .$type<DraftId>()
+      .notNull()
+      .default(sql`NULL`)
       .references((): PgColumn => drafts.id),
     originTurnId: uuid("origin_turn_id")
       .$type<TurnId>()
@@ -124,7 +126,7 @@ export const threads = pgTable(
     index("threads_lineage_derivations")
       .on(table.rootThreadId)
       .where(sql`${table.originType} IN ('fork', 'handoff')`),
-    index("threads_draft").on(table.draftId).where(sql`${table.draftId} IS NOT NULL`),
+    index("threads_draft").on(table.draftId),
     index("threads_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
@@ -137,10 +139,6 @@ export const threads = pgTable(
       name: "threads_spawn_root_same_project_fk",
     }).onDelete("cascade"),
     check("threads_no_self_parent", sql`${table.id} != ${table.parentThreadId}`),
-    check(
-      "threads_draft_on_root",
-      sql`(${table.rootThreadId} = ${table.id}) = (${table.draftId} IS NOT NULL)`,
-    ),
     check("threads_spawn_depth_nonneg", sql`${table.spawnDepth} >= 0`),
     check("threads_next_seq_nonneg", sql`${table.nextSeq} >= 0`),
     check("threads_ai_write_mode_valid", sql`${table.aiWriteMode} IN ('direct', 'draft')`),

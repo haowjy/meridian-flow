@@ -36,7 +36,7 @@ const lane = (workId: string) => `work-drafts:${workId}`;
 
 const CHAT_DRAFT = "chat_draft";
 
-type ChatDraftBody = { projectId: string; threadId: string; rootThreadId: string; draftId: string };
+type ChatDraftBody = { projectId: string; threadId: string; draftId: string };
 
 export function projectChatDrafts(
   records: readonly CommandRecord[],
@@ -46,33 +46,30 @@ export function projectChatDrafts(
   for (const record of records) {
     if (record.kind !== CHAT_DRAFT) continue;
     if (record.state === "never" || (record.state === "done" && record.observed)) continue;
-    const { rootThreadId, draftId } = record.body as ChatDraftBody;
+    const { threadId, draftId } = record.body as ChatDraftBody;
     projected = projected.map((thread) =>
-      thread.rootThreadId === rootThreadId && thread.draftId !== draftId
-        ? { ...thread, draftId }
-        : thread,
+      thread.id === threadId && thread.draftId !== draftId ? { ...thread, draftId } : thread,
     );
   }
   return projected;
 }
 
 /**
- * Points a chat's lineage at another draft of its Work. It goes in the Work's draft lane too, so a
+ * Points one chat at another draft of its Work. It goes in the Work's draft lane too, so a
  * draft made just before (`+ New draft`) exists when the server points the chat at it.
  */
 export function useSetChatDraft(projectId: string, workId: string) {
   const driver = useCommandDriver();
-  return (thread: { id: string; rootThreadId: string }, draftId: string) => {
+  return (thread: { id: string }, draftId: string) => {
     if (!driver) return;
     const body: ChatDraftBody = {
       projectId,
       threadId: thread.id,
-      rootThreadId: thread.rootThreadId,
       draftId,
     };
     void submitCommand(driver, {
       kind: CHAT_DRAFT,
-      lanes: [`chat-draft:${thread.rootThreadId}`, lane(workId)],
+      lanes: [`chat-draft:${thread.id}`, lane(workId)],
       body,
     });
   };

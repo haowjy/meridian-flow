@@ -50,7 +50,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
-import { draftReachesSql, lineageHasLiveMember, lineageRootOf } from "../../shared/draft-owner.js";
+import { draftLabelSql, draftReachesSql, lineageHasLiveMember } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";
@@ -237,11 +237,10 @@ export function createDrizzleDocumentTrash(deps: {
       FROM (${retentionHolds(ids)}) p
       JOIN drafts d ON d.id = p.draft_id
       LEFT JOIN LATERAL (
-        SELECT coalesce(w.id, t.id)::text AS id,
-               coalesce(w.name, nullif(t.title, ''), 'A chat') AS name
+        SELECT coalesce(w.id::text, readable.id) AS id,
+               coalesce(w.name, nullif(${draftLabelSql(sql`readable.id`, "title")}, ''), 'A chat') AS name
         FROM drafts readable
         LEFT JOIN ${works} w ON w.id = readable.work_id
-        LEFT JOIN ${threads} t ON readable.work_id IS NULL AND t.id = ${lineageRootOf(sql`readable.id`)}
         WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL
           AND (w.id IS NOT NULL OR ${draftReachesSql(sql`readable.id`, userId, "read")})
       ) visible ON true

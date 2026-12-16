@@ -139,7 +139,8 @@ function optimisticThread(intent: DerivationIntent, source: Thread | null): Thre
     originType: intent.kind,
     originTurnId: intent.originTurnId,
     parentThreadId: source?.parentThreadId ?? null,
-    rootThreadId: source?.rootThreadId ?? base.rootThreadId,
+    rootThreadId:
+      intent.kind === "handoff" ? base.rootThreadId : (source?.rootThreadId ?? base.rootThreadId),
   };
 }
 

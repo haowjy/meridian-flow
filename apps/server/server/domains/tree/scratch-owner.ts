@@ -1,4 +1,3 @@
-import { chatOwner } from "../../shared/draft-owner.js";
 export type ScratchOwner =
   | { scope: "work"; workId: string }
   | { scope: "lineage"; projectId: string; rootThreadId: string };
@@ -7,10 +6,9 @@ export function scratchOwnerFor(
   thread: { id: string; projectId: string; rootThreadId: string },
   work: { id: string; isNoWork: boolean },
 ): ScratchOwner {
-  const owner = chatOwner(thread, work);
-  return owner.kind === "lineage"
-    ? { scope: "lineage", projectId: owner.projectId, rootThreadId: owner.rootThreadId }
-    : { scope: "work", workId: owner.workId };
+  return work.isNoWork
+    ? { scope: "lineage", projectId: thread.projectId, rootThreadId: thread.rootThreadId }
+    : { scope: "work", workId: work.id };
 }
 
 export interface ScratchLineage {

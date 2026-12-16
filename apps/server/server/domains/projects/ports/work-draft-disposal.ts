@@ -6,7 +6,7 @@ export type WorkDraftDisposal = {
     workId: WorkId,
     run: (
       dispose: (
-        lineageRootIds: readonly string[],
+        threadIds: readonly string[],
       ) => Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }>,
     ) => Promise<T>,
   ): Promise<T>;

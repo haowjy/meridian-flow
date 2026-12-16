@@ -310,13 +310,12 @@ CREATE FUNCTION public.mint_named_draft() RETURNS trigger
 DECLARE
   draft_project uuid;
 BEGIN
-  -- A root chat names the draft its lineage writes into (`threads_draft_on_root`). In a named Work
-  -- the server names one of the Work's drafts; with No Work the chat names its source chat's draft
-  -- or a new one, minted here with the chat. Several root chats may name one No Work draft. The
-  -- client may send the id it minted, so it can type into the draft before the create returns.
-  -- A retried create whose row exists conflicts or does nothing: it mints nothing.
-  IF NEW.root_thread_id <> NEW.id OR EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
+  -- The server supplies the draft. Bare inserts (including fixtures) can omit it.
+  IF EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
     RETURN NEW;
+  END IF;
+  IF NEW.draft_id IS NULL AND NEW.parent_thread_id IS NOT NULL THEN
+    SELECT parent.draft_id INTO NEW.draft_id FROM threads parent WHERE parent.id = NEW.parent_thread_id;
   END IF;
   IF NEW.draft_id IS NULL THEN
     NEW.draft_id := (
@@ -359,8 +358,6 @@ CREATE FUNCTION public.notify_thread_file_access() RETURNS trigger
     AS $$
 DECLARE
   root_id uuid;
-  old_draft_id text;
-  new_draft_id text;
 BEGIN
   IF TG_OP = 'UPDATE' AND
      (OLD.visibility, OLD.deleted_at, OLD.draft_id, OLD.created_by_user_id)
@@ -372,18 +369,11 @@ BEGIN
   root_id := COALESCE(NEW.root_thread_id, OLD.root_thread_id);
   PERFORM pg_notify('file_access_changed', json_build_object('rootThreadId', root_id)::text);
 
-  IF root_id = COALESCE(NEW.id, OLD.id) THEN
-    old_draft_id := OLD.draft_id;
-    new_draft_id := NEW.draft_id;
-  ELSIF TG_OP <> 'UPDATE' OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at THEN
-    -- A descendant can be the last live chat of a lineage naming the draft.
-    SELECT root.draft_id INTO new_draft_id FROM public.threads root WHERE root.id = root_id;
+  IF OLD.draft_id IS NOT NULL THEN
+    PERFORM pg_notify('file_access_changed', json_build_object('draftId', OLD.draft_id)::text);
   END IF;
-  IF old_draft_id IS NOT NULL THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', old_draft_id)::text);
-  END IF;
-  IF new_draft_id IS NOT NULL AND new_draft_id IS DISTINCT FROM old_draft_id THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', new_draft_id)::text);
+  IF NEW.draft_id IS NOT NULL AND NEW.draft_id IS DISTINCT FROM OLD.draft_id THEN
+    PERFORM pg_notify('file_access_changed', json_build_object('draftId', NEW.draft_id)::text);
   END IF;
   RETURN NULL;
 END;

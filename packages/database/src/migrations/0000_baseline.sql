@@ -252,7 +252,7 @@ CREATE TABLE "threads" (
 	"initial_prompt_bake_id" uuid,
 	"parent_thread_id" uuid,
 	"root_thread_id" uuid NOT NULL,
-	"draft_id" text,
+	"draft_id" text DEFAULT NULL NOT NULL,
 	"origin_turn_id" uuid,
 	"origin_type" text,
 	"spawn_status" text,
@@ -276,7 +276,6 @@ CREATE TABLE "threads" (
 	CONSTRAINT "threads_project_id_unique" UNIQUE("project_id","id"),
 	CONSTRAINT "threads_visibility_valid" CHECK ("threads"."visibility" IN ('private', 'space')),
 	CONSTRAINT "threads_no_self_parent" CHECK ("threads"."id" != "threads"."parent_thread_id"),
-	CONSTRAINT "threads_draft_on_root" CHECK (("threads"."root_thread_id" = "threads"."id") = ("threads"."draft_id" IS NOT NULL)),
 	CONSTRAINT "threads_spawn_depth_nonneg" CHECK ("threads"."spawn_depth" >= 0),
 	CONSTRAINT "threads_next_seq_nonneg" CHECK ("threads"."next_seq" >= 0),
 	CONSTRAINT "threads_ai_write_mode_valid" CHECK ("threads"."ai_write_mode" IN ('direct', 'draft')),
@@ -1287,7 +1286,7 @@ CREATE INDEX "threads_project_activity_primary_active" ON "threads" USING btree 
 CREATE INDEX "threads_created_by_active" ON "threads" USING btree ("created_by_user_id") WHERE "threads"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "threads_parent_created_active" ON "threads" USING btree ("parent_thread_id","created_at" DESC NULLS LAST) WHERE "threads"."parent_thread_id" IS NOT NULL AND "threads"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "threads_lineage_derivations" ON "threads" USING btree ("root_thread_id") WHERE "threads"."origin_type" IN ('fork', 'handoff');--> statement-breakpoint
-CREATE INDEX "threads_draft" ON "threads" USING btree ("draft_id") WHERE "threads"."draft_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "threads_draft" ON "threads" USING btree ("draft_id");--> statement-breakpoint
 CREATE INDEX "threads_deleted_by_work_idx" ON "threads" USING btree ("deleted_by_work_id") WHERE "threads"."deleted_by_work_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "threads_mcp_changelog_active" ON "threads" USING btree ("created_by_user_id","project_id") WHERE "threads"."deleted_at" IS NULL AND "threads"."metadata" ? 'mcpChangeLog';--> statement-breakpoint
 CREATE UNIQUE INDEX "turn_blocks_turn_sequence" ON "turn_blocks" USING btree ("turn_id","sequence");--> statement-breakpoint
@@ -1888,13 +1887,12 @@ CREATE FUNCTION public.mint_named_draft() RETURNS trigger
 DECLARE
   draft_project uuid;
 BEGIN
-  -- A root chat names the draft its lineage writes into (`threads_draft_on_root`). In a named Work
-  -- the server names one of the Work's drafts; with No Work the chat names its source chat's draft
-  -- or a new one, minted here with the chat. Several root chats may name one No Work draft. The
-  -- client may send the id it minted, so it can type into the draft before the create returns.
-  -- A retried create whose row exists conflicts or does nothing: it mints nothing.
-  IF NEW.root_thread_id <> NEW.id OR EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
+  -- The server supplies the draft. Bare inserts (including fixtures) can omit it.
+  IF EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
     RETURN NEW;
+  END IF;
+  IF NEW.draft_id IS NULL AND NEW.parent_thread_id IS NOT NULL THEN
+    SELECT parent.draft_id INTO NEW.draft_id FROM threads parent WHERE parent.id = NEW.parent_thread_id;
   END IF;
   IF NEW.draft_id IS NULL THEN
     NEW.draft_id := (
@@ -1937,8 +1935,6 @@ CREATE FUNCTION public.notify_thread_file_access() RETURNS trigger
     AS $$
 DECLARE
   root_id uuid;
-  old_draft_id text;
-  new_draft_id text;
 BEGIN
   IF TG_OP = 'UPDATE' AND
      (OLD.visibility, OLD.deleted_at, OLD.draft_id, OLD.created_by_user_id)
@@ -1950,18 +1946,11 @@ BEGIN
   root_id := COALESCE(NEW.root_thread_id, OLD.root_thread_id);
   PERFORM pg_notify('file_access_changed', json_build_object('rootThreadId', root_id)::text);
 
-  IF root_id = COALESCE(NEW.id, OLD.id) THEN
-    old_draft_id := OLD.draft_id;
-    new_draft_id := NEW.draft_id;
-  ELSIF TG_OP <> 'UPDATE' OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at THEN
-    -- A descendant can be the last live chat of a lineage naming the draft.
-    SELECT root.draft_id INTO new_draft_id FROM public.threads root WHERE root.id = root_id;
+  IF OLD.draft_id IS NOT NULL THEN
+    PERFORM pg_notify('file_access_changed', json_build_object('draftId', OLD.draft_id)::text);
   END IF;
-  IF old_draft_id IS NOT NULL THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', old_draft_id)::text);
-  END IF;
-  IF new_draft_id IS NOT NULL AND new_draft_id IS DISTINCT FROM old_draft_id THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', new_draft_id)::text);
+  IF NEW.draft_id IS NOT NULL AND NEW.draft_id IS DISTINCT FROM OLD.draft_id THEN
+    PERFORM pg_notify('file_access_changed', json_build_object('draftId', NEW.draft_id)::text);
   END IF;
   RETURN NULL;
 END;

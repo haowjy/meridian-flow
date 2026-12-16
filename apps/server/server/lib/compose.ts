@@ -725,6 +725,7 @@ export async function createProductionApp(input: {
     eventSink,
   });
   const documentSync = createCollabDomain({
+    publishChatRow: chatHints.publishChatRow,
     documentView,
     db,
     agentCarets: agentPresence,

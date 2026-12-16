@@ -1,4 +1,4 @@
-import { type DraftId, newDraftId } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
 import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { HandoffSeedProps } from "@meridian/contracts/components";
@@ -149,10 +149,10 @@ export async function handoffThreadAgent(
         projectId: lockedSource.projectId,
         workId,
         aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
-        source: owner,
+        source: { ...owner, draftId: lockedSource.draftId },
         initialPromptBakeId: inheritedBake?.id ?? null,
         originType: "handoff",
-        draftId: input.draftId ?? lockedSource.draftId,
+        draftId: input.draftId,
         overrides: input.overrides,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Handoff from ${lockedSource.title ?? "thread"}`,
@@ -282,12 +282,8 @@ export async function forkThreadAgent(
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        // In No Work, a collaborator must leave the source draft behind.
-        draftId: own
-          ? (input.draftId ?? lockedSource.draftId)
-          : input.draftId && input.draftId !== lockedSource.draftId
-            ? input.draftId
-            : newDraftId(),
+        inheritDraft: own,
+        draftId: own || input.draftId !== lockedSource.draftId ? input.draftId : undefined,
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,

@@ -22,9 +22,8 @@ function openFacts(request: FileFactsRequest): FileFacts {
       ? {
           draftOwner: {
             draftId,
-            owner: null,
+            workId: null,
             handle: null,
-            isNoWork: false,
             archived: false,
             deleted: false,
             purged: false,

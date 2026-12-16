@@ -1,34 +1,18 @@
 import type { DocumentId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { drafts, threads, works } from "@meridian/database/schema";
+import { drafts, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { draftOwnerSql, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
+import { draftLabelSql, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
 
 export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendingStore {
   return {
-    async countPendingByOwners({ workIds, rootThreadIds }) {
-      if (workIds.length === 0 && rootThreadIds.length === 0) return [];
-      const ids = (list: readonly string[]) =>
-        sql.join(
-          list.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        );
-      const named = sql.join(
-        [
-          workIds.length
-            ? sql`SELECT d.id FROM drafts d WHERE d.work_id IN (${ids(workIds)}) AND d.deleted_at IS NULL`
-            : null,
-          rootThreadIds.length
-            ? sql`SELECT t.draft_id FROM threads t JOIN drafts d ON d.id = t.draft_id
-                WHERE t.id IN (${ids(rootThreadIds)}) AND d.work_id IS NULL`
-            : null,
-        ].filter((clause) => clause !== null),
-        sql` UNION `,
-      );
+    async countPendingByOwners({ workIds, draftIds }) {
+      if (workIds.length === 0 && draftIds.length === 0) return [];
+      const named = sql`SELECT d.id FROM drafts d WHERE d.deleted_at IS NULL AND
+        (d.work_id = ANY(${sql.param(workIds)}::uuid[]) OR d.id = ANY(${sql.param(draftIds)}::text[]))`;
       const rows = await currentDrizzleDb(db).execute<{
         draft_id: string;
         project_id: string;
@@ -76,26 +60,21 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
     async listDraftsChangingDocument({ projectId, documentId }) {
       const tx = currentDrizzleDb(db);
       const inProject = sql`SELECT b.id FROM drafts b WHERE b.project_id = ${projectId}::uuid`;
-      const lineageRoot = alias(threads, "lineage_root");
-      const owner = draftOwnerSql();
       const rows = await tx
         .select({
           draftId: drafts.id,
           originWorkId: works.id,
-          originRootThreadId: lineageRoot.id,
           workName: works.name,
           isNoWork: works.isNoWork,
-          rootTitle: lineageRoot.title,
+          chatTitle: draftLabelSql(draftsIdColumn, "title"),
         })
         .from(drafts)
         .leftJoin(works, eq(works.id, drafts.workId))
-        .leftJoin(lineageRoot, eq(lineageRoot.id, owner.rootThreadId))
         .where(
           and(
             eq(drafts.projectId, projectId),
             isNull(drafts.deletedAt),
             isNull(works.deletedAt),
-            or(isNotNull(works.id), isNotNull(lineageRoot.id)),
             sql`${drafts.id} in (SELECT p.draft_id FROM (${pendingDocuments(inProject, documentId as DocumentId)}) p)`,
           ),
         )
@@ -103,8 +82,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
       return rows.map((row) => ({
         draftId: row.draftId,
         originWorkId: row.originWorkId,
-        originRootThreadId: row.originRootThreadId,
-        originLabel: row.originWorkId ? (row.isNoWork ? null : row.workName) : row.rootTitle,
+        originLabel: row.originWorkId ? (row.isNoWork ? null : row.workName) : row.chatTitle,
       }));
     },
     async listDraftTextChanges(draftId, documentIds, lists) {

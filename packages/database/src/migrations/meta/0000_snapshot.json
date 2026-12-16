@@ -2211,7 +2211,8 @@
           "name": "draft_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "NULL"
         },
         "origin_turn_id": {
           "name": "origin_turn_id",
@@ -2480,7 +2481,6 @@
             }
           ],
           "isUnique": false,
-          "where": "\"threads\".\"draft_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2639,10 +2639,6 @@
         "threads_no_self_parent": {
           "name": "threads_no_self_parent",
           "value": "\"threads\".\"id\" != \"threads\".\"parent_thread_id\""
-        },
-        "threads_draft_on_root": {
-          "name": "threads_draft_on_root",
-          "value": "(\"threads\".\"root_thread_id\" = \"threads\".\"id\") = (\"threads\".\"draft_id\" IS NOT NULL)"
         },
         "threads_spawn_depth_nonneg": {
           "name": "threads_spawn_depth_nonneg",
