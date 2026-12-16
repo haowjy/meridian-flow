@@ -43,6 +43,12 @@ reset path when data must be retained.
   edge with the shared packer; bump the column default and regenerate.
 - A stored object needs a MIME type; text documents do not. Export picks an
   output format, not a guessed MIME type for a purported original binary.
+- Write descending index columns as `.desc().nullsFirst()`: Drizzle's bare `.desc()`
+  emits `DESC NULLS LAST`, which a plain `ORDER BY x DESC` can't walk, so Postgres
+  sorts instead.
+- Search columns are stored generated columns built with `searchNormalizedSql`;
+  block reads select `turnBlockReadColumns`, which leaves the second copy of the
+  text out.
 - Use typed comparators or an explicit cast for JS dates in raw SQL. JSON
   checks use `IS TRUE` so missing and JSON null don't pass via SQL unknown.
 - The activity rollup is trigger-owned so no turn writer can leave it stale.

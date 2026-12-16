@@ -59,7 +59,10 @@ export const observationFrontiers = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.sourceBlockId, table.roomKey] }),
-    index("observation_frontiers_room_latest").on(table.roomKey, table.recordedSeq.desc()),
+    index("observation_frontiers_room_latest").on(
+      table.roomKey,
+      table.recordedSeq.desc().nullsFirst(),
+    ),
     index("observation_frontiers_thread").on(table.threadId),
     index("observation_frontiers_project").on(table.projectId),
   ],

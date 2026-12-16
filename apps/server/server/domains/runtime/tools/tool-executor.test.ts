@@ -24,11 +24,11 @@ __mergedSuite("tool-executor.test.ts", () => {
       {
         ...executionBase,
         agentSlug: null,
-        threadReport: async () => threadReadError("thread_not_connected", "Not connected"),
+        threadReport: async () => threadReadError("thread_not_found", "Thread not found"),
       },
     );
     expect(result.isError).toBe(true);
-    expect(result.result).toMatchObject({ code: "thread_not_connected" });
+    expect(result.result).toMatchObject({ code: "thread_not_found" });
   });
 });
 

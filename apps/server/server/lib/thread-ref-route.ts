@@ -7,7 +7,7 @@ import type { ThreadRepository } from "../domains/threads/index.js";
 export async function handleGetThreadByRef(
   deps: {
     projectRepo: Pick<ProjectRepository, "findForMember">;
-    threads: Pick<ThreadRepository, "findLiveByProjectRef">;
+    threads: Pick<ThreadRepository, "findReadableByRef">;
   },
   input: { projectId: string; userId: UserId; ref: string },
 ): Promise<Thread> {
@@ -15,8 +15,10 @@ export async function handleGetThreadByRef(
   const notFound = () =>
     createError({ statusCode: 404, message: `No live thread ${input.ref} in this project` });
   if (!parseThreadRef(input.ref)) throw notFound();
-  const thread = await deps.threads.findLiveByProjectRef(input.projectId as ProjectId, input.ref);
-  if (!thread || (thread.visibility !== "space" && thread.userId !== input.userId))
-    throw notFound();
+  const thread = await deps.threads.findReadableByRef(
+    { projectId: input.projectId as ProjectId, userId: input.userId },
+    input.ref,
+  );
+  if (!thread) throw notFound();
   return thread;
 }

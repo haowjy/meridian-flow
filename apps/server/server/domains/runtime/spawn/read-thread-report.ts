@@ -16,7 +16,6 @@ export async function readThreadReport(input: {
       caller,
       ref: input.ref,
       threads: input.repos.threads,
-      turns: input.repos.turns,
     });
     if (!resolved.ok) return resolved;
     const child = resolved.target;

@@ -1,3 +1,4 @@
+export { searchLikePatternSql, searchNormalizedSql } from "./_shared";
 export * from "./agent-definition-revisions";
 export * from "./agent-threads";
 export * from "./billing";
