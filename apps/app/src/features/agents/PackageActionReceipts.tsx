@@ -147,7 +147,15 @@ export function PackageActionReceipts({
                     : t`No changes`);
         const detail = saved ? (
           <div className="max-h-80 overflow-y-auto">
-            <SaveResult outcome={saved} projectId={projectId} />
+            <SaveResult
+              outcome={saved}
+              projectId={projectId}
+              onOpen={
+                surface === "manager" || surface === "package"
+                  ? () => closeAgentsManager(projectId)
+                  : undefined
+              }
+            />
           </div>
         ) : update?.ok && onOpenFile ? (
           update.status === "imported" ? (
@@ -159,6 +167,7 @@ export function PackageActionReceipts({
           ) : update.status === "updated" && onCompareFile ? (
             <UpdateResult
               packages={update.packages}
+              level={ref.level}
               onOpenFile={(path) => onOpenFile(ref.level, path)}
               onCompareFile={(folder, path) => onCompareFile({ ...ref, folder }, path)}
             />
@@ -203,7 +212,7 @@ export function PackageActionReceipts({
                   </PopoverTrigger>
                   <PopoverContent
                     align="end"
-                    className="z-[60] w-80 max-w-[calc(100vw-1rem)] p-2"
+                    className="z-[60] w-96 max-w-[calc(100vw-1rem)] p-2.5"
                     onClick={(event) => event.stopPropagation()}
                   >
                     {detail}
@@ -337,13 +346,13 @@ function ImportDetails({
                   {textFiles.map((file) => {
                     const path = `${entry.outcome.folder}${file}`;
                     return (
-                      <li key={file} className="wrap-anywhere">
+                      <li key={file} className="flex min-w-0">
                         <FileLink
-                          label={path}
+                          label={file}
+                          level={entry.outcome.level}
                           onOpen={
                             projectId ? () => onOpenFile(entry.outcome.level, path) : undefined
                           }
-                          className="block break-words"
                         />
                       </li>
                     );

@@ -1,32 +1,56 @@
 import { plural } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { AgentsLevel } from "@meridian/contracts/agents";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
 import { SentenceList } from "./FindingsChip";
 import { findingSentence, type groupedFindings } from "./findings";
 
+export function packageRelativePath(folder: string, path: string): string {
+  return folder && path.startsWith(folder) ? path.slice(folder.length) : path;
+}
+
 export function FileLink({
   label,
+  level,
   onOpen,
   className,
 }: {
   label: string;
+  level?: AgentsLevel;
   onOpen?: () => void;
   className?: string;
 }) {
-  if (!onOpen) return <span className={cn("text-foreground", className)}>{label}</span>;
+  if (!onOpen) {
+    return (
+      <span title={label} className={cn("min-w-0 truncate text-muted-foreground", className)}>
+        {label}
+      </span>
+    );
+  }
   return (
-    <button
-      type="button"
+    // biome-ignore lint/a11y/useSemanticElements: Matches shared internal link chip styling ([data-link-chip][role="link"]).
+    <span
+      role="link"
+      tabIndex={0}
+      title={label}
+      {...linkChipAttributes({ state: "filled", icon: level === "user" ? "home" : "file" })}
       className={cn(
-        "focus-ring max-w-full rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill",
+        "mx-0 inline-block max-w-full cursor-pointer truncate whitespace-nowrap align-middle text-foreground",
         className,
       )}
       onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
     >
       {label}
-    </button>
+    </span>
   );
 }
 
@@ -40,7 +64,7 @@ export function FileList({
   children: ReactNode[];
 }) {
   if (children.length === 0) return null;
-  const list = <ul className="space-y-0.5">{children}</ul>;
+  const list = <ul className="space-y-1">{children}</ul>;
   if (children.length <= 8) {
     return <div className={cn("text-xs text-foreground", className)}>{list}</div>;
   }
@@ -56,11 +80,13 @@ type FindingGroups = ReturnType<typeof groupedFindings>;
 
 export function ErrorGroups({
   errors,
+  level,
   label,
   open,
   note,
 }: {
   errors: FindingGroups["errors"];
+  level?: AgentsLevel;
   label: (file: string) => string;
   open?: (file: string) => void;
   note?: (file: string, missing: boolean) => ReactNode;
@@ -70,13 +96,15 @@ export function ErrorGroups({
       {[...errors].map(([file, own]) => {
         const missing = own.some((item) => item.code === "flow.manifest-missing");
         return (
-          <li key={file} className="break-words">
+          <li key={file} className="min-w-0">
             {file ? (
-              <FileLink
-                label={label(file)}
-                onOpen={open && !missing ? () => open(file) : undefined}
-                className="block break-all font-mono"
-              />
+              <div className="flex min-w-0">
+                <FileLink
+                  label={label(file)}
+                  level={level}
+                  onOpen={open && !missing ? () => open(file) : undefined}
+                />
+              </div>
             ) : null}
             {note?.(file, missing)}
             <SentenceList items={own.map(findingSentence)} className="px-0 pr-0 pl-4" />
@@ -90,20 +118,20 @@ export function ErrorGroups({
 export function NoteGroups({
   missingDependencies,
   warnings,
+  level,
   label,
   open,
   importDependency,
 }: Omit<FindingGroups, "errors"> & {
+  level?: AgentsLevel;
   label: (file: string) => string;
   open?: (file: string) => void;
   importDependency?: (url: string) => void;
 }) {
   const link = (file: string) => (
-    <FileLink
-      label={label(file)}
-      onOpen={open ? () => open(file) : undefined}
-      className="block break-all font-mono"
-    />
+    <div className="flex min-w-0">
+      <FileLink label={label(file)} level={level} onOpen={open ? () => open(file) : undefined} />
+    </div>
   );
   return (
     <ul className="space-y-1.5 text-foreground">
