@@ -33,7 +33,8 @@ Update the rules and diagrams with placement code.
   persists for the session; Forward stays in memory), used by both Write mode's main pane and
   Chat mode's side panel.
 - **current document**, **current chat**: the last item of each kind main showed, which is each
-  lane's selected tab. A slot is not a current item: the side's pick fills a slot, not a lane.
+  lane's selected tab (cleared when main lands on that kind's home page). A slot is not a current
+  item: the side's pick fills a slot, not a lane.
 - **mode** (Write | Chat) is not stored: it is the kind of main's item. Main keeps tabs per kind
   (two lanes); the band draws the mode's lane.
 - **note popout**: one floating desktop overlay per project for `.context/` notes (`place="popout"`),
