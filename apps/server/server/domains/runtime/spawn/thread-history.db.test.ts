@@ -352,14 +352,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(text).not.toContain("Later:");
     });
 
-    it("renders message-only default, tool-only summary, compact tools with real displayIndexes, and matching expand N.K", async () => {
+    it("renders final-message-only default with hidden-items line, tool-only summary, inline tools + in-between messages, matching expand N / N.K, and aligned search", async () => {
       await appendTurn({
         role: "user",
         blocks: [
           { blockType: "text", modelText: "Edit chapter 1", content: { text: "Edit chapter 1" } },
         ],
       });
-      // Turn 2: reasoning (item 1), read tool (item 2, merged result), failed edit tool (item 3, merged result), prose (item 4)
+      // Turn 2: reasoning (2.1), earlier message (2.2), read tool (2.3), earlier message (2.4), failed edit tool (2.5), final message (2.6)
       await appendTurn({
         role: "assistant",
         blocks: [
@@ -367,6 +367,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             blockType: "reasoning",
             modelText: "secret thinking",
             content: { text: "secret thinking" },
+          },
+          {
+            blockType: "text",
+            modelText: "Let me read chapter 1 first.",
+            content: { text: "Let me read chapter 1 first." },
           },
           {
             blockType: "tool_use",
@@ -382,6 +387,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
                 documentRevisions: [{ documentId: "doc-1", uri: "ch1.md", revision: 1 }],
               },
             },
+          },
+          {
+            blockType: "text",
+            modelText: "Found the mismatch; applying edit.",
+            content: { text: "Found the mismatch; applying edit." },
           },
           {
             blockType: "tool_use",
@@ -449,7 +459,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const caller = await requireThread(OWNER_THREAD_ID);
 
-      // Default view: message only + tool-only compact summary
+      // Default view: final message only + hidden-items line, and tool-only compact summary
       const defaultRes = await readThreadHistory({
         repos,
         registry,
@@ -462,12 +472,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const defaultText = renderHistoryResult(defaultRes.output);
       expect(defaultText).toContain("Done checking chapter 1.");
       expect(defaultText).not.toContain("secret thinking");
-      expect(defaultText).not.toContain("routine tool");
+      expect(defaultText).not.toContain("Let me read chapter 1 first.");
+      expect(defaultText).not.toContain("Found the mismatch; applying edit.");
+      expect(defaultText).toContain("(2 earlier messages, 2 tool calls, thinking: expand: 2)");
       expect(defaultText).toContain(
         'Tools: edit, write (expand: thread_history({"ref":"c1","expand":3}))',
       );
+      expect(defaultText).not.toContain("(2 tool calls: expand: 3)");
 
-      // include: ["tools"] uses real displayIndexes (2.2 read · 2.3 edit (failed))
+      // include: ["tools"] shows in-between messages and compact tools with real displayIndexes
       const toolsRes = await readThreadHistory({
         repos,
         registry,
@@ -478,21 +491,97 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect("output" in toolsRes).toBe(true);
       if (!("output" in toolsRes)) return;
       const toolsText = renderHistoryResult(toolsRes.output);
-      expect(toolsText).toContain("2.2 read · 2.3 edit (failed)");
+      expect(toolsText).toContain("Let me read chapter 1 first.");
+      expect(toolsText).toContain("2.3 read");
+      expect(toolsText).toContain("Found the mismatch; applying edit.");
+      expect(toolsText).toContain("2.5 edit (failed)");
+      expect(toolsText).toContain("Done checking chapter 1.");
+      expect(toolsText).toContain("(thinking: expand: 2)");
 
-      // expand: "2.3" opens the exact failed edit item and emits documentRevisions
+      // expand: 2 lists all items in order with 2.K numbers
+      const expandTurnRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { expand: 2 },
+        tokenizer: "o200k",
+      });
+      expect("output" in expandTurnRes).toBe(true);
+      if (!("output" in expandTurnRes)) return;
+      const expandTurnText = renderHistoryResult(expandTurnRes.output);
+      expect(expandTurnText).toContain("2.1 thinking");
+      expect(expandTurnText).toContain("2.2 Let me read chapter 1 first.");
+      expect(expandTurnText).toContain("2.3 read");
+      expect(expandTurnText).toContain("2.4 Found the mismatch; applying edit.");
+      expect(expandTurnText).toContain("2.5 edit");
+      expect(expandTurnText).toContain("2.6 Done checking chapter 1.");
+
+      // expand: "2.2" opens the earlier message in full
+      const expandMsgRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { expand: "2.2" },
+        tokenizer: "o200k",
+      });
+      expect("output" in expandMsgRes).toBe(true);
+      if (!("output" in expandMsgRes)) return;
+      expect(renderHistoryResult(expandMsgRes.output)).toContain("2.2 message");
+      expect(renderHistoryResult(expandMsgRes.output)).toContain("Let me read chapter 1 first.");
+
+      // expand: "2.5" opens the exact failed edit item and emits documentRevisions
       const expandRes = await readThreadHistory({
         repos,
         registry,
         caller,
-        input: { expand: "2.3" },
+        input: { expand: "2.5" },
         tokenizer: "o200k",
       });
       expect("output" in expandRes).toBe(true);
       if (!("output" in expandRes)) return;
-      expect(renderHistoryResult(expandRes.output)).toContain("2.3 edit");
+      expect(renderHistoryResult(expandRes.output)).toContain("2.5 edit");
       expect(renderHistoryResult(expandRes.output)).toContain("match not found");
       expect(expandRes.metadata.documentRevisions.length).toBeGreaterThan(0);
+
+      // Search aligns with page projection: default matches final message, not in-between messages
+      const defaultInBetweenSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "mismatch" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in defaultInBetweenSearch &&
+          defaultInBetweenSearch.output.view === "search" &&
+          defaultInBetweenSearch.output.matches,
+      ).toEqual([]);
+
+      const toolsInBetweenSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "mismatch", include: ["tools"] },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in toolsInBetweenSearch &&
+          toolsInBetweenSearch.output.view === "search" &&
+          toolsInBetweenSearch.output.matches.map((m) => m.number),
+      ).toEqual([2]);
+
+      const defaultFinalSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "Done checking chapter 1" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in defaultFinalSearch &&
+          defaultFinalSearch.output.view === "search" &&
+          defaultFinalSearch.output.matches.map((m) => m.number),
+      ).toEqual([2]);
     });
 
     it("does not match @-ref document bodies or write/edit payloads in query search", async () => {

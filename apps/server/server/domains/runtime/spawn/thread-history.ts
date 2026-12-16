@@ -37,10 +37,12 @@ import {
 } from "./history-item.js";
 import {
   type CompactionSummaryView,
+  type HiddenTurnCounts,
   type HistoryItem,
   type HistoryResult,
   type HistorySearchMatch,
   type HistoryTurn,
+  renderPageTurnBody,
   reportContent,
   type SavedReportView,
 } from "./history-result.js";
@@ -72,7 +74,7 @@ export const ThreadHistoryInputSchema = z
       .string()
       .min(1)
       .describe(
-        'Case-insensitive search across the full conversation (all compactions). Searches rendered messages by default; pass include: ["tools"] to also search tool calls. May combine with from/before/user_only.',
+        'Case-insensitive search across the full conversation (all compactions). Searches writer and final assistant messages by default; pass include: ["tools"] to also search tool calls and in-between messages. May combine with from/before/user_only.',
       )
       .optional(),
     expand: z
@@ -117,7 +119,7 @@ export const ThreadHistoryInputSchema = z
     include: z
       .array(z.enum(INCLUDES))
       .describe(
-        'Extra detail: "tools" (compact tool names), "tool_results" (outputs), "thinking", "system_messages", "system_prompt", "timestamps".',
+        'Extra detail: "tools" (tool calls and in-between messages), "tool_results" (outputs), "thinking", "system_messages", "system_prompt", "timestamps".',
       )
       .optional(),
   })
@@ -363,6 +365,27 @@ function projectCompactionSummary(input: {
   };
 }
 
+function lastToolPosition(
+  role: "user" | "assistant" | "system",
+  described: readonly { index: number; item: DescribedBlock }[],
+): number {
+  if (role !== "assistant") return -1;
+  for (let i = described.length - 1; i >= 0; i -= 1) {
+    if (described[i]?.item.kind === "tool") return i;
+  }
+  return -1;
+}
+
+const EMPTY_INCLUDE: ReadonlySet<HistoryInclude> = new Set();
+const EMPTY_REPORTS: ReadonlyMap<string, SavedExecutionReport> = new Map();
+
+type TurnBudget = {
+  limit: number;
+  isFocus: boolean;
+  cap: ReturnType<typeof capper>["cap"];
+  tokens: ReturnType<typeof capper>["tokens"];
+};
+
 function buildPageTurn(input: {
   entry: ConversationWindowEntry;
   target: Thread;
@@ -370,32 +393,45 @@ function buildPageTurn(input: {
   registry: ToolRegistry;
   include: ReadonlySet<HistoryInclude>;
   reports: ReadonlyMap<string, SavedExecutionReport>;
-  budget: number;
-  isFocus: boolean;
-  cap: ReturnType<typeof capper>["cap"];
-  tokens: ReturnType<typeof capper>["tokens"];
+  budget?: TurnBudget;
 }): { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] } {
-  const { entry, target, owners, registry, include, reports, budget, isFocus, cap, tokens } = input;
+  const { entry, target, owners, registry, include, reports, budget } = input;
   const { turn, blocks, ordinal } = entry;
   const heading = describeTurn(turn);
   const live = !isTerminalTurnStatus(turn.status);
   const showTools = include.has("tools") || include.has("tool_results");
   const showToolResults = include.has("tool_results");
   const { described } = projectTurnBlocks({ turn, blocks, registry });
+  const lastToolPos = lastToolPosition(heading.role, described);
 
   const docs: DocumentRevisionEvidence[] = [];
   const toolNames: string[] = [];
   const items: HistoryItem[] = [];
-  let remaining = budget;
-  let usedTokens = 10;
+  let remaining = budget?.limit ?? Number.POSITIVE_INFINITY;
+  let usedTokens = budget ? 10 : 0;
   let turnTruncatedTokens = 0;
+  let hiddenEarlierMessages = 0;
+  let hiddenToolCalls = 0;
+  let hiddenThinking = 0;
+  let hiddenSystem = 0;
 
-  for (const { index, item } of described) {
+  for (let pos = 0; pos < described.length; pos += 1) {
+    const entryItem = described[pos];
+    if (!entryItem) continue;
+    const { index, item } = entryItem;
+
     if (item.kind === "thinking") {
-      if (!include.has("thinking")) continue;
-      const fullTokens = tokens(item.text);
-      if (isFocus) {
-        const capped = cap(item.text, Math.min(remaining, ITEM_TOKENS));
+      if (!include.has("thinking")) {
+        hiddenThinking += 1;
+        continue;
+      }
+      if (!budget) {
+        items.push({ kind: "thinking", index, text: item.text, tokens: 0 });
+        continue;
+      }
+      const fullTokens = budget.tokens(item.text);
+      if (budget.isFocus) {
+        const capped = budget.cap(item.text, Math.min(remaining, ITEM_TOKENS));
         remaining -= capped.shownTokens;
         usedTokens += capped.shownTokens;
         items.push({
@@ -415,7 +451,7 @@ function buildPageTurn(input: {
           turnTruncatedTokens += fullTokens;
           continue;
         }
-        const capped = cap(item.text, remaining);
+        const capped = budget.cap(item.text, remaining);
         remaining -= capped.shownTokens;
         usedTokens += capped.shownTokens;
         if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
@@ -425,10 +461,17 @@ function buildPageTurn(input: {
     }
 
     if (item.kind === "system") {
-      if (!include.has("system_messages")) continue;
-      const fullTokens = tokens(item.text);
-      if (isFocus) {
-        const capped = cap(item.text, Math.min(remaining, ITEM_TOKENS));
+      if (!include.has("system_messages")) {
+        hiddenSystem += 1;
+        continue;
+      }
+      if (!budget) {
+        items.push({ kind: "system", index, label: item.label, text: item.text, tokens: 0 });
+        continue;
+      }
+      const fullTokens = budget.tokens(item.text);
+      if (budget.isFocus) {
+        const capped = budget.cap(item.text, Math.min(remaining, ITEM_TOKENS));
         remaining -= capped.shownTokens;
         usedTokens += capped.shownTokens;
         items.push({
@@ -449,7 +492,7 @@ function buildPageTurn(input: {
           turnTruncatedTokens += fullTokens;
           continue;
         }
-        const capped = cap(item.text, remaining);
+        const capped = budget.cap(item.text, remaining);
         remaining -= capped.shownTokens;
         usedTokens += capped.shownTokens;
         if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
@@ -465,9 +508,17 @@ function buildPageTurn(input: {
     }
 
     if (item.kind === "message") {
-      const fullTokens = tokens(item.text);
-      if (isFocus) {
-        const capped = cap(item.text, remaining);
+      if (!showTools && pos < lastToolPos) {
+        if (item.text.trim().length > 0) hiddenEarlierMessages += 1;
+        continue;
+      }
+      if (!budget) {
+        items.push({ kind: "message", index, text: item.text, tokens: 0 });
+        continue;
+      }
+      const fullTokens = budget.tokens(item.text);
+      if (budget.isFocus) {
+        const capped = budget.cap(item.text, remaining);
         remaining -= capped.shownTokens;
         usedTokens += capped.shownTokens;
         items.push({
@@ -487,7 +538,7 @@ function buildPageTurn(input: {
           turnTruncatedTokens += fullTokens;
           continue;
         }
-        const capped = cap(item.text, remaining);
+        const capped = budget.cap(item.text, remaining);
         remaining -= capped.shownTokens;
         usedTokens += capped.shownTokens;
         if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
@@ -498,9 +549,12 @@ function buildPageTurn(input: {
 
     // item.kind === "tool"
     toolNames.push(item.tool);
-    if (!showTools) continue;
+    if (!showTools) {
+      hiddenToolCalls += 1;
+      continue;
+    }
     if (!showToolResults) {
-      usedTokens += 6;
+      if (budget) usedTokens += 6;
       items.push({
         ...callItem(item, live),
         index,
@@ -510,25 +564,33 @@ function buildPageTurn(input: {
     }
     docs.push(...lineEvidence(item));
     const call = callItem(item, live);
-    const callTokens = tokens(callLine(call));
+    if (!budget) {
+      items.push({
+        ...call,
+        index,
+        ...(item.result !== undefined ? { result: item.result } : {}),
+      });
+      continue;
+    }
+    const callTokens = budget.tokens(callLine(call));
     remaining -= callTokens;
     usedTokens += callTokens;
     if (item.result !== undefined) {
-      const fullResultTokens = tokens(item.result);
-      const resultBudget = isFocus
+      const fullResultTokens = budget.tokens(item.result);
+      const resultBudget = budget.isFocus
         ? Math.min(Math.max(remaining, 0), ITEM_TOKENS)
         : Math.max(remaining, 0);
-      const capped = cap(item.result, resultBudget);
+      const capped = budget.cap(item.result, resultBudget);
       remaining -= capped.shownTokens;
       usedTokens += capped.shownTokens;
-      if (!isFocus && capped.truncated) {
+      if (!budget.isFocus && capped.truncated) {
         turnTruncatedTokens += Math.max(1, fullResultTokens - capped.shownTokens);
       }
       items.push({
         ...call,
         index,
         result: capped.text,
-        ...(isFocus && capped.truncated
+        ...(budget.isFocus && capped.truncated
           ? {
               truncated: true as const,
               truncatedTokens: Math.max(1, fullResultTokens - capped.shownTokens),
@@ -542,13 +604,26 @@ function buildPageTurn(input: {
 
   const saved = reports.get(turn.id);
   const report = saved ? reportView(saved, REPORT_LINES) : undefined;
-  if (report) usedTokens += tokens(report.content) + 20;
+  if (report && budget) usedTokens += budget.tokens(report.content) + 20;
 
+  const hasVisibleContent = items.some(
+    (item) => item.kind !== "message" || Boolean(item.text?.trim()),
+  );
   const toolsSummary =
-    !showTools && items.length === 0 && !report && toolNames.length > 0
+    !showTools && !hasVisibleContent && !report && toolNames.length > 0
       ? summarizeToolNames(toolNames)
       : undefined;
-  if (toolsSummary) usedTokens += tokens(toolsSummary) + 12;
+  if (toolsSummary && budget) usedTokens += budget.tokens(toolsSummary) + 12;
+
+  const hidden: HiddenTurnCounts = {
+    ...(hiddenEarlierMessages > 0 ? { earlierMessages: hiddenEarlierMessages } : {}),
+    ...(hiddenToolCalls > 0 ? { toolCalls: hiddenToolCalls } : {}),
+    ...(hiddenThinking > 0 ? { thinking: hiddenThinking } : {}),
+    ...(hiddenSystem > 0 ? { system: hiddenSystem } : {}),
+  };
+  const hasHidden =
+    hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0 || hiddenSystem > 0;
+  if (hasHidden && toolsSummary === undefined && budget) usedTokens += 12;
 
   const from = ownerRefFor(turn, target, owners);
   return {
@@ -560,6 +635,7 @@ function buildPageTurn(input: {
       ...(include.has("timestamps") ? { at: historyTime(turn) } : {}),
       items,
       ...(toolsSummary !== undefined ? { toolsSummary } : {}),
+      ...(hasHidden ? { hidden } : {}),
       ...(report ? { report } : {}),
       ...(turnTruncatedTokens > 0 ? { truncatedTokens: turnTruncatedTokens } : {}),
       ...(heading.cancelled ? { cancelled: true as const } : {}),
@@ -671,10 +747,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
       registry: p.registry,
       include,
       reports,
-      budget: previewBudget,
-      isFocus: false,
-      cap,
-      tokens,
+      budget: { limit: previewBudget, isFocus: false, cap, tokens },
     });
     builtByTurnId.set(entry.turn.id, built);
     previewsUsed += built.usedTokens;
@@ -690,10 +763,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
       registry: p.registry,
       include,
       reports,
-      budget: focusBudget,
-      isFocus: true,
-      cap,
-      tokens,
+      budget: { limit: focusBudget, isFocus: true, cap, tokens },
     });
     builtByTurnId.set(entry.turn.id, built);
   }
@@ -731,10 +801,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
       registry: p.registry,
       include,
       reports,
-      budget: focusBudget,
-      isFocus: true,
-      cap,
-      tokens,
+      budget: { limit: focusBudget, isFocus: true, cap, tokens },
     });
     documents.push(...built.docs);
     inProgress.push(built.historyTurn);
@@ -830,12 +897,18 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
       afterOrdinal = candidate.ordinal;
       const { turn, blocks, ordinal } = candidate;
       const live = !isTerminalTurnStatus(turn.status);
+      const heading = describeTurn(turn);
       const { described } = projectTurnBlocks({ turn, blocks, registry: p.registry });
+      const lastToolPos = lastToolPosition(heading.role, described);
       const parts: string[] = [];
       const candidateDocs: DocumentRevisionEvidence[] = [];
 
-      for (const { item } of described) {
+      for (let pos = 0; pos < described.length; pos += 1) {
+        const entryItem = described[pos];
+        if (!entryItem) continue;
+        const { item } = entryItem;
         if (item.kind === "message") {
+          if (!showTools && pos < lastToolPos) continue;
           parts.push(item.text);
         } else if (item.kind === "thinking" && include.has("thinking")) {
           parts.push(item.text);
@@ -860,7 +933,6 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         hasMore = true;
         break;
       }
-      const heading = describeTurn(turn);
       const from = ownerRefFor(turn, target, owners);
       matches.push({
         number: ordinal,
@@ -1118,38 +1190,20 @@ export async function readConversationExcerpt(input: {
     const turns: ProjectedHistoryTurn[] = [];
     for (const entry of selected) {
       if (entry.ordinal === undefined) continue;
-      const heading = describeTurn(entry.turn);
-      const { described } = projectTurnBlocks({
-        turn: entry.turn,
-        blocks: entry.blocks,
+      const built = buildPageTurn({
+        entry,
+        target: input.thread,
+        owners: window.owners,
         registry: input.registry,
+        include: EMPTY_INCLUDE,
+        reports: EMPTY_REPORTS,
       });
-
-      const prose: string[] = [];
-      const toolNames: string[] = [];
-      for (const { item } of described) {
-        if (item.kind === "message") {
-          prose.push(item.text);
-        } else if (item.kind === "tool") {
-          toolNames.push(item.tool);
-          if (heading.role === "assistant") prose.length = 0;
-        }
-      }
-
-      let text = prose.join("\n").trim();
-      if (!text && toolNames.length > 0) {
-        const summary = summarizeToolNames(toolNames);
-        text = input.refForHints
-          ? `Tools: ${summary} (expand: thread_history(${JSON.stringify({ ref: input.refForHints, expand: entry.ordinal })}))`
-          : `Tools: ${summary}`;
-      }
-
       turns.push({
         ordinal: entry.ordinal,
         turn: entry.turn,
-        role: heading.role as "user" | "assistant",
-        label: heading.label,
-        text,
+        role: built.historyTurn.role as "user" | "assistant",
+        label: built.historyTurn.label,
+        text: renderPageTurnBody(built.historyTurn, input.refForHints).join("\n"),
       });
     }
 

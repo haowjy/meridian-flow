@@ -62,6 +62,13 @@ export interface CompactionSummaryView {
   truncatedTokens?: number;
 }
 
+export interface HiddenTurnCounts {
+  earlierMessages?: number;
+  toolCalls?: number;
+  thinking?: number;
+  system?: number;
+}
+
 export interface HistoryTurn {
   number?: number;
   role: "user" | "assistant" | "system";
@@ -70,6 +77,7 @@ export interface HistoryTurn {
   at?: string;
   items: HistoryItem[];
   toolsSummary?: string;
+  hidden?: HiddenTurnCounts;
   report?: SavedReportView;
   compactionsBefore?: CompactionSummaryView[];
   truncatedTokens?: number;
@@ -271,6 +279,60 @@ function renderCompactionSummary(result: { ref: string }, summary: CompactionSum
   return `Compaction summary:\n${summary.text}\n${extra ? `[${extra} truncated]` : "[compaction summary truncated]"}`;
 }
 
+function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
+  const parts: string[] = [];
+  if (hidden.earlierMessages) {
+    parts.push(
+      hidden.earlierMessages === 1
+        ? "1 earlier message"
+        : `${hidden.earlierMessages} earlier messages`,
+    );
+  }
+  if (hidden.toolCalls) {
+    parts.push(hidden.toolCalls === 1 ? "1 tool call" : `${hidden.toolCalls} tool calls`);
+  }
+  if (hidden.thinking) {
+    parts.push(hidden.thinking === 1 ? "thinking" : `${hidden.thinking} thinking blocks`);
+  }
+  if (hidden.system) {
+    parts.push(hidden.system === 1 ? "1 system item" : `${hidden.system} system items`);
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
+  const items = renderPageItems({ ref: ref ?? "" }, turn);
+  const toolsSummary =
+    turn.toolsSummary !== undefined && ref !== undefined && turn.number !== undefined
+      ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref, expand: turn.number })})`]
+      : turn.toolsSummary !== undefined
+        ? [`Tools: ${turn.toolsSummary}`]
+        : [];
+  const hiddenText =
+    turn.toolsSummary === undefined && turn.hidden ? formatHiddenSummary(turn.hidden) : null;
+  const hiddenLine =
+    hiddenText !== null
+      ? [
+          ref !== undefined && turn.number !== undefined
+            ? `(${hiddenText}: expand: ${turn.number})`
+            : `(${hiddenText})`,
+        ]
+      : [];
+  const cancelled = turn.cancelled ? ["cancelled"] : [];
+  const turnTruncated =
+    turn.truncatedTokens !== undefined && ref !== undefined && turn.number !== undefined
+      ? [`[+${formatNumber(turn.truncatedTokens)} tokens: ${call({ ref, around: turn.number })}]`]
+      : [];
+  return [
+    ...items,
+    ...toolsSummary,
+    ...hiddenLine,
+    ...cancelled,
+    ...(turn.report ? [reportBlock({ ref: ref ?? "" }, turn, turn.report)] : []),
+    ...turnTruncated,
+  ];
+}
+
 function renderTurn(
   result: Extract<HistoryResult, { view: "page" | "turn" | "item" }>,
   turn: HistoryTurn,
@@ -284,32 +346,18 @@ function renderTurn(
   )
     return turn.items.map((item) => `[${turn.number}] ${pageItem(result, turn, item)}`).join("\n");
   const heading = `${turn.number === undefined ? "" : `[${turn.number}] `}${turn.label}${turn.from ? ` (from ${turn.from})` : ""}${turn.at ? `  ${turn.at}` : ""}`;
-  const items =
-    result.view === "page"
-      ? renderPageItems(result, turn)
-      : turn.items.map((item) =>
-          result.view === "turn" ? turnItem(result, turn, item) : singleItem(turn, item),
-        );
-  const toolsSummary =
-    turn.toolsSummary !== undefined && turn.number !== undefined
-      ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref: result.ref, expand: turn.number })})`]
-      : turn.toolsSummary !== undefined
-        ? [`Tools: ${turn.toolsSummary}`]
-        : [];
+  if (result.view === "page") {
+    return [heading, ...renderPageTurnBody(turn, result.ref)].join("\n");
+  }
+  const items = turn.items.map((item) =>
+    result.view === "turn" ? turnItem(result, turn, item) : singleItem(turn, item),
+  );
   const cancelled = turn.cancelled ? ["cancelled"] : [];
-  const turnTruncated =
-    turn.truncatedTokens !== undefined && turn.number !== undefined
-      ? [
-          `[+${formatNumber(turn.truncatedTokens)} tokens: ${call({ ref: result.ref, around: turn.number })}]`,
-        ]
-      : [];
   return [
     heading,
     ...items,
-    ...toolsSummary,
     ...cancelled,
     ...(turn.report ? [reportBlock(result, turn, turn.report)] : []),
-    ...turnTruncated,
   ].join("\n");
 }
 

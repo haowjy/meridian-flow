@@ -391,6 +391,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(multiTurnReply.modelText).not.toContain("HIDDEN_THINKING_TEXT");
       expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BEFORE_TOOL");
       expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BETWEEN_TOOLS");
+      expect(multiTurnReply.modelText).toContain(
+        "(2 earlier messages, 2 tool calls, thinking: expand: 5)",
+      );
       expect(multiTurnReply.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
       expect(multiTurnReply.modelText).toContain(
         '- Earlier turns: thread_history({"ref":"c14","before":3})',
@@ -406,6 +409,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(unreadableToolOnly.modelText).toContain("[1] assistant\nTools: edit");
       expect(unreadableToolOnly.modelText).not.toContain("To read more of");
       expect(unreadableToolOnly.modelText).not.toContain("thread_history(");
+
+      const unreadableMultiTurn = await renderer.renderSeed({
+        owner,
+        cutoffTurn: a5,
+        destinationBinding: bindingWithTools(["read"]),
+        inheritedBake: null,
+      });
+      expect(unreadableMultiTurn.modelText).toContain(
+        "(2 earlier messages, 2 tool calls, thinking)",
+      );
+      expect(unreadableMultiTurn.modelText).not.toContain(": expand: 5");
+      expect(unreadableMultiTurn.modelText).not.toContain("thread_history(");
     });
   });
 }
