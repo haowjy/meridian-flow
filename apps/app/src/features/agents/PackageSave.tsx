@@ -18,7 +18,6 @@ import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { type PackageRef, packageFolderOf, packageLabel, statusOf } from "./package-reference";
 import { notSavedCount, SaveResult, saveResultHeading } from "./SaveResult";
-import { UndoSave } from "./UndoSave";
 
 export function PackageSave({
   projectId,
@@ -50,8 +49,6 @@ export function PackageSave({
       : undefined;
   const reverts = usePackageReverts(projectId, surface);
   const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
-  const saveId =
-    status?.undoable?.saveId ?? saves.record("agent_save_undo", pkg)?.body.request.saveId;
   const label = packageLabel(pkg);
   const unsaved = status && status.state !== "saved";
   const count = outcome ? notSavedCount(outcome) : 0;
@@ -140,9 +137,8 @@ export function PackageSave({
           label={filePath ? t`Discard changes to ${filePath}` : t`Discard changes in ${label}`}
         />
       ) : null}
-      {look !== "overview" ? <PackageActionReceipts projectId={projectId} pkg={pkg} /> : null}
-      {saveId ? (
-        <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} surface={surface} />
+      {look !== "overview" ? (
+        <PackageActionReceipts projectId={projectId} pkg={pkg} save={{ pkg, status, surface }} />
       ) : null}
     </span>
   );

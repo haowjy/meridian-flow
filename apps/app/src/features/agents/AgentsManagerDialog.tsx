@@ -358,6 +358,11 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       projectId={projectId}
       canEditSpace={canEditSpace}
       onOpenFile={openManagerFile}
+      save={
+        activeSelection.kind === "package" && (activeSelection.pkg.level === "user" || canEditSpace)
+          ? { pkg: activeSelection.pkg, status: activePackageStatus, surface: "overview" }
+          : undefined
+      }
     />
   );
   const rail = (

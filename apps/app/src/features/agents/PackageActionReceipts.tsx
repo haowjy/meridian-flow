@@ -1,6 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {
+  type AgentPackageStatus,
   type AgentsLevel,
   importPackageResponseSchema,
   revertPackageResponseSchema,
@@ -27,22 +28,29 @@ import { FindingsChip } from "./FindingsChip";
 import { type PackageRef, packageLabel } from "./package-reference";
 import { FileLink, FileList } from "./ResultLists";
 import { SaveResult } from "./SaveResult";
+import { UndoSave } from "./UndoSave";
 
 type OpenFile = (level: AgentsLevel, path: string) => void;
 
 export function PackageActionReceipts({
   projectId,
   pkg,
+  save,
   canEditSpace = true,
   onOpenFile,
 }: {
   projectId: string;
   pkg?: PackageRef;
+  save?: { pkg: PackageRef; status?: AgentPackageStatus; surface: string };
   canEditSpace?: boolean;
   onOpenFile?: OpenFile;
 }) {
   const records = useAgentCommandRecords(projectId);
   const actions = useAgentCommands(projectId, "package-actions");
+  const saves = useAgentCommands(projectId, save?.surface ?? "package-actions");
+  const saveUndo = save && saves.record("agent_save_undo", save.pkg);
+  const undoableSave = save?.status?.undoable;
+  const saveId = undoableSave?.saveId ?? saveUndo?.body.request.saveId;
   const importsUndone = new Map<string, AgentCommand>();
   const revertsUndone = new Map<string, AgentCommand>();
   for (const record of records) {
@@ -54,116 +62,143 @@ export function PackageActionReceipts({
         record,
       );
   }
-  const receipts = records
-    .flatMap((record) => {
-      const { ref } = record.body;
-      const writable = ref.level === "user" || canEditSpace;
-      if (pkg && !sameAgentPackage(pkg, ref)) return [];
-      const dismiss = (undo?: AgentCommand) => () =>
-        actions.dismiss(record.id, undo ? [undo.id] : []);
-      if (record.kind === "agent_import" && record.state === "done" && !pkg) {
-        const result = importPackageResponseSchema.parse(record.outcome?.result);
-        if (!result.ok) return [];
-        const undo = result.undo ? importsUndone.get(result.undo) : undefined;
-        const answer = undoImportResponseSchema.safeParse(undo?.outcome?.result);
-        const undone = undo?.state === "done" && answer.success && answer.data.ok;
-        const late = answer.success && !answer.data.ok && answer.data.error.code === "later-save";
-        const failure = undo?.state === "never" && !late;
-        const title = record.body.title ?? packageLabel(ref);
-        const label = undone
-          ? answer.data.ok && answer.data.keptEdits
-            ? t`Import undone. Your edits were kept.`
-            : t`Import undone`
-          : late
-            ? t`Imported ${title}. A later Save is in use.`
-            : t`Imported ${title}`;
-        const open = !undone && onOpenFile && firstImportedFile(result.packages);
-        return [
+  const receipts = records.flatMap((record) => {
+    const at = record.settledAt ?? record.since;
+    const { ref } = record.body;
+    const writable = ref.level === "user" || canEditSpace;
+    if (pkg && !sameAgentPackage(pkg, ref)) return [];
+    const dismiss = (undo?: AgentCommand) => () =>
+      actions.dismiss(record.id, undo ? [undo.id] : []);
+    if (record.kind === "agent_import" && record.state === "done" && !pkg) {
+      const result = importPackageResponseSchema.parse(record.outcome?.result);
+      if (!result.ok) return [];
+      const undo = result.undo ? importsUndone.get(result.undo) : undefined;
+      const answer = undoImportResponseSchema.safeParse(undo?.outcome?.result);
+      const undone = undo?.state === "done" && answer.success && answer.data.ok;
+      const late = answer.success && !answer.data.ok && answer.data.error.code === "later-save";
+      const failure = undo?.state === "never" && !late;
+      const title = record.body.title ?? packageLabel(ref);
+      const label = undone
+        ? answer.data.ok && answer.data.keptEdits
+          ? t`Import undone. Your edits were kept.`
+          : t`Import undone`
+        : late
+          ? t`Imported ${title}. A later Save is in use.`
+          : t`Imported ${title}`;
+      const open = !undone && onOpenFile && firstImportedFile(result.packages);
+      return [
+        {
+          at,
+          node: (
+            <Receipt
+              key={record.id}
+              label={failure ? t`Couldn't undo` : label}
+              pending={undo?.state === "sending"}
+              retry={failure ? () => actions.retry(undo.id) : undefined}
+              undo={
+                writable && result.undo && !undo
+                  ? () =>
+                      void actions.submit("agent_import_undo", ref, { undo: result.undo as string })
+                  : undefined
+              }
+              dismiss={dismiss(undo)}
+            >
+              {open ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="quiet"
+                  onClick={() => onOpenFile?.(open.level, open.path)}
+                >
+                  <Trans>Open</Trans>
+                </Button>
+              ) : null}
+              {!undone && result.packages.length && onOpenFile ? (
+                <FindingsChip tone="neutral" heading={label} word={<Trans>Details</Trans>}>
+                  {() => (
+                    <ImportDetails
+                      packages={result.packages}
+                      projectId={projectId}
+                      onOpenFile={onOpenFile}
+                    />
+                  )}
+                </FindingsChip>
+              ) : null}
+            </Receipt>
+          ),
+        },
+      ];
+    }
+    if (record.kind !== "agent_revert" || record.state === "sending") return [];
+    const request = (record as AgentCommand<"agent_revert">).body.request;
+    const undo = revertsUndone.get(record.sendId);
+    const reverted =
+      record.state === "done"
+        ? revertPackageResponseSchema.parse(record.outcome?.result)
+        : undefined;
+    const undone =
+      undo?.state === "done" ? undoRevertResponseSchema.parse(undo.outcome?.result) : undefined;
+    const kept =
+      undone?.kept.length ??
+      reverted?.reverted.filter((entry) => entry.outcome === "kept").length ??
+      0;
+    const target =
+      request.paths?.length === 1 ? request.paths[0].split("/").at(-1) : packageLabel(ref);
+    const failure = undo?.state === "never" ? undo : record.state === "never" ? record : undefined;
+    const label = failure
+      ? failure === undo
+        ? t`Couldn't undo`
+        : request.to === "saved"
+          ? t`Couldn't discard`
+          : t`Couldn't take upstream's version`
+      : kept
+        ? plural(kept, { one: "# file kept", other: "# files kept" })
+        : undone
+          ? t`Undone`
+          : request.to === "saved"
+            ? t`Changes discarded`
+            : t`Upstream version taken`;
+    return [
+      {
+        at,
+        node: (
           <Receipt
             key={record.id}
-            label={failure ? t`Couldn't undo` : label}
+            label={label}
+            target={target}
             pending={undo?.state === "sending"}
-            retry={failure ? () => actions.retry(undo.id) : undefined}
+            retry={writable && failure ? () => actions.retry(failure.id) : undefined}
             undo={
-              writable && result.undo && !undo
+              writable && reverted?.undoable && !undo
                 ? () =>
-                    void actions.submit("agent_import_undo", ref, { undo: result.undo as string })
+                    void actions.submit("agent_revert_undo", ref, {
+                      revertCommandId: record.sendId,
+                    })
                 : undefined
             }
             dismiss={dismiss(undo)}
-          >
-            {open ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="quiet"
-                onClick={() => onOpenFile?.(open.level, open.path)}
-              >
-                <Trans>Open</Trans>
-              </Button>
-            ) : null}
-            {!undone && result.packages.length && onOpenFile ? (
-              <FindingsChip tone="neutral" heading={label} word={<Trans>Details</Trans>}>
-                {() => (
-                  <ImportDetails
-                    packages={result.packages}
-                    projectId={projectId}
-                    onOpenFile={onOpenFile}
-                  />
-                )}
-              </FindingsChip>
-            ) : null}
-          </Receipt>,
-        ];
-      }
-      if (record.kind !== "agent_revert" || record.state === "sending") return [];
-      const request = (record as AgentCommand<"agent_revert">).body.request;
-      const undo = revertsUndone.get(record.sendId);
-      const reverted =
-        record.state === "done"
-          ? revertPackageResponseSchema.parse(record.outcome?.result)
-          : undefined;
-      const undone =
-        undo?.state === "done" ? undoRevertResponseSchema.parse(undo.outcome?.result) : undefined;
-      const kept =
-        undone?.kept.length ??
-        reverted?.reverted.filter((entry) => entry.outcome === "kept").length ??
-        0;
-      const target =
-        request.paths?.length === 1 ? request.paths[0].split("/").at(-1) : packageLabel(ref);
-      const failure =
-        undo?.state === "never" ? undo : record.state === "never" ? record : undefined;
-      const label = failure
-        ? failure === undo
-          ? t`Couldn't undo`
-          : request.to === "saved"
-            ? t`Couldn't discard`
-            : t`Couldn't take upstream's version`
-        : kept
-          ? plural(kept, { one: "# file kept", other: "# files kept" })
-          : undone
-            ? t`Undone`
-            : request.to === "saved"
-              ? t`Changes discarded`
-              : t`Upstream version taken`;
-      return [
-        <Receipt
-          key={record.id}
-          label={label}
-          target={target}
-          pending={undo?.state === "sending"}
-          retry={writable && failure ? () => actions.retry(failure.id) : undefined}
-          undo={
-            writable && reverted?.undoable && !undo
-              ? () =>
-                  void actions.submit("agent_revert_undo", ref, { revertCommandId: record.sendId })
-              : undefined
-          }
-          dismiss={dismiss(undo)}
-        />,
-      ];
-    })
-    .reverse();
+          />
+        ),
+      },
+    ];
+  });
+  if (save && saveId) {
+    receipts.push({
+      at:
+        saveUndo?.settledAt ??
+        (undoableSave ? Date.parse(undoableSave.at) : (saveUndo?.since ?? 0)),
+      node: (
+        <UndoSave
+          key={saveId}
+          projectId={projectId}
+          pkg={save.pkg}
+          saveId={saveId}
+          surface={save.surface}
+        />
+      ),
+    });
+  }
+  receipts.sort((a, b) => b.at - a.at);
   if (!receipts.length) return null;
   const [latest, ...earlier] = receipts;
   return (
@@ -173,7 +208,7 @@ export function PackageActionReceipts({
         !pkg && "shrink-0 border-b border-border-subtle px-3 py-1 @[40rem]/agents-manager:pr-10",
       )}
     >
-      {latest}
+      {latest.node}
       {earlier.length ? (
         <FindingsChip
           tone="neutral"
@@ -182,7 +217,7 @@ export function PackageActionReceipts({
         >
           {() => (
             <span className="flex max-h-64 flex-col divide-y divide-border-subtle overflow-y-auto">
-              {earlier}
+              {earlier.map(({ node }) => node)}
             </span>
           )}
         </FindingsChip>
