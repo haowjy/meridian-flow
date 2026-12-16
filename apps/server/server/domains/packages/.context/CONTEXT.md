@@ -45,7 +45,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   that Save, not with what a new Save would publish.
 - Save takes a coherent tree/text cut. A file Save compiles the selected paths
   with the other files from the last Save, not other Live edits. The AI tool
-  accepts the path returned by its edit (Markdown tree stem or package filename)
+  accepts the tool or shell path used for the edit (Markdown tree stem or package filename)
   and groups selected paths into one Save and one Undo per package. Only an
   explicit package root gives the tool the whole Live package. A publication Undo moves the pointer back only
   if that Save is still current, without rewriting Live text or chat bindings.

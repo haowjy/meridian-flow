@@ -17,6 +17,7 @@ import {
   type ToolRegistration,
 } from "../../domains/runtime/index.js";
 import { uuidV5 } from "../../shared/model-edit-ids.js";
+import { flowAddress } from "./mini-bash-fs.js";
 import type { ToolWiringDeps } from "./tool-context.js";
 
 const SaveAgentsInputSchema = z.strictObject({
@@ -29,7 +30,7 @@ const SaveAgentsInputSchema = z.strictObject({
 });
 
 function saveTarget(input: string): { level: AgentsLevel; folder: string; path?: string } | null {
-  const parsed = parseToolAddress(input);
+  const parsed = parseToolAddress(flowAddress(input.trim()) ?? input);
   const at = parsed ? agentsLocationOf(parsed) : null;
   if (!at) return null;
   const [dir, name] = at.path.split("/");
