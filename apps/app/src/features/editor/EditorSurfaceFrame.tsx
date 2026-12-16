@@ -10,6 +10,7 @@ export type EditorSurfaceFrameProps = {
   toolbar?: ReactNode;
   toolbarHeld?: ReactNode;
   toolbarTrailing?: ReactNode;
+  subheader?: ReactNode;
   bottomNotices?: ReactNode;
   bottomDock?: ReactNode;
   bottomTrailing?: ReactNode;
@@ -27,6 +28,7 @@ export function EditorSurfaceFrame({
   toolbar,
   toolbarHeld,
   toolbarTrailing,
+  subheader,
   bottomNotices,
   bottomDock,
   bottomTrailing,
@@ -71,6 +73,7 @@ export function EditorSurfaceFrame({
           ) : null}
         </div>
       ) : null}
+      {subheader}
       <div
         ref={scrollRef}
         data-comments-margin={commentMargin ? "open" : undefined}

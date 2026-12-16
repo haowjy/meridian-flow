@@ -28,8 +28,6 @@ export type ReviewChangesConfig = {
   against: "live" | "draft" | "file";
   target: string;
   reference: RoomDocs | null;
-  referenceLabel: string;
-  draftLabel: string;
   draftId: string;
   focus: string | null;
   hidden: ReadonlySet<string>;
@@ -44,12 +42,10 @@ export type ReviewChangesConfig = {
     restyled: string;
     commented: string;
     image: string;
-    swapColumns: string;
   };
   press: (verdict: ReviewVerdict, row: ReviewRow) => void;
   take: (row: ReviewRow) => void;
   focusRow: (row: ReviewRow) => void;
-  swapSides: () => void;
   onRows: (rows: readonly ReviewRow[]) => void;
 };
 
@@ -380,13 +376,12 @@ function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement |
   if (!hasPairActions(config)) return null;
   const pair = document.createElement("span");
   pair.className = "meridian-review-pair";
-  const button = (kind: string, label: string, glyph: string, act: () => void) => {
+  const button = (kind: string, label: string, act: () => void) => {
     const element = document.createElement("button");
     element.type = "button";
     element.className = `meridian-review-act meridian-review-${kind}`;
     element.setAttribute("aria-label", label);
-    element.title = label;
-    element.dataset.glyph = glyph;
+    element.textContent = label;
     element.addEventListener("mousedown", (event) => event.preventDefault());
     element.addEventListener("click", (event) => {
       event.preventDefault();
@@ -396,25 +391,20 @@ function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement |
     return element;
   };
   if (config.against === "draft") {
-    const take = button("take", config.labels.take, "take", () => config.take(row));
-    take.textContent = config.labels.take;
-    pair.append(take);
+    pair.append(button("take", config.labels.take, () => config.take(row)));
     return pair;
   }
   const buttons = [
     ...(config.canDiscard === false
       ? []
       : [
-          button(
-            "discard",
-            row.removed ? config.labels.restore : config.labels.discard,
-            row.removed ? "restore" : "discard",
-            () => config.press("discard", row),
+          button("discard", row.removed ? config.labels.restore : config.labels.discard, () =>
+            config.press("discard", row),
           ),
         ]),
     ...(config.canApply === false
       ? []
-      : [button("apply", config.labels.apply, "apply", () => config.press("apply", row))]),
+      : [button("apply", config.labels.apply, () => config.press("apply", row))]),
   ];
   pair.append(...buttons);
   return pair;
@@ -554,37 +544,6 @@ function draftHole() {
   return element;
 }
 
-function sideHeaderWidget(config: ReviewChangesConfig) {
-  return () => {
-    const header = document.createElement("div");
-    header.className = "meridian-review-side-header";
-    header.contentEditable = "false";
-
-    const left = document.createElement("span");
-    left.className = `meridian-review-side-label${config.swapped ? " is-draft" : ""}`;
-    left.textContent = config.swapped ? config.draftLabel : config.referenceLabel;
-
-    const swap = document.createElement("button");
-    swap.type = "button";
-    swap.className = "meridian-review-swap";
-    swap.setAttribute("aria-label", config.labels.swapColumns);
-    swap.title = config.labels.swapColumns;
-    swap.addEventListener("mousedown", (event) => event.preventDefault());
-    swap.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      config.swapSides();
-    });
-
-    const right = document.createElement("span");
-    right.className = `meridian-review-side-label${config.swapped ? "" : " is-draft"}`;
-    right.textContent = config.swapped ? config.referenceLabel : config.draftLabel;
-
-    header.append(left, swap, right);
-    return header;
-  };
-}
-
 function sideReference(
   schema: Schema,
   liveBlock: ShapeBlock | undefined,
@@ -633,16 +592,6 @@ function buildDecorations(
   const referenceBlocks = reference ? readDocument(reference) : [];
   const nesting = nestingOf(referenceBlocks);
   let order = -10_000;
-
-  if (side) {
-    decorations.push(
-      Decoration.widget(0, sideHeaderWidget(config), {
-        side: -100_000,
-        key: `side-header:${config.referenceLabel}:${config.draftLabel}:${String(config.swapped)}:${config.labels.swapColumns}`,
-        ...reviewCellEvents,
-      }),
-    );
-  }
 
   for (const row of rows) {
     if (config.hidden.has(row.id)) continue;

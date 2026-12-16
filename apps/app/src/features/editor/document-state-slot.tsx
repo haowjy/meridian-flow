@@ -24,6 +24,8 @@ type Slot = {
   setBottomDock: Dispatch<SetStateAction<HTMLElement | null>>;
   bottomDockCount: number;
   setBottomDockCount: Dispatch<SetStateAction<number>>;
+  subheader: HTMLElement | null;
+  setSubheader: Dispatch<SetStateAction<HTMLElement | null>>;
 };
 
 const DocumentStateSlotContext = createContext<Slot | null>(null);
@@ -36,6 +38,7 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
   const [bottomNotice, setBottomNotice] = useState<HTMLElement | null>(null);
   const [bottomDock, setBottomDock] = useState<HTMLElement | null>(null);
   const [bottomDockCount, setBottomDockCount] = useState(0);
+  const [subheader, setSubheader] = useState<HTMLElement | null>(null);
   return (
     <DocumentStateSlotContext.Provider
       value={{
@@ -53,6 +56,8 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
         setBottomDock,
         bottomDockCount,
         setBottomDockCount,
+        subheader,
+        setSubheader,
       }}
     >
       {children}
@@ -86,12 +91,16 @@ export function DocumentBottomDockSlotHost() {
   return <SlotHost which="bottomDock" className="flex max-w-full justify-center empty:hidden" />;
 }
 
+export function DocumentSubheaderSlotHost() {
+  return <SlotHost which="subheader" className="shrink-0 empty:hidden" />;
+}
+
 function SlotHost({
   which,
   className,
   dataLeadingSlot,
 }: {
-  which: "element" | "leading" | "toolbar" | "bottomNotice" | "bottomDock";
+  which: "element" | "leading" | "toolbar" | "bottomNotice" | "bottomDock" | "subheader";
   className: string;
   dataLeadingSlot?: boolean;
 }) {
@@ -105,7 +114,9 @@ function SlotHost({
           ? slot?.setToolbar
           : which === "bottomNotice"
             ? slot?.setBottomNotice
-            : slot?.setBottomDock;
+            : which === "bottomDock"
+              ? slot?.setBottomDock
+              : slot?.setSubheader;
   const [node, setNode] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!set || !node) return;
@@ -165,4 +176,9 @@ export function DocumentBottomDockPortal({ children }: { children: ReactNode }) 
     return () => setBottomDockCount((count) => Math.max(0, count - 1));
   }, [setBottomDockCount]);
   return slot?.bottomDock ? createPortal(children, slot.bottomDock) : null;
+}
+
+export function DocumentSubheaderPortal({ children }: { children: ReactNode }) {
+  const subheader = useContext(DocumentStateSlotContext)?.subheader;
+  return subheader ? createPortal(children, subheader) : null;
 }

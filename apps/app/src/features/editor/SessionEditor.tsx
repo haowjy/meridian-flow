@@ -65,6 +65,7 @@ import {
   DocumentBottomNoticeSlotHost,
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
+  DocumentSubheaderSlotHost,
   DocumentToolbarSlotHost,
   useBottomDockMounted,
   useToolbarTaken,
@@ -814,6 +815,7 @@ function EditorCanvas({
           </div>
         ) : null
       }
+      subheader={active ? <DocumentSubheaderSlotHost /> : null}
       bottomNotices={bottomNotices}
       bottomDock={active ? <DocumentBottomDockSlotHost /> : null}
       bottomTrailing={bottomTrailing}

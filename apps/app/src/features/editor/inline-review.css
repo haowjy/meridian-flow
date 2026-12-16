@@ -6,7 +6,7 @@
   --review-del-strike: color-mix(in oklab, var(--color-destructive) 48%, transparent);
   --review-focus-wash: color-mix(in oklab, var(--color-foreground) 2.5%, transparent);
   --review-empty-stripe: color-mix(in oklab, var(--color-foreground) 5%, transparent);
-  --prose-trail: 4.5rem;
+  padding-top: 2rem;
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg {
@@ -127,68 +127,45 @@
 
 .meridian-editor .ProseMirror .meridian-review-pair {
   position: absolute;
-  top: 0;
-  left: calc(100% + 6px);
-  display: flex;
+  bottom: calc(100% + 2px);
+  right: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
   gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-paper);
+  box-shadow: var(--shadow-xs);
+  opacity: 0;
+  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
+  transition: opacity 120ms ease;
 }
 
-.meridian-editor .ProseMirror .meridian-review-act,
-.meridian-editor .ProseMirror .meridian-review-swap {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+.meridian-editor .ProseMirror .meridian-review-act {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 2px);
   background: transparent;
   color: var(--color-muted-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 120ms ease,
     color 120ms ease;
 }
 
-.meridian-editor .ProseMirror .meridian-review-act::before,
-.meridian-editor .ProseMirror .meridian-review-swap::before {
-  content: "";
-  width: 14px;
-  height: 14px;
-  background: currentColor;
-  mask: var(--review-glyph) center / contain no-repeat;
-}
-
-.meridian-editor .ProseMirror .meridian-review-act[data-glyph="discard"] {
-  --review-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
-}
-
-.meridian-editor .ProseMirror .meridian-review-act[data-glyph="restore"] {
-  --review-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3C/svg%3E");
-}
-
-.meridian-editor .ProseMirror .meridian-review-act[data-glyph="apply"] {
-  --review-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-}
-
-.meridian-editor .ProseMirror .meridian-review-swap {
-  --review-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 3-4 4 4 4'/%3E%3Cpath d='M4 7h16'/%3E%3Cpath d='m16 21 4-4-4-4'/%3E%3Cpath d='M20 17H4'/%3E%3C/svg%3E");
-}
-
-.meridian-editor .ProseMirror .meridian-review-take {
-  width: auto;
-  padding: 0 6px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.meridian-editor .ProseMirror .meridian-review-take::before {
-  content: none;
-}
-
-.meridian-editor .ProseMirror .meridian-review-act:hover,
-.meridian-editor .ProseMirror .meridian-review-swap:hover {
+.meridian-editor .ProseMirror .meridian-review-act:hover {
   background: var(--color-ink-fill);
   color: var(--color-foreground);
 }
@@ -202,8 +179,7 @@
   color: var(--color-jade-text);
 }
 
-.meridian-editor .ProseMirror .meridian-review-act:focus-visible,
-.meridian-editor .ProseMirror .meridian-review-swap:focus-visible {
+.meridian-editor .ProseMirror .meridian-review-act:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
@@ -265,51 +241,13 @@
   --review-gutter: 2.75rem;
   --review-centring: max(0px, (100% - 76rem) / 2);
   padding-left: calc(var(--review-centring) + 3rem);
-  padding-right: calc(var(--review-centring) + 4.5rem);
+  padding-right: calc(var(--review-centring) + 3rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: var(--review-gutter);
   row-gap: 0.75em;
   align-items: stretch;
-}
-
-.meridian-editor .ProseMirror.meridian-review-side > .meridian-review-side-header {
-  grid-column: 1 / -1;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--review-gutter);
-  padding: 0.375rem 0 0.5rem;
-  margin-bottom: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-paper);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.meridian-editor .ProseMirror.meridian-review-side .meridian-review-swap {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.meridian-editor .ProseMirror.meridian-review-side .meridian-review-side-label {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-muted-foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.meridian-editor .ProseMirror.meridian-review-side .meridian-review-side-label.is-draft {
-  color: var(--color-jade-text);
+  align-content: start;
 }
 
 .meridian-editor .ProseMirror.meridian-review-side > * {
@@ -329,7 +267,7 @@
 }
 
 .meridian-editor .ProseMirror.meridian-review-side .meridian-review-pair {
-  left: calc(200% + var(--review-gutter) + 6px);
+  right: calc(-100% - var(--review-gutter));
 }
 
 .meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped {
@@ -340,19 +278,27 @@
   grid-column: 1;
 }
 
-.meridian-editor
-  .ProseMirror.meridian-review-side.meridian-review-swapped
-  > .meridian-review-side-header {
-  grid-column: 1 / -1;
-}
-
 .meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped > .meridian-review-chg,
 .meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped > .meridian-review-same {
   grid-column: 2;
 }
 
 .meridian-editor .ProseMirror.meridian-review-side.meridian-review-swapped .meridian-review-pair {
-  left: calc(100% + 6px);
+  right: 0;
+}
+
+.meridian-editor .ProseMirror .meridian-review-pair:hover,
+.meridian-editor .ProseMirror .meridian-review-pair:focus-within,
+.meridian-editor .ProseMirror .meridian-review-draft.is-focused .meridian-review-pair,
+.meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-pair,
+.meridian-editor .ProseMirror .meridian-review-draft:hover .meridian-review-pair,
+.meridian-editor .ProseMirror .meridian-review-chg:hover .meridian-review-pair,
+.meridian-editor
+  .ProseMirror
+  .meridian-review-chg:has(+ .meridian-review-draft:hover)
+  .meridian-review-pair {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .meridian-editor .ProseMirror .meridian-kept {

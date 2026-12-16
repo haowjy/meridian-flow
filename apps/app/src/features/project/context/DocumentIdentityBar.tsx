@@ -22,12 +22,14 @@ import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
+import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
 import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
   DocumentBottomDockPortal,
   DocumentStatePortal,
+  DocumentSubheaderPortal,
 } from "@/features/editor/document-state-slot";
 import { ManuscriptStateSlot, useManuscriptState } from "@/features/editor/ManuscriptStateNotice";
 import { escapeCssIdent } from "@/lib/css-selector";
@@ -92,9 +94,14 @@ export function DocumentIdentityBar({
   return (
     <>
       {mode ? (
-        <DocumentBottomDockPortal>
-          <ReviewBar showNarrowTarget />
-        </DocumentBottomDockPortal>
+        <>
+          <DocumentSubheaderPortal>
+            <ReviewSideHeader mode={mode} projectId={projectId} document={document} />
+          </DocumentSubheaderPortal>
+          <DocumentBottomDockPortal>
+            <ReviewBar showNarrowTarget />
+          </DocumentBottomDockPortal>
+        </>
       ) : null}
       <PageNotice projectId={projectId} documentId={document.documentId} />
       <DocumentStatePortal>
