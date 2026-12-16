@@ -11,6 +11,7 @@ import type {
 import {
   agentCatalogSchema,
   agentFilesSchema,
+  agentPackageUpdatesSchema,
   inspectImportResponseSchema,
   savedAgentFileSchema,
   threadAgentSchema,
@@ -30,6 +31,14 @@ export async function listAgentCatalog(
 export async function listAgentFiles(signal: AbortSignal, projectId: string): Promise<AgentFiles> {
   const query = new URLSearchParams({ projectId });
   return getJson(`/api/agents/files?${query}`, { signal, schema: agentFilesSchema });
+}
+
+export function listAgentPackageUpdates(signal: AbortSignal, projectId: string) {
+  const query = new URLSearchParams({ projectId });
+  return getJson(`/api/agents/imports/updates?${query}`, {
+    signal,
+    schema: agentPackageUpdatesSchema,
+  });
 }
 
 export async function readSavedAgentFile(

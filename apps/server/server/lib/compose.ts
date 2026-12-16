@@ -1,6 +1,7 @@
 import { numberedView } from "@meridian/agent-edit";
 import type { UserId } from "@meridian/contracts";
 import type {
+  AgentPackageUpdate,
   AgentsLevel,
   ImportPackageRequest,
   ImportPackageResponse,
@@ -120,6 +121,7 @@ import {
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
+  createPackageUpdateCheck,
   createWritingPackInstaller,
   type PackageAction,
   type PackageUpload,
@@ -378,6 +380,7 @@ export type AppServices = {
     actorId: string,
   ) => ReturnType<typeof previewThreadSwap>;
   agentImports: {
+    checkUpdates(userId: string, projectId: string): Promise<AgentPackageUpdate[]>;
     inspect(
       userId: string,
       request: InspectImportRequest,
@@ -828,6 +831,7 @@ export async function createProductionApp(input: {
     modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
   });
   const cachePackageFetches = createPackageFetchCache();
+  const checkPackageUpdates = createPackageUpdateCheck();
   const githubCredentialFor = (_userId: string) => ({
     key: "flow",
     token: environment.FLOW_GITHUB_TOKEN,
@@ -872,6 +876,14 @@ export async function createProductionApp(input: {
       runWrite,
     });
   const agentImports: AppServices["agentImports"] = {
+    async checkUpdates(userId, projectId) {
+      const { packages } = await agentCatalog.files(userId, { projectId });
+      return checkPackageUpdates(
+        packageFetcherFor(userId),
+        githubCredentialFor(userId).key,
+        packages,
+      );
+    },
     inspect: (userId, request, upload, canEditSpace) =>
       agentCatalog.inspectImport({
         canEditSpace,

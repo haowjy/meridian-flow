@@ -1,6 +1,7 @@
 import {
   type AgentFiles,
   type AgentLevel,
+  type AgentPackageStatus,
   type AgentsLevel,
   agentsLocationOf,
 } from "@meridian/contracts/agents";
@@ -14,6 +15,7 @@ import {
 } from "@/client/account/account-context";
 import {
   listAgentFiles,
+  listAgentPackageUpdates,
   readSavedAgentFile,
   readThreadAgent,
   readUpstreamAgentFile,
@@ -105,6 +107,30 @@ export function useAgentFiles(projectId: string, openFile?: OpenAgentFile): Agen
       ),
     [query.data, commands, openFile, pending],
   );
+}
+
+export function useAgentPackageUpdates(projectId: string, files: AgentFiles | null) {
+  const accountId = useAccountId();
+  const accountSignal = useAccountEpochSignal();
+  const installed = (files?.packages ?? []).flatMap(({ level, folder, state, import: source }) =>
+    state !== "removed" && source?.url ? [`${level}|${folder}|${source.url}|${source.commit}`] : [],
+  );
+  const { data } = useQuery({
+    queryKey: ["agent-package-updates", accountId, projectId, installed.sort()],
+    queryFn: ({ signal }) =>
+      listAgentPackageUpdates(AbortSignal.any([signal, accountSignal]), projectId),
+    enabled: projectReadEnabled(Boolean(projectId) && installed.length > 0),
+    staleTime: 3 * 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  return (pkg: AgentPackageStatus | undefined) =>
+    pkg?.import && pkg.state !== "removed"
+      ? data?.find(
+          ({ level, folder, fromCommit }) =>
+            level === pkg.level && folder === pkg.folder && fromCommit === pkg.import?.commit,
+        )?.version
+      : undefined;
 }
 
 function usePendingFileEdit(projectId: string, session: DocumentSession | null): number | null {

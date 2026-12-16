@@ -23,7 +23,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentCommands } from "@/client/query/agent-commands";
-import { useAgentFiles, useSavedAgentFile } from "@/client/query/useAgentFiles";
+import {
+  useAgentFiles,
+  useAgentPackageUpdates,
+  useSavedAgentFile,
+} from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
@@ -58,6 +62,7 @@ import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog
 import { PackageActionReceipts } from "@/features/agents/PackageActionReceipts";
 import { usePackageReverts } from "@/features/agents/PackageRevertAction";
 import { PackageSave } from "@/features/agents/PackageSave";
+import { PackageUpdate } from "@/features/agents/PackageUpdate";
 import {
   type PackageRef,
   packageImportOf,
@@ -105,6 +110,7 @@ export function AgentsSource({
   drop: SourceDrop;
 }) {
   const files = useAgentFiles(projectId);
+  const updateVersionOf = useAgentPackageUpdates(projectId, files);
   const saves = useAgentCommands(projectId, "sidebar");
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId);
@@ -186,13 +192,11 @@ export function AgentsSource({
 
   const removedPackages = useMemo(() => (packages ?? []).filter(isRemovedImport), [packages]);
 
-  const activeFeedbackPackages = useMemo(() => {
-    const removedKeys = new Set(removedPackages.map((item) => `${item.level}|${item.folder}`));
-    return (packages ?? []).filter((item) => {
-      if (removedKeys.has(`${item.level}|${item.folder}`)) return false;
-      return item.state !== "saved";
-    });
-  }, [packages, removedPackages]);
+  const activeFeedbackPackages = packages.flatMap((pkg) => {
+    if (isRemovedImport(pkg)) return [];
+    const updateVersion = updateVersionOf(pkg);
+    return pkg.state !== "saved" || updateVersion ? [{ pkg, updateVersion }] : [];
+  });
 
   const openFolderAt = useCallback(
     (level: AgentsLevel, relativePath?: string) => {
@@ -578,18 +582,25 @@ export function AgentsSource({
 
       {writable && activeFeedbackPackages.length > 0 ? (
         <div className="flex max-h-32 flex-col gap-1 overflow-y-auto border-t border-border-subtle bg-chrome px-2.5 py-1.5">
-          {activeFeedbackPackages.map((pkg) => (
-            <div
-              key={`${pkg.level}|${pkg.folder}`}
-              className="flex min-w-0 items-center gap-1 text-xs"
-            >
-              <span
-                className="min-w-0 flex-1 truncate font-medium text-muted-foreground"
-                title={packageTitleOf(pkg)}
-              >
-                {packageTitleOf(pkg)}
-              </span>
-              <PackageSave projectId={projectId} pkg={pkg} status={pkg} surface="sidebar" />
+          {activeFeedbackPackages.map(({ pkg, updateVersion }) => (
+            <div key={`${pkg.level}|${pkg.folder}`} className="min-w-0 text-xs">
+              <div className="flex min-w-0 items-center gap-1">
+                <span
+                  className="min-w-0 flex-1 truncate font-medium text-muted-foreground"
+                  title={packageTitleOf(pkg)}
+                >
+                  {packageTitleOf(pkg)}
+                </span>
+                <PackageSave projectId={projectId} pkg={pkg} status={pkg} surface="sidebar" />
+              </div>
+              {updateVersion ? (
+                <PackageUpdate
+                  projectId={projectId}
+                  pkg={pkg}
+                  version={updateVersion}
+                  surface="sidebar"
+                />
+              ) : null}
             </div>
           ))}
         </div>

@@ -7,22 +7,17 @@ import type {
   AgentPackageStatus,
   AgentsLevel,
 } from "@meridian/contracts/agents";
-import { BookOpen, Bot, ChevronRight, GitBranch, RefreshCw } from "lucide-react";
+import { BookOpen, Bot, ChevronRight, GitBranch } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useAgentCommands } from "@/client/query/agent-commands";
-import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
-import {
-  compactSourceLabel,
-  openAgentImport,
-  selectAgentsManagerItem,
-} from "./agents-manager-store";
+import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
+import { PackageUpdate } from "./PackageUpdate";
 import { type PackageRef, packageImportOf, packageTitleOf } from "./package-reference";
 import { ErrorGroups, NoteGroups } from "./ResultLists";
 
@@ -103,6 +98,7 @@ export function PackageOverviewPane({
   status,
   files,
   writable,
+  updateVersion,
   agentMetaByKey,
   skillMetaBySlug,
   onOpenFile,
@@ -112,11 +108,11 @@ export function PackageOverviewPane({
   status: AgentPackageStatus | undefined;
   files: PackageFiles;
   writable: boolean;
+  updateVersion?: string;
   agentMetaByKey: ItemMetaMap;
   skillMetaBySlug: ItemMetaMap;
   onOpenFile: (level: AgentsLevel, path: string) => void;
 }) {
-  const updates = useAgentCommands(projectId, "manager");
   const takeUpstream = usePackageReverts(projectId, "package");
 
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
@@ -126,8 +122,6 @@ export function PackageOverviewPane({
     status?.findings.some((finding) => finding.code === "flow.import-record-unreadable") ?? false;
   const canUpdate =
     writable && status?.state !== "removed" && (Boolean(importInfo?.url) || hasUnreadableImport);
-  const update = updates.record("agent_update", pkg);
-  const updating = update?.state === "sending";
   const deletedUpstream = importInfo?.deleted ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
   const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
@@ -174,23 +168,17 @@ export function PackageOverviewPane({
           ) : null}
 
           {canUpdate ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={updating}
-              onClick={() => {
-                if (hasUnreadableImport) {
-                  onOpenFile(pkg.level, `${pkg.folder}import.toml`);
-                  return;
-                }
-                selectAgentsManagerItem(projectId, { kind: "package", pkg });
-                void updates.submit("agent_update", pkg, pkg);
-              }}
-            >
-              <RefreshCw aria-hidden className={cn("size-3.5", updating && "animate-spin")} />
-              {updating ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}
-            </Button>
+            <PackageUpdate
+              projectId={projectId}
+              pkg={pkg}
+              surface="manager"
+              version={updateVersion}
+              onOpenRecord={
+                hasUnreadableImport
+                  ? () => onOpenFile(pkg.level, `${pkg.folder}import.toml`)
+                  : undefined
+              }
+            />
           ) : null}
         </div>
       </header>

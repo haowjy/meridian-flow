@@ -120,13 +120,13 @@ Import, dependency, baseline and Update behavior lives in
   rather than publishing the Live package as a side effect.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
-  re-translates a pinned import at the same commit. Folders left empty by an
+  re-translates an import at the same commit. Folders left empty by an
   Update's deletions go with them.
 - Prepare new rooms before taking the level key, then recheck placement and
   dependency facts (graph edits replan; typing doesn't). An action's inverse
   covers the full group; obstructed paths keep later work, not the requested
   inverse. An emptied folder's Trash ID restores the tree it removed.
-- Fetch cache keys must include credential scope and full pin; a shared budget
+- Fetch cache keys must include credential scope and the reviewed revision; a shared budget
   covers downloads and inflation across dependencies. Never send GitHub API
   credentials to codeload or another host, and never let rejected paths or links
   become files. See [package-fetch probes](qa/package-fetch.md).
@@ -148,12 +148,22 @@ Import, dependency, baseline and Update behavior lives in
   Initial Import publishes; Undo Import only changes Live. Keep the import record
   and manifest when later edits leave the folder in place. Save the remaining
   Live package (or its deletion) to change what new chats use.
-- Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
-  don't edit the bundle. The automatic grant uses the same repository URL as
-  Import review; its offline commit pin names only the bytes to install, not a
-  version constraint for future Updates. An explicit tag in a URL is a constraint.
-  Mark the grant before importing so a failure never fails sign-in or retries
-  on each request.
+- A GitHub URL chooses a repository and optional subpath, not a version.
+  Use the newest version tag or, if there is none, the default branch.
+  Flow excludes dependency version selectors from Mars graph inputs without
+  changing upstream files. Already-installed dependencies stay where they
+  are until Update; Update also refreshes the dependencies it reaches.
+  The reviewed commit identifies exactly what the writer saw; the taken
+  commit and baseline support comparison and Undo, not release selection.
+- The starter writing pack uses the same GitHub import as any other package.
+  Claim the grant before importing so an unavailable upstream cannot block
+  sign-in or trigger a retry on every request. General still works when the
+  grant fails.
+- Release checks run separately from the Agent files read and never write.
+  Deduplicate checks by repository and credential scope for three hours,
+  including unsuccessful checks. Explicit Import and Update resolve fresh
+  releases without the notice cache.
+
 
 ### Agent models
 

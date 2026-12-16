@@ -194,6 +194,16 @@ export const updateImportRequestSchema = z
     message: "A project update needs a projectId",
   });
 
+export const agentPackageUpdatesSchema = z.array(
+  z.object({
+    level: agentsLevelSchema,
+    folder: z.string(),
+    fromCommit: z.string(),
+    version: z.string(),
+  }),
+);
+export type AgentPackageUpdate = z.infer<typeof agentPackageUpdatesSchema>[number];
+
 export const updateImportResponseSchema = z.union([importFetchFailureSchema, updateSuccessSchema]);
 
 export const upstreamFileResponseSchema = z.object({

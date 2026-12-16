@@ -36,6 +36,7 @@ export {
 } from "./domain/compile-package.js";
 export { generalAgentSource, readBuiltinPackages } from "./domain/default-package-seeding.js";
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
+export { createPackageUpdateCheck } from "./domain/import/package-updates.js";
 export type { PackageAction } from "./domain/package-inverse.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export type { SkillFiles } from "./domain/types.js";

@@ -10,7 +10,7 @@ import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
-import { useAgentFiles } from "@/client/query/useAgentFiles";
+import { useAgentFiles, useAgentPackageUpdates } from "@/client/query/useAgentFiles";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
@@ -134,6 +134,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const isPhone = usePhoneSheet();
   const phoneDetail = isPhone && state.selection !== null;
   const files = useAgentFiles(projectId);
+  const updateVersionOf = useAgentPackageUpdates(projectId, files);
   const { canEditSpace } = useSpaceRole(projectId);
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
   const projectTree = trees.space.tree;
@@ -347,6 +348,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         projectId={projectId}
         pkg={activeSelection.pkg}
         status={activePackageStatus}
+        updateVersion={updateVersionOf(activePackageStatus)}
         files={filesByPackageKey.get(packageKey(activeSelection.pkg)) ?? EMPTY_PACKAGE_FILES}
         writable={activeSelection.pkg.level === "user" || canEditSpace}
         agentMetaByKey={agentMetaByKey}
