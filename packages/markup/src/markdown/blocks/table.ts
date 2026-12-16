@@ -294,21 +294,13 @@ function isPipeTableCell(cell: PMNode): boolean {
   ) {
     return false;
   }
-  // GFM trims leading and trailing whitespace around pipe cell content.
+  // GFM trims a pipe cell's leading whitespace, which prose keeps as indentation.
   if (block.childCount > 0) {
     const first = block.firstChild;
     if (
       first?.isText &&
       /^\s/.test(first.text ?? "") &&
       !first.marks.some((mark) => mark.type.name === "code")
-    ) {
-      return false;
-    }
-    const last = block.lastChild;
-    if (
-      last?.isText &&
-      /\s$/.test(last.text ?? "") &&
-      !last.marks.some((mark) => mark.type.name === "code")
     ) {
       return false;
     }
