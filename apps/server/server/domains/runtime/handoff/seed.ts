@@ -39,7 +39,6 @@ async function renderLastExchange(
     registry: deps.registry,
     thread: input.owner,
     cutoffTurnId: input.cutoffTurn.id as TurnId,
-    limit: 2,
     ...(input.historyReadable ? { refForHints: input.sourceRef } : {}),
   });
 
@@ -53,12 +52,7 @@ async function renderLastExchange(
     };
   }
 
-  const body = excerpt.turns
-    .map((turn) => {
-      const heading = `[${turn.ordinal}] ${turn.label}`;
-      return turn.text ? `${heading}\n${turn.text}` : heading;
-    })
-    .join("\n\n");
+  const body = excerpt.turns.map((turn) => turn.rendered).join("\n\n");
 
   const first = excerpt.turns[0];
   const last = excerpt.turns[excerpt.turns.length - 1];

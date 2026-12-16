@@ -239,44 +239,53 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const caller = await requireThread(OWNER_THREAD_ID);
 
-      // Default tail crosses compaction cleanly
+      // Default tail crosses compaction cleanly: compaction is numbered entry [5] printed whole, and later entries shift to 6..9
       const tail = await readThreadHistory({
         repos,
         registry,
         caller,
-        input: { limit: 8 },
+        input: { limit: 9 },
         tokenizer: "o200k",
       });
       expect("output" in tail).toBe(true);
       if (!("output" in tail)) return;
       const renderedTail = renderHistoryResult(tail.output);
-      expect(renderedTail).toContain("Conversation c1 · 8 turns · showing 1–8");
+      expect(renderedTail).toContain("Conversation c1 · 9 turns · showing 1–9");
       expect(renderedTail).toContain("Compactions: [5]");
       expect(renderedTail).toContain(
-        "Compaction summary:\nEarlier turns settled the harbor chase.",
+        "[5] compaction summary\nEarlier turns settled the harbor chase.",
       );
-      expect(renderedTail).toMatch(
-        /\[\+[\d,]+ tokens: thread_history\(\{"ref":"c1","from":5\}\)\]/,
-      );
-      expect(renderedTail).not.toContain("TAIL_MARKER_SECTION_FINAL");
+      expect(renderedTail).toContain("TAIL_MARKER_SECTION_FINAL: harbor ferry departs at dawn.");
+      expect(renderedTail).not.toMatch(/\[\+[\d,]+ tokens:/);
       expect(renderedTail).toContain("[4] assistant");
-      expect(renderedTail).toContain("[5] user");
+      expect(renderedTail).toContain("[6] user");
 
-      // Opening the window at the compaction's opening ordinal renders the summary in full
+      // expand: 5 and around: 5 reach the compaction entry directly
       const expandedCompaction = await readThreadHistory({
         repos,
         registry,
         caller,
-        input: { ref: "c1", from: 5 },
+        input: { ref: "c1", expand: 5 },
         tokenizer: "o200k",
       });
       expect("output" in expandedCompaction).toBe(true);
       if ("output" in expandedCompaction) {
         const renderedExpanded = renderHistoryResult(expandedCompaction.output);
-        expect(renderedExpanded).toContain(
-          "TAIL_MARKER_SECTION_FINAL: harbor ferry departs at dawn.",
-        );
-        expect(renderedExpanded).not.toContain('thread_history({"ref":"c1","from":5})');
+        expect(renderedExpanded).toContain("Conversation c1 · turn 5 of 9");
+        expect(renderedExpanded).toContain("[5] compaction summary");
+        expect(renderedExpanded).toContain("Earlier turns settled the harbor chase.");
+      }
+
+      const aroundCompaction = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { ref: "c1", around: 5, limit: 3 },
+        tokenizer: "o200k",
+      });
+      expect("output" in aroundCompaction && aroundCompaction.output.view === "page").toBe(true);
+      if ("output" in aroundCompaction && aroundCompaction.output.view === "page") {
+        expect(aroundCompaction.output.turns.map((t) => t.number)).toEqual([4, 5, 6]);
       }
 
       // Out-of-range from clamps to last page with header note
@@ -290,8 +299,25 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect("output" in clamped).toBe(true);
       if (!("output" in clamped)) return;
       const renderedClamped = renderHistoryResult(clamped.output);
-      expect(renderedClamped).toContain("requested turn 99 > 8; showing last turns");
-      expect(renderedClamped).toContain("showing 7–8");
+      expect(renderedClamped).toContain("requested turn 99 > 9; showing last turns");
+      expect(renderedClamped).toContain("showing 8–9");
+
+      // Out-of-range expand clamps to the last entry with the same clamp note style
+      const clampedExpand = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { expand: 99 },
+        tokenizer: "o200k",
+      });
+      expect("output" in clampedExpand && clampedExpand.output.view === "turn").toBe(true);
+      if ("output" in clampedExpand && clampedExpand.output.view === "turn") {
+        const renderedExpandClamped = renderHistoryResult(clampedExpand.output);
+        expect(renderedExpandClamped).toContain(
+          "Conversation c1 · turn 9 of 9 (requested turn 99 > 9; showing turn 9)",
+        );
+        expect(renderedExpandClamped).toContain("[9] assistant");
+      }
 
       // include: ["system_prompt"] uses bakeAt for the focus turn
       const beforeCompaction = await readThreadHistory({
@@ -817,6 +843,51 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           defaultEarlierInTrailingToolTurnSearch.output.matches,
       ).toEqual([]);
 
+      // tools with no range scans the whole conversation (even beyond the 8-turn default window), paged by call count
+      const wholeChatTools = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { tools: ["read", "write"] },
+        tokenizer: "o200k",
+      });
+      expect("output" in wholeChatTools && wholeChatTools.output.view === "tools").toBe(true);
+      if ("output" in wholeChatTools && wholeChatTools.output.view === "tools") {
+        expect(wholeChatTools.output.windowStart).toBe(1);
+        expect(wholeChatTools.output.windowEnd).toBe(10);
+        expect(wholeChatTools.output.earlier).toBeUndefined();
+        expect(wholeChatTools.output.later).toBeUndefined();
+        expect(wholeChatTools.output.calls.map((c) => `${c.turn}.${c.index} ${c.tool}`)).toEqual([
+          "2.3 read",
+          "4.2 write",
+          "6.2 read",
+        ]);
+      }
+
+      // tools paged by call count (limit: 2) stops at clean turn boundaries with exact Later pointer
+      const pagedTools = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { tools: ["*"], limit: 2 },
+        tokenizer: "o200k",
+      });
+      expect("output" in pagedTools && pagedTools.output.view === "tools").toBe(true);
+      if ("output" in pagedTools && pagedTools.output.view === "tools") {
+        expect(pagedTools.output.calls.map((c) => `${c.turn}.${c.index} ${c.tool}`)).toEqual([
+          "2.3 read",
+          "2.5 edit",
+        ]);
+        expect(pagedTools.output.windowStart).toBe(1);
+        expect(pagedTools.output.windowEnd).toBe(2);
+        expect(pagedTools.output.later).toEqual({
+          ref: "c1",
+          tools: ["*"],
+          limit: 2,
+          from: 3,
+        });
+      }
+
       // tools parameter: filter by tool name within a range [from, before), ignoring user_only, never leaking document bodies
       const filteredToolsRes = await readThreadHistory({
         repos,
@@ -1105,49 +1176,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .set({ activeLeafTurnId: realMatchTurnId })
         .where(eq(schema.threads.id, OWNER_THREAD_ID));
 
-      const cappedSearch = await readThreadHistory({
+      // Single-query search skips 605 false positives and finds the real match at turn 608 directly (no scanStoppedAt/continueSearch)
+      const fullSearch = await readThreadHistory({
         repos,
         registry,
         caller: await requireThread(OWNER_THREAD_ID),
         input: { query: "CAPPED_FALSE_POSITIVE_TOKEN", limit: 5, before: 700 },
         tokenizer: "o200k",
       });
-      expect("output" in cappedSearch && cappedSearch.output.view === "search").toBe(true);
-      if ("output" in cappedSearch && cappedSearch.output.view === "search") {
-        expect(cappedSearch.output.matches).toEqual([]);
-        expect(cappedSearch.output.scanStoppedAt).toBe(602);
-        expect(cappedSearch.output.continueSearch).toEqual({
-          ref: "c1",
-          query: "CAPPED_FALSE_POSITIVE_TOKEN",
-          from: 603,
-          before: 700,
-          limit: 5,
-        });
-        const renderedCapped = renderHistoryResult(cappedSearch.output);
-        expect(renderedCapped).toContain(
-          'Search "CAPPED_FALSE_POSITIVE_TOKEN" in c1 — 0 matches so far (scan stopped at turn 602)',
-        );
-        expect(renderedCapped).toContain(
-          'Continue: thread_history({"ref":"c1","query":"CAPPED_FALSE_POSITIVE_TOKEN","from":603,"before":700,"limit":5})',
-        );
-
-        const nextSearch = cappedSearch.output.continueSearch;
-        if (!nextSearch) throw new Error("Expected continueSearch on capped scan");
-        const resumedSearch = await readThreadHistory({
-          repos,
-          registry,
-          caller: await requireThread(OWNER_THREAD_ID),
-          input: nextSearch,
-          tokenizer: "o200k",
-        });
-        expect("output" in resumedSearch && resumedSearch.output.view === "search").toBe(true);
-        if ("output" in resumedSearch && resumedSearch.output.view === "search") {
-          expect(resumedSearch.output.scanStoppedAt).toBeUndefined();
-          expect(resumedSearch.output.matches.map((m) => m.number)).toEqual([608]);
-          const renderedResumed = renderHistoryResult(resumedSearch.output);
-          expect(renderedResumed).toContain('Search "CAPPED_FALSE_POSITIVE_TOKEN" in c1 — 1 match');
-          expect(renderedResumed).not.toContain("Continue:");
-        }
+      expect("output" in fullSearch && fullSearch.output.view === "search").toBe(true);
+      if ("output" in fullSearch && fullSearch.output.view === "search") {
+        expect(fullSearch.output.matches.map((m) => m.number)).toEqual([608]);
+        expect(fullSearch.output.hasMore).toBe(false);
+        const rendered = renderHistoryResult(fullSearch.output);
+        expect(rendered).toContain('Search "CAPPED_FALSE_POSITIVE_TOKEN" in c1 — 1 match');
       }
     });
 
@@ -1241,7 +1283,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         registry,
         thread: owner,
         cutoffTurnId: a2Old,
-        limit: 2,
         refForHints: "c1",
       });
       expect(excerpt.totalTurns).toBe(4);
@@ -1359,6 +1400,62 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(text).toContain("END_MSG_1");
         expect(text).toContain("END_MSG_2");
         expect(text).toContain('Later: thread_history({"ref":"c1","from":3})');
+      }
+
+      // Append user [5] + in-progress assistant [6]: from: 1 drops [3..5] so [6] is NOT contiguous and stays hidden with Later: from: 3;
+      // tail anchors at [5] so [6] IS contiguous and appears in In progress:
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Next question",
+            content: { text: "Next question" },
+          },
+        ],
+      });
+      await appendTurn({
+        role: "assistant",
+        status: "streaming",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "LIVE_STREAMING_REPLY",
+            content: { text: "LIVE_STREAMING_REPLY" },
+          },
+        ],
+      });
+      const callerWithLive = await requireThread(OWNER_THREAD_ID);
+      const fromWithLive = await readThreadHistory({
+        repos,
+        registry,
+        caller: callerWithLive,
+        input: { from: 1 },
+        tokenizer: "o200k",
+      });
+      expect("output" in fromWithLive && fromWithLive.output.view === "page").toBe(true);
+      if ("output" in fromWithLive && fromWithLive.output.view === "page") {
+        expect(fromWithLive.output.turns.map((t) => t.number)).toEqual([1, 2]);
+        expect(fromWithLive.output.inProgress).toEqual([]);
+        expect(fromWithLive.output.windowStart).toBe(1);
+        expect(fromWithLive.output.windowEnd).toBe(2);
+        expect(fromWithLive.output.later).toEqual({ ref: "c1", from: 3 });
+      }
+      const tailWithLive = await readThreadHistory({
+        repos,
+        registry,
+        caller: callerWithLive,
+        input: {},
+        tokenizer: "o200k",
+      });
+      expect("output" in tailWithLive && tailWithLive.output.view === "page").toBe(true);
+      if ("output" in tailWithLive && tailWithLive.output.view === "page") {
+        expect(tailWithLive.output.turns.map((t) => t.number)).toEqual([3, 4, 5]);
+        expect(tailWithLive.output.inProgress.map((t) => t.number)).toEqual([6]);
+        expect(tailWithLive.output.windowStart).toBe(3);
+        expect(tailWithLive.output.windowEnd).toBe(6);
+        expect(tailWithLive.output.earlier).toEqual({ ref: "c1", before: 3 });
+        expect(tailWithLive.output.later).toBeUndefined();
       }
     });
   });

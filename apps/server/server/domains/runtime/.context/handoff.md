@@ -14,15 +14,11 @@ LLM call, no run claim, and no pending placeholder.
 ## Projection and lineage
 
 Record the source and cutoff without copying source history. The seed turn is
-created `complete` with a `handoff-seed` custom block carrying frozen
-`modelText` (`<prior-session-context>` plus source upload provenance). Handoff
-starts a new lineage and No Work Scratch while retaining source provenance;
-advertise `thread_history` in `modelText` only when `inheritedBake` holds it or
-the destination agent's primary tool policy includes it.
+created complete with frozen model text and source upload provenance, starting a
+new lineage with no Work Scratch. Advertise history tools in the seed only when
+the destination holds access to them at the boundary.
 
-The seed uses the same default page projection as `thread_history` for the last exchange
-(the last triggering input — writer message or run-starting system notification — and the
-merged AI entry's last message block, with its hidden-items line or `Tools: …` line when
-there is no message at all), but without page token cuts: the last message is usually the
-plan or next steps the new chat needs, and a cut costs it a `thread_history` call before
-it can start.
+The seed uses the same default page projection as history reads for the last
+exchange (the last triggering input and the merged AI reply's last message), but
+without page token cuts: the final reply is usually the plan or next steps the
+new chat needs, and cutting it forces a history lookup before it can start.

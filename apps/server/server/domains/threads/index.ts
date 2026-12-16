@@ -26,11 +26,6 @@ export { askToolResults, threadAsk } from "./domain/ask.js";
 export { createBoundConversation } from "./domain/bound-conversation.js";
 export { isCacheReset } from "./domain/cache-reset.js";
 export { toIsoString } from "./domain/contract-serialization.js";
-export {
-  isTurnOnTranscript,
-  readConversationWindow,
-  searchConversationCandidates,
-} from "./domain/conversation-window.js";
 export { ForkCutoffOwnerNotFoundError, findCutoffOwnerThreadId } from "./domain/cutoff-owner.js";
 export {
   continuesFromLine,
@@ -155,6 +150,7 @@ export {
   inboxMessageMetadata,
   isCompactionNotesTurn,
   isCompactionSummaryTurn,
+  isHistoryEntryTurn,
   isPromptEpochMetadata,
   isSystemUpdateMetadata,
   isWriteModeSwitchTurn,
@@ -166,11 +162,13 @@ export {
   replyFailureMetadata,
   SavedSubagentReportMetadataCodec,
   SteerMetadataCodec,
+  SystemNotificationMetadataCodec,
   SystemUpdateMetadataCodec,
   type SystemUpdateSection,
   savedSubagentReportMetadata,
   skillBodyMetadata,
   steerMetadata,
+  systemNotificationMetadata,
   WorkUpdateMetadataCodec,
   WriteModeSwitchMetadataCodec,
   workUpdateMetadata,

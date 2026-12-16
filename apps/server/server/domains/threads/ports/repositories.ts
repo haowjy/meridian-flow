@@ -449,62 +449,21 @@ export interface ReadTranscriptItemsInput {
   through?: TranscriptKey;
 }
 
-export type ConversationWindowMode =
-  | { kind: "tail"; limit: number }
-  | { kind: "from"; from: number; before?: number; limit: number }
-  | { kind: "before"; before: number; limit: number }
-  | { kind: "around"; around: number; limit: number }
-  | { kind: "ordinal"; ordinal: number };
+export type LineageTurnHeader = Pick<
+  Turn,
+  "id" | "threadId" | "position" | "role" | "origin" | "status" | "metadata"
+>;
 
-export interface ReadConversationWindowInput {
-  spans: readonly TranscriptSpan[];
-  mode: ConversationWindowMode;
-  userOnly?: boolean;
-  includeSystemMessages?: boolean;
-}
-
-export interface ConversationTurnSegment {
-  turn: Turn;
-  blocks: Block[];
-}
-
-export interface ConversationWindowEntry {
-  ordinal?: number;
-  turn: Turn;
-  segments: ConversationTurnSegment[];
-}
-
-export interface ConversationCompactionMarker {
-  turn: Turn;
-  blocks: Block[];
-  startOrdinal: number;
-}
-
-export interface RawConversationWindow {
-  totalTurns: number;
-  compactions: { startOrdinal: number }[];
-  windowCompactions: ConversationCompactionMarker[];
-  entries: ConversationWindowEntry[];
-  hasEarlier: boolean;
-  hasLater: boolean;
-  clamped: boolean;
-}
-
-export interface SearchConversationCandidatesInput {
-  spans: readonly TranscriptSpan[];
-  query: string;
+export interface FindMatchingTurnIdsInput {
+  turnIds: readonly TurnId[];
   blockTypes: readonly string[];
-  userOnly?: boolean;
-  from?: number;
-  before?: number;
-  afterOrdinal?: number;
-  limit: number;
+  query?: string;
+  toolNames?: readonly string[];
 }
 
-export interface ConversationSearchCandidate {
-  ordinal: number;
+export interface HydratedTurn {
   turn: Turn;
-  segments: ConversationTurnSegment[];
+  blocks: Block[];
 }
 
 export interface TurnRepository {
@@ -518,11 +477,9 @@ export interface TurnRepository {
     afterTurnId?: TurnId,
   ): Promise<Array<Pick<Turn, "id" | "threadId" | "role">>>;
   readTranscriptItems(input: ReadTranscriptItemsInput): Promise<TranscriptItemRow[]>;
-  readConversationWindow(input: ReadConversationWindowInput): Promise<RawConversationWindow>;
-  searchConversationCandidates(
-    input: SearchConversationCandidatesInput,
-  ): Promise<ConversationSearchCandidate[]>;
-  hasTranscriptTurn(spans: readonly TranscriptSpan[], turnId: TurnId): Promise<boolean>;
+  listVisibleLineageTurns(spans: readonly TranscriptSpan[]): Promise<LineageTurnHeader[]>;
+  findMatchingTurnIds(input: FindMatchingTurnIdsInput): Promise<TurnId[]>;
+  loadTurnsWithBlocks(turnIds: readonly TurnId[]): Promise<Map<TurnId, HydratedTurn>>;
   findFirstUnsettledTranscriptTurn(spans: readonly TranscriptSpan[]): Promise<Turn | null>;
   hasTranscriptPosition(spans: readonly TranscriptSpan[], position: number): Promise<boolean>;
   listUnsettledForThread(threadId: ThreadId): Promise<Turn[]>;

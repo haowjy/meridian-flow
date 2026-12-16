@@ -3,6 +3,7 @@ import type { McpConnectionId, McpPinId } from "@meridian/contracts/mcp";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import { SummaryRejectionReasonCodec } from "@meridian/contracts/runtime";
 import {
+  isConversationTurn,
   type JsonObject,
   type JsonValue,
   type ProviderErrorResponse,
@@ -17,6 +18,13 @@ export const SystemUpdateMetadataCodec = z
   .object({
     kind: z.literal("system_update"),
     section: z.string().min(1),
+  })
+  .passthrough();
+
+export const SystemNotificationMetadataCodec = z
+  .object({
+    kind: z.literal("system_update"),
+    source: z.string().min(1),
   })
   .passthrough();
 
@@ -209,6 +217,7 @@ export type HistoryItemClass =
   | { kind: "writer_request"; delivery?: "steer" }
   | { kind: "agent_request"; source: AgentRequestSource }
   | { kind: "child_completion" }
+  | { kind: "system_notification"; source: string }
   | { kind: "work_update" }
   | { kind: "notice" }
   | { kind: "skill_body" }
@@ -219,6 +228,10 @@ export type HistoryItemClass =
   | { kind: "system_update" }
   | { kind: "assistant_response" }
   | { kind: "other" };
+
+export function systemNotificationMetadata(source: string): JsonObject {
+  return { kind: "system_update", source };
+}
 
 export function writerSendMetadata(
   metadata: JsonValue | null | undefined,
@@ -484,8 +497,14 @@ export function classifyHistoryItem(
     return { kind: "system_update" };
   }
 
-  if (turn.role === "system" && ChildCompletionMetadataCodec.safeParse(turn.metadata).success) {
-    return { kind: "child_completion" };
+  if (turn.role === "system") {
+    const notification = SystemNotificationMetadataCodec.safeParse(turn.metadata);
+    if (notification.success) {
+      return { kind: "system_notification", source: notification.data.source };
+    }
+    if (ChildCompletionMetadataCodec.safeParse(turn.metadata).success) {
+      return { kind: "child_completion" };
+    }
   }
 
   if (turn.role === "user") {
@@ -504,6 +523,15 @@ export function classifyHistoryItem(
     return { kind: "assistant_response" };
   }
   return { kind: "other" };
+}
+
+export function isHistoryEntryTurn(
+  turn: Pick<Turn, "role" | "origin" | "status" | "metadata">,
+): boolean {
+  if (turn.role === "compaction") return turn.status === "complete";
+  if (isConversationTurn(turn)) return true;
+  const kind = classifyHistoryItem(turn).kind;
+  return kind === "child_completion" || kind === "system_notification";
 }
 
 export function activeCompaction(turns: readonly Turn[]): Turn | null {

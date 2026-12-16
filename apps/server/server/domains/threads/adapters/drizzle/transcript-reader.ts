@@ -1,15 +1,12 @@
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { Block, Turn } from "@meridian/contracts/threads";
-import { SYSTEM_TURN_KINDS } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type {
-  ConversationCompactionMarker,
-  ConversationSearchCandidate,
-  ConversationTurnSegment,
-  ConversationWindowEntry,
-  RawConversationWindow,
+  FindMatchingTurnIdsInput,
+  HydratedTurn,
+  LineageTurnHeader,
   ReadTranscriptItemsInput,
   TranscriptItemRow,
   TranscriptSpan,
@@ -125,122 +122,6 @@ export function transcriptItemKeysSql(input: ReadTranscriptItemsInput) {
   `;
 }
 
-// Matches `messageTurnFor` in inbox-context.ts for `intent: "message"` system notifications
-// that start or wake a run (child completions and sourced system notifications), excluding
-// purely informational `system_update` turns that carry `section` and no `source`.
-const systemNotificationTurnSql = sql`(
-  t.role = 'system'
-  AND t.origin = 'system'
-  AND (
-    COALESCE(t.metadata->>'kind', '') = 'subagent_update'
-    OR (
-      COALESCE(t.metadata->>'kind', '') = 'system_update'
-      AND COALESCE(t.metadata->>'source', '') <> ''
-    )
-  )
-)`;
-
-const conversationTurnSql = sql`(
-  (
-    COALESCE(t.metadata->>'kind', '') NOT IN (${sql.join(
-      SYSTEM_TURN_KINDS.map((kind) => sql`${kind}`),
-      sql`, `,
-    )})
-    AND (
-      (t.role = 'user' AND (t.origin = 'writer' OR (t.origin = 'system' AND t.metadata->>'kind' = 'inbox_message')))
-      OR (t.role = 'assistant' AND t.origin = 'assistant')
-    )
-  )
-  OR ${systemNotificationTurnSql}
-)`;
-
-function visibleLineageCteSql(spans: readonly TranscriptSpan[]): SQL {
-  return sql`
-    ${transcriptLineageWithSql(spans)},
-    visible_turns AS (
-      SELECT t.*
-      FROM live_lineage t
-      WHERE NOT ${isForgottenOnLineageSql("t", "live_lineage")}
-    ),
-    conv_turns AS (
-      SELECT
-        t.id,
-        t.position,
-        t.role,
-        t.status,
-        LAG(t.role) OVER (ORDER BY t.position ASC) AS prev_role
-      FROM visible_turns t
-      WHERE ${conversationTurnSql}
-    ),
-    numbered_turns AS (
-      SELECT
-        c.id,
-        c.position,
-        c.role,
-        c.status,
-        SUM(
-          CASE
-            WHEN c.role <> 'assistant' OR c.prev_role IS DISTINCT FROM 'assistant' THEN 1
-            ELSE 0
-          END
-        ) OVER (ORDER BY c.position ASC)::int AS ordinal
-      FROM conv_turns c
-    ),
-    numbered AS (
-      SELECT
-        nt.ordinal,
-        MIN(nt.position)::int AS position,
-        MAX(nt.position)::int AS end_position,
-        MIN(nt.role) AS role
-      FROM numbered_turns nt
-      GROUP BY nt.ordinal
-    )
-  `;
-}
-
-type NumberedRow = { ordinal: number; position: number; end_position: number };
-
-function selectAroundWindow(
-  leDesc: readonly NumberedRow[],
-  gtAsc: readonly NumberedRow[],
-  around: number,
-  limit: number,
-): NumberedRow[] {
-  const le = [...leDesc].reverse();
-  const hasTarget = le.at(-1)?.ordinal === around;
-  if (hasTarget) {
-    const beforeAvail = le.length - 1;
-    const beforeTarget = Math.floor((limit - 1) / 2);
-    const afterTarget = limit - 1 - beforeTarget;
-    let takeBefore = Math.min(beforeAvail, beforeTarget);
-    let takeAfter = Math.min(gtAsc.length, afterTarget);
-    let leftover = limit - 1 - takeBefore - takeAfter;
-    if (leftover > 0 && takeAfter < gtAsc.length) {
-      const add = Math.min(leftover, gtAsc.length - takeAfter);
-      takeAfter += add;
-      leftover -= add;
-    }
-    if (leftover > 0 && takeBefore < beforeAvail) {
-      takeBefore += Math.min(leftover, beforeAvail - takeBefore);
-    }
-    return [...le.slice(le.length - 1 - takeBefore), ...gtAsc.slice(0, takeAfter)];
-  }
-  const beforeTarget = Math.floor(limit / 2);
-  const afterTarget = limit - beforeTarget;
-  let takeBefore = Math.min(le.length, beforeTarget);
-  let takeAfter = Math.min(gtAsc.length, afterTarget);
-  let leftover = limit - takeBefore - takeAfter;
-  if (leftover > 0 && takeAfter < gtAsc.length) {
-    const add = Math.min(leftover, gtAsc.length - takeAfter);
-    takeAfter += add;
-    leftover -= add;
-  }
-  if (leftover > 0 && takeBefore < le.length) {
-    takeBefore += Math.min(leftover, le.length - takeBefore);
-  }
-  return [...le.slice(le.length - takeBefore), ...gtAsc.slice(0, takeAfter)];
-}
-
 async function loadTurnsAndBlocks(
   db: ReturnType<typeof currentDrizzleDb>,
   turnIds: readonly string[],
@@ -303,9 +184,9 @@ export function createDrizzleTranscriptReader(
 ): Pick<
   TurnRepository,
   | "readTranscriptItems"
-  | "readConversationWindow"
-  | "searchConversationCandidates"
-  | "hasTranscriptTurn"
+  | "listVisibleLineageTurns"
+  | "findMatchingTurnIds"
+  | "loadTurnsWithBlocks"
   | "findFirstUnsettledTranscriptTurn"
   | "hasTranscriptPosition"
   | "listUnsettledForThread"
@@ -366,366 +247,72 @@ export function createDrizzleTranscriptReader(
         ];
       });
     },
-    async readConversationWindow(input): Promise<RawConversationWindow> {
-      if (spansLeafIds(input.spans).length === 0) {
-        return {
-          totalTurns: 0,
-          compactions: [],
-          windowCompactions: [],
-          entries: [],
-          hasEarlier: false,
-          hasLater: false,
-          clamped: false,
-        };
-      }
-      const cte = visibleLineageCteSql(input.spans);
-      const metaResult = await turns().execute(sql`
-        ${cte}
-        SELECT
-          (SELECT count(*)::int FROM numbered) AS total_turns,
-          c.id AS compaction_id,
-          c.position AS compaction_position,
-          ((SELECT count(*)::int FROM numbered n WHERE n.position < c.position) + 1)::int AS start_ordinal
-        FROM (SELECT 1) AS _one
-        LEFT JOIN visible_turns c
-          ON c.role = 'compaction' AND c.status = 'complete'
-        ORDER BY c.position ASC
-      `);
-      const metaRows = Array.from(
-        metaResult as unknown as Iterable<{
-          total_turns: number;
-          compaction_id: string | null;
-          compaction_position: number | null;
-          start_ordinal: number | null;
-        }>,
-      );
-      const totalTurns = metaRows[0]?.total_turns ?? 0;
-      const allCompactions = metaRows.flatMap((row) =>
-        row.compaction_id && row.compaction_position !== null && row.start_ordinal !== null
-          ? [
-              {
-                id: row.compaction_id,
-                position: row.compaction_position,
-                startOrdinal: row.start_ordinal,
-              },
-            ]
-          : [],
-      );
-      const compactions = allCompactions.map(({ startOrdinal }) => ({ startOrdinal }));
-
-      const { mode } = input;
-      const filteredCond = input.userOnly ? sql`n.role = 'user'` : sql`TRUE`;
-      let selected: NumberedRow[] = [];
-      let clamped = false;
-
-      if (totalTurns > 0) {
-        if (mode.kind === "ordinal") {
-          const rows = await turns().execute(sql`
-            ${cte}
-            SELECT n.ordinal, n.position, n.end_position
-            FROM numbered n
-            WHERE n.ordinal = ${mode.ordinal}
-            LIMIT 1
-          `);
-          selected = Array.from(rows as unknown as Iterable<NumberedRow>);
-        } else if (
-          mode.kind === "tail" ||
-          (mode.kind === "from" && mode.from > totalTurns) ||
-          (mode.kind === "around" && mode.around > totalTurns)
-        ) {
-          clamped = mode.kind !== "tail";
-          const rows = await turns().execute(sql`
-            ${cte}
-            SELECT n.ordinal, n.position, n.end_position
-            FROM numbered n
-            WHERE ${filteredCond}
-            ORDER BY n.ordinal DESC
-            LIMIT ${mode.limit}
-          `);
-          selected = Array.from(rows as unknown as Iterable<NumberedRow>).reverse();
-        } else if (mode.kind === "before") {
-          const rows = await turns().execute(sql`
-            ${cte}
-            SELECT n.ordinal, n.position, n.end_position
-            FROM numbered n
-            WHERE ${filteredCond} AND n.ordinal < ${mode.before}
-            ORDER BY n.ordinal DESC
-            LIMIT ${mode.limit}
-          `);
-          selected = Array.from(rows as unknown as Iterable<NumberedRow>).reverse();
-        } else if (mode.kind === "from") {
-          const rows = await turns().execute(sql`
-            ${cte}
-            SELECT n.ordinal, n.position, n.end_position
-            FROM numbered n
-            WHERE ${filteredCond}
-              AND n.ordinal >= ${mode.from}
-              ${mode.before !== undefined ? sql`AND n.ordinal < ${mode.before}` : sql``}
-            ORDER BY n.ordinal ASC
-            LIMIT ${mode.limit}
-          `);
-          selected = Array.from(rows as unknown as Iterable<NumberedRow>);
-        } else {
-          const rows = await turns().execute(sql`
-            ${cte}
-            (
-              SELECT n.ordinal, n.position, n.end_position, 'le' AS side
-              FROM numbered n
-              WHERE ${filteredCond} AND n.ordinal <= ${mode.around}
-              ORDER BY n.ordinal DESC
-              LIMIT ${mode.limit}
-            )
-            UNION ALL
-            (
-              SELECT n.ordinal, n.position, n.end_position, 'gt' AS side
-              FROM numbered n
-              WHERE ${filteredCond} AND n.ordinal > ${mode.around}
-              ORDER BY n.ordinal ASC
-              LIMIT ${mode.limit}
-            )
-          `);
-          const tagged = Array.from(
-            rows as unknown as Iterable<NumberedRow & { side: "le" | "gt" }>,
-          );
-          selected = selectAroundWindow(
-            tagged.filter((row) => row.side === "le"),
-            tagged.filter((row) => row.side === "gt"),
-            mode.around,
-            mode.limit,
-          );
-        }
-      }
-
-      const firstSelected = selected[0];
-      const lastSelected = selected.at(-1);
-      let hasEarlier = false;
-      let hasLater = false;
-      if (firstSelected && lastSelected && mode.kind !== "ordinal") {
-        const navResult = await turns().execute(sql`
-          ${cte}
-          SELECT
-            EXISTS (SELECT 1 FROM numbered n WHERE ${filteredCond} AND n.ordinal < ${firstSelected.ordinal}) AS has_earlier,
-            EXISTS (SELECT 1 FROM numbered n WHERE ${filteredCond} AND n.ordinal > ${lastSelected.ordinal}) AS has_later
-        `);
-        const [nav] = Array.from(
-          navResult as unknown as Iterable<{ has_earlier: boolean; has_later: boolean }>,
-        );
-        hasEarlier = nav?.has_earlier === true;
-        hasLater = nav?.has_later === true;
-      }
-
-      const windowCompactionRefs =
-        mode.kind === "ordinal"
-          ? []
-          : firstSelected && lastSelected
-            ? allCompactions.filter(
-                (c) =>
-                  c.startOrdinal >= firstSelected.ordinal &&
-                  (c.startOrdinal <= lastSelected.ordinal ||
-                    (lastSelected.ordinal === totalTurns && c.startOrdinal === totalTurns + 1)),
-              )
-            : totalTurns === 0
-              ? allCompactions
-              : [];
-
-      let systemTurnRows: { id: string; position: number }[] = [];
-      if (input.includeSystemMessages && mode.kind !== "ordinal") {
-        if (firstSelected && lastSelected) {
-          const lowerCond =
-            firstSelected.ordinal === 1
-              ? sql`t.position > 0`
-              : sql`t.position > COALESCE((SELECT max(n.end_position) FROM numbered n WHERE n.ordinal < ${firstSelected.ordinal}), 0)`;
-          const upperCond =
-            lastSelected.ordinal === totalTurns
-              ? sql`TRUE`
-              : sql`t.position < ${lastSelected.end_position}`;
-          const sysResult = await turns().execute(sql`
-            ${cte}
-            SELECT t.id, t.position
-            FROM visible_turns t
-            WHERE NOT ${conversationTurnSql}
-              AND t.role <> 'compaction'
-              AND ${lowerCond}
-              AND ${upperCond}
-            ORDER BY t.position ASC
-          `);
-          systemTurnRows = Array.from(
-            sysResult as unknown as Iterable<{ id: string; position: number }>,
-          );
-        } else if (totalTurns === 0) {
-          const sysResult = await turns().execute(sql`
-            ${cte}
-            SELECT t.id, t.position
-            FROM visible_turns t
-            WHERE NOT ${conversationTurnSql}
-              AND t.role <> 'compaction'
-            ORDER BY t.position ASC
-          `);
-          systemTurnRows = Array.from(
-            sysResult as unknown as Iterable<{ id: string; position: number }>,
-          );
-        }
-      }
-
-      let memberRows: { id: string; ordinal: number; position: number }[] = [];
-      if (selected.length > 0) {
-        const membersResult = await turns().execute(sql`
-          ${cte}
-          SELECT nt.id, nt.ordinal, nt.position
-          FROM numbered_turns nt
-          WHERE nt.ordinal IN (${sql.join(
-            selected.map((row) => sql`${row.ordinal}`),
-            sql`, `,
-          )})
-          ORDER BY nt.position ASC
-        `);
-        memberRows = Array.from(
-          membersResult as unknown as Iterable<{ id: string; ordinal: number; position: number }>,
-        );
-      }
-
-      const allTurnIds = [
-        ...memberRows.map((row) => row.id),
-        ...systemTurnRows.map((row) => row.id),
-        ...windowCompactionRefs.map((row) => row.id),
-      ];
-      const { turnById, blocksByTurn } = await loadTurnsAndBlocks(turns(), allTurnIds);
-
-      const membersByOrdinal = new Map<number, string[]>();
-      for (const row of memberRows) {
-        const list = membersByOrdinal.get(row.ordinal) ?? [];
-        list.push(row.id);
-        membersByOrdinal.set(row.ordinal, list);
-      }
-
-      const entries: ConversationWindowEntry[] = [
-        ...selected.flatMap((row): ConversationWindowEntry[] => {
-          const segments: ConversationTurnSegment[] = (
-            membersByOrdinal.get(row.ordinal) ?? []
-          ).flatMap((id) => {
-            const turn = turnById.get(id);
-            return turn ? [{ turn, blocks: blocksByTurn.get(id) ?? [] }] : [];
-          });
-          const last = segments.at(-1);
-          return last ? [{ ordinal: row.ordinal, turn: last.turn, segments }] : [];
-        }),
-        ...systemTurnRows.flatMap((row): ConversationWindowEntry[] => {
-          const turn = turnById.get(row.id);
-          return turn
-            ? [{ turn, segments: [{ turn, blocks: blocksByTurn.get(row.id) ?? [] }] }]
-            : [];
-        }),
-      ].sort(
-        (left, right) =>
-          (left.segments[0]?.turn.position ?? left.turn.position) -
-          (right.segments[0]?.turn.position ?? right.turn.position),
-      );
-
-      const windowCompactions: ConversationCompactionMarker[] = windowCompactionRefs.flatMap(
-        (ref) => {
-          const turn = turnById.get(ref.id);
-          return turn
-            ? [{ turn, blocks: blocksByTurn.get(ref.id) ?? [], startOrdinal: ref.startOrdinal }]
-            : [];
-        },
-      );
-
-      return {
-        totalTurns,
-        compactions,
-        windowCompactions,
-        entries,
-        hasEarlier,
-        hasLater,
-        clamped,
-      };
-    },
-    async searchConversationCandidates(input): Promise<ConversationSearchCandidate[]> {
-      if (
-        spansLeafIds(input.spans).length === 0 ||
-        input.blockTypes.length === 0 ||
-        input.limit <= 0
-      ) {
-        return [];
-      }
-      const cte = visibleLineageCteSql(input.spans);
-      const conditions: SQL[] = [];
-      if (input.userOnly) conditions.push(sql`n.role = 'user'`);
-      if (input.from !== undefined) conditions.push(sql`n.ordinal >= ${input.from}`);
-      if (input.before !== undefined) conditions.push(sql`n.ordinal < ${input.before}`);
-      if (input.afterOrdinal !== undefined) conditions.push(sql`n.ordinal > ${input.afterOrdinal}`);
-      const blockTypeSql = sql.join(
-        input.blockTypes.map((type) => sql`${type}`),
-        sql`, `,
-      );
-      conditions.push(sql`EXISTS (
-        SELECT 1
-        FROM numbered_turns nt
-        JOIN turn_blocks b ON b.turn_id = nt.id
-        WHERE nt.ordinal = n.ordinal
-          AND b.block_type IN (${blockTypeSql})
-          AND (
-            strpos(lower(COALESCE(b.model_text, '')), lower(${input.query})) > 0
-            OR strpos(lower(COALESCE(b.content::text, '')), lower(${input.query})) > 0
-          )
-      )`);
-      const rows = await turns().execute(sql`
-        ${cte}
-        SELECT n.ordinal
-        FROM numbered n
-        WHERE ${sql.join(conditions, sql` AND `)}
-        ORDER BY n.ordinal ASC
-        LIMIT ${input.limit}
-      `);
-      const matched = Array.from(rows as unknown as Iterable<{ ordinal: number }>);
-      if (matched.length === 0) return [];
-      const membersResult = await turns().execute(sql`
-        ${cte}
-        SELECT nt.id, nt.ordinal, nt.position
-        FROM numbered_turns nt
-        WHERE nt.ordinal IN (${sql.join(
-          matched.map((row) => sql`${row.ordinal}`),
-          sql`, `,
-        )})
-        ORDER BY nt.position ASC
-      `);
-      const memberRows = Array.from(
-        membersResult as unknown as Iterable<{ id: string; ordinal: number; position: number }>,
-      );
-      const { turnById, blocksByTurn } = await loadTurnsAndBlocks(
-        turns(),
-        memberRows.map((row) => row.id),
-      );
-      const membersByOrdinal = new Map<number, string[]>();
-      for (const row of memberRows) {
-        const list = membersByOrdinal.get(row.ordinal) ?? [];
-        list.push(row.id);
-        membersByOrdinal.set(row.ordinal, list);
-      }
-      return matched.flatMap((row) => {
-        const segments: ConversationTurnSegment[] = (
-          membersByOrdinal.get(row.ordinal) ?? []
-        ).flatMap((id) => {
-          const turn = turnById.get(id);
-          return turn ? [{ turn, blocks: blocksByTurn.get(id) ?? [] }] : [];
-        });
-        const last = segments.at(-1);
-        return last ? [{ ordinal: row.ordinal, turn: last.turn, segments }] : [];
-      });
-    },
-    async hasTranscriptTurn(spans, turnId) {
-      if (spansLeafIds(spans).length === 0) return false;
+    async listVisibleLineageTurns(spans): Promise<LineageTurnHeader[]> {
+      if (spansLeafIds(spans).length === 0) return [];
       const result = await turns().execute(sql`
         ${transcriptLineageWithSql(spans)}
-        SELECT EXISTS (
-          SELECT 1
-          FROM live_lineage t
-          WHERE t.id = ${turnId}::uuid
-            AND NOT ${isForgottenOnLineageSql("t", "live_lineage")}
-        ) AS found
+        SELECT t.id, t.thread_id, t.position, t.role, t.origin, t.status, t.metadata
+        FROM live_lineage t
+        WHERE NOT ${isForgottenOnLineageSql("t", "live_lineage")}
+        ORDER BY t.position ASC
       `);
-      const [row] = Array.from(result as unknown as Iterable<{ found: boolean }>);
-      return row?.found === true;
+      return Array.from(
+        result as unknown as Iterable<{
+          id: string;
+          thread_id: string;
+          position: number;
+          role: Turn["role"];
+          origin: Turn["origin"];
+          status: Turn["status"];
+          metadata: Turn["metadata"];
+        }>,
+      ).map((row) => ({
+        id: row.id as TurnId,
+        threadId: row.thread_id as Turn["threadId"],
+        position: row.position,
+        role: row.role,
+        origin: row.origin,
+        status: row.status,
+        metadata: row.metadata ?? null,
+      }));
+    },
+    async findMatchingTurnIds(input: FindMatchingTurnIdsInput): Promise<TurnId[]> {
+      const uniqueTurnIds = [...new Set(input.turnIds)];
+      if (uniqueTurnIds.length === 0 || input.blockTypes.length === 0) return [];
+      const conditions: SQL[] = [
+        inArray(schema.turnBlocks.turnId, uniqueTurnIds),
+        inArray(schema.turnBlocks.blockType, [...input.blockTypes] as Block["blockType"][]),
+      ];
+      if (input.toolNames && input.toolNames.length > 0) {
+        const names = sql.join(
+          input.toolNames.map((name) => sql`${name}`),
+          sql`, `,
+        );
+        conditions.push(
+          sql`(${schema.turnBlocks.content}->>'toolName' IN (${names}) OR ${schema.turnBlocks.content}->>'deferredTool' IN (${names}))`,
+        );
+      }
+      if (input.query !== undefined) {
+        conditions.push(
+          sql`(
+            strpos(lower(COALESCE(${schema.turnBlocks.modelText}, '')), lower(${input.query})) > 0
+            OR strpos(lower(COALESCE(${schema.turnBlocks.content}::text, '')), lower(${input.query})) > 0
+          )`,
+        );
+      }
+      const rows = await turns()
+        .selectDistinct({ turnId: schema.turnBlocks.turnId })
+        .from(schema.turnBlocks)
+        .where(and(...conditions));
+      return rows.map((row) => row.turnId as TurnId);
+    },
+    async loadTurnsWithBlocks(turnIds): Promise<Map<TurnId, HydratedTurn>> {
+      const { turnById, blocksByTurn } = await loadTurnsAndBlocks(turns(), turnIds);
+      const hydrated = new Map<TurnId, HydratedTurn>();
+      for (const [id, turn] of turnById) {
+        hydrated.set(id as TurnId, { turn, blocks: blocksByTurn.get(id) ?? [] });
+      }
+      return hydrated;
     },
     async findFirstUnsettledTranscriptTurn(spans) {
       if (spansLeafIds(spans).length === 0) return null;

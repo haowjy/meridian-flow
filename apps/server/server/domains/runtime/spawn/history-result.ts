@@ -55,13 +55,6 @@ export type HistoryItem =
       truncatedTokens?: number;
     };
 
-export interface CompactionSummaryView {
-  text: string;
-  startOrdinal?: number;
-  truncated?: true;
-  truncatedTokens?: number;
-}
-
 export interface HiddenTurnCounts {
   earlierMessages?: number;
   toolCalls?: number;
@@ -70,7 +63,7 @@ export interface HiddenTurnCounts {
 }
 
 export interface HistoryTurn {
-  number?: number;
+  number: number;
   role: "user" | "assistant" | "system";
   label: string;
   from?: string;
@@ -79,7 +72,6 @@ export interface HistoryTurn {
   toolsSummary?: string;
   hidden?: HiddenTurnCounts;
   report?: SavedReportView;
-  compactionsBefore?: CompactionSummaryView[];
   cancelled?: true;
 }
 
@@ -112,7 +104,6 @@ export type HistoryResult =
       note?: string;
       systemPrompt?: string;
       turns: HistoryTurn[];
-      trailingCompactions?: CompactionSummaryView[];
       inProgress: HistoryTurn[];
       earlier?: ThreadHistoryInput;
       later?: ThreadHistoryInput;
@@ -133,9 +124,9 @@ export type HistoryResult =
       ref: string;
       view: "turn" | "item";
       totalTurns: number;
+      note?: string;
       systemPrompt?: string;
       turns: HistoryTurn[];
-      inProgress: HistoryTurn[];
     }
   | {
       ref: string;
@@ -143,8 +134,6 @@ export type HistoryResult =
       query: string;
       matches: HistorySearchMatch[];
       hasMore: boolean;
-      scanStoppedAt?: number;
-      continueSearch?: ThreadHistoryInput;
     };
 
 const call = (input: ThreadHistoryInput) => `thread_history(${JSON.stringify(input)})`;
@@ -155,7 +144,7 @@ function itemTruncation(result: { ref: string }, turn: HistoryTurn, item: Histor
   if (!item.truncated) return "";
   const extra =
     item.truncatedTokens !== undefined ? `+${formatNumber(item.truncatedTokens)} tokens` : null;
-  if (turn.number !== undefined && item.index !== undefined) {
+  if (item.index !== undefined) {
     const expandCall = call({ ref: result.ref, expand: `${turn.number}.${item.index}` });
     return extra ? `\n[${extra}: ${expandCall}]` : `\n(truncated: ${expandCall})`;
   }
@@ -171,8 +160,7 @@ function itemLabel(item: HistoryItem) {
 }
 
 function compactToolBadge(turn: HistoryTurn, item: Extract<HistoryItem, { kind: "tool" }>): string {
-  const key =
-    turn.number !== undefined && item.index !== undefined ? `${turn.number}.${item.index} ` : "";
+  const key = item.index !== undefined ? `${turn.number}.${item.index} ` : "";
   const suffix =
     item.state === "error"
       ? " (failed)"
@@ -280,23 +268,10 @@ export function renderReportBlock(report: SavedReportView, truncated?: string): 
 function reportBlock(result: { ref: string }, turn: HistoryTurn, report: SavedReportView) {
   return renderReportBlock(
     report,
-    report.truncated && turn.number !== undefined
+    report.truncated
       ? `(report truncated: ${call({ ref: result.ref, expand: turn.number })})`
       : undefined,
   );
-}
-
-function renderCompactionSummary(result: { ref: string }, summary: CompactionSummaryView): string {
-  if (!summary.truncated) return `Compaction summary:\n${summary.text}`;
-  const extra =
-    summary.truncatedTokens !== undefined
-      ? `+${formatNumber(summary.truncatedTokens)} tokens`
-      : null;
-  if (summary.startOrdinal !== undefined) {
-    const openCall = call({ ref: result.ref, from: summary.startOrdinal });
-    return `Compaction summary:\n${summary.text}\n${extra ? `[${extra}: ${openCall}]` : `(truncated: ${openCall})`}`;
-  }
-  return `Compaction summary:\n${summary.text}\n${extra ? `[${extra} truncated]` : "[compaction summary truncated]"}`;
 }
 
 function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
@@ -323,7 +298,7 @@ function formatHiddenSummary(hidden: HiddenTurnCounts): string | null {
 export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
   const items = renderPageItems({ ref: ref ?? "" }, turn);
   const toolsSummary =
-    turn.toolsSummary !== undefined && ref !== undefined && turn.number !== undefined
+    turn.toolsSummary !== undefined && ref !== undefined
       ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref, expand: turn.number })})`]
       : turn.toolsSummary !== undefined
         ? [`Tools: ${turn.toolsSummary}`]
@@ -332,11 +307,7 @@ export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
     turn.toolsSummary === undefined && turn.hidden ? formatHiddenSummary(turn.hidden) : null;
   const hiddenLine =
     hiddenText !== null
-      ? [
-          ref !== undefined && turn.number !== undefined
-            ? `(${hiddenText}: expand: ${turn.number})`
-            : `(${hiddenText})`,
-        ]
+      ? [ref !== undefined ? `(${hiddenText}: expand: ${turn.number})` : `(${hiddenText})`]
       : [];
   const cancelled = turn.cancelled ? ["cancelled"] : [];
   return [
@@ -348,22 +319,19 @@ export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
   ];
 }
 
+export function renderPageTurn(turn: HistoryTurn, ref?: string): string {
+  const heading = `[${turn.number}] ${turn.label}${turn.from ? ` (from ${turn.from})` : ""}${turn.at ? `  ${turn.at}` : ""}`;
+  return [heading, ...renderPageTurnBody(turn, ref)].join("\n");
+}
+
 function renderTurn(
   result: Extract<HistoryResult, { view: "page" | "turn" | "item" }>,
   turn: HistoryTurn,
-  live: boolean,
 ): string {
-  if (
-    live &&
-    turn.number !== undefined &&
-    turn.items.length > 0 &&
-    turn.items.every((item) => item.kind === "tool")
-  )
-    return turn.items.map((item) => `[${turn.number}] ${pageItem(result, turn, item)}`).join("\n");
-  const heading = `${turn.number === undefined ? "" : `[${turn.number}] `}${turn.label}${turn.from ? ` (from ${turn.from})` : ""}${turn.at ? `  ${turn.at}` : ""}`;
   if (result.view === "page") {
-    return [heading, ...renderPageTurnBody(turn, result.ref)].join("\n");
+    return renderPageTurn(turn, result.ref);
   }
+  const heading = `[${turn.number}] ${turn.label}${turn.from ? ` (from ${turn.from})` : ""}${turn.at ? `  ${turn.at}` : ""}`;
   const items = turn.items.map((item) =>
     result.view === "turn" ? turnItem(result, turn, item) : singleItem(turn, item),
   );
@@ -380,18 +348,13 @@ function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>):
   const matchCount = `${result.matches.length} ${result.matches.length === 1 ? "match" : "matches"}`;
   const countText = result.hasMore
     ? `showing first ${result.matches.length} matches (more exist; narrow query or pass from/before)`
-    : result.scanStoppedAt !== undefined
-      ? `${matchCount} so far (scan stopped at turn ${result.scanStoppedAt})`
-      : matchCount;
+    : matchCount;
   const blocks = [`Search ${JSON.stringify(result.query)} in ${result.ref} — ${countText}`];
   for (const match of result.matches) {
     const meta = `${match.from ? ` (from ${match.from})` : ""}${match.at ? `  ${match.at}` : ""}`;
     blocks.push(
       `[${match.number}] ${match.label}${meta}: ${match.snippet}\n  Open: ${call({ ref: result.ref, around: match.number })}`,
     );
-  }
-  if (result.continueSearch !== undefined) {
-    blocks.push(`Continue: ${call(result.continueSearch)}`);
   }
   return blocks.join("\n\n");
 }
@@ -458,35 +421,24 @@ export function renderHistoryResult(result: HistoryResult): string {
   } else {
     const turn = result.turns[0];
     const item = turn?.items[0];
-    blocks.push(
-      result.view === "item" && turn?.number !== undefined && item?.index !== undefined
+    const base =
+      result.view === "item" && turn !== undefined && item?.index !== undefined
         ? `Conversation ${result.ref} · item ${turn.number}.${item.index}`
-        : turn?.number !== undefined
+        : turn !== undefined
           ? `Conversation ${result.ref} · turn ${turn.number} of ${result.totalTurns}`
-          : `Conversation ${result.ref}`,
-    );
+          : `Conversation ${result.ref}`;
+    blocks.push(result.note ? `${base} (${result.note})` : base);
   }
 
   if (result.systemPrompt !== undefined) blocks.push(`System prompt:\n${result.systemPrompt}`);
 
   for (const turn of result.turns) {
-    if (turn.compactionsBefore) {
-      for (const summary of turn.compactionsBefore) {
-        blocks.push(renderCompactionSummary(result, summary));
-      }
-    }
-    blocks.push(renderTurn(result, turn, false));
+    blocks.push(renderTurn(result, turn));
   }
 
-  if (result.view === "page" && result.trailingCompactions) {
-    for (const summary of result.trailingCompactions) {
-      blocks.push(renderCompactionSummary(result, summary));
-    }
-  }
-
-  if (result.inProgress.length) {
+  if (result.view === "page" && result.inProgress.length) {
     blocks.push(
-      `In progress:\n${result.inProgress.map((turn) => renderTurn(result, turn, true)).join("\n\n")}`,
+      `In progress:\n${result.inProgress.map((turn) => renderTurn(result, turn)).join("\n\n")}`,
     );
   }
 

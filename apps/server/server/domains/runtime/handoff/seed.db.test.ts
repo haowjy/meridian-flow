@@ -236,7 +236,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
       expect(atTurn1.modelText).not.toContain("Earlier turns:");
 
-      // Assistant cutoff after compaction: pairs [3] user + [4] assistant, includes compaction count and Earlier turns
+      // Assistant cutoff after compaction: compaction is [3], so [4] user + [5] assistant
       const atAssistant = await renderer.renderSeed({
         owner,
         cutoffTurn: a2,
@@ -244,30 +244,29 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         inheritedBake: null,
       });
       expect(atAssistant.modelText).toContain(
-        "Handed off from c14 at turn 4 (4 turns, 1 compaction).",
+        "Handed off from c14 at turn 5 (5 turns, 1 compaction).",
       );
-      expect(atAssistant.modelText).toContain("[3] user\nTighten chapter 4 pacing.");
-      expect(atAssistant.modelText).toContain("[4] assistant\nCut the bridge scene.");
+      expect(atAssistant.modelText).toContain("[4] user\nTighten chapter 4 pacing.");
+      expect(atAssistant.modelText).toContain("[5] assistant\nCut the bridge scene.");
       expect(atAssistant.modelText).toContain(
-        '- Earlier turns: thread_history({"ref":"c14","before":3})',
+        '- Earlier turns: thread_history({"ref":"c14","before":4})',
       );
       expect(atAssistant.modelText).not.toContain("unanswered writer request");
 
-      // User cutoff at turn 3: pairs [2] assistant + [3] user, appends unanswered writer note
+      // User cutoff at turn 4 (immediately after compaction [3]): includes [4] user + unanswered writer note
       const atUser = await renderer.renderSeed({
         owner,
         cutoffTurn: u2,
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(atUser.modelText).toContain("Handed off from c14 at turn 3 (3 turns, 1 compaction).");
-      expect(atUser.modelText).toContain("[2] assistant\nHere is the Act 2 beat sheet.");
-      expect(atUser.modelText).toContain("[3] user\nTighten chapter 4 pacing.");
+      expect(atUser.modelText).toContain("Handed off from c14 at turn 4 (4 turns, 1 compaction).");
+      expect(atUser.modelText).toContain("[4] user\nTighten chapter 4 pacing.");
       expect(atUser.modelText).toContain(
-        "The final message at turn 3 is an unanswered writer request — respond to it directly.",
+        "The final message at turn 4 is an unanswered writer request — respond to it directly.",
       );
       expect(atUser.modelText).toContain(
-        '- Earlier turns: thread_history({"ref":"c14","before":2})',
+        '- Earlier turns: thread_history({"ref":"c14","before":4})',
       );
     });
 

@@ -24,13 +24,7 @@ import type { ToolRegistry } from "../tools/types.js";
 import { orderLikeSchema } from "./history-call-line.js";
 import type { HistoryTurn } from "./history-result.js";
 
-export type HistoryInclude =
-  | "tools"
-  | "tool_results"
-  | "thinking"
-  | "system_messages"
-  | "system_prompt"
-  | "timestamps";
+export type HistoryInclude = "tools" | "system_prompt" | "timestamps";
 
 const stringify = (value: JsonValue | undefined) =>
   typeof value === "string" ? value : JSON.stringify(value ?? null);
@@ -49,47 +43,36 @@ export function toolPairMap(blocks: readonly Block[]): ReadonlyMap<string, Block
   );
 }
 
-export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "cancelled"> & {
-  system: boolean;
-} {
+export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "cancelled"> {
   const kind = classifyHistoryItem(turn);
   const metadata = turn.metadata as JsonObject | null;
   const base = turn.status === "cancelled" ? { cancelled: true as const } : {};
+  if (kind.kind === "compaction") {
+    return { ...base, role: "system", label: "compaction summary" };
+  }
   if (isConversationTurn(turn)) {
-    if (turn.role === "assistant")
-      return { ...base, system: false, role: "assistant", label: "assistant" };
+    if (turn.role === "assistant") return { ...base, role: "assistant", label: "assistant" };
     if (turn.origin === "writer")
       return {
         ...base,
-        system: false,
         role: "user",
         label: `user${kind.kind === "writer_request" && kind.delivery === "steer" ? ", steer" : ""}`,
       };
     return {
       ...base,
-      system: false,
       role: "user",
       label: `agent${kind.kind === "agent_request" && kind.source === "child_seed" ? ", spawn prompt" : ""}`,
     };
   }
-  const systemSource =
-    metadata?.kind === "system_update" &&
-    typeof metadata.source === "string" &&
-    metadata.source.length > 0
-      ? metadata.source
-      : null;
   return {
     ...base,
-    system: true,
     role: "system",
     label:
       kind.kind === "child_completion"
         ? `system: child ${metadata?.handle} finished (${metadata?.outcome})`
-        : systemSource
-          ? `system: ${systemSource}`
-          : kind.kind === "work_update"
-            ? "system: Work update"
-            : `system: ${kind.kind}`,
+        : kind.kind === "system_notification"
+          ? `system: ${kind.source}`
+          : `system: ${kind.kind}`,
   };
 }
 
