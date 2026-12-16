@@ -65,8 +65,14 @@ export function projectChatDrafts(
     const body = record.body as ChatDraftBody;
     if ("draftId" in body) {
       projected = projected.map((thread) =>
-        thread.id === body.threadId && thread.draftId !== body.draftId
-          ? { ...thread, draftId: body.draftId }
+        thread.id === body.threadId &&
+        (thread.draftId !== body.draftId || thread.effectiveAiWriteMode !== "draft")
+          ? {
+              ...thread,
+              draftId: body.draftId,
+              aiWriteMode: "draft",
+              effectiveAiWriteMode: "draft",
+            }
           : thread,
       );
     } else {
@@ -122,6 +128,16 @@ function useSubmitChatDraft(projectId: string) {
       });
     }
   };
+}
+
+export function useHasPendingChatDraftPick(threadId: string): boolean {
+  const records = useCommands();
+  return records.some((record) => {
+    if (record.kind !== CHAT_DRAFT) return false;
+    if (record.state === "never" || (record.state === "done" && record.observed)) return false;
+    const body = record.body as ChatDraftBody;
+    return body.threadId === threadId && "draftId" in body;
+  });
 }
 
 /**

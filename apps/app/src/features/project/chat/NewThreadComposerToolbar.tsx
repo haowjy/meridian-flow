@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
-import { useWorkDrafts } from "@/client/query/draft-commands";
 import { useWorks } from "@/client/query/useWorks";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
@@ -14,7 +13,10 @@ import {
   type ComposerToolbarControl,
   createComposerToolbarModel,
 } from "@/features/chat/composer/toolbar";
-import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
+import {
+  useComposerDrafts,
+  useWriteModeToolbarControl,
+} from "@/features/chat/composer/work-controls";
 import { useWorkToolbarPanel, type WorkChoice } from "@/features/project/work/WorkMenuPanel";
 
 export function NewThreadComposerToolbar({
@@ -58,22 +60,16 @@ export function NewThreadComposerToolbar({
     projectId,
     onWorkChange,
   });
-  const workDrafts = useWorkDrafts(projectId, work && !work.isNoWork ? work.id : null);
-  const list = workDrafts.drafts;
+  const drafts = useComposerDrafts({
+    projectId,
+    work,
+    currentId: draftId,
+    onPick: onDraftChange,
+  });
   const mode = useWriteModeToolbarControl({
     value: writeMode,
     onChoose: onWriteModeChange,
-    drafts: list
-      ? {
-          list,
-          currentId: draftId,
-          onPick: onDraftChange,
-          onNew: () => {
-            const id = workDrafts.create();
-            if (id) onDraftChange(id);
-          },
-        }
-      : null,
+    drafts,
   });
   return (
     <ComposerToolbar

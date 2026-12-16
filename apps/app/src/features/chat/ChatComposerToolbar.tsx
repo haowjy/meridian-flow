@@ -1,5 +1,5 @@
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
-import { useSetChatDraft, useWorkDrafts } from "@/client/query/draft-commands";
+import { useHasPendingChatDraftPick, useSetChatDraft } from "@/client/query/draft-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import {
   type ComposerAgentControlProps,
@@ -7,8 +7,8 @@ import {
 } from "@/features/agents/ComposerAgentControl";
 import { ComposerToolbar, createComposerToolbarModel } from "@/features/chat/composer/toolbar";
 import {
+  useComposerDrafts,
   useWriteModeToolbarControl,
-  type WriteModeDrafts,
 } from "@/features/chat/composer/work-controls";
 import { useComposerWorkToolbarControl } from "./ComposerWorkControl";
 
@@ -28,10 +28,21 @@ export function ChatComposerToolbar({
   onWriteModeChange(mode: AiWriteMode): void;
 }) {
   const agent = useComposerAgentToolbarControl(agentProps);
+  const thread = useDisplayedThread(projectId, threadId);
+  const setChatDraft = useSetChatDraft(projectId, work.id);
+  const hasPendingDraftPick = useHasPendingChatDraftPick(threadId);
+  const drafts = useComposerDrafts({
+    projectId,
+    work: thread ? work : null,
+    currentId: thread?.draftId ?? null,
+    onPick: (draftId) => {
+      if (thread) setChatDraft(thread, draftId);
+    },
+  });
   const writeModeControl = useWriteModeToolbarControl({
-    value: writeMode,
+    value: hasPendingDraftPick ? "draft" : writeMode,
     onChoose: onWriteModeChange,
-    drafts: useChatDrafts(projectId, threadId, work),
+    drafts,
   });
   const workControl = useComposerWorkToolbarControl({ projectId, threadId, work });
   const model = createComposerToolbarModel(
@@ -40,21 +51,4 @@ export function ChatComposerToolbar({
     ),
   );
   return <ComposerToolbar ariaLabel="Composer controls" model={model} />;
-}
-
-function useChatDrafts(projectId: string, threadId: string, work: Work): WriteModeDrafts | null {
-  const thread = useDisplayedThread(projectId, threadId);
-  const workDrafts = useWorkDrafts(projectId, work.isNoWork ? null : work.id);
-  const setChatDraft = useSetChatDraft(projectId, work.id);
-  const list = workDrafts.drafts;
-  if (!thread || !list) return null;
-  return {
-    list,
-    currentId: thread.draftId,
-    onPick: (draftId) => setChatDraft(thread, draftId),
-    onNew: () => {
-      const id = workDrafts.create();
-      if (id) setChatDraft(thread, id);
-    },
-  };
 }

@@ -1,16 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type WorkDraft, workDraftName } from "@meridian/contracts/drafts";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import type { AiWriteMode, Work } from "@meridian/contracts/works";
 import { Zap } from "lucide-react";
 import { useRef } from "react";
+import { useWorkDrafts } from "@/client/query/draft-commands";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { PickerRow, PickerSeparator } from "@/components/ui/picker";
-import {
-  type DraftVersion,
-  DraftVersionLabel,
-  NewDraftLabel,
-} from "@/features/draft-review/DraftSwitcher";
+import { DraftVersionLabel, NewDraftLabel } from "@/features/draft-review/DraftSwitcher";
 import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
 import { ComposerCurrentValueTrigger, type ComposerToolbarControl } from "../toolbar";
 
@@ -21,6 +18,27 @@ export type WriteModeDrafts = {
   onPick(draftId: string): void;
   onNew(): void;
 };
+
+export function useComposerDrafts(input: {
+  projectId: string;
+  work: Work | null;
+  currentId: string | null;
+  onPick(draftId: string): void;
+}): WriteModeDrafts | null {
+  const workId = input.work && !input.work.isNoWork ? input.work.id : null;
+  const workDrafts = useWorkDrafts(input.projectId, workId);
+  const list = workDrafts.drafts;
+  if (!workId || !list) return null;
+  return {
+    list,
+    currentId: input.currentId,
+    onPick: input.onPick,
+    onNew: () => {
+      const id = workDrafts.create();
+      if (id) input.onPick(id);
+    },
+  };
+}
 
 export function useWriteModeToolbarControl({
   value,
@@ -42,27 +60,15 @@ export function useWriteModeToolbarControl({
         ? workDraftName(current)
         : t`Draft`;
   const label = t`AI writes to: ${localizedValue}`;
-  const toDraft = () => {
-    if (value !== "draft") onChoose("draft");
-  };
   const rows = drafts
     ? workDraftVersions(
         list,
         (id) => value === "draft" && id === drafts.currentId,
         (id) => {
-          toDraft();
-          if (id !== drafts.currentId) drafts.onPick(id);
+          if (value !== "draft" || id !== drafts.currentId) drafts.onPick(id);
         },
       )
-    : [
-        {
-          key: "draft",
-          name: t`Draft`,
-          current: value === "draft",
-          scope: true,
-          onSelect: toDraft,
-        } satisfies DraftVersion,
-      ];
+    : [];
   return {
     id: "write-mode",
     priority: 400,
@@ -123,7 +129,6 @@ export function useWriteModeToolbarControl({
               <PickerSeparator />
               <PickerRow
                 onSelect={() => {
-                  toDraft();
                   drafts.onNew();
                   terminalClose();
                 }}

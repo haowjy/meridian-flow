@@ -1,1 +1,5 @@
-export { useWriteModeToolbarControl, type WriteModeDrafts } from "./WriteModeControl";
+export {
+  useComposerDrafts,
+  useWriteModeToolbarControl,
+  type WriteModeDrafts,
+} from "./WriteModeControl";
