@@ -72,6 +72,12 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
       label: `agent${kind.kind === "agent_request" && kind.source === "child_seed" ? ", spawn prompt" : ""}`,
     };
   }
+  const systemSource =
+    metadata?.kind === "system_update" &&
+    typeof metadata.source === "string" &&
+    metadata.source.length > 0
+      ? metadata.source
+      : null;
   return {
     ...base,
     system: true,
@@ -79,9 +85,11 @@ export function describeTurn(turn: Turn): Pick<HistoryTurn, "role" | "label" | "
     label:
       kind.kind === "child_completion"
         ? `system: child ${metadata?.handle} finished (${metadata?.outcome})`
-        : kind.kind === "work_update"
-          ? "system: Work update"
-          : `system: ${kind.kind}`,
+        : systemSource
+          ? `system: ${systemSource}`
+          : kind.kind === "work_update"
+            ? "system: Work update"
+            : `system: ${kind.kind}`,
   };
 }
 

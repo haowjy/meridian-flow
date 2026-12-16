@@ -1141,7 +1141,7 @@ async function expandHistory(p: Projection, expand: number | string) {
 export interface ProjectedHistoryTurn {
   ordinal: number;
   turn: Turn;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "system";
   label: string;
   text: string;
 }
@@ -1173,9 +1173,7 @@ export async function readConversationExcerpt(input: {
       leafTurnIdOverride: input.cutoffTurnId,
     });
 
-    const convEntries = window.entries.filter(
-      (entry) => entry.ordinal !== undefined && !describeTurn(entry.turn).system,
-    );
+    const convEntries = window.entries.filter((entry) => entry.ordinal !== undefined);
     const cutoff = convEntries.at(-1);
     if (!cutoff || cutoff.ordinal === undefined) {
       return {
@@ -1186,9 +1184,11 @@ export async function readConversationExcerpt(input: {
     }
 
     const prev = convEntries.length >= 2 ? convEntries[convEntries.length - 2] : undefined;
-    const cutoffRole = describeTurn(cutoff.turn).role;
+    const cutoffIsAssistant = describeTurn(cutoff.turn).role === "assistant";
     const selected =
-      prev && describeTurn(prev.turn).role !== cutoffRole ? [prev, cutoff] : [cutoff];
+      prev && (describeTurn(prev.turn).role === "assistant") !== cutoffIsAssistant
+        ? [prev, cutoff]
+        : [cutoff];
 
     const turns: ProjectedHistoryTurn[] = [];
     for (const entry of selected) {
@@ -1204,7 +1204,7 @@ export async function readConversationExcerpt(input: {
       turns.push({
         ordinal: entry.ordinal,
         turn: entry.turn,
-        role: built.historyTurn.role as "user" | "assistant",
+        role: built.historyTurn.role,
         label: built.historyTurn.label,
         text: renderPageTurnBody(built.historyTurn, input.refForHints).join("\n"),
       });

@@ -81,7 +81,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     let lastTurnId: TurnId | null = null;
 
     async function appendTurn(input: {
-      role: "user" | "assistant" | "compaction";
+      role: "user" | "assistant" | "compaction" | "system";
+      metadata?: Record<string, unknown> | null;
       blocks?: Array<{
         blockType: "text" | "reasoning" | "tool_use" | "tool_result";
         modelText?: string | null;
@@ -102,6 +103,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin,
         status: "complete",
         compactionModel: input.role === "compaction" ? "deepseek-flash" : null,
+        metadata: input.metadata ?? null,
         totalInputTokens: 0,
         totalOutputTokens: 0,
         totalCostUsd: "0",
@@ -389,6 +391,36 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
+      // Entry 6: run-starting child completion notification
+      await appendTurn({
+        role: "system",
+        metadata: {
+          kind: "subagent_update",
+          handle: "p2",
+          outcome: "succeeded",
+          execution: null,
+          childThreadId: OWNER_THREAD_ID,
+          agentName: "editor",
+        },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Subagent p2 finished continuity check.",
+            content: { text: "Subagent p2 finished continuity check." },
+          },
+        ],
+      });
+      // Entry 7: assistant reply to child completion
+      const a7 = await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Folded p2's continuity notes into chapter 7.",
+            content: { text: "Folded p2's continuity notes into chapter 7." },
+          },
+        ],
+      });
 
       const owner = await requireOwner();
 
@@ -477,6 +509,23 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(trailingToolTurn.modelText).not.toContain("EARLIER_BEFORE_TRAILING_TOOL");
       expect(trailingToolTurn.modelText).toContain("(1 earlier message, 2 tool calls: expand: 5)");
       expect(trailingToolTurn.modelText).not.toContain("Tools: edit, write");
+
+      // Cutoff assistant turn after a run-starting system notification pairs [6] system + [7] assistant
+      const afterSystemNotif = await renderer.renderSeed({
+        owner,
+        cutoffTurn: a7,
+        destinationBinding: bindingWithTools(),
+        inheritedBake: null,
+      });
+      expect(afterSystemNotif.modelText).toContain(
+        "[6] system: child p2 finished (succeeded)\nSubagent p2 finished continuity check.",
+      );
+      expect(afterSystemNotif.modelText).toContain(
+        "[7] assistant\nFolded p2's continuity notes into chapter 7.",
+      );
+      expect(afterSystemNotif.modelText).toContain(
+        '- Earlier turns: thread_history({"ref":"c14","before":6})',
+      );
     });
   });
 }

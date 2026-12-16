@@ -125,15 +125,33 @@ export function transcriptItemKeysSql(input: ReadTranscriptItemsInput) {
   `;
 }
 
-const conversationTurnSql = sql`(
-  COALESCE(t.metadata->>'kind', '') NOT IN (${sql.join(
-    SYSTEM_TURN_KINDS.map((kind) => sql`${kind}`),
-    sql`, `,
-  )})
+// Matches `messageTurnFor` in inbox-context.ts for `intent: "message"` system notifications
+// that start or wake a run (child completions and sourced system notifications), excluding
+// purely informational `system_update` turns that carry `section` and no `source`.
+const systemNotificationTurnSql = sql`(
+  t.role = 'system'
+  AND t.origin = 'system'
   AND (
-    (t.role = 'user' AND (t.origin = 'writer' OR (t.origin = 'system' AND t.metadata->>'kind' = 'inbox_message')))
-    OR (t.role = 'assistant' AND t.origin = 'assistant')
+    COALESCE(t.metadata->>'kind', '') = 'subagent_update'
+    OR (
+      COALESCE(t.metadata->>'kind', '') = 'system_update'
+      AND COALESCE(t.metadata->>'source', '') <> ''
+    )
   )
+)`;
+
+const conversationTurnSql = sql`(
+  (
+    COALESCE(t.metadata->>'kind', '') NOT IN (${sql.join(
+      SYSTEM_TURN_KINDS.map((kind) => sql`${kind}`),
+      sql`, `,
+    )})
+    AND (
+      (t.role = 'user' AND (t.origin = 'writer' OR (t.origin = 'system' AND t.metadata->>'kind' = 'inbox_message')))
+      OR (t.role = 'assistant' AND t.origin = 'assistant')
+    )
+  )
+  OR ${systemNotificationTurnSql}
 )`;
 
 function visibleLineageCteSql(spans: readonly TranscriptSpan[]): SQL {
@@ -162,7 +180,7 @@ function visibleLineageCteSql(spans: readonly TranscriptSpan[]): SQL {
         c.status,
         SUM(
           CASE
-            WHEN c.role = 'user' OR c.prev_role IS DISTINCT FROM 'assistant' THEN 1
+            WHEN c.role <> 'assistant' OR c.prev_role IS DISTINCT FROM 'assistant' THEN 1
             ELSE 0
           END
         ) OVER (ORDER BY c.position ASC)::int AS ordinal

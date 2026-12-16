@@ -21,7 +21,8 @@ advertise `thread_history` in `modelText` only when `inheritedBake` holds it or
 the destination agent's primary tool policy includes it.
 
 The seed uses the same default page projection as `thread_history` for the last exchange
-(the last user entry and the merged AI entry's last message block, with its hidden-items
-line or `Tools: …` line when there is no message at all), but without page token cuts:
-the last message is usually the plan or next steps the new chat needs, and a cut costs it
-a `thread_history` call before it can start.
+(the last triggering input — writer message or run-starting system notification — and the
+merged AI entry's last message block, with its hidden-items line or `Tools: …` line when
+there is no message at all), but without page token cuts: the last message is usually the
+plan or next steps the new chat needs, and a cut costs it a `thread_history` call before
+it can start.

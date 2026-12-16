@@ -392,12 +392,30 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
-      // Intervening system notice does not split the AI entry
+      // Intervening purely informational system turns (Work update, write-mode switch) do not split the AI entry
       await appendTurn({
         role: "system",
         origin: "system",
-        metadata: { kind: "child_completion", handle: "p1", outcome: "succeeded" },
-        blocks: [{ blockType: "text", modelText: "Child p1 finished", content: { text: "ok" } }],
+        metadata: { kind: "system_update", section: "work_context", binding: { kind: "none" } },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "INFO_WORK_UPDATE_HIDDEN",
+            content: { text: "INFO_WORK_UPDATE_HIDDEN" },
+          },
+        ],
+      });
+      await appendTurn({
+        role: "system",
+        origin: "system",
+        metadata: { kind: "write_mode_switch", mode: "draft" },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Switched to draft mode",
+            content: { text: "Switched to draft mode" },
+          },
+        ],
       });
       // Turn 2b: earlier message (2.4), failed edit tool (2.5), final message (2.6)
       await appendTurn({
@@ -538,21 +556,79 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ],
       });
 
+      // Entry 7: run-starting child completion notification splits AI entries and gets its own ordinal
+      await appendTurn({
+        role: "system",
+        origin: "system",
+        metadata: {
+          kind: "subagent_update",
+          handle: "p1",
+          outcome: "succeeded",
+          execution: null,
+          childThreadId: CHILD_THREAD_ID,
+          agentName: "editor",
+        },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Subagent p1 completed chapter review.",
+            content: { text: "Subagent p1 completed chapter review." },
+          },
+        ],
+      });
+      // Entry 8: assistant reply to child completion
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Reviewed p1's report.",
+            content: { text: "Reviewed p1's report." },
+          },
+        ],
+      });
+      // Entry 9: run-starting sourced system notification (e.g. background task / wake) splits AI entries
+      await appendTurn({
+        role: "system",
+        origin: "system",
+        metadata: { kind: "system_update", source: "bash_task" },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Task bg_1 exited with status 0.",
+            content: { text: "Task bg_1 exited with status 0." },
+          },
+        ],
+      });
+      // Entry 10: assistant reply to sourced system notification
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Background build passed.",
+            content: { text: "Background build passed." },
+          },
+        ],
+      });
+
       const caller = await requireThread(OWNER_THREAD_ID);
 
-      // Default view: 6 entries (consecutive assistant turns merged into entry 2), last message block only + hidden-items line
+      // Default view: 10 entries (work_context/write_mode_switch did not split entry 2; subagent_update & sourced system_update split into entries 7 and 9)
       const defaultRes = await readThreadHistory({
         repos,
         registry,
         caller,
-        input: {},
+        input: { limit: 10 },
         tokenizer: "o200k",
       });
       expect("output" in defaultRes).toBe(true);
       if (!("output" in defaultRes)) return;
       const defaultText = renderHistoryResult(defaultRes.output);
-      expect(defaultText).toContain("Conversation c1 · 6 turns · showing 1–6");
+      expect(defaultText).toContain("Conversation c1 · 10 turns · showing 1–10");
       expect(defaultText).toContain("Done checking chapter 1.");
+      expect(defaultText).not.toContain("INFO_WORK_UPDATE_HIDDEN");
+      expect(defaultText).not.toContain("Switched to draft mode");
       expect(defaultText).not.toContain("secret thinking");
       expect(defaultText).not.toContain("Let me read chapter 1 first.");
       expect(defaultText).not.toContain("Found the mismatch; applying edit.");
@@ -565,13 +641,32 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(defaultText).not.toContain("First note before reading.");
       expect(defaultText).toContain("(1 earlier message, 2 tool calls: expand: 6)");
       expect(defaultText).not.toContain("Tools: read, edit");
+      expect(defaultText).toContain(
+        "[7] system: child p1 finished (succeeded)\nSubagent p1 completed chapter review.",
+      );
+      expect(defaultText).toContain("[8] assistant\nReviewed p1's report.");
+      expect(defaultText).toContain("[9] system: bash_task\nTask bg_1 exited with status 0.");
+      expect(defaultText).toContain("[10] assistant\nBackground build passed.");
 
-      // include: ["tools"] shows in-between messages and compact tools with real displayIndexes
+      // user_only still returns only user-role entries (skipping system notifications) with real ordinals
+      const userOnlyRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { user_only: true },
+        tokenizer: "o200k",
+      });
+      expect("output" in userOnlyRes && userOnlyRes.output.view === "page").toBe(true);
+      if ("output" in userOnlyRes && userOnlyRes.output.view === "page") {
+        expect(userOnlyRes.output.turns.map((t) => t.number)).toEqual([1, 3, 5]);
+      }
+
+      // include: ["tools"] shows earlier messages and compact tools with continuous 2.K numbers across merged turns
       const toolsRes = await readThreadHistory({
         repos,
         registry,
         caller,
-        input: { include: ["tools"] },
+        input: { include: ["tools"], limit: 10 },
         tokenizer: "o200k",
       });
       expect("output" in toolsRes).toBe(true);
