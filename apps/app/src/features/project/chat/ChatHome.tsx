@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { effectiveChatState, usePendingSendThreadIds } from "@/client/query/chat-state";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
+import { useWorks } from "@/client/query/useWorks";
 import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
 import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
@@ -28,21 +29,23 @@ import { projectAddressHref } from "../routing/project-address";
 
 const CONTINUE_LIMIT = 5;
 
-export function RecentChatsLanding({ projectId }: { projectId: string }) {
+export function ChatHome({ projectId }: { projectId: string }) {
   return (
     <MainSurface joined className="flex min-h-0 flex-1 flex-col">
-      <ChatHome projectId={projectId} />
+      <ChatHomeContent projectId={projectId} />
     </MainSurface>
   );
 }
 
-function ChatHome({ projectId }: { projectId: string }) {
+function ChatHomeContent({ projectId }: { projectId: string }) {
   const chat = useChatNavigation();
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const feed = useProjectChatFeed(projectId, { search });
+  const { noWork } = useWorks(projectId);
+  const noWorkId = noWork?.id ?? null;
   const now = useClock(60_000);
   const { canEditSpace } = useSpaceRole(projectId);
   const pendingSends = usePendingSendThreadIds();
@@ -141,6 +144,7 @@ function ChatHome({ projectId }: { projectId: string }) {
                       <ContinueChatRow
                         item={item}
                         projectId={projectId}
+                        noWorkId={noWorkId}
                         now={now}
                         chatState={effectiveChatState(item.chatState, pendingSends.has(item.id))}
                         onOpen={openChat}
@@ -185,18 +189,20 @@ function ChatHome({ projectId }: { projectId: string }) {
 function ContinueChatRow({
   item,
   projectId,
+  noWorkId,
   now,
   chatState,
   onOpen,
 }: {
   item: ProjectChatItem;
   projectId: string;
+  noWorkId: string | null;
   now: number;
   chatState: ReturnType<typeof effectiveChatState>;
   onOpen: (chatId: string) => void;
 }) {
   const title = displayThreadTitle(item.title);
-  const hasNamedWork = Boolean(item.work?.title && item.work.title !== "No Work");
+  const hasNamedWork = Boolean(item.work && noWorkId && item.work.id !== noWorkId);
 
   return (
     <a

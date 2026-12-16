@@ -43,7 +43,7 @@ export function useMainArrival({
     ).catch(reportError);
     navigation.forgetChat(chatId);
     if (display?.kind === "thread" && display.threadId === chatId)
-      void navigation.openNewChat({ replace: true, focus: false });
+      void navigation.openChatHome({ replace: true, focus: false });
   });
   const arrivedAt = useRef<string | undefined>(undefined);
   const { tabs } = useMainTabs(accountId, projectId).document;
@@ -73,14 +73,14 @@ export function useMainArrival({
   }, [accountId, projectId, locationKey, document, recorded]);
 
   const chatId = main.kind === "chat" ? main.chatId : null;
-  const onChatPage = main.kind === "new-chat" || main.kind === "chat-recents";
+  const onChatHome = main.kind === "chat-home";
   const onLanding = main.kind === "landing";
   useEffect(() => {
     if (chatId) {
       arriveMainTab(accountId, projectId, { kind: "chat", chatId });
       writeLastShownChat(accountId, projectId, chatId);
-    } else if (onChatPage) writeLastShownChat(accountId, projectId, null);
-  }, [accountId, projectId, chatId, onChatPage]);
+    } else if (onChatHome) writeLastShownChat(accountId, projectId, null);
+  }, [accountId, projectId, chatId, onChatHome]);
   useEffect(() => {
     if (onLanding) landOnBrowse(accountId, projectId);
   }, [accountId, projectId, onLanding]);

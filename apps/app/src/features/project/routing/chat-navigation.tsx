@@ -20,17 +20,13 @@ import { useThreadSnapshotCache } from "@/client/query/thread-snapshot-query";
 import { useIsThreadPendingCreation } from "@/client/stores";
 import type { ProjectDestination } from "./project-address";
 
-export type ChatDisplay =
-  | { kind: "new" }
-  | { kind: "chat-recents" }
-  | { kind: "thread"; threadId: string };
+export type ChatDisplay = { kind: "home" } | { kind: "thread"; threadId: string };
 
 export type ChatNavigation = {
   display: ChatDisplay | null;
   lastShownChatId: string | null;
   openChat: (threadId: string, options?: { replace?: boolean }) => Promise<NavigationSettlement>;
-  openNewChat: (options?: { replace?: boolean; focus?: boolean }) => Promise<NavigationSettlement>;
-  openChatRecents: (options?: { replace?: boolean }) => Promise<NavigationSettlement>;
+  openChatHome: (options?: { replace?: boolean; focus?: boolean }) => Promise<NavigationSettlement>;
   acceptCreatedChat: (threadId: string) => void;
   forgetChat: (threadId: string) => void;
   newChatFocusRequestId: number | null;
@@ -74,18 +70,14 @@ export function useProjectChatNavigation({
       go({ kind: "chat", chatId: threadId }, { replace: options?.replace ?? false });
     const commands = {
       openChat,
-      openNewChat: async (options?: { replace?: boolean; focus?: boolean }) => {
+      openChatHome: async (options?: { replace?: boolean; focus?: boolean }) => {
         if (options?.focus !== false) setNewChatRequest(nextFocusRequestId.current++);
-        return latest.current.mainKind === "chat-recents" || latest.current.mainKind === "new"
+        return latest.current.mainKind === "home"
           ? ({ kind: "applied" } as const)
-          : go({ kind: "chat-recents" }, { replace: options?.replace ?? false });
+          : go({ kind: "chat-home" }, { replace: options?.replace ?? false });
       },
-      openChatRecents: async (options?: { replace?: boolean }) =>
-        latest.current.mainKind === "chat-recents"
-          ? ({ kind: "applied" } as const)
-          : go({ kind: "chat-recents" }, { replace: options?.replace ?? false }),
       acceptCreatedChat: (threadId: string) => {
-        if (latest.current.mainKind === "new" || latest.current.mainKind === "chat-recents")
+        if (latest.current.mainKind === "home")
           void go({ kind: "chat", chatId: threadId }, { replace: false });
         else remember(threadId);
       },
@@ -104,7 +96,7 @@ export function useProjectChatNavigation({
   useMissingChatFallback(accountId, surfaceThreadId, () => {
     remember(null);
     if (surfaceThreadId) dropMainTabChat(accountId, projectId, surfaceThreadId);
-    if (latest.current.urlChatId) void go({ kind: "chat-recents" }, { replace: true });
+    if (latest.current.urlChatId) void go({ kind: "chat-home" }, { replace: true });
   });
 
   const newChatFocusRequestId = newChatRequest;

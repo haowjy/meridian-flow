@@ -80,7 +80,7 @@ export function useMainTabCommands({
     () =>
       kind === "document"
         ? showEditorRecents({ replace: true })
-        : chat.openNewChat({ replace: true }),
+        : chat.openChatHome({ replace: true }),
     [kind, showEditorRecents, chat],
   );
   const show = useCallback(
@@ -190,15 +190,8 @@ export function MainTabStrip({
           </div>
         ) : null}
       </div>
-      {current || kind === "chat" ? null : (
-        <BandIconButton
-          label={newLabel}
-          // aria-disabled, not disabled: the tooltip has to say why it can't run.
-          tooltip={onNew ? undefined : t`Select a Work to create a document`}
-          aria-disabled={!onNew || undefined}
-          onClick={onNew}
-          className="aria-disabled:opacity-50"
-        >
+      {current || !onNew ? null : (
+        <BandIconButton label={newLabel} onClick={onNew}>
           {tabs.length > 0 && !lastActive ? (
             <span
               aria-hidden

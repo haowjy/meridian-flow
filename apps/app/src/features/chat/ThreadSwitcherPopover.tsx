@@ -41,7 +41,7 @@ export function ThreadSwitcherPopover({
   onRename?: () => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
-  const { openChat: onSelectThread, openNewChat } = useChatNavigation();
+  const { openChat: onSelectThread, openChatHome } = useChatNavigation();
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const contentRef = useRef<HTMLDivElement>(null);
   const focusHandoff = useRef(false);
@@ -197,7 +197,7 @@ export function ThreadSwitcherPopover({
                   onOpen={() => {
                     focusHandoff.current = true;
                     changeOpen(false);
-                    void openNewChat();
+                    void openChatHome();
                   }}
                 />
               </li>

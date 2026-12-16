@@ -13,8 +13,8 @@ import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressComma
 import { focusMain } from "@/features/editor/focus-on-open";
 import { cn } from "@/lib/utils";
 import { ChatPaneController } from "./ChatPaneController";
+import { ChatHome } from "./chat/ChatHome";
 import { ChatSurface } from "./chat/ChatSurface";
-import { RecentChatsLanding } from "./chat/RecentChatsLanding";
 import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "./context/DocumentHost";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
 import { subscribeTreeReveal } from "./context/tree-reveal";
@@ -193,8 +193,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const sideChat = side.item?.kind === "chat" ? side.item : null;
   const chatThread = useHostChatId();
   const chatOnScreen = useChatOnScreen();
-  const chatRecents = mainChat?.kind === "chat-recents" || mainChat?.kind === "new";
-  const chatInMain = mainChat !== null && !chatRecents;
+  const chatHome = mainChat?.kind === "home";
+  const chatInMain = mainChat?.kind === "thread";
   const chatHost: SlotGridHost = {
     key: "chat",
     slot: chatInMain ? "center" : sideChat && sideOpen ? "side" : null,
@@ -217,7 +217,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               chatInMain ? (
                 <ChatPaneController
                   projectId={projectId}
-                  threadId={chatThread}
+                  threadId={mainChat.threadId}
                   open={open}
                   sidebarToggle={sidebarToggle}
                   contextToggle={sideToggle}
@@ -229,7 +229,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                   onOpenInMain={
                     chatThread
                       ? () => void chat.openChat(chatThread)
-                      : () => void chat.openNewChat()
+                      : () => void chat.openChatHome()
                   }
                 />
               )
@@ -271,19 +271,19 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     ...documentHosts,
     chatHost,
   ];
-  if (chatRecents || (!mainChat && !mainTab))
+  if (chatHome || (!mainChat && !mainTab))
     hosts.push({
       key: "main",
       slot: "center",
       children: (
         <main className="flex min-h-0 flex-1 flex-col">
-          {chatRecents ? (
+          {chatHome ? (
             <MainHeader
               projectId={projectId}
               kind="chat"
               open={open}
               landing
-              onShowRecents={() => void chat.openChatRecents()}
+              onShowRecents={() => void chat.openChatHome()}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />
@@ -315,8 +315,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
             />
           )}
           <div className="page-sheet relative flex min-h-0 flex-1 flex-col">
-            {chatRecents ? (
-              <RecentChatsLanding projectId={projectId} />
+            {chatHome ? (
+              <ChatHome projectId={projectId} />
             ) : (
               <ProjectRouteBoundary {...mask}>
                 {!props.contextLive ? null : trashedId ? (

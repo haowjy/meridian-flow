@@ -17,8 +17,9 @@ Update the rules and diagrams with placement code.
 
 ## State
 
-- **main**: an item, or one of its kind's empty pages: in Write, Recently opened (the editor with
-  no document); in Chat, the new-chat composer, which is also the project's home, or Recent chats.
+- **main**: an item, or its kind's home page: in Write, Browse files (the editor with
+  no document); in Chat, Chat home (the new-chat composer above recent chats and search,
+  which is also the project's home).
 - **side**: an item of the **other** kind from main, or its empty state. Beside a document the side
   holds a chat (empty: a new chat's composer); beside a chat it holds a document (empty: the
   document list). Main's kind is never in the side: the two panes never hold two chats or two
@@ -121,19 +122,19 @@ flowchart TD
 | Pick a non-note document inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
 | Pick in the side's picker | `openSide(X)` directly (even for a note; it lists only the other kind and bypasses the popout) |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
-| Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
+| Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its home page (Browse files in Write, Chat home in Chat); the side stays |
 | Back / Forward in main document toolbar (Write) | steps backward or forward through the shared document history without closing open tabs, reopening closed documents into main when needed |
 | Back / Forward in the side document (Chat) | steps backward or forward through the same shared document history |
 | Link, tab switch, folder navigation, or picker choice (Write or Chat) | appends the document or browse folder to the shared history and drops any forward entries; arriving at the current entry (e.g. Swap with main) preserves both Back and Forward |
 | Cmd/Ctrl-click a document link in main | inserts the target tab in the background after the opener's existing children, keeping the current tab selected |
-| The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
+| The band's home door (house) | main shows its mode's home page: Browse files in Write, Chat home in Chat; the mode and the side stay |
 | The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
 | Trash the side's document or step Back onto a trashed document | the side shows the trashed document page with Restore and Back/Forward intact; restoring returns it to the editor in place |
 | Purge or remove the side's item | the side shows its empty state |
-| A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to a new chat (replace), in each window that learns of the delete. The hint carries ids because a cached snapshot cannot detect deletion; Work delete and reconnect recheck owners. The in-process hub does not reach tabs on another instance until they reconnect. |
+| A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to Chat home (replace, without stealing focus), in each window that learns of the delete. The hint carries ids because a cached snapshot cannot detect deletion; Work delete and reconnect recheck owners. The in-process hub does not reach tabs on another instance until they reconnect. |
 
-Home is the new-chat composer: it suggests what to continue and documents to open beside it, and a
-suggested document is the other kind, so it opens in the side.
+Chat home is the project's home: a centered new-chat composer above a compact Recent shelf with
+search. The Chat tab strip has no `+` button; the house door is the single header entry point.
 
 ## Modes
 
@@ -149,29 +150,24 @@ stateDiagram-v2
   C --> W: open a document in main (side takes main's chat)
 ```
 
-Each mode's pages in main, the side left out. The door and the band's New reach a mode's empty
-pages; picking a row opens an item, and closing main's last tab leaves for the first empty page.
+Each mode's pages in main, the side left out. The home door reaches a mode's home page; picking a
+row opens an item, and closing main's last tab returns to it.
 
 ```mermaid
 stateDiagram-v2
   direction LR
   state Write {
-    landing: Recently opened
+    landing: Browse files
     document: a document
     landing --> document: pick a row
     document --> document: the list returns it from Live to its draft
     document --> landing: door, or close the last tab
   }
   state Chat {
-    composer: New chat
-    recents: Recent chats
+    home: Chat home
     thread: a chat
-    composer --> thread: send
-    recents --> thread: pick a row
-    thread --> recents: door
-    composer --> recents: door
-    recents --> composer: New chat
-    thread --> composer: New chat, or close the last tab
+    home --> thread: send, or pick a row
+    thread --> home: door, New chat, or close the last tab
   }
 ```
 

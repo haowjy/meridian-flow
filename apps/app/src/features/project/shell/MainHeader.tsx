@@ -17,7 +17,6 @@ export function MainHeader({
   kind,
   mainTab,
   landing = false,
-  keepMain = false,
   current,
   onShowRecents,
   onNew,
@@ -30,7 +29,6 @@ export function MainHeader({
   kind: MainTabKind;
   mainTab?: MainTab;
   landing?: boolean;
-  keepMain?: boolean;
   current?: ReactNode;
   onShowRecents: () => void;
   onNew?: () => void;
@@ -63,7 +61,7 @@ export function MainHeader({
             kind={kind}
             open={open}
             mainTab={mainTab}
-            keepMain={keepMain || landing}
+            keepMain={landing}
           />
         </div>
       }

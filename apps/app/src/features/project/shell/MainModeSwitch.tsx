@@ -43,7 +43,7 @@ export function MainModeSwitch({
       const chatId = beside?.kind === "chat" ? beside.chatId : null;
       if (chatId) return chat.openChat(chatId);
       if (selected?.kind === "chat") return chat.openChat(selected.chatId);
-      return chat.openNewChat();
+      return chat.openChatHome();
     }
     const document =
       beside?.kind === "document" && side.document

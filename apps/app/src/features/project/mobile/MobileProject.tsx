@@ -9,8 +9,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { ChatFilesMenu } from "@/features/chat/ChatFilesMenu";
 import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressCommands";
+import { ChatHome } from "../chat/ChatHome";
 import { ChatSurface } from "../chat/ChatSurface";
-import { RecentChatsLanding } from "../chat/RecentChatsLanding";
 import { fileKindIcon } from "../context/context-file-icon";
 import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "../context/DocumentHost";
 import { subscribeTreeReveal } from "../context/tree-reveal";
@@ -112,8 +112,8 @@ export function MobileProject(props: MobileProjectProps) {
         projectTitle={props.projectTitle}
         onOpenDrawer={() => setDrawerOpen(true)}
         breadcrumb={
-          props.chatDisplay ? (
-            <ChatBreadcrumb projectId={props.projectId} display={props.chatDisplay} />
+          props.chatDisplay?.kind === "thread" ? (
+            <ChatBreadcrumb projectId={props.projectId} threadId={props.chatDisplay.threadId} />
           ) : crumbs.length > 0 ? (
             <MobileBreadcrumb segments={crumbs} />
           ) : undefined
@@ -192,7 +192,7 @@ export function MobileProject(props: MobileProjectProps) {
                           <ChatFilesMenu projectId={props.projectId} threadId={sheetChat} />
                           <OpenInMainButton
                             onOpen={() =>
-                              void (sheetChat ? chat.openChat(sheetChat) : chat.openNewChat())
+                              void (sheetChat ? chat.openChat(sheetChat) : chat.openChatHome())
                             }
                           />
                         </>
@@ -233,14 +233,13 @@ function OpenInMainButton({ onOpen }: { onOpen: () => void }) {
 }
 
 function renderActiveView(props: MobileProjectProps) {
-  if (props.chatDisplay?.kind === "chat-recents" || props.chatDisplay?.kind === "new")
-    return <RecentChatsLanding projectId={props.projectId} />;
+  if (props.chatDisplay?.kind === "home") return <ChatHome projectId={props.projectId} />;
   if (props.chatDisplay) {
     return (
       <WorkDraftCommandsBoundary value={props.chatCommands}>
         <MobileChatHost
           projectId={props.projectId}
-          threadId={props.chatDisplay.kind === "thread" ? props.chatDisplay.threadId : null}
+          threadId={props.chatDisplay.threadId}
           activeWork={props.chatWork}
           availableWorks={props.availableWorks}
           onOpenContextTarget={props.onOpenContextTarget}
