@@ -22,13 +22,19 @@ export type ShownDocument = {
 
 const MAX_DOCUMENT_HISTORY = 50;
 
+export type DocumentHistoryEntry =
+  | { kind: "document"; document: ShownDocument }
+  | { kind: "browse"; folderId: string | null };
+
 export type DocumentHistory = Readonly<{
-  entries: readonly ShownDocument[];
+  entries: readonly DocumentHistoryEntry[];
   index: number;
-  showing: boolean;
 }>;
 
-const EMPTY_DOCUMENT_HISTORY: DocumentHistory = { entries: [], index: -1, showing: false };
+const EMPTY_DOCUMENT_HISTORY: DocumentHistory = {
+  entries: [{ kind: "browse", folderId: null }],
+  index: 0,
+};
 
 function parseShownMount(value: unknown): ShownMount | undefined {
   if (!isRecord(value)) return undefined;
@@ -59,12 +65,26 @@ function parseShownDocument(value: unknown): ShownDocument | undefined {
   };
 }
 
+function parseHistoryEntry(value: unknown): DocumentHistoryEntry | undefined {
+  if (!isRecord(value)) return undefined;
+  if (value.kind === "browse") {
+    const folderId = typeof value.folderId === "string" && value.folderId ? value.folderId : null;
+    return { kind: "browse", folderId };
+  }
+  const rawDoc = value.kind === "document" ? value.document : value;
+  const document = parseShownDocument(rawDoc);
+  return document ? { kind: "document", document } : undefined;
+}
+
 function parseDocumentHistory(value: unknown): DocumentHistory | undefined {
   if (!isRecord(value) || !Array.isArray(value.entries)) return undefined;
-  const entries: ShownDocument[] = [];
+  const entries: DocumentHistoryEntry[] = [];
   for (const raw of value.entries) {
-    const parsed = parseShownDocument(raw);
+    const parsed = parseHistoryEntry(raw);
     if (parsed) entries.push(parsed);
+  }
+  if (value.showing === false && entries.at(-1)?.kind !== "browse") {
+    entries.push({ kind: "browse", folderId: null });
   }
   const trimmed =
     entries.length > MAX_DOCUMENT_HISTORY
@@ -74,9 +94,11 @@ function parseDocumentHistory(value: unknown): DocumentHistory | undefined {
   const rawIndex =
     typeof value.index === "number" && Number.isInteger(value.index) ? value.index : -1;
   const offset = entries.length - trimmed.length;
-  const index = Math.max(0, Math.min(rawIndex - offset, trimmed.length - 1));
-  const showing = typeof value.showing === "boolean" ? value.showing : true;
-  return { entries: trimmed, index, showing };
+  const index =
+    value.showing === false
+      ? trimmed.length - 1
+      : Math.max(0, Math.min(rawIndex - offset, trimmed.length - 1));
+  return { entries: trimmed, index };
 }
 
 function documentHistoryRecord(accountId: string, projectId: string) {
@@ -107,8 +129,18 @@ function documentSeedRecord(accountId: string, projectId: string) {
 
 const documentHistoryCache = new Map<string, DocumentHistory>();
 
+function currentEntryOf(history: DocumentHistory): DocumentHistoryEntry | null {
+  return history.index >= 0 ? (history.entries[history.index] ?? null) : null;
+}
+
 function currentDocumentOf(history: DocumentHistory): ShownDocument | null {
-  return history.showing && history.index >= 0 ? (history.entries[history.index] ?? null) : null;
+  const entry = currentEntryOf(history);
+  return entry?.kind === "document" ? entry.document : null;
+}
+
+function currentBrowseFolderOf(history: DocumentHistory): string | null {
+  const entry = currentEntryOf(history);
+  return entry?.kind === "browse" ? entry.folderId : null;
 }
 
 function sameShownDocument(a: ShownDocument | null, b: ShownDocument | null): boolean {
@@ -137,7 +169,7 @@ function readDocumentHistory(accountId: string, projectId: string): DocumentHist
   }
   const seeded = documentSeedRecord(accountId, projectId).read() ?? null;
   const initial: DocumentHistory = seeded
-    ? { entries: [seeded], index: 0, showing: true }
+    ? { entries: [{ kind: "document", document: seeded }], index: 0 }
     : EMPTY_DOCUMENT_HISTORY;
   documentHistoryCache.set(key, initial);
   return initial;
@@ -149,7 +181,7 @@ function writeDocumentHistory(accountId: string, projectId: string, next: Docume
   // Forward stays in memory only; Back survives reload.
   const persisted: DocumentHistory | undefined =
     next.entries.length > 0 && next.index >= 0
-      ? { entries: next.entries.slice(0, next.index + 1), index: next.index, showing: next.showing }
+      ? { entries: next.entries.slice(0, next.index + 1), index: next.index }
       : undefined;
   documentHistoryRecord(accountId, projectId).write(persisted);
   documentSeedRecord(accountId, projectId).write(currentDocumentOf(next) ?? undefined);
@@ -276,69 +308,72 @@ export function writeShownWorkDraft(
   notify(accountId, projectId);
 }
 
+function appendHistoryEntry(
+  accountId: string,
+  projectId: string,
+  state: DocumentHistory,
+  entry: DocumentHistoryEntry,
+): void {
+  const kept = state.index >= 0 ? state.entries.slice(0, state.index + 1) : [];
+  const appended = [...kept, entry];
+  const entries =
+    appended.length > MAX_DOCUMENT_HISTORY
+      ? appended.slice(appended.length - MAX_DOCUMENT_HISTORY)
+      : appended;
+  writeDocumentHistory(accountId, projectId, { entries, index: entries.length - 1 });
+}
+
 export function navigateDocument(
   accountId: string,
   projectId: string,
   document: ShownDocument,
 ): void {
   const state = readDocumentHistory(accountId, projectId);
-  const at = state.index >= 0 ? (state.entries[state.index] ?? null) : null;
-  if (at && at.documentId === document.documentId) {
-    if (state.showing && sameShownDocument(at, document)) return;
-    const entries = sameShownDocument(at, document)
-      ? state.entries
-      : state.entries.map((entry, i) => (i === state.index ? document : entry));
-    writeDocumentHistory(accountId, projectId, {
-      entries,
-      index: state.index,
-      showing: true,
-    });
+  const at = currentEntryOf(state);
+  if (at?.kind === "document" && at.document.documentId === document.documentId) {
+    if (sameShownDocument(at.document, document)) return;
+    const entries = state.entries.map((entry, i) =>
+      i === state.index ? ({ kind: "document", document } as const) : entry,
+    );
+    writeDocumentHistory(accountId, projectId, { entries, index: state.index });
     return;
   }
-  const kept = state.index >= 0 ? state.entries.slice(0, state.index + 1) : [];
-  const appended = [...kept, document];
-  const entries =
-    appended.length > MAX_DOCUMENT_HISTORY
-      ? appended.slice(appended.length - MAX_DOCUMENT_HISTORY)
-      : appended;
-  writeDocumentHistory(accountId, projectId, {
-    entries,
-    index: entries.length - 1,
-    showing: true,
-  });
+  appendHistoryEntry(accountId, projectId, state, { kind: "document", document });
 }
 
-export function hideSideDocument(accountId: string, projectId: string): void {
+export function navigateBrowse(
+  accountId: string,
+  projectId: string,
+  folderId: string | null,
+): void {
   const state = readDocumentHistory(accountId, projectId);
-  if (!state.showing) return;
-  writeDocumentHistory(accountId, projectId, {
-    entries: state.entries,
-    index: state.index,
-    showing: false,
-  });
+  const at = currentEntryOf(state);
+  if (at?.kind === "browse" && at.folderId === folderId) return;
+  appendHistoryEntry(accountId, projectId, state, { kind: "browse", folderId });
 }
 
-export function goBackDocument(accountId: string, projectId: string): ShownDocument | null {
+export function landOnBrowse(accountId: string, projectId: string): void {
   const state = readDocumentHistory(accountId, projectId);
-  if (!state.showing || state.index <= 0) return null;
+  if (currentEntryOf(state)?.kind === "browse") return;
+  appendHistoryEntry(accountId, projectId, state, { kind: "browse", folderId: null });
+}
+
+export function goBackDocument(accountId: string, projectId: string): DocumentHistoryEntry | null {
+  const state = readDocumentHistory(accountId, projectId);
+  if (state.index <= 0) return null;
   const nextIndex = state.index - 1;
-  writeDocumentHistory(accountId, projectId, {
-    entries: state.entries,
-    index: nextIndex,
-    showing: true,
-  });
+  writeDocumentHistory(accountId, projectId, { entries: state.entries, index: nextIndex });
   return state.entries[nextIndex] ?? null;
 }
 
-export function goForwardDocument(accountId: string, projectId: string): ShownDocument | null {
+export function goForwardDocument(
+  accountId: string,
+  projectId: string,
+): DocumentHistoryEntry | null {
   const state = readDocumentHistory(accountId, projectId);
-  if (!state.showing || state.index < 0 || state.index >= state.entries.length - 1) return null;
+  if (state.index < 0 || state.index >= state.entries.length - 1) return null;
   const nextIndex = state.index + 1;
-  writeDocumentHistory(accountId, projectId, {
-    entries: state.entries,
-    index: nextIndex,
-    showing: true,
-  });
+  writeDocumentHistory(accountId, projectId, { entries: state.entries, index: nextIndex });
   return state.entries[nextIndex] ?? null;
 }
 
@@ -399,6 +434,14 @@ export function useLastShownDocument(accountId: string, projectId: string): Show
   );
 }
 
+export function useCurrentBrowseFolder(accountId: string, projectId: string): string | null {
+  return useSyncExternalStore(
+    (listener) => subscribe(accountId, projectId, listener),
+    () => currentBrowseFolderOf(readDocumentHistory(accountId, projectId)),
+    () => null,
+  );
+}
+
 export function useDocumentHistory(
   accountId: string,
   projectId: string,
@@ -409,9 +452,8 @@ export function useDocumentHistory(
     () => EMPTY_DOCUMENT_HISTORY,
   );
   return {
-    canGoBack: history.showing && history.index > 0,
-    canGoForward:
-      history.showing && history.index >= 0 && history.index < history.entries.length - 1,
+    canGoBack: history.index > 0,
+    canGoForward: history.index >= 0 && history.index < history.entries.length - 1,
   };
 }
 

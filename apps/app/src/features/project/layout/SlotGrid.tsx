@@ -13,18 +13,12 @@ import { cn } from "@/lib/utils";
 import type { DesktopProjectSlotId, SlotDefinition } from "./types";
 
 /**
- * A parked host keeps the size of the slot it left and skips its subtree's layout and paint
- * (`content-visibility: hidden` keeps the rendering state, so the reveal lays out once). At zero
- * width a kept document or chat would re-lay out every word on each edit or streamed token.
+ * A parked host keeps the size of the slot it left so a kept document or chat doesn't re-lay out
+ * at zero width on each edit or streamed token. Avoid `content-visibility: hidden` here: Chromium
+ * can leave `opacity: 0` / `content-visibility: hidden` stale when a parked host returns to a slot.
  */
-const PARKED_SURFACE_STYLE: CSSProperties = {
-  position: "absolute",
-  overflow: "hidden",
-  pointerEvents: "none",
-  opacity: 0,
-  transform: "translateX(-200vw)",
-  contentVisibility: "hidden",
-};
+const PARKED_SURFACE_CLASS =
+  "pointer-events-none absolute overflow-hidden opacity-0 -translate-x-[200vw] invisible";
 
 export type SlotGridHost = {
   key: string;
@@ -56,6 +50,19 @@ export function SlotGrid({
   children,
 }: SlotGridProps) {
   const slotsById = useMemo(() => new Map(slots.map((slot) => [slot.id, slot])), [slots]);
+  const prevSlotIds = useRef<Set<DesktopProjectSlotId> | null>(null);
+  const enteringSlotIds = useMemo(() => {
+    const prev = prevSlotIds.current;
+    if (!prev) return new Set<DesktopProjectSlotId>();
+    const entering = new Set<DesktopProjectSlotId>();
+    for (const slot of slots) {
+      if (!prev.has(slot.id)) entering.add(slot.id);
+    }
+    return entering;
+  }, [slots]);
+  useLayoutEffect(() => {
+    prevSlotIds.current = new Set(slots.map((slot) => slot.id));
+  }, [slots]);
   const sizes = useGlide(gridRef, hosts.map((host) => `${host.key}:${host.slot}`).join());
 
   return (
@@ -80,6 +87,7 @@ export function SlotGrid({
             key={host.key}
             hostKey={host.key}
             slot={slot}
+            entering={slot !== undefined && enteringSlotIds.has(slot.id)}
             parkedSize={sizes.current.get(host.key)}
           >
             {host.children}
@@ -94,11 +102,13 @@ export function SlotGrid({
 function HostWrapper({
   hostKey,
   slot,
+  entering,
   parkedSize,
   children,
 }: {
   hostKey: string;
   slot: SlotDefinition | undefined;
+  entering: boolean;
   parkedSize: Size | undefined;
   children: ReactNode;
 }) {
@@ -107,15 +117,15 @@ function HostWrapper({
     <section
       aria-hidden={!active}
       inert={!active}
-      className={cn("relative flex min-h-0 min-w-0 flex-col overflow-hidden", slot?.className)}
-      style={
-        slot
-          ? { gridArea: slot.area ?? slot.id, ...slot.style }
-          : { ...PARKED_SURFACE_STYLE, ...parkedSize }
-      }
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-col overflow-hidden",
+        active ? slot?.className : PARKED_SURFACE_CLASS,
+      )}
+      style={slot ? { gridArea: slot.area ?? slot.id, ...slot.style } : parkedSize}
       data-project-host={hostKey}
       data-project-slot={slot?.id}
       data-project-surface-state={active ? "active" : "parked"}
+      data-project-slot-entering={entering ? "" : undefined}
     >
       {children}
     </section>

@@ -12,6 +12,7 @@ export function SearchField({
   disabled,
   onSubmit,
   listItem,
+  size = "default",
   className,
 }: {
   ref?: Ref<HTMLInputElement>;
@@ -21,8 +22,10 @@ export function SearchField({
   disabled?: boolean;
   onSubmit?: () => void;
   listItem?: boolean;
+  size?: "default" | "xs";
   className?: string;
 }) {
+  const compact = size === "xs";
   return (
     <div
       className={cn(
@@ -31,7 +34,10 @@ export function SearchField({
       )}
     >
       <Search
-        className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground"
+        className={cn(
+          "pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground",
+          compact ? "left-1.5 size-3.5" : "left-2 size-4",
+        )}
         aria-hidden
       />
       <Input
@@ -53,7 +59,10 @@ export function SearchField({
             : undefined
         }
         className={cn(
-          "h-8 pr-7 pl-8 coarse:h-11 coarse:pr-11 [&::-webkit-search-cancel-button]:appearance-none",
+          compact
+            ? "h-6 pr-6 pl-6.5 text-xs coarse:h-11 coarse:pr-11 coarse:pl-8"
+            : "h-8 pr-7 pl-8 coarse:h-11 coarse:pr-11",
+          "[&::-webkit-search-cancel-button]:appearance-none",
           "border-transparent focus-visible:border-transparent",
         )}
       />
@@ -66,9 +75,12 @@ export function SearchField({
             onChange("");
             event.currentTarget.parentElement?.querySelector("input")?.focus();
           }}
-          className="focus-ring absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground coarse:size-11 coarse:right-0"
+          className={cn(
+            "focus-ring absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground coarse:size-11 coarse:right-0",
+            compact ? "right-0.5 size-5" : "right-1 size-6",
+          )}
         >
-          <X aria-hidden className="size-3.5" />
+          <X aria-hidden className={compact ? "size-3" : "size-3.5"} />
         </button>
       ) : null}
     </div>

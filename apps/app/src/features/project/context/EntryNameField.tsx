@@ -15,7 +15,12 @@ export function EntryNameField({
   className?: string;
 }) {
   return (
-    <div className={cn("relative flex min-w-0 flex-1 items-center", className)}>
+    <div
+      className={cn(
+        "relative flex min-w-0 flex-1 items-center [--inline-edit-bleed:2px]",
+        className,
+      )}
+    >
       <InlineEditInput
         {...form.inputProps}
         aria-label={label}

@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { ArrowLeftRight, Home, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { hideSideDocument } from "@/client/project-shell/store";
+import { navigateBrowse } from "@/client/project-shell/store";
 import { useChatState } from "@/client/query/chat-state";
 import type { OpenDocument } from "@/client/stores";
 import { ChatTabIcon } from "@/components/app/ChatStateMark";
@@ -18,7 +18,7 @@ import { BandIconButton } from "../shell/BandIconButton";
 import { PaneHeader } from "../shell/PaneHeader";
 import { PanelToggleSpacer } from "../shell/PanelToggleButton";
 import { SidePicker } from "./SidePicker";
-import { useClearBrowseFolder, useSideItem } from "./SideView";
+import { useSideItem } from "./SideView";
 import type { SideFailure } from "./side-item";
 
 export function useSideChatName(projectId: string, chatId: string | null): string {
@@ -85,7 +85,6 @@ export function SideDocumentHeader({
   onOpenInMain: () => void;
 }) {
   const accountId = useAccountId();
-  const clearBrowseFolder = useClearBrowseFolder();
   const Icon = fileKindIcon(document.name);
   return (
     <SideBand
@@ -95,10 +94,7 @@ export function SideDocumentHeader({
       leading={
         <BandIconButton
           label={t`Browse files`}
-          onClick={() => {
-            clearBrowseFolder();
-            hideSideDocument(accountId, projectId);
-          }}
+          onClick={() => navigateBrowse(accountId, projectId, null)}
         >
           <Home aria-hidden />
         </BandIconButton>
@@ -118,7 +114,6 @@ export function SideTrashedDocumentHeader({
   onOpenInMain: () => void;
 }) {
   const accountId = useAccountId();
-  const clearBrowseFolder = useClearBrowseFolder();
   const standing = useDocumentStanding(projectId, documentId);
   const name = standing.kind === "in-trash" ? standing.node.name : t`Trash`;
   return (
@@ -129,10 +124,7 @@ export function SideTrashedDocumentHeader({
       leading={
         <BandIconButton
           label={t`Browse files`}
-          onClick={() => {
-            clearBrowseFolder();
-            hideSideDocument(accountId, projectId);
-          }}
+          onClick={() => navigateBrowse(accountId, projectId, null)}
         >
           <Home aria-hidden />
         </BandIconButton>
@@ -172,9 +164,15 @@ export function SideChatHeader({
   );
 }
 
-export function SideEmptyHeader({ onOpenInMain }: { onOpenInMain: () => void }) {
+export function SideEmptyHeader({
+  projectId,
+  onOpenInMain,
+}: {
+  projectId: string;
+  onOpenInMain: () => void;
+}) {
+  const accountId = useAccountId();
   const side = useSideItem();
-  const clearBrowseFolder = useClearBrowseFolder();
   return (
     <PaneHeader
       className="pl-2"
@@ -183,7 +181,7 @@ export function SideEmptyHeader({ onOpenInMain }: { onOpenInMain: () => void }) 
           label={t`Browse files`}
           active
           data-flush-start=""
-          onClick={clearBrowseFolder}
+          onClick={() => navigateBrowse(accountId, projectId, null)}
         >
           <Home aria-hidden />
         </BandIconButton>

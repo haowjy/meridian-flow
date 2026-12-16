@@ -98,20 +98,17 @@ directly to main.
 
 ## Folder links
 
-A folder is not an item that main can show. On desktop in Chat, following a
-folder link clears the side's document slot and opens the right panel's
-document browser inside the folder. On desktop in Write, the link opens the
-left sidebar, expands the folder and focuses its row. The desktop Trash
-banner also uses the sidebar. On phone, all three open the navigation drawer
-and reveal the folder without changing either slot.
+Following a folder link navigates the document slot to that folder (`browse(folderId)`), opening the
+document browser inside the folder in the active document pane: main in Write (and on phone), or the
+side panel in Chat. The desktop Trash banner's "Open folder" action still reveals the folder in the
+left sidebar.
 
 ```mermaid
 flowchart TD
-  link[Follow a folder link] --> shell{Shell}
-  shell -->|Phone| drawer[Open navigation drawer and focus folder]
-  shell -->|Desktop| mode{Main mode}
-  mode -->|Chat| side[Clear document slot and browse folder in side]
-  mode -->|Write or Trash banner| rail[Open left sidebar and focus folder]
+  link[Follow a folder link] --> nav["navigateBrowse(folderId)"]
+  nav --> mode{Desktop Chat?}
+  mode -->|Yes| side[Browse folder in side panel]
+  mode -->|No| main[Browse folder in main pane]
 ```
 
 ## Events
@@ -127,7 +124,7 @@ flowchart TD
 | Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
 | Back / Forward in main document toolbar (Write) | steps backward or forward through the shared document history without closing open tabs, reopening closed documents into main when needed |
 | Back / Forward in the side document (Chat) | steps backward or forward through the same shared document history |
-| Link, tab switch, or picker choice into a document (Write or Chat) | appends the document to the shared history and drops any forward entries; arriving at the current entry (e.g. Swap with main) preserves both Back and Forward; Browse files, folder links, and Recently opened hide the side document without clearing history |
+| Link, tab switch, folder navigation, or picker choice (Write or Chat) | appends the document or browse folder to the shared history and drops any forward entries; arriving at the current entry (e.g. Swap with main) preserves both Back and Forward |
 | Cmd/Ctrl-click a document link in main | inserts the target tab in the background after the opener's existing children, keeping the current tab selected |
 | The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
 | The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
@@ -186,27 +183,20 @@ dropping an opener clears `opener` on its remaining children so they become norm
 
 ## Document history
 
-Each project keeps one shared 50-entry Back/Forward document history on the document slot, used by
-both Write mode's main pane and Chat mode's side panel. Back persists for the session and Forward
-stays in memory. Navigating to a different document from either pane appends to the history and
-drops forward entries; arriving at the current entry (such as Swap with main or completing a
-Back/Forward step) leaves both Back and Forward intact. Browse files, a folder link in Chat, or
-landing on Recently opened hides the side document without clearing history so the next pick
-continues it.
+Each project keeps one shared 50-entry Back/Forward history on the document slot (`document` or
+`browse(folderId)`), used by both Write mode's main pane and Chat mode's side panel. Back persists
+for the session and Forward stays in memory. Navigating to a different document, Browse files (`/`),
+or a folder from either pane appends to the history and drops forward entries; arriving at the
+current entry (such as Swap with main or completing a Back/Forward step) leaves both Back and
+Forward intact.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  empty: Empty (no entries)
-  atEnd: Showing at end (no forward)
-  middle: Showing in middle (has forward)
-  hidden: Hidden (Browse files or Recently opened, history kept)
-  empty --> atEnd: open doc in main or side
-  atEnd --> atEnd: navigate to new doc (appends)
+  atEnd: At end (no forward)
+  middle: In middle (has forward)
+  atEnd --> atEnd: navigate to doc or folder (appends)
   atEnd --> middle: Back (main or side)
   middle --> middle: Back or Forward (main or side)
-  middle --> atEnd: Forward to end, or navigate to new doc (drops forward)
-  atEnd --> hidden: Browse files, folder link, or Recently opened
-  middle --> hidden: Browse files, folder link, or Recently opened
-  hidden --> atEnd: open doc in main or side
+  middle --> atEnd: Forward to end, or navigate to doc or folder (drops forward)
 ```

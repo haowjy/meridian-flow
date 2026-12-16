@@ -230,10 +230,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-project-slot="rail-l"][data-project-surface-state="active"] {
+  [data-project-slot="rail-l"][data-project-surface-state="active"][data-project-slot-entering] {
     animation: panel-in-left var(--motion-duration-panel) var(--motion-ease-shell);
   }
-  [data-project-slot="side"][data-project-surface-state="active"] {
+  [data-project-slot="side"][data-project-surface-state="active"][data-project-slot-entering] {
     animation: panel-in-right var(--motion-duration-panel) var(--motion-ease-shell);
   }
 }

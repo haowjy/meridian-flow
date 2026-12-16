@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { entrySegment } from "@meridian/contracts/protocol";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, type RefObject, useEffect } from "react";
 import { useProject } from "@/client/query/useProjectList";
 import { type DrillNode, useDrill } from "@/components/app/DrillInMenu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -10,27 +10,32 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
 import { useOnScreenChatScratchSource } from "../chat/use-chat-scratch-source";
 import { useProjectMenuSource } from "../context/use-project-menu-source";
-import type { BrowseFolderTarget } from "./SideView";
 
 const NO_TRAIL: readonly DrillNode[] = [];
 
-export function SideExplorer({
+export type SideExplorerState = {
+  scopeRef: RefObject<HTMLDivElement | null>;
+  trail: readonly DrillNode[];
+  folder: DrillNode | null;
+  entries: ReturnType<typeof useDrill>["entries"];
+  listState: "ready" | "loading" | "failed";
+  enter: (node: DrillNode) => void;
+  back: () => void;
+  jumpAndFocus: (folderId: string | null) => void;
+};
+
+export function useSideExplorer({
   projectId,
-  current,
-  onPick,
-  targetFolder,
-  onFolderChange,
-  label,
+  folderId,
+  onNavigateFolder,
   editableOnly = true,
 }: {
   projectId: string;
-  current: string | null;
-  onPick: (documentId: string) => void;
-  targetFolder?: BrowseFolderTarget | null;
-  onFolderChange?: (inFolder: boolean) => void;
-  label?: string;
+  /** Controlled folder id (`null` = root). Omit for uncontrolled local drill state (e.g. SidePicker popover). */
+  folderId?: string | null;
+  onNavigateFolder?: (folderId: string | null) => void;
   editableOnly?: boolean;
-}) {
+}): SideExplorerState {
   const project = useProject(projectId);
   const scratch = useOnScreenChatScratchSource(projectId);
   const { tree, loadState } = useProjectMenuSource({
@@ -46,27 +51,124 @@ export function SideExplorer({
     isDisabled: (node) => editableOnly && !node.folder && node.editable === false,
     rowSelector: "[data-list-item]:not(:disabled)",
   });
-  const lastSeq = useRef(0);
+  const controlled = folderId !== undefined;
   useEffect(() => {
-    if (targetFolder && targetFolder.seq !== lastSeq.current) {
-      lastSeq.current = targetFolder.seq;
-      jump(targetFolder.folderId);
-    } else if (!targetFolder && lastSeq.current !== 0) {
-      lastSeq.current = 0;
-      jump(null);
-    }
-  }, [targetFolder, jump]);
-  const inFolder = folder !== null;
-  useEffect(() => {
-    onFolderChange?.(inFolder);
-  }, [inFolder, onFolderChange]);
-  const jumpAndFocus = (folderId: string | null) => {
-    jump(folderId);
+    if (controlled) jump(folderId);
+  }, [controlled, folderId, jump]);
+  const enterAndRecord = (node: DrillNode) => {
+    enter(node);
+    onNavigateFolder?.(node.id);
+  };
+  const backAndRecord = () => {
+    const parentId = trail.length > 1 ? (trail[trail.length - 2]?.id ?? null) : null;
+    back();
+    onNavigateFolder?.(parentId);
+  };
+  const jumpAndFocus = (targetId: string | null) => {
+    jump(targetId);
+    onNavigateFolder?.(targetId);
     requestAnimationFrame(() => {
       scopeRef.current?.querySelector<HTMLElement>("[data-list-item]:not(:disabled)")?.focus();
     });
   };
-  const listState = loadState(trail);
+  return {
+    scopeRef,
+    trail,
+    folder,
+    entries,
+    listState: loadState(trail),
+    enter: enterAndRecord,
+    back: backAndRecord,
+    jumpAndFocus,
+  };
+}
+
+export function SideExplorerBreadcrumbs({
+  explorer,
+  showRoot = false,
+}: {
+  explorer: SideExplorerState;
+  showRoot?: boolean;
+}) {
+  const { folder, trail, jumpAndFocus } = explorer;
+  if (!folder && !showRoot) return null;
+  const atRoot = trail.length === 0;
+  return (
+    <nav
+      aria-label={t`Folder path`}
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-xs text-muted-foreground"
+    >
+      {atRoot ? (
+        <span className="shrink-0 px-1 py-0.5 font-medium text-foreground">/</span>
+      ) : (
+        <button
+          type="button"
+          aria-label={t`All files`}
+          onClick={() => jumpAndFocus(null)}
+          className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
+        >
+          /
+        </button>
+      )}
+      {trail.map((crumb, index) => {
+        const isLast = index === trail.length - 1;
+        const crumbName = crumb.title ?? entrySegment(crumb.name, crumb.suffix);
+        return (
+          <Fragment key={crumb.id}>
+            {index > 0 ? (
+              <span aria-hidden className="shrink-0 text-muted-foreground/60">
+                /
+              </span>
+            ) : null}
+            {isLast ? (
+              <span className="truncate px-1 py-0.5 font-medium text-foreground">{crumbName}</span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => jumpAndFocus(crumb.id)}
+                className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
+              >
+                {crumbName}
+              </button>
+            )}
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function SideExplorerHeader({ explorer }: { explorer: SideExplorerState }) {
+  const { folder, back } = explorer;
+  if (!folder) return null;
+  return (
+    <div className="-mx-1.5 -mt-1.5 flex shrink-0 items-center gap-0.5 border-b border-border-subtle px-1.5 py-1">
+      <IconButton
+        size="sm"
+        variant="ghost"
+        label={t`Back from ${folder.title ?? entrySegment(folder.name, folder.suffix)}`}
+        onClick={back}
+        className="size-6 shrink-0 text-muted-foreground"
+      >
+        <ChevronLeft aria-hidden className="size-4" />
+      </IconButton>
+      <SideExplorerBreadcrumbs explorer={explorer} />
+    </div>
+  );
+}
+
+export function SideExplorerList({
+  explorer,
+  current,
+  onPick,
+  label,
+}: {
+  explorer: SideExplorerState;
+  current: string | null;
+  onPick: (documentId: string) => void;
+  label?: string;
+}) {
+  const { scopeRef, folder, entries, listState, enter, back } = explorer;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls.
     <div
@@ -78,64 +180,17 @@ export function SideExplorer({
         }
       }}
     >
-      {folder ? (
-        <div className="mb-1 flex items-center border-b border-border-subtle pb-1.5 pl-1">
-          <IconButton
-            size="sm"
-            variant="ghost"
-            label={t`Back from ${folder.title ?? entrySegment(folder.name, folder.suffix)}`}
-            onClick={back}
-            className="size-6 shrink-0 text-muted-foreground"
-          >
-            <ChevronLeft aria-hidden className="size-4" />
-          </IconButton>
-          <nav
-            aria-label={t`Folder path`}
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-xs text-muted-foreground"
-          >
-            <button
-              type="button"
-              onClick={() => jumpAndFocus(null)}
-              className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
-            >
-              <Trans>Files</Trans>
-            </button>
-            {trail.map((crumb, index) => {
-              const isLast = index === trail.length - 1;
-              const crumbName = crumb.title ?? entrySegment(crumb.name, crumb.suffix);
-              return (
-                <Fragment key={crumb.id}>
-                  <span aria-hidden className="shrink-0 text-muted-foreground/60">
-                    /
-                  </span>
-                  {isLast ? (
-                    <span className="truncate px-1 py-0.5 font-medium text-foreground">
-                      {crumbName}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => jumpAndFocus(crumb.id)}
-                      className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
-                    >
-                      {crumbName}
-                    </button>
-                  )}
-                </Fragment>
-              );
-            })}
-          </nav>
-        </div>
-      ) : null}
       <PickerSection
         label={!folder ? label : undefined}
         state={
-          folder && entries.length === 0 && listState !== "ready" ? (
+          folder && entries.length === 0 ? (
             <ListLine density="menu" iconSlot status={listState === "loading"}>
               {listState === "loading" ? (
                 <Trans>Loading…</Trans>
-              ) : (
+              ) : listState === "failed" ? (
                 <Trans>Couldn't open this folder.</Trans>
+              ) : (
+                <Trans>This folder is empty.</Trans>
               )}
             </ListLine>
           ) : undefined
