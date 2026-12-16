@@ -9,6 +9,8 @@ import {
   type UserId,
 } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
+import { agentsLocationOf } from "@meridian/contracts/agents";
+import { packageFileSegment } from "@meridian/contracts/protocol";
 import { type PassageQuote, updateCommentFrontmatter } from "@meridian/markup/comments";
 import { portableName } from "../../../shared/zip-paths.js";
 import { streamZipEntries, type ZipEntry, zipTooLarge } from "../../../shared/zip-stream.js";
@@ -63,7 +65,11 @@ export function createProjectExport(deps: {
     const addresses = new Map(folderPaths);
     for (const doc of documents) {
       const path = paths.get(doc.id);
-      if (path) addresses.set(doc.uri, path);
+      if (!path) continue;
+      addresses.set(doc.uri, path);
+      const at = parseToolAddress(doc.uri);
+      if (at && agentsLocationOf(at))
+        addresses.set(packageFileSegment(doc.uri, doc.fileType), path);
     }
     const uris = new Map(documents.map((doc) => [doc.id, doc.uri]));
     const byId = new Map(documents.map((doc) => [doc.id, doc]));

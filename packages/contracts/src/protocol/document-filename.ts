@@ -82,7 +82,15 @@ export function documentFilenameAt(
     return sourceFilename(leaf);
   const location = agentsLocationOf(address);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
-  return sourceFilename(leaf);
+  return packageDocumentFilename(leaf);
+}
+
+export function packageDocumentFilename(leaf: string): DocumentFilenameResult {
+  return /\.md$/i.test(leaf.trim()) ? parseDocumentFilename(leaf) : sourceFilename(leaf);
+}
+
+export function packageFileSegment(segment: string, filetype: string | null | undefined): string {
+  return filetype === "markdown" ? withSegmentName(segment, (name) => `${name}.md`) : segment;
 }
 
 function sourceFilename(leaf: string): DocumentFilenameResult {

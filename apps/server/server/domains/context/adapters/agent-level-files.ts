@@ -33,7 +33,7 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
   async function storedText(documentId: DocumentId, version: bigint | undefined, cache: boolean) {
     const cached = texts.get(documentId);
     if (cached && version !== undefined && cached.version === version) return cached.text;
-    const text = await deps.documentSync.readSourceText(documentId);
+    const text = await deps.documentSync.readWrittenText(documentId);
     if (cache && version !== undefined) {
       texts.delete(documentId);
       texts.set(documentId, { version, text });
@@ -68,8 +68,8 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
           const [only] = group;
           if (group.length > 1) problems[path] = `${group.length} documents answer to ${path}`;
           else if (only.fileType !== null) problems[path] = `${path} is a stored file, not text`;
-          else if (only.filetype !== "source")
-            problems[path] = `${path} is a prose document; package files are plain text`;
+          else if (only.filetype !== "source" && only.filetype !== "markdown")
+            problems[path] = `${path} is not a Markdown or source document`;
           else readable.push({ document: only, path });
         }
         const versions = await versionsOf(readable.map(({ document }) => document.id));

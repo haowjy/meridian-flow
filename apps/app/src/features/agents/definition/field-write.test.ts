@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { serializeFrontmatter, splitFrontmatter } from "@meridian/markup/frontmatter";
 import * as mars from "@meridian-flow/mars-schema";
 import { describe, expect, it } from "vitest";
 import type { PropertyChange } from "@/core/properties/yaml-write";
@@ -25,15 +26,22 @@ function pack(path: DefinitionPath) {
   });
 }
 
+const yamlOf = (text: string) =>
+  splitFrontmatter(text).frontmatter?.text.replace(/\r?\n$/, "") ?? "";
+
 function write(path: DefinitionPath, text: string, ...changes: PropertyChange[]) {
-  const replacements = fieldWrite(path, text, changes, mars);
+  const { frontmatter, body } = splitFrontmatter(text);
+  if (!frontmatter) throw new Error("Missing Properties fixture");
+  const replacements = fieldWrite(path, yamlOf(text), changes, mars);
   expect(replacements).not.toBeNull();
   if (!replacements) throw new Error("Could not apply field write");
-  const next = replacements.reduce(
+  const yaml = replacements.reduce(
     (s, { from, to, insert }) => s.slice(0, from) + insert + s.slice(to),
-    text,
+    yamlOf(text),
   );
-  expect(mars.read(path, next).body).toBe(mars.read(path, text).body);
+  const next = text.slice(0, frontmatter.to - frontmatter.text.length).startsWith("\uFEFF")
+    ? `\uFEFF---\r\n${yaml}\r\n---${body ? `\r\n${body}` : ""}`
+    : serializeFrontmatter(yaml) + (text[frontmatter.to - 1] === "\n" ? "\n" : "") + body;
   return { next, replacements, fields: Object.fromEntries(mars.read(path, next).frontmatter) };
 }
 
@@ -47,7 +55,11 @@ describe("fieldWrite", () => {
     });
     expect(next).toBe(text.replace("coder", "coders"));
     expect(replacements).toEqual([
-      { from: text.indexOf("coder") + 5, to: text.indexOf("coder") + 5, insert: "s" },
+      {
+        from: yamlOf(text).indexOf("coder") + 5,
+        to: yamlOf(text).indexOf("coder") + 5,
+        insert: "s",
+      },
     ]);
   });
 
@@ -59,7 +71,7 @@ describe("fieldWrite", () => {
         path: ["description"],
         value: `Hi ${emoji}!`,
       });
-      const at = text.indexOf("🙂");
+      const at = yamlOf(text).indexOf("🙂");
       expect(replacements).toEqual([{ from: at, to: at + 2, insert: emoji }]);
     }
   });
@@ -92,7 +104,12 @@ describe("fieldWrite", () => {
   it("does not normalize an unchanged value's spelling", () => {
     const text = fixture("agent-description").replace("writes", "'writes'");
     expect(
-      fieldWrite(agent, text, [{ kind: "set", path: ["description"], value: "writes" }], mars),
+      fieldWrite(
+        agent,
+        yamlOf(text),
+        [{ kind: "set", path: ["description"], value: "writes" }],
+        mars,
+      ),
     ).toEqual([]);
   });
 
@@ -111,17 +128,13 @@ describe("fieldWrite", () => {
 
   it("refuses invalid YAML and values that don't round-trip, even at the top-level key", () => {
     const change: readonly PropertyChange[] = [{ kind: "set", path: ["name"], value: "demo" }];
-    for (const text of [
-      fixture("agent-anchor"),
-      fixture("agent-no-frontmatter-body-only"),
-      "---\nname: [\n---",
-    ]) {
-      expect(fieldWrite(agent, text, change, mars)).toBeNull();
+    for (const text of [fixture("agent-anchor"), "---\nname: [\n---"]) {
+      expect(fieldWrite(agent, yamlOf(text), change, mars)).toBeNull();
     }
     expect(
       fieldWrite(
         agent,
-        fixture("agent-description"),
+        yamlOf(fixture("agent-description")),
         [{ kind: "set", path: ["metadata"], value: { ["__proto__"]: 1 } }],
         mars,
       ),

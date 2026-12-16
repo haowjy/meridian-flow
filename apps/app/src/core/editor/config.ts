@@ -22,7 +22,6 @@ import { Frontmatter, FrontmatterEntry } from "./extensions/Frontmatter";
 import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
 import { MarkdownAutoformatExtension } from "./extensions/MarkdownAutoformatExtension";
-import { MarkdownLivePreviewExtension } from "./extensions/markdown-live-preview";
 import {
   CommentBlock,
   InlineComment,
@@ -51,7 +50,6 @@ import { type ReferenceDropOptions, referenceDropDoor } from "./extensions/refer
 import { ReviewChangesExtension } from "./extensions/review-changes/ReviewChangesExtension";
 import { SelectionHighlightExtension } from "./extensions/selection-highlight";
 import { SlashCommandExtension, type SlashCommandExtensionOptions } from "./extensions/slash";
-import { type SourcePrefixFold, SourcePrefixFoldExtension } from "./extensions/source-prefix-fold";
 import { TabKeymapExtension } from "./extensions/TabKeymapExtension";
 import { UndoRedoKeymapExtension } from "./extensions/UndoRedoKeymapExtension";
 import { FileDropExtension, fileDropDoor } from "./file-drop";
@@ -93,8 +91,6 @@ export type CreateEditorExtensionsOptions = {
   history: DocumentHistory;
   schemaType?: TrackedSchemaType;
   filetype?: Filetype;
-  fold?: () => SourcePrefixFold | null;
-  livePreview?: () => boolean;
   /**
    * This client's presence, held by whatever decides when it is on the wire —
    * normally the `DocumentSession`'s (`local-presence.ts`).
@@ -253,8 +249,6 @@ export function createEditorExtensions({
   history,
   schemaType = "document",
   filetype,
-  fold,
-  livePreview,
   presence,
   user,
   assetRenderContext,
@@ -282,10 +276,6 @@ export function createEditorExtensions({
       referenceDrop,
       wikilinkPaste,
     }),
-    ...(schemaType === "code" && fold ? [SourcePrefixFoldExtension.configure({ fold })] : []),
-    ...(schemaType === "code" && livePreview
-      ? [MarkdownLivePreviewExtension.configure({ active: livePreview })]
-      : []),
     ...collaboration,
     UndoRedoKeymapExtension.configure({ history }),
     KeptExtension,
@@ -478,8 +468,6 @@ export function createEditorConfig({
   history,
   schemaType,
   filetype,
-  fold,
-  livePreview,
   presence,
   user,
   assetRenderContext,
@@ -503,8 +491,6 @@ export function createEditorConfig({
         history,
         schemaType: resolvedSchemaType,
         filetype,
-        fold,
-        livePreview,
         presence,
         user,
         assetRenderContext,

@@ -63,10 +63,10 @@ export function PropertyFieldRow({
         onClick={onToggle}
         className={cn(
           "focus-ring flex w-full cursor-pointer items-baseline gap-3 rounded-sm px-2 py-1 text-left text-xs transition-colors max-md:min-h-10 max-md:items-center coarse:min-h-10 coarse:items-center",
-          open ? "bg-ink-fill/70 text-foreground" : "hover:bg-ink-fill/60",
+          open ? "bg-ink-fill/70 text-foreground" : "hover:bg-ink-fill",
         )}
       >
-        <span className="w-28 shrink-0 truncate text-muted-foreground @max-sm/definition:w-24">
+        <span className="w-28 shrink-0 truncate text-muted-foreground @max-sm/frontmatter:w-24">
           {label}
         </span>
         <span
@@ -110,10 +110,7 @@ export function PropertyFieldRow({
       </button>
 
       {open ? (
-        <div
-          data-definition-field-editor={fieldId}
-          className="mt-0.5 mb-1.5 rounded-md border border-border-subtle bg-card px-2.5 py-2"
-        >
+        <div data-definition-field-editor={fieldId} className="mt-0.5 mb-1.5 px-2 py-1.5">
           {children}
           <FieldFindings findings={findings} />
         </div>

@@ -7,7 +7,7 @@ import {
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
+import { packageFileSegment, sourceAddress } from "@meridian/contracts/protocol";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
 import { FindingsChip, SentenceList } from "./FindingsChip";
@@ -67,7 +67,7 @@ export function AgentFileState({
       projectId={projectId}
       documentId={document.documentId}
       scheme={document.scheme}
-      path={document.path}
+      path={packageFileSegment(document.path, document.filetype)}
       touch={touch}
       writable={writable}
     />

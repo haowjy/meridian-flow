@@ -26,21 +26,18 @@ a first read in flight cannot be allowed to publish stale diagnostics. The files
 read doesn't diagnose a brand-new room before its first Live write, but Save
 validates whatever text the server has.
 
-A file from any creation door at an Agent or skill path gets the same template.
-Write it into the typing block and use Mars's emitter so names that resemble
-YAML values stay strings. Leave mode unset for Agents usable by both writers and
-other Agents.
+Agent and skill definitions use the ordinary document schema. Use Mars's emitter
+in new templates so names that resemble YAML values stay strings, and seed only
+an empty room. Leave mode unset for Agents usable by both writers and other Agents.
 
-Fields and Raw share one `code_block` document. Mars owns the YAML and body
-boundary; the second parser supplies ranges only, and `MarkdownLivePreviewExtension`
-styles the body in reading mode while keeping raw Markdown marks on the active
-line. Start `loadMars()` at chunk load and hold paint (`usePaintPending`) while
-pending with the fields preference so reload never flashes raw YAML. Verify the
-frontmatter and unchanged body before dispatch. For two keys dispatch the later
-range first, in two single-step transactions in one Undo step, or Loro replaces
-unchanged text between the edits. Rebase against the reading at dispatch, not at
-render. Never jump to Raw from Properties: an unaddressable value says so inline
-and stays read-only there.
+Properties is the same frontmatter card as a chapter, with Mars fields only at a
+definition path. Start Mars at chunk load and hold paint while it loads. Field
+writes re-read the current node, validate the unfenced YAML splices against Mars
+and dispatch descending ranges as single steps in one Undo group; batching
+would replace unchanged text between the edits. The body never participates in
+a field write. Invalid YAML can be repaired inside Properties; a missing block
+requires an explicit Add settings. Raw is a read-only serialization, never a way
+to edit the document or recover an unaddressable value.
 
 Generic rows and `+ Add` read Mars's `fieldCatalog(kind)` for value shapes,
 defaults and summaries, falling back to shape inference only for keys Mars

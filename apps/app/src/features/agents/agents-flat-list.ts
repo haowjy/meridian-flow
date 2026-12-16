@@ -9,7 +9,11 @@ import {
   agentsLocationOf,
   agentsRootOf,
 } from "@meridian/contracts/agents";
-import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
+import {
+  type ProjectContextTreeScheme,
+  packageFileSegment,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { findingSentence } from "./findings";
 import { importName, packageFolderOf, packageTitleOf, statusOf } from "./package-reference";
@@ -151,7 +155,9 @@ function collectLevelRows(
   if (tree) {
     const rows: FlatAgentRow[] = [];
     for (const file of tree.files()) {
-      const at = agentsLocationOf(sourceAddress(scheme, file.path));
+      const at = agentsLocationOf(
+        sourceAddress(scheme, packageFileSegment(file.path, file.filetype)),
+      );
       if (!at || at.level !== level) continue;
       const parsed = agentsFileOf(at.path);
       if (!parsed) continue;

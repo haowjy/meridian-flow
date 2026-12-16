@@ -8,7 +8,6 @@ import {
 import {
   type DefinitionPath,
   type DefinitionReading,
-  frontmatterBlock,
   isReadableReading,
   readDefinition,
 } from "./definition-reading";
@@ -30,18 +29,9 @@ export function fieldWrite(
   const expected = JSON.stringify([...wanted]);
   if (expected === JSON.stringify(before.frontmatter)) return [];
 
-  const { start, block } = frontmatterBlock(text, before.bodyStart);
-
   const plan = (edits: readonly PropertyChange[]) => {
-    const localSplices = spliceYamlBlock(block, edits, mars.emitValue, {
-      trailingNewline: true,
-    });
-    if (!localSplices) return null;
-    const replacements: TextSplice[] = localSplices.map(({ from, to, insert }) => ({
-      from: start + from,
-      to: start + to,
-      insert,
-    }));
+    const replacements = spliceYamlBlock(text, edits, mars.emitValue, { trailingNewline: false });
+    if (!replacements) return null;
     const next = applySplices(text, replacements);
     const after = readDefinition(mars, path, next);
     return isReadableReading(after) &&

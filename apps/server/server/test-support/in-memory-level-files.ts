@@ -59,7 +59,11 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
                   write(level, path, merged.text);
                   return [
                     path,
-                    { ...merged, outcome: merged.text === live ? "unchanged" : "merged" },
+                    {
+                      ...merged,
+                      before: live,
+                      outcome: merged.text === live ? "unchanged" : "merged",
+                    },
                   ];
                 }
                 if (live === base) {

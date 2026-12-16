@@ -1,6 +1,6 @@
 import type { DocumentView } from "@meridian/agent-edit";
 import { LoroDocument } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftId, ProjectId, ThreadId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ProjectId } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
@@ -399,7 +399,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       readMarkdownRoom: runtime.markdownDocuments.readRoom,
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
-      readSourceText: runtime.markdownDocuments.readSourceText,
+      readWrittenText: runtime.markdownDocuments.readWrittenText,
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,
       seedFromMarkdown: runtime.markdownDocuments.seedFromMarkdown,
       endDocumentRooms: rooms.end,
@@ -407,7 +407,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       installSeeds: runtime.markdownDocuments.installSeeds,
       writeDocument: runtime.markdownDocuments.writeDocument,
       writeCreatedContent: runtime.markdownDocuments.writeCreatedContent,
-      mergeCodeText: runtime.markdownDocuments.mergeCodeText,
+      mergeWrittenText: runtime.markdownDocuments.mergeWrittenText,
       bindMarkdown: runtime.linkBinder.bindMarkdown,
       bindCopiedBlocks: runtime.linkBinder.bindCopiedBlocks,
       bindStatic: runtime.linkBinder.bindStatic,

@@ -404,7 +404,7 @@ export function createPackageImporter(deps: {
                 }),
               };
               return operationId
-                ? receipts.keep(scope, operationId, response, written, changes, writes[0].folder)
+                ? receipts.keep(scope, operationId, response, written, writes[0].folder)
                 : response;
             },
           };

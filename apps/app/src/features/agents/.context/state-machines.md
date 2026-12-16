@@ -58,28 +58,23 @@ the digest, not the archive. The package row is a projection of the journal,
 not a document address. The receipt's Undo can take back the import itself,
 not just the version it published.
 
-## Definition view (Properties / Raw)
+## Definition Properties
 
-No remote edit ever switches views.
+Properties has three availability states after Mars loads. None changes the
+body's presentation or opens Raw.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending: text is empty or Mars loading
-  Pending --> Fields: first text, readable, prefers fields
-  Pending --> Source: first text, prefers raw
-  Pending --> SourceOnOpen: first text, unreadable, prefers fields
-  Fields --> Source: toggle Raw
-  Source --> Fields: toggle Raw (while readable)
-  Fields --> FieldsHeld: text stops being readable
-  FieldsHeld --> Fields: readable again
-  FieldsHeld --> Source: Show Raw, or toggle
-  SourceOnOpen --> Fields: toggle Raw (while readable)
-  SourceOnOpen --> Fields: Add settings
+  [*] --> Missing: no frontmatter node
+  [*] --> Readable: frontmatter reads
+  [*] --> Unreadable: frontmatter does not read
+  Missing --> Readable: Add settings
+  Readable --> Unreadable: YAML stops reading
+  Unreadable --> Readable: repair reads
+  Readable --> Missing: node removed
+  Unreadable --> Missing: node removed
 ```
 
-While `Pending` with the fields preference, paint is held (`usePaintPending`) in
-reading presentation and the fold refreshes synchronously when Mars finishes
-loading — Raw is never used as a loading state. Held fields stay read-only, not
-disabled, so a focused field doesn't blur. For YAML-only errors, keep the last
-mapped body start to avoid a jump; a missing or unclosed fence instead exposes
-all text.
+An unreadable node retains any previously shown fields read-only. Repair writes
+to that node; an unclosed fence is body content, not a node. Raw is a separate
+read-only disclosure of the current document.

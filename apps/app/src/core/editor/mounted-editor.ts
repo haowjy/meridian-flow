@@ -20,10 +20,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createEditorConfig, type EditorUser } from "./config";
 import type { DocumentSession } from "./document-session";
 import type { AtReferenceCatalog } from "./extensions/at-reference";
-import { refreshMarkdownLivePreview } from "./extensions/markdown-live-preview";
 import type { ReferenceDropOptions } from "./extensions/reference-drop";
 import type { SlashCommandCatalog } from "./extensions/slash";
-import { refreshSourcePrefixFold, type SourcePrefixFold } from "./extensions/source-prefix-fold";
 import type { WikilinkPasteCatalog } from "./links";
 import { gateCaretPresence } from "./local-presence";
 import { markEditorTarget } from "./reading-position-navigation";
@@ -52,8 +50,6 @@ export type EditorSurfaceOptions = {
   editable: boolean;
   editorProps: NonNullable<EditorOptions["editorProps"]>;
   publishPresence: boolean;
-  fold?: SourcePrefixFold | null;
-  livePreview?: boolean;
 };
 
 export function editorMountKey(identity: EditorMountIdentity): string {
@@ -92,8 +88,6 @@ export function useMountedEditor({
   referenceDropRef.current = referenceDrop;
   const wikilinkPasteCatalogRef = useRef(wikilinkPasteCatalog);
   wikilinkPasteCatalogRef.current = wikilinkPasteCatalog;
-  const foldRef = useRef(surface.fold ?? null);
-  const livePreviewRef = useRef(surface.livePreview ?? false);
   const publishPresenceRef = useRef(surface.publishPresence);
   publishPresenceRef.current = surface.publishPresence;
   // Frozen on first render: identity is constant for the mount by construction
@@ -107,8 +101,6 @@ export function useMountedEditor({
       presence: caretGate.presence,
       schemaType: identity.schemaType,
       filetype: identity.filetype,
-      fold: () => foldRef.current,
-      livePreview: () => livePreviewRef.current,
       assetRenderContext: { projectId: identity.projectId, owner: identity.viewingOwner },
       showCollaborationDecorations: identity.collaborationDecorations,
       user,
@@ -179,19 +171,6 @@ export function useMountedEditor({
     editor.setOptions({ ...options, editable: editor.isEditable });
     editor.setEditable(surface.editable, false);
   }, [editor, options, surface.editable]);
-
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    const fold = surface.fold ?? null;
-    const livePreview = surface.livePreview ?? false;
-    const foldChanged = foldRef.current !== fold;
-    const livePreviewChanged = livePreviewRef.current !== livePreview;
-    if (!foldChanged && !livePreviewChanged) return;
-    foldRef.current = fold;
-    livePreviewRef.current = livePreview;
-    if (foldChanged) refreshSourcePrefixFold(editor);
-    if (livePreviewChanged || foldChanged) refreshMarkdownLivePreview(editor);
-  }, [editor, surface.fold, surface.livePreview]);
 
   return editor;
 }

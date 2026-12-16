@@ -6,7 +6,7 @@
 - [file identity](agent-file-document.ts)
 - [Save and Undo](PackageSave.tsx)
 - [packages manager state](agents-manager-store.ts)
-- [Fields or Source](definition/definition-view.ts)
+- [Properties and Raw](definition/DefinitionDocumentHost.tsx)
 - [package commands](../../client/query/agent-commands.ts)
 
 - Creation reserves exact catalog-entry and definition-revision IDs, General

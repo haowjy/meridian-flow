@@ -5,11 +5,13 @@ import {
   type SpelledHref,
   splitDocumentHrefSuffix,
 } from "@meridian/contracts";
-import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { documentFilenameAt, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentLinkScope } from "@meridian/markup";
 import type { HolderLinkScope } from "@meridian/markup/links";
-import { joinPath, sourceRootOf } from "../../context/index.js";
+import { exportFilename, joinPath, sourceRootOf } from "../../context/index.js";
+
+import { spaceExportPath } from "./export-visibility.js";
 
 export class ExportLinkScope implements DocumentLinkScope {
   constructor(
@@ -120,7 +122,7 @@ export class ExportLinkScope implements DocumentLinkScope {
     const filename = documentFilenameAt(parsed);
     if (!filename.ok) return undefined;
     const root = source.scheme === "space" ? "" : joinPath(sourceRootOf(parsed), "");
-    if (source.scheme === "home" || (source.scheme === "space" && !visibleMountedPath(source.path)))
+    if (source.scheme === "home" || (source.scheme === "space" && !spaceExportPath(source.path)))
       return undefined;
     let prefix = source.scheme === "space" ? [] : this.roots.get(root)?.split("/");
     let matched = prefix ? 0 : -1;
@@ -142,7 +144,7 @@ export class ExportLinkScope implements DocumentLinkScope {
     return [
       ...prefix,
       ...path.slice(matched).map((segment) => readSegment(segment).name),
-      `${name}.${filetype === "markdown" ? "md" : extension}`,
+      exportFilename(name, extension, filetype),
     ].join("/");
   }
 }

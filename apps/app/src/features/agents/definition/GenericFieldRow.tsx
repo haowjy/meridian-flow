@@ -69,7 +69,7 @@ function readValueAtPath(
 
 const INPUT_CLASS = cn(
   PROPERTY_FIELD_CLASS,
-  "min-h-7 w-full border-border-subtle bg-background py-1 leading-4 text-foreground disabled:opacity-60 max-md:min-h-10",
+  "min-h-7 w-full border-border-subtle bg-ink-fill py-1 leading-4 text-foreground disabled:opacity-60 max-md:min-h-10",
 );
 
 /**

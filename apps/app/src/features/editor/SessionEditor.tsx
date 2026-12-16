@@ -31,7 +31,6 @@ import {
   setInlineCommentDisplay,
   setInlineCommentRevealHandler,
 } from "@/core/editor/extensions/comment-conversion";
-import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { getLinkSurface } from "@/core/editor/links/editor";
@@ -67,9 +66,7 @@ import {
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
   DocumentSubheaderSlotHost,
-  DocumentToolbarSlotHost,
   useBottomDockMounted,
-  useToolbarTaken,
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
@@ -101,9 +98,6 @@ export type EditorSurfaceOptions = {
   ariaLabel?: string;
   localContentReady?: boolean;
   held?: boolean;
-  fold?: SourcePrefixFold | null;
-  livePreview?: boolean;
-  bodyStyle?: "source" | "reading" | "raw";
   paintPending?: boolean;
   lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
@@ -216,9 +210,6 @@ function ActiveSessionEditorView({
     active: hostActive = true,
     ariaLabel,
     held = false,
-    fold = null,
-    livePreview = false,
-    bodyStyle = "source",
     paintPending = false,
     lead = null,
     extraNotices = null,
@@ -352,16 +343,12 @@ function ActiveSessionEditorView({
       scrollMargin: { top: 8, bottom: 56, left: 0, right: 0 },
       scrollThreshold: { top: 8, bottom: 56, left: 0, right: 0 },
       attributes: {
-        class: cn(
-          editorProseClass(showToolbar ? "docked" : "none"),
-          bodyStyle === "reading" && "definition-body-prose",
-          bodyStyle === "raw" && "definition-raw-prose",
-        ),
+        class: editorProseClass(showToolbar ? "docked" : "none"),
         "aria-label": ariaLabel ?? t`Collaborative document editor`,
         "aria-describedby": leaveHintId,
       },
     }),
-    [ariaLabel, bodyStyle, showToolbar, leaveHintId],
+    [ariaLabel, showToolbar, leaveHintId],
   );
 
   const editor = useMountedEditor({
@@ -377,8 +364,6 @@ function ActiveSessionEditorView({
       editable: effectiveEditable,
       editorProps,
       publishPresence: active,
-      fold,
-      livePreview,
     },
   });
 
@@ -628,7 +613,6 @@ function ActiveSessionEditorView({
           <EditorCanvas
             editor={editor}
             hideBody={paintPending}
-            definitionSurface={bodyStyle === "reading" || bodyStyle === "raw"}
             active={active}
             commentMargin={editorComments.rightColumnOpen}
             hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
@@ -806,7 +790,6 @@ export function PendingEditorShell({
 function EditorCanvas({
   editor,
   hideBody = false,
-  definitionSurface = false,
   active,
   commentMargin = false,
   hasChapterComments = false,
@@ -823,7 +806,6 @@ function EditorCanvas({
 }: {
   editor: Editor | null;
   hideBody?: boolean;
-  definitionSurface?: boolean;
   active: boolean;
   commentMargin?: boolean;
   hasChapterComments?: boolean;
@@ -839,7 +821,6 @@ function EditorCanvas({
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
   const touch = useCoarsePointer();
-  const taken = useToolbarTaken() && active;
   const hasBottomDock = useBottomDockMounted() && active;
   useEffect(
     () =>
@@ -854,7 +835,6 @@ function EditorCanvas({
       notices={notices}
       toolbarLeading={active ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
-      toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTrailing={
         active ? (
           <div className="flex min-w-0 items-center gap-1">
@@ -875,15 +855,7 @@ function EditorCanvas({
     >
       {referencesPanel}
       {editor && lead ? (
-        <div
-          className={cn(
-            editorProseHorizontalInset,
-            "shrink-0 pt-5",
-            definitionSurface && "definition-lead",
-          )}
-        >
-          {lead}
-        </div>
+        <div className={cn(editorProseHorizontalInset, "shrink-0 pt-5")}>{lead}</div>
       ) : null}
       {editor ? (
         <EditorContent

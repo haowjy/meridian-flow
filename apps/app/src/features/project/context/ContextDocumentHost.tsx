@@ -1,4 +1,5 @@
 import { Trans } from "@lingui/react/macro";
+import { packageFileSegment } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { scratchListOf } from "@/client/query/useProjectTree";
@@ -76,8 +77,8 @@ export function ContextDocumentHost({
       }
     }
     const definition =
-      document.kind === "tracked" && document.schemaType === "code"
-        ? definitionTargetOf(document.scheme, document.path)
+      document.kind === "tracked" && document.filetype === "markdown"
+        ? definitionTargetOf(document.scheme, packageFileSegment(document.path, document.filetype))
         : null;
     const editorViewProps: EditorViewProps = {
       projectId: sessionProjectId,

@@ -37,18 +37,23 @@ export async function writeFirstText(
   documentId: string,
   text: string,
 ): Promise<void> {
-  const [{ readCodeBlock }, { roomSchema }] = await Promise.all([
-    import("@meridian/loro-prosemirror"),
-    import("@/core/editor/room-content"),
-  ]);
+  const [{ mdxCodec }, { isEmptyDocument, withBlockIds }, { roomSchema, roomContent }] =
+    await Promise.all([
+      import("@meridian/markup"),
+      import("@meridian/prosemirror-schema"),
+      import("@/core/editor/room-content"),
+    ]);
   const lease = registry.admit(projectId as ProjectId, documentId as DocumentId);
   const owner = `first-text:${documentId}`;
   registry.retain(owner, [lease]);
   try {
     const session = await registry.get(lease);
     await session.whenLocalPersistenceSynced();
-    if (readCodeBlock(session.docs, roomSchema())?.textContent) return;
-    session.writeCodeText(text, "source");
+    const schema = roomSchema();
+    if (!isEmptyDocument(roomContent(session.docs).content.content)) return;
+    session.writeDocument(
+      withBlockIds(schema.topNodeType.create(null, mdxCodec({ schema }).parse(text).blocks)),
+    );
   } finally {
     registry.release(owner);
   }
