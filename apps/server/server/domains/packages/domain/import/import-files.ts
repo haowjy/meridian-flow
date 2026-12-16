@@ -47,7 +47,10 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     return roots.get("");
   };
 
-  const dropped: { path: string; reason: "non-text" | "too-large" | "unstable-path" }[] = [];
+  const dropped: {
+    path: string;
+    reason: "non-text" | "too-large" | "unstable-path" | "unowned";
+  }[] = [];
   const usablePath = (path: string, source: string) => {
     if (
       isPackagePath(path) &&
@@ -127,12 +130,12 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     const owner = ownerOf(source);
     // Flow writes its own import record; an upstream copy is never stored.
     if (replaced.has(source) || source === IMPORT_RECORD_PATH) continue;
-    if (
-      owner !== undefined
-        ? !selected(owner)
-        : keepOnlySelected && source !== MANIFEST_PATH && !ROOT_LICENSE_FILE.test(source)
-    )
+    if (owner !== undefined) {
+      if (!selected(owner)) continue;
+    } else if (keepOnlySelected && source !== MANIFEST_PATH && !ROOT_LICENSE_FILE.test(source)) {
+      dropped.push({ path: source, reason: "unowned" });
       continue;
+    }
     const text = textOf(source, tree[source]);
     if (text === undefined) continue;
     const root = owner === undefined ? undefined : items.get(owner)?.skill_root;

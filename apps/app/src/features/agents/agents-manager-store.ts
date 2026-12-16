@@ -153,6 +153,31 @@ export function importFetchErrorMessage(code: string): string {
   }
 }
 
+export function leftOutReason(reason: string): string {
+  switch (reason) {
+    case "command-not-run":
+      return t`Commands aren't run in Flow`;
+    case "hooks-not-run":
+      return t`Hooks aren't run in Flow`;
+    case "mcp-not-run":
+      return t`MCP servers aren't imported`;
+    case "non-text":
+      return t`Not a text file`;
+    case "too-large":
+      return t`Over 2 MB`;
+    case "link":
+      return t`Symbolic link`;
+    case "unstable-path":
+      return t`Path name isn't supported`;
+    case "plugin-not-in-tree":
+      return t`Not in this repository`;
+    case "unowned":
+      return t`Not part of any Agent or skill`;
+    default:
+      return reason;
+  }
+}
+
 export function openAgentsManager(
   projectId: string,
   selection?: Extract<AgentsManagerSelection, { kind: "builtin" | "package" }>,
@@ -303,6 +328,13 @@ export function cancelImportInspect(projectId: string) {
     write(projectId, { ...current, phase: { ...phase, checking: false } });
 }
 
+export function setImportLevel(projectId: string, level: AgentsLevel) {
+  const current = read(projectId);
+  if (current.phase.kind !== "review" || current.phase.checking) return;
+  if (current.phase.level === level) return;
+  write(projectId, { ...current, phase: { ...current.phase, level } });
+}
+
 export function toggleImportItem(projectId: string, sourcePath: string) {
   const current = read(projectId);
   if (current.phase.kind !== "review" || current.phase.checking) return;
@@ -328,8 +360,9 @@ export async function runAgentImport(
     ...(selected.size !== review.items.length ? { selection: [...selected] } : {}),
     ...(review.plugin ? { hint: { plugin: review.plugin } } : {}),
   };
+  const folder = review.levels[level]?.folder ?? review.folder;
   const record = await submit(
-    { level, folder: review.folder },
+    { level, folder },
     "upload" in source
       ? {
           ...request,
