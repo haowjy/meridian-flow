@@ -10,7 +10,14 @@ export function workDisplayName(work: WorkNaming): string {
   return work.isNoWork ? i18n._(NONE_MSG) : work.name;
 }
 
-export type WorkRef = { id: string; name: string; isNoWork?: boolean; projectId: string };
+export type WorkRef = {
+  id: string;
+  name: string;
+  isNoWork?: boolean;
+  projectId: string;
+  archivedAt?: string | Date | null;
+  deletedAt?: string | Date | null;
+};
 
 export type WorkHandleOf = (work: { id: string }) => string | null;
 

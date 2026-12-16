@@ -8,7 +8,7 @@ import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Chip } from "@/components/ui/chip";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
-import { ChooserMark, LabelNote } from "@/components/ui/marks";
+import { ChooserMark } from "@/components/ui/marks";
 import { focusPickerOnOpen } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { role } from "@/components/ui/roles";
@@ -49,6 +49,13 @@ export function WorkScopePicker({
           type="button"
           aria-expanded={open}
           aria-haspopup="dialog"
+          title={
+            ended
+              ? ended.deleted
+                ? t`${scopedName} (Deleted)`
+                : t`${scopedName} (Archived)`
+              : undefined
+          }
           className={cn(
             "focus-ring flex h-8 coarse:h-11 shrink-0 items-center gap-2 rounded-md bg-ink-fill px-2 text-left transition-colors hover:bg-ink-fill-strong popup-open:bg-ink-fill-strong",
             role.row,
@@ -63,9 +70,9 @@ export function WorkScopePicker({
                 className="min-w-0 font-medium"
               />
               {ended ? (
-                <LabelNote className="shrink-0">
-                  {ended.deleted ? <Trans>Deleted</Trans> : <Trans>Archived</Trans>}
-                </LabelNote>
+                <span className="sr-only">
+                  {ended.deleted ? <Trans>(Deleted)</Trans> : <Trans>(Archived)</Trans>}
+                </span>
               ) : null}
             </span>
           ) : (
