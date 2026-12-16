@@ -40,7 +40,6 @@ export function useNewDocument(
   const create = useCallback(
     async (folder: ProjectMenuFolder | null) => {
       if (!opener) return;
-      if (folder && !folder.writable) return;
       let list = actions.project;
       let parentId: string;
       if (folder) {
@@ -91,11 +90,7 @@ export function useNewDocument(
             workId: owner.workId,
             rootThreadId: owner.rootThreadId,
           }),
-          {
-            isCurrent,
-            focus: true,
-            ...(!folder ? { document: { kind: "new", documentId, name: made.name } } : {}),
-          },
+          { isCurrent, focus: true },
         );
         if (result.kind === "failed") throw result.error;
       });
