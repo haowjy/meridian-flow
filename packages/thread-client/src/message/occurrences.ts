@@ -55,15 +55,27 @@ export function parseReferenceNodeAttrs(
   return null;
 }
 
-export function referenceSpelling(value: {
-  kind: "document" | "folder";
-  uri: string;
-  label: string;
-}): string {
+type SpelledReference = { kind: "document" | "folder"; uri: string; label: string };
+
+export function referenceSpelling(value: SpelledReference): string {
   return formatMarkdownLink(
     value.label,
     spellDocumentHref(null, { kind: value.kind, uri: value.uri }),
   );
+}
+
+/** The spelling of a reference inside a table, whose cells are stored as HTML. */
+export function referenceHtmlSpelling(
+  value: SpelledReference,
+  options: { code?: boolean } = {},
+): string {
+  const href = spellDocumentHref(null, { kind: value.kind, uri: value.uri });
+  const label = escapeHtmlText(value.label);
+  return `<a href="${escapeHtmlText(href).replaceAll('"', "&quot;")}">${options.code ? `<code>${label}</code>` : label}</a>`;
+}
+
+function escapeHtmlText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 export function referenceOccurrence(value: ParsedReferenceNode): ReferenceOccurrence {

@@ -256,6 +256,11 @@ export const composerNodes = {
   hard_break: documentNodes.hard_break,
   horizontal_rule: withoutBlockId(documentNodes.horizontal_rule),
   code_block: withoutBlockId(documentNodes.code_block),
+  image: documentNodes.image,
+  table: withoutBlockId(documentNodes.table),
+  table_row: withoutBlockId(documentNodes.table_row),
+  table_header: withoutBlockId(documentNodes.table_header),
+  table_cell: withoutBlockId(documentNodes.table_cell),
   reference: documentNodes.reference,
   composerSkill: composerSkillNodeSpec,
 } satisfies Record<string, NodeSpec>;

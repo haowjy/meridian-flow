@@ -9,7 +9,7 @@ export const commentBlockCodec: BlockCodec<MdastCommentBlock> = {
   },
 
   parse(ast, ctx) {
-    if (ast.type !== "commentBlock") return null;
+    if (ast.type !== "commentBlock" || !ctx.schema.nodes.comment_block) return null;
     const value = typeof ast.value === "string" ? ast.value : "";
     return ctx.schema.node(
       "comment_block",

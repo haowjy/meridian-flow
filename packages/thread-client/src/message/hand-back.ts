@@ -11,18 +11,35 @@ type InlinePlaceholder = {
   fallbackText: string;
 };
 
-function spelledLabel(text: string): string {
-  if (!text.startsWith("[")) return text;
+function parseSpelledReference(text: string): { label: string; htmlCode: boolean } {
+  if (text.startsWith("<a ")) {
+    const start = text.indexOf(">");
+    const end = text.lastIndexOf("</a>");
+    if (start !== -1 && end > start) {
+      let inner = text.slice(start + 1, end);
+      const htmlCode = inner.startsWith("<code>") && inner.endsWith("</code>");
+      if (htmlCode) inner = inner.slice("<code>".length, -"</code>".length);
+      return {
+        label: inner
+          .replaceAll("&lt;", "<")
+          .replaceAll("&gt;", ">")
+          .replaceAll("&quot;", '"')
+          .replaceAll("&amp;", "&"),
+        htmlCode,
+      };
+    }
+  }
+  if (!text.startsWith("[")) return { label: text, htmlCode: false };
   let label = "";
   for (let index = 1; index < text.length; index += 1) {
     const character = text[index] as string;
     if (character === "\\" && index + 1 < text.length) {
       index += 1;
       label += text[index];
-    } else if (character === "]") return label;
+    } else if (character === "]") return { label, htmlCode: false };
     else label += character;
   }
-  return text;
+  return { label: text, htmlCode: false };
 }
 
 function replaceSentinelsWithFallback(
@@ -100,9 +117,20 @@ function normalizeInlines(
       continue;
     }
     if (node.type === "image") {
-      const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
       const src = typeof node.attrs?.src === "string" ? node.attrs.src : "";
-      out.push(...expandText(`![${alt}](${src})`, placeholders, sentinel));
+      if (!src) continue;
+      out.push({
+        type: "image",
+        attrs: {
+          src,
+          alt: typeof node.attrs?.alt === "string" ? node.attrs.alt : null,
+          title: typeof node.attrs?.title === "string" ? node.attrs.title : null,
+          width:
+            typeof node.attrs?.width === "number" && Number.isFinite(node.attrs.width)
+              ? node.attrs.width
+              : null,
+        },
+      });
       continue;
     }
     if (node.content) out.push(...normalizeInlines(node.content, placeholders, sentinel));
@@ -129,10 +157,11 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   const sentinel = createSentinel(rawText);
   const placeholders: InlinePlaceholder[] = [];
   let markdown = "";
-  const pushPlaceholder = (node: MessageInlineNode, fallbackText: string) => {
+  const pushPlaceholder = (node: MessageInlineNode, fallbackText: string, wrapCode = false) => {
     const id = placeholders.length;
     placeholders.push({ node, fallbackText });
-    markdown += sentinel.format(id);
+    const token = sentinel.format(id);
+    markdown += wrapCode ? `<code>${token}</code>` : token;
   };
 
   for (const block of blocks) {
@@ -148,27 +177,31 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
       );
     } else if (block.kind === "folder") {
       if (parseRequestId(block.folderId)) {
+        const { label, htmlCode } = parseSpelledReference(block.text);
         pushPlaceholder(
           referenceNode({
             kind: "folder",
             folderId: block.folderId,
             uri: block.uri,
-            label: spelledLabel(block.text),
+            label,
           }),
           block.text,
+          htmlCode,
         );
       } else {
         markdown += block.text;
       }
     } else if (parseRequestId(block.documentId)) {
+      const { label, htmlCode } = parseSpelledReference(block.text);
       pushPlaceholder(
         referenceNode({
           kind: "document",
           documentId: block.documentId,
           uri: block.uri,
-          label: spelledLabel(block.text),
+          label,
         }),
         block.text,
+        htmlCode,
       );
     } else {
       markdown += block.text;
@@ -180,35 +213,65 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   const parsed = codec.parseWithBlockRanges(markdown);
   if (parsed.blocks.length === 0) return [{ type: "paragraph" }];
 
+  const normalizeBlockJson = (json: MessageDoc): MessageDoc | null => {
+    if (json.type === "paragraph") {
+      const content = normalizeInlines(json.content, placeholders, sentinel);
+      return {
+        type: "paragraph",
+        ...(json.attrs ? { attrs: json.attrs } : {}),
+        ...(content.length ? { content } : {}),
+      };
+    }
+    if (json.type === "code_block") {
+      return normalizeCodeBlock(json, placeholders, sentinel);
+    }
+    if (json.type === "horizontal_rule") {
+      return { type: "horizontal_rule", ...(json.attrs ? { attrs: json.attrs } : {}) };
+    }
+    if (json.type === "table") {
+      const rows = (json.content ?? [])
+        .filter((row) => row.type === "table_row")
+        .map((row) => ({
+          type: "table_row",
+          ...(row.attrs ? { attrs: row.attrs } : {}),
+          content: (row.content ?? [])
+            .filter((cell) => cell.type === "table_header" || cell.type === "table_cell")
+            .map((cell) => {
+              const cellContent = (cell.content ?? [])
+                .map(normalizeBlockJson)
+                .filter((block): block is MessageDoc => block !== null);
+              return {
+                type: cell.type,
+                ...(cell.attrs ? { attrs: cell.attrs } : {}),
+                content: cellContent.length ? cellContent : [{ type: "paragraph" }],
+              };
+            }),
+        }))
+        .filter((row) => row.content.length > 0);
+      return rows.length
+        ? { type: "table", ...(json.attrs ? { attrs: json.attrs } : {}), content: rows }
+        : null;
+    }
+    return null;
+  };
+
   const out: MessageDoc[] = [];
   parsed.blocks.forEach((pmBlock, index) => {
     const json = pmBlock.toJSON() as MessageDoc;
     const range = parsed.blockRanges[index] ?? null;
-    let emitted: MessageDoc[];
-    if (json.type === "paragraph") {
-      const content = normalizeInlines(json.content, placeholders, sentinel);
-      emitted = [
-        {
-          type: "paragraph",
-          ...(json.attrs ? { attrs: json.attrs } : {}),
-          ...(content.length ? { content } : {}),
-        },
-      ];
-    } else if (json.type === "code_block") {
-      emitted = [normalizeCodeBlock(json, placeholders, sentinel)];
-    } else if (json.type === "horizontal_rule") {
-      emitted = [{ type: "horizontal_rule", ...(json.attrs ? { attrs: json.attrs } : {}) }];
-    } else {
-      const raw = range
-        ? markdown.slice(range.from, range.to)
-        : codec
-            .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
-            .map((entry) => entry.body)
-            .join("\n\n");
-      const content = expandText(raw.replace(/\r\n?/g, "\n"), placeholders, sentinel);
-      emitted = [content.length ? { type: "paragraph", content } : { type: "paragraph" }];
+    const normalized = normalizeBlockJson(json);
+    if (normalized) {
+      out.push(normalized);
+      return;
     }
-    out.push(...emitted);
+    const raw = range
+      ? markdown.slice(range.from, range.to)
+      : codec
+          .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
+          .map((entry) => entry.body)
+          .join("\n\n");
+    const content = expandText(raw.replace(/\r\n?/g, "\n"), placeholders, sentinel);
+    out.push(content.length ? { type: "paragraph", content } : { type: "paragraph" });
   });
   return out;
 }
@@ -226,6 +289,8 @@ function hasContent(node: MessageDoc): boolean {
   if (
     node.type === "composerSkill" ||
     node.type === "reference" ||
+    node.type === "image" ||
+    node.type === "table" ||
     node.type === "hard_break" ||
     node.type === "horizontal_rule"
   )

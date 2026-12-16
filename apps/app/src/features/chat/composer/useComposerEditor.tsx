@@ -43,11 +43,6 @@ import "@/features/editor/editor.css";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import type { DropDoor } from "@/core/editor/landing/drop-plan";
-import {
-  LINK_ADDRESS_ATTRIBUTE,
-  LINK_PROJECT_ATTRIBUTE,
-  LINK_REF_ATTRIBUTE,
-} from "@/core/editor/links";
 import { sanitizePastedHTML } from "@/core/editor/sanitize-paste";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
@@ -68,89 +63,24 @@ export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow)
   return schema.nodeFromJSON(composerReferenceContent(pickedRowReference(row)));
 }
 
-function tableToMarkdownLines(table: HTMLTableElement): string[] {
-  const rows = Array.from(table.querySelectorAll("tr")).map((tr) =>
-    Array.from(tr.children)
-      .filter((el) => el.tagName === "TH" || el.tagName === "TD")
-      .map((cell) => (cell.textContent ?? "").trim().replace(/\|/g, "\\|").replace(/\s+/g, " ")),
-  );
-  const nonEmpty = rows.filter((row) => row.length > 0);
-  if (nonEmpty.length === 0) return [];
-  const cols = Math.max(...nonEmpty.map((row) => row.length));
-  const pad = (row: string[]) => [...row, ...Array(Math.max(0, cols - row.length)).fill("")];
-  const header = pad(nonEmpty[0] ?? []);
-  const lines = [
-    `| ${header.join(" | ")} |`,
-    `| ${header.map(() => "---").join(" | ")} |`,
-    ...nonEmpty.slice(1).map((row) => `| ${pad(row).join(" | ")} |`),
-  ];
-  return lines;
-}
-
-function imageElementToReferenceOrMarkdown(doc: Document, el: Element): HTMLElement | Text | null {
-  const img = el.tagName === "IMG" ? el : el.querySelector("img");
-  const ref = img?.getAttribute(LINK_REF_ATTRIBUTE) ?? el.getAttribute(LINK_REF_ATTRIBUTE) ?? null;
-  const project =
-    img?.getAttribute(LINK_PROJECT_ATTRIBUTE) ?? el.getAttribute(LINK_PROJECT_ATTRIBUTE) ?? null;
-  const address =
-    img?.getAttribute(LINK_ADDRESS_ATTRIBUTE) ?? el.getAttribute(LINK_ADDRESS_ATTRIBUTE) ?? null;
-  const src = address ?? img?.getAttribute("data-remote-src") ?? img?.getAttribute("src") ?? "";
-  const alt = img?.getAttribute("alt") ?? "";
-  const parsedRef = parseLinkRef(ref);
-  if (parsedRef?.kind === "doc") {
-    const a = doc.createElement("a");
-    const label = alt || src.split("/").filter(Boolean).at(-1) || "image";
-    a.setAttribute("data-meridian-link", src || `space://assets/${label}`);
-    if (ref) a.setAttribute(LINK_REF_ATTRIBUTE, ref);
-    if (project) a.setAttribute(LINK_PROJECT_ATTRIBUTE, project);
-    if (address) a.setAttribute(LINK_ADDRESS_ATTRIBUTE, address);
-    a.textContent = label;
-    return a;
-  }
-  if (src) return doc.createTextNode(`![${alt}](${src})`);
-  return alt ? doc.createTextNode(alt) : null;
-}
-
-/**
- * Converts document-only HTML elements (tables, figures, images) into composer-native
- * references or Markdown text before ProseMirror parses the pasted HTML.
- */
+/** Unwraps document-only `<figure>` elements into a paragraph holding their `<img>` and caption. */
 function transformComposerPastedHTML(html: string): string {
-  if (!/<(?:img|figure|table)\b/i.test(html)) return html;
+  if (!/<figure\b/i.test(html)) return html;
   const parsed = new DOMParser().parseFromString(html, "text/html");
   for (const figure of Array.from(parsed.body.querySelectorAll("figure"))) {
-    const replacement = imageElementToReferenceOrMarkdown(parsed, figure);
+    const img = figure.querySelector("img");
     const caption = (
       figure.getAttribute("data-caption") ??
       figure.querySelector("figcaption")?.textContent ??
       ""
     ).trim();
     const p = parsed.createElement("p");
-    if (replacement) p.appendChild(replacement);
+    if (img) p.appendChild(img);
     if (caption) {
-      if (replacement) p.appendChild(parsed.createTextNode(` ${caption}`));
+      if (img) p.appendChild(parsed.createTextNode(` ${caption}`));
       else p.appendChild(parsed.createTextNode(caption));
     }
     figure.replaceWith(p);
-  }
-  for (const img of Array.from(parsed.body.querySelectorAll("img"))) {
-    const replacement = imageElementToReferenceOrMarkdown(parsed, img);
-    if (replacement) img.replaceWith(replacement);
-    else img.remove();
-  }
-  for (const table of Array.from(parsed.body.querySelectorAll("table"))) {
-    const lines = tableToMarkdownLines(table);
-    if (lines.length === 0) {
-      table.remove();
-      continue;
-    }
-    const fragment = parsed.createDocumentFragment();
-    for (const line of lines) {
-      const p = parsed.createElement("p");
-      p.textContent = line;
-      fragment.appendChild(p);
-    }
-    table.replaceWith(fragment);
   }
   return parsed.body.innerHTML;
 }
@@ -193,6 +123,45 @@ function normalizePastedComposerSlice(
       }
       const plain = href ? formatMarkdownLink(label || href, href) : label;
       return plain ? schema.text(plain, node.marks) : null;
+    }
+    if (node.type.name === "image") {
+      const src = String(node.attrs.src ?? "");
+      const alt = typeof node.attrs.alt === "string" ? node.attrs.alt : "";
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      const byRef =
+        parsedRef?.kind === "doc"
+          ? catalog?.resolveReference?.({ kind: "file", id: parsedRef.documentId })
+          : null;
+      const resolved = src ? resolveDocumentHref(src, "/") : null;
+      const row = byRef ?? (resolved ? catalog?.resolveUri?.(resolved.uri) : null);
+      if (row && row.action.reference.kind === "document") {
+        const target = row.action.reference;
+        changed = true;
+        return schema.nodes.reference.create(
+          {
+            href: storedHref({ kind: "document", uri: target.uri }, ""),
+            ref: `doc:${target.documentId}`,
+            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
+            label: alt || target.label,
+          },
+          null,
+          node.marks,
+        );
+      }
+      if (parsedRef?.kind === "doc" && src) {
+        changed = true;
+        return schema.nodes.reference.create(
+          {
+            href: src,
+            ref: `doc:${parsedRef.documentId}`,
+            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
+            label: alt || src.split("/").filter(Boolean).at(-1) || "image",
+          },
+          null,
+          node.marks,
+        );
+      }
+      return node;
     }
     if (node.isLeaf) return node;
     const children: PMNode[] = [];
@@ -432,7 +401,11 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       let hasBreak = doc.childCount > 1;
       if (!hasBreak) {
         doc.descendants((node) => {
-          if (node.type.name === "hard_break") {
+          if (
+            node.type.name === "hard_break" ||
+            node.type.name === "table" ||
+            node.type.name === "image"
+          ) {
             hasBreak = true;
             return false;
           }
