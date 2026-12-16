@@ -190,7 +190,7 @@ export function MainTabStrip({
           </div>
         ) : null}
       </div>
-      {current ? null : (
+      {current || kind === "chat" ? null : (
         <BandIconButton
           label={newLabel}
           // aria-disabled, not disabled: the tooltip has to say why it can't run.

@@ -193,7 +193,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const sideChat = side.item?.kind === "chat" ? side.item : null;
   const chatThread = useHostChatId();
   const chatOnScreen = useChatOnScreen();
-  const chatRecents = mainChat?.kind === "chat-recents";
+  const chatRecents = mainChat?.kind === "chat-recents" || mainChat?.kind === "new";
   const chatInMain = mainChat !== null && !chatRecents;
   const chatHost: SlotGridHost = {
     key: "chat",
@@ -284,7 +284,6 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               open={open}
               landing
               onShowRecents={() => void chat.openChatRecents()}
-              onNew={canEditSpace ? () => void chat.openNewChat() : undefined}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />

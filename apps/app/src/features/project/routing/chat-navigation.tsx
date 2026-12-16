@@ -76,16 +76,16 @@ export function useProjectChatNavigation({
       openChat,
       openNewChat: async (options?: { replace?: boolean; focus?: boolean }) => {
         if (options?.focus !== false) setNewChatRequest(nextFocusRequestId.current++);
-        return latest.current.mainKind === "new"
+        return latest.current.mainKind === "chat-recents" || latest.current.mainKind === "new"
           ? ({ kind: "applied" } as const)
-          : go({ kind: "new-chat" }, { replace: options?.replace ?? false });
+          : go({ kind: "chat-recents" }, { replace: options?.replace ?? false });
       },
       openChatRecents: async (options?: { replace?: boolean }) =>
         latest.current.mainKind === "chat-recents"
           ? ({ kind: "applied" } as const)
           : go({ kind: "chat-recents" }, { replace: options?.replace ?? false }),
       acceptCreatedChat: (threadId: string) => {
-        if (latest.current.mainKind === "new")
+        if (latest.current.mainKind === "new" || latest.current.mainKind === "chat-recents")
           void go({ kind: "chat", chatId: threadId }, { replace: false });
         else remember(threadId);
       },
@@ -104,7 +104,7 @@ export function useProjectChatNavigation({
   useMissingChatFallback(accountId, surfaceThreadId, () => {
     remember(null);
     if (surfaceThreadId) dropMainTabChat(accountId, projectId, surfaceThreadId);
-    if (latest.current.urlChatId) void go({ kind: "new-chat" }, { replace: true });
+    if (latest.current.urlChatId) void go({ kind: "chat-recents" }, { replace: true });
   });
 
   const newChatFocusRequestId = newChatRequest;

@@ -233,7 +233,7 @@ function OpenInMainButton({ onOpen }: { onOpen: () => void }) {
 }
 
 function renderActiveView(props: MobileProjectProps) {
-  if (props.chatDisplay?.kind === "chat-recents")
+  if (props.chatDisplay?.kind === "chat-recents" || props.chatDisplay?.kind === "new")
     return <RecentChatsLanding projectId={props.projectId} />;
   if (props.chatDisplay) {
     return (

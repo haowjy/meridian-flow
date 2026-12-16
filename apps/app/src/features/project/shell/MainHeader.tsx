@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { History, Home, MessageSquare, PenLine } from "lucide-react";
+import { Home, MessageSquare, PenLine } from "lucide-react";
 import type { ReactNode } from "react";
 import type { MainTab, MainTabKind } from "@/client/project-shell/main-tabs";
 import { AppStatus } from "@/components/app/AppStatus";
@@ -101,7 +101,7 @@ function RecentlyOpenedDoor({
 }) {
   return (
     <BandIconButton
-      label={kind === "chat" ? t`Recent chats` : t`Browse files`}
+      label={kind === "chat" ? t`Chat home` : t`Browse files`}
       active={active}
       data-recents-door
       onClick={(event) => {
@@ -110,7 +110,7 @@ function RecentlyOpenedDoor({
         if (focused) holdFocus(() => document.querySelector("[data-recents-door][aria-current]"));
       }}
     >
-      {kind === "chat" ? <History aria-hidden /> : <Home aria-hidden />}
+      <Home aria-hidden />
     </BandIconButton>
   );
 }
