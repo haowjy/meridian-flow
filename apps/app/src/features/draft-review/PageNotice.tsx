@@ -3,6 +3,7 @@ import {
   DocumentBottomNoticePortal,
   useHasBottomNoticeHost,
 } from "@/features/editor/document-state-slot";
+import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import { DraftNoticeLine, useDocumentNotice } from "./CommandNotice";
 import { useDraftPage } from "./review-mode";
@@ -46,3 +47,18 @@ export function PageNotice({
 const pageProse = (foot: HTMLElement) =>
   foot.closest("[data-paint-frame]")?.querySelector<HTMLElement>('[contenteditable="true"]') ??
   null;
+
+/** A chat in the main pane stands where the landing would: it shows the notices sent there. */
+export function ChatPaneNotice({ projectId }: { projectId: string }) {
+  const inMain = useOptionalPanePlace() === "main";
+  const notice = useDocumentNotice(projectId, null);
+  if (!inMain || !notice) return null;
+  return (
+    <div className="mb-2 flex justify-center">
+      <DraftNoticeLine
+        notice={notice}
+        className="surface-float max-w-full rounded-full pr-1 pl-3"
+      />
+    </div>
+  );
+}

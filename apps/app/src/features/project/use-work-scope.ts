@@ -99,10 +99,8 @@ export function useShowWorkDraft(projectId: string) {
     (target: ShownWorkDraft) => {
       if (target.workId === work?.id && target.draftId === shownId)
         followSidebarVersion(accountId, projectId, target.draftId);
-      else {
-        enterScope(queryClient, accountId, projectId, target.draftId);
-        writeShownWorkDraft(accountId, projectId, target);
-      }
+      else enterScope(queryClient, accountId, projectId, target.draftId);
+      writeShownWorkDraft(accountId, projectId, target);
       writeTreeVersionChoice(accountId, projectId, "draft");
       writeProjectScope(accountId, projectId, target.workId);
     },

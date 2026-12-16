@@ -72,6 +72,7 @@ import {
   pickableAgents,
 } from "@/features/agents/creation-agent";
 import type { ComposerChatCommand, ComposerHandle } from "@/features/chat/composer";
+import { ChatPaneNotice } from "@/features/draft-review/PageNotice";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { LinkFollowDialog } from "@/features/links";
 import { FolderMenuContext } from "@/features/project/context/FolderMenu";
@@ -909,6 +910,7 @@ export function ChatView({
             <ChatSurface
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
+              notice={<ChatPaneNotice projectId={projectId} />}
               header={
                 mcpChangeLog ? (
                   <McpChangeLogHeader clientLabel={mcpChangeLog.clientLabel} />
