@@ -68,7 +68,7 @@ function getPillPresentation(
       dotClass: "bg-primary prose-check-pill-pulse",
       label: (
         <Trans>
-          Scoring {done} of {total}
+          Checking {done} of {total}
         </Trans>
       ),
     };
