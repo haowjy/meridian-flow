@@ -40,6 +40,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
@@ -112,7 +113,7 @@ export function AgentsSource({
   const saves = usePackageSaves(projectId);
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId);
-  const entryActions = useEntryActions(projectId);
+  const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const registry = useDocumentSessionRegistry();
   const takeUpstream = usePackageReverts(projectId);
 
@@ -819,7 +820,7 @@ function NewLevelFileRow({
   onCreated: (nodeId: string) => void;
   onDone: () => void;
 }) {
-  const actions = useEntryActions(projectId);
+  const actions = useEntryActions(projectId, LIVE_VERSION);
   const registry = useDocumentSessionRegistry();
   const list = level === "user" ? actions.account : actions.project;
   const rootPath = `/${agentsRootOf(level).path}`;

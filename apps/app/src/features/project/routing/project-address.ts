@@ -1,9 +1,15 @@
-import { makeAddress, PERSONAL_SPACE_ALIAS, visibleMountedPath } from "@meridian/contracts/address";
+import {
+  makeAddress,
+  mountMode,
+  PERSONAL_SPACE_ALIAS,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import { agentsRootOf } from "@meridian/contracts/agents";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import {
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
+  sourceAddress,
 } from "@meridian/contracts/protocol";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
 import type { ReviewTarget } from "@/features/draft-review/review-mode";
@@ -13,6 +19,13 @@ export type ProjectDestination =
   | { kind: "chat"; chatId: string }
   | { kind: "document"; scheme: ProjectContextTreeScheme; path: string; mountAlias?: string }
   | { kind: "trashed"; documentId: string };
+
+export function canDraftContextDocument(document: {
+  scheme: ProjectContextTreeScheme;
+  path: string;
+}) {
+  return mountMode(sourceAddress(document.scheme, document.path)) === "draftable";
+}
 
 export type ProjectAddress = {
   projectId: string;
@@ -151,7 +164,8 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
     if (query.getAll(key).length > 1) return { kind: "invalid", reason: `duplicate:${key}` };
   }
   const document = destination.kind === "document";
-  const itemKey = document ? query.get("item") || undefined : undefined;
+  const itemKey =
+    document && canDraftContextDocument(destination) ? query.get("item") || undefined : undefined;
   const review = itemKey ? query.get("review") || undefined : undefined;
   const changeId = review ? query.get("change") || undefined : undefined;
   const ownerParam = query.get("owner");
@@ -202,7 +216,7 @@ export function projectAddressHref(address: ProjectAddress): string {
   const query = new URLSearchParams();
   if (d.kind === "document") {
     if (address.owner) query.set("owner", address.owner);
-    if (address.itemKey) {
+    if (address.itemKey && canDraftContextDocument(d)) {
       query.set("item", address.itemKey);
       if (address.review) {
         query.set("review", address.review);

@@ -1,10 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
-import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
-import {
-  type SourceOwnerHandle,
-  sourceMount,
-  UNOWNED_SOURCE_SCHEMES,
-} from "@meridian/contracts/protocol";
+import { visibleMountedPath } from "@meridian/contracts/address";
+import { type SourceOwnerHandle, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
@@ -12,7 +8,6 @@ import { readOwnerFate } from "../../shared/draft-owner.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
-import { sourceDestination } from "../file-policy/index.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
 import type { ScratchLineage, ScratchLineages, TreeList, TreeListStore } from "../tree/index.js";
 import { contextSpaceMounts, resolveSpaceMount } from "../tree/index.js";
@@ -91,24 +86,17 @@ interface AdapterAssembly {
   owner: { projectId: string; userId: string };
 }
 
-function placementFor(
-  assembly: AdapterAssembly,
-  scheme: ContextScheme,
-  mountedMode?: "read" | "edit",
-): ContextPlacement {
+function placementFor(assembly: AdapterAssembly, mountedMode?: "read" | "edit"): ContextPlacement {
   const { thread } = assembly;
   if (!thread || mountedMode === "read") return { kind: "live" };
-  const destination =
-    thread.destination ??
-    sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
-  const draft = {
+  if ((thread.destination?.kind ?? thread.writeMode) !== "draft") return { kind: "live" };
+  return {
+    kind: "draft",
     owner: thread.draftOwner.owner,
     draftId: thread.draftOwner.draftId,
     threadId: thread.threadId as ThreadId,
     userId: assembly.owner.userId as UserId,
   };
-  if (destination.kind === "draft") return { kind: "draft", ...draft };
-  return { kind: "live" };
 }
 
 function contextFsAdapter(
@@ -146,7 +134,7 @@ function contextFsAdapter(
       visiblePath: deps.mountedMode ? visibleMountedPath : undefined,
     }),
     userId: assembly.owner.userId,
-    placement: placementFor(assembly, deps.scheme, deps.mountedMode),
+    placement: placementFor(assembly, deps.mountedMode),
     documentSync: assembly.documentSync,
     links: assembly.links,
     documentCreation: assembly.documentCreation,

@@ -162,6 +162,7 @@ const CHANGE_COMMAND = {
   created: "create",
   folder: "create",
   moved: "move",
+  copied: "move",
   deleted: "delete",
 } as const satisfies Record<BashFileChange["change"], ToolCommand>;
 
@@ -176,6 +177,7 @@ function FileChangeIcon({ file }: { file: BashFileChange }) {
   switch (file.change) {
     case "edited":
       return <PenLine className={className} aria-hidden />;
+    case "copied":
     case "created":
       return <FilePlus2 className={className} aria-hidden />;
     case "folder":
@@ -222,9 +224,13 @@ function BashFileRow({ file }: { file: BashFileChange }) {
           <span className={verbClass}>{t`Created folder`}</span>
           <span className="min-w-0 truncate text-foreground">{fileName(file.path)}</span>
         </>
-      ) : file.change === "moved" ? (
+      ) : file.change === "moved" || file.change === "copied" ? (
         <>
-          <span className={verbClass}>{t`Moved ${fileName(file.from ?? file.path)} to`}</span>
+          <span className={verbClass}>
+            {file.change === "copied"
+              ? t`Copied ${fileName(file.from ?? file.path)} to`
+              : t`Moved ${fileName(file.from ?? file.path)} to`}
+          </span>
           <DocumentName
             path={file.path}
             name={describeModelMove(file.from ?? file.path, file.path).place}

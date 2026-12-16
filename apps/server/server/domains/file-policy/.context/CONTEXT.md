@@ -30,11 +30,12 @@ them, teach create placement to ask per path and resolve a setting change
 between authorization and confirmation. `ask` on a mount that cannot
 support a draft must not land in Live.
 
-A document operation gets its destination from the decision or grant, never
+Live ancestry decides whether a Space file is inside `.mars/`; a draft move
+cannot change its write mode. A document operation gets its destination from the decision or grant, never
 from the chat's write mode. Once the destination is a draft, no fallback to
-Live: absence in that draft matters. A proposed move between Scratch and
-Space changes folder ancestry but not the content's source and owner until
-Apply. A reader of a fork needs grants to the draft's origin and its document.
+Live: absence in that draft matters. A move across places copies, leaving the
+source's placement and owner unchanged. A reader of a fork needs grants to
+the draft's origin and its document.
 
 A through-mount read needs access in both Spaces; its edit cap applies to the
 writer and the model. Review may still show pending changes through a

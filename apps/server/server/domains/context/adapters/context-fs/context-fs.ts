@@ -177,8 +177,8 @@ export class ContextFS implements ContextSchemeAdapter {
     });
   }
 
-  private readTreeView(): TreeView {
-    return this.placement.readView(this.readView?.version);
+  private readTreeView(path?: string): TreeView {
+    return this.placement.readView(this.readView?.version, path);
   }
 
   private async findDocumentAt(view: TreeView, path: string): Promise<ContextDocument | null> {
@@ -189,7 +189,7 @@ export class ContextFS implements ContextSchemeAdapter {
   async stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
-    const view = this.readTreeView();
+    const view = this.readTreeView(path);
     const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
     if (!doc || !parsed.value) return Ok(null);
 
@@ -201,7 +201,7 @@ export class ContextFS implements ContextSchemeAdapter {
   ): Promise<Result<{ content: string; documentId?: string } | null, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
-    const view = this.readTreeView();
+    const view = this.readTreeView(path);
     const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
     if (!doc) return Ok(null);
     if (doc.fileType !== null) {
@@ -211,7 +211,7 @@ export class ContextFS implements ContextSchemeAdapter {
       };
     }
 
-    const read = await this.readVisibleMarkdown(doc.id);
+    const read = await this.readVisibleMarkdown(doc.id, path);
     if (!read.ok) return { ok: false, error: syncFault(read.error) };
     return Ok({ content: read.value, documentId: doc.id });
   }
@@ -224,7 +224,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
     if (!parsed.value) return Err({ code: "not_found" });
-    return this.placement.run(options?.origin, async (_target, view) => {
+    return this.placement.run(path, options?.origin, async (_target, view) => {
       const id = options?.documentId ?? (await this.findDocumentAt(view, path))?.id;
       if (!id) return Err({ code: "not_found" });
       const [located, sourceId] = await Promise.all([
@@ -311,7 +311,7 @@ export class ContextFS implements ContextSchemeAdapter {
     path: string,
     options?: ContextListOptions,
   ): Promise<Result<AdapterFileEntry[], AdapterFault>> {
-    const view = this.readTreeView();
+    const view = this.readTreeView(path);
     const folder = await this.store.resolveFolderAt(view, path);
     if (folder.kind === "not_found") return Err({ code: "not_found" });
     const folderId = folder.node?.id ?? null;
@@ -425,8 +425,11 @@ export class ContextFS implements ContextSchemeAdapter {
     const first = searchable[0];
     if (!first) return Ok({ files: [], totalFiles: 0, exact: true });
 
-    const viewOf = (documentId: string) =>
-      this.threadView(access.get(documentId)?.destination) ?? { destination: "live" as const };
+    const paths = new Map(searchable.map(({ id, path }) => [id, path]));
+    const viewOf = (id: string) =>
+      this.threadView(paths.get(id) ?? "", access.get(id)?.destination) ?? {
+        destination: "live" as const,
+      };
     const stored = async (ids: string[]) => {
       const groups = new Map<string, string[]>();
       for (const id of ids) {
@@ -514,23 +517,28 @@ export class ContextFS implements ContextSchemeAdapter {
   }
 
   private threadView(
+    path: string,
     decided?: FileDestination,
   ): ({ threadId: ThreadId } & EffectiveReadVersion) | null {
     const view = this.readView;
     if (!view) return null;
     const reader = { threadId: view.threadId as ThreadId };
     if (this.mountedMode === "read") return { ...reader, destination: "live" };
+    const mode = mountMode({ mount: sourceMount(this.scheme), path });
     const at =
       decided ??
-      view.destination ??
-      sourceDestination(view.writeMode, mountMode(sourceMount(this.scheme)), view.draftOwner);
+      (mode === "draftable" ? view.destination : undefined) ??
+      sourceDestination(view.writeMode, mode, view.draftOwner);
     return (decided || view.version !== "live") && at.kind === "draft"
       ? { ...reader, destination: "draft", draft: at.draftId }
       : { ...reader, destination: "live" };
   }
 
-  private async readVisibleMarkdown(documentId: string): Promise<Result<string, SyncError>> {
-    const view = this.threadView();
+  private async readVisibleMarkdown(
+    documentId: string,
+    path: string,
+  ): Promise<Result<string, SyncError>> {
+    const view = this.threadView(path);
     if (view) {
       const read = await this.documentSync.readEffectiveMarkdown({
         ...view,

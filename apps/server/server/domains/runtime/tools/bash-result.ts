@@ -11,6 +11,7 @@ const VERBS: Record<BashFileChange["change"], string> = {
   edited: "Edited",
   created: "Created",
   moved: "Moved",
+  copied: "Copied",
   deleted: "Deleted",
   folder: "Created folder",
 };

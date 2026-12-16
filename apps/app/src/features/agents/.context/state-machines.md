@@ -2,6 +2,9 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
+`.mars/` editors stay on Live even when a Work shows its draft. Package
+status, not draft review, reports what still needs a Save.
+
 ## Package Save word
 
 ```mermaid
