@@ -83,8 +83,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     async function appendTurn(input: {
       role: "user" | "assistant" | "compaction";
       blocks?: Array<{
-        blockType: "text" | "tool_use" | "tool_result";
+        blockType: "text" | "reasoning" | "tool_use" | "tool_result";
         modelText?: string | null;
+        textContent?: string | null;
         content: Record<string, unknown>;
       }>;
     }): Promise<Turn> {
@@ -114,6 +115,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             blockType: block.blockType,
             sequence,
             modelText: block.modelText ?? null,
+            textContent: block.textContent ?? null,
             content: block.content,
           })) as never,
         );
@@ -267,7 +269,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
     });
 
-    it("renders tool-only turns, includes the last exchange whole without truncation, and omits history hints when unreadable", async () => {
+    it("renders tool-only turns, includes only the last writer message and final assistant message whole, and omits history hints when unreadable", async () => {
       const a1 = await appendTurn({
         role: "assistant",
         blocks: [
@@ -282,10 +284,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ],
       });
       const longUserPrompt = `${"north south east west horizon ".repeat(300)}END_OF_USER_PROMPT`;
-      const longPlanReply = `${"one two three four five six seven eight ".repeat(1100)}END_OF_LONG_REPLY`;
+      const longFinalReply = `${"one two three four five six seven eight ".repeat(1100)}END_OF_LONG_REPLY`;
       const a2 = await appendTurn({
         role: "assistant",
-        blocks: [{ blockType: "text", modelText: longPlanReply, content: { text: longPlanReply } }],
+        blocks: [
+          { blockType: "text", modelText: longFinalReply, content: { text: longFinalReply } },
+        ],
       });
       await appendTurn({
         role: "user",
@@ -293,9 +297,54 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           { blockType: "text", modelText: longUserPrompt, content: { text: longUserPrompt } },
         ],
       });
-      const a4 = await appendTurn({
+      // Earlier assistant turn of the same reply (should be omitted from seed)
+      await appendTurn({
         role: "assistant",
-        blocks: [{ blockType: "text", modelText: longPlanReply, content: { text: longPlanReply } }],
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "EARLIER_ASSISTANT_TURN_TEXT",
+            content: { text: "EARLIER_ASSISTANT_TURN_TEXT" },
+          },
+        ],
+      });
+      // Final assistant turn with thinking, intermediary text before/between tool calls, and long final reply
+      const a5 = await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "reasoning",
+            textContent: "HIDDEN_THINKING_TEXT",
+            content: { text: "HIDDEN_THINKING_TEXT" },
+          },
+          {
+            blockType: "text",
+            modelText: "INTERMEDIARY_BEFORE_TOOL",
+            content: { text: "INTERMEDIARY_BEFORE_TOOL" },
+          },
+          {
+            blockType: "tool_use",
+            content: { toolCallId: "tc2", toolName: "edit", args: { path: "ch4.md" } },
+          },
+          {
+            blockType: "tool_result",
+            content: { toolCallId: "tc2", toolName: "edit", result: { ok: true } },
+          },
+          {
+            blockType: "text",
+            modelText: "INTERMEDIARY_BETWEEN_TOOLS",
+            content: { text: "INTERMEDIARY_BETWEEN_TOOLS" },
+          },
+          {
+            blockType: "tool_use",
+            content: { toolCallId: "tc3", toolName: "write", args: { path: "ch5.md" } },
+          },
+          {
+            blockType: "tool_result",
+            content: { toolCallId: "tc3", toolName: "write", result: { ok: true } },
+          },
+          { blockType: "text", modelText: longFinalReply, content: { text: longFinalReply } },
+        ],
       });
 
       const owner = await requireOwner();
@@ -311,7 +360,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         '[1] assistant\nTools: edit (expand: thread_history({"ref":"c14","expand":1}))',
       );
 
-      // Two consecutive assistant turns: does not pair [1] with [2], includes [2] whole
+      // Two consecutive assistant turns with no prior user turn: does not pair [1] with [2], includes [2] whole
       const consecutiveAssistant = await renderer.renderSeed({
         owner,
         cutoffTurn: a2,
@@ -326,18 +375,26 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         '- Earlier turns: thread_history({"ref":"c14","before":2})',
       );
 
-      // Paired exchange: both the long user message and huge final reply come through whole
-      const pairedLongExchange = await renderer.renderSeed({
+      // Multi-turn reply: shows [3] user whole + [5] assistant's final message whole, nothing in between
+      const multiTurnReply = await renderer.renderSeed({
         owner,
-        cutoffTurn: a4,
+        cutoffTurn: a5,
         destinationBinding: bindingWithTools(),
         inheritedBake: null,
       });
-      expect(pairedLongExchange.modelText).toContain("[3] user");
-      expect(pairedLongExchange.modelText).toContain("END_OF_USER_PROMPT");
-      expect(pairedLongExchange.modelText).toContain("[4] assistant");
-      expect(pairedLongExchange.modelText).toContain("END_OF_LONG_REPLY");
-      expect(pairedLongExchange.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
+      expect(multiTurnReply.modelText).toContain("[3] user");
+      expect(multiTurnReply.modelText).toContain("END_OF_USER_PROMPT");
+      expect(multiTurnReply.modelText).not.toContain("[4] assistant");
+      expect(multiTurnReply.modelText).not.toContain("EARLIER_ASSISTANT_TURN_TEXT");
+      expect(multiTurnReply.modelText).toContain("[5] assistant");
+      expect(multiTurnReply.modelText).toContain("END_OF_LONG_REPLY");
+      expect(multiTurnReply.modelText).not.toContain("HIDDEN_THINKING_TEXT");
+      expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BEFORE_TOOL");
+      expect(multiTurnReply.modelText).not.toContain("INTERMEDIARY_BETWEEN_TOOLS");
+      expect(multiTurnReply.modelText).not.toMatch(/\[\+[\d,]+ tokens/);
+      expect(multiTurnReply.modelText).toContain(
+        '- Earlier turns: thread_history({"ref":"c14","before":3})',
+      );
 
       // historyReadable = false (tools excludes thread_history): omits nav block and expand hints
       const unreadableToolOnly = await renderer.renderSeed({

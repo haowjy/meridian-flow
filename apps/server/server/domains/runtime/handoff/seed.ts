@@ -43,12 +43,7 @@ async function renderLastExchange(
     ...(input.historyReadable ? { refForHints: input.sourceRef } : {}),
   });
 
-  const included =
-    excerpt.turns.length === 2 && excerpt.turns[0].role !== excerpt.turns[1].role
-      ? excerpt.turns
-      : excerpt.turns.slice(-1);
-
-  if (included.length === 0) {
+  if (excerpt.turns.length === 0) {
     return {
       cutoffOrdinal: null,
       totalTurns: excerpt.totalTurns,
@@ -58,15 +53,15 @@ async function renderLastExchange(
     };
   }
 
-  const body = included
+  const body = excerpt.turns
     .map((turn) => {
       const heading = `[${turn.ordinal}] ${turn.label}`;
       return turn.text ? `${heading}\n${turn.text}` : heading;
     })
     .join("\n\n");
 
-  const first = included[0];
-  const last = included[included.length - 1];
+  const first = excerpt.turns[0];
+  const last = excerpt.turns[excerpt.turns.length - 1];
   return {
     cutoffOrdinal: last.ordinal,
     totalTurns: excerpt.totalTurns,

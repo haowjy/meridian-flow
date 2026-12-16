@@ -1061,8 +1061,10 @@ export interface ConversationExcerpt {
 }
 
 /**
- * Projects the last `limit` conversation turns up to `cutoffTurnId` in full
- * using `thread_history`'s default message-only projection (no truncation).
+ * Projects the handoff exchange up to `cutoffTurnId` in full: the last user turn
+ * whole plus the cutoff assistant turn's final message whole (leaving out thinking,
+ * tool calls, intermediary text before/between tool calls, and earlier assistant
+ * turns of the same reply). Tool-only final turns render a `Tools:` line.
  */
 export async function readConversationExcerpt(input: {
   repos: ThreadRepositories;
@@ -1072,49 +1074,89 @@ export async function readConversationExcerpt(input: {
   limit?: number;
   refForHints?: string;
 }): Promise<ConversationExcerpt> {
-  const window = await readConversationWindow(input.repos, input.thread, {
-    mode: { kind: "tail", limit: input.limit ?? 2 },
-    leafTurnIdOverride: input.cutoffTurnId,
+  return input.repos.readSnapshot(async () => {
+    const window = await readConversationWindow(input.repos, input.thread, {
+      mode: { kind: "tail", limit: input.limit ?? 2 },
+      leafTurnIdOverride: input.cutoffTurnId,
+    });
+
+    const convEntries = window.entries.filter(
+      (entry) => entry.ordinal !== undefined && !describeTurn(entry.turn).system,
+    );
+    const cutoff = convEntries.at(-1);
+    if (!cutoff || cutoff.ordinal === undefined) {
+      return {
+        totalTurns: window.totalTurns,
+        compactionCount: window.compactions.length,
+        turns: [],
+      };
+    }
+
+    const prev = convEntries.length >= 2 ? convEntries[convEntries.length - 2] : undefined;
+    const cutoffRole = describeTurn(cutoff.turn).role;
+    let selected: ConversationWindowEntry[];
+    if (cutoffRole === "assistant") {
+      if (prev && describeTurn(prev.turn).role === "user") {
+        selected = [prev, cutoff];
+      } else if (prev) {
+        const priorUser = await readConversationWindow(input.repos, input.thread, {
+          mode: { kind: "before", before: cutoff.ordinal, limit: 1 },
+          leafTurnIdOverride: input.cutoffTurnId,
+          userOnly: true,
+        });
+        const lastUser = priorUser.entries.find(
+          (entry) => entry.ordinal !== undefined && !describeTurn(entry.turn).system,
+        );
+        selected = lastUser ? [lastUser, cutoff] : [cutoff];
+      } else {
+        selected = [cutoff];
+      }
+    } else {
+      selected = prev && describeTurn(prev.turn).role === "assistant" ? [prev, cutoff] : [cutoff];
+    }
+
+    const turns: ProjectedHistoryTurn[] = [];
+    for (const entry of selected) {
+      if (entry.ordinal === undefined) continue;
+      const heading = describeTurn(entry.turn);
+      const { described } = projectTurnBlocks({
+        turn: entry.turn,
+        blocks: entry.blocks,
+        registry: input.registry,
+      });
+
+      const prose: string[] = [];
+      const toolNames: string[] = [];
+      for (const { item } of described) {
+        if (item.kind === "message") {
+          prose.push(item.text);
+        } else if (item.kind === "tool") {
+          toolNames.push(item.tool);
+          if (heading.role === "assistant") prose.length = 0;
+        }
+      }
+
+      let text = prose.join("\n").trim();
+      if (!text && toolNames.length > 0) {
+        const summary = summarizeToolNames(toolNames);
+        text = input.refForHints
+          ? `Tools: ${summary} (expand: thread_history(${JSON.stringify({ ref: input.refForHints, expand: entry.ordinal })}))`
+          : `Tools: ${summary}`;
+      }
+
+      turns.push({
+        ordinal: entry.ordinal,
+        turn: entry.turn,
+        role: heading.role as "user" | "assistant",
+        label: heading.label,
+        text,
+      });
+    }
+
+    return {
+      totalTurns: window.totalTurns,
+      compactionCount: window.compactions.length,
+      turns,
+    };
   });
-
-  const turns: ProjectedHistoryTurn[] = [];
-  for (const entry of window.entries) {
-    if (entry.ordinal === undefined) continue;
-    const heading = describeTurn(entry.turn);
-    if (heading.system) continue;
-    const { described } = projectTurnBlocks({
-      turn: entry.turn,
-      blocks: entry.blocks,
-      registry: input.registry,
-    });
-
-    const prose: string[] = [];
-    const toolNames: string[] = [];
-    for (const { item } of described) {
-      if (item.kind === "message") prose.push(item.text);
-      else if (item.kind === "tool") toolNames.push(item.tool);
-    }
-
-    let text = prose.join("\n").trim();
-    if (!text && toolNames.length > 0) {
-      const summary = summarizeToolNames(toolNames);
-      text = input.refForHints
-        ? `Tools: ${summary} (expand: thread_history(${JSON.stringify({ ref: input.refForHints, expand: entry.ordinal })}))`
-        : `Tools: ${summary}`;
-    }
-
-    turns.push({
-      ordinal: entry.ordinal,
-      turn: entry.turn,
-      role: heading.role as "user" | "assistant",
-      label: heading.label,
-      text,
-    });
-  }
-
-  return {
-    totalTurns: window.totalTurns,
-    compactionCount: window.compactions.length,
-    turns,
-  };
 }
