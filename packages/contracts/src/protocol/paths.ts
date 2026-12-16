@@ -33,6 +33,10 @@ export function apiProjectRecentDocumentsPath(projectId: string): string {
   return `${apiProjectPath(projectId)}/recent-documents`;
 }
 
+export function apiProjectDocumentStatsPath(projectId: string): string {
+  return `${apiProjectPath(projectId)}/document-stats`;
+}
+
 export function apiProjectDocumentAddressPath(
   projectId: string,
   scheme: ProjectContextTreeScheme,
@@ -98,8 +102,12 @@ export function apiProjectDocumentDraftsPath(projectId: string, documentId: stri
   return `${apiProjectPath(projectId)}/documents/${documentId}/drafts`;
 }
 
-export function apiProjectDraftsPath(projectId: string, draft: string): string {
-  return `${apiProjectPath(projectId)}/drafts?draft=${encodeURIComponent(draft)}`;
+export function apiProjectDraftsPath(projectId: string): string {
+  return `${apiProjectPath(projectId)}/drafts`;
+}
+
+export function apiProjectDraftItemsPath(projectId: string, draft: string): string {
+  return `${apiProjectDraftsPath(projectId)}/${encodeURIComponent(draft)}/items`;
 }
 
 export function apiProjectContextLineagePath(projectId: string, rootThreadId: string): string {
@@ -136,10 +144,6 @@ export function apiThreadOverridesPath(threadId: string): string {
 
 export function apiThreadSwapPreviewPath(threadId: string): string {
   return `${apiThreadPath(threadId)}/swap-preview`;
-}
-
-export function apiThreadWorkPath(threadId: string): string {
-  return `${apiThreadPath(threadId)}/work`;
 }
 
 export function apiThreadMessagePath(threadId: string): string {

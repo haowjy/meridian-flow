@@ -1,10 +1,11 @@
 import { Trans } from "@lingui/react/macro";
 import { type Work, workLifecycleState } from "@meridian/contracts/works";
-import { Archive, Trash2 } from "lucide-react";
+import { workEndedState } from "@/client/query/owner-fate-copy";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorkCommandFailures } from "@/client/query/work-command-selectors";
 import { useWorkMutations } from "@/client/query/work-mutations";
 import { DocumentNotice } from "@/components/app/DocumentNotice";
+import { WORK_LIFECYCLE_ICON } from "@/components/app/WorkIdentity";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { WorkCommandFailureRow } from "./WorkCommandFailureRow";
@@ -36,13 +37,10 @@ export function EndedWorkNotice({
   const bringBack = useBringWorkBack(projectId);
   const failure = useWorkCommandFailures(projectId, WAYS_BACK).get(work.id);
   const strip = variant === "strip";
-  const deleted = workLifecycleState(work) === "deleted";
-  const Icon = deleted ? Trash2 : Archive;
-  const sentence = deleted ? (
-    <Trans>This Work is deleted.</Trans>
-  ) : (
-    <Trans>This Work is archived.</Trans>
-  );
+  const lifecycle = workLifecycleState(work);
+  const deleted = lifecycle === "deleted";
+  const Icon = WORK_LIFECYCLE_ICON[lifecycle];
+  const sentence = workEndedState(deleted ? "work_deleted" : "work_archived");
   const action = deleted ? <Trans>Restore</Trans> : <Trans>Unarchive</Trans>;
   return (
     <div className={cn("min-w-0", className)}>

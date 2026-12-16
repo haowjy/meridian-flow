@@ -10,7 +10,7 @@ import {
 } from "@meridian/database";
 import { drafts } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { draftOwnerSql } from "../../../shared/draft-owner.js";
+import { draftHandleSql } from "../../../shared/draft-owner.js";
 import { livingDocumentSql } from "../../tree/index.js";
 import type { TurnInverseReadQuery } from "../domain/turn-inverse-service.js";
 import type { TurnEditedDocumentId, TurnFolderTarget } from "../domain/turn-live-lineage.js";
@@ -21,14 +21,14 @@ export async function readTurnEditTargets(
   db: Pick<Database, "select">,
   query: Pick<TurnInverseReadQuery, "threadId" | "turnId" | "responseIdentity" | "documentIds">,
 ): Promise<TurnEditedDocumentId[]> {
-  const owner = draftOwnerSql();
+  const label = draftHandleSql();
   const draftOf = sql<string | null>`${documentEditParts.origin}->>'draftId'`;
   const rows = await db
     .select({
       documentId: documentEdits.documentId,
       drafted: draftOf,
       draft: drafts.id,
-      handle: owner.handle,
+      handle: label,
       delta: documentEditParts.delta,
     })
     .from(documentEdits)
@@ -129,12 +129,12 @@ export async function readTurnTreeTargets(
   },
   known: readonly TurnEditedDocumentId[],
 ): Promise<TurnEditedDocumentId[]> {
-  const owner = draftOwnerSql();
+  const label = draftHandleSql();
   const rows = await db
     .selectDistinct({
       documentId: treeEditReceiptNodes.nodeId,
       draft: drafts.id,
-      handle: owner.handle,
+      handle: label,
     })
     .from(treeEditReceipts)
     .innerJoin(treeEditReceiptNodes, eq(treeEditReceiptNodes.receiptId, treeEditReceipts.id))

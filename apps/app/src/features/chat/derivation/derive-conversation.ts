@@ -139,7 +139,8 @@ function optimisticThread(intent: DerivationIntent, source: Thread | null): Thre
     originType: intent.kind,
     originTurnId: intent.originTurnId,
     parentThreadId: source?.parentThreadId ?? null,
-    rootThreadId: source?.rootThreadId ?? base.rootThreadId,
+    rootThreadId:
+      intent.kind === "handoff" ? base.rootThreadId : (source?.rootThreadId ?? base.rootThreadId),
   };
 }
 
@@ -147,6 +148,7 @@ function request(intent: DerivationIntent): Promise<Thread> {
   if (intent.kind === "fork")
     return forkThread(intent.sourceThreadId, {
       id: intent.threadId,
+      draftId: intent.draftId,
       originTurnId: intent.originTurnId,
       ...(intent.agent ? { agentSelection: intent.agent.selection } : {}),
     });

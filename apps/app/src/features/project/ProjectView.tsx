@@ -17,7 +17,8 @@ import { useRenameProject } from "@/client/query/project-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectWake } from "@/client/query/useProjectWake";
-import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
+import { useWorks } from "@/client/query/useWorks";
+import { workStateIn } from "@/client/query/work-state";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
 import { AgentsManagerDialogHost } from "@/features/agents/AgentsManagerDialog";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
@@ -306,7 +307,12 @@ function HydratedReviewScopes(props: ResolvedProjectViewProps & ProjectIdentityP
   if (usePhone === null) return null;
   return (
     <MainViewProvider value={main}>
-      <SideViewProvider projectId={props.projectId} main={mainForSide} phone={usePhone}>
+      <SideViewProvider
+        projectId={props.projectId}
+        main={mainForSide}
+        phone={usePhone}
+        onShowEditorRecents={(options) => void props.routeCommands.showEditorRecents(options)}
+      >
         <HydratedReviewControllers
           {...displayedProps}
           retainEditorWhileLoading={retainEditorWhileLoading}
@@ -329,11 +335,10 @@ function HydratedReviewControllers({
   const chatThreadId = useChatOnScreen();
   const openThread = usePlaceChat();
   useConversationRevealRouting(openThread);
-  const { works, noWork } = useWorks(props.projectId);
+  const { works, deleted, noWork } = useWorks(props.projectId);
   const chatThread = useDisplayedThread(props.projectId, chatThreadId);
-  const chatWork = chatThread?.workId
-    ? workFromSnapshot(noWork ? { works: works ?? [], noWork } : null, chatThread.workId)
-    : null;
+  const chatWorkState = workStateIn({ works, deleted, noWork }, chatThread?.workId);
+  const chatWork = chatWorkState.kind === "unknown" ? null : chatWorkState.work;
   const chatDraft = chatWork && chatThread ? chatThread.draftId : "";
   const chatDrafts = useMemo(() => (chatDraft ? [chatDraft] : []), [chatDraft]);
   const chatCommands = usePressCommands({

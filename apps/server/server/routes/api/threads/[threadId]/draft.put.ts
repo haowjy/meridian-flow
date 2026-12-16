@@ -1,10 +1,15 @@
-import type { CommandId, ProjectId, ThreadId } from "@meridian/contracts";
-import type { SetChatDraftResult } from "@meridian/contracts/drafts";
+import {
+  type CommandId,
+  isDraftId,
+  type ProjectId,
+  type ThreadId,
+  type WorkId,
+} from "@meridian/contracts";
+import type { ChatPlacementRequest, SetChatDraftResult } from "@meridian/contracts/drafts";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import { requireThreadOwner } from "../../../../domains/threads/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { runRouteCommand, splitCommandBody } from "../../../../lib/command-route.js";
-import { draftIdParam } from "../../../../lib/work-drafts-route.js";
 import { isUuid } from "../../../../shared/uuid.js";
 
 export default defineEventHandler(async (event) => {
@@ -12,7 +17,13 @@ export default defineEventHandler(async (event) => {
   const threadId = getRouterParam(event, "threadId") ?? "";
   if (!isUuid(threadId)) throw createError({ statusCode: 400, message: "Invalid thread" });
   const { commandId, body } = splitCommandBody(await readBody(event));
-  const draftId = draftIdParam(typeof body.draftId === "string" ? body.draftId : undefined);
+  const selection: ChatPlacementRequest | null =
+    typeof body.draftId === "string" && isDraftId(body.draftId)
+      ? { draftId: body.draftId }
+      : body.workId === null || (typeof body.workId === "string" && isUuid(body.workId))
+        ? { workId: body.workId as WorkId | null }
+        : null;
+  if (!selection) throw createError({ statusCode: 400, message: "Expected a draftId or workId" });
   const thread = await requireThreadOwner(
     { threads: app.threadRepos.threads },
     threadId,
@@ -29,20 +40,12 @@ export default defineEventHandler(async (event) => {
       body,
     },
     async () => {
-      await app.documentSync.workDrafts.setChatDraft({ threadId: thread.id as ThreadId, draftId });
-      const after = await app.threadRepos.threads.findById(thread.id);
-      const nextDraftId = (after?.draftId ?? thread.draftId) as SetChatDraftResult["draftId"];
-      if (nextDraftId !== thread.draftId) {
-        await app.projectWakeHub.publish({
-          type: "project-chats-hint",
-          projectId: thread.projectId,
-        });
-      }
-      return {
-        status: "done",
-        threadId: thread.id as ThreadId,
-        draftId: nextDraftId,
-      };
+      const { draftId, workId } = await app.threadRepos.threadWorks.setPlacement(
+        thread.id,
+        thread.projectId,
+        selection,
+      );
+      return { status: "done", threadId: thread.id as ThreadId, draftId, workId };
     },
     () => undefined,
   );

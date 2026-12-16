@@ -8,7 +8,7 @@ import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Chip } from "@/components/ui/chip";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
-import { ChooserMark, LabelNote } from "@/components/ui/marks";
+import { ChooserMark } from "@/components/ui/marks";
 import { focusPickerOnOpen } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { role } from "@/components/ui/roles";
@@ -56,18 +56,11 @@ export function WorkScopePicker({
           )}
         >
           {scoped ? (
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <WorkIdentity
-                work={scoped}
-                unavailableLabel={t`No Work`}
-                className="min-w-0 font-medium"
-              />
-              {ended ? (
-                <LabelNote className="shrink-0">
-                  {ended.deleted ? <Trans>Deleted</Trans> : <Trans>Archived</Trans>}
-                </LabelNote>
-              ) : null}
-            </span>
+            <WorkIdentity
+              work={scoped}
+              unavailableLabel={t`No Work`}
+              className="min-w-0 flex-1 font-medium"
+            />
           ) : (
             <span className={cn("min-w-0 flex-1 truncate", role.secondary)}>
               <Trans>Loading Works…</Trans>

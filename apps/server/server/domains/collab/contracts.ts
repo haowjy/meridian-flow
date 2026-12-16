@@ -319,6 +319,7 @@ export type EffectiveDocumentReader = {
   readStoredWordCounts(documentIds: DocumentId[]): Promise<Map<DocumentId, number>>;
   readStoredProperties: import("./domain/ports/block-text.js").BlockText["properties"];
   readListProperties: import("./domain/ports/block-text.js").BlockText["listProperties"];
+  readListDocumentStats: import("./domain/ports/block-text.js").BlockText["listDocumentStats"];
   readChapterLinkSummaries: import("./domain/ports/block-text.js").BlockText["chapterLinkSummaries"];
   readProseNoteLinks: import("./domain/ports/block-text.js").BlockText["proseNoteLinks"];
   readDraftMarkdown(input: {

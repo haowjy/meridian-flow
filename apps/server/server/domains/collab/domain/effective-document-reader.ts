@@ -83,6 +83,7 @@ export function createEffectiveDocumentReader(input: {
     readStoredWordCounts: (documentIds) => input.blockText.wordCounts(documentIds),
     readStoredProperties: (documentIds) => input.blockText.properties(documentIds),
     readListProperties: (list) => input.blockText.listProperties(list),
+    readListDocumentStats: (list) => input.blockText.listDocumentStats(list),
     readChapterLinkSummaries: (command) => input.blockText.chapterLinkSummaries(command),
     readProseNoteLinks: (command) => input.blockText.proseNoteLinks(command),
     readDraftMarkdown: ({ documentId, draft }) =>

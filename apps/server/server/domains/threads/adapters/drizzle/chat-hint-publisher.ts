@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import {
   NEUTRAL_CHAT_STATE,
@@ -32,6 +33,7 @@ type ChatHintSqlRow = {
   last_activity_at_exact: string;
   updated_at_exact: string;
   work_id: string | null;
+  draft_id: DraftId;
   work_title: string | null;
   kind: ThreadKind;
   parent_thread_id: string | null;
@@ -61,7 +63,7 @@ export function createDrizzleChatHintPublisher(deps: {
     const [rows, states] = await Promise.all([
       conn.execute(sql`
         SELECT t.id, t.project_id, t.title, t.kind, t.parent_thread_id, t.spawn_status,
-          t.visibility, t.created_by_user_id,
+          t.visibility, t.created_by_user_id, t.draft_id,
           ${exactUtcTimestampSql(sql`t.last_activity_at`)} AS last_activity_at_exact,
           ${exactUtcTimestampSql(sql`t.updated_at`)} AS updated_at_exact,
           primary_work.work_id, primary_work.work_title
@@ -71,11 +73,7 @@ export function createDrizzleChatHintPublisher(deps: {
           SELECT tw.work_id, w.name AS work_title
           FROM thread_works tw
           LEFT JOIN works w ON w.id = tw.work_id AND w.deleted_at IS NULL
-          WHERE tw.thread_id = CASE
-              WHEN t.kind = 'subagent' AND t.parent_thread_id IS NOT NULL THEN t.parent_thread_id
-              ELSE t.id
-            END
-            AND tw.is_primary = true
+          WHERE tw.thread_id = t.id AND tw.is_primary = true
         ) primary_work ON true
         WHERE t.id = ${threadId}::uuid AND t.deleted_at IS NULL
       `),
@@ -94,6 +92,7 @@ export function createDrizzleChatHintPublisher(deps: {
           updatedAt: row.updated_at_exact,
           chatState: states.get(threadId) ?? NEUTRAL_CHAT_STATE,
           workId: row.work_id,
+          draftId: row.draft_id,
           work: mapChatWork(row.work_id, row.work_title),
           kind: row.kind,
           parentThreadId: row.parent_thread_id,

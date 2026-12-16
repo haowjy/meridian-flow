@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import {
+  type DocumentHistoryEntry,
   goBackDocument,
   goForwardDocument,
   type ShownDocument,
@@ -14,6 +15,7 @@ import { onApplePlatform, shortcutLabel } from "@/lib/shortcut-label";
 import { useOpenInEditor } from "../context/open-project-document";
 import type { OpenContextRoute } from "../routing/ProjectNavigationContext";
 import { useOpenInMain } from "../routing/use-open-document-in-editor";
+import { useOptionalShowEditorRecents } from "../side/SideView";
 
 export function TabHistoryButtons({
   projectId,
@@ -27,11 +29,11 @@ export function TabHistoryButtons({
   const accountId = useAccountId();
   const { tabs } = useLiveTabs().lanes.document;
   const { canGoBack, canGoForward } = useDocumentHistory(accountId, projectId);
+  const showEditorRecents = useOptionalShowEditorRecents();
   const openInMain = useOpenInMain(projectId, open);
   const openProjectDocument = useOpenInEditor(projectId);
 
-  const openTarget = (target: ShownDocument | null) => {
-    if (!target) return;
+  const openDocumentTarget = (target: ShownDocument) => {
     const openTab = tabs.find((tab) => tab.document.documentId === target.documentId);
     if (openTab) {
       void openInMain(openTab.document, { replace: true });
@@ -46,13 +48,22 @@ export function TabHistoryButtons({
     });
   };
 
+  const applyEntry = (entry: DocumentHistoryEntry | null) => {
+    if (!entry) return;
+    if (entry.kind === "document") {
+      openDocumentTarget(entry.document);
+    } else {
+      showEditorRecents?.({ replace: true });
+    }
+  };
+
   return (
     <HistoryButtons
       active={active}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
-      onBack={() => openTarget(goBackDocument(accountId, projectId))}
-      onForward={() => openTarget(goForwardDocument(accountId, projectId))}
+      onBack={() => applyEntry(goBackDocument(accountId, projectId))}
+      onForward={() => applyEntry(goForwardDocument(accountId, projectId))}
     />
   );
 }

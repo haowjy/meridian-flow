@@ -2,9 +2,10 @@ import { t } from "@lingui/core/macro";
 import { FileQuestion, Trash2 } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useShownDocuments } from "@/client/account/account-context";
+import { useAccountId, useShownDocuments } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { mainTabKey } from "@/client/project-shell/main-tabs";
+import { navigateBrowse, useCurrentBrowseFolder } from "@/client/project-shell/store";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { ignoreFieldEscape } from "@/components/ui/field-escape";
@@ -52,7 +53,6 @@ import {
   SideTrashedDocumentHeader,
 } from "./side/SideHeader";
 import {
-  useBrowseFolder,
   useChatOnScreen,
   useHostChatId,
   usePlace,
@@ -146,7 +146,11 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const { canEditSpace } = useSpaceRole(projectId);
   const createDocument = useNewDocument(projectId, props.contextLive ? open : null);
   const onNewDocument = canEditSpace ? createDocument : undefined;
-  const showDocumentRecents = () => void props.routeCommands.showEditorRecents({ replace: false });
+  const accountId = useAccountId();
+  const showDocumentRecents = () => {
+    navigateBrowse(accountId, projectId, null);
+    void props.routeCommands.showEditorRecents({ replace: false });
+  };
   const mainKey = mainTab ? mainTabKey({ kind: "document", document: mainTab }) : null;
   const tabCommands = useMainTabCommands({ projectId, kind: "document", open, mainKey });
 
@@ -330,6 +334,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                     projectId={projectId}
                     editorWorkId={props.editorWorkId}
                     onNewDocument={onNewDocument}
+                    toolbarLeading={<TabHistoryButtons projectId={projectId} open={open} active />}
                   />
                 )}
               </ProjectRouteBoundary>
@@ -374,6 +379,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
         <SideEmpty
           projectId={projectId}
           contextLive={props.contextLive}
+          active={sideOpen}
           onOpenInMain={showDocumentRecents}
         />
       ),
@@ -401,14 +407,17 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
 function SideEmpty({
   projectId,
   contextLive,
+  active,
   onOpenInMain,
 }: {
   projectId: string;
   contextLive: boolean;
+  active: boolean;
   onOpenInMain: () => void;
 }) {
+  const accountId = useAccountId();
   const { pending, failed } = useSideItem();
-  const browseFolder = useBrowseFolder();
+  const folderId = useCurrentBrowseFolder(accountId, projectId);
   const place = usePlace();
   const openInSide = useCallback(
     (documentId: string) => {
@@ -423,19 +432,19 @@ function SideEmpty({
   const onNewDocument = useNewDocument(projectId, sideOpener);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <SideEmptyHeader onOpenInMain={onOpenInMain} />
-      <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1")}>
+      <SideEmptyHeader projectId={projectId} onOpenInMain={onOpenInMain} />
+      <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1 flex-col")}>
         {pending || failed ? null : (
-          <div className="flex min-h-0 min-w-0 flex-1 p-2">
-            <DocumentChoices
-              projectId={projectId}
-              current={null}
-              showOpenTabs={false}
-              targetFolder={browseFolder}
-              choose={openInSide}
-              onNewDocument={onNewDocument}
-            />
-          </div>
+          <DocumentChoices
+            projectId={projectId}
+            current={null}
+            showOpenTabs={false}
+            folderId={folderId}
+            onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
+            toolbarLeading={<SideHistoryButtons projectId={projectId} active={active} />}
+            choose={openInSide}
+            onNewDocument={onNewDocument}
+          />
         )}
       </div>
     </div>

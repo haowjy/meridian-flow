@@ -1,9 +1,8 @@
+import { workDraftName } from "@meridian/contracts/drafts";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
-import { deletionRestorableDays } from "@meridian/contracts/retention";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/works";
-import { workLifecycleState } from "@meridian/contracts/works";
 import {
   createWork,
   setWorkArchived,
@@ -20,7 +19,6 @@ import {
   type WorkCommand,
   type WorkShowResult,
 } from "../../domains/runtime/index.js";
-import { RebindThreadWorkError, rebindThreadWork } from "../../domains/threads/index.js";
 import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
 import { orReturnedWhenDeleted } from "../work-command.js";
 import {
@@ -113,51 +111,6 @@ async function workByHandle(
   });
 }
 
-async function resolveSwitch(
-  deps: ToolWiringDeps,
-  thread: Thread,
-  handle: string | null | undefined,
-): Promise<Resolution> {
-  const work =
-    handle && handle !== "none"
-      ? await workByHandle(deps, thread.projectId, handle)
-      : await deps.works.findNoWork(thread.projectId);
-  if (!work) {
-    return {
-      ok: false,
-      result: toolError({ message: operationFailed("work switch", "no_work_missing") }),
-    };
-  }
-  if (isToolError(work)) return { ok: false, result: work };
-  const { handle: workHandle, deletedAt } = work;
-  if (deletedAt) {
-    const days = deletionRestorableDays(deletedAt);
-    const name = workHandle ? `Work ${workHandle}` : "That Work";
-    return {
-      ok: false,
-      result: toolError({
-        code: "work_not_found",
-        message:
-          days === null
-            ? `${name} was deleted. Choose an active Work from work list.`
-            : `${name} was deleted; restorable for ${days} ${days === 1 ? "day" : "days"}. Ask the writer to restore it, or choose an active Work from work list.`,
-        ...(workHandle ? { workHandle } : {}),
-      }),
-    };
-  }
-  const named = workHandle ?? "No Work";
-  if (workLifecycleState(work) === "archived") {
-    return {
-      ok: false,
-      result: toolError({
-        code: "work_archived",
-        message: `Work ${named} is archived. Use work unarchive before switching to it, or choose an active Work.`,
-      }),
-    };
-  }
-  return { ok: true, command: { command: "switch", work } };
-}
-
 async function resolveWorkCommand(
   deps: ToolWiringDeps,
   thread: Thread,
@@ -167,9 +120,9 @@ async function resolveWorkCommand(
     case "list":
     case "create":
     case "write_mode":
-      return { ok: true, command };
     case "switch":
-      return resolveSwitch(deps, thread, command.work);
+      return { ok: true, command };
+
     default: {
       const work = await workByHandle(deps, thread.projectId, command.work);
       return isToolError(work)
@@ -180,14 +133,13 @@ async function resolveWorkCommand(
 }
 
 type ResolvedWorkCommand =
-  | Extract<WorkCommand, { command: "list" | "create" | "write_mode" }>
+  | Extract<WorkCommand, { command: "list" | "create" | "write_mode" | "switch" }>
   | (Omit<Extract<WorkCommand, { command: "show" }>, "work"> & { work: Work })
   | (Omit<Extract<WorkCommand, { command: "update" }>, "work"> & { work: Work })
-  | { [C in "archive" | "unarchive" | "delete" | "switch"]: { command: C; work: Work } }[
+  | { [C in "archive" | "unarchive" | "delete"]: { command: C; work: Work } }[
       | "archive"
       | "unarchive"
-      | "delete"
-      | "switch"];
+      | "delete"];
 
 type Resolution =
   | { ok: true; command: ResolvedWorkCommand }
@@ -202,14 +154,6 @@ function expectedWorkError(error: unknown, command: ResolvedWorkCommand): ToolEr
     return toolError({
       code: "work_not_found",
       message: operationFailed(`work ${command.command}`, "work_unavailable"),
-    });
-  }
-  if (error instanceof RebindThreadWorkError) {
-    const workUnavailable =
-      error.code === "current_work_unavailable" || error.code === "target_work_unavailable";
-    return toolError({
-      code: workUnavailable ? "work_unavailable" : "work_not_found",
-      message: operationFailed("work switch", error.code),
     });
   }
   return null;
@@ -238,8 +182,13 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const currentWork =
       works.find((work) => work.id === thread.workId) ??
       (thread.workId ? await deps.works.findById(thread.workId) : null);
+    const currentDraftLabels =
+      currentWork && !currentWork.isNoWork
+        ? (await deps.drafts.workDrafts.list(currentWork.id)).map(workDraftName)
+        : [];
     return {
       works: works.map(modelWork),
+      currentDraftLabels,
       currentWorkHandle: currentWork?.handle ?? null,
       writeMode: thread.aiWriteMode,
       effectiveWriteMode: thread.effectiveAiWriteMode,
@@ -271,14 +220,16 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     };
   },
   async show(deps, thread, { work }) {
-    const [threads, drafts] = await Promise.all([
+    const [threads, drafts, workDrafts] = await Promise.all([
       deps.threads.listRecentByWork(thread.projectId, work.id, 10, thread.userId),
       deps.drafts.draftReview.list({ draft: thread.draftId, accountId: thread.userId }),
+      deps.drafts.workDrafts.list(work.id),
     ]);
     return {
       work: modelWork(work),
       recentThreads: threads.map(({ title, updatedAt }) => ({ title, updatedAt })),
       drafts,
+      draftLabels: workDrafts.map(workDraftName),
     } satisfies WorkShowResult;
   },
   update(deps, _thread, command) {
@@ -316,13 +267,21 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     };
   },
   async switch(deps, thread, { work }) {
-    const rebound = await deps.transaction(
-      () => rebindThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }),
-      { projectId: thread.projectId, label: "thread.rebind_work" },
+    const selection = work && work !== "none" ? { workHandle: work } : { workId: null };
+    const { workId, previousWorkId } = await deps.threadWorks.setPlacement(
+      thread.id,
+      thread.projectId,
+      selection,
     );
-    return rebound.changed
-      ? { handle: rebound.after.handle, name: rebound.after.name }
-      : { message: `This chat's current Work is already ${rebound.after.handle ?? "None"}.` };
+    const [current, drafts] = workId
+      ? await Promise.all([deps.works.findById(workId), deps.drafts.workDrafts.list(workId)])
+      : [null, []];
+    return {
+      handle: current?.handle ?? null,
+      name: current?.name ?? "No Work",
+      changed: workId !== previousWorkId,
+      draftLabels: drafts.map(workDraftName),
+    };
   },
   async write_mode(deps, thread, { mode }, ctx) {
     await deps.controls.enqueueControl({

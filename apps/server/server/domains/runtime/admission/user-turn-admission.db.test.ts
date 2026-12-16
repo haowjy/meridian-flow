@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { defaultDraftOf } from "../../../test-support/work-rows.js";
 import { createDrizzleGivenAddresses } from "../adapters/drizzle-given-addresses.js";
 
 const RUN = process.env.RUN_DB_TESTS === "1" && process.env.DATABASE_URL;
@@ -51,20 +52,21 @@ if (!RUN) {
       await firstDb
         .insert(schema.projects)
         .values({ id: PROJECT, userId: USER, name: "Admission" });
-      await firstDb.insert(schema.threads).values({
-        rootThreadId: THREAD,
-        id: THREAD,
-        projectId: PROJECT,
-        createdByUserId: USER,
-        title: "",
-        kind: "primary",
-      });
       await firstDb.insert(schema.works).values({
         id: WORK,
         projectId: PROJECT,
         createdByUserId: USER,
         name: "Admission Work",
         handle: "w1",
+      });
+      await firstDb.insert(schema.threads).values({
+        draftId: await defaultDraftOf(firstDb, WORK),
+        rootThreadId: THREAD,
+        id: THREAD,
+        projectId: PROJECT,
+        createdByUserId: USER,
+        title: "",
+        kind: "primary",
       });
       await firstDb.insert(schema.threadWorks).values({
         threadId: THREAD,
@@ -219,6 +221,7 @@ if (!RUN) {
 
     it("persists ordered occurrences, replays their actual sparse cursor, and rolls the whole accepted settlement back together", async () => {
       await firstDb.insert(schema.threads).values({
+        draftId: await defaultDraftOf(firstDb, WORK),
         rootThreadId: ROLLBACK_THREAD,
         id: ROLLBACK_THREAD,
         projectId: PROJECT,

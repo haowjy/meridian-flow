@@ -36,6 +36,7 @@ stateDiagram-v2
   joining --> refused: JoinError (auth, permission, unknown room, deleted document, schema)
   joining --> joined: JoinResponseOk, then the catch-up batch, then batches held while joining
   joined --> joined: DocUpdate imported (or admitted, for a tree) and acked; another copy's batch forwarded
+  joined --> joined: Access notification, admission unchanged
   joined --> ended: RoomError (access changed, document deleted, corrupt bytes, history cutoff, server error)
   joined --> [*]: Leave, or the socket closes
   refused --> [*]
@@ -48,7 +49,8 @@ stateDiagram-v2
 - Recheck access after registering invalidation keys, so a change between the first check
   and registration is not missed. Admission of an existing but denied owner is terminal;
   a missing placement or owner can still arrive. A changed list ID means a client must
-  discard its old copy and join from scratch.
+  discard its old copy and join from scratch. On notification, use the same admission check.
+  Leave the room alone unless the permission, keys, or read-only reason changed.
 - Flow's control payloads (room versions and saved versions) travel under one unused CRDT tag
   (`LORO_CONTROL_CRDT`) with a 1-byte kind prefix as separate
   [update frames](../../domains/collab/.context/websocket-concurrency.md), fragmentable like

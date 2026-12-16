@@ -265,7 +265,6 @@ export function createDrizzleSpaceSharing(deps: {
               or(eq(threads.id, rootThreadId), eq(threads.rootThreadId, rootThreadId)),
             ),
           );
-        await changes.publish({ rootThreadId });
         return { threadId, visibility, changed: true };
       });
     },

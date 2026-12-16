@@ -23,7 +23,6 @@ import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import type { LineageScratchLifecycle, ProjectHintPort } from "../../../context/index.js";
-import type { FileAccessChanges } from "../../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../../../tree/index.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
 import type {
@@ -68,7 +67,6 @@ function mapWork(row: WorkRow): Work {
 export interface DrizzleWorkRepositoryDeps {
   db: Database;
   projectionMutation: WorkProjectionMutation;
-  fileAccessChanges: Pick<FileAccessChanges, "publish">;
   lineageScratch: LineageScratchLifecycle;
   hints: Pick<ProjectHintPort, "publishProjectWorksHint">;
   arrivals?: Pick<LinkAheadRegistry, "settleArrivals">;
@@ -95,11 +93,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     return rows.map((row) => row.id as DocumentId);
   }
 
-  async function lifecycleChanged(
-    work: Pick<Work, "id" | "projectId" | "draftId">,
-    closed?: "work_archived" | "work_deleted",
-  ): Promise<void> {
-    await deps.fileAccessChanges.publish({ workId: work.id as WorkId, closed });
+  function lifecycleChanged(work: Pick<Work, "id" | "projectId" | "draftId">): void {
     projectionMutation.lifecycleChanged({
       id: work.id as WorkId,
       projectId: work.projectId,
@@ -289,7 +283,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         const existing = await requireUnlocked(id);
         if (existing.archivedAt !== null) return existing;
         const archived = await updateWork(id, { archivedAt: new Date() });
-        await lifecycleChanged(archived, "work_archived");
+        lifecycleChanged(archived);
         return archived;
       });
     },
@@ -298,7 +292,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         const existing = await requireUnlocked(id);
         if (existing.archivedAt === null) return existing;
         const unarchived = await updateWork(id, { archivedAt: null });
-        await lifecycleChanged(unarchived);
+        lifecycleChanged(unarchived);
         return unarchived;
       });
     },
@@ -327,7 +321,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             updatedAt: deletedAt,
           })
           .where(and(eq(works.id, id), isNull(works.deletedAt)));
-        await lifecycleChanged(before, "work_deleted");
+        lifecycleChanged(before);
         deps.hints.publishProjectWorksHint(before.projectId);
         const after = await findWorkById(id);
         await lineageScratch.reconcile(lockedTree.threadIds);
@@ -364,11 +358,11 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         });
         projectionMutation.recountAtCommit(existing.projectId, {
           workIds: [id],
-          lineageRootIds: [],
+          draftIds: [],
         });
         await lineageScratch.reconcile(lockedTree.threadIds);
         if (arriving.length > 0) await deps.arrivals?.settleArrivals(arriving);
-        await lifecycleChanged(existing, existing.archivedAt ? "work_archived" : undefined);
+        lifecycleChanged(existing);
         deps.hints.publishProjectWorksHint(existing.projectId);
         return { before: existing, after: mapWork(row), changed: true };
       });

@@ -17,7 +17,6 @@ import {
   apiThreadTranscriptPath,
   apiThreadTurnContextPreviewDebugPath,
   apiThreadTurnRetryPath,
-  apiThreadWorkPath,
   type Block,
   type CancelTurnResponse,
   cancelTurnResponseSchema,
@@ -36,7 +35,6 @@ import {
   type ThreadSnapshotResponse,
   type TranscriptPagePathOptions,
   type TranscriptPageResponse,
-  type Turn,
   type TurnContextPreview,
   threadAvailableSkillsResponseSchema,
   threadSnapshotSchema,
@@ -48,18 +46,10 @@ import type {
   ThreadSwapPreviewRequest,
   WithdrawThreadControlResponse,
 } from "@meridian/contracts/threads";
-import { threadSchema, threadSwapPreviewSchema, turnSchema } from "@meridian/contracts/threads";
-import type { RebindThreadWorkRequest, RebindThreadWorkResponse } from "@meridian/contracts/works";
+import { threadSchema, threadSwapPreviewSchema } from "@meridian/contracts/threads";
 
 import type { HttpResult } from "@meridian/thread-client";
-import {
-  apiFetch,
-  deleteJson,
-  getJson,
-  postJson,
-  putJson,
-  readResponsePayload,
-} from "./http-client";
+import { apiFetch, deleteJson, getJson, postJson, readResponsePayload } from "./http-client";
 
 export type AppendUserMessageInput = {
   threadId: string;
@@ -255,15 +245,6 @@ export async function getThreadBlock(
     signal,
   });
   return response.block;
-}
-
-export function rebindThreadWork(
-  threadId: string,
-  body: RebindThreadWorkRequest,
-): Promise<RebindThreadWorkResponse> {
-  return putJson(apiThreadWorkPath(threadId), {
-    workId: body.workId,
-  });
 }
 
 export function getThreadModelRequestDebugRecords({

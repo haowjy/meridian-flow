@@ -14,7 +14,7 @@ import { admit, listOf, readRecords, type TreeRecord, TreeWriter } from "@meridi
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { LoroDoc } from "loro-crdt";
 import { holdsFrontiers, writeSnapshots } from "../../../shared/document-snapshots.js";
-import { draftOwnerSql, type OwnerIds } from "../../../shared/draft-owner.js";
+import type { OwnerIds } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   currentWriteKeys,
@@ -245,21 +245,19 @@ export function createDrizzleTreeListStore(deps: {
       movedDocuments,
     } = await syncRows(tx, list, listId, copy.doc, created);
     if (changedDrafts.length > 0) {
-      const named = draftOwnerSql();
       const owners = await tx
         .select({
           id: drafts.id,
           projectId: drafts.projectId,
-          work: named.workId,
-          root: named.rootThreadId,
+          work: drafts.workId,
         })
         .from(drafts)
         .where(inArray(drafts.id, changedDrafts));
-      for (const { id, projectId, work, root } of owners)
+      for (const { id, projectId, work } of owners)
         if (list.kind === "project" && projectId === list.projectId)
           deps.recountAtCommit?.(projectId, {
             workIds: work ? [work] : [],
-            lineageRootIds: root ? [root] : [],
+            draftIds: work ? [] : [id],
           });
         else deps.liveChangedUnder?.([id]);
     }

@@ -5,7 +5,7 @@ import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { projects, treeLists } from "@meridian/database/schema";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { draftReachesSql, lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
 import { isUuid } from "../../../shared/uuid.js";
@@ -139,10 +139,7 @@ export async function readConnection(
     SELECT d.id FROM drafts d JOIN projects p ON p.id = d.project_id
     WHERE p.deleted_at IS NULL
       AND ${memberRoleSql(sql`d.project_id`, accountId)} IN ('edit', 'owner')
-      AND (d.work_id IS NOT NULL OR EXISTS (
-        SELECT 1 FROM threads t WHERE t.draft_id = d.id AND t.root_thread_id = t.id
-          AND t.created_by_user_id = ${accountId}::uuid
-      ))
+      AND (d.work_id IS NOT NULL OR ${draftReachesSql(sql`d.id`, accountId, "write")})
       AND (d.project_id = ${list.projectId}::uuid OR EXISTS (
         SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
         WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid

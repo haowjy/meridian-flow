@@ -9,6 +9,7 @@ import { useReferenceBrowserCatalog } from "@/features/editor/references/useRefe
 import { NewThreadComposerToolbar } from "@/features/project/chat/NewThreadComposerToolbar";
 import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
+import { EndedWorkNotice } from "@/features/project/work/EndedWorkNotice";
 import { DeletedChatCard } from "./DeletedChatCard";
 import { useCreationComposer } from "./useCreationComposer";
 import { useNewChatDefaults } from "./useNewChatDefaults";
@@ -48,6 +49,7 @@ export function CreationComposer({
     persistComposerSetup,
     workId,
     selectedWork: selected,
+    endedWork,
     work,
     agent,
     overrides: activeOverrides,
@@ -111,6 +113,13 @@ export function CreationComposer({
         externalChange={creation.draft.externalChange}
         ref={setComposerRef}
         autoFocus={false}
+        attached={
+          endedWork ? (
+            <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
+              <EndedWorkNotice projectId={projectId} work={endedWork} variant="strip" />
+            </div>
+          ) : undefined
+        }
         onSubmit={async (envelope) => {
           if (!choicesReady || !context) return false;
           const sent = creation.submit(envelope, context);
@@ -160,7 +169,7 @@ export function CreationComposer({
       {works.isError ? (
         <InlineErrorRow message={t`Work couldn’t load`} onRetry={works.refetch} />
       ) : null}
-      {unavailableMessage ? (
+      {!endedWork && unavailableMessage ? (
         <p role="status" className="text-sm text-muted-foreground">
           {unavailableMessage}
         </p>

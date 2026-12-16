@@ -16,7 +16,6 @@ import {
   reachPath,
 } from "../../domains/context/tree-commands/tree-commands.js";
 import type { FileDestination } from "../../domains/file-policy/index.js";
-import { agentDraftOwner } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { areaOfPath, printedNames, shownNamesOf } from "./shown-paths.js";
 import {
@@ -126,7 +125,6 @@ export async function prepareCopies(
     ...(destination?.kind === "draft"
       ? {
           destinationDraft: {
-            owner: agentDraftOwner(call.principal).owner,
             draftId: destination.draftId,
             threadId: ctx.threadId as ThreadId,
             userId: call.principal.accountId,

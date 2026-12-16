@@ -278,7 +278,17 @@ export function LinkPreviewCard({
 
       {/* Rich miniature Markdown preview (existing Note or Document only) */}
       {isDocument && projectId && documentId ? (
-        <DocumentPreview projectId={projectId} documentId={documentId} enabled={visible} />
+        followable ? (
+          <button
+            type="button"
+            onClick={handleOpen}
+            className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <DocumentPreview projectId={projectId} documentId={documentId} enabled={visible} />
+          </button>
+        ) : (
+          <DocumentPreview projectId={projectId} documentId={documentId} enabled={visible} />
+        )
       ) : null}
 
       {/* Compact status note for Missing / Gone / Uploading / Abandoned targets */}

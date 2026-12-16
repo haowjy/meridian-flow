@@ -3,18 +3,14 @@ import { type AgentCatalogItem, DEFAULT_AGENT_SLUG } from "@meridian/contracts/a
 import type { AccountSettings } from "@meridian/contracts/preferences";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
-import {
-  type AiWriteMode,
-  isWorkArchived,
-  type Work,
-  type WorksSnapshot,
-} from "@meridian/contracts/works";
+import { type AiWriteMode, type Work } from "@meridian/contracts/works";
 import { useCallback } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
-import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
+import { useWorks } from "@/client/query/useWorks";
+import { workStateIn } from "@/client/query/work-state";
 import { pickableAgents } from "@/features/agents";
 import {
   boundAgentRow,
@@ -39,6 +35,7 @@ type NewChatCreationContext = {
 type ResolvedNewChatDefaults = {
   workId: string | null;
   selectedWork: Work | null;
+  endedWork: Work | null;
   work: Work | null;
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
@@ -81,7 +78,9 @@ function resolveNewChatDefaults(input: {
   threads: readonly ThreadListItem[] | null;
   agents: readonly AgentCatalogItem[] | null;
   agentsStatus: "disabled" | "loading" | "error" | "empty" | "ready";
-  worksSnapshot: Pick<WorksSnapshot, "works" | "noWork"> | null;
+  works: readonly Work[] | null;
+  deletedWorks: readonly Work[];
+  noWork: Work | null;
   worksStatus: "disabled" | "loading" | "error" | "empty" | "ready";
   scopeWorkId: string | null;
   composerSetup: ComposerSetup | undefined;
@@ -92,7 +91,9 @@ function resolveNewChatDefaults(input: {
     threads,
     agents,
     agentsStatus,
-    worksSnapshot,
+    works,
+    deletedWorks,
+    noWork,
     worksStatus,
     scopeWorkId,
     composerSetup,
@@ -121,9 +122,10 @@ function resolveNewChatDefaults(input: {
     (agent ? rememberedAgentOverrides(composerSetup, agent.slug) : NO_OVERRIDES);
 
   const workId = choices?.workId ?? scopeWorkId;
-  const selectedWork = workId ? workFromSnapshot(worksSnapshot, workId) : null;
-  const work =
-    selectedWork && (selectedWork.isNoWork || !isWorkArchived(selectedWork)) ? selectedWork : null;
+  const workState = workStateIn({ works, deleted: deletedWorks, noWork }, workId);
+  const selectedWork = workState.kind === "unknown" ? null : workState.work;
+  const endedWork = workState.kind === "ended" ? workState.work : null;
+  const work = workState.kind === "active" ? workState.work : null;
   const writeMode = choices?.aiWriteMode ?? work?.defaultAiWriteMode ?? "direct";
   const shownDraftId = work
     ? shell?.work?.id === work.id && shell.showing === "draft"
@@ -153,8 +155,8 @@ function resolveNewChatDefaults(input: {
   const unavailableMessage = !unavailableChoice
     ? null
     : unavailableWork
-      ? selectedWork && isWorkArchived(selectedWork)
-        ? workClosedSentence("work_archived")
+      ? workState.kind === "ended"
+        ? workClosedSentence(workState.deleted ? "work_deleted" : "work_archived")
         : t`Selected Work unavailable`
       : t`Selected Agent unavailable`;
   const ready = worksReady && agentsReady && !unavailableChoice;
@@ -162,6 +164,7 @@ function resolveNewChatDefaults(input: {
   return {
     workId,
     selectedWork,
+    endedWork,
     work,
     agent,
     overrides,
@@ -208,12 +211,13 @@ export function useNewChatDefaults(projectId: string | null, choices?: CreationC
     [accountSettings, composerSetup],
   );
 
-  const worksSnapshot = works.noWork ? { works: works.works ?? [], noWork: works.noWork } : null;
   const resolved = resolveNewChatDefaults({
     threads: threadsQuery.threads,
     agents: agents.agents,
     agentsStatus: agents.status,
-    worksSnapshot,
+    works: works.works,
+    deletedWorks: works.deleted,
+    noWork: works.noWork,
     worksStatus: works.status,
     scopeWorkId: scope.workId,
     composerSetup,

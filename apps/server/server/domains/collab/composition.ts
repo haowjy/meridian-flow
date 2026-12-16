@@ -1,6 +1,6 @@
 import type { DocumentView } from "@meridian/agent-edit";
 import { LoroDocument } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftId, ProjectId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ProjectId, ThreadId } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
@@ -57,10 +57,7 @@ import {
   createDrizzleDraftTreeState,
   draftFolderIds,
 } from "./adapters/drizzle-draft-tree-state.js";
-import {
-  createDrizzleDraftStore,
-  createDrizzleDraftWriteBoundary,
-} from "./adapters/drizzle-drafts.js";
+import { createDrizzleDraftStore } from "./adapters/drizzle-drafts.js";
 import { createDrizzleMarkdownTransaction } from "./adapters/drizzle-markdown-transaction.js";
 import { createDrizzleModelEdits } from "./adapters/drizzle-model-edits.js";
 import { createDrizzleModelEvidence } from "./adapters/drizzle-model-evidence.js";
@@ -126,7 +123,7 @@ type CollabDomainDeps = {
   };
   onMoreDerivations?: () => void;
   agentCarets: AgentCarets;
-  onDraftRemoved?(draftId: DraftId): void;
+  publishChatRow?(threadId: ThreadId): void;
   onLinksChanged?(projectId: ProjectId): void;
 };
 
@@ -183,7 +180,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const removalRecords = deps.removals;
   const workDrafts = createDrafts({
     store: createDrizzleDraftStore(deps.db),
-    boundary: createDrizzleDraftWriteBoundary(deps.workProjectionMutation),
   });
   const documentUriResolver = createDocumentUriResolver(deps.db);
   const resolveLastDocumentUri = async (documentId: string, draftId?: DraftId) =>
@@ -309,7 +305,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     workProjection: deps.workProjectionMutation,
     treeLists: deps.treeLists,
     endRooms: (ended) => rooms.endRooms(ended),
-    onDraftRemoved: deps.onDraftRemoved,
+    publishChatRow: deps.publishChatRow,
   });
   const discardPurge = createDrizzleDiscardPurge(deps.db, {
     workProjection: deps.workProjectionMutation,

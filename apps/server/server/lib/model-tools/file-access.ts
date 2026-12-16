@@ -19,7 +19,6 @@ import {
   type Principal,
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
-import { chatOwner } from "../../shared/draft-owner.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import type {
   ResolvedDocumentAddress,
@@ -34,14 +33,12 @@ export async function agentPrincipal(
   execution: ThreadExecutionContext,
 ): Promise<Principal> {
   const thread = context.resolution.thread;
-  const owner = { id: execution.scope.workId, isNoWork: execution.scope.workHandle === null };
   return {
     accountId: thread.userId as Principal["accountId"],
     agent: {
       projectId: thread.projectId as ProjectId,
       chain: await deps.readAgentChain(thread.id as ThreadId),
       draftOwner: {
-        owner: chatOwner(thread, owner),
         draftId: execution.draftId,
         handle: execution.scope.workHandle,
       },

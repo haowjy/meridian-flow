@@ -2345,7 +2345,7 @@
           "name": "draft_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "origin_turn_id": {
           "name": "origin_turn_id",
@@ -2614,7 +2614,6 @@
             }
           ],
           "isUnique": false,
-          "where": "\"threads\".\"draft_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2698,19 +2697,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "threads_draft_id_drafts_id_fk": {
-          "name": "threads_draft_id_drafts_id_fk",
-          "tableFrom": "threads",
-          "tableTo": "drafts",
-          "columnsFrom": [
-            "draft_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "threads_origin_turn_id_turns_id_fk": {
           "name": "threads_origin_turn_id_turns_id_fk",
           "tableFrom": "threads",
@@ -2735,6 +2721,21 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "threads_draft_same_project_fk": {
+          "name": "threads_draft_same_project_fk",
+          "tableFrom": "threads",
+          "tableTo": "drafts",
+          "columnsFrom": [
+            "project_id",
+            "draft_id"
+          ],
+          "columnsTo": [
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "threads_spawn_root_same_project_fk": {
@@ -2773,10 +2774,6 @@
         "threads_no_self_parent": {
           "name": "threads_no_self_parent",
           "value": "\"threads\".\"id\" != \"threads\".\"parent_thread_id\""
-        },
-        "threads_draft_on_root": {
-          "name": "threads_draft_on_root",
-          "value": "(\"threads\".\"root_thread_id\" = \"threads\".\"id\") = (\"threads\".\"draft_id\" IS NOT NULL)"
         },
         "threads_spawn_depth_nonneg": {
           "name": "threads_spawn_depth_nonneg",
@@ -7091,7 +7088,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "drafts_project_id_unique": {
+          "name": "drafts_project_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "project_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "drafts_id_shape": {

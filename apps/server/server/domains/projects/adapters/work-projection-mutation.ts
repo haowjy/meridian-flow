@@ -2,9 +2,9 @@ import type { DraftId } from "@meridian/contracts";
 import type { DraftHint } from "@meridian/contracts/protocol";
 import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { drafts, threads, works } from "@meridian/database/schema";
+import { drafts, works } from "@meridian/database/schema";
 import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
-import { draftOwnerSql, type OwnerIds, workDefaultDraftSql } from "../../../shared/draft-owner.js";
+import { type OwnerIds, workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleTransactionParticipant,
@@ -19,7 +19,6 @@ import type { WorkDraftPendingCounts } from "../ports/work-draft-pending-counts.
 
 export type WorkWriteSet = {
   works?: readonly WorkId[];
-  lineages?: readonly string[];
   drafts?: readonly DraftId[];
 };
 
@@ -45,7 +44,7 @@ const WORKS_NOTICE_STATE = {};
 type WorksNoticeState = {
   touchedWorkIds: Set<WorkId>;
   reconcileWorkIds: Set<WorkId>;
-  reconcileRootIds: Set<string>;
+  reconcileDraftIds: Set<DraftId>;
   wakeDraftIds: Set<string>;
 };
 
@@ -59,19 +58,19 @@ export function createWorkProjectionMutation(input: {
     create: () => ({
       touchedWorkIds: new Set(),
       reconcileWorkIds: new Set(),
-      reconcileRootIds: new Set(),
+      reconcileDraftIds: new Set(),
       wakeDraftIds: new Set(),
     }),
     fork: (parent) => ({
       touchedWorkIds: new Set(parent.touchedWorkIds),
       reconcileWorkIds: new Set(parent.reconcileWorkIds),
-      reconcileRootIds: new Set(parent.reconcileRootIds),
+      reconcileDraftIds: new Set(parent.reconcileDraftIds),
       wakeDraftIds: new Set(parent.wakeDraftIds),
     }),
     merge(parent, child) {
       for (const workId of child.touchedWorkIds) parent.touchedWorkIds.add(workId);
       for (const workId of child.reconcileWorkIds) parent.reconcileWorkIds.add(workId);
-      for (const root of child.reconcileRootIds) parent.reconcileRootIds.add(root);
+      for (const root of child.reconcileDraftIds) parent.reconcileDraftIds.add(root);
       for (const id of child.wakeDraftIds) parent.wakeDraftIds.add(id);
       return parent;
     },
@@ -94,13 +93,16 @@ export function createWorkProjectionMutation(input: {
     const hints = new Map<string, DraftHint>(
       rows.map(({ id, projectId }) => [id, draftHint(projectId, id)]),
     );
-    if (state.reconcileWorkIds.size === 0 && state.reconcileRootIds.size === 0) {
+    if (state.reconcileWorkIds.size === 0 && state.reconcileDraftIds.size === 0) {
       input.draftOwnerHints.publishDraftHints([...hints.values()]);
       return;
     }
     const workIds = [...state.reconcileWorkIds].sort();
-    const rootThreadIds = [...state.reconcileRootIds].sort();
-    const draftCounts = await input.pendingCounts.countPendingByOwners({ workIds, rootThreadIds });
+    const draftsToRecount = [...state.reconcileDraftIds].sort();
+    const draftCounts = await input.pendingCounts.countPendingByOwners({
+      workIds,
+      draftIds: draftsToRecount,
+    });
     const wake = (projectId: string, draft: string, toReview?: number) =>
       hints.set(draft, draftHint(projectId, draft, toReview));
     const perKey = (column: AnyColumn, keys: readonly string[], value: (key: string) => number) =>
@@ -176,15 +178,14 @@ export function createWorkProjectionMutation(input: {
 
   async function resolveOwners(set: WorkWriteSet) {
     const draftIds = [...new Set(set.drafts ?? [])];
-    const named = draftOwnerSql();
     const owned =
       draftIds.length === 0
         ? []
         : await currentDrizzleDb(input.db)
             .select({
               projectId: drafts.projectId,
-              workId: named.workId,
-              rootThreadId: named.rootThreadId,
+              workId: drafts.workId,
+              id: drafts.id,
             })
             .from(drafts)
             .where(inArray(drafts.id, draftIds));
@@ -194,42 +195,32 @@ export function createWorkProjectionMutation(input: {
         ...owned.flatMap(({ workId }) => (workId ? [workId as WorkId] : [])),
       ]),
     ].sort() as WorkId[];
-    const rootIds = [
-      ...new Set([
-        ...(set.lineages ?? []),
-        ...owned.flatMap(({ rootThreadId }) => (rootThreadId ? [rootThreadId] : [])),
-      ]),
-    ].sort();
-    return { workIds, rootIds, drafts: owned };
+    return {
+      workIds,
+      draftIds: owned.flatMap((draft) => (draft.workId === null ? [draft.id] : [])),
+      drafts: owned,
+    };
   }
 
   async function prepareWrite(set: WorkWriteSet, options: WorkWriteOptions = {}): Promise<void> {
     if (!isInDrizzleTransaction()) {
       throw new Error("Work writes run inside a keyed transaction");
     }
-    const { workIds, rootIds, drafts } = await resolveOwners(set);
+    const { workIds, draftIds, drafts } = await resolveOwners(set);
     const tx = currentDrizzleDb(input.db);
-    const [workProjects, lineageProjects] = await Promise.all([
-      workIds.length
-        ? tx
-            .selectDistinct({ projectId: works.projectId })
-            .from(works)
-            .where(inArray(works.id, workIds))
-        : [],
-      rootIds.length
-        ? tx
-            .selectDistinct({ projectId: threads.projectId })
-            .from(threads)
-            .where(inArray(threads.id, rootIds))
-        : [],
-    ]);
+    const workProjects = workIds.length
+      ? await tx
+          .selectDistinct({ projectId: works.projectId })
+          .from(works)
+          .where(inArray(works.id, workIds))
+      : [];
     if (options.seam) await confirmScopedEdits();
     requireWriteKeys({
-      projects: [...drafts, ...workProjects, ...lineageProjects].map(({ projectId }) => projectId),
+      projects: [...drafts, ...workProjects].map(({ projectId }) => projectId),
     });
     const state = worksNoticeState();
     for (const workId of workIds) state.reconcileWorkIds.add(workId);
-    for (const root of rootIds) state.reconcileRootIds.add(root);
+    for (const id of draftIds) state.reconcileDraftIds.add(id);
   }
 
   const mutation: WorkProjectionMutation = {
@@ -252,15 +243,15 @@ export function createWorkProjectionMutation(input: {
     },
     prepareWrite,
     async ownersOf(set) {
-      const { workIds, rootIds } = await resolveOwners(set);
-      return { workIds, lineageRootIds: rootIds };
+      const { workIds, draftIds } = await resolveOwners(set);
+      return { workIds, draftIds };
     },
-    recountAtCommit(projectId, { workIds, lineageRootIds }) {
-      if (!workIds.length && !lineageRootIds.length) return;
+    recountAtCommit(projectId, { workIds, draftIds }) {
+      if (!workIds.length && !draftIds.length) return;
       requireWriteKeys({ projects: [projectId] });
       const state = worksNoticeState();
       for (const workId of workIds) state.reconcileWorkIds.add(workId as WorkId);
-      for (const root of lineageRootIds) state.reconcileRootIds.add(root);
+      for (const id of draftIds) state.reconcileDraftIds.add(id);
     },
     liveChangedUnder(draftIds) {
       const state = worksNoticeState();
@@ -271,11 +262,8 @@ export function createWorkProjectionMutation(input: {
         input.draftOwnerHints.publishDraftHints([draftHint(work.projectId, work.draftId)]);
     },
     async mutate(set, operation, options) {
-      if (
-        set.projects.length === 0 &&
-        (set.works?.length || set.drafts?.length || set.lineages?.length)
-      ) {
-        throw new Error("A Work write set with Works, drafts, or lineages requires project IDs");
+      if (set.projects.length === 0 && (set.works?.length || set.drafts?.length)) {
+        throw new Error("A Work write set with Works or drafts requires project IDs");
       }
       const writeKeys = { projects: set.projects };
       return runInDrizzleTransaction(input.db, { label: "work.mutate", writeKeys }, async () => {

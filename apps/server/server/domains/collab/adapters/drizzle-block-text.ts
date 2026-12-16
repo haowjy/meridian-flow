@@ -121,6 +121,31 @@ export function createDrizzleBlockText(db: Database): BlockText {
           row.properties !== null,
       );
     },
+    async listDocumentStats(list) {
+      const listId = await listIdOf(db, list);
+      if (!listId) return [];
+      const visible = visibleDocuments(LIVE_TREE);
+      const rows = await currentDrizzleDb(db)
+        .select({
+          id: visible.id,
+          updatedAt: documents.updatedAt,
+          sizeBytes: documents.sizeBytes,
+          wordCount: documentBlockRooms.wordCount,
+        })
+        .from(visible)
+        .innerJoin(documents, eq(documents.id, visible.id))
+        .leftJoin(
+          documentBlockRooms,
+          and(eq(documentBlockRooms.documentId, visible.id), not(staleForReaders)),
+        )
+        .where(and(eq(visible.listId, listId as TreeListId), eq(visible.kindInTree, "normal")));
+      return rows.map((row) => ({
+        id: row.id as DocumentId,
+        updatedAt: row.updatedAt,
+        wordCount: row.wordCount ?? null,
+        sizeBytes: row.sizeBytes ?? null,
+      }));
+    },
     async chapterLinkSummaries({ kind, listId, view, ownerIds }) {
       if (ownerIds && !ownerIds.length) return { fresh: [], staleIds: [] };
       const tx = currentDrizzleDb(db);

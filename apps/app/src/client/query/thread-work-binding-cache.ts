@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ThreadSnapshotResponse } from "@meridian/contracts/protocol";
 import { notifyManager, type QueryClient } from "@tanstack/react-query";
 import { patchChatRow } from "./chat-projections";
@@ -8,11 +9,12 @@ type ThreadWorkBinding = {
   threadId: string;
   workId: string | null;
   title?: string;
+  draftId?: DraftId;
 };
 
 export function patchThreadWorkBinding(
   client: QueryClient,
-  { projectId, threadId, workId, title }: ThreadWorkBinding,
+  { projectId, threadId, workId, title, draftId }: ThreadWorkBinding,
   accountSignal: AbortSignal | null,
 ): void {
   if (accountSignal?.aborted) return;
@@ -25,7 +27,9 @@ export function patchThreadWorkBinding(
       projectChatItem: (row) => ({ ...row, work: workOf(row.work) }),
     });
     client.setQueryData<ThreadSnapshotResponse>(threadQueryKeys.snapshot(threadId), (current) =>
-      current ? { ...current, thread: { ...current.thread, workId } } : current,
+      current
+        ? { ...current, thread: { ...current.thread, workId, ...(draftId ? { draftId } : {}) } }
+        : current,
     );
   });
 }

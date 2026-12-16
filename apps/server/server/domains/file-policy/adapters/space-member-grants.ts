@@ -1,5 +1,6 @@
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
+import { draftReach } from "../../../shared/draft-owner.js";
 import { hasSpaceRole, readSpaceRole } from "../../../shared/space-membership.js";
 import { ownerNode } from "../domain/types.js";
 import type { FileGrantsPort } from "../ports/file-grants.js";
@@ -23,11 +24,11 @@ export function createSpaceMemberGrants(db: Database): FileGrantsPort {
             : [];
         }
         const thread = facts.ownerThread;
-        const draftThread = facts.draftOwner?.thread;
-        const threads = [thread, draftThread].filter(
-          (entry) => entry && entry.createdByUserId !== accountId,
-        );
-        if (threads.some((entry) => entry?.visibility === "private")) return [];
+        const threadIsOthers = thread !== undefined && thread.createdByUserId !== accountId;
+        if (threadIsOthers && thread.visibility === "private") return [];
+        const audience = facts.draftOwner?.audience;
+        const reach = audience ? draftReach(audience, accountId) : "write";
+        if (!reach) return [];
         const origin = facts.draftOwner?.projectId;
         const [role, originRole] = await Promise.all([
           roleFor(facts.owner.projectId),
@@ -38,7 +39,10 @@ export function createSpaceMemberGrants(db: Database): FileGrantsPort {
           {
             node: ownerNode(facts.owner),
             level:
-              threads.length === 0 && hasSpaceRole(role, "edit") && hasSpaceRole(originRole, "edit")
+              !threadIsOthers &&
+              reach === "write" &&
+              hasSpaceRole(role, "edit") &&
+              hasSpaceRole(originRole, "edit")
                 ? "edit"
                 : "read",
           },

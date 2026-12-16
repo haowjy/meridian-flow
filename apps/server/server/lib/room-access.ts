@@ -1,6 +1,4 @@
-import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-
-export type RoomRegistration = { revoke(why?: ClosedOwnerWhy): void };
+export type RoomRegistration = { recheck(): Promise<void> };
 
 export function createRoomAccessIndex() {
   const byOwner = new Map<string, Set<RoomRegistration>>();
@@ -26,11 +24,8 @@ export function createRoomAccessIndex() {
       }
     },
     unregister,
-    revokeOwner(ownerKey: string, why?: ClosedOwnerWhy): void {
-      for (const registration of [...(byOwner.get(ownerKey) ?? [])]) {
-        unregister(registration);
-        registration.revoke(why);
-      }
+    matching(ownerKey: string): Iterable<RoomRegistration> {
+      return byOwner.get(ownerKey) ?? [];
     },
   };
 }

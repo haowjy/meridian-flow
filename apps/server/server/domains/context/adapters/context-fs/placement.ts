@@ -1,4 +1,4 @@
-import type { DocumentId, DraftId, DraftOwner, ThreadId, UserId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ThreadId, UserId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
 import { entrySegment, renderFilename, sourceMount } from "@meridian/contracts/protocol";
 import { LIVE } from "@meridian/project-tree";
@@ -18,7 +18,6 @@ import { type CreateTarget, resolveBinaryTarget, resolveCreateTarget } from "./c
 import { actorOf, type SourceTree, type TreeWriteTarget, viewOfDraft } from "./tree-writes.js";
 
 export interface DraftPlacement {
-  owner: DraftOwner;
   draftId: DraftId;
   threadId: ThreadId;
   userId: UserId;

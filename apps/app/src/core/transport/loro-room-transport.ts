@@ -1,4 +1,4 @@
-import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
   decodeLoroControl,
   decodeLoroJoinExtra,
@@ -404,11 +404,7 @@ export function createLoroRoomTransport({
         if (known === LORO_ROOM_ERROR.DOCUMENT_DELETED)
           return end(resetState(LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode));
         if (message.code === RoomErrorCode.RejoinSuggested) {
-          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED)
-            emitAccess(
-              "read",
-              CLOSED_OWNER_WHYS.find((why) => message.message === `${known.reason}:${why}`),
-            );
+          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) emitAccess("read");
           socket?.close(1000, known === LORO_ROOM_ERROR.SERVER_ERROR ? "server-error" : "rejoin");
           return;
         }

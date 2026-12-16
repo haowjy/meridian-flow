@@ -8,7 +8,7 @@ export function DisclosureMark({ open, className }: { open: boolean; className?:
     <ChevronRight
       aria-hidden
       className={cn(
-        "size-3 shrink-0 transition-transform motion-reduce:transition-none",
+        "size-3 shrink-0 -translate-y-[0.5px] transition-transform motion-reduce:transition-none",
         role.secondary,
         open && "rotate-90",
         className,
