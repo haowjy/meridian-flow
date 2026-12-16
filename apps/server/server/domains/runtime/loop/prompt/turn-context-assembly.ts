@@ -305,15 +305,17 @@ export async function prepareNextTurnContext(
       bakedWorkBinding = bake.workBinding;
       tools = declaredTools(bake);
       held = heldSurfaceAt(bake, input.turns);
+      const { connectionGrant } = agentContext;
+      const [connections, currentWork] = await Promise.all([
+        input.allowPromptRebake &&
+        (connectionGrant.call || connectionGrant.describe) &&
+        input.connections
+          ? input.connections.current(thread)
+          : Promise.resolve([]),
+        input.workContext.readBinding(thread.id as ThreadId),
+      ]);
+      liveWorkBinding = bindingFromCurrent(currentWork);
       if (input.allowPromptRebake) {
-        const { connectionGrant } = agentContext;
-        const [connections, currentWork] = await Promise.all([
-          (connectionGrant.call || connectionGrant.describe) && input.connections
-            ? input.connections.current(thread)
-            : Promise.resolve([]),
-          input.workContext.readBinding(thread.id as ThreadId),
-        ]);
-        liveWorkBinding = bindingFromCurrent(currentWork);
         pendingToolUpdate = compareToolSurface({
           bakeId: bake.id,
           declared: tools,
