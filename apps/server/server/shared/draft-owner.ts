@@ -9,8 +9,8 @@ import {
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { workLifecycleState } from "@meridian/contracts/works";
-import { drafts, threads, threadWorks, works } from "@meridian/database/schema";
-import { and, eq, ne, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { drafts, threads, works } from "@meridian/database/schema";
+import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerIds = { workIds: string[]; lineageRootIds: string[] };
@@ -66,7 +66,8 @@ export async function readOwnerFates(
     SELECT (NOT o.needs_draft OR d.id IS NOT NULL) AND
            (w.id IS NOT NULL OR root.id IS NOT NULL) AS kept,
            w.archived_at, w.deleted_at,
-           root.id IS NOT NULL AND NOT ${lineageHasLiveMember(sql`root.id`)} AS frozen
+           root.id IS NOT NULL AND NOT ${lineageHasLiveMember(sql`root.id`)} AND
+             NOT (o.draft_id IS NOT NULL AND ${draftHasLiveRoot(sql`o.draft_id`)}) AS frozen
     FROM owners o
     LEFT JOIN works w ON w.id = o.work_id AND w.project_id = o.project_id
     LEFT JOIN threads root ON root.id = o.root_id AND root.project_id = o.project_id
@@ -85,6 +86,45 @@ export function lineageHasLiveMember(rootThreadId: string | SQLWrapper) {
   return sql<boolean>`EXISTS (SELECT 1 FROM threads member WHERE member.root_thread_id = ${rootThreadId} AND member.deleted_at IS NULL)`;
 }
 
+/** Several root chats can name one No Work draft; it stays writable while any of their lineages lives. */
+function draftHasLiveRoot(draftId: SQLWrapper) {
+  return sql<boolean>`EXISTS (SELECT 1 FROM threads naming WHERE naming.draft_id = ${draftId}
+    AND ${lineageHasLiveMember(sql`naming.id`)})`;
+}
+
+/** The root chats naming a No Work draft decide who reaches it: one shared with the Space lets
+ * every member read it, and creating one lets that account write it. */
+export type DraftAudience = { shared: boolean; creators: UserId[] };
+
+/** `drafts.id` qualified: a bare column inside these subqueries would bind to `threads.id`. */
+export const draftsIdColumn = sql`${drafts}.${sql.identifier("id")}`;
+
+export function draftAudienceSql(draftId: SQLWrapper) {
+  return sql<DraftAudience | null>`(SELECT CASE WHEN count(*) > 0 THEN json_build_object(
+      'shared', bool_or(a.visibility = 'space'),
+      'creators', json_agg(DISTINCT a.created_by_user_id)) END
+    FROM threads a WHERE a.draft_id = ${draftId} AND a.root_thread_id = a.id)`;
+}
+
+export function draftReach(audience: DraftAudience, accountId: string): "write" | "read" | null {
+  if (audience.creators.includes(accountId as UserId)) return "write";
+  return audience.shared ? "read" : null;
+}
+
+/** `draftReach` in SQL: whether `accountId` reaches the No Work draft at `level`. */
+export function draftReachesSql(draftId: SQLWrapper, accountId: string, level: "read" | "write") {
+  return sql<boolean>`EXISTS (SELECT 1 FROM threads a WHERE a.draft_id = ${draftId}
+    AND a.root_thread_id = a.id AND (a.created_by_user_id = ${accountId}::uuid
+      ${level === "read" ? sql`OR a.visibility = 'space'` : sql``}))`;
+}
+
+/** The root chat a No Work draft is labelled and keyed by: the earliest live one, else the
+ * earliest. It says nothing about who may see the draft: that is `DraftAudience`. */
+export function lineageRootOf(draftId: SQLWrapper) {
+  return sql<string | null>`(SELECT ot.id FROM threads ot WHERE ot.draft_id = ${draftId}
+    ORDER BY NOT ${lineageHasLiveMember(sql`ot.id`)}, ot.created_at, ot.id LIMIT 1)`;
+}
+
 export function chatOwner(
   thread: { projectId: string; rootThreadId: string },
   work: { id: string; isNoWork: boolean },
@@ -99,9 +139,9 @@ export function draftOwnerSql(): {
   rootThreadId: SQL<string | null>;
   handle: SQL<string | null>;
 } {
-  const draftId = sql`${drafts}.${sql.identifier("id")}`;
+  const draftId = draftsIdColumn;
   const workId = sql`${drafts}.${sql.identifier("work_id")}`;
-  const lineageRoot = sql`(SELECT ot.id FROM threads ot WHERE ot.draft_id = ${draftId} AND ${workId} IS NULL LIMIT 1)`;
+  const lineageRoot = sql`(CASE WHEN ${workId} IS NULL THEN ${lineageRootOf(draftId)} END)`;
   return {
     workId: sql<string | null>`${workId}::text`,
     rootThreadId: sql<string | null>`${lineageRoot}`,

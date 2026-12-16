@@ -23,12 +23,12 @@ Delete stops under the parents-first chat lock order. Restore cannot revive a Wo
 
 ## Lineage draft
 
-A lineage draft stays live while any member is visible.
+A lineage draft stays live while any member of any lineage whose root names it is visible.
 
 ```mermaid
 stateDiagram-v2
   [*] --> live
-  live --> frozen: last visible chat goes to Trash
+  live --> frozen: last visible chat naming it goes to Trash
   frozen --> frozen: arrived write kept and answered returned
   frozen --> live: restore a member
   frozen --> [*]: project deleted

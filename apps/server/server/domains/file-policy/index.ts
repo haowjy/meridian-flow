@@ -19,7 +19,6 @@ export {
   type FileGrant,
   type FileNeed,
   type FileTarget,
-  grantOwnerIds,
   isFileAccessDenied,
   type Principal,
   type SkillFacts,
@@ -33,6 +32,7 @@ export {
 } from "./file-access.js";
 export {
   documentAccessKey,
+  draftAccessKey,
   type FileAccessChange,
   type FileAccessChanges,
   fileAccessChangeKey,

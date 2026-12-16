@@ -75,6 +75,7 @@ async function main(): Promise<void> {
       db,
       projectionMutation: workProjectionMutation,
       fileAccessChanges: createLocalFileAccessChanges(),
+      hints: { publishProjectWorksHint: () => {} },
     });
     const repos = {
       projects: createDrizzleProjectRepository({

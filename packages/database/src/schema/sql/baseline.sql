@@ -311,9 +311,9 @@ DECLARE
   draft_project uuid;
 BEGIN
   -- A root chat names the draft its lineage writes into (`threads_draft_on_root`). In a named Work
-  -- the server names one of the Work's drafts; with No Work the chat's lineage has its own, minted
-  -- here with the chat. The client may send the id it minted, so it can type into the draft before
-  -- the create returns.
+  -- the server names one of the Work's drafts; with No Work the chat names its source chat's draft
+  -- or a new one, minted here with the chat. Several root chats may name one No Work draft. The
+  -- client may send the id it minted, so it can type into the draft before the create returns.
   -- A retried create whose row exists conflicts or does nothing: it mints nothing.
   IF NEW.root_thread_id <> NEW.id OR EXISTS (SELECT 1 FROM threads WHERE id = NEW.id) THEN
     RETURN NEW;
@@ -331,16 +331,64 @@ BEGIN
   IF draft_project <> NEW.project_id THEN
     RAISE EXCEPTION 'draft % belongs to another project', NEW.draft_id USING ERRCODE = 'check_violation';
   END IF;
-  -- A lineage's own draft is named by its one root.
-  IF EXISTS (SELECT 1 FROM drafts d JOIN threads t ON t.draft_id = d.id
-      WHERE d.id = NEW.draft_id AND d.work_id IS NULL) THEN
-    RAISE EXCEPTION 'draft % is named by another chat', NEW.draft_id USING ERRCODE = 'unique_violation';
-  END IF;
   RETURN NEW;
 END;
 $$;
 
 CREATE TRIGGER threads_mint_draft BEFORE INSERT ON public.threads FOR EACH ROW EXECUTE FUNCTION public.mint_named_draft();
+
+CREATE FUNCTION public.notify_thread_file_access() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  root_id uuid;
+  old_draft_id text;
+  new_draft_id text;
+BEGIN
+  IF TG_OP = 'UPDATE' AND
+     (OLD.visibility, OLD.deleted_at, OLD.draft_id, OLD.created_by_user_id)
+       IS NOT DISTINCT FROM
+     (NEW.visibility, NEW.deleted_at, NEW.draft_id, NEW.created_by_user_id) THEN
+    RETURN NULL;
+  END IF;
+
+  root_id := COALESCE(NEW.root_thread_id, OLD.root_thread_id);
+  PERFORM pg_notify('file_access_changed', json_build_object('rootThreadId', root_id)::text);
+
+  IF root_id = COALESCE(NEW.id, OLD.id) THEN
+    old_draft_id := OLD.draft_id;
+    new_draft_id := NEW.draft_id;
+  ELSIF TG_OP <> 'UPDATE' OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at THEN
+    -- A descendant can be the last live chat of a lineage naming the draft.
+    SELECT root.draft_id INTO new_draft_id FROM public.threads root WHERE root.id = root_id;
+  END IF;
+  IF old_draft_id IS NOT NULL THEN
+    PERFORM pg_notify('file_access_changed', json_build_object('draftId', old_draft_id)::text);
+  END IF;
+  IF new_draft_id IS NOT NULL AND new_draft_id IS DISTINCT FROM old_draft_id THEN
+    PERFORM pg_notify('file_access_changed', json_build_object('draftId', new_draft_id)::text);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER threads_notify_file_access
+  AFTER INSERT OR DELETE OR UPDATE OF visibility, deleted_at, draft_id, created_by_user_id
+  ON public.threads FOR EACH ROW EXECUTE FUNCTION public.notify_thread_file_access();
+
+CREATE FUNCTION public.notify_draft_file_access() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  PERFORM pg_notify('file_access_changed', json_build_object('draftId', NEW.id)::text);
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER drafts_notify_file_access
+  AFTER UPDATE OF work_id, deleted_at ON public.drafts
+  FOR EACH ROW WHEN ((OLD.work_id, OLD.deleted_at) IS DISTINCT FROM (NEW.work_id, NEW.deleted_at))
+  EXECUTE FUNCTION public.notify_draft_file_access();
 
 CREATE FUNCTION public.mint_work_default_draft() RETURNS trigger
     LANGUAGE plpgsql

@@ -257,6 +257,7 @@ export type CreateThreadResponse = Thread;
 export const forkThreadRequestSchema = z
   .object({
     id: z.string(),
+    draftId: z.string().refine(isDraftId).optional(),
     originTurnId: z.uuid(),
     agentSelection: agentSelectionSchema.optional(),
   })

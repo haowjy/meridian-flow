@@ -33,6 +33,7 @@ export default defineEventHandler(async (event) => {
       },
       {
         id: requireRequestId(body.id, "id"),
+        ...(body.draftId ? { draftId: body.draftId } : {}),
         threadId,
         userId: user.userId,
         originTurnId: body.originTurnId,

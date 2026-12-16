@@ -30,7 +30,9 @@ reset path when data must be retained.
   over succession; previous locations track the same identity, not the
   successor created by Extract to Space.
 - A Work's default draft is minted with it; a No Work lineage's draft is minted
-  with its root chat. The direction of the FK avoids a cycle. Work counts
+  with its root chat unless the root names an existing one. Several roots may
+  name one No Work draft, so a reverse lookup from draft to root must pick one
+  deterministically or account for all of them. The direction of the FK avoids a cycle. Work counts
   sum their drafts' own counts. Soft-deleting a Work leaves drafts for
   restoration; only purge disposes of them. Restore other rows by the
   `deleted_by_work_id` marker, not by guessing from timestamps.

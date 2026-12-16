@@ -16,7 +16,9 @@ export function createInMemoryDraftStore(namedDraft: NamedDraft): DraftStore {
   return {
     async ownerOf(draftId) {
       const row = rows.get(draftId);
-      return row ? { draft: row, owner: ownerOfDraft(draftId), handle: null } : null;
+      return row
+        ? { draft: row, owner: ownerOfDraft(draftId), handle: null, audience: null }
+        : null;
     },
     async ofOwner(owner) {
       const draft = await namedDraft(owner);
@@ -36,13 +38,25 @@ export function createInMemoryDraftStore(namedDraft: NamedDraft): DraftStore {
     readForWrite: async (draftId) => rows.get(draftId) ?? null,
     byIds: async (draftIds) => draftIds.flatMap((id) => rows.get(id) ?? []),
     async namedBy({ workId, lineageRootIds }) {
-      return [...named.values()]
-        .filter(({ owner }) =>
-          owner.kind === "work"
-            ? owner.workId === workId
-            : lineageRootIds.includes(owner.rootThreadId),
-        )
-        .map((entry) => entry.draftId);
+      const entries = [...named.values()];
+      const kept = (draftId: DraftId) =>
+        entries.some(
+          ({ owner, draftId: other }) =>
+            other === draftId &&
+            owner.kind === "lineage" &&
+            !lineageRootIds.includes(owner.rootThreadId),
+        );
+      return [
+        ...new Set(
+          entries
+            .filter(({ owner }) =>
+              owner.kind === "work"
+                ? owner.workId === workId
+                : lineageRootIds.includes(owner.rootThreadId),
+            )
+            .map((entry) => entry.draftId),
+        ),
+      ].filter((draftId) => !kept(draftId));
     },
   };
 }
