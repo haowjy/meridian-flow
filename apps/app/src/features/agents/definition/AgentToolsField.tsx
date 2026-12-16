@@ -4,6 +4,8 @@ import type { AgentFinding } from "@meridian/contracts/agents";
 import type { ToolCatalog } from "@meridian-flow/mars-schema";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ResponsivePicker } from "@/components/ui/responsive-menu";
 import { loadedMars } from "@/lib/mars-schema";
@@ -33,21 +35,23 @@ function collectFlowNativeTools(catalog: ToolCatalog | null): ReadonlySet<string
   return names;
 }
 
-function isFlowToolKey(
-  capability: string,
-  action: ToolAction,
-  nativeTools: ReadonlySet<string>,
-): boolean {
+function projectRule(capability: string, action: ToolAction) {
   try {
-    const rule = loadedMars()?.project([{ capability, action }], "meridian-flow").rules[0];
-    if (!rule) return false;
-    if (rule.status === "absent") return false;
-    if (rule.status === "unknown") return nativeTools.has(rule.rule.capability);
-    return true;
+    return loadedMars()?.project([{ capability, action }], "meridian-flow").rules[0];
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "input.invalid") return false;
+    if (error instanceof Error && "code" in error && error.code === "input.invalid")
+      return undefined;
     throw error;
   }
+}
+
+function isFlowToolKey(capability: string, action: ToolAction, nativeTools: ReadonlySet<string>) {
+  const rule = projectRule(capability, action);
+  return (
+    rule &&
+    rule.status !== "absent" &&
+    (rule.status !== "unknown" || nativeTools.has(rule.rule.capability))
+  );
 }
 
 export function AgentToolsField({
@@ -71,6 +75,8 @@ export function AgentToolsField({
 }) {
   const rules = readAgentToolRules(reading);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [draftRule, setDraftRule] = useState("");
+  const [ruleError, setRuleError] = useState<string | null>(null);
   const [unaddressable, setUnaddressable] = useState(false);
 
   const catalog = flowToolCatalog();
@@ -117,10 +123,32 @@ export function AgentToolsField({
     setUnaddressable(!ok);
   };
 
-  const addRule = (ruleKey: string) => {
+  const addRule = (action: ToolAction) => {
     if (held || !editable) return;
-    const ok = write([{ kind: "set", path: ["tools", ruleKey], value: "deny" }]);
-    setUnaddressable(!ok);
+    const projected = projectRule(draftRule.trim(), action);
+    if (!projected || !isFlowToolKey(draftRule.trim(), action, nativeTools)) {
+      setRuleError(t`Enter a Flow tool or a rule like bash(git push *).`);
+      return;
+    }
+    const { capability, pattern } = projected.rule;
+    if (
+      pattern !== null &&
+      !catalog?.capabilities.some((cap) => cap.name === capability && cap.takesPattern)
+    ) {
+      setRuleError(t`This tool doesn’t take a pattern.`);
+      return;
+    }
+    if (
+      rules.some(([key]) => {
+        const existing = projectRule(key, "deny")?.rule;
+        return existing?.capability === capability && existing.pattern === pattern;
+      })
+    ) {
+      setRuleError(t`That rule already exists.`);
+      return;
+    }
+    setRuleAction(pattern === null ? capability : `${capability}(${pattern})`, action);
+    setPickerOpen(false);
   };
 
   const removeRule = (ruleKey: string) => {
@@ -236,9 +264,15 @@ export function AgentToolsField({
 
         <div className="mt-1 flex items-center">
           <ResponsivePicker
-            title={t`Add a rule for`}
+            title={t`Add tool rule`}
             open={pickerOpen}
-            onOpenChange={setPickerOpen}
+            onOpenChange={(next) => {
+              setPickerOpen(next);
+              if (next) {
+                setDraftRule("");
+                setRuleError(null);
+              }
+            }}
             trigger={
               <button
                 type="button"
@@ -252,6 +286,47 @@ export function AgentToolsField({
               </button>
             }
           >
+            <form
+              className="flex shrink-0 flex-col gap-1.5 px-1 pb-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addRule("deny");
+              }}
+            >
+              <Input
+                aria-label={t`Tool or scoped rule`}
+                aria-invalid={ruleError ? true : undefined}
+                value={draftRule}
+                onChange={(event) => {
+                  setDraftRule(event.target.value);
+                  setRuleError(null);
+                }}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoComplete="off"
+                placeholder="bash(git push *)"
+                className="font-mono"
+              />
+              {ruleError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {ruleError}
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!draftRule.trim()}
+                  onClick={() => addRule("allow")}
+                >
+                  <Trans>Allow</Trans>
+                </Button>
+                <Button type="submit" size="sm" disabled={!draftRule.trim()}>
+                  <Trans>Deny</Trans>
+                </Button>
+              </div>
+            </form>
             {pickableTools.length === 0 ? (
               <ListLine density="menu">
                 <Trans>Every tool already has a rule.</Trans>
@@ -265,8 +340,8 @@ export function AgentToolsField({
                       title={option.label}
                       detail={option.detail}
                       onOpen={() => {
-                        setPickerOpen(false);
-                        addRule(option.key);
+                        setDraftRule(option.key);
+                        setRuleError(null);
                       }}
                     />
                   </li>
