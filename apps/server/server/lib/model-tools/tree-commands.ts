@@ -90,38 +90,121 @@ export async function runTreeToolCommand(
     })
   )
     return writeToolError(input.command, "Path not found.", "document_not_found");
+  const target = areaOfPath(command.path);
+  if (!target || paths.some((path) => !areaOfPath(path)))
+    return writeToolError(input.command, operationFailed(input.command, "invalid_uri"));
+
+  const groups = new Map<boolean, { landing: string; from: string[] }>();
+  if (command.command === "move") {
+    const previous = await deps.documentSync.modelEdits().lookup(key);
+    if (previous) return { modelEdit: previous };
+    for (const from of command.from) {
+      const source = areaOfPath(from);
+      const leaf = source?.rest.replace(/\/$/, "").split("/").at(-1);
+      // Only the Space root changes mode based on the arriving child's name.
+      const landing = leaf && target.area === "." && !target.rest ? `/${leaf}` : command.path;
+      const drafted =
+        call.execution.aiWriteMode === "draft" && areaOfPath(landing)?.draftable === true;
+      const group = groups.get(drafted);
+      if (group) group.from.push(from);
+      else groups.set(drafted, { landing, from: [from] });
+    }
+  }
+  const plans: TreePlan[] = [];
+  try {
+    for (const { landing, from } of groups.size
+      ? groups.values()
+      : [{ landing: command.path, from: [] }]) {
+      const scoped = command.command === "move" ? { ...command, from } : command;
+      const plan = await prepareTreeWrite(deps, call, input, ctx, scoped, landing);
+      if ("refused" in plan) return plan.refused;
+      plans.push(plan);
+    }
+    return await settle(
+      async () => {
+        const outcomes = [];
+        for (const plan of plans) outcomes.push(await plan.run());
+        const first = outcomes[0];
+        if (outcomes.length === 1)
+          return "refused" in first
+            ? first.refused
+            : answerOf(input.command, first.payload, first.delta);
+        const done = outcomes.filter((result) => "payload" in result);
+        if (!done.length && "refused" in first) return first.refused;
+        const trees = done.flatMap(({ payload }) => (payload.tree ? [payload.tree] : []));
+        const notMoved = outcomes.flatMap((result) =>
+          "refused" in result ? result.notMoved : (result.payload.tree?.notMoved ?? []),
+        );
+        const total = (count: (tree: (typeof trees)[number]) => number | undefined) =>
+          trees.reduce((sum, tree) => sum + (count(tree) ?? 0), 0);
+        const restored = total((tree) => tree.restored);
+        const copied = trees.flatMap((tree) => tree.copied ?? []);
+        const leftOut = trees.flatMap((tree) => tree.leftOut ?? []);
+        const concurrent = trees.flatMap((tree) => tree.concurrent ?? []);
+        const write = done.findLast(({ payload }) => payload.write)?.payload.write;
+        const destination = done[0]?.payload.destination;
+        return answerOf(
+          "move",
+          {
+            ...(done.every(({ payload }) => payload.destination === destination) && destination
+              ? { destination, draftWork: done[0].payload.draftWork }
+              : {}),
+            ...(write ? { write } : {}),
+            tree: {
+              moved: {
+                made: total((tree) => tree.moved?.made),
+                of: total((tree) => tree.moved?.of),
+              },
+              ...(notMoved.length ? { notMoved } : {}),
+              ...(restored ? { restored } : {}),
+              ...(copied.length ? { copied } : {}),
+              ...(leftOut.length ? { leftOut } : {}),
+              ...(concurrent.length ? { concurrent } : {}),
+              ...(trees.some((tree) => tree.firstDrafted) ? { firstDrafted: true } : {}),
+            },
+          },
+          {
+            whole: done.flatMap(({ delta }) => delta?.whole ?? []),
+            names: done.flatMap(({ delta }) => delta?.names ?? []),
+          },
+        );
+      },
+      paths.some((path) => parseToolAddress(path)?.mount.kind === "home"),
+    );
+  } finally {
+    for (const plan of plans) await plan.release?.();
+  }
+}
+
+type TreePlan = { run(): Promise<InList>; release?: () => Promise<void> };
+
+async function prepareTreeWrite(
+  deps: ToolWiringDeps,
+  call: ToolCall,
+  input: TreeToolInput,
+  ctx: ToolHandlerContext,
+  command: TreeCommand,
+  landingPath: string,
+): Promise<TreePlan | { refused: unknown }> {
   const placeOf = (path: string) => {
     const at = areaOfPath(path);
-    if (!at) return null;
+    if (!at) throw new Error("Unresolved tree write placement");
     const drafted = call.execution.aiWriteMode === "draft" && at.draftable;
     return { area: at.area, drafted, key: JSON.stringify([at.area, drafted]) };
   };
-  const root = command.command === "move" && !command.many && areaOfPath(command.path);
-  const leaf =
-    root && root.area === "." && root.rest === "" && command.command === "move"
-      ? areaOfPath(command.from[0] ?? "")
-          ?.rest.replace(/\/$/, "")
-          .split("/")
-          .at(-1)
-      : undefined;
-  // A move into the Space root keeps its source name; the root itself has no mode for that name.
-  const landingPath = leaf ? `/${leaf}` : command.path;
-  const placementPath = (path: string) => (path === command.path ? landingPath : path);
   const to = placeOf(landingPath);
-  const located = new Map(paths.map((path) => [path, placeOf(placementPath(path))]));
-  if (!to || [...located.values()].some((at) => at === null))
-    return writeToolError(input.command, operationFailed(input.command, "invalid_uri"));
+  const located = new Map(
+    command.command === "move" ? command.from.map((path) => [path, placeOf(path)]) : [],
+  );
   const places = new Map<string, { path: string; area: string; target: FileTarget | null }>();
+  places.set(to.key, { path: landingPath, area: to.area, target: null });
   const identities = new Map<string, string>();
   for (const [path, at] of located) {
     if (at && !places.has(at.key)) places.set(at.key, { path, area: at.area, target: null });
   }
   await Promise.all(
     [...places.values()].map(async (place) => {
-      place.target = await threadContainerTarget(
-        call.context.resolution,
-        placementPath(place.path),
-      );
+      place.target = await threadContainerTarget(call.context.resolution, place.path);
     }),
   );
   if (command.command === "move" && places.size > 1) {
@@ -154,10 +237,6 @@ export async function runTreeToolCommand(
         })
       : [];
   const across = command.command === "move" && leaving.length > 0 ? command : undefined;
-  if (across) {
-    const outcome = await deps.documentSync.modelEdits().lookup(key);
-    if (outcome) return { modelEdit: outcome };
-  }
   const staying =
     command.command === "move" ? command.from.filter((from) => !leaving.includes(from)) : [];
   const localKeys = new Set([to.key, ...staying.map((path) => located.get(path)?.key)]);
@@ -170,12 +249,14 @@ export async function runTreeToolCommand(
     if (!target) continue;
     if (copiedKeys.has(key)) {
       const granted = await deps.fileAccess.authorize(call.principal, target, "read");
-      if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
+      if (isFileAccessDenied(granted))
+        return refused(fileAccessDeniedError(input.command, granted, path));
       copyViews.set(key, granted.destination);
     }
     if (!localKeys.has(key)) continue;
     const granted = await deps.fileAccess.authorize(call.principal, target, "edit");
-    if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
+    if (isFileAccessDenied(granted))
+      return refused(fileAccessDeniedError(input.command, granted, path));
     grants.push(granted);
     if (key === to.key) destination = granted.destination;
     if (roots.has(area)) continue;
@@ -184,7 +265,7 @@ export async function runTreeToolCommand(
       read: (scope) => scope.root,
     });
     if (!top.ok)
-      return writeToolError(input.command, contextErrorMessage(input.command, top.error));
+      return refused(writeToolError(input.command, contextErrorMessage(input.command, top.error)));
     roots.set(area, top.value);
   }
   const drafted = destination?.kind === "draft";
@@ -246,9 +327,7 @@ export async function runTreeToolCommand(
       }),
     );
     if (!run.ok)
-      return refused(
-        fileAccessDeniedError(input.command, firstRefusal(run.refusal), paths[0] as string),
-      );
+      return refused(fileAccessDeniedError(input.command, firstRefusal(run.refusal), command.path));
     const done = run.value;
     if (!done.ok)
       return refused(writeToolError(input.command, contextErrorMessage(input.command, done.error)));
@@ -293,11 +372,7 @@ export async function runTreeToolCommand(
     return { payload, delta: result.delta };
   };
 
-  if (!across)
-    return settle(async () => {
-      const only = await withinList();
-      return "refused" in only ? only.refused : answerOf(input.command, only.payload, only.delta);
-    }, parseToolAddress(area)?.mount.kind === "home");
+  if (!across) return { run: withinList };
 
   const copies = await prepareCopies(
     call,
@@ -306,63 +381,63 @@ export async function runTreeToolCommand(
     (path) => copyViews.get(located.get(path)?.key ?? ""),
     destination,
   );
-  if ("refused" in copies) return copies.refused;
-  try {
-    return await settle(
-      async () => {
-        const stayed = staying.length > 0 ? await withinList() : undefined;
-        const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
-          recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft"),
+  if ("refused" in copies) return copies;
+  return {
+    release: () => copies.copy?.release() ?? Promise.resolve(),
+    async run() {
+      const stayed = staying.length > 0 ? await withinList() : undefined;
+      const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
+        recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft"),
+      );
+      if (!copiedRun.ok)
+        return refused(
+          fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path),
         );
-        if (!copiedRun.ok)
-          return fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path);
-        const copied = copiedRun.value;
-        if ("refused" in copied) return copied.refused;
-        const notMoved = [
-          ...(stayed === undefined
-            ? []
-            : "refused" in stayed
-              ? stayed.notMoved
-              : (stayed.payload.tree?.notMoved ?? [])),
-          ...copied.notCopied,
-        ];
-        const kept = stayed && "payload" in stayed ? stayed : undefined;
-        const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
-        if (moved === 0 && copied.landed.length === 0)
-          return {
+      const copied = copiedRun.value;
+      if ("refused" in copied) return { refused: copied.refused, notMoved: leaving };
+      const notMoved = [
+        ...(stayed === undefined
+          ? []
+          : "refused" in stayed
+            ? stayed.notMoved
+            : (stayed.payload.tree?.notMoved ?? [])),
+        ...copied.notCopied,
+      ];
+      const kept = stayed && "payload" in stayed ? stayed : undefined;
+      const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
+      if (moved === 0 && copied.landed.length === 0)
+        return {
+          refused: {
             isError: true,
             output: modelResult({
               command: "move",
               status: "invalid_write",
               payload: { tree: { notMoved } },
             }),
-          };
-        const handle = copied.handle ?? kept?.payload.write?.id;
-        return answerOf(
-          "move",
-          {
-            ...(kept?.payload ?? {}),
-            ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
-            destination: destination?.kind ?? "live",
-            ...(handle ? { write: { id: handle } } : {}),
-            tree: {
-              ...(kept?.payload.tree ?? {}),
-              ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
-              copied: copied.landed,
-              ...(notMoved.length > 0 ? { notMoved } : {}),
-            },
           },
-          {
-            whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
-            names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
+          notMoved,
+        };
+      const handle = copied.handle ?? kept?.payload.write?.id;
+      return {
+        payload: {
+          ...(kept?.payload ?? {}),
+          ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
+          destination: destination?.kind ?? "live",
+          ...(handle ? { write: { id: handle } } : {}),
+          tree: {
+            ...(kept?.payload.tree ?? {}),
+            ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
+            copied: copied.landed,
+            ...(notMoved.length > 0 ? { notMoved } : {}),
           },
-        );
-      },
-      paths.some((path) => parseToolAddress(path)?.mount.kind === "home"),
-    );
-  } finally {
-    await copies.copy?.release();
-  }
+        },
+        delta: {
+          whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
+          names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
+        },
+      };
+    },
+  };
 }
 
 type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
@@ -371,7 +446,9 @@ type InList =
   | { refused: unknown; notMoved: string[] }
   | { payload: Payload; delta: ShownDelta | undefined };
 
-const refused = (answer: { output: { message?: string } }): InList => ({
+const refused = (answer: {
+  output: { message?: string };
+}): Extract<InList, { refused: unknown }> => ({
   refused: answer,
   notMoved: [answer.output.message ?? "not moved"],
 });

@@ -240,6 +240,7 @@ export async function recordCopies(
       call,
       area,
       roots.map(({ entry }) => entry.id),
+      drafted ? "draft" : "live",
     ),
   };
 }
