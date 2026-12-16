@@ -52,7 +52,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   An
   acknowledged room batch can be in memory before its durable content
   sequence advances; don't reuse cached durable text while writes are buffered.
-- Discard uses the last Save as its target; Take upstream's uses the taken
+- Discard uses the last Save as its target; Use original uses the taken
   baseline. Neither publishes. Plan before locking; under the owner key, merge
   against current text, keep obstructions, and touch only the proposed identities.
 - The actor's action outcome holds the inverse: actual before/after text,

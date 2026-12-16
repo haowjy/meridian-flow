@@ -200,7 +200,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
           open={cardOpen}
           summary={
             held ? (
-              <span className="truncate text-destructive">{t`Unreadable YAML`}</span>
+              <span className="truncate text-destructive">{t`Can't read properties`}</span>
             ) : (
               <span className="truncate">{cardSummary}</span>
             )

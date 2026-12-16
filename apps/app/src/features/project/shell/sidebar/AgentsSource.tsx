@@ -229,7 +229,7 @@ export function AgentsSource({
         const upstreamGroup: RowMenuEntry[] = [
           {
             id: "compare-upstream",
-            label: <Trans>Compare with upstream</Trans>,
+            label: <Trans>Compare with original</Trans>,
             icon: FileDiff,
           },
         ];

@@ -140,7 +140,7 @@ export function PackageOverviewPane({
         {deletedUpstream.length > 0 ? (
           <section className="flex flex-col gap-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">
-              <Trans>Deleted from this import</Trans>
+              <Trans>Deleted from your copy</Trans>
             </h3>
             <ul className="flex max-h-40 flex-col overflow-y-auto rounded-lg border border-border-subtle bg-chrome p-1">
               {deletedUpstream.map((file) => {

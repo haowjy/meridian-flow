@@ -13,6 +13,7 @@ import { useAccountId } from "@/client/account/account-context";
 import {
   type AgentActionSurface,
   type AgentCommand,
+  type AgentUndoneAction,
   canUndo,
   sameAgentPackage,
   useAgentCommands,
@@ -39,26 +40,58 @@ function saveResult(record: AgentCommand) {
     .parse((record.outcome?.result as { outcomes?: unknown[] })?.outcomes?.[0]);
 }
 
-function undoSentence(record: AgentCommand) {
+function undoSentence(record: AgentCommand, fallbackAction?: AgentUndoneAction) {
   const { changed, kept } = undoAgentPackageResponseSchema.parse(record.outcome?.result);
-  if (!changed) return kept ? t`Kept later changes` : t`Nothing to undo`;
-  return kept ? t`Undone. Later changes kept` : t`Undone`;
+  if (!changed) {
+    return kept ? t`Nothing undone. Edits you made after it are kept.` : t`Nothing to undo`;
+  }
+  const action = record.body.undoes ?? fallbackAction;
+  if (kept) {
+    switch (action) {
+      case "save":
+        return t`Undid save. Edits you made after it are kept.`;
+      case "import":
+        return t`Undid import. Edits you made after it are kept.`;
+      case "update":
+        return t`Undid update. Edits you made after it are kept.`;
+      case "discard":
+        return t`Undid discard. Edits you made after it are kept.`;
+      case "restore":
+        return t`Undid restore. Edits you made after it are kept.`;
+      default:
+        return t`Undone. Edits you made after it are kept.`;
+    }
+  }
+  switch (action) {
+    case "save":
+      return t`Undid save`;
+    case "import":
+      return t`Undid import`;
+    case "update":
+      return t`Undid update`;
+    case "discard":
+      return t`Undid discard`;
+    case "restore":
+      return t`Undid restore`;
+    default:
+      return t`Undone`;
+  }
 }
 
-function failureOf(record: AgentCommand) {
+function failureOf(record: AgentCommand, packageName: string) {
   switch (record.kind) {
     case "agent_undo":
-      return t`Couldn't undo`;
+      return t`Couldn't undo changes to ${packageName}. Try again.`;
     case "agent_save":
-      return t`Couldn't save`;
+      return t`Couldn't save ${packageName}. Try again.`;
     case "agent_update":
-      return t`Couldn't update`;
+      return t`Couldn't update ${packageName}. Try again.`;
     case "agent_import":
-      return t`Couldn't import`;
+      return t`Couldn't import ${packageName}. Try again.`;
     case "agent_revert":
       return (record as AgentCommand<"agent_revert">).body.request.to === "saved"
-        ? t`Couldn't discard`
-        : t`Couldn't take upstream's version`;
+        ? t`Couldn't discard edits to ${packageName}. Try again.`
+        : t`Couldn't restore the original for ${packageName}. Try again.`;
   }
 }
 
@@ -69,7 +102,7 @@ function revertName(record: AgentCommand) {
     return kept ? plural(kept, { one: "# file kept", other: "# files kept" }) : t`No changes`;
   return (record as AgentCommand<"agent_revert">).body.request.to === "saved"
     ? t`Discarded`
-    : t`Took upstream's version`;
+    : t`Restored the original`;
 }
 
 export function PackageActionReceipts({
@@ -113,7 +146,8 @@ export function PackageActionReceipts({
     <div className={className}>
       {receipts.map((record) => {
         const { ref } = record.body;
-        const target = !pkg ? (record.body.title ?? packageLabel(ref)) : null;
+        const packageName = record.body.title ?? packageLabel(ref);
+        const target = !pkg ? packageName : null;
         const saved =
           record.kind === "agent_save" && record.state === "done" ? saveResult(record) : undefined;
         const update =
@@ -122,7 +156,7 @@ export function PackageActionReceipts({
             ? importPackageResponseSchema.parse(record.outcome?.result)
             : undefined;
         const canRestore = canUndo(record);
-        const failure = record.state === "never" ? failureOf(record) : undefined;
+        const failure = record.state === "never" ? failureOf(record, packageName) : undefined;
         const pending = record.state === "sending";
         const sentence =
           failure ??
@@ -195,7 +229,7 @@ export function PackageActionReceipts({
               failure={
                 failure
                   ? {
-                      message: target ? t`${failure}: ${target}` : failure,
+                      message: failure,
                       onRetry: () => actions.retry(record.id),
                       onDismiss: dismiss,
                     }
@@ -223,17 +257,17 @@ export function PackageActionReceipts({
             {dependencies.length > 0 ? (
               <ul
                 className="flex flex-wrap gap-x-4 gap-y-0.5 px-2 pb-2 text-xs text-muted-foreground"
-                aria-label={t`Dependency changes`}
+                aria-label={t`Related package changes`}
               >
                 {dependencies.map(({ folder, change }) => {
                   const name = packageLabel({ ...ref, folder });
                   return (
                     <li key={folder} className="wrap-anywhere">
                       {change === "added"
-                        ? t`Added dependency: ${name}`
+                        ? t`Also added ${name} (needed by ${packageName})`
                         : change === "removed"
-                          ? t`Removed dependency: ${name}`
-                          : t`Updated dependency: ${name}`}
+                          ? t`Removed ${name} (no longer needed)`
+                          : t`Updated ${name}`}
                     </li>
                   );
                 })}
@@ -275,13 +309,13 @@ export function PublishedPackageReceipt({
       <ActionNotice
         sentence=""
         failure={{
-          message: t`Couldn't undo`,
+          message: t`Couldn't undo save for ${packageLabel(outcome)}. Try again.`,
           onRetry: () => actions.retry(undo.id),
           onDismiss: () => actions.dismiss(undo.id),
         }}
       />
     );
-  if (undo?.state === "done") return <ActionNotice sentence={undoSentence(undo)} />;
+  if (undo?.state === "done") return <ActionNotice sentence={undoSentence(undo, "save")} />;
   if (undo?.state === "sending") return <ActionNotice sentence={t`Undoing…`} />;
   if (
     !heads?.some((head) => head.commandId === commandId && sameAgentPackage(head, outcome)) ||
@@ -334,7 +368,7 @@ function ImportDetails({
             {textOnly && textFiles ? (
               <>
                 <p className="text-muted-foreground">
-                  {t`Imported as text. No Agents or skills to save yet.`}
+                  {t`No Agents or skills found. Added the files as documents in ${label}.`}
                 </p>
                 <FileList
                   className="px-2 py-1"
