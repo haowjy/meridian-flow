@@ -20,7 +20,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
-import { useNewDocument } from "../context/use-new-document";
+import { type NewDocumentSideMeta, useNewDocument } from "../context/use-new-document";
 import { useChatGroups } from "../shell/sidebar/use-chat-groups";
 import { titleChipClass } from "../shell/tab-chip";
 import { useWorkScope } from "../use-work-scope";
@@ -89,7 +89,8 @@ function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () 
     [place, onDone],
   );
   const openDocumentInSide = useCallback(
-    (documentId: string) => choose({ kind: "document", documentId }),
+    (documentId: string, meta?: NewDocumentSideMeta) =>
+      choose({ kind: "document", documentId, ...meta }),
     [choose],
   );
   const sideOpener = useMemo(
