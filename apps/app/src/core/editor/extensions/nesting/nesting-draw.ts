@@ -58,45 +58,48 @@ function drawContainer(container: ProseMirrorNode, start: number, out: Decoratio
   });
   const all = nestNodes(blocks);
   all.forEach((facts, index) => {
-    if (facts.steps.length === 0) return;
-    const listSteps = facts.steps.filter((step) => step.type === "list").length;
-    const quoted = listSteps < facts.steps.length;
-    const innermostList = innermostListStep(facts.steps);
-    const classes = ["meridian-nested"];
-    let style = `--nest-indent: ${offset(facts.steps)};`;
-    const attrs: Record<string, string> = {};
-    if (listSteps > 0) {
-      classes.push("meridian-listed");
-      style += ` --nest-marker: ${offset(facts.steps.slice(0, innermostList + 1))};`;
-      attrs["aria-level"] = String(listSteps);
-    }
-    if (quoted) {
-      const above = joinsQuoteAbove(facts);
-      const below = joinsQuoteAbove(all[index + 1]);
-      classes.push("meridian-quoted");
-      if (above || below) {
-        attrs["data-quote-join"] = [above && "above", below && "below"].filter(Boolean).join(" ");
-      }
-      style += ` ${quoteBars(facts, all[index + 1], above, below)}`;
-    }
-    if (facts.marker !== null) {
-      const own = facts.steps[innermostList];
-      attrs["data-item"] =
-        facts.marker === "item"
-          ? own.list?.kind === "ordered"
-            ? "ordered"
-            : "bullet"
-          : facts.marker;
-      if (own.number !== null) attrs["data-number"] = String(own.number);
-    }
-    out.push(
-      Decoration.node(positions[index], positions[index] + sizes[index], {
-        ...attrs,
-        class: classes.join(" "),
-        style,
-      }),
-    );
+    const attrs = nestingAttrs(facts, all[index + 1]);
+    if (attrs) out.push(Decoration.node(positions[index], positions[index] + sizes[index], attrs));
   });
+}
+
+/** The attributes that draw one block's list and quote nesting, given the block after it. */
+export function nestingAttrs(
+  facts: BlockFacts,
+  next: BlockFacts | undefined,
+): Record<string, string> | null {
+  if (facts.steps.length === 0) return null;
+  const listSteps = facts.steps.filter((step) => step.type === "list").length;
+  const quoted = listSteps < facts.steps.length;
+  const innermostList = innermostListStep(facts.steps);
+  const classes = ["meridian-nested"];
+  let style = `--nest-indent: ${offset(facts.steps)};`;
+  const attrs: Record<string, string> = {};
+  if (listSteps > 0) {
+    classes.push("meridian-listed");
+    style += ` --nest-marker: ${offset(facts.steps.slice(0, innermostList + 1))};`;
+    attrs["aria-level"] = String(listSteps);
+  }
+  if (quoted) {
+    const above = joinsQuoteAbove(facts);
+    const below = joinsQuoteAbove(next);
+    classes.push("meridian-quoted");
+    if (above || below) {
+      attrs["data-quote-join"] = [above && "above", below && "below"].filter(Boolean).join(" ");
+    }
+    style += ` ${quoteBars(facts, next, above, below)}`;
+  }
+  if (facts.marker !== null) {
+    const own = facts.steps[innermostList];
+    attrs["data-item"] =
+      facts.marker === "item"
+        ? own.list?.kind === "ordered"
+          ? "ordered"
+          : "bullet"
+        : facts.marker;
+    if (own.number !== null) attrs["data-number"] = String(own.number);
+  }
+  return { ...attrs, class: classes.join(" "), style };
 }
 
 function draw(doc: ProseMirrorNode): DecorationSet {
