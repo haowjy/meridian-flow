@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
-import { formatMarkdownLink } from "@meridian/markup/links";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import {
@@ -121,8 +120,15 @@ function normalizePastedComposerSlice(
           node.marks,
         );
       }
-      const plain = href ? formatMarkdownLink(label || href, href) : label;
-      return plain ? schema.text(plain, node.marks) : null;
+      const title = typeof node.attrs.title === "string" ? node.attrs.title : null;
+      if (href && schema.marks.link) {
+        const marks = [
+          ...node.marks.filter((mark) => mark.type !== schema.marks.link),
+          schema.marks.link.create({ href, title }),
+        ];
+        return schema.text(label || href, marks);
+      }
+      return label ? schema.text(label, node.marks) : null;
     }
     if (node.type.name === "image") {
       const src = String(node.attrs.src ?? "");

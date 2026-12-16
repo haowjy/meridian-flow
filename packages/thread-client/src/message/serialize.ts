@@ -20,20 +20,6 @@ import {
 } from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
 
-function longestBacktickRun(value: string): number {
-  let max = 0;
-  let current = 0;
-  for (let i = 0; i < value.length; i++) {
-    if (value[i] === "`") {
-      current += 1;
-      if (current > max) max = current;
-    } else {
-      current = 0;
-    }
-  }
-  return max;
-}
-
 function collectRawText(node: MessageDoc): string {
   let out = node.type === "text" && typeof node.text === "string" ? node.text : "";
   for (const child of node.content ?? []) out += collectRawText(child);
@@ -90,13 +76,15 @@ function splitParagraphGroups(nodes: readonly MessageDoc[]): MessageDoc[][] {
 
 function normalizeMarks(
   marks: readonly MessageMark[] | undefined,
-  options: { allowLink?: boolean } = {},
+  options: { allowLink?: boolean; allowCode?: boolean } = {},
 ): MessageMark[] | undefined {
   if (!marks?.length) return undefined;
   const allowLink = options.allowLink ?? true;
+  const allowCode = options.allowCode ?? true;
   const out: MessageMark[] = [];
   for (const mark of marks) {
     if (!COMPOSER_MARKS.has(mark.type)) continue;
+    if (mark.type === "code" && !allowCode) continue;
     if (mark.type === "link") {
       if (!allowLink) continue;
       const href = mark.attrs?.href;
@@ -200,7 +188,22 @@ export function serializeMessageDoc(
       }
       if (node.type === "reference") {
         const value = parseReferenceNodeAttrs(node.attrs);
-        if (!value) continue;
+        const marks = normalizeMarks(node.marks, { allowLink: false, allowCode: false });
+        if (!value) {
+          const href = typeof node.attrs?.href === "string" ? node.attrs.href : "";
+          const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+          if (href) {
+            const title = typeof node.attrs?.title === "string" ? node.attrs.title : null;
+            out.push({
+              type: "reference",
+              attrs: { href, ref: null, title, label: label || href },
+              ...(marks ? { marks } : {}),
+            });
+          } else if (label) {
+            out.push(marks ? { type: "text", text: label, marks } : { type: "text", text: label });
+          }
+          continue;
+        }
         options.onReference?.(value);
         const occurrence = referenceOccurrence(value);
         const id = occurrences.length;
@@ -215,23 +218,14 @@ export function serializeMessageDoc(
             references.set(key, { kind: "document", documentId: value.documentId, uri: value.uri });
           }
         }
-        const marks = normalizeMarks(node.marks, { allowLink: false });
-        if (!inTable && marks?.some((mark) => mark.type === "code")) {
-          out.push({
-            type: "text",
-            text: sentinel.formatCodePill(id, longestBacktickRun(occurrence.text)),
-            marks,
-          });
-        } else {
-          const token = sentinel.format(id);
-          // Using a `reference` node lets the codec see `[...](...)` boundaries and escape
-          // adjacent `\`, `!`, `*`, `_`, `[` the same way it does around document links.
-          out.push({
-            type: "reference",
-            attrs: { href: token, ref: null, title: null, label: token },
-            ...(marks ? { marks } : {}),
-          });
-        }
+        const token = sentinel.format(id);
+        // Using a `reference` node lets the codec see `[...](...)` boundaries and escape
+        // adjacent `\`, `!`, `*`, `_`, `[` the same way it does around document links.
+        out.push({
+          type: "reference",
+          attrs: { href: token, ref: null, title: null, label: token },
+          ...(marks ? { marks } : {}),
+        });
         continue;
       }
       if (node.content?.length) out.push(...prepareInlines(node.content, inHeading, inTable));
@@ -338,19 +332,17 @@ export function serializeMessageDoc(
   for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
     const index = match.index;
     if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
-    const isCodeMarkdownLink = match[2] !== undefined;
-    const isHtmlLink = match[5] !== undefined;
-    const isCodeHtmlLink = match[6] !== undefined;
-    const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5]);
+    const isHtmlLink = match[3] !== undefined;
+    const id = Number(match[1] ?? match[2] ?? match[3]);
     const occurrence = occurrences[id];
     if (occurrence) {
       const meta = occurrenceMeta.get(id);
       if (meta && occurrence.type === "reference" && isHtmlLink) {
-        const htmlText = referenceHtmlSpelling(meta.reference, { code: isCodeHtmlLink });
+        const htmlText = referenceHtmlSpelling(meta.reference);
         blocks.push({ ...occurrence, text: htmlText });
         text += htmlText;
-      } else if (meta && occurrence.type === "reference" && (isCodeMarkdownLink || meta.inTable)) {
-        const pipeText = referencePipeSpelling(meta.reference, { code: isCodeMarkdownLink });
+      } else if (meta && occurrence.type === "reference" && meta.inTable) {
+        const pipeText = referencePipeSpelling(meta.reference);
         blocks.push({ ...occurrence, text: pipeText });
         text += pipeText;
       } else {

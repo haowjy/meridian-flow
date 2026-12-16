@@ -294,17 +294,6 @@ function isPipeTableCell(cell: PMNode): boolean {
   ) {
     return false;
   }
-  // GFM trims a pipe cell's leading whitespace, which prose keeps as indentation.
-  if (block.childCount > 0) {
-    const first = block.firstChild;
-    if (
-      first?.isText &&
-      /^\s/.test(first.text ?? "") &&
-      !first.marks.some((mark) => mark.type.name === "code")
-    ) {
-      return false;
-    }
-  }
   let valid = true;
   block.forEach((child) => {
     if (!valid) return;
@@ -313,15 +302,6 @@ function isPipeTableCell(cell: PMNode): boolean {
       return;
     }
     if (child.isText && /[\r\n]/.test(child.text ?? "")) {
-      valid = false;
-    }
-    // micromark reads `\|` in a cell as an escaped pipe even inside code, so code holding
-    // a pipe after an odd run of backslashes cannot be spelled in a pipe cell.
-    if (
-      child.isText &&
-      child.marks.some((mark) => mark.type.name === "code") &&
-      /(?<!\\)(?:\\\\)*\\\|/.test(child.text ?? "")
-    ) {
       valid = false;
     }
   });
