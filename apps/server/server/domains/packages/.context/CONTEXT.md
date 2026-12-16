@@ -165,8 +165,10 @@ Import, dependency, baseline and Update behavior lives in
   commit and baseline support comparison and Undo, not release selection.
 - The starter writing pack uses the same GitHub import as any other package.
   Claim the grant before importing so an unavailable upstream cannot block
-  sign-in or trigger a retry on every request. General still works when the
-  grant fails.
+  sign-in. A failed grant releases the claim and retries at most once an hour
+  per server process: every authenticated request provisions the user, and a
+  retry per request would spend the GitHub rate limit every Import shares.
+  General still works when the grant fails.
 - Release checks run separately from the Agent files read and never write.
   Deduplicate checks by repository and credential scope for three hours,
   including unsuccessful checks. Explicit Import and Update resolve fresh

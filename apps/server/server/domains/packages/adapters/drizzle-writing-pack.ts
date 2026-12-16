@@ -9,6 +9,8 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 
+const RETRY_AFTER = 60 * 60 * 1000;
+
 export function createWritingPackInstaller({
   db,
   importPackage,
@@ -18,9 +20,17 @@ export function createWritingPackInstaller({
   importPackage: (userId: string, request: ImportPackageRequest) => Promise<ImportPackageResponse>;
   onFailure: (userId: UserId, error: unknown) => void;
 }) {
+  // Every authenticated request provisions the user; without this, a failed grant would refetch
+  // from GitHub on each one and spend the shared rate limit every other Import relies on.
+  const failedAt = new Map<UserId, number>();
   return function ensureWritingPack(user: { id: UserId; writingPackGivenAt: string | null }) {
     if (user.writingPackGivenAt !== null) return;
     const userId = user.id;
+    const failed = failedAt.get(userId);
+    if (failed !== undefined) {
+      if (Date.now() - failed < RETRY_AFTER) return;
+      failedAt.delete(userId);
+    }
     runDetachedAfterDrizzleCommit(async () => {
       try {
         const claimed = await runInDrizzleTransaction(
@@ -46,7 +56,7 @@ export function createWritingPackInstaller({
           level: "user",
         }).catch((error: unknown) => ({ ok: false as const, thrown: error }));
         if (result.ok) return;
-        // The pack comes from GitHub; release the claim so the next sign-in tries again.
+        failedAt.set(userId, Date.now());
         await db.update(users).set({ writingPackGivenAt: null }).where(eq(users.id, userId));
         onFailure(
           userId,
