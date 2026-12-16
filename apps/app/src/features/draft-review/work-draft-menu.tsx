@@ -88,7 +88,8 @@ export function useWorkDraftMenu(
               removal?.leaveDraftOnly(projectId, main, (landing) => {
                 if (notice !== null) notices.landed(notice, landing);
               });
-            if (shown.id === shell.draftId) shell.leave();
+            const wasSidebars = shown.id === shell.draftId;
+            if (wasSidebars) shell.leave();
             else leaveOther?.();
             notice = notices.showDiscard({
               projectId,
@@ -103,6 +104,7 @@ export function useWorkDraftMenu(
                 const deleteId = await deleteCommand;
                 if (!deleteId) return true;
                 const outcome = await state.restore(shown, deleteId);
+                if (outcome === "restored") (wasSidebars ? shell.pick : choose)(shown.id);
                 if (outcome === "restored" || outcome === "aborted") return true;
                 if (outcome === "unavailable") {
                   notifyFailure({
