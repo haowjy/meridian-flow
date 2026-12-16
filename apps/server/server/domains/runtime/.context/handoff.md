@@ -19,3 +19,8 @@ created `complete` with a `handoff-seed` custom block carrying frozen
 starts a new lineage and No Work Scratch while retaining source provenance;
 advertise `thread_history` in `modelText` only when `inheritedBake` holds it or
 the destination agent's primary tool policy includes it.
+
+The seed's last exchange is never cut: the writer's last message and the reply's
+final message go in whole (the reply's in-between text, tool calls and thinking
+stay out). The final message is usually the plan or next steps the new chat
+needs, and a cut costs it a `thread_history` call before it can start.
