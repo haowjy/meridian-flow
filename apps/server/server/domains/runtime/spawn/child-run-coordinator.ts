@@ -82,7 +82,7 @@ export interface ChildRunCoordinatorDeps
       ThreadRepository,
       "updateSpawnLifecycle" | "findLiveByProjectRef" | "findById" | "lockByIdIncludingDeleted"
     >;
-    turns: Parameters<typeof resolveReadableThread>[0]["turns"] & Pick<TurnRepository, "findById">;
+    turns: Pick<TurnRepository, "findById">;
     subagentThreads: SubagentThreadFactory;
     transaction: ThreadRepositories["transaction"];
   };
@@ -118,7 +118,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         caller: input.parentThread,
         ref: input.from,
         threads: deps.repos.threads,
-        turns: deps.repos.turns,
       });
       if (!resolved.ok) return { status: "error", error: resolved.error };
       source = resolved.target;

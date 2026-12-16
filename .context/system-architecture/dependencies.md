@@ -62,9 +62,6 @@ a row; delete it with its import.
 | `loop/controls/write-mode-switch.ts` | `projects` |
 | `spawn/child-run-coordinator.ts` | `packages` |
 | `spawn/resolve-child-invocation.ts` | `packages` |
-| `spawn/resolve-readable-thread.ts` | `context` |
-| `spawn/thread-history.ts` | `context` |
-| `spawn/thread-ls.ts` | `context` |
 | `tools/agent-thread-context.ts` | `packages` |
 | `tools/core-tools.ts` | `@meridian/agent-edit` |
 | `tools/core-tools.ts` | `@meridian/contracts/works` |
@@ -72,7 +69,6 @@ a row; delete it with its import.
 | `tools/grep-result.ts` | `@meridian/agent-edit` |
 | `tools/grep-result.ts` | `context` |
 | `tools/history-summaries.ts` | `@meridian/agent-edit` |
-| `tools/inspection-tools.ts` | `context` |
 | `tools/invalid-arguments.ts` | `@meridian/agent-edit` |
 | `tools/skill-tool.ts` | `@meridian/agent-edit` |
 

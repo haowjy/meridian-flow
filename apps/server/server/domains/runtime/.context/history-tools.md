@@ -9,12 +9,20 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [lineage listing](../spawn/thread-ls.ts)
 - [summaries](../tools/history-summaries.ts)
 - [read scope](../spawn/resolve-readable-thread.ts)
+- [Space chat search](../spawn/thread-search.ts)
 
-History, read-only report access, and `spawn.from` share one read-scope check;
-sending messages has separate authority.
+History, `thread_search`, read-only report access, and `spawn.from` share one read
+scope: any chat the writer can see in the caller's Space, the chat feed's visibility rule
+([why][kb-reading]). Sending messages has separate authority. A handoff's destination
+reads its cutoff owner only up to the cutoff.
 
-A direct handoff connects its destination and the owner of the cutoff in both directions;
-it grants no access to earlier handoffs or the other side's lineage.
+`thread_search` is the writer's chat search (`searchProjectChats`), not a second matcher.
+`thread_history`'s `query` uses the same normalization: a text block matches in SQL on
+`search_text` and in the rendered entry through `searchTextMatches`/`searchSnippet`, so the
+two steps can't disagree. Other block types (tool calls, cards) only prefilter, and the
+rendered-entry match decides.
+
+[kb-reading]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md#reading-another-conversations-history
 
 ## History projection and navigation
 

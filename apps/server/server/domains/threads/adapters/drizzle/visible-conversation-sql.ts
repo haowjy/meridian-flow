@@ -5,6 +5,7 @@ import { activeLineageCteBodySql } from "./active-lineage-sql.js";
 
 export type ProjectChatSqlRow = {
   thread_id: string;
+  ref: string | null;
   title: string;
   work_id: string | null;
   work_title: string | null;
@@ -26,6 +27,7 @@ export function mapChatWork(
 export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState): ProjectChatItem {
   return {
     id: row.thread_id,
+    ...(row.ref ? { ref: row.ref } : {}),
     title: row.title,
     work: mapChatWork(row.work_id, row.work_title),
     agentName: row.agent_name,
@@ -91,7 +93,7 @@ export function chatFeedRowsSql(input: {
     : sql`ORDER BY t.last_activity_at DESC, t.id DESC`;
   return sql`
     WITH candidates AS (${input.candidates})
-    SELECT t.id AS thread_id, t.title, t.visibility, t.created_by_user_id,
+    SELECT t.id AS thread_id, t.ref, t.title, t.visibility, t.created_by_user_id,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
       COALESCE(t.metadata ? 'mcpChangeLog', false) AS is_local_change_log,
