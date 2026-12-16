@@ -43,8 +43,8 @@ import {
   SideExplorerBreadcrumbs,
   SideExplorerHeader,
   SideExplorerList,
-  searchSubtree,
   toggleBrowseSort,
+  useBrowseList,
   useSideExplorer,
 } from "./SideExplorer";
 
@@ -119,15 +119,16 @@ export function DocumentChoices({
   const [recentSort, setRecentSort] = useState<RecentSort>(DEFAULT_RECENT_SORT);
   const showColumns = Boolean(toolbarLeading);
   const search = query.trim();
-  const searching = showColumns ? searchOpen : Boolean(search);
+  const browseSearching = showColumns && searchOpen;
+  const browse = useBrowseList(explorer, {
+    showColumns,
+    search: browseSearching ? query : null,
+    editableOnly,
+  });
   const currentFolderId = explorer.folder?.id ?? null;
-  const lastFolderIdRef = useRef(currentFolderId);
   useEffect(() => {
-    if (lastFolderIdRef.current !== currentFolderId) {
-      lastFolderIdRef.current = currentFolderId;
-      setSearchOpen(false);
-      setQuery("");
-    }
+    setSearchOpen(false);
+    setQuery("");
   }, [currentFolderId]);
   const openSearch = () => {
     setSearchOpen(true);
@@ -138,18 +139,19 @@ export function DocumentChoices({
     setSearchOpen(false);
     requestAnimationFrame(() => searchTriggerRef.current?.focus());
   };
-  const found = search
-    ? matchFileSuggestions(
-        FIND_SCHEMES.flatMap((scheme) =>
-          (trees[scheme].tree?.files() ?? []).flatMap((file) =>
-            (!editableOnly || file.editable) && searchableProsePath(file.path)
-              ? [fileSuggestion(scheme, file)]
-              : [],
+  const found =
+    !showColumns && search
+      ? matchFileSuggestions(
+          FIND_SCHEMES.flatMap((scheme) =>
+            (trees[scheme].tree?.files() ?? []).flatMap((file) =>
+              (!editableOnly || file.editable) && searchableProsePath(file.path)
+                ? [fileSuggestion(scheme, file)]
+                : [],
+            ),
           ),
-        ),
-        query,
-      ).slice(0, FIND_LIMIT)
-    : [];
+          query,
+        ).slice(0, FIND_LIMIT)
+      : [];
   const tabs = showOpenTabs
     ? openTabs.filter(
         ({ document }) => !editableOnly || document.kind === "new" || document.editable,
@@ -191,12 +193,7 @@ export function DocumentChoices({
   };
   const submitSearch = () => {
     if (showColumns) {
-      const first = searchSubtree(
-        explorer.tree,
-        explorer.folder?.id ?? null,
-        query,
-        editableOnly,
-      )[0];
+      const first = browse.rows[0];
       if (!first) return;
       if (first.node.folder) explorer.jumpAndFocus(first.node.id);
       else choose(first.node.documentId ?? first.node.id);
@@ -233,7 +230,7 @@ export function DocumentChoices({
         </PickerSection>
       ) : (
         <>
-          {!inFolder && !searching && tabs.length > 0 ? (
+          {!inFolder && !browseSearching && tabs.length > 0 ? (
             <PickerSection>
               {tabs.map(({ document }) =>
                 row(document.documentId, document.name, {
@@ -250,13 +247,11 @@ export function DocumentChoices({
             explorer={explorer}
             current={current}
             onPick={choose}
+            list={browse}
             showColumns={showColumns}
-            searchActive={showColumns && searchOpen}
-            searchQuery={query}
-            editableOnly={editableOnly}
           />
           {!inFolder &&
-          !searching &&
+          !browseSearching &&
           (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
             <PickerSection
               label={t`Recently opened`}

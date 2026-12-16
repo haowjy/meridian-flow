@@ -352,25 +352,18 @@ export function searchSubtree(
   return matches;
 }
 
-export function SideExplorerList({
-  explorer,
-  current,
-  onPick,
-  showColumns = false,
-  searchActive = false,
-  searchQuery = "",
-  editableOnly = false,
-}: {
-  explorer: SideExplorerState;
-  current: string | null;
-  onPick: (documentId: string) => void;
-  showColumns?: boolean;
-  searchActive?: boolean;
-  searchQuery?: string;
-  editableOnly?: boolean;
-}) {
-  const { scopeRef, tree, projectId, folder, entries, listState, enter, back, jumpAndFocus } =
-    explorer;
+export type BrowseList = ReturnType<typeof useBrowseList>;
+
+/** The rows a Browse list shows, in display order: the open folder, or, when `search` is set, matches anywhere under it. */
+export function useBrowseList(
+  explorer: SideExplorerState,
+  {
+    showColumns,
+    search,
+    editableOnly,
+  }: { showColumns: boolean; search: string | null; editableOnly: boolean },
+) {
+  const { tree, projectId, folder, entries } = explorer;
   const [sort, setSort] = useState<BrowseSort>(DEFAULT_SORT);
   const stats = useBrowseDocumentStats(projectId, showColumns);
   const folderModified = useMemo(() => folderModifiedLookup(tree, stats), [tree, stats]);
@@ -398,9 +391,8 @@ export function SideExplorerList({
       return { modifiedMs, sizeValue: stat.sizeBytes, sizeLabel: formatBytes(stat.sizeBytes) };
     return { modifiedMs, sizeValue: -1, sizeLabel: "—" };
   };
-  const baseEntries: readonly SearchSubtreeMatch[] = searchActive
-    ? searchSubtree(tree, folder?.id ?? null, searchQuery, editableOnly)
-    : entries;
+  const baseEntries: readonly SearchSubtreeMatch[] =
+    search === null ? entries : searchSubtree(tree, folder?.id ?? null, search, editableOnly);
   const rows = baseEntries.map((entry) => ({
     ...entry,
     meta: showColumns ? rowMeta(entry.node) : null,
@@ -416,7 +408,25 @@ export function SideExplorerList({
       return va !== vb ? sign * (va - vb) : byName;
     });
   }
-  const trimmedSearch = searchQuery.trim();
+  return { rows, sort, setSort, search };
+}
+
+export function SideExplorerList({
+  explorer,
+  list,
+  current,
+  onPick,
+  showColumns = false,
+}: {
+  explorer: SideExplorerState;
+  list: BrowseList;
+  current: string | null;
+  onPick: (documentId: string) => void;
+  showColumns?: boolean;
+}) {
+  const { scopeRef, folder, listState, enter, back, jumpAndFocus } = explorer;
+  const { rows, sort, setSort, search } = list;
+  const searchActive = search !== null;
   const emptySearch = searchActive && rows.length === 0;
 
   return (
@@ -451,7 +461,7 @@ export function SideExplorerList({
       ) : null}
       {emptySearch ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center text-sm text-muted-foreground">
-          {trimmedSearch ? (
+          {search?.trim() ? (
             <>
               <Folder className="size-8 text-muted-foreground/40" aria-hidden />
               <p>
