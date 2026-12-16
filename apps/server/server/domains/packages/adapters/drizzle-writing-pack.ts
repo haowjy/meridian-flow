@@ -44,9 +44,16 @@ export function createWritingPackInstaller({
         const result = await importPackage(userId, {
           url: "https://github.com/haowjy/creative-writing-skills",
           level: "user",
-        });
-        if (!result.ok)
-          onFailure(userId, new Error(`${result.error.code}: ${result.error.message}`));
+        }).catch((error: unknown) => ({ ok: false as const, thrown: error }));
+        if (result.ok) return;
+        // The pack comes from GitHub; release the claim so the next sign-in tries again.
+        await db.update(users).set({ writingPackGivenAt: null }).where(eq(users.id, userId));
+        onFailure(
+          userId,
+          "thrown" in result
+            ? result.thrown
+            : new Error(`${result.error.code}: ${result.error.message}`),
+        );
       } catch (error) {
         onFailure(userId, error);
       }
