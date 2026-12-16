@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 export type DraftVersion = {
   key: string;
   name: ReactNode;
+  /** Set on the draft the chat on screen writes into. */
+  chat?: boolean;
   detail?: ReactNode;
   note?: ReactNode;
   current: boolean;
@@ -186,6 +188,7 @@ function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
       <>
         <FilePen aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">{draft.name}</span>
+        <ChatDraftTag draft={draft} />
       </>
     );
   }
@@ -195,6 +198,7 @@ function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex w-full min-w-0 items-baseline gap-3">
           <span className="min-w-0 flex-1 truncate text-left">{draft.name}</span>
+          <ChatDraftTag draft={draft} />
           {draft.note ? (
             <span className="shrink-0 text-xs font-normal text-muted-foreground">{draft.note}</span>
           ) : null}
@@ -202,5 +206,14 @@ function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
         <span className="text-xs font-normal text-muted-foreground">{draft.detail}</span>
       </span>
     </>
+  );
+}
+
+function ChatDraftTag({ draft }: { draft: DraftVersion }) {
+  if (!draft.chat) return null;
+  return (
+    <span className="shrink-0 text-xs font-normal text-primary">
+      <Trans>This chat</Trans>
+    </span>
   );
 }

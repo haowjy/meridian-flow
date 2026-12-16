@@ -7,7 +7,9 @@ import {
   useOptionalPresentedDocuments,
 } from "@/client/account/account-context";
 import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
+import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useDraftOnly } from "@/client/query/useOwnerDrafts";
+import { useOptionalChatOnScreen } from "@/features/project/side/SideView";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
 import type { DraftVersion } from "./DraftSwitcher";
 import { nextDraftName } from "./draft-names";
@@ -16,6 +18,7 @@ export function workDraftVersions(
   list: readonly WorkDraft[],
   current: (draftId: string) => boolean,
   pick: (draftId: string) => void,
+  chatDraftId: string | null = null,
 ): DraftVersion[] {
   return list.map((draft) => {
     const changes = draft.pendingDocumentCount + draft.pendingFolderCount;
@@ -30,6 +33,7 @@ export function workDraftVersions(
         </span>
       ) : undefined,
       current: current(draft.id),
+      chat: draft.id === chatDraftId,
       scope: true,
       onSelect: () => pick(draft.id),
     };
@@ -53,12 +57,14 @@ export function useWorkDraftMenu(
   const presented = useOptionalPresentedDocuments();
   const removal = useOptionalContextRemovalCoordinator();
   const draftOnly = useDraftOnly(projectId, shownId);
+  const chat = useDisplayedThread(projectId, useOptionalChatOnScreen());
+  const chatDraftId = chat?.effectiveAiWriteMode === "draft" ? chat.draftId : null;
   const state = shell?.workDrafts;
   if (!shell || !state?.drafts) return null;
   const list = state.drafts;
   const shown = list.find((draft) => draft.id === shownId);
   const choose = pick ?? shell.pick;
-  const drafts = workDraftVersions(list, (draftId) => draftId === shownId, choose);
+  const drafts = workDraftVersions(list, (draftId) => draftId === shownId, choose, chatDraftId);
   return {
     drafts,
     currentName: shown ? workDraftName(shown) : undefined,
