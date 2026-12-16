@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Editor } from "@tiptap/core";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
@@ -89,11 +89,16 @@ export function FindingPopover({
   onClose,
   ...actions
 }: FindingActions & { editor: Editor; view: FindingView; onClose: () => void }) {
+  const skipReturnFocus = useRef(false);
   const selector = findingSelector(view.finding.id);
   const anchorRect = useCallback(() => {
     if (editor.isDestroyed) return null;
     return editor.view.dom.querySelector(selector)?.getBoundingClientRect() ?? null;
   }, [editor, selector]);
+  const handleAskAi = useCallback(() => {
+    skipReturnFocus.current = true;
+    actions.onAskAi();
+  }, [actions]);
 
   return (
     <EditorPopover
@@ -106,9 +111,16 @@ export function FindingPopover({
       anchorRect={anchorRect}
       align="start"
       side="bottom"
+      returnFocus={() => {
+        if (skipReturnFocus.current) {
+          skipReturnFocus.current = false;
+          return;
+        }
+        editor.commands.focus();
+      }}
       className="flex w-[296px] max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border-border-subtle bg-card px-3 py-2.5 text-left shadow-float"
     >
-      <FindingCardBody view={view} {...actions} onClose={onClose} />
+      <FindingCardBody view={view} {...actions} onAskAi={handleAskAi} onClose={onClose} />
     </EditorPopover>
   );
 }

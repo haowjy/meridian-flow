@@ -1,4 +1,4 @@
-import type { MessageDoc, ReferenceNodeInput } from "@meridian/thread-client";
+import type { ReferenceNodeInput } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import {
@@ -10,15 +10,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useAccountId } from "@/client/account/account-context";
-import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
-import {
-  type ComposerDraftScope,
-  composerSessionDraft,
-} from "@/client/chat-submissions/composer-drafts";
 import { getEditorChrome, hoverOwner } from "@/core/editor/chrome";
 import {
-  type DocumentCheck,
   type DocumentCheckSeat,
   formatPreliminaryCheckTurn,
   isParagraphFlagged,
@@ -27,10 +20,7 @@ import {
 } from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
-import { buildFoldedMessageDoc } from "@/features/chat/send-to-open-chat";
-import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
-import { useOptionalPlace, useOptionalShowingChat } from "@/features/project/side/SideView";
-import { clampFoldedSummary } from "../surfaces/ask-ai";
+import { useStageInChat } from "@/features/chat/stage-in-chat";
 import {
   AiCheckBubble,
   type ElevatedParagraphItem,
@@ -423,13 +413,25 @@ export function useProseCheckController({
     () => (holderUri ? documentDisplayName(holderUri) : "this document"),
     [holderUri],
   );
-  const stageInChat = useStageInChat({
-    projectId,
-    documentId,
-    documentTitle,
-    holderUri,
-    backend: documentCheck.backend,
-  });
+  const stageInChat = useStageInChat(projectId);
+  const stageFindings = useCallback(
+    (paragraphs: readonly PreliminaryCheckParagraph[]) => {
+      if (paragraphs.length === 0 || !holderUri) return;
+      const folded = formatPreliminaryCheckTurn({
+        documentTitle,
+        backend: documentCheck.backend,
+        paragraphs,
+      });
+      const reference: ReferenceNodeInput = {
+        kind: "document",
+        documentId,
+        uri: holderUri,
+        label: documentTitle,
+      };
+      stageInChat({ reference, folded });
+    },
+    [documentCheck.backend, documentId, documentTitle, holderUri, stageInChat],
+  );
 
   const handleCloseBubble = useCallback(() => {
     setPinned(false);
@@ -440,7 +442,7 @@ export function useProseCheckController({
     if (!cardView) return;
     const block = blocksRef.current.find((b) => b.blockId === cardView.blockId);
     if (!block) return;
-    stageInChat([
+    stageFindings([
       {
         paragraphNumber: block.paragraphNumber,
         blockNumber: block.blockNumber,
@@ -450,11 +452,11 @@ export function useProseCheckController({
       },
     ]);
     setCard(null);
-  }, [cardView, stageInChat]);
+  }, [cardView, stageFindings]);
 
   const handleSendFindings = useCallback(
     (items: readonly ElevatedParagraphItem[]) => {
-      stageInChat(
+      stageFindings(
         items.map((item) => ({
           paragraphNumber: item.block.paragraphNumber,
           blockNumber: item.block.blockNumber,
@@ -464,7 +466,7 @@ export function useProseCheckController({
       );
       handleCloseBubble();
     },
-    [stageInChat, handleCloseBubble],
+    [stageFindings, handleCloseBubble],
   );
 
   const handlePopoverIgnore = useCallback(() => {
@@ -563,62 +565,4 @@ export function useProseCheckController({
     bubble,
     popover,
   };
-}
-
-/** Stages an AI check chip in the composer of the chat on screen; the writer sends it. */
-function useStageInChat({
-  projectId,
-  documentId,
-  documentTitle,
-  holderUri,
-  backend,
-}: {
-  projectId: string | null;
-  documentId: string;
-  documentTitle: string;
-  holderUri: string | null;
-  backend: DocumentCheck["backend"];
-}) {
-  const accountId = useAccountId();
-  const showingChat = useOptionalShowingChat();
-  const place = useOptionalPlace();
-  const chatNav = useOptionalChatNavigation();
-
-  return useCallback(
-    (paragraphs: readonly PreliminaryCheckParagraph[]) => {
-      if (!projectId || paragraphs.length === 0 || !holderUri) return;
-      const foldedTurn = formatPreliminaryCheckTurn({ documentTitle, backend, paragraphs });
-      const reference: ReferenceNodeInput = {
-        kind: "document",
-        documentId,
-        uri: holderUri,
-        label: documentTitle,
-      };
-      const folded: ComposerFoldedAttrs = {
-        summary: clampFoldedSummary(foldedTurn.summary),
-        text: foldedTurn.text,
-      };
-      const doc = buildFoldedMessageDoc({ reference, folded }) as MessageDoc;
-      const targetThreadId = typeof showingChat === "string" ? showingChat : null;
-      const pane = place?.({ kind: "chat", chatId: targetThreadId }) ?? "main";
-      if (pane === "main" && showingChat === undefined) {
-        void chatNav?.openNewChat();
-      }
-      const scope: ComposerDraftScope = targetThreadId
-        ? { kind: "chat", id: targetThreadId }
-        : { kind: pane === "side" ? "side-new-chat" : "new-chat", id: projectId };
-      composerSessionDraft(accountId, scope).appendDoc(doc, { focus: true });
-    },
-    [
-      accountId,
-      backend,
-      chatNav,
-      documentId,
-      documentTitle,
-      holderUri,
-      place,
-      projectId,
-      showingChat,
-    ],
-  );
 }

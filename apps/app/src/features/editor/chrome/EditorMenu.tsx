@@ -41,6 +41,7 @@ export type EditorMenuProps = {
   trigger?: ReactNode;
   align?: ComponentProps<typeof DropdownMenuContent>["align"];
   side?: ComponentProps<typeof DropdownMenuContent>["side"];
+  returnFocus?: () => void;
   className?: string;
   children: ReactNode;
 };
@@ -54,6 +55,7 @@ export function EditorMenu({
   trigger,
   align = "start",
   side,
+  returnFocus,
   className,
   children,
 }: EditorMenuProps) {
@@ -65,6 +67,7 @@ export function EditorMenu({
     open,
     close: () => onOpenChange(false),
     dismissal: "self",
+    returnFocus,
   });
 
   // A pointer menu mounts once per opening. Kept mounted while closed, an

@@ -19,7 +19,7 @@ import { type ComponentType, useEffect, useRef, useState } from "react";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { openLinkForm } from "@/core/editor/links/editor";
 import { documentDisplayName } from "@/features/chat/document-display-name";
-import { formatPassageFoldedText } from "@/features/chat/send-to-open-chat";
+import { formatPassageFoldedText, useStageInChat } from "@/features/chat/stage-in-chat";
 import { cn } from "@/lib/utils";
 import {
   EditorMenu,
@@ -32,7 +32,6 @@ import {
 import { useEditorCommentActions } from "../../comments";
 import { useEditorScope } from "../../editor-scope";
 import { highlightRange } from "../../range-highlight";
-import { clampFoldedSummary, openAskAiComposer } from "../ask-ai";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
 import { ClipboardMenuItems } from "./clipboard-menu";
@@ -69,9 +68,12 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
   const scope = useEditorScope();
   const { canEditSpace } = useSpaceRole(scope.projectId ?? "");
   const canAskAi = Boolean(scope.projectId && scope.documentId && scope.holderUri && canEditSpace);
+  const stageInChat = useStageInChat(scope.projectId);
+  const skipReturnFocus = useRef(false);
 
   const handleAskAi = () => {
-    if (!scope.holderUri) return;
+    if (!scope.documentId || !scope.holderUri) return;
+    skipReturnFocus.current = true;
     const { state } = editor;
     let { from, to } = state.selection;
     if (from === to) {
@@ -82,20 +84,23 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
       }
     }
     const passage = state.doc.textBetween(from, to, "\n\n").trim();
+    const docTitle = documentDisplayName(scope.holderUri);
+    const reference = {
+      kind: "document" as const,
+      documentId: scope.documentId,
+      uri: scope.holderUri,
+      label: docTitle,
+    };
     if (!passage) {
-      openAskAiComposer(editor, { range: { from, to } });
+      stageInChat({ reference });
       return;
     }
-    const docTitle = documentDisplayName(scope.holderUri);
-    const summary = clampFoldedSummary(t`Passage from ${docTitle}`);
-    const text = formatPassageFoldedText(docTitle, passage);
-    const compactQuote = passage.replace(/\s+/g, " ");
-    const quote = `“${compactQuote.length > 100 ? `${compactQuote.slice(0, 100)}…` : compactQuote}”`;
-    openAskAiComposer(editor, {
-      range: { from, to },
-      folded: { summary, text },
-      badge: docTitle,
-      quote,
+    stageInChat({
+      reference,
+      folded: {
+        summary: t`Passage from ${docTitle}`,
+        text: formatPassageFoldedText(docTitle, passage),
+      },
     });
   };
 
@@ -122,6 +127,13 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
         if (!open) setAnchor(null);
       }}
       at={anchor}
+      returnFocus={() => {
+        if (skipReturnFocus.current) {
+          skipReturnFocus.current = false;
+          return;
+        }
+        editor.commands.focus();
+      }}
     >
       {model ? (
         <>
