@@ -1,10 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { agentCatalogSchema } from "@meridian/contracts/agents";
 import {
   API_AUTH_ME_PATH,
   type AuthMeResponse,
   type CreateThreadRequest,
-  deserializeTransport,
   EventType,
   type SendMessageRequest,
   type SendMessageResponse,
@@ -123,10 +121,6 @@ await db.insert(works).values({
   name: "Smoke work",
   handle: "w1",
 });
-const agentResponse = await fetch(new URL(`/api/agents?projectId=${projectId}`, serverUrl));
-const catalog = agentCatalogSchema.parse(deserializeTransport(await agentResponse.json()));
-const agentSelection = catalog.agents.find((agent) => agent.slug === "general")?.selection;
-if (!agentSelection) throw new Error("General Agent is unavailable");
 const createResponse = await fetch(new URL("/api/threads", serverUrl), {
   method: "POST",
   headers: { "content-type": "application/json" },
@@ -136,7 +130,6 @@ const createResponse = await fetch(new URL("/api/threads", serverUrl), {
     workId,
     title: "Smoke thread",
     aiWriteMode: "direct",
-    agentSelection,
     overrides: NO_OVERRIDES,
   } satisfies CreateThreadRequest),
 });

@@ -246,7 +246,7 @@ export type CreateThreadRequest = {
   draftId?: DraftId;
   projectId: string;
   title?: string;
-  agentSelection: AgentSelection;
+  agentSelection?: AgentSelection | null;
   workId?: WorkId | null;
   aiWriteMode?: AiWriteMode;
   overrides: ThreadOverrides;
@@ -289,13 +289,13 @@ export type ModelOption = ModelList["models"][number];
 export const setThreadOverridesRequestSchema = z.strictObject({
   commandId: z.uuid(),
   overrides: threadOverridesSchema,
-  agent: agentSelectionSchema.optional(),
+  agent: agentSelectionSchema.nullish(),
 });
 export const handoffThreadRequestSchema = z.strictObject({
   id: z.uuid(),
   draftId: z.string().refine(isDraftId).optional(),
   originTurnId: z.uuid(),
-  agentSelection: agentSelectionSchema,
+  agentSelection: agentSelectionSchema.nullable(),
   overrides: threadOverridesSchema.default(NO_OVERRIDES),
 });
 export type HandoffThreadRequest = z.infer<typeof handoffThreadRequestSchema>;

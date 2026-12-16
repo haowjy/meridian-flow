@@ -67,7 +67,7 @@ const agentName = sql<string | null>`(
   SELECT
     CASE
       WHEN ${schema.threadAgentBindings.definitionRevisionId} IS NULL
-        THEN ${GENERIC_SUBAGENT_NAME}
+        THEN CASE WHEN ${schema.threads}.kind = 'subagent' THEN ${GENERIC_SUBAGENT_NAME} END
       ELSE COALESCE(
         ${schema.agentDefinitionRevisions.definition}->'metadata'->>'name',
         ${schema.agentDefinitionRevisions.slug}

@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { newDraftId } from "@meridian/contracts";
-import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import {
@@ -66,12 +65,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
-import {
-  boundAgentRow,
-  creationAgentOf,
-  isPickable,
-  pickableAgents,
-} from "@/features/agents/creation-agent";
+import { boundAgentRow, creationAgentOf, isPickable } from "@/features/agents/creation-agent";
 import type { ComposerChatCommand, ComposerHandle } from "@/features/chat/composer";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { LinkFollowDialog } from "@/features/links";
@@ -586,9 +580,6 @@ export function ChatView({
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
     const pickFreshDefaultAgent = isSharedReadOnly || isMcpChangeLog;
-    const pickable = pickFreshDefaultAgent ? pickableAgents(catalogAgents) : [];
-    const selected = pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG) ?? pickable[0];
-    const agent = selected ? creationAgentOf(selected) : null;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
     const base = {
       projectId,
@@ -607,8 +598,8 @@ export function ChatView({
             ? activeWork.draftId
             : newDraftId(),
         originTurnId,
-        agent,
-        agentName: pickFreshDefaultAgent ? (agent?.name ?? null) : activeThread.agentName,
+        agent: null,
+        agentName: pickFreshDefaultAgent ? null : activeThread.agentName,
         overrides: pickFreshDefaultAgent ? NO_OVERRIDES : overrides,
       },
       {
@@ -641,7 +632,7 @@ export function ChatView({
         draftId: activeThread.draftId,
         originTurnId,
         agent: choice.agent,
-        agentName: choice.agent.name,
+        agentName: choice.agent?.name ?? null,
         overrides: choice.overrides,
       },
       { ...deps, source: activeThread, inherited: null, open: openThread },
@@ -753,21 +744,23 @@ export function ChatView({
   const swapCold = isSwapBannerVisible(swapPreview);
   const handleRevertWarmSetup = useCommittedEvent(
     (prev: NonNullable<NonNullable<typeof swapPreview>["previousWarmSetup"]>) => {
-      const prevCatalogAgent = catalogAgents.find((agent) => agent.slug === prev.agentSlug);
+      const prevCatalogAgent = catalogAgents.find((agent) => agent.slug === prev.agent?.slug);
       const prevDefaultModel = prevCatalogAgent?.model ?? null;
       const prevDefaultEffort =
         prevCatalogAgent?.modelDefaults?.find((entry) => entry.model === prev.modelId)?.effort ??
         prevCatalogAgent?.effort ??
         null;
       setThreadSetup({
-        agent: {
-          selection: {
-            slug: prev.agentSlug,
-            definitionRevisionId: prev.definitionRevisionId,
-          },
-          slug: prev.agentSlug,
-          name: prev.agentName,
-        },
+        agent: prev.agent
+          ? {
+              selection: {
+                slug: prev.agent.slug,
+                definitionRevisionId: prev.agent.definitionRevisionId,
+              },
+              slug: prev.agent.slug,
+              name: prev.agent.name,
+            }
+          : null,
         overrides: {
           model: prev.modelId === prevDefaultModel ? null : prev.modelId,
           effort: prev.effort === prevDefaultEffort ? null : prev.effort,

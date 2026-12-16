@@ -106,7 +106,7 @@ export function chatFeedRowsSql(input: {
     ) primary_work ON true
     LEFT JOIN LATERAL (
       SELECT CASE WHEN tab.thread_id IS NULL THEN NULL
-        WHEN tab.definition_revision_id IS NULL THEN ${GENERIC_SUBAGENT_NAME}
+        WHEN tab.definition_revision_id IS NULL THEN CASE WHEN t.kind = 'subagent' THEN ${GENERIC_SUBAGENT_NAME} END
         ELSE COALESCE(adr.definition->'metadata'->>'name', adr.slug) END AS agent_name
       FROM thread_agent_bindings tab
       LEFT JOIN agent_definition_revisions adr ON adr.id = tab.definition_revision_id

@@ -39,14 +39,11 @@ function deduplicateFiles(
   files: readonly AgentFileStatus[],
   kind: "skill" | "agent",
 ): Map<string, AgentFileStatus> {
-  // Project level shadows user level; builtin is lowest.
-  const rank = (level: AgentFileStatus["level"]) =>
-    level === "project" ? 2 : level === "user" ? 1 : 0;
   const bySlug = new Map<string, AgentFileStatus>();
   for (const file of files) {
     if (file.kind !== kind) continue;
     const existing = bySlug.get(file.slug);
-    if (!existing || rank(file.level) > rank(existing.level)) {
+    if (!existing || (file.level === "project" && existing.level === "user")) {
       bySlug.set(file.slug, file);
     }
   }
@@ -132,7 +129,7 @@ function TokenList({
               ? "warning"
               : null;
           const file = filesBySlug.get(name);
-          const canOpen = Boolean(file && file.level !== "builtin");
+          const canOpen = Boolean(file);
           const description = descriptions.get(name);
 
           const menuItems: ActionMenuItem[] = [
@@ -333,7 +330,7 @@ export function AgentSkillsField({
   );
 
   const openFile = (file: AgentFileStatus) => {
-    if (file.level !== "builtin") openAgentFile(file.level, file.path);
+    openAgentFile(file.level, file.path);
   };
 
   const addSkill = (bucket: "load" | "available", skillSlug: string) => {
@@ -539,7 +536,7 @@ export function AgentSubagentsField({
   );
 
   const openFile = (file: AgentFileStatus) => {
-    if (file.level !== "builtin") openAgentFile(file.level, file.path);
+    openAgentFile(file.level, file.path);
   };
 
   const addAgent = (agentSlug: string) => {

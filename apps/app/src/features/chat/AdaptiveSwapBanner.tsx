@@ -50,13 +50,14 @@ function revertLabel(
   currentAgentSlug: string | null,
   currentModelId: string | null,
 ): string {
-  if (currentAgentSlug && prev.agentSlug === currentAgentSlug) {
+  if ((prev.agent?.slug ?? null) === currentAgentSlug) {
     return t`Use previous model`;
   }
+  if (!prev.agent) return t`Use previous setup`;
   if (currentModelId && prev.modelId === currentModelId) {
-    return t`Use previous ${prev.agentName}`;
+    return t`Use previous ${prev.agent.name}`;
   }
-  return t`Use previous ${prev.agentName} / ${prev.modelName}`;
+  return t`Use previous ${prev.agent.name} / ${prev.modelName}`;
 }
 
 export function AdaptiveSwapBanner({
@@ -81,7 +82,7 @@ export function AdaptiveSwapBanner({
   const prev = preview.previousWarmSetup;
   const isRoutingOnly =
     prev !== null &&
-    prev.agentSlug === currentAgentSlug &&
+    (prev.agent?.slug ?? null) === currentAgentSlug &&
     prev.modelId === currentModelId &&
     (currentEffort === undefined || prev.effort === currentEffort);
   const message = bannerMessage(preview, isRoutingOnly);

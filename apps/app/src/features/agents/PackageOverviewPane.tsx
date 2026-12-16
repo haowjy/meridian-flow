@@ -53,45 +53,6 @@ export function PaneScrollBody({
   );
 }
 
-export function BuiltinOverviewPane({
-  files,
-  agentMetaByKey,
-  skillMetaBySlug,
-  onOpenBuiltin,
-}: {
-  files: PackageFiles;
-  agentMetaByKey: ItemMetaMap;
-  skillMetaBySlug: ItemMetaMap;
-  onOpenBuiltin: (file: AgentFileStatus) => void;
-}) {
-  return (
-    <PaneScrollBody>
-      <header className="mb-6 flex items-start justify-between gap-4 @[40rem]/agents-manager:pr-8">
-        <div className="min-w-0">
-          <h2 className={role.sectionHeading}>
-            <Trans>Flow</Trans>
-          </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>
-              <Trans>Built in</Trans>
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <div className="flex flex-col gap-6">
-        <PackageItemsList
-          agents={files.agents}
-          skills={files.skills}
-          agentMetaByKey={agentMetaByKey}
-          skillMetaBySlug={skillMetaBySlug}
-          onSelect={onOpenBuiltin}
-        />
-      </div>
-    </PaneScrollBody>
-  );
-}
-
 export function PackageOverviewPane({
   projectId,
   pkg,
@@ -237,11 +198,7 @@ export function PackageOverviewPane({
             skills={files.skills}
             agentMetaByKey={agentMetaByKey}
             skillMetaBySlug={skillMetaBySlug}
-            onSelect={(file) => {
-              if (file.level !== "builtin") {
-                onOpenFile(file.level, file.path);
-              }
-            }}
+            onSelect={(file) => onOpenFile(file.level, file.path)}
           />
         ) : status ? (
           <p className="text-sm text-muted-foreground">

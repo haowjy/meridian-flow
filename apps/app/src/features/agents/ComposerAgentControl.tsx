@@ -16,7 +16,6 @@ import {
   reasoningName,
   runsAvailable,
 } from "./AgentPicker";
-import { DEFAULT_AGENT_NAME } from "./constants";
 import {
   type BoundAgent,
   boundAgentRow,
@@ -40,7 +39,7 @@ export type ComposerAgentControlProps =
       bound: BoundAgent;
       overrides: ThreadOverrides;
       cold?: boolean;
-      onSetupChange: (next: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
+      onSetupChange: (next: { overrides: ThreadOverrides; agent?: CreationAgent | null }) => void;
       onHandoff?: (choice: AgentChoice) => void;
       onPanelOpen?: () => void;
     };
@@ -72,8 +71,8 @@ export function useComposerAgentToolbarControl(
       : selectedAgent?.selection.slug;
   const name =
     props.mode === "chat"
-      ? (props.bound.name ?? DEFAULT_AGENT_NAME)
-      : (selectedAgent?.name ?? DEFAULT_AGENT_NAME);
+      ? (props.bound.name ?? t`No Agent`)
+      : (selectedAgent?.name ?? t`No Agent`);
   const modelLabel = model ? modelName(models, model) : null;
   const fallsBack = Boolean(model && models && !runsAvailable(models, model));
   const effortLabel = overrides.effort ? reasoningName(overrides.effort) : null;
@@ -152,12 +151,7 @@ export function useComposerAgentToolbarControl(
       focus: {
         pageId,
         repairRevision: selectable.map((agent) => agent.selection.slug).join("\0"),
-        candidates:
-          pageId === "ready"
-            ? [{ key: "search", ref: searchRef }]
-            : pageId === "error"
-              ? [{ key: "retry", ref: retryRef }]
-              : [],
+        candidates: [{ key: "search", ref: searchRef }],
         fallback: "content",
       },
       render: ({ terminalClose }) => (
@@ -169,6 +163,7 @@ export function useComposerAgentToolbarControl(
             current={{
               slug: currentSlug ?? null,
               overrides,
+              hasAgent: props.mode === "chat" && props.bound.definitionRevisionId !== null,
             }}
             mode={
               props.mode === "interactive"

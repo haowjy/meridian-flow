@@ -1,6 +1,5 @@
 import {
   type AgentFiles,
-  type AgentLevel,
   type AgentPackageStatus,
   type AgentsLevel,
   agentsLocationOf,
@@ -173,7 +172,7 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
 }
 
 export function useSavedAgentFile(
-  file: { projectId?: string; level: AgentLevel; path: string; saveId: string | null } | null,
+  file: { projectId?: string; level: AgentsLevel; path: string; saveId: string | null } | null,
 ) {
   const accountSignal = useAccountEpochSignal();
   const accountId = useAccountId();
@@ -182,7 +181,7 @@ export function useSavedAgentFile(
     queryFn: ({ signal }) =>
       readSavedAgentFile(
         AbortSignal.any([accountSignal, signal]),
-        file ?? { level: "builtin", path: "" },
+        file ?? { level: "user", path: "" },
       ),
     enabled: file !== null,
     staleTime: Number.POSITIVE_INFINITY,

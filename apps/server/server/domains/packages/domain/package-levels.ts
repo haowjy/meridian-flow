@@ -1,4 +1,4 @@
-import type { AgentLevel, AgentsLevel } from "@meridian/contracts/agents";
+import type { AgentsLevel } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave, SaveOwner } from "../ports/agent-revision-store.js";
 import { type Combined, type Layered, type LevelItems, layerByName } from "./combine-agents.js";
@@ -13,7 +13,6 @@ import {
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import/import-baseline.js";
 import { type LevelImport, levelImports } from "./import/level-imports.js";
 import { PACKAGES_DIR } from "./level-packages.js";
-import { MANIFEST_PATH, readManifest } from "./mars.js";
 
 export interface AgentEntry {
   package: CompiledPackage;
@@ -28,7 +27,7 @@ export interface SkillEntry {
 }
 
 export interface PackageLevel {
-  level: AgentLevel;
+  level: AgentsLevel;
   root: CompiledPackage | null;
   imports: Array<{ name: string; package: CompiledPackage }>;
 }
@@ -48,7 +47,6 @@ const CACHED_PACKAGES = 200;
 export function createPackageLevels(input: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
-  builtins: AgentSourceSnapshot[];
 }) {
   const { store } = input;
   const compiled = new Map<string, CompiledPackage>();
@@ -69,11 +67,6 @@ export function createPackageLevels(input: {
   const install = async (pkg: CompiledPackage) =>
     installed.get(pkg.contentDigest) ??
     remember(installed, pkg.contentDigest, await store.installSource(pkg));
-
-  const builtinPackages = input.builtins.map((source) => ({
-    name: readManifest(source.files[MANIFEST_PATH]).fields?.name ?? source.coordinate,
-    package: compile(source),
-  }));
 
   const savedPackage = async (packageRevisionId: string): Promise<CompiledPackage | undefined> => {
     const cached = savedPackages.get(packageRevisionId);
@@ -160,8 +153,9 @@ export function createPackageLevels(input: {
     return levelsOf({ user, project });
   }
 
-  const levelsOf = (writer: Record<AgentsLevel, Omit<PackageLevel, "level">>): PackageLevel[] => [
-    { level: "builtin", root: null, imports: builtinPackages },
+  const levelsOf = (
+    writer: Record<AgentsLevel, Omit<PackageLevel, "level">>,
+  ): [PackageLevel, PackageLevel] => [
     { level: "user", ...writer.user },
     { level: "project", ...writer.project },
   ];
@@ -169,7 +163,6 @@ export function createPackageLevels(input: {
   return {
     compile,
     install,
-    builtinPackages,
     savedPackage,
     baseline,
     ownerOf,

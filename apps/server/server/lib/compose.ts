@@ -125,7 +125,6 @@ import {
   createWritingPackInstaller,
   type PackageAction,
   type PackageUpload,
-  readBuiltinPackages,
   readUploadedPackage,
   reconcilePackageTrash,
 } from "../domains/packages/index.js";
@@ -529,7 +528,6 @@ export async function createProductionApp(input: {
     registryPromptHintsFor(liveTestModel ?? id);
   const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
     catalogCompactionPolicyFor(liveTestModel ?? id);
-  const builtins = readBuiltinPackages(defaultModel);
   const gatewayObs = {
     sink: eventSink,
     verbose: resolveObsVerbose({
@@ -837,7 +835,6 @@ export async function createProductionApp(input: {
   const agentCatalog = createBoundAgentCatalog({
     store: agentRevisions,
     levelFiles: createAgentLevelFiles({ db, documentSync, treeLists }),
-    builtins,
     modelFor: modelFor(gateway),
     offeredModels: offeredModelRows(gateway, flowBackedProviders),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),

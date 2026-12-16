@@ -1,4 +1,4 @@
-import type { AgentCatalogItem, AgentSelection } from "@meridian/contracts/agents";
+import type { AgentSelection } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
@@ -12,7 +12,7 @@ export function makeOptimisticThread(input: {
   timestamp: string;
   workId?: string | null;
   aiWriteMode: AiWriteMode;
-  agent?: Pick<AgentCatalogItem, "name"> & { selection: AgentSelection };
+  agent?: { name: string | null; selection: AgentSelection } | null;
   overrides?: ThreadOverrides;
 }): Thread {
   return {

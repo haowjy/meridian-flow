@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { agentCatalogSchema, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
+import { agentCatalogSchema } from "@meridian/contracts/agents";
 import { API_THREADS_PATH, type CreateThreadRequest } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type Thread, threadSchema } from "@meridian/contracts/threads";
 import { type AiWriteMode, aiWriteModeSchema } from "@meridian/contracts/works";
@@ -45,11 +45,9 @@ export async function createThread(
   const body: CreateThreadRequest = {
     id: randomUUID(),
     projectId,
-    agentSelection: await resolveAgentSelection(
-      session,
-      projectId,
-      input.agent ?? DEFAULT_AGENT_SLUG,
-    ),
+    agentSelection: input.agent
+      ? await resolveAgentSelection(session, projectId, input.agent)
+      : null,
     workId: await resolveWorkId(session, projectId, input.work),
     overrides: NO_OVERRIDES,
     ...(input.title ? { title: input.title } : {}),
@@ -64,7 +62,7 @@ export const threadCreateCommand: CommandSpec = {
   route: "POST /api/threads",
   options: {
     project: { type: "string", description: "Project id, or `default` (default)" },
-    agent: { type: "string", description: `Agent slug (default ${DEFAULT_AGENT_SLUG})` },
+    agent: { type: "string", description: "Agent slug; omit for No Agent" },
     work: { type: "string", description: "Bind to a Work by handle, such as w3; omit for No Work" },
     title: { type: "string", description: "Thread title" },
     "write-mode": {

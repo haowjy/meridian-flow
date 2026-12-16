@@ -1,6 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { type AgentFileStatus, type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
+import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import {
   AlertTriangle,
@@ -9,7 +9,6 @@ import {
   ChevronDown,
   ChevronsUpDown,
   CircleX,
-  Copy,
   Download,
   FileDiff,
   FileText,
@@ -24,11 +23,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentCommands } from "@/client/query/agent-commands";
-import {
-  useAgentFiles,
-  useAgentPackageUpdates,
-  useSavedAgentFile,
-} from "@/client/query/useAgentFiles";
+import { useAgentFiles, useAgentPackageUpdates } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
@@ -49,15 +44,10 @@ import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
-import {
-  copyBuiltinToProject,
-  levelFileAt,
-  makeLevelFile,
-} from "@/features/agents/agent-file-document";
+import { levelFileAt, makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import { buildFlatAgentRows, type FlatAgentRow } from "@/features/agents/agents-flat-list";
 import { openAgentImport, openAgentsManager } from "@/features/agents/agents-manager-store";
-import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { PackageActionReceipts } from "@/features/agents/PackageActionReceipts";
 import { usePackageReverts } from "@/features/agents/PackageRevertAction";
 import { PackageSave } from "@/features/agents/PackageSave";
@@ -121,11 +111,6 @@ export function AgentsSource({
   const [filter, setFilter] = useState<FilterKind>("agent");
   const [creating, setCreating] = useState<CreationRequest | null>(null);
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
-  const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
-  const [builtinCopy, setBuiltinCopy] = useState<AgentFileStatus | null>(null);
-  const builtinCopyText = useSavedAgentFile(
-    builtinCopy ? { level: "builtin", path: builtinCopy.path, saveId: null } : null,
-  );
   const [upstreamDiff, setUpstreamDiff] = useState<{
     pkg: PackageRef;
     path: string;
@@ -199,10 +184,6 @@ export function AgentsSource({
 
   const openRow = useCallback(
     (row: FlatAgentRow) => {
-      if (row.level === "builtin") {
-        if (row.fileStatus) setBuiltin(row.fileStatus);
-        return;
-      }
       if (row.treeFile && row.scheme) {
         onSelectFile(row.scheme, row.treeFile, { focus: true });
         onPicked?.();
@@ -213,7 +194,7 @@ export function AgentsSource({
 
   const deleteRow = useCallback(
     (row: FlatAgentRow) => {
-      if (row.level === "builtin" || !row.treeFile) return;
+      if (!row.treeFile) return;
       const tree = treeFor(row.level);
       if (row.kind === "skill" && tree) {
         const skillFolder = tree.findFolder(parentContextEntryPath(row.treeFile.path));
@@ -226,57 +207,6 @@ export function AgentsSource({
     },
     [treeFor, deleteEntries],
   );
-
-  const editCopy = useCallback(
-    (row: FlatAgentRow) => {
-      if (!writable || !projectTree) return null;
-      if (row.level === "builtin") return () => setBuiltinCopy(row.fileStatus);
-      return null;
-    },
-    [writable, projectTree],
-  );
-
-  const copyBuiltin = useCallback(
-    (file: AgentFileStatus, text: string) => {
-      setBuiltin(null);
-      if (!writable || !projectTree) return;
-      const result = copyBuiltinToProject({
-        file,
-        text,
-        projectId,
-        projectTree,
-        actions: entryActions.project,
-        registry,
-      });
-      if (result.kind === "existing") {
-        onSelectFile("space", result.file, { focus: true });
-        onPicked?.();
-        return;
-      }
-      setPendingOpen({ level: "project", nodeId: result.documentId });
-    },
-    [writable, projectTree, onSelectFile, onPicked, entryActions.project, registry, projectId],
-  );
-  useEffect(() => {
-    if (!builtinCopy) return;
-    if (builtinCopyText.isError) {
-      setBuiltinCopy(null);
-      notifyFailure({
-        key: "agent-edit-copy",
-        title: t`Couldn't copy`,
-        detail: builtinCopyText.error,
-      });
-    } else if (builtinCopyText.data !== undefined) {
-      setBuiltinCopy(null);
-      copyBuiltin(builtinCopy, builtinCopyText.data);
-    }
-  }, [
-    builtinCopy,
-    builtinCopyText.data,
-    builtinCopyText.error,
-    builtinCopyText.isError,
-    copyBuiltin,
-  ]);
 
   const menuForRow = useCallback(
     (row: FlatAgentRow): RowMenu => {
@@ -294,14 +224,8 @@ export function AgentsSource({
         icon: Info,
       });
 
-      const copy = editCopy(row);
-      if (copy) primary.push({ id: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: Copy });
       const groups: RowMenuEntry[][] = [primary];
-      if (
-        row.level !== "builtin" &&
-        row.pkgStatus?.import &&
-        row.fileStatus?.upstream === "edited"
-      ) {
+      if (row.pkgStatus?.import && row.fileStatus?.upstream === "edited") {
         const upstreamGroup: RowMenuEntry[] = [
           {
             id: "compare-upstream",
@@ -322,7 +246,7 @@ export function AgentsSource({
         }
         groups.push(upstreamGroup);
       }
-      if (writable && row.level !== "builtin" && row.treeFile) {
+      if (writable && row.treeFile) {
         groups.push([
           { id: "rename", label: <Trans>Rename</Trans>, icon: Pencil },
           { id: "delete", label: <Trans>Delete</Trans>, icon: Trash2, destructive: true },
@@ -336,27 +260,20 @@ export function AgentsSource({
             openRow(row);
           } else if (id === "open-folder" && row.treeFile) {
             revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
-          } else if (id === "edit-copy") {
-            copy?.();
-          } else if (id === "compare-upstream" && row.level !== "builtin") {
+          } else if (id === "compare-upstream") {
             setUpstreamDiff({
               pkg: { level: row.level, folder: row.folder },
               path: row.path,
               documentId: row.treeFile?.documentId ?? null,
               commit: row.pkgStatus?.import?.commit ?? null,
             });
-          } else if (id === "take-upstream" && row.level !== "builtin") {
+          } else if (id === "take-upstream") {
             takeUpstream({ level: row.level, folder: row.folder }, "upstream", [row.path]).apply();
           } else if (id === "package-details") {
-            openAgentsManager(
-              projectId,
-              row.level === "builtin"
-                ? { kind: "builtin" }
-                : {
-                    kind: "package",
-                    pkg: { level: row.level, folder: row.folder },
-                  },
-            );
+            openAgentsManager(projectId, {
+              kind: "package",
+              pkg: { level: row.level, folder: row.folder },
+            });
           } else if (id === "rename") {
             setRenamingKey(row.key);
           } else if (id === "delete") {
@@ -365,7 +282,7 @@ export function AgentsSource({
         },
       };
     },
-    [writable, openRow, deleteRow, editCopy, takeUpstream, projectId],
+    [writable, openRow, deleteRow, takeUpstream, projectId],
   );
 
   const startCreating = (kind: NewKind) => {
@@ -638,7 +555,7 @@ export function AgentsSource({
           )
         ) : (
           visibleRows.map((row) =>
-            renamingKey === row.key && row.level !== "builtin" && row.treeFile ? (
+            renamingKey === row.key && row.treeFile ? (
               <RenameFlatRow
                 key={row.key}
                 row={row}
@@ -661,11 +578,6 @@ export function AgentsSource({
         )}
       </div>
 
-      <BuiltinAgentFileDialog
-        file={builtin}
-        onClose={() => setBuiltin(null)}
-        onEditCopy={writable && projectTree ? copyBuiltin : undefined}
-      />
       {upstreamDiff ? (
         <SavedDiffDialog
           projectId={projectId}

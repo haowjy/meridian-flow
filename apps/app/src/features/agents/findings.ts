@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import {
   type AgentFileStatus,
   type AgentFinding,
-  type AgentLevel,
+  type AgentsLevel,
   shownFindings,
 } from "@meridian/contracts/agents";
 
@@ -50,7 +50,7 @@ export function groupedFindings(findings: readonly AgentFinding[]) {
 
 export type FileTrouble =
   | { kind: "errors" | "unavailable"; problems: string[] }
-  | { kind: "hidden"; by: AgentLevel }
+  | { kind: "hidden"; by: AgentsLevel }
   | { kind: "notes"; notes: string[] };
 
 export function fileTrouble(

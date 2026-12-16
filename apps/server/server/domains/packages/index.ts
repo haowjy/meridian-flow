@@ -35,7 +35,6 @@ export {
   compilePackage,
   type PackageDiagnostic,
 } from "./domain/compile-package.js";
-export { generalAgentSource, readBuiltinPackages } from "./domain/default-package-seeding.js";
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
 export { createPackageUpdateCheck } from "./domain/import/package-updates.js";
 export type { PackageAction } from "./domain/package-inverse.js";
