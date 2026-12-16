@@ -27,9 +27,8 @@ export class Side {
   }
 }
 
-export function blockDiffers(live: Side, fork: Side, id: BlockId): boolean {
+export function structureDiffers(live: Side, fork: Side, id: BlockId): boolean {
   for (const name of ["parent", "order", "node"] as const)
     if (!sameValue(live.view.value(name, id), fork.view.value(name, id))) return true;
-  if (!sameValue(live.view.attrs(id), fork.view.attrs(id))) return true;
-  return live.rule(id)?.textblock === true && !sameValue(live.inline(id), fork.inline(id));
+  return !sameValue(live.view.attrs(id), fork.view.attrs(id));
 }

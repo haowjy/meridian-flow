@@ -10,6 +10,7 @@ export {
   type ChangeSelection,
   changedBlocks,
   discardBlocks,
+  indexChanges,
   type PressChanges,
   type PressOptions,
   selectChanges,

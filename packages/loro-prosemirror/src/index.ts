@@ -1,4 +1,5 @@
 export {
+  blockOf,
   blocksOf,
   inlineNodes,
   inlineOf,
