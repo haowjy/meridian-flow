@@ -16,6 +16,7 @@ See the [machine index](../../../../../../.context/state-machines/index.md).
 ## Mini-bash call
 
 One `bash` tool call, from permission resolution to ordered document flush.
+The scoped Bash guardrail is shared by both tiers before either executes.
 Mount, patch and worker-isolation rules are in
 [tools.md](../../../domains/runtime/.context/tools.md#bash).
 
