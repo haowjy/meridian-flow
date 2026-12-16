@@ -16,12 +16,16 @@ export function PackageUpdate({
   projectId: string;
   pkg: PackageRef;
   surface: "manager" | "sidebar";
-  version?: string;
+  version?: string | null;
 }) {
   const pkg = { level, folder };
   const updates = useAgentCommands(projectId, surface);
   const updating = updates.record("agent_update", pkg)?.state === "sending";
-  const label = version ? t`Update available: ${version}` : t`Update`;
+  const label = version
+    ? t`Update available: ${version}`
+    : version === null
+      ? t`Update available`
+      : t`Update`;
   const compact = surface === "sidebar";
   return (
     <Button

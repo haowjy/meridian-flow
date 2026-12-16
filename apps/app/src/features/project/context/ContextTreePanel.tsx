@@ -203,7 +203,7 @@ export function useContextTree({
 
   const owner = useMemo(() => ({ workId: editorWorkId }), [editorWorkId]);
   const targetProjectId = tree?.list?.kind === "project" ? tree.list.projectId : projectId;
-  const deleteEntries = useDeleteContextEntries(projectId, "tree", undefined, targetProjectId);
+  const deleteEntries = useDeleteContextEntries(projectId, "sidebar", undefined, targetProjectId);
   const importScheme =
     writable && imports !== null && rootPath === "" && !mountAlias && isImportScheme(scheme)
       ? scheme

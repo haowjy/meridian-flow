@@ -90,6 +90,9 @@ stateDiagram-v2
 ```
 
 - **Manifest is the baseline, serialized per chat.** `.flow-sync.json` lives on the sandbox disk beside `space/`, never in server memory alone. Pull and post-exec push both acquire a per-chat sync lock and reload `.flow-sync.json` before scanning so concurrent or background `bash` calls never clobber each other's baseline. Tracked paths are `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+- **Missing package folders stay folder deletes.** The disk sync folds missing
+  tracked files into one package Trash only when the package folder itself is
+  gone and none of those files moved; removing individual files remains a Live edit.
 - **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, pre-detach aborts, and failed writes leave `.flow-sync.json` untouched for those paths so fixes on the next call still sync pending edits.
 - **Sandbox creates use the same address placement as tool writes.** The flush
   discovers new files under the Space's `.mars/` root even though it normally

@@ -24,7 +24,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - Use the removal coordinator to close a document's tab as well as its view.
   Own delete and draft-only Discard start with beginOwnRemoval so main goes
   back once. A delete goes through useDeleteContextEntries so its source
-  controls the version. Restore is in Trash; don't add Undo to a delete notice.
+  controls the version. Show the shared delete notice with Undo in the surface
+  that ran the delete; older deletes can still be restored from Trash.
 
 [Tree contracts](.context/CONTEXT.md) · [Interactions](.context/tree-interactions.md) ·
 [Identity bar](.context/document-identity-bar.md) ·

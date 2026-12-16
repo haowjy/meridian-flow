@@ -10,7 +10,15 @@ import {
   freshServerPeerId,
   withVector,
 } from "@meridian/document-model";
-import { admit, listOf, readRecords, type TreeRecord, TreeWriter } from "@meridian/project-tree";
+import {
+  admit,
+  listOf,
+  readRecords,
+  replay,
+  type TreeProjection,
+  type TreeRecord,
+  TreeWriter,
+} from "@meridian/project-tree";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { LoroDoc } from "loro-crdt";
 import { holdsFrontiers, writeSnapshots } from "../../../shared/document-snapshots.js";
@@ -94,10 +102,11 @@ export type PgTreeListStore = TreeListStore & {
 export function createDrizzleTreeListStore(deps: {
   db: Database;
   commentReader?: ChapterLinkReaderDeps;
-  onPackageDeletes?: (
+  onPackageTrash?: (
     list: TreeList,
     writer: TreeWriter,
     records: readonly TreeRecord[],
+    before: () => TreeProjection,
   ) => Promise<void>;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
@@ -231,11 +240,15 @@ export function createDrizzleTreeListStore(deps: {
     created: readonly TreeRecord[],
     claimed: readonly TreeRecord[],
     records: readonly TreeRecord[],
+    earlierCount: number,
     reconcilePackageFiles = false,
   ): Promise<CommittedTreeUpdate> {
     const [refused] = await claimNodeIds(tx, listId, claimed);
     if (refused !== undefined) throw new NodeIdRefusedError(refused);
-    if (!reconcilePackageFiles) await deps.onPackageDeletes?.(list, copy.writer, records);
+    if (!reconcilePackageFiles)
+      await deps.onPackageTrash?.(list, copy.writer, records, () =>
+        replay(listOf(copy.doc).records().slice(0, earlierCount)),
+      );
     if (list.kind === "project" && deps.commentReader)
       await attachOwnedComments(db, copy.writer, listId, deps.commentReader, records);
     const update = withVector(before, (from) => copy.doc.export({ mode: "update", from }));
@@ -337,6 +350,7 @@ export function createDrizzleTreeListStore(deps: {
           throw new Error("The account cannot write this list");
         const connection = await readConnection(tx, access.list, accountId);
         const before = docVersion(copy.doc);
+        const earlierCount = listOf(copy.doc).recordCount();
         const admitted = admit(copy.writer, update, connection);
         if (unchanged(copy.doc, before)) return { committed: null };
         copy.pending = owner;
@@ -345,7 +359,17 @@ export function createDrizzleTreeListStore(deps: {
         const failed = await claimNodeIds(tx, listId, live);
         const made = live.filter((record) => record.type !== "create" || !failed.has(record.node));
         return {
-          committed: await commitChange(tx, access.list, copy, listId, before, made, [], made),
+          committed: await commitChange(
+            tx,
+            access.list,
+            copy,
+            listId,
+            before,
+            made,
+            [],
+            made,
+            earlierCount,
+          ),
         };
       });
     },
@@ -393,6 +417,7 @@ export function createDrizzleTreeListStore(deps: {
               claimed,
               claimed,
               added,
+              earlier.length,
               reconcilePackageFiles,
             ),
           );

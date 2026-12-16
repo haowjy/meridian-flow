@@ -29,6 +29,7 @@ import {
   useState,
 } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import {
   type SidebarSection,
   type SourceView as SourceViewMode,
@@ -56,6 +57,7 @@ import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { type TreeFile as ContextFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
+import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/CommandNotice";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useWorkDraftMenu } from "@/features/draft-review/work-draft-menu";
@@ -326,7 +328,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
 
 function UnfiledActions() {
   const { catalogs, writable, projectId } = useWriteSources();
-  const trash = useDeleteContextEntries(projectId);
+  const trash = useDeleteContextEntries(projectId, "sidebar");
   const shell = useShellTreeVersion();
   const draft = shell?.showing === "draft" ? shell.draftId : undefined;
   const { tree } = catalogs.space;
@@ -964,9 +966,18 @@ export function SourcesBody({
 }
 
 function SourceView({ source }: { source: SidebarSection }) {
+  const { projectId } = useWriteSources();
+  const notice = useDraftNotice(deleteNoticeKey(projectId));
   const { useDrop, Body } = SOURCES[source];
   const drop = useDrop();
-  return <Body drop={drop} />;
+  return (
+    <>
+      <Body drop={drop} />
+      {notice?.surface.kind === "sidebar" && notice.surface.section === source ? (
+        <DraftNoticeLine notice={notice} className="shrink-0 border-t border-border-subtle" />
+      ) : null}
+    </>
+  );
 }
 
 function SourceTabs({

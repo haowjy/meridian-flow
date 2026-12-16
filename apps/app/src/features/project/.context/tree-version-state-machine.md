@@ -67,11 +67,10 @@ stateDiagram-v2
 - Copy writes the destination's shown version and reads the source's shown
   draft content with Live fallback.
 - Sidebar Undo is focus- and view-scoped, not the manuscript stack ([Undo][undo]).
-  Delete has no extra Undo button, Restore from Trash doesn't enter tree history,
-  and Apply and Discard keep their own Undo in the editor and result notice. A
-  step with only closed owners keeps its place and is passed over until an owner
-  reopens. A delete
-  still in force that hides nothing also rests: pass over it until it hides
-  something again. Restore, Undo and purge end a delete no longer in force.
+  The sidebar delete notice runs the same Undo step as the shortcut. Restore
+  from Trash doesn't enter tree history; Apply and Discard keep their own Undo.
+  A step with only closed owners rests until an owner reopens. A delete still
+  in force that hides nothing rests until it hides something again. Restore,
+  Undo and purge end a delete no longer in force.
 
 [undo]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/undo.md#which-undo-does-what

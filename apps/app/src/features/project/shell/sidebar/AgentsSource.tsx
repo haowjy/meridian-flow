@@ -113,7 +113,7 @@ export function AgentsSource({
   const updateVersionOf = useAgentPackageUpdates(projectId, files);
   const saves = useAgentCommands(projectId, "sidebar");
   const settings = useSettingsNavigation();
-  const deleteEntries = useDeleteContextEntries(projectId);
+  const deleteEntries = useDeleteContextEntries(projectId, "sidebar");
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const registry = useDocumentSessionRegistry();
   const takeUpstream = usePackageReverts(projectId, "sidebar");
@@ -195,7 +195,7 @@ export function AgentsSource({
   const activeFeedbackPackages = packages.flatMap((pkg) => {
     if (isRemovedImport(pkg)) return [];
     const updateVersion = updateVersionOf(pkg);
-    return pkg.state !== "saved" || updateVersion ? [{ pkg, updateVersion }] : [];
+    return pkg.state !== "saved" || updateVersion !== undefined ? [{ pkg, updateVersion }] : [];
   });
 
   const openFolderAt = useCallback(
@@ -593,7 +593,7 @@ export function AgentsSource({
                 </span>
                 <PackageSave projectId={projectId} pkg={pkg} status={pkg} surface="sidebar" />
               </div>
-              {updateVersion ? (
+              {updateVersion !== undefined ? (
                 <PackageUpdate
                   projectId={projectId}
                   pkg={pkg}

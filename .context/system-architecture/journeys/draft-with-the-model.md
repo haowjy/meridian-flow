@@ -52,7 +52,7 @@ Sees: Changes follows the picked Work. Under None the chat dock still reviews it
 
 Does: Switches the sidebar to Draft.
 
-Sees: Tree clicks and writes use that version. A page’s draft picker, Changes links and dock opens can pin a draft without switching the sidebar. After Undo Apply an open withdrawn chapter follows its draft. Sidebar Undo acts on the focused tree; editor Undo acts on text. Trash is the undo for delete.
+Sees: Tree clicks and writes use that version. A page’s draft picker, Changes links and dock opens can pin a draft without switching the sidebar. After Undo Apply an open withdrawn chapter follows its draft. Sidebar Undo acts on the focused tree; editor Undo acts on text. A sidebar delete offers Undo in place; older deletes can be restored from Trash.
 
 - Map: [Space tree lists](../draft-review-press.md#tree-lists), [tree history](../app-core.md#core-project-tree), [project](../app.md#project), [core-tree-list](../app-core.md#core-tree-list)
 - Machines: [Draft review](../../../apps/app/src/features/draft-review/.context/state-machines.md), [Sidebar version](../../../apps/app/src/features/project/.context/tree-version-state-machine.md)

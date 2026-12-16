@@ -7,6 +7,7 @@ import {
   visibleMountedPath,
 } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
+import { pathOf } from "@meridian/project-tree";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
 import {
@@ -302,6 +303,32 @@ async function prepareTreeWrite(
         },
         afterWrite: async (result, scope) => {
           if (!result.ok || result.made.length === 0) return;
+          if (input.command === "delete" && result.deleted !== undefined) {
+            const causes = new Set(result.made.map(({ record }) => record));
+            const tree = await port.readTree(area, {
+              version: drafted ? "draft" : "live",
+              read: ({ writer, view }) => {
+                const projection = writer.view(view);
+                const touched = new Set(result.touched.map(({ node }) => node));
+                for (const entry of projection.trash) {
+                  if (!causes.has(entry.id)) continue;
+                  for (const id of entry.cascade) {
+                    const node = projection.nodes.get(id);
+                    if (!node?.trashed || touched.has(id)) continue;
+                    touched.add(id);
+                    result.touched.push({
+                      node: id,
+                      kind: node.kind,
+                      before: `${area === "." ? "" : area.replace(/\/$/, "")}${pathOf(projection, node)}${node.kind === "folder" ? "/" : ""}`,
+                      after: null,
+                    });
+                    if (node.kind !== "folder") result.taken.push(id);
+                  }
+                }
+              },
+            });
+            if (tree.ok) result.deleted = result.taken.length;
+          }
           const recorded = await history.recordAgentTreeChange({
             subject: result.subject,
             nodes: result.touched.map((touched) => ({

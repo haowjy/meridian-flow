@@ -114,7 +114,6 @@ import {
 import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
-  attachUnusedPackages,
   type BoundAgentCatalog,
   createAgentCommandHistory,
   createAgentCommands,
@@ -128,6 +127,7 @@ import {
   type PackageUpload,
   readBuiltinPackages,
   readUploadedPackage,
+  reconcilePackageTrash,
 } from "../domains/packages/index.js";
 import {
   type AccountSettingsRepository,
@@ -557,17 +557,19 @@ export async function createProductionApp(input: {
   });
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
+  const agentRevisions = createDrizzleAgentRevisionStore(db);
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
-    onPackageDeletes: async (list, writer, records) => {
-      if (list.kind === "project" || list.kind === "account")
-        await attachUnusedPackages(
-          writer,
-          list.kind === "project" ? "project" : "user",
-          records,
-          (id) => documentSync.readWrittenText(id),
-        );
+    onPackageTrash: async (list, writer, records, before) => {
+      if (list.kind !== "project" && list.kind !== "account") return;
+      const level = list.kind === "project" ? "project" : "user";
+      const trash = await reconcilePackageTrash(writer, level, records, before, (id) =>
+        documentSync.readWrittenText(id),
+      );
+      if (!trash || !(await agentRevisions.publishTrash(list, trash))) return;
+      if (list.kind === "project") agentFilesHint(undefined, list.projectId, level);
+      else agentFilesHint(list.userId as UserId, undefined, level);
     },
     commentReader: {
       readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
@@ -720,7 +722,6 @@ export async function createProductionApp(input: {
     eventSink,
   });
   const recentDocuments = createDrizzleRecentDocumentsRepository({ db });
-  const agentRevisions = createDrizzleAgentRevisionStore(db);
   const chainDeps = {
     threads: threadRepos.threads,
     agentRevisions,
@@ -815,14 +816,18 @@ export async function createProductionApp(input: {
     documents: createDrizzleFigureDocumentRepository({ db }),
     signedUrlExpiresAt: () => new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   });
-  const agentFilesHint = (userId: UserId, projectId: string | undefined, level: AgentsLevel) =>
+  const agentFilesHint = (
+    userId: UserId | undefined,
+    projectId: string | undefined,
+    level: AgentsLevel,
+  ) =>
     runAfterDrizzleCommit(() => {
       if (level === "project" && projectId) {
         projectWakeHub.publish({
           type: "agent-files-hint",
           projectId: projectId as import("@meridian/contracts/runtime").ProjectId,
         });
-      } else if (level === "user") {
+      } else if (level === "user" && userId) {
         projectWakeHub.publishToUser(userId, (id) => ({
           type: "agent-files-hint",
           projectId: id as import("@meridian/contracts/runtime").ProjectId,
@@ -839,7 +844,7 @@ export async function createProductionApp(input: {
     modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
   });
   const cachePackageFetches = createPackageFetchCache();
-  const checkPackageUpdates = createPackageUpdateCheck();
+  const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
   const githubCredentialFor = (_userId: string) => ({
     key: "flow",
     token: environment.FLOW_GITHUB_TOKEN,
@@ -875,9 +880,10 @@ export async function createProductionApp(input: {
       userId,
       request,
     ),
+    fetcher = packageFetcherFor(userId),
   ) =>
     agentCatalog.importPackage({
-      fetcher: packageFetcherFor(userId),
+      fetcher,
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -913,7 +919,13 @@ export async function createProductionApp(input: {
   const ensureWritingPack = createWritingPackInstaller({
     db,
     importPackage: async (userId, request) => {
-      const { response, inverse } = await importAgentPackage(userId, request);
+      const { response, inverse } = await importAgentPackage(
+        userId,
+        request,
+        undefined,
+        undefined,
+        withCachedRelease(packageFetcherFor(userId), githubCredentialFor(userId).key),
+      );
       if (inverse?.publication) agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
     },
