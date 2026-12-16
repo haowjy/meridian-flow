@@ -42,6 +42,15 @@ unchanged text between the edits. Rebase against the reading at dispatch, not at
 render. Never jump to Raw from Properties: an unaddressable value says so inline
 and stays read-only there.
 
+Generic rows and `+ Add` read Mars's `fieldCatalog(kind)` for value shapes,
+defaults and summaries, falling back to shape inference only for keys Mars
+doesn't read. Unknown and retired keys take their marks from Mars's live
+diagnostics (`field.unknown` is Info, so it comes from `reading.diagnostics`
+rather than `shownFindings`). `flow-use.ts` classifies every Mars field as
+`uses`, `ignores` (shown muted and editable with "Flow doesn't use this") or
+`describes`, typed against Mars's field interfaces so a Mars bump with a new
+field fails typecheck until classified.
+
 ## Save and upstream
 
 One Save state comes from the files query; edits land in files immediately.

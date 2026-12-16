@@ -23,8 +23,10 @@ export const AGENT_FIELD_FLOW_USE = {
   tools: "uses",
   "harness-overrides": "ignores",
   "model-policies": "uses",
+  "cross-family": "ignores",
 } as const satisfies Record<keyof AgentFields, FlowUse>;
 
+// `fieldCatalog("skill")` includes `harness-overrides` while `SkillFields` omits it.
 export const SKILL_FIELD_FLOW_USE = {
   name: "uses",
   description: "uses",
@@ -33,7 +35,8 @@ export const SKILL_FIELD_FLOW_USE = {
   metadata: "describes",
   "model-invocable": "uses",
   "user-invocable": "uses",
-} as const satisfies Record<keyof SkillFields, FlowUse>;
+  "harness-overrides": "ignores",
+} as const satisfies Record<keyof SkillFields | "harness-overrides", FlowUse>;
 
 export function flowUseOf(kind: DefinitionKind, key: string): FlowUse | undefined {
   const table: Record<string, FlowUse> =

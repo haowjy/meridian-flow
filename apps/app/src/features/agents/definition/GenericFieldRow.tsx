@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
 import type { JsonValue } from "@meridian/contracts/threads";
+import type { FieldDef, FieldShape } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -21,31 +22,10 @@ import type { PropertyChange, PropertyPath } from "@/core/properties/yaml-write"
 import { cn } from "@/lib/utils";
 import { PropertyFieldRow, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { initialValueForShape } from "./field-catalog";
 import type { FlowUse } from "./flow-use";
 import { isPlainObject, summarizeGenericValue } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
-
-/**
- * Matches the `FieldShape` / `FieldDef` contract planned for `@meridian-flow/mars-schema`
- * `fieldCatalog(kind)`. Until Mars publishes that export, shapes are inferred from the
- * file's own values via `inferFieldShape`.
- */
-export type FieldShape =
-  | { type: "string"; nonEmpty: boolean; multiline: boolean }
-  | { type: "bool" }
-  | { type: "enum"; values: { value: string; summary: string | null }[] }
-  | { type: "list"; of: FieldShape }
-  | { type: "map"; value: FieldShape }
-  | { type: "object"; fields: FieldDef[] }
-  | { type: "any" };
-
-export interface FieldDef {
-  key: string;
-  shape: FieldShape;
-  default: JsonValue | null;
-  status: "current" | { deprecated: { use: string } };
-  summary: string;
-}
 
 export function inferFieldShape(value: JsonValue): FieldShape {
   if (typeof value === "boolean") return { type: "bool" };
@@ -71,10 +51,41 @@ function readValueAtPath(
 ): JsonValue | undefined {
   let current: JsonValue | undefined = reading.frontmatter.find(([k]) => k === path[0])?.[1];
   for (let i = 1; i < path.length; i += 1) {
-    if (current === undefined || !isPlainObject(current)) return undefined;
-    current = current[path[i]];
+    if (current === undefined) return undefined;
+    if (Array.isArray(current)) {
+      const idx = Number(path[i]);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= current.length) return undefined;
+      current = current[idx];
+    } else if (isPlainObject(current)) {
+      current = current[path[i]];
+    } else {
+      return undefined;
+    }
   }
   return current;
+}
+
+function applyRelativeObjectChange(
+  root: Record<string, JsonValue>,
+  rel: readonly string[],
+  value: JsonValue | undefined,
+) {
+  let cursor: Record<string, JsonValue> = root;
+  for (let i = 0; i < rel.length - 1; i += 1) {
+    const seg = rel[i];
+    const next = cursor[seg];
+    if (!isPlainObject(next)) {
+      if (value === undefined) return;
+      const created: Record<string, JsonValue> = {};
+      cursor[seg] = created;
+      cursor = created;
+    } else {
+      cursor = next;
+    }
+  }
+  const leaf = rel[rel.length - 1];
+  if (value === undefined) delete cursor[leaf];
+  else cursor[leaf] = value;
 }
 
 const INPUT_CLASS = cn(
@@ -83,9 +94,9 @@ const INPUT_CLASS = cn(
 );
 
 /**
- * Catalog-ready generic row for any frontmatter key without a hand-made control.
- * Picks its editor from `FieldShape` (inferred from the file's value until Mars
- * publishes `fieldCatalog(kind)`).
+ * Generic row for any frontmatter key without a hand-made control.
+ * Driven by Mars's `fieldCatalog(kind)` `FieldShape`; falls back to `inferFieldShape`
+ * only for keys Mars doesn't read (and `any` values).
  */
 export function GenericFieldRow({
   editor,
@@ -95,6 +106,8 @@ export function GenericFieldRow({
   shape,
   helpSummary,
   flowUse,
+  ignoredTooltip,
+  unknownMark,
   open,
   onToggle,
   findings,
@@ -111,6 +124,8 @@ export function GenericFieldRow({
   shape?: FieldShape;
   helpSummary?: string;
   flowUse?: FlowUse;
+  ignoredTooltip?: string;
+  unknownMark?: string;
   open: boolean;
   onToggle: () => void;
   findings?: readonly AgentFinding[];
@@ -149,6 +164,8 @@ export function GenericFieldRow({
       onToggle={onToggle}
       findings={findings}
       flowUse={flowUse}
+      ignoredTooltip={ignoredTooltip}
+      unknownMark={unknownMark}
       flashed={flashed}
       indent={indent}
     >
@@ -247,7 +264,7 @@ function GenericValueEditor({
                 <SelectItem key={option.value} value={option.value}>
                   <span>{option.value}</span>
                   {option.summary ? (
-                    <span className="ml-1.5 text-muted-foreground">— {option.summary}</span>
+                    <span className="ml-2 text-muted-foreground">{option.summary}</span>
                   ) : null}
                 </SelectItem>
               ))}
@@ -276,11 +293,20 @@ function GenericValueEditor({
       break;
 
     case "list":
-      if (shape.of.type === "enum" && Array.isArray(value)) {
-        const selected = new Set(value.filter((item): item is string => typeof item === "string"));
+      if (shape.of.type === "enum" && (Array.isArray(value) || typeof value === "string")) {
+        const rawItems = Array.isArray(value)
+          ? value.filter((item): item is string => typeof item === "string")
+          : [value];
+        const selected = new Set(rawItems);
+        const knownValues = new Set(shape.of.values.map((option) => option.value));
+        const extraValues = rawItems.filter((item) => !knownValues.has(item));
+        const options = [
+          ...shape.of.values,
+          ...extraValues.map((item) => ({ value: item, summary: null })),
+        ];
         return (
           <div className="flex flex-wrap gap-1">
-            {shape.of.values.map((option) => {
+            {options.map((option) => {
               const active = selected.has(option.value);
               return (
                 <button
@@ -309,6 +335,25 @@ function GenericValueEditor({
           </div>
         );
       }
+      if (
+        shape.of.type === "object" &&
+        Array.isArray(value) &&
+        value.every((item) => isPlainObject(item))
+      ) {
+        return (
+          <NestedObjectListEditor
+            editor={editor}
+            path={path}
+            items={value}
+            fields={shape.of.fields}
+            editable={editable}
+            held={held}
+            write={write}
+            onCommit={onCommit}
+            onUnaddressable={onUnaddressable}
+          />
+        );
+      }
       if (Array.isArray(value) && isPrimitiveList(value)) {
         return (
           <PropertyListField
@@ -318,6 +363,20 @@ function GenericValueEditor({
             editable={editable}
             held={held}
             onCommit={onCommit}
+          />
+        );
+      }
+      if (isPlainObject(value)) {
+        return (
+          <NestedMapEditor
+            editor={editor}
+            path={path}
+            objectValue={value}
+            valueShape={{ type: "any" }}
+            editable={editable}
+            held={held}
+            write={write}
+            onUnaddressable={onUnaddressable}
           />
         );
       }
@@ -423,6 +482,108 @@ function GenericValueEditor({
   );
 }
 
+function NestedObjectListEditor({
+  editor,
+  path,
+  items,
+  fields,
+  editable,
+  held,
+  write,
+  onCommit,
+  onUnaddressable,
+}: {
+  editor: Editor;
+  path: PropertyPath;
+  items: readonly Record<string, JsonValue>[];
+  fields: readonly FieldDef[];
+  editable: boolean;
+  held: boolean;
+  write: WriteField;
+  onCommit: (next: JsonValue) => boolean;
+  onUnaddressable: (value: boolean) => void;
+}) {
+  const makeEntryWrite =
+    (index: number): WriteField =>
+    (changesOrFn, options) =>
+      write((latest) => {
+        const resolved = typeof changesOrFn === "function" ? changesOrFn(latest) : changesOrFn;
+        const currentList = readValueAtPath(latest, path);
+        if (!Array.isArray(currentList)) return [];
+        const nextList = currentList.map((item) =>
+          isPlainObject(item) ? structuredClone(item) : item,
+        );
+        const target = nextList[index];
+        if (!isPlainObject(target)) return [];
+        for (const change of resolved) {
+          if (change.kind === "rename") continue;
+          const rel = change.path.slice(path.length + 1);
+          if (rel.length === 0) continue;
+          applyRelativeObjectChange(target, rel, change.kind === "set" ? change.value : undefined);
+        }
+        return [{ kind: "set", path, value: nextList }];
+      }, options);
+
+  return (
+    <div className="flex flex-col gap-2">
+      {items.length === 0 ? (
+        <p className="px-1 py-0.5 text-xs text-muted-foreground">
+          <Trans>No entries yet</Trans>
+        </p>
+      ) : null}
+
+      {items.map((item, index) => (
+        <div
+          key={`${path.join(".")}:${index}`}
+          className="rounded-md border border-border-subtle bg-ink-fill/30 p-1.5"
+        >
+          <NestedObjectFieldsEditor
+            editor={editor}
+            path={[...path, String(index)]}
+            objectValue={item}
+            fields={fields}
+            editable={editable}
+            held={held}
+            write={makeEntryWrite(index)}
+            onUnaddressable={onUnaddressable}
+          />
+          {editable ? (
+            <div className="mt-1 flex justify-end">
+              <button
+                type="button"
+                disabled={held}
+                onClick={() => onCommit(items.filter((_, i) => i !== index))}
+                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-destructive-tint hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-9"
+              >
+                <Trash2 aria-hidden className="size-3" />
+                <span>
+                  <Trans>Remove entry</Trans>
+                </span>
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ))}
+
+      {editable ? (
+        <div className="flex items-center">
+          <button
+            type="button"
+            disabled={held}
+            onClick={() => onCommit([...items, {}])}
+            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
+          >
+            <Plus aria-hidden className="size-3" />
+            <span>
+              <Trans>Add entry</Trans>
+            </span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function NestedObjectFieldsEditor({
   editor,
   path,
@@ -445,6 +606,20 @@ function NestedObjectFieldsEditor({
   const [openChild, setOpenChild] = useState<string | null>(null);
   const fieldByKey = new Map(fields.map((def) => [def.key, def]));
   const presentKeys = Object.keys(objectValue);
+  const unsetFields = fields.filter((def) => def.status === "current" && !(def.key in objectValue));
+
+  const addSubField = (def: FieldDef) => {
+    if (held || !editable) return;
+    const childPath: PropertyPath = [...path, def.key];
+    const ok = write(
+      [{ kind: "set", path: childPath, value: initialValueForShape(def.shape, def.default) }],
+      {
+        discrete: true,
+      },
+    );
+    onUnaddressable(!ok);
+    if (ok) setOpenChild(def.key);
+  };
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -466,17 +641,22 @@ function NestedObjectFieldsEditor({
           />
         );
       })}
-      {presentKeys.length === 0 ? (
-        <NestedMapEditor
-          editor={editor}
-          path={path}
-          objectValue={objectValue}
-          valueShape={{ type: "any" }}
-          editable={editable}
-          held={held}
-          write={write}
-          onUnaddressable={onUnaddressable}
-        />
+      {editable && unsetFields.length > 0 ? (
+        <div className="mt-1 flex flex-wrap items-center gap-1 px-1">
+          {unsetFields.map((def) => (
+            <button
+              key={def.key}
+              type="button"
+              disabled={held}
+              title={def.summary}
+              onClick={() => addSubField(def)}
+              className="focus-ring inline-flex h-6 items-center gap-1 rounded-md border border-border-subtle bg-ink-fill/50 px-1.5 font-mono text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
+            >
+              <Plus aria-hidden className="size-3" />
+              <span>{def.key}</span>
+            </button>
+          ))}
+        </div>
       ) : null}
     </div>
   );
@@ -511,7 +691,9 @@ function NestedMapEditor({
     const trimmed = newKey.trim();
     if (!trimmed || trimmed in objectValue) return;
     const childPath: PropertyPath = [...path, trimmed];
-    const ok = write([{ kind: "set", path: childPath, value: "" }], { discrete: true });
+    const ok = write([{ kind: "set", path: childPath, value: initialValueForShape(valueShape) }], {
+      discrete: true,
+    });
     onUnaddressable(!ok);
     if (ok) {
       setAdding(false);
