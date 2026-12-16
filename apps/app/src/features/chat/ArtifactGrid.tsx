@@ -83,7 +83,7 @@ function ImageArtifact({ image }: { image: Extract<ArtifactRef, { type: "image" 
       </DialogTrigger>
       <DialogContent
         size="viewer"
-        className="grid-rows-[minmax(0,1fr)] pt-12"
+        className="grid-rows-[minmax(0,1fr)] pt-12 sm:pt-12"
         aria-describedby={undefined}
       >
         <DialogTitle className="sr-only">{label}</DialogTitle>

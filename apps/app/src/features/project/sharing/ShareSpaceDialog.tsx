@@ -183,8 +183,8 @@ export function ShareSpaceDialog({
       <DialogContent
         size={transferTarget ? "compact" : "manager"}
         className={cn(
-          "flex max-h-[82svh] flex-col overflow-hidden",
-          !transferTarget && "min-h-[26rem]",
+          "flex flex-col overflow-hidden",
+          !transferTarget && "min-h-[min(26rem,85svh)]",
         )}
       >
         {transferTarget ? (

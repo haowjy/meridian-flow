@@ -120,7 +120,7 @@ export function PackageDetailsDialog({
   return (
     <>
       <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent size="manager" className="flex max-h-[85svh] flex-col overflow-hidden">
+        <DialogContent size="manager" className="flex flex-col overflow-hidden">
           <DialogHeader className="shrink-0">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className={scopeLabel === title ? "sr-only" : undefined}>
