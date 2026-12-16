@@ -346,6 +346,38 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           { blockType: "text", modelText: longFinalReply, content: { text: longFinalReply } },
         ],
       });
+      // Assistant turn whose last message block is followed by a trailing tool call
+      const a6 = await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "EARLIER_BEFORE_TRAILING_TOOL",
+            content: { text: "EARLIER_BEFORE_TRAILING_TOOL" },
+          },
+          {
+            blockType: "tool_use",
+            content: { toolCallId: "tc4", toolName: "edit", args: { path: "ch6.md" } },
+          },
+          {
+            blockType: "tool_result",
+            content: { toolCallId: "tc4", toolName: "edit", result: { ok: true } },
+          },
+          {
+            blockType: "text",
+            modelText: "LAST_MESSAGE_BEFORE_TRAILING_TOOL",
+            content: { text: "LAST_MESSAGE_BEFORE_TRAILING_TOOL" },
+          },
+          {
+            blockType: "tool_use",
+            content: { toolCallId: "tc5", toolName: "write", args: { path: "ch7.md" } },
+          },
+          {
+            blockType: "tool_result",
+            content: { toolCallId: "tc5", toolName: "write", result: { ok: true } },
+          },
+        ],
+      });
 
       const owner = await requireOwner();
 
@@ -421,6 +453,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
       expect(unreadableMultiTurn.modelText).not.toContain(": expand: 5");
       expect(unreadableMultiTurn.modelText).not.toContain("thread_history(");
+
+      // Cutoff assistant turn with trailing tool call after its last message block still shows that last message
+      const trailingToolTurn = await renderer.renderSeed({
+        owner,
+        cutoffTurn: a6,
+        destinationBinding: bindingWithTools(),
+        inheritedBake: null,
+      });
+      expect(trailingToolTurn.modelText).toContain("[3] user");
+      expect(trailingToolTurn.modelText).toContain("[6] assistant");
+      expect(trailingToolTurn.modelText).toContain("LAST_MESSAGE_BEFORE_TRAILING_TOOL");
+      expect(trailingToolTurn.modelText).not.toContain("EARLIER_BEFORE_TRAILING_TOOL");
+      expect(trailingToolTurn.modelText).toContain("(1 earlier message, 2 tool calls: expand: 6)");
+      expect(trailingToolTurn.modelText).not.toContain("Tools: edit, write");
     });
   });
 }

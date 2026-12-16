@@ -457,9 +457,54 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ],
       });
 
+      // Turn 4: assistant turn with a trailing tool call after its last message block
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "First note before reading.",
+            content: { text: "First note before reading." },
+          },
+          {
+            blockType: "tool_use",
+            content: { toolCallId: "tc-5", toolName: "read", input: { path: "ch2.md" } },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-5",
+              toolName: "read",
+              content: [{ type: "text", text: "ok" }],
+            },
+          },
+          {
+            blockType: "text",
+            modelText: "Applying final patch now.",
+            content: { text: "Applying final patch now." },
+          },
+          {
+            blockType: "tool_use",
+            content: {
+              toolCallId: "tc-6",
+              toolName: "edit",
+              input: { path: "ch2.md", oldText: "a", newText: "b" },
+            },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-6",
+              toolName: "edit",
+              content: [{ type: "text", text: "ok" }],
+            },
+          },
+        ],
+      });
+
       const caller = await requireThread(OWNER_THREAD_ID);
 
-      // Default view: final message only + hidden-items line, and tool-only compact summary
+      // Default view: last message block only + hidden-items line (even when tools follow), and tool-only summary only when no message exists
       const defaultRes = await readThreadHistory({
         repos,
         registry,
@@ -479,6 +524,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         'Tools: edit, write (expand: thread_history({"ref":"c1","expand":3}))',
       );
       expect(defaultText).not.toContain("(2 tool calls: expand: 3)");
+      expect(defaultText).toContain("Applying final patch now.");
+      expect(defaultText).not.toContain("First note before reading.");
+      expect(defaultText).toContain("(1 earlier message, 2 tool calls: expand: 4)");
+      expect(defaultText).not.toContain("Tools: read, edit");
 
       // include: ["tools"] shows in-between messages and compact tools with real displayIndexes
       const toolsRes = await readThreadHistory({
@@ -582,6 +631,32 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           defaultFinalSearch.output.view === "search" &&
           defaultFinalSearch.output.matches.map((m) => m.number),
       ).toEqual([2]);
+
+      const defaultTrailingToolMsgSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "Applying final patch now" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in defaultTrailingToolMsgSearch &&
+          defaultTrailingToolMsgSearch.output.view === "search" &&
+          defaultTrailingToolMsgSearch.output.matches.map((m) => m.number),
+      ).toEqual([4]);
+
+      const defaultEarlierInTrailingToolTurnSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "First note before reading" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in defaultEarlierInTrailingToolTurnSearch &&
+          defaultEarlierInTrailingToolTurnSearch.output.view === "search" &&
+          defaultEarlierInTrailingToolTurnSearch.output.matches,
+      ).toEqual([]);
     });
 
     it("does not match @-ref document bodies or write/edit payloads in query search", async () => {

@@ -365,13 +365,14 @@ function projectCompactionSummary(input: {
   };
 }
 
-function lastToolPosition(
+function lastAssistantMessagePosition(
   role: "user" | "assistant" | "system",
   described: readonly { index: number; item: DescribedBlock }[],
 ): number {
   if (role !== "assistant") return -1;
   for (let i = described.length - 1; i >= 0; i -= 1) {
-    if (described[i]?.item.kind === "tool") return i;
+    const item = described[i]?.item;
+    if (item?.kind === "message" && item.text.trim().length > 0) return i;
   }
   return -1;
 }
@@ -402,7 +403,7 @@ function buildPageTurn(input: {
   const showTools = include.has("tools") || include.has("tool_results");
   const showToolResults = include.has("tool_results");
   const { described } = projectTurnBlocks({ turn, blocks, registry });
-  const lastToolPos = lastToolPosition(heading.role, described);
+  const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
 
   const docs: DocumentRevisionEvidence[] = [];
   const toolNames: string[] = [];
@@ -508,7 +509,7 @@ function buildPageTurn(input: {
     }
 
     if (item.kind === "message") {
-      if (!showTools && pos < lastToolPos) {
+      if (heading.role === "assistant" && !showTools && pos !== lastMsgPos) {
         if (item.text.trim().length > 0) hiddenEarlierMessages += 1;
         continue;
       }
@@ -899,7 +900,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
       const live = !isTerminalTurnStatus(turn.status);
       const heading = describeTurn(turn);
       const { described } = projectTurnBlocks({ turn, blocks, registry: p.registry });
-      const lastToolPos = lastToolPosition(heading.role, described);
+      const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
       const parts: string[] = [];
       const candidateDocs: DocumentRevisionEvidence[] = [];
 
@@ -908,7 +909,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         if (!entryItem) continue;
         const { item } = entryItem;
         if (item.kind === "message") {
-          if (!showTools && pos < lastToolPos) continue;
+          if (heading.role === "assistant" && !showTools && pos !== lastMsgPos) continue;
           parts.push(item.text);
         } else if (item.kind === "thinking" && include.has("thinking")) {
           parts.push(item.text);
@@ -1133,10 +1134,11 @@ export interface ConversationExcerpt {
 }
 
 /**
- * Projects the handoff exchange up to `cutoffTurnId` in full: the last user turn
- * whole plus the cutoff assistant turn's final message whole (leaving out thinking,
- * tool calls, intermediary text before/between tool calls, and earlier assistant
- * turns of the same reply). Tool-only final turns render a `Tools:` line.
+ * Projects the handoff exchange up to `cutoffTurnId` in full using the default page
+ * projection without token truncation: the last user turn whole plus the cutoff
+ * assistant turn's last message block whole (leaving out earlier messages, thinking,
+ * tool calls, and earlier assistant turns of the same reply). Only a turn with no
+ * message at all renders a `Tools:` line.
  */
 export async function readConversationExcerpt(input: {
   repos: ThreadRepositories;
