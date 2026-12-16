@@ -21,10 +21,10 @@ export type PreliminaryCheckTurn = {
   text: string;
 };
 
-const MAX_SNIPPET_CHARS = 120;
-const MAX_OPENING_CHARS = 72;
+const MAX_PHRASE_CHARS = 60;
+const MAX_TEXT_CHARS = 100;
 
-function trimExcerpt(value: string, maxChars = MAX_SNIPPET_CHARS): string {
+function trimExcerpt(value: string, maxChars: number): string {
   const clean = value.replace(/\s+/g, " ").trim();
   if (clean.length <= maxChars) return clean;
   return `${clean.slice(0, maxChars - 1).trimEnd()}…`;
@@ -32,10 +32,10 @@ function trimExcerpt(value: string, maxChars = MAX_SNIPPET_CHARS): string {
 
 /**
  * Formats the collapsed `FoldedOccurrence` payload for both the AI check bubble's "Ask AI about all"
- * (whole document) and finding popover "Ask AI" (single paragraph/finding).
+ * (whole document) and the finding card's "Ask AI" (one finding).
  *
- * Wording follows `.agy/skills/ai-checker/SKILL.md` and `information-architecture.md` §3.5:
- * scores are preliminary surface-phrasing signals only, never verdicts.
+ * The quoted phrases are what the agent greps for, so a paragraph's text is quoted only when it has
+ * no flagged phrase. The not-a-verdict guidance lives here, not on screen.
  */
 export function formatPreliminaryCheckTurn(
   input: PreliminaryCheckPromptInput,
@@ -47,45 +47,34 @@ export function formatPreliminaryCheckTurn(
 
   const summary = single
     ? `AI check: ${title} (Paragraph ${single.paragraphNumber})`
-    : `AI check: ${title} (${count} ${count === 1 ? "paragraph" : "paragraphs"})`;
+    : `AI check: ${title} (${count} paragraphs)`;
 
   const intro = single
-    ? `Preliminary AI-cadence check on ${title}, Paragraph ${single.paragraphNumber}.`
-    : `Preliminary AI-cadence check on ${title}.`;
+    ? `AI check on ${title}: Paragraph ${single.paragraphNumber} may read as AI-written.`
+    : `AI check on ${title}: ${count} paragraphs may read as AI-written.`;
 
   const guidance =
-    "These scores are surface-phrasing signals only, not verdicts: human prose can score high, and AI prose can score low. " +
-    "Long documents attached to a message only pre-load their opening blocks; use the `read` tool with `in: [start, end]` (or `grep` on a paragraph's opening words) to read any listed paragraphs beyond what is shown before replying. " +
-    "Re-read each flagged passage aloud in context, judge whether reading confirms a real cadence issue, and revise only where it does. Keep clarity, facts, and voice intact even if a score stays high.";
+    "Scores are not verdicts. Re-read each in context and revise only where it reads stiff, keeping facts and voice. " +
+    "Find paragraphs past the preloaded opening with `read` (`in: [start, end]`) or `grep` on a quoted phrase.";
 
   const lines = ordered.map((item) => {
     const pct = Math.round((item.result.meld?.pAi ?? 0) * 100);
-    const blockNote =
+    const block =
       item.blockNumber !== undefined && item.blockNumber !== item.paragraphNumber
-        ? `block ${item.blockNumber}, `
+        ? ` (block ${item.blockNumber})`
         : "";
-    const truncatedNote =
-      item.result.meld?.truncated && input.backend === "cpu"
-        ? "; first ~200 words scored on CPU"
-        : "";
-    const opening = trimExcerpt(item.text, MAX_OPENING_CHARS);
-
-    if (item.focusFinding) {
-      return `- Paragraph ${item.paragraphNumber} (${blockNote}${pct}% AI signal${truncatedNote}; starts "${opening}"): flagged phrase "${trimExcerpt(item.focusFinding.excerpt)}"`;
-    }
-
-    if (item.result.findings.length > 0) {
-      const phrases = item.result.findings
-        .map((span) => `"${trimExcerpt(span.excerpt)}"`)
-        .join(", ");
-      return `- Paragraph ${item.paragraphNumber} (${blockNote}${pct}% AI signal${truncatedNote}; starts "${opening}"): flagged phrases ${phrases}`;
-    }
-
-    return `- Paragraph ${item.paragraphNumber} (${blockNote}${pct}% AI signal${truncatedNote}): "${trimExcerpt(item.text)}"`;
+    const partial =
+      item.result.meld?.truncated && input.backend === "cpu" ? ", first ~200 words" : "";
+    const spans = item.focusFinding ? [item.focusFinding] : item.result.findings;
+    const quoted =
+      spans.length > 0
+        ? spans.map((span) => `"${trimExcerpt(span.excerpt, MAX_PHRASE_CHARS)}"`).join(", ")
+        : `"${trimExcerpt(item.text, MAX_TEXT_CHARS)}"`;
+    return `- Paragraph ${item.paragraphNumber}${block}, ${pct}%${partial}: ${quoted}`;
   });
 
   return {
     summary,
-    text: `${intro}\n${guidance}\n\n${lines.join("\n")}`,
+    text: `${intro} ${guidance}\n\n${lines.join("\n")}`,
   };
 }
