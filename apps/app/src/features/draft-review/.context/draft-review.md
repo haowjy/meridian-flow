@@ -9,8 +9,11 @@ A draft-only chapter forks over empty Live; see the
 
 ## Review changes
 
-Main's address is its review state. The side has no address and keeps the
-same target and focused change in its slot. Open can push a review entry;
+A draft page with changes reviews against Live without an address; the
+clean view lives in the page's `ReviewSurface`; it and the focused change
+reset when the document or draft changes. Main's address names any other review
+target and its focused change; the side keeps the same in its slot, as it has
+no address. Open can push a review entry;
 Close and Escape go Back only if the entry belongs to that review, otherwise
 replace. Stepper and target changes replace, so Back doesn't visit every
 change. An inner menu, dialog or field gets Escape before the review.

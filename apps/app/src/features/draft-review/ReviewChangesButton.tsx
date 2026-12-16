@@ -1,4 +1,4 @@
-import { plural, t } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
@@ -16,9 +16,7 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
   if (!mode && (!page || count === 0 || document.kind !== "tracked")) return null;
 
   const active = Boolean(mode);
-  const fullLabel = active
-    ? t`Hide changes (view clean)`
-    : plural(count, { one: "Show # change", other: "Show # changes" });
+  const hint = active ? t`Hide changes` : t`Show changes`;
 
   const handleClick = () => {
     if (mode) {
@@ -32,7 +30,7 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
     <Tooltip>
       <TooltipTrigger asChild>
         <Chip asChild interactive className={cn(active && "bg-ink-fill-strong")}>
-          <button type="button" aria-label={fullLabel} aria-pressed={active} onClick={handleClick}>
+          <button type="button" aria-pressed={active} onClick={handleClick}>
             <span className="inline-flex select-none items-center gap-1 whitespace-nowrap">
               <Trans>Changes</Trans>
               {count > 0 ? <span className="tabular-nums text-jade-text">{count}</span> : null}
@@ -40,7 +38,7 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
           </button>
         </Chip>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{fullLabel}</TooltipContent>
+      <TooltipContent side="bottom">{hint}</TooltipContent>
     </Tooltip>
   );
 }

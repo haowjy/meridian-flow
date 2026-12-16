@@ -18,6 +18,7 @@ import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
 import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import { AgentFileState } from "@/features/agents/AgentFileState";
+import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
 import { ReviewEscapeScope } from "@/features/draft-review/ReviewEscapeScope";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
@@ -386,6 +387,7 @@ function PhoneEditor({
             touch
           />
           <DocumentVersionMenu projectId={projectId} document={document} touch />
+          <ReviewChangesButton document={document} />
         </DocumentStatePortal>
       )}
       {freeze ? (
