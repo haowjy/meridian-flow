@@ -223,7 +223,7 @@ export type AgentReport = {
   artifacts?: ArtifactRef[];
 };
 
-export type SpawnResult = { warnings?: string[] } & (
+export type SpawnResult = { warnings?: string[]; draftLabel?: string } & (
   | { status: "completed"; execution: TurnId; outcome: "succeeded"; report: AgentReport }
   | {
       status: "background";

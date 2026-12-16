@@ -546,12 +546,12 @@ export interface ThreadWorksRepository {
     isPrimary: boolean,
     projectId: ProjectId,
   ): Promise<void>;
-  rebindPrimary(
-    threadId: ThreadId,
-    workId: WorkId,
-    projectId: ProjectId,
-  ): Promise<{ previousWorkId: WorkId | null; changed: boolean }>;
   findPrimary(threadId: ThreadId): Promise<{ workId: WorkId } | null>;
+  setPlacement(
+    threadId: ThreadId,
+    projectId: ProjectId,
+    selection: { draftId: DraftId } | { workId: WorkId | null } | { workHandle: string },
+  ): Promise<{ workId: WorkId | null; draftId: DraftId; previousWorkId: WorkId | null }>;
   rebindPrimaryForRestore(threadId: ThreadId, workId: WorkId): Promise<void>;
   listByThread(threadId: ThreadId): Promise<Array<{ workId: WorkId; isPrimary: boolean }>>;
 }

@@ -24,9 +24,8 @@ const work = (id: string, over: Partial<FileWorkFacts> = {}): FileWorkFacts => (
 const draftOf = (workId: string) => `draft${workId}`;
 const ownerFacts = (facts: FileWorkFacts): FileDraftOwnerFacts => ({
   draftId: draftOf(facts.id),
-  owner: { kind: "work", workId: facts.id },
+  workId: facts.id,
   handle: facts.handle,
-  isNoWork: facts.isNoWork,
   archived: facts.archived,
   deleted: facts.deleted,
   purged: false,
@@ -62,7 +61,7 @@ const agent = (...chain: AgentLink[]): Principal => ({
   agent: {
     projectId: PROJECT,
     chain,
-    draftOwner: { owner: { kind: "work", workId: "a" }, draftId: draftOf("a"), handle: null },
+    draftOwner: { draftId: draftOf("a"), handle: null },
     writeMode: "direct",
   },
 });
@@ -112,7 +111,6 @@ describe("file policy", () => {
           projectId: PROJECT,
           chain: [link("edit", draftWork.id)],
           draftOwner: {
-            owner: { kind: "work", workId: draftWork.id },
             draftId: draftOf(draftWork.id),
             handle: draftWork.handle,
           },

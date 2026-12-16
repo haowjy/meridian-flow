@@ -27,9 +27,9 @@ export function createDrizzleWorkDraftDisposal(deps: {
 }): WorkDraftDisposal {
   async function dispose(
     workId: WorkId,
-    lineageRootIds: readonly string[],
+    threadIds: readonly string[],
   ): Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }> {
-    const named = (await deps.drafts.namedBy({ workId, lineageRootIds })).sort();
+    const named = (await deps.drafts.namedBy({ workId, threadIds })).sort();
     const draftIds: DraftId[] = [];
     for (const draftId of named) {
       const draft = await deps.drafts.readForWrite(draftId);

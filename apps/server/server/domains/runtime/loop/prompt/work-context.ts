@@ -1,3 +1,4 @@
+import type { DraftId, WorkId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
@@ -38,6 +39,7 @@ export interface WorkContextReader {
 export function workspaceFingerprintFor(input: {
   workId: string;
   draftId: string;
+  workDrafts?: readonly { id: DraftId; label: string }[];
   work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
   aiWriteMode: AiWriteMode;
   attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
@@ -45,6 +47,7 @@ export function workspaceFingerprintFor(input: {
   const payload = {
     workId: input.workId,
     draftId: input.draftId,
+    workDrafts: input.workDrafts,
     work: {
       handle: input.work.handle,
       name: input.work.name,
@@ -102,6 +105,8 @@ function dirAddress(address: string): string {
 
 export function renderWorkspaceText(input: {
   current: ContextWork;
+  workDrafts?: readonly { id: DraftId; label: string }[];
+  draftId?: DraftId;
   aiWriteMode: AiWriteMode;
   rootThreadRef?: string;
   chatRef?: string;
@@ -127,6 +132,15 @@ export function renderWorkspaceText(input: {
       : null;
   const workSection = [
     ...currentWorkLines(input.current),
+    ...(input.workDrafts?.length
+      ? [
+          `Drafts: ${input.workDrafts
+            .map(
+              ({ id, label }) => JSON.stringify(label) + (id === input.draftId ? " (current)" : ""),
+            )
+            .join(", ")}`,
+        ]
+      : []),
     writeModeLine(input.aiWriteMode, isWorkArchived(input.current)),
     ...(workScratch
       ? [`Scratch pad: ${workScratch} (current Work)`]
@@ -152,6 +166,7 @@ export function createWorkContextReader(deps: {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
   works: Pick<WorkRepository, "findById">;
   topPrimaryChats: TopPrimaryChatResolver;
+  listDrafts(workId: WorkId): Promise<readonly { id: DraftId; label: string }[]>;
   listSpaceMounts?: (input: {
     spaceId: ProjectId;
     userId: UserId;
@@ -176,9 +191,10 @@ export function createWorkContextReader(deps: {
   return {
     async readBinding(threadId) {
       const { thread, work, current } = await loadThreadAndWork(threadId);
-      const attachedSpaces = deps.listSpaceMounts
-        ? await deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
-        : [];
+      const [attachedSpaces, workDrafts] = await Promise.all([
+        deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId }) ?? [],
+        work.isNoWork ? undefined : deps.listDrafts(work.id),
+      ]);
       return {
         ...current,
         workArchived: isWorkArchived(work),
@@ -186,26 +202,30 @@ export function createWorkContextReader(deps: {
           workId: current.execution.scope.workId,
           draftId: current.execution.draftId,
           work,
+          workDrafts,
           aiWriteMode: thread.aiWriteMode,
           attachedSpaces,
         }),
       };
     },
     async renderWorkspace(input) {
-      const [{ thread, work }, chat] = await Promise.all([
+      const [{ thread, work, current }, chat] = await Promise.all([
         loadThreadAndWork(input.threadId, input.workBinding),
         deps.topPrimaryChats.resolveTopPrimaryChat(input.threadId),
       ]);
-      const [root, attachedSpaces] = await Promise.all([
+      const [root, attachedSpaces, workDrafts] = await Promise.all([
         work.handle
           ? Promise.resolve(null)
           : deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
         deps.listSpaceMounts
           ? deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
           : Promise.resolve([]),
+        work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
       return renderWorkspaceText({
         current: work,
+        workDrafts,
+        draftId: current.execution.draftId,
         aiWriteMode: thread.aiWriteMode,
         rootThreadRef: root?.ref ?? undefined,
         chatRef: chat?.chatRef,

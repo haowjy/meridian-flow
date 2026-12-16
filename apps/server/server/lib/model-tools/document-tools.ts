@@ -42,6 +42,7 @@ import {
   refuseSkillWrite,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
+import { scratchOwnerFor } from "../../domains/tree/index.js";
 import type { OwnerFate } from "../../shared/draft-owner.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
@@ -504,15 +505,16 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       parseToolAddress(written.path)?.mount.kind === "scratch"
         ? await threadContainerTarget(call.context.resolution, written.path)
         : null;
-    const bound = call.principal.agent?.draftOwner.owner;
+    const { thread, primaryWork } = call.context.resolution;
+    const bound = primaryWork ? scratchOwnerFor(thread, primaryWork) : undefined;
     const destinationOwner: DraftOwner | undefined =
       scratch?.kind !== "container"
         ? undefined
         : scratch.owner.scope === "work" &&
-            (bound?.kind !== "work" || bound.workId !== scratch.owner.workId)
+            (bound?.scope !== "work" || bound.workId !== scratch.owner.workId)
           ? { kind: "work", workId: scratch.owner.workId }
           : scratch.owner.scope === "lineage" &&
-              (bound?.kind !== "lineage" || bound.rootThreadId !== scratch.owner.rootThreadId)
+              (bound?.scope !== "lineage" || bound.rootThreadId !== scratch.owner.rootThreadId)
             ? {
                 kind: "lineage",
                 projectId: scratch.owner.projectId,

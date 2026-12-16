@@ -72,11 +72,6 @@ export {
 } from "./domain/prompt-epochs.js";
 export { projectReadModelEvent } from "./domain/read-model-projector.js";
 export {
-  RebindThreadWorkError,
-  type RebindThreadWorkInput,
-  rebindThreadWork,
-} from "./domain/rebind-thread-work.js";
-export {
   projectThreadActivity,
   readThreadActivity,
   type ThreadActivityReadDeps,

@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
@@ -47,6 +48,7 @@ export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
   agentSlug?: string;
   name?: string;
+  draft?: "new";
   from?: string;
   appendSystemPrompt?: string;
   overrides?: InvocationPatch;
@@ -74,6 +76,7 @@ export interface ChildRunCoordinatorDeps
     activeByoProviders: ReadonlySet<AiProviderId>,
   ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
+  readDraftLabel(draftId: DraftId): Promise<string>;
   repos: {
     threads: Pick<
       ThreadRepository,
@@ -184,6 +187,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           receiver: null,
         });
         if (refusal) throw new WakeRefusedError(refusal, null);
+        const parent = lockedParent ?? input.parentThread;
+        const parentWorkId = (parent.workId ?? input.parentWorkId) as WorkId | undefined;
         const created = await createBoundConversation({
           transaction: deps.repos.transaction,
           agentRevisions: deps.agentRevisions,
@@ -195,7 +200,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               id: crypto.randomUUID() as ThreadId,
               userId: input.parentThread.userId,
               projectId: input.parentThread.projectId,
-              aiWriteMode: (lockedParent ?? input.parentThread).aiWriteMode,
+              aiWriteMode: parent.aiWriteMode,
+              workId: parentWorkId,
+              sourceDraftId: parent.draftId,
+              draft: input.draft,
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,
@@ -208,7 +216,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               threadId: created.id as ThreadId,
               projectId: input.parentThread.projectId,
               parentThreadId: input.parentThread.id as ThreadId,
-              parentWorkId: input.parentWorkId,
+              parentWorkId,
             }),
         });
 
@@ -463,6 +471,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       return prepared;
     }
 
+    const placement =
+      request.kind === "spawn"
+        ? { draftLabel: await deps.readDraftLabel(prepared.child.draftId) }
+        : {};
     const cardProps = runCardProps(request, prepared, correlation);
 
     let admitted: TurnId | null = null;
@@ -493,6 +505,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         driver.executeBackground(childRun);
         return {
           status: "background",
+          ...placement,
           execution: childRun.handle.executionTurnId,
           handle: prepared.handle,
           threadId: prepared.child.id,
@@ -527,7 +540,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       const childRun = await driver.admit(prepared, driveInput);
       await onAdmitted(childRun.handle.executionTurnId, childRun.admittedAt);
       const result = await driver.execute(childRun);
-      return prepared.warnings ? { ...result, warnings: prepared.warnings } : result;
+      return {
+        ...result,
+        ...placement,
+        ...(prepared.warnings ? { warnings: prepared.warnings } : {}),
+      };
     } catch (error) {
       if (!admitted) {
         await persistInvocationCard(

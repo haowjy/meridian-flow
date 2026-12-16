@@ -1,4 +1,4 @@
-import { type DraftId, type DraftOwner, isDraftId } from "@meridian/contracts";
+import { type DraftId, isDraftId } from "@meridian/contracts";
 import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import { parseHandle } from "@meridian/contracts/handles";
 import type {
@@ -281,16 +281,16 @@ export async function handleContextCopyRequest(
   await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "edit");
   const copy = parseContextCopy({ body: input.body });
 
-  const owners = new Map<DraftId, DraftOwner>();
-  async function draftOwner(view: CopyContextEntryView): Promise<DraftOwner | null> {
+  const owners = new Map<DraftId, { workId: string | null }>();
+  async function draftOwner(view: CopyContextEntryView) {
     if (view.kind === "live") return null;
     const known = owners.get(view.draft);
     if (known) return known;
     const found = await deps.drafts.ownerOf(view.draft);
-    if (found?.draft.projectId !== input.projectId || !found.owner)
+    if (found?.draft.projectId !== input.projectId || (!found.draft.workId && !found.audience))
       throw createError({ statusCode: 404, message: "Draft not found" });
-    owners.set(view.draft, found.owner);
-    return found.owner;
+    owners.set(view.draft, found.draft);
+    return found.draft;
   }
 
   async function resolveLocator(
@@ -308,8 +308,7 @@ export async function handleContextCopyRequest(
   const workIds = new Set<string>();
   const destinationView: CopySourceView = copy.destinationView;
   const destinationOwner = await draftOwner(destinationView);
-  let destinationWorkId: string | null = null;
-  if (destinationOwner?.kind === "work") destinationWorkId = destinationOwner.workId;
+  let destinationWorkId = destinationOwner?.workId ?? null;
   for (const source of copy.sources) {
     if (source.locator.scope === "chat") {
       const chat = await deps.contextPorts.chats.byRef(input.projectId, source.locator.chatRef);
@@ -367,7 +366,7 @@ export async function handleContextCopyRequest(
     if (workId) workIds.add(workId);
     const view = source.view;
     const owner = await draftOwner(view);
-    if (owner?.kind === "work") workIds.add(owner.workId);
+    if (owner?.workId) workIds.add(owner.workId);
     sources.push({
       uri: locatorUri(resolved),
       expected: source.expected,
@@ -387,7 +386,7 @@ export async function handleContextCopyRequest(
               })
           : containerOf(resolved, input),
       held: standing,
-      workId: workId ?? (owner?.kind === "work" ? owner.workId : null),
+      workId: workId ?? owner?.workId ?? null,
     });
   }
 
@@ -435,7 +434,6 @@ export async function handleContextCopyRequest(
     ...(destinationView.kind === "draft" && destinationOwner
       ? {
           destinationDraft: {
-            owner: destinationOwner,
             draftId: destinationView.draft,
             threadId: null,
             userId: input.userId as UserId,

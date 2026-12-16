@@ -294,6 +294,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
         updatedAt: z.string(),
         chatState: chatStateSchema,
         workId: z.string().min(1).nullable().optional(),
+        draftId: z.string().min(1).optional(),
         work: z
           .object({ id: z.string().min(1), title: z.string() })
           .nullable()

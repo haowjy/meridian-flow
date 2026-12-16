@@ -59,10 +59,7 @@ export function createDrizzleDocxImportFinishing(deps: {
             )
             .limit(1);
           if (existingFork) return;
-          const draft = await deps.documents.drafts.resolveForWrite(
-            { kind: "work", workId: input.workId },
-            input.draftId,
-          );
+          const draft = await deps.documents.drafts.resolveForWrite(input.draftId);
           if (!draft) return;
           await deps.pendingDraft.mutate(
             { projects: [input.projectId], drafts: [draft.id] },

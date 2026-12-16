@@ -43,7 +43,7 @@ export function createDrizzleModelEdits(
     ...seams,
     lookup,
     writeOwner: (key, owner) =>
-      readOwnerFate(db, owner ? { projectId: key.projectId, owner } : key),
+      readOwnerFate(db, owner ? { projectId: key.projectId, scratchOwner: owner } : key),
 
     async run({ key, owner, signal, effect, writesAccountFiles }) {
       const ids = modelEditIds(key);

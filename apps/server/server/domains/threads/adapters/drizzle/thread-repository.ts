@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
 import type { ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type {
@@ -22,7 +23,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { chatDraftId, rootDraftFor } from "../../../../shared/draft-owner.js";
+import { resolveChatDraft } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -94,11 +95,9 @@ const threadColumns = {
   agentDefinitionRevisionId,
   agentName,
   pendingWriteMode,
-  chatDraftId,
 };
 
 type ThreadListRow = typeof schema.threads.$inferSelect & {
-  chatDraftId: string;
   workId: string | null;
   workTitle: string | null;
 };
@@ -166,20 +165,42 @@ export async function writeThreadCostRecompute(db: DrizzleDb, id: ThreadId) {
 
 async function insertThreadRow(
   db: DrizzleDatabase,
-  values: Omit<typeof schema.threads.$inferInsert, "ref" | "kind" | "aiWriteMode"> & {
+  values: Omit<typeof schema.threads.$inferInsert, "ref" | "kind" | "aiWriteMode" | "draftId"> & {
+    draftId?: DraftId | null;
     kind: ThreadKind;
     aiWriteMode: AiWriteMode;
   },
-  options: { ignoreIdConflict?: boolean; rootWorkId?: string | null } = {},
+  options: {
+    ignoreIdConflict?: boolean;
+    workId?: string | null;
+    sourceDraft?: DraftId;
+    draftSelection?: "new";
+    useWorkDefault?: boolean;
+  } = {},
 ) {
   return runInDrizzleTransaction(
     db,
     { label: "thread.insert", writeKeys: { projects: [values.projectId] } },
     async () => {
       const activeDb = currentDrizzleDb(db);
+      if (options.ignoreIdConflict && values.id) {
+        const [existing] = await activeDb
+          .select({ id: schema.threads.id })
+          .from(schema.threads)
+          .where(eq(schema.threads.id, values.id));
+        if (existing) return undefined;
+      }
       const n = await allocateHandleNumber(activeDb, values.projectId as ProjectId, "thread");
       const ref = formatThreadRef(values.kind, n);
-      const draftId = await rootDraftFor(db, options.rootWorkId, values.draftId);
+      const draftId = await resolveChatDraft(db, {
+        workId: options.workId,
+        projectId: values.projectId,
+        userId: values.createdByUserId,
+        requested: values.draftId,
+        source: options.sourceDraft,
+        selection: options.draftSelection,
+        useWorkDefault: options.useWorkDefault,
+      });
       const { threads } = schema;
       const visibility =
         values.rootThreadId && values.rootThreadId !== values.id
@@ -227,7 +248,7 @@ export function createDrizzleThreadRepository(
           spawnDepth: normalized.spawnDepth,
           metadata: input.metadata ?? null,
         },
-        { rootWorkId: input.workId },
+        { workId: input.workId },
       );
       if (!row) throw new Error("Failed to create thread");
       chatHints.publishChatRow(row.id as ThreadId);
@@ -235,21 +256,25 @@ export function createDrizzleThreadRepository(
     },
     async createSubagent(input) {
       const thread = buildSubagentThreadRow(input);
-      const row = await insertThreadRow(db, {
-        id: thread.id,
-        projectId: thread.projectId as ProjectId,
-        createdByUserId: thread.userId,
-        kind: thread.kind,
-        aiWriteMode: thread.aiWriteMode,
-        title: thread.title ?? "",
-        initialPromptBakeId: thread.initialPromptBakeId ?? null,
-        parentThreadId: thread.parentThreadId,
-        rootThreadId: thread.rootThreadId,
-        originTurnId: input.originTurnId,
-        originType: "spawn",
-        spawnStatus: thread.spawnStatus,
-        spawnDepth: thread.spawnDepth,
-      });
+      const row = await insertThreadRow(
+        db,
+        {
+          id: thread.id,
+          projectId: thread.projectId as ProjectId,
+          createdByUserId: thread.userId,
+          kind: thread.kind,
+          aiWriteMode: thread.aiWriteMode,
+          title: thread.title ?? "",
+          initialPromptBakeId: thread.initialPromptBakeId ?? null,
+          parentThreadId: thread.parentThreadId,
+          rootThreadId: thread.rootThreadId,
+          originTurnId: input.originTurnId,
+          originType: "spawn",
+          spawnStatus: thread.spawnStatus,
+          spawnDepth: thread.spawnDepth,
+        },
+        { workId: thread.workId, sourceDraft: input.sourceDraftId, draftSelection: input.draft },
+      );
       if (!row) throw new Error("Failed to create subagent thread");
       chatHints.publishChatRow(row.id as ThreadId);
       return mapThread({ ...row, workId: thread.workId });
@@ -268,7 +293,7 @@ export function createDrizzleThreadRepository(
           initialPromptBakeId: thread.initialPromptBakeId ?? null,
           parentThreadId: thread.parentThreadId,
           rootThreadId: thread.rootThreadId,
-          draftId: thread.rootThreadId === thread.id ? thread.draftId : null,
+          draftId: input.draftId,
           originTurnId: thread.originTurnId,
           originType: thread.originType,
           spawnDepth: thread.spawnDepth,
@@ -277,7 +302,9 @@ export function createDrizzleThreadRepository(
         },
         {
           ignoreIdConflict: true,
-          rootWorkId: thread.rootThreadId === thread.id ? thread.workId : null,
+          workId: thread.workId,
+          sourceDraft: input.inheritDraft === false ? undefined : input.source.draftId,
+          useWorkDefault: input.inheritDraft === false,
         },
       );
       if (row) {

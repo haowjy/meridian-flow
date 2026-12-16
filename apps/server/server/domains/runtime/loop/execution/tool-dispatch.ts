@@ -254,6 +254,7 @@ export async function dispatchToolCall(
             prompt: spawnInput.prompt,
             from: spawnInput.from,
             name: spawnInput.name,
+            draft: spawnInput.draft,
             ...(spawnInput.append_system_prompt !== undefined
               ? { appendSystemPrompt: spawnInput.append_system_prompt }
               : {}),

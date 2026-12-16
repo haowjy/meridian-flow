@@ -642,8 +642,7 @@ function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): s
   const workIds: string[] = [];
   if (facts.ownerWork && !facts.ownerWork.isNoWork) workIds.push(facts.ownerWork.id);
   const { draftOwner } = facts;
-  if (draftOwner?.owner?.kind === "work" && !draftOwner.isNoWork)
-    workIds.push(draftOwner.owner.workId);
+  if (draftOwner?.workId) workIds.push(draftOwner.workId);
   const origin = draftOwner?.projectId;
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),

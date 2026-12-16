@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
+import { newDraftId } from "@meridian/contracts";
 import { projectToolPolicy, shownFindings } from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -122,6 +123,7 @@ try {
   await db.insert(schema.users).values(conformanceUserValues(USER, "probe-owner"));
   await db.insert(schema.projects).values({ id: PROJECT, userId: USER, name: "P" });
   await db.insert(schema.threads).values({
+    draftId: newDraftId(),
     rootThreadId: THREAD,
     id: THREAD,
     projectId: PROJECT,

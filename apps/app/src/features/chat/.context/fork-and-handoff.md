@@ -28,8 +28,9 @@ Journal the destination and navigate before POST. Reload and Retry use the
 same ID, and submission recovery waits for creation. The optimistic prefix
 omits model responses because the server's inherited read lacks them; Info
 must not flash and vanish. The journaled intent carries the draft the server
-will store (the source chat's, or a fresh one for a collaborator's fork), so the
-new chat shows its pending edits from the first frame.
+will store (the source chat's, or the Work default or a fresh No Work draft for a
+collaborator’s fork), so the new chat shows its pending edits from the first
+frame. Selecting another draft changes just that chat, not its source or children.
 
 ## The handoff header
 

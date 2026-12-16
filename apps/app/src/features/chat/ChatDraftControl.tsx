@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { workDraftName } from "@meridian/contracts/drafts";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
 import { useRef } from "react";
 import { useSetChatDraft, useWorkDrafts } from "@/client/query/draft-commands";
@@ -9,7 +10,7 @@ import {
   type ComposerToolbarControl,
 } from "@/features/chat/composer/toolbar";
 import { WorkDraftRows } from "@/features/draft-review/DraftSwitcher";
-import { nextDraftName, workDraftName } from "@/features/draft-review/draft-names";
+import { nextDraftName } from "@/features/draft-review/draft-names";
 import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
 
 export function useChatDraftToolbarControl({

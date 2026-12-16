@@ -20,6 +20,7 @@ export interface CreateDerivedPrimaryThreadInput {
   source: Pick<Thread, "parentThreadId" | "rootThreadId" | "spawnDepth" | "draftId">;
   originType: Extract<ThreadOriginType, "handoff" | "fork">;
   draftId?: DraftId;
+  inheritDraft?: boolean;
   originTurnId?: TurnId | null;
   overrides: ThreadOverrides;
   title?: string | null;
@@ -27,7 +28,9 @@ export interface CreateDerivedPrimaryThreadInput {
   initialPromptBakeId?: PromptBakeId | null;
 }
 
-export function buildDerivedPrimaryThreadRow(input: CreateDerivedPrimaryThreadInput): Thread {
+export function buildDerivedPrimaryThreadRow(
+  input: CreateDerivedPrimaryThreadInput,
+): Omit<Thread, "draftId"> {
   const newLineage = input.originType === "handoff" || input.newLineage;
   const now = toIsoString(new Date());
   return {
@@ -50,7 +53,6 @@ export function buildDerivedPrimaryThreadRow(input: CreateDerivedPrimaryThreadIn
     originType: input.originType,
     originTurnId: input.originTurnId ?? null,
     rootThreadId: newLineage ? input.id : input.source.rootThreadId,
-    draftId: newLineage ? (input.draftId ?? input.source.draftId) : input.source.draftId,
     spawnDepth: input.source.spawnDepth,
     spawnStatus: null,
     totalCostUsd: "0",

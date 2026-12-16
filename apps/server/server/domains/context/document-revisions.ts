@@ -1,5 +1,4 @@
 import type { DocumentId, ProjectId, ThreadId } from "@meridian/contracts/runtime";
-import { chatOwner } from "../../shared/draft-owner.js";
 import type { DocumentLinkScopes, EffectiveDocumentReader } from "../collab/index.js";
 import type { AgentChain, FileAccess, Principal } from "../file-policy/index.js";
 import type { WorkRepository } from "../projects/index.js";
@@ -37,7 +36,6 @@ export function createDocumentRevisions(deps: {
               projectId: thread.projectId as ProjectId,
               chain: await deps.readAgentChain(threadId),
               draftOwner: {
-                owner: chatOwner(thread, work),
                 draftId: thread.draftId,
                 handle: work.handle,
               },

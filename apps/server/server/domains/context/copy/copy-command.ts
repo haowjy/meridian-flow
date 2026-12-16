@@ -9,7 +9,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { PMNode } from "@meridian/markup";
-import type { OwnerFate } from "../../../shared/draft-owner.js";
+import type { OwnerFate, OwnerRequest } from "../../../shared/draft-owner.js";
 import { runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { CollabDomain } from "../../collab/index.js";
@@ -61,7 +61,7 @@ export interface CopyDestinationHandoff {
 }
 
 export interface ContextCopyCommandDeps {
-  ownerFate(owner: DraftOwner, draftId?: DraftId): Promise<OwnerFate>;
+  ownerFate(owner: OwnerRequest): Promise<OwnerFate>;
   documentSync: Pick<CollabDomain, "readEffectiveBlocks" | "bindCopiedBlocks" | "encodeSeed">;
   objectStore: ObjectStorePort;
   release: Pick<ObjectRelease, "keys">;
@@ -90,15 +90,16 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         input.commandTransaction.run(
           async (command) => {
             const owner =
-              dest.draft?.owner ??
               dest.scratchOwner ??
               (dest.workScopeId ? { kind: "work" as const, workId: dest.workScopeId } : null);
             const fate =
               dest.draft && !command.draft
                 ? "purged"
-                : owner
-                  ? await deps.ownerFate(owner, command.draft?.id)
-                  : null;
+                : command.draft
+                  ? await deps.ownerFate({ draftId: command.draft.id })
+                  : owner
+                    ? await deps.ownerFate({ scratchOwner: owner })
+                    : null;
             if (fate === "purged")
               return Ok({
                 status: "copied",

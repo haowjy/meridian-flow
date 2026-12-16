@@ -15,8 +15,8 @@ LLM call, no run claim, and no pending placeholder.
 
 Record the source and cutoff without copying source history. The seed turn is
 created complete with frozen model text and source upload provenance, starting a
-new lineage with no Work Scratch. The new lineage writes into the source chat's
-draft unless the request names another, so the agent reads the pending text the
+new lineage with no Work Scratch. The Handoff names the draft of the chat the
+writer acted on, not the cutoff turn’s owner, unless the request names another, so the agent reads the pending text the
 writer handed off. Advertise history tools in the seed only when
 the destination holds access to them at the boundary.
 

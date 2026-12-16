@@ -34,7 +34,7 @@ export function mapThread(
     agentDefinitionRevisionId?: string | null;
     agentName?: string | null;
     pendingWriteMode?: AiWriteMode | null;
-    chatDraftId: string;
+    draftId: string;
   },
 ): Thread {
   return {
@@ -58,7 +58,7 @@ export function mapThread(
     originType: row.originType as Thread["originType"],
     originTurnId: row.originTurnId,
     rootThreadId: row.rootThreadId,
-    draftId: row.chatDraftId,
+    draftId: row.draftId,
     spawnDepth: row.spawnDepth,
     spawnStatus: row.spawnStatus as Thread["spawnStatus"],
     totalCostUsd: decimalString(row.totalCostUsd),

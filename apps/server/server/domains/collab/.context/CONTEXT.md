@@ -10,14 +10,13 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 A model's destination comes from the file grant, not from the chat mode alone. Draft text
 lives in a fork, over empty Live for a draft-only document. Scratch and uploads are Live.
-A Work or a No Work lineage owns the draft; when several No Work roots name one
-draft, the earliest live root labels it, every root naming it decides who sees it
-([audience](../../threads/.context/CONTEXT.md#creation-and-derivation)), and purge
-never disposes a draft a surviving root still names. Use the same effective-draft read before and
-after selecting, deleting or carrying a root draft; if it changes, enqueue
-[a Work context refresh](../../runtime/.context/delivery.md) in the same transaction for
-each affected chat. Moving a root chat carries an unshared draft, otherwise it selects
-the destination's default.
+A draft belongs to a Work or is No Work. No Work reach and liveness come from
+all chats naming it ([audience](../../threads/.context/CONTEXT.md#creation-and-derivation)).
+Purge keeps a No Work draft if a surviving chat still names it. Pending counts
+are keyed by draft, not by its naming chats. Moving a chat leaves named Work
+drafts behind and uses the destination draft. When the mover is the only chat
+naming a No Work draft, the draft comes into the named Work to keep its pending
+changes reachable.
 
 Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
 only the owning Space. Review and draft listing add readable attachments; detaching hides

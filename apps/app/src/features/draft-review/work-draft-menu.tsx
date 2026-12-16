@@ -1,6 +1,6 @@
 import { plural } from "@lingui/core/macro";
 import type { WorkDraft } from "@meridian/contracts/drafts";
-import type { ReactNode } from "react";
+import { workDraftName } from "@meridian/contracts/drafts";
 import {
   useDraftCommandOwner,
   useOptionalContextRemovalCoordinator,
@@ -10,7 +10,7 @@ import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { useDraftOnly } from "@/client/query/useOwnerDrafts";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
 import type { DraftVersion } from "./DraftSwitcher";
-import { nextDraftName, workDraftName } from "./draft-names";
+import { nextDraftName } from "./draft-names";
 
 export function workDraftVersions(
   list: readonly WorkDraft[],

@@ -1,26 +1,23 @@
-import { meridianError, meridianErrorFromSystem } from "@meridian/contracts/protocol";
 import type { UserId, WorkId } from "@meridian/contracts/runtime";
-import {
-  type RebindThreadWorkRequest,
-  type RebindThreadWorkResponse,
-  workLifecycleState,
+import type {
+  RebindThreadWorkRequest,
+  RebindThreadWorkResponse,
+  Work,
+  WorkBindingState,
 } from "@meridian/contracts/works";
 import { createError } from "nitro/h3";
 import type { WorkRepository } from "../domains/projects/index.js";
 import {
-  RebindThreadWorkError,
-  rebindThreadWork,
   requireThreadOwner,
   type ThreadRepositories,
   type ThreadRepository,
   type ThreadWorksRepository,
 } from "../domains/threads/index.js";
-import { throwHttpInterrupt } from "../shared/interrupt-boundary.js";
 import { requireRequestId } from "./request-id.js";
 
 export interface ThreadWorkRebindRouteDeps {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
-  threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
+  threadWorks: Pick<ThreadWorksRepository, "setPlacement">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
   transaction: ThreadRepositories["transaction"];
 }
@@ -43,43 +40,36 @@ export async function handleRebindThreadWorkRequest(
   },
 ): Promise<RebindThreadWorkResponse> {
   const thread = await requireThreadOwner({ threads: deps.threads }, input.threadId, input.userId);
-  let workId: WorkId;
-  if (input.body.workId === null) {
-    const noWork = await deps.works.findNoWork(thread.projectId);
-    if (!noWork) throw new Error("No Work is missing for this project");
-    workId = noWork.id;
-  } else {
-    const target = await deps.works.findById(input.body.workId);
-    if (
-      !target ||
-      workLifecycleState(target) === "deleted" ||
-      target.projectId !== thread.projectId
-    ) {
-      throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
-    }
-    workId = input.body.workId;
-  }
-
-  let transition: Awaited<ReturnType<typeof rebindThreadWork>>;
-  try {
-    transition = await deps.transaction(
-      () => rebindThreadWork(deps, { threadId: thread.id, workId }),
-      { projectId: thread.projectId, label: "thread.rebind_work" },
-    );
-  } catch (cause) {
-    if (!(cause instanceof RebindThreadWorkError)) throw cause;
-    if (cause.code === "target_work_unavailable") {
-      throwHttpInterrupt(
-        meridianError({
-          code: "work_unavailable",
-          message: "That Work is no longer available. Refresh Work and choose another.",
-          source: "system",
-          details: { refresh: "works" },
-        }),
-        409,
+  return deps.transaction(
+    async () => {
+      const { draftId, previousWorkId, workId } = await deps.threadWorks.setPlacement(
+        thread.id,
+        thread.projectId,
+        input.body,
       );
-    }
-    throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
-  }
-  return transition;
+      const readWork = (id: WorkId | null) =>
+        id ? deps.works.findById(id) : deps.works.findNoWork(thread.projectId);
+      const [before, after] = await Promise.all([readWork(previousWorkId), readWork(workId)]);
+      if (!before || !after) throw new Error("Chat placement is missing its Work");
+      return {
+        threadId: thread.id,
+        draftId,
+        before: receiptState(before),
+        after: receiptState(after),
+        changed: workId !== previousWorkId,
+      };
+    },
+    { projectId: thread.projectId, label: "thread.set_placement" },
+  );
+}
+
+function receiptState(work: Work): WorkBindingState {
+  return {
+    workId: work.id,
+    name: work.name,
+    handle: work.handle,
+    goal: work.goal,
+    status: work.status,
+    archived: work.archivedAt !== null,
+  };
 }

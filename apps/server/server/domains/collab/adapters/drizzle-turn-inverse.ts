@@ -5,7 +5,7 @@ import { type Database, documentEditParts, documentEdits, drafts } from "@meridi
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { draftOwnerSql } from "../../../shared/draft-owner.js";
+import { draftHandleSql } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,
@@ -256,10 +256,10 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     const draftIds = [
       ...new Set(admittedRequirements.flatMap((r) => (r.draftId ? [r.draftId] : []))),
     ];
-    const owner = draftOwnerSql();
+    const label = draftHandleSql();
     const holders = draftIds.length
       ? await db()
-          .select({ draftId: drafts.id, handle: owner.handle })
+          .select({ draftId: drafts.id, handle: label })
           .from(drafts)
           .where(inArray(drafts.id, draftIds))
       : [];

@@ -21,6 +21,7 @@ export interface ModelWork {
 
 export interface WorkShowResult {
   work: ModelWork;
+  draftLabels?: string[];
   recentThreads: { title: string | null; updatedAt: string | Date }[];
   drafts: {
     documentName: string | null;
@@ -75,7 +76,10 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       const pendingSuffix =
         writeMode && effectiveWriteMode !== writeMode ? " (takes effect next reply)" : "";
       const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeModeLine(effectiveWriteMode)}${pendingSuffix}`;
-      return `${body}\n\n${footer}`;
+      return [
+        body,
+        [footer, draftLabelLine(value.currentDraftLabels)].filter(Boolean).join("\n"),
+      ].join("\n\n");
     }
   }
   if (command === "show" && isObject(value) && isObject(value.work)) {
@@ -94,9 +98,14 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     (typeof value.handle === "string" || value.handle === null) &&
     typeof value.name === "string"
   ) {
-    return value.handle === null
-      ? "This chat's current Work is now None."
-      : `This chat's current Work is now ${JSON.stringify(value.name)} (${value.handle}).`;
+    const current =
+      value.handle === null ? "None" : `${JSON.stringify(value.name)} (${value.handle})`;
+    return [
+      `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.`,
+      draftLabelLine(value.draftLabels),
+    ]
+      .filter(Boolean)
+      .join("\n");
   }
   if (isObject(value) && typeof value.name === "string" && command in DONE) {
     const work = value as unknown as ModelWork;
@@ -108,10 +117,21 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   return JSON.stringify(value);
 }
 
+function draftLabelLine(labels: JsonValue | undefined): string | undefined {
+  if (Array.isArray(labels) && labels.length)
+    return `Drafts: ${labels.map((label) => JSON.stringify(label)).join(", ")}`;
+}
+
 function renderShow(result: WorkShowResult, verbose: boolean): string {
   const { work } = result;
   const sections = [
-    [workLines(work, verbose, 0), ...(work.goal ? [`Goal: ${work.goal}`] : [])].join("\n"),
+    [
+      workLines(work, verbose, 0),
+      work.goal ? `Goal: ${work.goal}` : null,
+      draftLabelLine(result.draftLabels),
+    ]
+      .filter(Boolean)
+      .join("\n"),
   ];
   if (result.recentThreads.length > 0) {
     sections.push(
@@ -130,7 +150,7 @@ function renderShow(result: WorkShowResult, verbose: boolean): string {
   if (result.drafts.length > 0) {
     sections.push(
       [
-        "Drafts:",
+        "Pending documents:",
         ...result.drafts.map((draft) => {
           const name = draft.contextLocation
             ? sourceAddress(
