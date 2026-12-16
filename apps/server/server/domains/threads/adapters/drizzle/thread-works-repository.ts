@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
-import { moveChatDraft } from "../../../../shared/draft-owner.js";
+import { type ChatDraftIntent, moveChatDraft } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -127,6 +127,11 @@ export function createDrizzleThreadWorksRepository(
           };
           if (thread.deletedAt) return unchanged;
           const named = "draftId" in selection ? selection.draftId : undefined;
+          const intent: ChatDraftIntent = named
+            ? { kind: "use", draftId: named }
+            : "draftIntent" in selection && selection.draftIntent
+              ? selection.draftIntent
+              : { kind: "workDefault" };
           const [target] = named
             ? await tx
                 .select({ id: schema.works.id })
@@ -157,11 +162,14 @@ export function createDrizzleThreadWorksRepository(
                     isNull(schema.works.archivedAt),
                   ),
                 );
-          if (!target || (target.id === before.workId && (!named || named === before.draftId))) {
+          const sameDraft =
+            intent.kind === "workDefault" ||
+            (intent.kind === "use" && intent.draftId === before.draftId);
+          if (!target || (target.id === before.workId && sameDraft)) {
             return unchanged;
           }
           if (target.id !== before.workId) await promote(threadId, target.id, projectId);
-          await moveChatDraft(db, threadId, target.id, named);
+          await moveChatDraft(db, threadId, target.id, intent);
           chatHints.publishChatRow(threadId);
           const after = await readPlacement(threadId);
           return {

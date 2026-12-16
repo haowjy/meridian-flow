@@ -13,7 +13,6 @@ import { notifyFailure } from "@/components/app/failure-toast";
 import { useOptionalChatOnScreen } from "@/features/project/side/SideView";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
 import type { DraftVersion } from "./DraftSwitcher";
-import { nextDraftName } from "./draft-names";
 
 export function workDraftVersions(
   list: readonly WorkDraft[],
@@ -70,7 +69,7 @@ export function useWorkDraftMenu(
     drafts,
     currentName: shown ? workDraftName(shown) : undefined,
     onNewDraft: () => {
-      const id = state.create(nextDraftName(list));
+      const id = state.create();
       if (id) choose(id);
     },
     onDeleteDraft: shown

@@ -93,6 +93,67 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     }
     return `AI write mode will change to ${label} from the next reply.`;
   }
+  if (command === "drafts" && isObject(value)) {
+    if (value.noWork === true) {
+      return "No Work has no drafts; this chat writes straight to the text (auto-apply).";
+    }
+    const items = Array.isArray(value.drafts) ? value.drafts : [];
+    const lines = items
+      .map((item) => {
+        if (!isObject(item) || typeof item.label !== "string") return "";
+        const docs = typeof item.pendingDocumentCount === "number" ? item.pendingDocumentCount : 0;
+        const folders = typeof item.pendingFolderCount === "number" ? item.pendingFolderCount : 0;
+        const status = pending(docs, folders) ?? "no pending changes";
+        return `${item.label}${item.current === true ? " (current)" : ""} — ${status}`;
+      })
+      .filter(Boolean);
+    return [
+      lines.length > 0 ? lines.join("\n") : "No drafts.",
+      isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  if (command === "draft" && isObject(value) && typeof value.outcome === "string") {
+    const modeLine = isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined;
+    if (value.outcome === "no_work") {
+      return "No Work has no drafts; this chat stays in auto-apply and writes straight to the text.";
+    }
+    if (value.outcome === "created" && typeof value.draftLabel === "string") {
+      return [`Created and switched this chat to ${value.draftLabel}.`, modeLine]
+        .filter(Boolean)
+        .join("\n");
+    }
+    if (value.outcome === "switched" && typeof value.draftLabel === "string") {
+      return [`This chat now writes to ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
+    }
+    if (value.outcome === "unchanged" && typeof value.draftLabel === "string") {
+      return [`This chat is already on ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
+    }
+    if (value.outcome === "archived") {
+      const current =
+        typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
+      return `This Work is archived, so this chat stays on ${current}.`;
+    }
+    if (value.outcome === "ambiguous" && typeof value.requested === "string") {
+      const matches = Array.isArray(value.matches)
+        ? value.matches.filter((entry): entry is string => typeof entry === "string")
+        : [];
+      const current =
+        typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
+      return `${JSON.stringify(value.requested)} matches more than one draft (${matches.join(", ")}); this chat stays on ${current}.`;
+    }
+    if (value.outcome === "not_found" && typeof value.requested === "string") {
+      const current =
+        typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
+      return [
+        `No draft matched ${JSON.stringify(value.requested)}; this chat stays on ${current}.`,
+        draftLabelLine(value.draftLabels),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+  }
   if (
     command === "switch" &&
     isObject(value) &&
@@ -120,8 +181,10 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
 }
 
 function draftLabelLine(labels: JsonValue | undefined): string | undefined {
-  if (Array.isArray(labels) && labels.length)
-    return `Drafts: ${labels.map((label) => JSON.stringify(label)).join(", ")}`;
+  if (Array.isArray(labels) && labels.length) {
+    const formatted = labels.filter((label): label is string => typeof label === "string");
+    if (formatted.length) return `Drafts: ${formatted.join(", ")}`;
+  }
 }
 
 function renderShow(result: WorkShowResult, verbose: boolean): string {

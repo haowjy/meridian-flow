@@ -5956,6 +5956,13 @@
           "notNull": true,
           "default": 0
         },
+        "next_draft_number": {
+          "name": "next_draft_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6794,6 +6801,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "is_default": {
           "name": "is_default",
           "type": "boolean",
@@ -6941,6 +6955,14 @@
             "project_id",
             "id"
           ]
+        },
+        "drafts_work_number_unique": {
+          "name": "drafts_work_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "work_id",
+            "number"
+          ]
         }
       },
       "policies": {},
@@ -6948,6 +6970,10 @@
         "drafts_id_shape": {
           "name": "drafts_id_shape",
           "value": "\"drafts\".\"id\" ~ '^[0-9a-z]{12}$'"
+        },
+        "drafts_number_positive": {
+          "name": "drafts_number_positive",
+          "value": "\"drafts\".\"number\" >= 1"
         }
       },
       "isRLSEnabled": false

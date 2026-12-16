@@ -8,10 +8,10 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { workDraftName } from "@meridian/contracts/drafts";
+import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import { type AiWriteMode, settledWriteMode, workLifecycleState } from "@meridian/contracts/works";
 import { drafts, threads, works } from "@meridian/database/schema";
-import { and, asc, desc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerFate = ClosedOwnerWhy | "purged" | null;
@@ -70,24 +70,37 @@ export function workDefaultDraftSql(): SQL<DraftId | null> {
     WHERE dd.work_id = ${works}.${sql.identifier("id")} AND dd.is_default)`;
 }
 
-const draftLabelColumns = { id: drafts.id, name: drafts.name, isDefault: drafts.isDefault };
+export type WorkDraftSummary = Pick<
+  WorkDraft,
+  "id" | "number" | "name" | "pendingDocumentCount" | "pendingFolderCount"
+>;
 
-export async function workDraftLabels(db: DrizzleDb, workId: WorkId) {
-  const rows = await currentDrizzleDb(db)
-    .select(draftLabelColumns)
+const draftSummaryColumns = {
+  id: drafts.id,
+  number: drafts.number,
+  name: drafts.name,
+  pendingDocumentCount: drafts.pendingDocumentCount,
+  pendingFolderCount: drafts.pendingFolderCount,
+};
+
+export async function workDraftSummaries(
+  db: DrizzleDb,
+  workId: WorkId,
+): Promise<WorkDraftSummary[]> {
+  return currentDrizzleDb(db)
+    .select(draftSummaryColumns)
     .from(drafts)
     .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-    .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
-  return rows.map((row) => ({ id: row.id, label: workDraftName(row) }));
+    .orderBy(asc(drafts.number));
 }
 
 export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<string> {
   const [draft] = await currentDrizzleDb(db)
-    .select(draftLabelColumns)
+    .select({ number: drafts.number, name: drafts.name })
     .from(drafts)
     .where(eq(drafts.id, draftId));
   if (!draft) throw new Error(`Draft not found: ${draftId}`);
-  return workDraftName(draft);
+  return modelDraftLabel(draft);
 }
 
 /**
@@ -143,7 +156,7 @@ export async function moveChatDraft(
   db: DrizzleDb,
   threadId: ThreadId,
   workId: WorkId,
-  requested?: DraftId,
+  intent: ChatDraftIntent = { kind: "workDefault" },
 ): Promise<void> {
   const tx = currentDrizzleDb(db);
   const [row] = await tx.execute<{
@@ -162,7 +175,7 @@ export async function moveChatDraft(
     WHERE t.id = ${threadId}::uuid AND w.id = ${workId}::uuid
   `);
   if (!row) throw new Error("A chat draft move needs an existing chat and Work");
-  if (row.draft_work === row.dest && (!requested || !row.dest)) return;
+  if (row.draft_work === row.dest && (intent.kind === "workDefault" || !row.dest)) return;
   requireWriteKeys({ projects: [row.project_id] });
   if (!row.dest) {
     await tx
@@ -175,7 +188,7 @@ export async function moveChatDraft(
     workId,
     projectId: row.project_id,
     userId: row.created_by,
-    intent: requested ? { kind: "use", draftId: requested } : { kind: "workDefault" },
+    intent,
   });
   const set: Partial<typeof threads.$inferInsert> = { draftId };
   if (!row.draft_id) set.aiWriteMode = settledWriteMode(row.dest_mode, draftId);

@@ -38,6 +38,16 @@ export function workHistorySummary(input: JsonObject, result: JsonValue): string
         : null;
     if (works) return `${works.length} ${works.length === 1 ? "Work" : "Works"}`;
   }
+  if (input.command === "drafts") {
+    const drafts = Array.isArray(object(result)?.drafts)
+      ? (object(result)?.drafts as JsonValue[])
+      : null;
+    if (drafts) return `${drafts.length} ${drafts.length === 1 ? "draft" : "drafts"}`;
+  }
+  if (input.command === "draft") {
+    const label = object(result)?.draftLabel;
+    return typeof label === "string" ? label : undefined;
+  }
   if (input.command !== "create" && input.command !== "switch") return undefined;
   const handle = object(result)?.handle;
   return typeof handle === "string" ? handle : undefined;

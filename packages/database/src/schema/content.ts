@@ -114,6 +114,7 @@ export const works = pgTable(
     entityRevision: bigint("entity_revision", { mode: "bigint" }).notNull().default(sql`1`),
     pendingDocumentCount: integer("pending_document_count").notNull().default(0),
     pendingFolderCount: integer("pending_folder_count").notNull().default(0),
+    nextDraftNumber: integer("next_draft_number").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: softDeleteAt(),

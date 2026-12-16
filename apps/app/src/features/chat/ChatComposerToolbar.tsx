@@ -10,7 +10,6 @@ import {
   useWriteModeToolbarControl,
   type WriteModeDrafts,
 } from "@/features/chat/composer/work-controls";
-import { nextDraftName } from "@/features/draft-review/draft-names";
 import { useComposerWorkToolbarControl } from "./ComposerWorkControl";
 
 export function ChatComposerToolbar({
@@ -52,7 +51,7 @@ function useChatDrafts(projectId: string, threadId: string, work: Work): WriteMo
     currentId: thread.draftId,
     onPick: (draftId) => setChatDraft(thread, draftId),
     onNew: () => {
-      const id = workDrafts.create(nextDraftName(list));
+      const id = workDrafts.create();
       if (id) setChatDraft(thread, id);
     },
   };

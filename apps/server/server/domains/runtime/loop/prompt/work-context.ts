@@ -1,5 +1,6 @@
 import type { DraftId, WorkId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
+import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 import {
@@ -36,10 +37,15 @@ export interface WorkContextReader {
   renderWorkspace(input: RenderWorkspaceInput): Promise<string>;
 }
 
+export type ContextWorkDraft = Pick<
+  WorkDraft,
+  "id" | "number" | "name" | "pendingDocumentCount" | "pendingFolderCount"
+>;
+
 export function workspaceFingerprintFor(input: {
   workId: string;
   draftId: string | null;
-  workDrafts?: readonly { id: DraftId; label: string }[];
+  workDrafts?: readonly ContextWorkDraft[];
   work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
   aiWriteMode: AiWriteMode;
   attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
@@ -47,7 +53,9 @@ export function workspaceFingerprintFor(input: {
   const payload = {
     workId: input.workId,
     draftId: input.draftId,
-    workDrafts: input.workDrafts,
+    // Hash structural draft identity, not volatile pending counts, so editing a draft doesn't
+    // trigger a workspace-changed turn after every document edit.
+    workDrafts: input.workDrafts?.map(({ id, number, name }) => ({ id, number, name })),
     work: {
       handle: input.work.handle,
       name: input.work.name,
@@ -105,7 +113,7 @@ function dirAddress(address: string): string {
 
 export function renderWorkspaceText(input: {
   current: ContextWork;
-  workDrafts?: readonly { id: DraftId; label: string }[];
+  workDrafts?: readonly ContextWorkDraft[];
   draftId?: DraftId | null;
   aiWriteMode: AiWriteMode;
   rootThreadRef?: string;
@@ -135,9 +143,14 @@ export function renderWorkspaceText(input: {
     ...(input.workDrafts?.length
       ? [
           `Drafts: ${input.workDrafts
-            .map(
-              ({ id, label }) => JSON.stringify(label) + (id === input.draftId ? " (current)" : ""),
-            )
+            .map((draft) => {
+              const pending = draft.pendingDocumentCount + draft.pendingFolderCount;
+              const notes = [
+                draft.id === input.draftId ? "current" : null,
+                `${pending} pending`,
+              ].filter((note): note is string => note !== null);
+              return `${modelDraftLabel(draft)} (${notes.join(", ")})`;
+            })
             .join(", ")}`,
         ]
       : []),
@@ -166,7 +179,7 @@ export function createWorkContextReader(deps: {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
   works: Pick<WorkRepository, "findById">;
   topPrimaryChats: TopPrimaryChatResolver;
-  listDrafts(workId: WorkId): Promise<readonly { id: DraftId; label: string }[]>;
+  listDrafts(workId: WorkId): Promise<readonly ContextWorkDraft[]>;
   listSpaceMounts?: (input: {
     spaceId: ProjectId;
     userId: UserId;

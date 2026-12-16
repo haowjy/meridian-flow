@@ -15,7 +15,6 @@ import {
   createComposerToolbarModel,
 } from "@/features/chat/composer/toolbar";
 import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
-import { nextDraftName } from "@/features/draft-review/draft-names";
 import { useWorkToolbarPanel, type WorkChoice } from "@/features/project/work/WorkMenuPanel";
 
 export function NewThreadComposerToolbar({
@@ -70,7 +69,7 @@ export function NewThreadComposerToolbar({
           currentId: draftId,
           onPick: onDraftChange,
           onNew: () => {
-            const id = workDrafts.create(nextDraftName(list));
+            const id = workDrafts.create();
             if (id) onDraftChange(id);
           },
         }
