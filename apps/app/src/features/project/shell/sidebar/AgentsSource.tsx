@@ -7,6 +7,7 @@ import {
   BookOpen,
   Bot,
   ChevronDown,
+  ChevronsUpDown,
   CircleX,
   Copy,
   Download,
@@ -35,7 +36,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -51,7 +51,6 @@ import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
 import {
   copyBuiltinToProject,
-  findAgentFolder,
   levelFileAt,
   makeLevelFile,
 } from "@/features/agents/agent-file-document";
@@ -197,16 +196,6 @@ export function AgentsSource({
     const updateVersion = updateVersionOf(pkg);
     return pkg.state !== "saved" || updateVersion !== undefined ? [{ pkg, updateVersion }] : [];
   });
-
-  const openFolderAt = useCallback(
-    (level: AgentsLevel, relativePath?: string) => {
-      const direct = findAgentFolder(treeFor(level), level, relativePath);
-      if (direct) {
-        revealFolderInSidebar(direct.entryId, { inFiles: true });
-      }
-    },
-    [treeFor],
-  );
 
   const openRow = useCallback(
     (row: FlatAgentRow) => {
@@ -379,10 +368,10 @@ export function AgentsSource({
     [writable, openRow, deleteRow, editCopy, takeUpstream, projectId],
   );
 
-  const startCreating = (kind: NewKind, level: AgentsLevel) => {
+  const startCreating = (kind: NewKind) => {
     fieldOpened.current = true;
     setFilter(kind);
-    setCreating({ kind, level });
+    setCreating({ kind, level: "project" });
   };
 
   const isLoading = files === null && projectTree === null && userTree === null;
@@ -455,29 +444,14 @@ export function AgentsSource({
               fieldOpened.current = false;
             }}
           >
-            <DropdownMenuItem
-              disabled={!projectTree}
-              onSelect={() => startCreating("agent", "project")}
-            >
+            <DropdownMenuItem disabled={!projectTree} onSelect={() => startCreating("agent")}>
               <Bot aria-hidden />
-              <Trans>New Agent in This Space</Trans>
+              <Trans>New Agent</Trans>
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("agent", "user")}>
-              <Bot aria-hidden />
-              <Trans>New Agent in All my Spaces</Trans>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!projectTree}
-              onSelect={() => startCreating("skill", "project")}
-            >
+            <DropdownMenuItem disabled={!projectTree} onSelect={() => startCreating("skill")}>
               <BookOpen aria-hidden />
-              <Trans>New skill in This Space</Trans>
+              <Trans>New skill</Trans>
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("skill", "user")}>
-              <BookOpen aria-hidden />
-              <Trans>New skill in All my Spaces</Trans>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => {
                 fieldOpened.current = true;
@@ -485,21 +459,7 @@ export function AgentsSource({
               }}
             >
               <Download aria-hidden />
-              <Trans>Import from GitHub</Trans>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!findAgentFolder(projectTree, "project")}
-              onSelect={() => openFolderAt("project")}
-            >
-              <FolderOpen aria-hidden />
-              <Trans>Open This Space folder</Trans>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!findAgentFolder(userTree, "user")}
-              onSelect={() => openFolderAt("user")}
-            >
-              <FolderOpen aria-hidden />
-              <Trans>Open All my Spaces folder</Trans>
+              <Trans>Import…</Trans>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -647,6 +607,9 @@ export function AgentsSource({
             level={creating.level}
             projectId={projectId}
             view={treeFor(creating.level) as TreeView}
+            onLevelChange={
+              projectTree && userTree ? (level) => setCreating({ ...creating, level }) : null
+            }
             onCreated={(nodeId) => {
               setPendingOpen({ level: creating.level, nodeId });
               setCreating(null);
@@ -818,6 +781,7 @@ function NewLevelFileRow({
   level,
   projectId,
   view,
+  onLevelChange,
   onCreated,
   onDone,
 }: {
@@ -825,6 +789,7 @@ function NewLevelFileRow({
   level: AgentsLevel;
   projectId: string;
   view: TreeView;
+  onLevelChange: ((level: AgentsLevel) => void) | null;
   onCreated: (nodeId: string) => void;
   onDone: () => void;
 }) {
@@ -864,17 +829,25 @@ function NewLevelFileRow({
     },
     onCancel: onDone,
   });
-  const label =
-    kind === "agent"
-      ? level === "project"
-        ? t`Agent name (This Space)`
-        : t`Agent name (All my Spaces)`
-      : level === "project"
-        ? t`Skill name (This Space)`
-        : t`Skill name (All my Spaces)`;
+  const label = kind === "agent" ? t`Agent name` : t`Skill name`;
+  const levelName = level === "project" ? t`This Space` : t`All my Spaces`;
   return (
     <ListRowField icon={kind === "agent" ? Bot : BookOpen}>
       <EntryNameField form={form} label={label} placeholder={label} />
+      {onLevelChange ? (
+        <Button
+          type="button"
+          variant="quiet"
+          size="meta"
+          className="shrink-0"
+          title={t`Switch where it's saved`}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => onLevelChange(level === "project" ? "user" : "project")}
+        >
+          {levelName}
+          <ChevronsUpDown aria-hidden className="size-3" />
+        </Button>
+      ) : null}
     </ListRowField>
   );
 }
