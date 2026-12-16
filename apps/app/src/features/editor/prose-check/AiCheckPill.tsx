@@ -36,7 +36,7 @@ function getPillPresentation(
     );
     return {
       dotClass: "bg-primary prose-check-pill-pulse",
-      label: <Trans>Downloading {pct}%</Trans>,
+      label: <Trans>{pct}%</Trans>,
     };
   }
 
@@ -68,7 +68,7 @@ function getPillPresentation(
       dotClass: "bg-primary prose-check-pill-pulse",
       label: (
         <Trans>
-          Checking {done} of {total}
+          {done}/{total}
         </Trans>
       ),
     };
@@ -80,7 +80,7 @@ function getPillPresentation(
       dotClass: "bg-muted-foreground/55",
       label: (
         <Trans>
-          Paused ({done} of {total})
+          Paused {done}/{total}
         </Trans>
       ),
     };

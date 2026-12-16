@@ -1,5 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { Info } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -463,6 +465,9 @@ function BubbleFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
+const MELD_PAPER_URL = "https://arxiv.org/abs/2605.06903";
+const MELD_MODEL_URL = "https://huggingface.co/odeveloper/meld";
+
 function BubbleHeader({
   title,
   subtitle,
@@ -472,15 +477,63 @@ function BubbleHeader({
   subtitle?: React.ReactNode;
   right?: React.ReactNode;
 }) {
+  const [infoOpen, setInfoOpen] = useState(false);
   return (
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0">
-        <div className="text-[13px] font-semibold leading-snug text-foreground">{title}</div>
-        {subtitle ? (
-          <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{subtitle}</div>
-        ) : null}
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-foreground">
+            {title}
+            <button
+              type="button"
+              aria-label={t`About AI check`}
+              aria-expanded={infoOpen}
+              onClick={() => setInfoOpen((open) => !open)}
+              className={cn(
+                "focus-ring inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground",
+                infoOpen && "bg-ink-fill text-foreground",
+              )}
+            >
+              <Info className="size-3.5" aria-hidden />
+            </button>
+          </div>
+          {subtitle ? (
+            <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">
+              {subtitle}
+            </div>
+          ) : null}
+        </div>
+        {right ? <div className="shrink-0">{right}</div> : null}
       </div>
-      {right ? <div className="shrink-0">{right}</div> : null}
+      {infoOpen ? (
+        <div className="flex flex-col gap-1.5 rounded-md bg-ink-fill px-2.5 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="m-0">
+            <Trans>
+              Checks paragraphs of 40 words or more and underlines phrases that may read as
+              AI-written. Human writing can score high too: a flag is a reason to re-read, not a
+              verdict.
+            </Trans>
+          </p>
+          <p className="m-0 flex gap-3">
+            <a
+              href={MELD_PAPER_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="focus-ring rounded text-foreground underline underline-offset-2"
+            >
+              <Trans>The MELD paper</Trans>
+            </a>
+            <a
+              href={MELD_MODEL_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="focus-ring rounded text-foreground underline underline-offset-2"
+            >
+              <Trans>The model</Trans>
+            </a>
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
