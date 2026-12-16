@@ -577,8 +577,7 @@ export function AgentsSource({
   );
 
   const beforeList = (
-    <div className="flex flex-col gap-1.5 px-2 pb-1.5">
-      <SearchField value={search} onChange={setSearch} label={t`Find an Agent or skill`} />
+    <div className="px-2 pb-1.5">
       <fieldset
         aria-label={t`Filter by type`}
         className="m-0 flex items-center gap-1 rounded-md border-0 bg-ink-fill p-0.5"
@@ -685,6 +684,7 @@ export function AgentsSource({
     <SourcePane
       label={t`Agents`}
       drop={drop}
+      search={<SearchField value={search} onChange={setSearch} label={t`Find an Agent or skill`} />}
       actions={headerActions}
       beforeList={beforeList}
       footer={footer}

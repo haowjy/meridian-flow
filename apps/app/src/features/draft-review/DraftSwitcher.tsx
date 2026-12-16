@@ -60,7 +60,7 @@ export function DraftSwitcher({
           dense
           tone={showing === "draft" ? "jade" : "neutral"}
           className={cn(
-            "min-w-[4.25rem] justify-between",
+            "min-w-[3.25rem] justify-between gap-0.5 px-1.5",
             touch &&
               "h-8 px-2.5 text-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']",
           )}
