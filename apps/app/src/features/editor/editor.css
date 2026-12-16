@@ -1,11 +1,5 @@
 @import "./inline-review.css";
 
-.meridian-editor-shell {
-  --editor-cursor-label-offset: 0.25rem;
-  position: relative;
-  isolation: isolate;
-}
-
 /* The pane is the size container so a picture's height cap answers to the pane
    the writer has, in any split or dock, rather than to the window. The cap is a
    registered length so it resolves to pixels here and inherits as pixels: a
@@ -19,153 +13,160 @@
   initial-value: 0px;
 }
 
-.meridian-editor-pane {
-  container-type: size;
-}
+@layer components {
+  .meridian-editor-shell {
+    --editor-cursor-label-offset: 0.25rem;
+    position: relative;
+    isolation: isolate;
+  }
 
-.meridian-editor-pane .ProseMirror {
-  --meridian-picture-cap: calc(var(--meridian-pane-height, 100cqh) * 0.6);
-}
+  .meridian-editor-pane {
+    container-type: size;
+  }
 
-.meridian-editor .ProseMirror {
-  outline: none;
-}
+  .meridian-editor-pane .ProseMirror {
+    --meridian-picture-cap: calc(var(--meridian-pane-height, 100cqh) * 0.6);
+  }
 
-[data-note-popout] .meridian-editor .ProseMirror,
-[data-note-window] .meridian-editor .ProseMirror {
-  --prose-lead: 1rem;
-  --prose-trail: 1rem;
-  padding-top: 0.75rem;
-  padding-bottom: 3rem;
-}
+  .meridian-editor .ProseMirror {
+    outline: none;
+  }
 
-[data-note-popout] .meridian-editor .ProseMirror > :first-child,
-[data-note-window] .meridian-editor .ProseMirror > :first-child {
-  margin-top: 0;
-}
+  [data-note-popout] .meridian-editor .ProseMirror,
+  [data-note-window] .meridian-editor .ProseMirror {
+    --prose-lead: 1rem;
+    --prose-trail: 1rem;
+    --prose-pt: 0.75rem;
+    --prose-pb: 3rem;
+  }
 
-.meridian-editor .ProseMirror .meridian-typing-target {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
+  [data-note-popout] .meridian-editor .ProseMirror > :first-child,
+  [data-note-window] .meridian-editor .ProseMirror > :first-child {
+    margin-top: 0;
+  }
 
-.meridian-editor .ProseMirror > p.is-editor-empty:first-child:last-child::before {
-  float: left;
-  height: 0;
-  color: var(--color-muted-foreground);
-  content: attr(data-placeholder);
-  pointer-events: none;
-}
+  .meridian-editor .ProseMirror .meridian-typing-target {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
 
-.meridian-editor .ProseMirror {
-  --nest-list-step: 1.5rem;
-  --nest-quote-step: 1.1875rem;
-  --nest-bar-width: 0.1875rem;
-  --nest-bar: var(--color-focus);
-}
+  .meridian-editor .ProseMirror > p.is-editor-empty:first-child:last-child::before {
+    float: left;
+    height: 0;
+    color: var(--color-muted-foreground);
+    content: attr(data-placeholder);
+    pointer-events: none;
+  }
 
-.meridian-editor .ProseMirror .meridian-nested {
-  position: relative;
-  padding-inline-start: var(--nest-indent);
-}
+  .meridian-editor .ProseMirror {
+    --nest-list-step: 1.5rem;
+    --nest-quote-step: 1.1875rem;
+    --nest-bar-width: 0.1875rem;
+    --nest-bar: var(--color-focus);
+  }
 
-.meridian-editor .ProseMirror .meridian-listed {
-  margin-block: var(--prose-space-row);
-}
+  .meridian-editor .ProseMirror .meridian-nested {
+    position: relative;
+    padding-inline-start: var(--nest-indent);
+  }
 
-.meridian-editor .ProseMirror .meridian-listed + .meridian-listed {
-  margin-top: var(--prose-space-row);
-}
+  .meridian-editor .ProseMirror .meridian-listed {
+    margin-block: var(--prose-space-row);
+  }
 
-.meridian-editor .ProseMirror .meridian-quoted {
-  --nest-join-pad: calc(var(--prose-space-block) / 2);
-  background-repeat: no-repeat;
-  color: var(--color-muted-foreground);
-  font-style: italic;
-}
+  .meridian-editor .ProseMirror .meridian-listed + .meridian-listed {
+    margin-top: var(--prose-space-row);
+  }
 
-.meridian-editor .ProseMirror .meridian-quoted.meridian-listed {
-  --nest-join-pad: calc(var(--prose-space-row) / 2);
-}
+  .meridian-editor .ProseMirror .meridian-quoted {
+    --nest-join-pad: calc(var(--prose-space-block) / 2);
+    background-repeat: no-repeat;
+    color: var(--color-muted-foreground);
+    font-style: italic;
+  }
 
-.meridian-editor .ProseMirror .meridian-quoted:not([data-quote-join~="above"]) {
-  margin-top: var(--prose-space-quote);
-}
+  .meridian-editor .ProseMirror .meridian-quoted.meridian-listed {
+    --nest-join-pad: calc(var(--prose-space-row) / 2);
+  }
 
-.meridian-editor .ProseMirror .meridian-quoted:not([data-quote-join~="below"]) {
-  margin-bottom: var(--prose-space-quote);
-}
+  .meridian-editor .ProseMirror .meridian-quoted:not([data-quote-join~="above"]) {
+    margin-top: var(--prose-space-quote);
+  }
 
-.meridian-editor .ProseMirror .meridian-quoted[data-quote-join~="above"] {
-  margin-top: 0;
-  padding-top: var(--nest-join-pad);
-}
+  .meridian-editor .ProseMirror .meridian-quoted:not([data-quote-join~="below"]) {
+    margin-bottom: var(--prose-space-quote);
+  }
 
-.meridian-editor .ProseMirror .meridian-quoted[data-quote-join~="below"] {
-  margin-bottom: 0;
-  padding-bottom: var(--nest-join-pad);
-}
+  .meridian-editor .ProseMirror .meridian-quoted[data-quote-join~="above"] {
+    margin-top: 0;
+    padding-top: var(--nest-join-pad);
+  }
 
-.meridian-editor .ProseMirror .meridian-listed[data-item]::before {
-  position: absolute;
-  inset-inline-start: calc(var(--nest-marker) - 1.25rem);
-  width: 1.25rem;
-  padding-inline-end: 0.35rem;
-  color: var(--color-muted-foreground);
-  text-align: end;
-  pointer-events: none;
-}
+  .meridian-editor .ProseMirror .meridian-quoted[data-quote-join~="below"] {
+    margin-bottom: 0;
+    padding-bottom: var(--nest-join-pad);
+  }
 
-.meridian-editor .ProseMirror .meridian-listed[data-item="bullet"]::before {
-  content: "\2022";
-}
+  .meridian-editor .ProseMirror .meridian-listed[data-item]::before {
+    position: absolute;
+    inset-inline-start: calc(var(--nest-marker) - 1.25rem);
+    width: 1.25rem;
+    padding-inline-end: 0.35rem;
+    color: var(--color-muted-foreground);
+    text-align: end;
+    pointer-events: none;
+  }
 
-.meridian-editor .ProseMirror .meridian-listed[data-item="ordered"]::before {
-  content: attr(data-number) ".";
-}
+  .meridian-editor .ProseMirror .meridian-listed[data-item="bullet"]::before {
+    content: "\2022";
+  }
 
-.meridian-editor .ProseMirror .meridian-listed[data-item="todo"]::before,
-.meridian-editor .ProseMirror .meridian-listed[data-item="done"]::before {
-  content: "";
-  top: calc((1lh - 0.9em) / 2);
-  inset-inline-start: calc(var(--nest-marker) - 1.2em);
-  box-sizing: border-box;
-  width: 0.9em;
-  height: 0.9em;
-  padding: 0;
-  border: 1.5px solid var(--color-muted-foreground);
-  border-radius: 0.2em;
-}
+  .meridian-editor .ProseMirror .meridian-listed[data-item="ordered"]::before {
+    content: attr(data-number) ".";
+  }
 
-.meridian-editor .ProseMirror .meridian-listed[data-item="done"]::before {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-}
+  .meridian-editor .ProseMirror .meridian-listed[data-item="todo"]::before,
+  .meridian-editor .ProseMirror .meridian-listed[data-item="done"]::before {
+    content: "";
+    top: calc((1lh - 0.9em) / 2);
+    inset-inline-start: calc(var(--nest-marker) - 1.2em);
+    box-sizing: border-box;
+    width: 0.9em;
+    height: 0.9em;
+    padding: 0;
+    border: 1.5px solid var(--color-muted-foreground);
+    border-radius: 0.2em;
+  }
 
-.meridian-editor .ProseMirror[contenteditable="true"] .meridian-listed[data-item="todo"]::before,
-.meridian-editor .ProseMirror[contenteditable="true"] .meridian-listed[data-item="done"]::before {
-  pointer-events: auto;
-  cursor: pointer;
-}
+  .meridian-editor .ProseMirror .meridian-listed[data-item="done"]::before {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+  }
 
-.meridian-editor .ProseMirror .meridian-listed[data-item="done"]::after {
-  content: "";
-  position: absolute;
-  top: calc((1lh - 0.9em) / 2 + 0.14em);
-  inset-inline-start: calc(var(--nest-marker) - 1.2em + 0.3em);
-  width: 0.28em;
-  height: 0.5em;
-  border: solid var(--color-primary-foreground);
-  border-width: 0 0.12em 0.12em 0;
-  transform: rotate(45deg);
-  pointer-events: none;
-}
+  .meridian-editor .ProseMirror[contenteditable="true"] .meridian-listed[data-item="todo"]::before,
+  .meridian-editor .ProseMirror[contenteditable="true"] .meridian-listed[data-item="done"]::before {
+    pointer-events: auto;
+    cursor: pointer;
+  }
 
-/* A picture is a big glyph. Its bottom sits on the text baseline, so the words
+  .meridian-editor .ProseMirror .meridian-listed[data-item="done"]::after {
+    content: "";
+    position: absolute;
+    top: calc((1lh - 0.9em) / 2 + 0.14em);
+    inset-inline-start: calc(var(--nest-marker) - 1.2em + 0.3em);
+    width: 0.28em;
+    height: 0.5em;
+    border: solid var(--color-primary-foreground);
+    border-width: 0 0.12em 0.12em 0;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+
+  /* A picture is a big glyph. Its bottom sits on the text baseline, so the words
    before it and after it stand at its foot, the line box grows as tall as the
    picture, and what follows wraps onto the line below — the "in line" of Docs
    and Word. It is the same object at the same size
@@ -178,111 +179,111 @@
    picture and float it off the baseline. So the wrapper inside it is a block
    and everything inside THAT is block-level: with no line box to read, CSS
    falls back to the bottom margin edge, and that edge is the picture's foot. */
-.meridian-editor .ProseMirror span.react-renderer.node-image {
-  vertical-align: baseline;
-}
+  .meridian-editor .ProseMirror span.react-renderer.node-image {
+    vertical-align: baseline;
+  }
 
-.meridian-editor .ProseMirror .meridian-image-node {
-  display: block;
-  max-width: 100%;
-  max-height: var(--meridian-picture-cap);
-}
+  .meridian-editor .ProseMirror .meridian-image-node {
+    display: block;
+    max-width: 100%;
+    max-height: var(--meridian-picture-cap);
+  }
 
-.meridian-editor .ProseMirror .meridian-image-node > img {
-  display: block;
-  max-height: var(--meridian-picture-cap);
-  object-fit: contain;
-}
+  .meridian-editor .ProseMirror .meridian-image-node > img {
+    display: block;
+    max-height: var(--meridian-picture-cap);
+    object-fit: contain;
+  }
 
-.meridian-editor .ProseMirror .meridian-image-node--sized > img {
-  width: 100%;
-  height: auto;
-}
+  .meridian-editor .ProseMirror .meridian-image-node--sized > img {
+    width: 100%;
+    height: auto;
+  }
 
-.meridian-image-resize {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+  .meridian-image-resize {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
 
-.meridian-image-resize__grip {
-  position: absolute;
-  width: 0.625rem;
-  height: 0.625rem;
-  border: 0.125rem solid var(--color-background);
-  border-radius: var(--radius-sm);
-  background: var(--color-primary);
-  pointer-events: auto;
-  user-select: none;
-  touch-action: none;
-}
+  .meridian-image-resize__grip {
+    position: absolute;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 0.125rem solid var(--color-background);
+    border-radius: var(--radius-sm);
+    background: var(--color-primary);
+    pointer-events: auto;
+    user-select: none;
+    touch-action: none;
+  }
 
-.meridian-image-resize__grip--top-left {
-  top: 0;
-  left: 0;
-  cursor: nwse-resize;
-}
+  .meridian-image-resize__grip--top-left {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+  }
 
-.meridian-image-resize__grip--top-right {
-  top: 0;
-  right: 0;
-  cursor: nesw-resize;
-}
+  .meridian-image-resize__grip--top-right {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+  }
 
-.meridian-image-resize__grip--bottom-left {
-  bottom: 0;
-  left: 0;
-  cursor: nesw-resize;
-}
+  .meridian-image-resize__grip--bottom-left {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
+  }
 
-.meridian-image-resize__grip--bottom-right {
-  bottom: 0;
-  right: 0;
-  cursor: nwse-resize;
-}
+  .meridian-image-resize__grip--bottom-right {
+    bottom: 0;
+    right: 0;
+    cursor: nwse-resize;
+  }
 
-.meridian-image-node__placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 1px dashed var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-ink-fill);
-  padding: 0.75rem;
-  color: var(--color-muted-foreground);
-}
+  .meridian-image-node__placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px dashed var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-ink-fill);
+    padding: 0.75rem;
+    color: var(--color-muted-foreground);
+  }
 
-.meridian-image-node__note {
-  max-width: 16rem;
-  font-size: var(--text-sm);
-  line-height: 1.3;
-}
+  .meridian-image-node__note {
+    max-width: 16rem;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
 
-.meridian-image-node:not(.meridian-image-node--framed) > .meridian-image-node__placeholder {
-  min-width: 8rem;
-  min-height: 6rem;
-}
+  .meridian-image-node:not(.meridian-image-node--framed) > .meridian-image-node__placeholder {
+    min-width: 8rem;
+    min-height: 6rem;
+  }
 
-.meridian-editor .ProseMirror figure {
-  display: grid;
-  gap: 0.5rem;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-card);
-  padding: 0.75rem;
-}
+  .meridian-editor .ProseMirror figure {
+    display: grid;
+    gap: 0.5rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-card);
+    padding: 0.75rem;
+  }
 
-.meridian-editor .ProseMirror figcaption {
-  color: var(--color-muted-foreground);
-  font-size: var(--text-sm);
-}
+  .meridian-editor .ProseMirror figcaption {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
 
-.meridian-editor .ProseMirror .react-renderer {
-  position: relative;
-}
+  .meridian-editor .ProseMirror .react-renderer {
+    position: relative;
+  }
 
-/* A cell holding object chrome is measured by the table, never by the object.
+  /* A cell holding object chrome is measured by the table, never by the object.
 
    An auto-layout table sizes its columns from what is inside them, and object
    chrome carries its own width: a measured picture's pixels (the upload's
@@ -308,25 +309,25 @@
    as a cell's own block — the same `.react-renderer` host the rule above
    positions, which is exactly the set of blocks the manuscript does not lay
    out itself (fences, rendered diagrams, figures). */
-.meridian-editor .ProseMirror :is(td, th) > p:has(.meridian-image-node),
-.meridian-editor .ProseMirror :is(td, th) > .react-renderer {
-  contain: inline-size;
-  contain-intrinsic-inline-size: 8rem;
-}
+  .meridian-editor .ProseMirror :is(td, th) > p:has(.meridian-image-node),
+  .meridian-editor .ProseMirror :is(td, th) > .react-renderer {
+    contain: inline-size;
+    contain-intrinsic-inline-size: 8rem;
+  }
 
-/* An inline node view's outer wrapper is `display: inline` by default, so its
+  /* An inline node view's outer wrapper is `display: inline` by default, so its
    box is the line box rather than the thing inside it — a 64px image wears a
    22px ring with its horizontals painted behind the picture. ProseMirror puts
    the selected-node class on exactly this element, so it has to bound the
    object. TipTap emits a `span` wrapper only for inline nodes, which is what
    makes this structural rather than a list of node names; it applies at rest
    too, so selecting reflows nothing. */
-.meridian-editor .ProseMirror span.react-renderer {
-  display: inline-block;
-  vertical-align: bottom;
-}
+  .meridian-editor .ProseMirror span.react-renderer {
+    display: inline-block;
+    vertical-align: bottom;
+  }
 
-/* The jade ring a selected object wears — law 1's click, read back. A ring
+  /* The jade ring a selected object wears — law 1's click, read back. A ring
    rather than an outline so it follows the object's own radius, and jade
    rather than the focus tone because selection is a state, not focus.
 
@@ -334,674 +335,675 @@
    selection. ProseMirror's own `ProseMirror-selectednode` is applied once by a
    node view's lifecycle and does not survive a peer's write replacing the
    node — see `core/editor/objects`. */
-.meridian-editor .meridian-object-selected {
-  outline: none;
-  border-radius: var(--radius-md);
-  box-shadow: 0 0 0 0.125rem var(--color-primary);
-}
+  .meridian-editor .meridian-object-selected {
+    outline: none;
+    border-radius: var(--radius-md);
+    box-shadow: 0 0 0 0.125rem var(--color-primary);
+  }
 
-.meridian-editor .ProseMirror .node-image,
-.meridian-editor .ProseMirror .meridian-figure-node,
-.meridian-editor .ProseMirror .meridian-diagram-block,
-.meridian-editor .ProseMirror hr {
-  cursor: default;
-}
+  .meridian-editor .ProseMirror .node-image,
+  .meridian-editor .ProseMirror .meridian-figure-node,
+  .meridian-editor .ProseMirror .meridian-diagram-block,
+  .meridian-editor .ProseMirror hr {
+    cursor: default;
+  }
 
-/* A table wears the same ring, one node in and turned inward.
+  /* A table wears the same ring, one node in and turned inward.
    In: the node ProseMirror decorates is prosemirror-tables' scroll wrapper,
    which is the full column even when the grid is narrower or aligned right.
    Inward: that wrapper scrolls, and a scroll container clips its children's
    shadows, so an outward ring on the grid would be invisible. */
-.meridian-editor .tableWrapper.meridian-object-selected {
-  box-shadow: none;
-}
-
-.meridian-editor .tableWrapper.meridian-object-selected > table {
-  border-color: var(--color-primary);
-  box-shadow:
-    inset 0 0 0 0.125rem var(--color-primary),
-    inset -1px -1px 0 0.125rem var(--color-primary);
-}
-
-.meridian-editor .tableWrapper {
-  position: relative;
-}
-
-.meridian-editor .meridian-cell-selection-overlay {
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.meridian-editor .meridian-cell-selection-overlay path {
-  fill: none;
-  stroke: var(--color-primary);
-  stroke-width: 4;
-  stroke-linecap: square;
-}
-
-.meridian-editor .ProseMirror td.selectedCell {
-  background-color: var(--color-primary-tint);
-}
-
-.meridian-editor .ProseMirror th.selectedCell {
-  background-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-ink-fill));
-}
-
-.meridian-editor .ProseMirror td.meridian-active-cell.meridian-cell-range-multi {
-  background-color: var(--color-paper);
-  box-shadow: inset 0 0 0 1.5px var(--color-primary);
-}
-
-.meridian-editor .ProseMirror th.meridian-active-cell.meridian-cell-range-multi {
-  background-color: var(--color-ink-fill);
-  box-shadow: inset 0 0 0 1.5px var(--color-primary);
-}
-
-.meridian-peer-carets {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-}
-
-.meridian-collab-cursor {
-  position: absolute;
-  width: 0.125rem;
-  margin-left: -0.0625rem;
-  background: var(--caret-color, var(--color-primary));
-}
-
-.meridian-collab-cursor::before {
-  content: "";
-  position: absolute;
-  top: -0.125rem;
-  left: -0.1875rem;
-  width: 0.375rem;
-  height: 0.375rem;
-  background: var(--caret-color, var(--color-primary));
-}
-
-.meridian-collab-cursor__label {
-  position: absolute;
-  bottom: calc(100% + 0.125rem);
-  left: calc(-1 * var(--editor-cursor-label-offset));
-  border-radius: var(--radius-sm);
-  color: var(--color-primary-foreground);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1;
-  padding: 0.1875rem 0.3125rem;
-  white-space: nowrap;
-}
-
-.meridian-collab-cursor .meridian-collab-cursor__label {
-  display: none;
-  background: var(--caret-color, var(--color-primary));
-}
-
-.meridian-collab-cursor[data-hovered] .meridian-collab-cursor__label,
-.meridian-collab-cursor[data-agent][data-flash] .meridian-collab-cursor__label {
-  display: block;
-}
-
-.meridian-editor .ProseMirror span[data-comment-id] {
-  transition: background-color var(--default-transition-duration) ease;
-}
-
-.meridian-editor .ProseMirror span[data-comment-id][data-comment-state="open"] {
-  background: color-mix(in oklch, var(--color-comment-bg-active) 50%, transparent);
-}
-
-.meridian-editor
-  .ProseMirror
-  span[data-comment-id][data-comment-state="open"]:is(
-    [data-comment-active="true"],
-    [data-comment-hovered="true"]
-  ) {
-  background: color-mix(in oklch, var(--color-comment-bg-active) 90%, transparent);
-}
-
-.meridian-editor .ProseMirror .meridian-comment-draft {
-  background: var(--color-comment-bg-active);
-}
-
-.meridian-editor .ProseMirror .meridian-preserved-selection {
-  background: var(--color-selection);
-}
-
-.meridian-editor
-  .ProseMirror[contenteditable="true"]
-  :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]):not(
-    [data-link-upload="failed"]
-  ) {
-  cursor: text;
-}
-
-/* `:where` keeps this below the clean-prose rule, whose hidden chips do nothing on click. */
-.meridian-editor
-  .ProseMirror[contenteditable="false"]
-  :where(a[data-link-kind="external"], a[data-link-chip]:not([aria-disabled="true"])) {
-  cursor: pointer;
-}
-
-/* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
-.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
-  display: inline;
-  padding: 0;
-  margin-inline: 0;
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  color: inherit;
-  cursor: text;
-}
-
-.meridian-editor-shell[data-hide-internal-links="true"]
-  .ProseMirror
-  [data-link-chip-slot]
-  > [data-link-chip]:hover {
-  background-color: transparent;
-}
-
-.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
-.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
-  display: none;
-}
-
-/* Clean prose / view mode: hide passage comment highlights. */
-.meridian-editor-shell[data-hide-comments="true"]
-  .ProseMirror
-  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
-  background-color: transparent;
-}
-
-/* Active inline `code` ring: shows when the caret is inside the mark vs stepped outside. */
-.meridian-editor .ProseMirror code:has([data-inline-code-active]) {
-  border-color: var(--color-focus);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-focus) 25%, transparent);
-}
-
-/* Boundary caret for two-step `code` / `inline_comment` entry & exit. */
-.meridian-editor .ProseMirror:focus:has(.meridian-boundary-caret, [data-caret-start]) {
-  caret-color: transparent;
-}
-
-.meridian-editor .ProseMirror .meridian-boundary-caret {
-  display: none;
-}
-
-.meridian-editor .ProseMirror:focus .meridian-boundary-caret {
-  display: inline-block;
-  position: relative;
-  width: 0;
-  height: 0;
-  vertical-align: baseline;
-  pointer-events: none;
-}
-
-.meridian-editor .ProseMirror:focus [data-caret-start] {
-  position: relative;
-}
-
-.meridian-editor .ProseMirror:focus .meridian-boundary-caret::after,
-.meridian-editor .ProseMirror:focus [data-caret-start]::before {
-  content: "";
-  position: absolute;
-  left: -0.75px;
-  width: 1.5px;
-  height: 1.15em;
-  background: var(--color-foreground);
-  pointer-events: none;
-  animation: meridian-boundary-caret-blink 1.05s steps(1, end) infinite;
-}
-
-.meridian-editor .ProseMirror:focus .meridian-boundary-caret::after {
-  bottom: -0.15em;
-}
-
-.meridian-editor .ProseMirror:focus [data-caret-start]::before {
-  top: 0;
-}
-
-@keyframes meridian-boundary-caret-blink {
-  0%,
-  49% {
-    opacity: 1;
+  .meridian-editor .tableWrapper.meridian-object-selected {
+    box-shadow: none;
   }
-  50%,
-  100% {
-    opacity: 0;
+
+  .meridian-editor .tableWrapper.meridian-object-selected > table {
+    border-color: var(--color-primary);
+    box-shadow:
+      inset 0 0 0 0.125rem var(--color-primary),
+      inset -1px -1px 0 0.125rem var(--color-primary);
   }
-}
 
-/* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
-.meridian-editor .ProseMirror [data-inline-comment] {
-  display: inline-block;
-  max-width: 24ch;
-  overflow: clip;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-inline: 0.125em;
-  padding: 0 0.35em;
-  border: 1px dashed var(--color-inline-comment-border);
-  border-radius: var(--radius-md);
-  background: var(--color-inline-comment-bg);
-  color: var(--color-inline-comment-ink);
-  font: inherit;
-  line-height: 1.25;
-  vertical-align: baseline;
-  cursor: pointer;
-  transition: background-color var(--default-transition-duration) ease;
-}
+  .meridian-editor .tableWrapper {
+    position: relative;
+  }
 
-.meridian-editor .ProseMirror [data-inline-comment]:hover {
-  background: var(--color-inline-comment-bg-hover);
-}
+  .meridian-editor .meridian-cell-selection-overlay {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+  }
 
-.meridian-editor .ProseMirror [data-inline-comment]::before,
-.meridian-editor .ProseMirror [data-inline-comment]::after {
-  font-family: var(--font-mono);
-  font-size: 0.8em;
-  color: var(--color-inline-comment-delim);
-  user-select: none;
-}
+  .meridian-editor .meridian-cell-selection-overlay path {
+    fill: none;
+    stroke: var(--color-primary);
+    stroke-width: 4;
+    stroke-linecap: square;
+  }
 
-.meridian-editor .ProseMirror [data-inline-comment]::before {
-  content: "<!-- ";
-}
+  .meridian-editor .ProseMirror td.selectedCell {
+    background-color: var(--color-primary-tint);
+  }
 
-.meridian-editor .ProseMirror [data-inline-comment][data-comment-syntax="obsidian"]::before {
-  content: "%% ";
-}
+  .meridian-editor .ProseMirror th.selectedCell {
+    background-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-ink-fill));
+  }
 
-:is(
-  .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
-  .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
-) {
-  display: inline;
-  max-width: none;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: pre-wrap;
-  word-break: break-word;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  padding: 0.025em 0.35em;
-  line-height: inherit;
-  cursor: text;
-}
+  .meridian-editor .ProseMirror td.meridian-active-cell.meridian-cell-range-multi {
+    background-color: var(--color-paper);
+    box-shadow: inset 0 0 0 1.5px var(--color-primary);
+  }
 
-:is(
-  .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
-  .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
-):hover {
-  background: var(--color-inline-comment-bg);
-}
+  .meridian-editor .ProseMirror th.meridian-active-cell.meridian-cell-range-multi {
+    background-color: var(--color-ink-fill);
+    box-shadow: inset 0 0 0 1.5px var(--color-primary);
+  }
 
-:is(
-  .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
-  .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
-)::after {
-  content: " -->";
-}
+  .meridian-peer-carets {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
 
-:is(
-  .meridian-editor-shell[data-inline-comments="expanded"]
-    .ProseMirror
-    [data-inline-comment][data-comment-syntax="obsidian"],
+  .meridian-collab-cursor {
+    position: absolute;
+    width: 0.125rem;
+    margin-left: -0.0625rem;
+    background: var(--caret-color, var(--color-primary));
+  }
+
+  .meridian-collab-cursor::before {
+    content: "";
+    position: absolute;
+    top: -0.125rem;
+    left: -0.1875rem;
+    width: 0.375rem;
+    height: 0.375rem;
+    background: var(--caret-color, var(--color-primary));
+  }
+
+  .meridian-collab-cursor__label {
+    position: absolute;
+    bottom: calc(100% + 0.125rem);
+    left: calc(-1 * var(--editor-cursor-label-offset));
+    border-radius: var(--radius-sm);
+    color: var(--color-primary-foreground);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.1875rem 0.3125rem;
+    white-space: nowrap;
+  }
+
+  .meridian-collab-cursor .meridian-collab-cursor__label {
+    display: none;
+    background: var(--caret-color, var(--color-primary));
+  }
+
+  .meridian-collab-cursor[data-hovered] .meridian-collab-cursor__label,
+  .meridian-collab-cursor[data-agent][data-flash] .meridian-collab-cursor__label {
+    display: block;
+  }
+
+  .meridian-editor .ProseMirror span[data-comment-id] {
+    transition: background-color var(--default-transition-duration) ease;
+  }
+
+  .meridian-editor .ProseMirror span[data-comment-id][data-comment-state="open"] {
+    background: color-mix(in oklch, var(--color-comment-bg-active) 50%, transparent);
+  }
+
   .meridian-editor
     .ProseMirror
-    [data-inline-comment][data-comment-syntax="obsidian"]:has([data-inline-comment-active])
-)::after {
-  content: " %%";
-}
-
-.meridian-editor-shell[data-inline-comments="hidden"]
-  .ProseMirror
-  :is([data-inline-comment], .meridian-comment-block) {
-  display: none;
-}
-
-.meridian-comment-block {
-  margin-block: 0.35rem 0.65rem;
-  --comment-open-delim: "<!-- ";
-  --comment-close-delim: " -->";
-}
-
-.meridian-comment-block[data-comment-syntax="obsidian"] {
-  --comment-open-delim: "%% ";
-  --comment-close-delim: " %%";
-}
-
-.meridian-comment-block-collapsed {
-  position: relative;
-  display: block;
-  width: 100%;
-  padding: 0.35rem 3.5rem 0.35rem 0.65rem;
-  border: 0;
-  border-left: 2px dashed var(--color-inline-comment-border);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: transparent;
-  color: var(--color-inline-comment-ink);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--default-transition-duration) ease;
-}
-
-.meridian-comment-block-collapsed:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.meridian-comment-block-collapsed:hover,
-.meridian-comment-block.is-selected .meridian-comment-block-collapsed {
-  background: var(--color-inline-comment-bg);
-}
-
-.meridian-comment-block-preview {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.meridian-comment-block-preview::before {
-  content: var(--comment-open-delim);
-  font-family: var(--font-mono);
-  font-size: 0.78em;
-  color: var(--color-inline-comment-delim);
-  user-select: none;
-}
-
-.meridian-comment-block-lines {
-  position: absolute;
-  top: 50%;
-  right: 0.65rem;
-  transform: translateY(-50%);
-  font-size: var(--text-xs);
-  color: var(--color-inline-comment-delim);
-}
-
-.meridian-comment-block-expanded {
-  position: relative;
-  border-left: 2px dashed var(--color-inline-comment-border);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: color-mix(in oklab, var(--color-inline-comment-bg) 55%, transparent);
-  color: var(--color-inline-comment-ink);
-  padding: 0.35rem 3.5rem 0.35rem 0.65rem;
-  transition:
-    background-color var(--default-transition-duration) ease,
-    border-color var(--default-transition-duration) ease;
-}
-
-.meridian-comment-block-expanded:hover,
-.meridian-comment-block-expanded:focus-within {
-  background: var(--color-inline-comment-bg);
-}
-
-.meridian-comment-block-expanded:focus-within {
-  border-left-color: var(--color-focus);
-}
-
-.meridian-comment-block-expanded:has(.meridian-comment-block-rail:hover) {
-  border-left-style: solid;
-  border-left-color: var(--color-inline-comment-ink);
-}
-
-.meridian-comment-block-rail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -7px;
-  width: 14px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.meridian-comment-block-rail:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-  border-radius: var(--radius-sm);
-}
-
-.meridian-comment-block-content-hidden {
-  display: none;
-}
-
-.meridian-comment-block-live {
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.meridian-comment-block-body > div::before {
-  content: var(--comment-open-delim);
-  font-family: var(--font-mono);
-  font-size: 0.78em;
-  color: var(--color-inline-comment-delim);
-  user-select: none;
-  pointer-events: none;
-}
-
-.meridian-comment-block-live:not([data-empty="true"]) .meridian-comment-block-body > div::after {
-  content: var(--comment-close-delim);
-  font-family: var(--font-mono);
-  font-size: 0.78em;
-  color: var(--color-inline-comment-delim);
-  user-select: none;
-  pointer-events: none;
-}
-
-.meridian-comment-block-actions {
-  position: absolute;
-  top: 0.25rem;
-  right: 0.35rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.125rem;
-  opacity: 0;
-  transition: opacity var(--default-transition-duration) ease;
-}
-
-.meridian-comment-block-expanded:hover .meridian-comment-block-actions,
-.meridian-comment-block-expanded:focus-within .meridian-comment-block-actions {
-  opacity: 1;
-}
-
-.meridian-comment-block-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-inline-comment-delim);
-  cursor: pointer;
-}
-
-.meridian-comment-block-icon-btn:hover {
-  background: var(--color-ink-fill-strong);
-  color: var(--color-foreground);
-}
-
-.meridian-comment-block-icon-btn:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.meridian-comment-block-body,
-.meridian-comment-block-body > div {
-  display: block;
-  outline: none;
-}
-
-.meridian-collab-selection {
-  background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
-}
-
-.meridian-agent-flash {
-  border-radius: 0.125rem;
-  animation: meridian-agent-flash var(--agent-flash-ms) ease-in forwards;
-}
-
-@keyframes meridian-agent-flash {
-  0%,
-  35% {
-    background: color-mix(in oklab, var(--color-collab-agent) 24%, transparent);
+    span[data-comment-id][data-comment-state="open"]:is(
+      [data-comment-active="true"],
+      [data-comment-hovered="true"]
+    ) {
+    background: color-mix(in oklch, var(--color-comment-bg-active) 90%, transparent);
   }
-  100% {
+
+  .meridian-editor .ProseMirror .meridian-comment-draft {
+    background: var(--color-comment-bg-active);
+  }
+
+  .meridian-editor .ProseMirror .meridian-preserved-selection {
+    background: var(--color-selection);
+  }
+
+  .meridian-editor
+    .ProseMirror[contenteditable="true"]
+    :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]):not(
+      [data-link-upload="failed"]
+    ) {
+    cursor: text;
+  }
+
+  /* `:where` keeps this below the clean-prose rule, whose hidden chips do nothing on click. */
+  .meridian-editor
+    .ProseMirror[contenteditable="false"]
+    :where(a[data-link-kind="external"], a[data-link-chip]:not([aria-disabled="true"])) {
+    cursor: pointer;
+  }
+
+  /* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
+  .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
+    display: inline;
+    padding: 0;
+    margin-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    color: inherit;
+    cursor: text;
+  }
+
+  .meridian-editor-shell[data-hide-internal-links="true"]
+    .ProseMirror
+    [data-link-chip-slot]
+    > [data-link-chip]:hover {
+    background-color: transparent;
+  }
+
+  .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
+  .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
+    display: none;
+  }
+
+  /* Clean prose / view mode: hide passage comment highlights. */
+  .meridian-editor-shell[data-hide-comments="true"]
+    .ProseMirror
+    :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
+    background-color: transparent;
+  }
+
+  /* Active inline `code` ring: shows when the caret is inside the mark vs stepped outside. */
+  .meridian-editor .ProseMirror code:has([data-inline-code-active]) {
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-focus) 25%, transparent);
+  }
+
+  /* Boundary caret for two-step `code` / `inline_comment` entry & exit. */
+  .meridian-editor .ProseMirror:focus:has(.meridian-boundary-caret, [data-caret-start]) {
+    caret-color: transparent;
+  }
+
+  .meridian-editor .ProseMirror .meridian-boundary-caret {
+    display: none;
+  }
+
+  .meridian-editor .ProseMirror:focus .meridian-boundary-caret {
+    display: inline-block;
+    position: relative;
+    width: 0;
+    height: 0;
+    vertical-align: baseline;
+    pointer-events: none;
+  }
+
+  .meridian-editor .ProseMirror:focus [data-caret-start] {
+    position: relative;
+  }
+
+  .meridian-editor .ProseMirror:focus .meridian-boundary-caret::after,
+  .meridian-editor .ProseMirror:focus [data-caret-start]::before {
+    content: "";
+    position: absolute;
+    left: -0.75px;
+    width: 1.5px;
+    height: 1.15em;
+    background: var(--color-foreground);
+    pointer-events: none;
+    animation: meridian-boundary-caret-blink 1.05s steps(1, end) infinite;
+  }
+
+  .meridian-editor .ProseMirror:focus .meridian-boundary-caret::after {
+    bottom: -0.15em;
+  }
+
+  .meridian-editor .ProseMirror:focus [data-caret-start]::before {
+    top: 0;
+  }
+
+  @keyframes meridian-boundary-caret-blink {
+    0%,
+    49% {
+      opacity: 1;
+    }
+    50%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
+  .meridian-editor .ProseMirror [data-inline-comment] {
+    display: inline-block;
+    max-width: 24ch;
+    overflow: clip;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-inline: 0.125em;
+    padding: 0 0.35em;
+    border: 1px dashed var(--color-inline-comment-border);
+    border-radius: var(--radius-md);
+    background: var(--color-inline-comment-bg);
+    color: var(--color-inline-comment-ink);
+    font: inherit;
+    line-height: 1.25;
+    vertical-align: baseline;
+    cursor: pointer;
+    transition: background-color var(--default-transition-duration) ease;
+  }
+
+  .meridian-editor .ProseMirror [data-inline-comment]:hover {
+    background: var(--color-inline-comment-bg-hover);
+  }
+
+  .meridian-editor .ProseMirror [data-inline-comment]::before,
+  .meridian-editor .ProseMirror [data-inline-comment]::after {
+    font-family: var(--font-mono);
+    font-size: 0.8em;
+    color: var(--color-inline-comment-delim);
+    user-select: none;
+  }
+
+  .meridian-editor .ProseMirror [data-inline-comment]::before {
+    content: "<!-- ";
+  }
+
+  .meridian-editor .ProseMirror [data-inline-comment][data-comment-syntax="obsidian"]::before {
+    content: "%% ";
+  }
+
+  :is(
+    .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+    .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
+  ) {
+    display: inline;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    padding: 0.025em 0.35em;
+    line-height: inherit;
+    cursor: text;
+  }
+
+  :is(
+    .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+    .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
+  ):hover {
+    background: var(--color-inline-comment-bg);
+  }
+
+  :is(
+    .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+    .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
+  )::after {
+    content: " -->";
+  }
+
+  :is(
+    .meridian-editor-shell[data-inline-comments="expanded"]
+      .ProseMirror
+      [data-inline-comment][data-comment-syntax="obsidian"],
+    .meridian-editor
+      .ProseMirror
+      [data-inline-comment][data-comment-syntax="obsidian"]:has([data-inline-comment-active])
+  )::after {
+    content: " %%";
+  }
+
+  .meridian-editor-shell[data-inline-comments="hidden"]
+    .ProseMirror
+    :is([data-inline-comment], .meridian-comment-block) {
+    display: none;
+  }
+
+  .meridian-comment-block {
+    margin-block: 0.35rem 0.65rem;
+    --comment-open-delim: "<!-- ";
+    --comment-close-delim: " -->";
+  }
+
+  .meridian-comment-block[data-comment-syntax="obsidian"] {
+    --comment-open-delim: "%% ";
+    --comment-close-delim: " %%";
+  }
+
+  .meridian-comment-block-collapsed {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0.35rem 3.5rem 0.35rem 0.65rem;
+    border: 0;
+    border-left: 2px dashed var(--color-inline-comment-border);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
     background: transparent;
+    color: var(--color-inline-comment-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--default-transition-duration) ease;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
+  .meridian-comment-block-collapsed:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
+  .meridian-comment-block-collapsed:hover,
+  .meridian-comment-block.is-selected .meridian-comment-block-collapsed {
+    background: var(--color-inline-comment-bg);
+  }
+
+  .meridian-comment-block-preview {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meridian-comment-block-preview::before {
+    content: var(--comment-open-delim);
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    color: var(--color-inline-comment-delim);
+    user-select: none;
+  }
+
+  .meridian-comment-block-lines {
+    position: absolute;
+    top: 50%;
+    right: 0.65rem;
+    transform: translateY(-50%);
+    font-size: var(--text-xs);
+    color: var(--color-inline-comment-delim);
+  }
+
+  .meridian-comment-block-expanded {
+    position: relative;
+    border-left: 2px dashed var(--color-inline-comment-border);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background: color-mix(in oklab, var(--color-inline-comment-bg) 55%, transparent);
+    color: var(--color-inline-comment-ink);
+    padding: 0.35rem 3.5rem 0.35rem 0.65rem;
+    transition:
+      background-color var(--default-transition-duration) ease,
+      border-color var(--default-transition-duration) ease;
+  }
+
+  .meridian-comment-block-expanded:hover,
+  .meridian-comment-block-expanded:focus-within {
+    background: var(--color-inline-comment-bg);
+  }
+
+  .meridian-comment-block-expanded:focus-within {
+    border-left-color: var(--color-focus);
+  }
+
+  .meridian-comment-block-expanded:has(.meridian-comment-block-rail:hover) {
+    border-left-style: solid;
+    border-left-color: var(--color-inline-comment-ink);
+  }
+
+  .meridian-comment-block-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -7px;
+    width: 14px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .meridian-comment-block-rail:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+
+  .meridian-comment-block-content-hidden {
+    display: none;
+  }
+
+  .meridian-comment-block-live {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .meridian-comment-block-body > div::before {
+    content: var(--comment-open-delim);
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    color: var(--color-inline-comment-delim);
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .meridian-comment-block-live:not([data-empty="true"]) .meridian-comment-block-body > div::after {
+    content: var(--comment-close-delim);
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    color: var(--color-inline-comment-delim);
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .meridian-comment-block-actions {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    opacity: 0;
+    transition: opacity var(--default-transition-duration) ease;
+  }
+
+  .meridian-comment-block-expanded:hover .meridian-comment-block-actions,
+  .meridian-comment-block-expanded:focus-within .meridian-comment-block-actions {
+    opacity: 1;
+  }
+
+  .meridian-comment-block-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-inline-comment-delim);
+    cursor: pointer;
+  }
+
+  .meridian-comment-block-icon-btn:hover {
+    background: var(--color-ink-fill-strong);
+    color: var(--color-foreground);
+  }
+
+  .meridian-comment-block-icon-btn:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
+  .meridian-comment-block-body,
+  .meridian-comment-block-body > div {
+    display: block;
+    outline: none;
+  }
+
+  .meridian-collab-selection {
+    background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
+  }
+
   .meridian-agent-flash {
-    animation: none;
-    background: color-mix(in oklab, var(--color-collab-agent) 24%, transparent);
+    border-radius: 0.125rem;
+    animation: meridian-agent-flash var(--agent-flash-ms) ease-in forwards;
   }
-}
 
-.meridian-editor .ProseMirror .meridian-figure-node {
-  display: grid;
-  gap: 0.625rem;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-card);
-  padding: 0.75rem;
-}
-
-.meridian-figure-node__media {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--color-ink-fill);
-}
-
-.meridian-editor .ProseMirror .meridian-figure-node__media img {
-  display: block;
-  width: 100%;
-  max-height: var(--meridian-picture-cap);
-  object-fit: contain;
-  background: var(--color-card);
-}
-
-.meridian-figure-node__placeholder {
-  display: grid;
-  min-height: 14rem;
-  place-items: center;
-  color: var(--color-muted-foreground);
-}
-
-.meridian-figure-node__status {
-  position: absolute;
-  left: 0.75rem;
-  bottom: 0.75rem;
-  display: inline-flex;
-  max-width: calc(100% - 1.5rem);
-  align-items: center;
-  gap: 0.375rem;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-card);
-  box-shadow: var(--shadow-float);
-  color: var(--color-muted-foreground);
-  font-size: var(--text-xs);
-  padding: 0.375rem 0.5rem;
-}
-
-.meridian-figure-node__status--error {
-  color: var(--color-destructive);
-}
-
-.meridian-figure-node__caption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  align-items: baseline;
-  color: var(--color-foreground);
-  font-size: var(--text-sm);
-  line-height: 1.55;
-}
-
-.meridian-figure-node__label {
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-tint);
-  color: var(--color-jade-text);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  padding: 0.125rem 0.375rem;
-}
-
-.meridian-editor .ProseMirror .passage-match-highlight {
-  border-radius: var(--radius-sm);
-  animation: meridian-passage-match-fade 3.4s ease-out forwards;
-}
-
-@keyframes meridian-passage-match-fade {
-  0%,
-  45% {
-    background: color-mix(in oklab, var(--color-primary) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 40%, transparent);
+  @keyframes meridian-agent-flash {
+    0%,
+    35% {
+      background: color-mix(in oklab, var(--color-collab-agent) 24%, transparent);
+    }
+    100% {
+      background: transparent;
+    }
   }
-  100% {
-    background: transparent;
-    box-shadow: 0 0 0 2px transparent;
+
+  @media (prefers-reduced-motion: reduce) {
+    .meridian-agent-flash {
+      animation: none;
+      background: color-mix(in oklab, var(--color-collab-agent) 24%, transparent);
+    }
   }
-}
 
-.meridian-image-node__card {
-  display: inline-flex;
-  vertical-align: middle;
-}
+  .meridian-editor .ProseMirror .meridian-figure-node {
+    display: grid;
+    gap: 0.625rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-card);
+    padding: 0.75rem;
+  }
 
-.selection-dragging,
-.selection-dragging * {
-  /* biome-ignore lint/complexity/noImportantStyles: beats every element's own cursor (links, handles) for the length of a drag. */
-  cursor: text !important;
-}
+  .meridian-figure-node__media {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--color-ink-fill);
+  }
 
-.meridian-editor .ProseMirror.definition-body-prose {
-  padding-top: 0;
-}
+  .meridian-editor .ProseMirror .meridian-figure-node__media img {
+    display: block;
+    width: 100%;
+    max-height: var(--meridian-picture-cap);
+    object-fit: contain;
+    background: var(--color-card);
+  }
 
-@media (max-width: 47.999rem) {
+  .meridian-figure-node__placeholder {
+    display: grid;
+    min-height: 14rem;
+    place-items: center;
+    color: var(--color-muted-foreground);
+  }
+
+  .meridian-figure-node__status {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.75rem;
+    display: inline-flex;
+    max-width: calc(100% - 1.5rem);
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-card);
+    box-shadow: var(--shadow-float);
+    color: var(--color-muted-foreground);
+    font-size: var(--text-xs);
+    padding: 0.375rem 0.5rem;
+  }
+
+  .meridian-figure-node__status--error {
+    color: var(--color-destructive);
+  }
+
+  .meridian-figure-node__caption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    align-items: baseline;
+    color: var(--color-foreground);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+
+  .meridian-figure-node__label {
+    border-radius: var(--radius-sm);
+    background: var(--color-primary-tint);
+    color: var(--color-jade-text);
+    font-size: var(--text-xs);
+    font-weight: 650;
+    padding: 0.125rem 0.375rem;
+  }
+
+  .meridian-editor .ProseMirror .passage-match-highlight {
+    border-radius: var(--radius-sm);
+    animation: meridian-passage-match-fade 3.4s ease-out forwards;
+  }
+
+  @keyframes meridian-passage-match-fade {
+    0%,
+    45% {
+      background: color-mix(in oklab, var(--color-primary) 22%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 40%, transparent);
+    }
+    100% {
+      background: transparent;
+      box-shadow: 0 0 0 2px transparent;
+    }
+  }
+
+  .meridian-image-node__card {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+
+  .selection-dragging,
+  .selection-dragging * {
+    /* biome-ignore lint/complexity/noImportantStyles: beats every element's own cursor (links, handles) for the length of a drag. */
+    cursor: text !important;
+  }
+
   .meridian-editor .ProseMirror.definition-body-prose {
-    --prose-lead: 1rem;
-    --prose-trail: 1rem;
+    --prose-pt: 0px;
   }
-}
 
-.meridian-editor .ProseMirror.definition-body-prose pre {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 0;
-  max-width: 100%;
-  overflow-x: visible;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  font-family: inherit;
-  font-size: calc(1rem * var(--text-scale));
-  line-height: var(--prose-leading, 1.7);
-  color: var(--prose-color, var(--color-paper-ink));
-}
+  @media (max-width: 47.999rem) {
+    .meridian-editor .ProseMirror.definition-body-prose {
+      --prose-lead: 1rem;
+      --prose-trail: 1rem;
+    }
+  }
 
-.meridian-editor .ProseMirror.definition-body-prose pre code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  font-family: inherit;
+  .meridian-editor .ProseMirror.definition-body-prose pre {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-family: inherit;
+    font-size: calc(1rem * var(--text-scale));
+    line-height: var(--prose-leading, 1.7);
+    color: var(--prose-color, var(--color-paper-ink));
+  }
+
+  .meridian-editor .ProseMirror.definition-body-prose pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-family: inherit;
+  }
 }

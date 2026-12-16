@@ -35,9 +35,6 @@
   --chat-space-exchange: 6px;
   --chat-card-pad-x: 12px;
   --chat-card-pad-y: 8px;
-  --chat-row-status-center-offset: 7px;
-  --chat-tool-list-indent: 13px;
-  --chat-geometry-receipt-indent: 36px;
   --prose-space-row: 4px;
   --prose-space-block: 8px;
   --prose-space-heading-large-top: 24px;
@@ -52,7 +49,6 @@
   --band-height: 2.5rem;
   --control-dense: 1.5rem;
   --strip-row: calc(var(--control-dense) + 0.625rem);
-  --transcript-notice-row: calc(var(--control-dense) + var(--chat-space-block) * 2);
 }
 @media (pointer: coarse) {
   :root {
