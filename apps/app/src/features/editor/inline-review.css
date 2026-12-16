@@ -105,8 +105,44 @@
   display: none;
 }
 
+/*
+ * A deletion drawn on an added letter sits inside that letter's green box, and both tints are
+ * translucent: paint it over the page colour so it reads red, not red over green. The added run is
+ * split at that letter, so square the corners where its pieces and the deletion meet.
+ */
+.meridian-editor .ProseMirror .meridian-review-ins[data-review-after]::after,
+.meridian-editor .ProseMirror .meridian-review-ins[data-review-before]::before {
+  background:
+    linear-gradient(var(--color-diff-del), var(--color-diff-del)), var(--color-background);
+}
+
+.meridian-editor .ProseMirror .meridian-review-ins.is-focused[data-review-after]::after,
+.meridian-editor .ProseMirror .meridian-review-ins.is-focused[data-review-before]::before {
+  background:
+    linear-gradient(var(--color-diff-del-strong), var(--color-diff-del-strong)),
+    var(--color-background);
+}
+
 .meridian-editor .ProseMirror .meridian-review-ins[data-review-after]::after {
-  margin-inline-start: 0.2em;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.meridian-editor .ProseMirror .meridian-review-ins[data-review-before]::before {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.meridian-editor .ProseMirror .meridian-review-ins:has(+ .meridian-review-ins[data-review-after]),
+.meridian-editor .ProseMirror .meridian-review-ins[data-review-before]:has(+ .meridian-review-ins) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.meridian-editor .ProseMirror .meridian-review-ins + .meridian-review-ins[data-review-after],
+.meridian-editor .ProseMirror .meridian-review-ins[data-review-before] + .meridian-review-ins {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 
 .meridian-editor .ProseMirror .meridian-review-anchor {
