@@ -233,7 +233,7 @@ export function projectAgentFiles(
   files: AgentFiles | null,
   records: readonly AgentCommand[],
   readStartedAt: number,
-  edit?: Ref & { path: string },
+  edit?: Ref & { path: string; since: number },
 ) {
   if (!files) return null;
   const overlays = records.filter(
@@ -246,16 +246,25 @@ export function projectAgentFiles(
   return {
     ...files,
     packages: files.packages.map((pkg) => {
-      const withEdit =
-        edit && sameAgentPackage(pkg, edit) && !pkg.changes.some(({ path }) => path === edit.path)
-          ? {
-              ...pkg,
-              state: "unsaved" as const,
-              editDigest: null,
-              changes: [...pkg.changes, { path: edit.path, change: "changed" as const }],
-            }
-          : pkg;
-      return overlays.reduce(projectPackage, withEdit);
+      if (!edit || !sameAgentPackage(pkg, edit)) return overlays.reduce(projectPackage, pkg);
+      let status = pkg;
+      let editApplied = false;
+      const applyEdit = () => {
+        editApplied = true;
+        if (status.changes.some(({ path }) => path === edit.path)) return;
+        status = {
+          ...status,
+          state: "unsaved",
+          editDigest: null,
+          changes: [...status.changes, { path: edit.path, change: "changed" }],
+        };
+      };
+      for (const command of overlays) {
+        if (!editApplied && command.since >= edit.since) applyEdit();
+        status = projectPackage(status, command);
+      }
+      if (!editApplied) applyEdit();
+      return status;
     }),
   };
 }

@@ -101,16 +101,16 @@ export function useAgentFiles(projectId: string, openFile?: OpenAgentFile): Agen
         query.data?.files ?? null,
         commands,
         query.data?.startedAt ?? 0,
-        pending ? openFile : undefined,
+        pending && openFile ? { ...openFile, since: pending } : undefined,
       ),
     [query.data, commands, openFile, pending],
   );
 }
 
-function usePendingFileEdit(projectId: string, session: DocumentSession | null): boolean {
+function usePendingFileEdit(projectId: string, session: DocumentSession | null): number | null {
   const accountId = useAccountId();
   const client = useQueryClient();
-  const [pending, setPending] = useState<DocumentSession | null>(null);
+  const [pending, setPending] = useState<{ session: DocumentSession; since: number } | null>(null);
   useEffect(() => {
     if (!session) return;
     let dirty = false;
@@ -125,7 +125,7 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
       dirty = next;
       const cut = ++epoch;
       if (dirty) {
-        setPending(session);
+        setPending({ session, since: Date.now() });
       } else {
         // Package reads can see acknowledged typing before the room's durability hint.
         void client
@@ -138,10 +138,10 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
     return () => {
       ++epoch;
       unsubscribe();
-      setPending((current) => (current === session ? null : current));
+      setPending((current) => (current?.session === session ? null : current));
     };
   }, [accountId, client, projectId, session]);
-  return pending === session && pending !== null;
+  return pending?.session === session ? pending.since : null;
 }
 
 export function useSavedAgentFile(
