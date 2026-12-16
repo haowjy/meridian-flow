@@ -128,9 +128,8 @@ function resolveNewChatDefaults(input: {
   const work = workState.kind === "active" ? workState.work : null;
   const writeMode = choices?.aiWriteMode ?? work?.defaultAiWriteMode ?? "direct";
   const shownDraftId = work
-    ? shell?.work?.id === work.id && shell.showing === "draft"
-      ? shell.draftId
-      : work.draftId
+    ? (choices?.draftId ??
+      (shell?.work?.id === work.id && shell.showing === "draft" ? shell.draftId : work.draftId))
     : null;
 
   const context: NewChatCreationContext | undefined =

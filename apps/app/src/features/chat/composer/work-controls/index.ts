@@ -1,1 +1,1 @@
-export { useWriteModeToolbarControl } from "./WriteModeControl";
+export { useWriteModeToolbarControl, type WriteModeDrafts } from "./WriteModeControl";

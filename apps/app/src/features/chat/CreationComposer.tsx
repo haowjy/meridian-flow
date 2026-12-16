@@ -160,9 +160,15 @@ export function CreationComposer({
               persistComposerSetup(next.agent.slug, next.overrides);
             }}
             onWorkChange={(selected) =>
-              creation.updateChoices({ workId: selected.id, aiWriteMode: writeMode })
+              creation.updateChoices({
+                workId: selected.id,
+                aiWriteMode: writeMode,
+                draftId: undefined,
+              })
             }
+            draftId={context?.workDraftId ?? null}
             onWriteModeChange={(mode) => creation.updateChoices({ aiWriteMode: mode })}
+            onDraftChange={(draftId) => creation.updateChoices({ draftId })}
           />
         }
       />

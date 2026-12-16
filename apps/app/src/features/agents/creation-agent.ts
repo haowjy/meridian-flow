@@ -9,6 +9,7 @@ export type CreationChoices = {
   agent?: CreationAgent;
   overrides?: ThreadOverrides;
   aiWriteMode?: AiWriteMode;
+  draftId?: string;
 };
 
 export function isPickable(agent: AgentCatalogItem): agent is PickableAgent {

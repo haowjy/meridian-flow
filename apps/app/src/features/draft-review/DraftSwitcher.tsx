@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { FilePen, Plus, Radio, Trash2 } from "lucide-react";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Chip } from "@/components/ui/chip";
 import {
   DropdownMenu,
@@ -11,9 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { handleListKeys } from "@/components/ui/list-keys";
 import { ChooserMark, DisclosureMark } from "@/components/ui/marks";
-import { PickerRow, PickerSeparator } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
 
 export type DraftVersion = {
@@ -149,44 +147,6 @@ function OtherDrafts({ drafts, folded }: { drafts: readonly DraftVersion[]; fold
       </DropdownMenuItem>
       {open ? drafts.map((draft) => <DraftVersionItem key={draft.key} draft={draft} />) : null}
     </>
-  );
-}
-
-export function WorkDraftRows({
-  drafts,
-  onNewDraft,
-  rowRef,
-  label,
-}: {
-  drafts: readonly DraftVersion[];
-  onNewDraft?: () => void;
-  rowRef?: (draft: DraftVersion, index: number) => Ref<HTMLButtonElement> | undefined;
-  label?: string;
-}) {
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0" onKeyDown={handleListKeys}>
-      <div role="radiogroup" aria-label={label}>
-        {drafts.map((draft, index) => (
-          <PickerRow
-            key={draft.key}
-            checked={draft.current}
-            onSelect={draft.onSelect}
-            ref={rowRef?.(draft, index)}
-            {...draftRowProps(draft)}
-          >
-            <DraftVersionLabel draft={draft} />
-          </PickerRow>
-        ))}
-      </div>
-      {onNewDraft ? (
-        <>
-          <PickerSeparator />
-          <PickerRow onSelect={onNewDraft}>
-            <NewDraftLabel />
-          </PickerRow>
-        </>
-      ) : null}
-    </fieldset>
   );
 }
 
