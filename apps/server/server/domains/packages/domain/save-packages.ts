@@ -26,7 +26,12 @@ import { chosenImport, IMPORT_RECORD_PATH } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { defaultManifest, splitLevel } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
-import { fileInverse, type PackageAction, type PackageInverse } from "./package-inverse.js";
+import {
+  fileInverse,
+  type PackageAction,
+  type PackageInverse,
+  packageInverse,
+} from "./package-inverse.js";
 import {
   agentsOf,
   folderOf,
@@ -627,15 +632,13 @@ export function createPackageSaver(input: {
       let kept = writes.filter(
         ({ outcome, clashes }) => outcome === "skipped" || outcome === "kept" || clashes > 0,
       ).length;
-      if (publication) {
-        const owner = levels.ownerOf(scope.level, userId, scope.projectId);
-        if (owner) {
-          const { row } = await store.settleSave(owner, publication.folder, async (latest) => ({
+      const owner = levels.ownerOf(scope.level, userId, scope.projectId);
+      if (owner) {
+        for (const { folder, after, before } of publication ?? []) {
+          const { row } = await store.settleSave(owner, folder, async (latest) => ({
             value: undefined,
             publish:
-              latest?.id === publication.after
-                ? { packageRevisionId: publication.before, savedBy: "writer" }
-                : undefined,
+              latest?.id === after ? { packageRevisionId: before, savedBy: "writer" } : undefined,
           }));
           if (row) changed++;
           else kept++;
@@ -657,19 +660,10 @@ export function createPackageSaver(input: {
         packages: [{ ...ref, paths }],
       });
       if (!saved) return { response: { outcomes: [] } };
-      const { beforePublication, textFiles: _, ...outcome } = saved;
+      const { beforePublication: _, textFiles: _text, ...outcome } = saved;
       return {
         response: { outcomes: [outcome] },
-        inverse: outcome.saveId
-          ? {
-              files: {},
-              publication: {
-                folder: ref.folder,
-                before: beforePublication ?? null,
-                after: outcome.saveId,
-              },
-            }
-          : undefined,
+        inverse: packageInverse({}, [saved]),
       };
     },
     keepLastGood,

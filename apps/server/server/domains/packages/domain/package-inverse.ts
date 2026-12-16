@@ -5,9 +5,22 @@ import { MANIFEST_PATH } from "./mars.js";
 
 type FileInverse = Pick<ApplyFilesInput, "files" | "restoreDeletes" | "keepFolders">;
 
+type PublicationInverse = { folder: string; after: string; before: string | null };
+
 export type PackageInverse = FileInverse & {
-  publication?: { folder: string; after: string; before: string | null };
+  publication?: PublicationInverse[];
 };
+
+export function packageInverse(
+  changes: FileChanges,
+  saves: readonly { folder: string; saveId?: string; beforePublication?: string | null }[],
+): PackageInverse | undefined {
+  const files = fileInverse(changes);
+  const publication = saves.flatMap(({ folder, saveId, beforePublication }) =>
+    saveId ? [{ folder, after: saveId, before: beforePublication ?? null }] : [],
+  );
+  return publication.length ? { ...(files ?? { files: {} }), publication } : files;
+}
 
 export type PackageAction<Response> = {
   response: Response;

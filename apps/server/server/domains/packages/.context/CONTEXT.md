@@ -56,8 +56,8 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   baseline. Neither publishes. Plan before locking; under the owner key, merge
   against current text, keep obstructions, and touch only the proposed identities.
 - The actor's action outcome holds the inverse: actual before/after text,
-  identities and digests of newly created files, and exact Trash delete IDs. Only Save puts
-  a publication pointer in it. Undo consumes the inverse under the same owner key
+  identities and digests of newly created files, exact Trash delete IDs, and
+  each publication the action made. Undo consumes the inverse under the same owner key
   as the write, so replay can't apply it again. Public command reads must never
   expose the inverse itself: it can contain text from a Space the actor has since
   lost access to. Neither copy nor export carries a command outcome.
@@ -145,9 +145,9 @@ Import, dependency, baseline and Update behavior lives in
 - Review reads both editable levels and defaults to the existing copy when
   the preferred level has none. Selecting a separate copy is explicit; the
   journal stores the reviewed destination and never switches it during delivery.
-  Initial Import publishes; Undo Import only changes Live. Keep the import record
-  and manifest when later edits leave the folder in place. Save the remaining
-  Live package (or its deletion) to change what new chats use.
+  Initial Import publishes. Undo restores the previous publication of each
+  package whose import Save is still current. Keep the import record and
+  manifest when later edits leave the folder in place.
 - A GitHub URL chooses a repository and optional subpath, not a version.
   Use the newest version tag or, if there is none, the default branch.
   Flow excludes dependency version selectors from Mars graph inputs without

@@ -10,7 +10,7 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { fileInverse, type PackageAction } from "../package-inverse.js";
+import { fileInverse, type PackageAction, packageInverse } from "../package-inverse.js";
 import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
@@ -333,7 +333,6 @@ export function createPackageImporter(deps: {
             ...group,
             finish: async (written) => {
               const packages = await group.finish(store, written);
-              const inverse = fileInverse(written);
               const affectedFolders = [root.folder, ...packages.map(({ folder }) => folder)];
               if (!root.newFolder) {
                 return {
@@ -343,7 +342,7 @@ export function createPackageImporter(deps: {
                     folder: root.folder,
                     packages,
                   },
-                  inverse,
+                  inverse: fileInverse(written),
                   affectedFolders,
                 };
               }
@@ -397,7 +396,7 @@ export function createPackageImporter(deps: {
                   },
                 ),
               };
-              return { response, inverse, affectedFolders };
+              return { response, inverse: packageInverse(written, outcomes), affectedFolders };
             },
           };
         },
