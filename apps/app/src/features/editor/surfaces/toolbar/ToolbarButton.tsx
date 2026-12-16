@@ -1,7 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
-import { cn } from "@/lib/utils";
 import { ReasonLines, ReasonTooltip } from "../../chrome/ReasonTooltip";
 
 export type ToolbarButtonProps = Omit<
@@ -14,19 +13,6 @@ export type ToolbarButtonProps = Omit<
   onPress?: () => void;
   children: ReactNode;
 };
-
-export function toolbarControlClass({
-  active = false,
-  blocked = false,
-}: {
-  active?: boolean;
-  blocked?: boolean;
-}): string {
-  return cn(
-    active && "text-foreground hover:text-foreground",
-    blocked && "cursor-not-allowed opacity-50 hover:text-current",
-  );
-}
 
 export function ToolbarControlTooltip({
   label,
@@ -60,7 +46,7 @@ export function ToolbarButton({
     <IconButton
       {...rest}
       type="button"
-      variant="ghost"
+      variant="quiet"
       size="xs"
       label={label}
       tooltip={<ReasonLines name={label} reason={blockedReason} />}
@@ -68,7 +54,7 @@ export function ToolbarButton({
       tooltipContentProps={{ className: "max-w-56" }}
       aria-pressed={active || undefined}
       aria-disabled={blocked || undefined}
-      className={cn(toolbarControlClass({ active, blocked }), className)}
+      className={className}
       onClick={(event) => {
         if (blocked) {
           event.preventDefault();

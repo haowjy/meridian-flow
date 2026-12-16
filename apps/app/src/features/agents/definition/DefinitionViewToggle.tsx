@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Code2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 
 export function DefinitionViewToggle({
   inSource,
@@ -25,8 +25,10 @@ export function DefinitionViewToggle({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="quiet"
+          size="xs"
           data-definition-view-toggle=""
           aria-pressed={pressed}
           aria-disabled={locked || undefined}
@@ -37,17 +39,10 @@ export function DefinitionViewToggle({
             }
             onToggle();
           }}
-          className={cn(
-            "focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors coarse:h-11 coarse:px-3",
-            pressed
-              ? "bg-ink-fill-strong text-foreground"
-              : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
-            locked && "cursor-not-allowed opacity-60",
-          )}
         >
           <Code2 aria-hidden className="size-3.5 shrink-0" />
           <span>{t`Markdown`}</span>
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-64">
         {tooltip}

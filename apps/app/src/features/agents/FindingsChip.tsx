@@ -10,19 +10,17 @@ export function FindingsChip({
   word,
   heading,
   children,
-  touch = false,
   label,
 }: {
   tone: "destructive" | "warning" | "neutral";
   word: ReactNode;
   heading: string;
   children: (close: () => void) => ReactNode;
-  touch?: boolean;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const chip = (
-    <Chip asChild tone={tone} interactive className={cn(touch && "h-11")}>
+    <Chip asChild tone={tone} interactive>
       <button
         type="button"
         aria-label={label}

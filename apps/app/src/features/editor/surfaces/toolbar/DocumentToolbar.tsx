@@ -55,7 +55,7 @@ import type {
 } from "@/features/editor/comments/useCommentMarginState";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
-import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
+import { ToolbarButton, ToolbarControlTooltip } from "./ToolbarButton";
 import {
   canRedoDocument,
   canUndoDocument,
@@ -835,14 +835,11 @@ function MenuTrigger({
       <Button
         {...rest}
         type="button"
-        variant="ghost"
+        variant="quiet"
         size="xs"
         aria-label={label}
         aria-disabled={blocked || undefined}
-        className={cn(
-          "gap-px px-1 has-[>svg]:px-1 coarse:min-w-11",
-          toolbarControlClass({ blocked }),
-        )}
+        className="gap-px px-1 has-[>svg]:px-1 coarse:min-w-11"
       >
         <Icon className="size-3.5" aria-hidden />
         <ChevronDown className="size-2.5 text-muted-foreground" aria-hidden />

@@ -85,7 +85,7 @@ export function ReviewBar() {
   return (
     <div
       data-review-bar={mode.documentId}
-      className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border border-border bg-card px-1.5 py-1 shadow-float"
+      className="surface-float pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl px-1.5 py-1"
     >
       <ReviewStepper
         count={total}
