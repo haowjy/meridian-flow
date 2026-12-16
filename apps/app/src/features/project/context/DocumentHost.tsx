@@ -48,6 +48,7 @@ import {
   POPOUT_DOCUMENT_PRESENTATION,
 } from "./document-presentation";
 import { recentOpening } from "./recent-opening";
+import { useDocumentStanding } from "./use-document-standing";
 import { useDocumentLiveness } from "./use-draft-only-presentation";
 import {
   type IdentityCommitOwnership,
@@ -459,6 +460,7 @@ export function TrashedDocumentHost({
   place?: "main" | "side";
   toolbarLeading?: ReactNode;
 }) {
+  const deleted = useDocumentStanding(projectId, documentId).kind === "deleted";
   return (
     <div className="flex h-full min-h-0 flex-col">
       {toolbarLeading ? (
@@ -467,21 +469,27 @@ export function TrashedDocumentHost({
         </div>
       ) : null}
       <div className="min-h-0 flex-1">
-        <SurfaceErrorBoundary
-          onReset={trashedDocumentLazy.reset}
-          fallback={(retry) => (
-            <MainSurface joined className="h-full">
-              <SurfaceLoadFailure
-                title={<Trans>Couldn’t open this document</Trans>}
-                onRetry={retry}
-              />
-            </MainSurface>
-          )}
-        >
-          <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
-            <LazyTrashedDocument projectId={projectId} documentId={documentId} place={place} />
-          </Suspense>
-        </SurfaceErrorBoundary>
+        {deleted ? (
+          <MainSurface joined className="p-4 text-sm text-muted-foreground">
+            <Trans>No longer available</Trans>
+          </MainSurface>
+        ) : (
+          <SurfaceErrorBoundary
+            onReset={trashedDocumentLazy.reset}
+            fallback={(retry) => (
+              <MainSurface joined className="h-full">
+                <SurfaceLoadFailure
+                  title={<Trans>Couldn’t open this document</Trans>}
+                  onRetry={retry}
+                />
+              </MainSurface>
+            )}
+          >
+            <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
+              <LazyTrashedDocument projectId={projectId} documentId={documentId} place={place} />
+            </Suspense>
+          </SurfaceErrorBoundary>
+        )}
       </div>
     </div>
   );

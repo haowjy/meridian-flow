@@ -264,7 +264,8 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     !movedTo &&
     trees.isComplete &&
     standing.kind !== "in-trash" &&
-    standing.kind !== "purged";
+    standing.kind !== "purged" &&
+    standing.kind !== "deleted";
   const boundDocumentId = itemKey ? (closingDocumentId ?? null) : abandoned ? null : rememberedId;
   const replayAddress = useMemo(
     () =>
@@ -382,7 +383,12 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     }
     if (!resolved) {
       if (!isComplete || draftItem === undefined) return undefined;
-      if (endUndecided && standing.kind !== "in-trash" && standing.kind !== "purged")
+      if (
+        endUndecided &&
+        standing.kind !== "in-trash" &&
+        standing.kind !== "purged" &&
+        standing.kind !== "deleted"
+      )
         return undefined;
       return { kind: "absent" };
     }
@@ -428,7 +434,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     ? null
     : movedTo
       ? "follow"
-      : standing.kind === "purged"
+      : standing.kind === "purged" || standing.kind === "deleted"
         ? "trash"
         : standing.kind === "in-trash"
           ? retained

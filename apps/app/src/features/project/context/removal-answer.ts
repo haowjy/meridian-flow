@@ -15,6 +15,7 @@ export function removalAnswer(standing: DocumentStanding): RemovalAnswer | undef
       return AVAILABLE;
     case "in-trash":
       return IN_TRASH;
+    case "deleted":
     case "purged":
     case "not-in-list":
       return GONE;

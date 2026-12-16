@@ -14,6 +14,11 @@ A document in no view has neither a Live nor a draft row. Work purge can leave a
 document in no view without sending it to Trash. The [content lifecycle](../../context/.context/state-machines.md)
 shows when either kind can be released.
 
+Space and account `.mars/packages/` placements use the same delete, Undo, and
+retention records as ordinary files. Writer-facing Trash reads, Restore and
+Delete forever exclude those paths. A deleted package file has no Trash
+preview; a fresh import does not touch the removed identity.
+
 A chapter's Live delete takes its comments, even outside the deleted subtree.
 Derive the chapter before writing the new placements; after that, the tree list's
 delete entry is the authority for the Trash batch. Restore and purge use that recorded
