@@ -172,15 +172,18 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
           ? { kind: "work", workHandle }
           : undefined,
     };
+    const waitingForLineage = Boolean(rootThreadId && !rootThreadRef);
     const results = {} as Record<S, TreeViewResult>;
     for (const scheme of schemes) {
       const { view } = scheme === "space" ? version : LIVE_VERSION;
       const { session, snapshot } =
         scheme === "home" ? account : scheme === "scratch" ? scratch : project;
+      // A bare Scratch URI cannot identify a chat's file while its handle is loading.
+      const addressReady = scheme !== "scratch" || !waitingForLineage;
       results[scheme] = {
         readOnly: snapshot?.readOnly,
         tree:
-          session && snapshot
+          addressReady && session && snapshot
             ? buildTreeView({
                 list: session.list,
                 projection: session.replay(view),
@@ -190,12 +193,22 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
                 mount: scheme === "scratch" ? scratchMount : { kind: scheme },
               })
             : null,
-        isComplete: snapshot !== null && listIsReadable(snapshot.status),
+        isComplete: addressReady && snapshot !== null && listIsReadable(snapshot.status),
         isError: snapshot?.status === "denied",
       };
     }
     return results;
-  }, [schemes, project, account, scratch, version, workId, workHandle, rootThreadRef]);
+  }, [
+    schemes,
+    project,
+    account,
+    scratch,
+    version,
+    workId,
+    workHandle,
+    rootThreadId,
+    rootThreadRef,
+  ]);
 }
 
 export const treeRootId = (list: TreeListRef) => loroRoomName({ kind: "tree", list });
