@@ -50,6 +50,8 @@ export function DraftSwitcher({
   const scoped = drafts.filter((draft) => draft.scope);
   const others = drafts.filter((draft) => !draft.scope);
   const showDelete = Boolean(onDeleteDraft && showing === "draft");
+  // With one draft "Draft" says it all; with several, the chip names which one is on screen.
+  const chipName = showing === "draft" && drafts.length > 1 ? currentDraftName : undefined;
 
   return (
     <DropdownMenu>
@@ -60,7 +62,7 @@ export function DraftSwitcher({
           dense
           tone={showing === "draft" ? "jade" : "neutral"}
           className={cn(
-            "min-w-[4.25rem] justify-between",
+            "min-w-[4.25rem] max-w-[10rem] justify-between",
             touch &&
               "h-8 px-2.5 text-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']",
           )}
@@ -76,7 +78,9 @@ export function DraftSwitcher({
               {label}
               {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
             </span>
-            <span>{showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>}</span>
+            <span className="min-w-0 truncate">
+              {chipName ?? (showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>)}
+            </span>
             <ChooserMark className="-mr-0.5" />
           </button>
         </Chip>
