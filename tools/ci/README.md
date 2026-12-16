@@ -201,10 +201,10 @@ For coverage-drift proof, temporarily add a script that prints a marker and an e
 and observe the marker. Make it exit nonzero and confirm both runners propagate
 failure. Restore both files afterward.
 
-For the required-status contract, push a temporary failing unit test on a non-draft
-PR. Wait for CI and inspect `gh run view <run-id> --json jobs`: the failing shard
+For the required-status contract, push a temporary failing unit test to a branch and
+start CI on it by hand (`gh workflow run CI --ref <branch>`); CI does not run on PRs. Wait for it and inspect `gh run view <run-id> --json jobs`: the failing shard
 and `quality` must both report `failure`, not `skipped`. Revert the temporary
-commit, push, and require all jobs green before marking ready. Record both run
+commit, push, and rerun it until all jobs are green. Record both run
 URLs and each job's start/end timestamps. This real Actions probe covers the
 dependency aggregation and `always()` behavior a local shell test cannot prove.
 
