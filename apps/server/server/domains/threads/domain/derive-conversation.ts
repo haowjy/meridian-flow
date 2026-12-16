@@ -282,7 +282,7 @@ export async function forkThreadAgent(
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        // A collaborator's fork is theirs: it never writes into the source writer's draft.
+        // In No Work, a collaborator must leave the source draft behind.
         draftId: own
           ? (input.draftId ?? lockedSource.draftId)
           : input.draftId && input.draftId !== lockedSource.draftId

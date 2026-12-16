@@ -601,8 +601,6 @@ export function ChatView({
       {
         ...base,
         kind: "fork",
-        // A collaborator's fork never writes into the source writer's draft: it gets a named
-        // Work's default draft, or its own in No Work.
         draftId: !isSharedReadOnly
           ? activeThread.draftId
           : activeWork && !activeWork.isNoWork && activeWork.draftId
