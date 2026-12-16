@@ -9,6 +9,7 @@ import {
   useProjectScope,
   useShownWorkDraft,
   writeProjectScope,
+  writeShownWorkDraft,
   writeTreeVersionChoice,
 } from "@/client/project-shell/store";
 import { useWorkDrafts, type WorkDraftsState } from "@/client/query/draft-commands";
@@ -47,14 +48,17 @@ export function useWorkScope(projectId: string) {
   const noWorkId = works.noWork?.id ?? null;
   const { workId } = useWorkScopeState(projectId);
   const setWorkId = useCallback(
-    (id: string, version?: TreeVersionChoice) => {
-      if (id === workId) {
+    (id: string, view?: TreeVersionChoice | { draftId: string }) => {
+      const draftId = typeof view === "object" ? view.draftId : null;
+      const version = typeof view === "object" ? "draft" : view;
+      if (id === workId && !draftId) {
         if (version) writeTreeVersionChoice(accountId, projectId, version);
         return;
       }
       const state = workStateIn(works, id);
       const work = state.kind !== "unknown" && !state.work.isNoWork ? state.work : null;
-      enterScope(queryClient, accountId, projectId, work?.draftId ?? null);
+      enterScope(queryClient, accountId, projectId, draftId ?? work?.draftId ?? null);
+      if (work && draftId) writeShownWorkDraft(accountId, projectId, { workId: work.id, draftId });
       writeTreeVersionChoice(
         accountId,
         projectId,
