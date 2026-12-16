@@ -1954,6 +1954,20 @@ CREATE TRIGGER threads_notify_file_access
   AFTER INSERT OR DELETE OR UPDATE OF visibility, deleted_at, draft_id, created_by_user_id
   ON public.threads FOR EACH ROW EXECUTE FUNCTION public.notify_thread_file_access();
 
+CREATE FUNCTION public.notify_draft_file_access() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  PERFORM pg_notify('file_access_changed', json_build_object('draftId', NEW.id)::text);
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER drafts_notify_file_access
+  AFTER UPDATE OF work_id, deleted_at ON public.drafts
+  FOR EACH ROW WHEN ((OLD.work_id, OLD.deleted_at) IS DISTINCT FROM (NEW.work_id, NEW.deleted_at))
+  EXECUTE FUNCTION public.notify_draft_file_access();
+
 CREATE FUNCTION public.mint_work_default_draft() RETURNS trigger
     LANGUAGE plpgsql
     AS $$

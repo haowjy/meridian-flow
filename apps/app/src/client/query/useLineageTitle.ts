@@ -22,7 +22,7 @@ export function useLineage(
   const stored = useQuery({
     queryKey: ["projects", projectId, "lineage", rootThreadId],
     queryFn: ({ signal }) => getContextLineage(projectId as string, rootThreadId as string, signal),
-    enabled: projectReadEnabled(Boolean(projectId && rootThreadId && threads)),
+    enabled: projectReadEnabled(Boolean(projectId && rootThreadId && threads && !live)),
     staleTime: 60_000,
     retry: false,
   });

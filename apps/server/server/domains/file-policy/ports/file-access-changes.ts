@@ -9,7 +9,7 @@ const appChange = z.union([
   z.object({ mountOriginId: z.string(), mountTargetId: z.string() }),
 ]);
 
-// Thread keys are emitted by threads_notify_file_access in the database baseline.
+// Lineage and draft keys are emitted by triggers in the database baseline.
 const fileAccessChange = z.union([
   appChange,
   z.object({ rootThreadId: z.string() }),
@@ -39,7 +39,7 @@ export function ownerAccessKey(owner: { workId: string } | { rootThreadId: strin
   return "workId" in owner ? `work:${owner.workId}` : `lineage:${owner.rootThreadId}`;
 }
 
-/** A No Work draft's rooms: who reaches the draft follows every root chat naming it. */
+/** A draft room hears changes to its audience even when the draft changes owners. */
 export function draftAccessKey(draftId: string): string {
   return `draft:${draftId}`;
 }
