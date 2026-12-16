@@ -7,7 +7,6 @@ import {
   type SaveOutcome,
   shownFindings,
 } from "@meridian/contracts/agents";
-import { packageFileSegment } from "@meridian/contracts/protocol";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
 import {
@@ -441,15 +440,7 @@ export function createPackageSaver(input: {
               const files = { ...savedPackage?.files };
               const problems: Record<string, string> = {};
               for (const path of paths) {
-                const local = path.slice(folder.length);
-                // Tool addresses use the document's tree name; package snapshots use its .md path.
-                const present = (file: string) =>
-                  (pkg && (Object.hasOwn(pkg.files, file) || Object.hasOwn(pkg.problems, file))) ||
-                  (savedPackage && Object.hasOwn(savedPackage.files, file));
-                const slash = local.lastIndexOf("/") + 1;
-                const markdown =
-                  local.slice(0, slash) + packageFileSegment(local.slice(slash), "markdown");
-                const file = !present(local) && present(markdown) ? markdown : local;
+                const file = path.slice(folder.length);
                 if (pkg && Object.hasOwn(pkg.files, file)) files[file] = pkg.files[file];
                 else delete files[file];
                 if (pkg && Object.hasOwn(pkg.problems, file)) problems[file] = pkg.problems[file];

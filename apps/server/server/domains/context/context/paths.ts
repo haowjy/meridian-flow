@@ -13,5 +13,5 @@ export function splitPath(path: string): { dir: string[]; filename: string } {
 }
 
 export function exportFilename(name: string, extension: string, fileType: string): string {
-  return renderFilename(name, fileType === "markdown" ? "md" : extension);
+  return renderFilename(name, extension || (fileType === "markdown" ? "md" : ""));
 }

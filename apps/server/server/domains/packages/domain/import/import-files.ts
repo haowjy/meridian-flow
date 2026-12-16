@@ -1,9 +1,5 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import {
-  packageDocumentFilename,
-  packageFileSegment,
-  renderFilename,
-} from "@meridian/contracts/protocol";
+import { packageDocumentFilename } from "@meridian/contracts/protocol";
 import {
   packageMarkdownCodec,
   serializePackageMarkdown,
@@ -22,7 +18,7 @@ type ImportFileInput = {
 
 // Bump when buildImportFiles changes which files it stores: Update re-translates an
 // import whose translator differs, even at an unchanged commit.
-export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-2`;
+export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-3`;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const ROOT_LICENSE_FILE = /^(?:LICENSE|COPYING|NOTICE)[^/]*$/i;
@@ -52,18 +48,6 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   };
 
   const dropped: { path: string; reason: "non-text" | "too-large" | "unstable-path" }[] = [];
-  const storedPath = (path: string) => {
-    const slash = path.lastIndexOf("/") + 1;
-    const leaf = path.slice(slash);
-    const filename = packageDocumentFilename(leaf);
-    if (!filename.ok) return null;
-    const { name, extension, filetype } = filename.value;
-    const segment = normalEntryName(
-      filetype === "source" ? "folder" : "document",
-      renderFilename(name, extension),
-    );
-    return packageFileSegment(segment, filetype) === leaf ? path.slice(0, slash) + segment : null;
-  };
   const usablePath = (path: string, source: string) => {
     if (
       isPackagePath(path) &&
@@ -91,25 +75,22 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
 
   const files = new Map<string, string>();
   const directories = new Set<string>();
-  const occupied = new Set<string>([IMPORT_RECORD_PATH]);
   const put = (path: string, text: string, source: string) => {
-    const stored = storedPath(path);
-    if (!stored || blocked(path) || blocked(stored)) {
+    const filename = packageDocumentFilename(path.slice(path.lastIndexOf("/") + 1));
+    if (!filename.ok || blocked(path)) {
       dropped.push({ path: source, reason: "unstable-path" });
       return;
     }
-    const markdown = stored !== path;
+    const markdown = filename.value.filetype === "markdown";
     files.set(
       path,
       markdown ? serializePackageMarkdown(packageMarkdownCodec.parse(text).blocks) : text,
     );
-    occupied.add(stored);
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
       directories.add(path.slice(0, end));
     }
   };
-  const isFile = (path: string) =>
-    path === IMPORT_RECORD_PATH || files.has(path) || occupied.has(path);
+  const isFile = (path: string) => path === IMPORT_RECORD_PATH || files.has(path);
   const blocked = (path: string) => {
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
       if (isFile(path.slice(0, end))) return true;

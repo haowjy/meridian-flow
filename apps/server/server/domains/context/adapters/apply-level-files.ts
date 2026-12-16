@@ -2,11 +2,7 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
-import {
-  documentFilenameAt,
-  packageFileSegment,
-  sourceAddress,
-} from "@meridian/contracts/protocol";
+import { documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { LIVE, userActor } from "@meridian/project-tree";
@@ -235,13 +231,7 @@ export async function prepareLevelFiles(
         for (const { plan } of trees) {
           for (const { id, source } of plan.documents) {
             const actual = landed.get(id);
-            const slash = actual?.lastIndexOf("/") ?? -1;
-            if (
-              !actual ||
-              actual.slice(0, slash + 1) +
-                packageFileSegment(actual.slice(slash + 1), source.filetype) !==
-                `${root.path}/${source.path}`
-            )
+            if (actual !== `${root.path}/${source.path}`)
               throw new Error(`Package file landed at another path: ${source.path}`);
             results.set(source.path, {
               outcome: "created",

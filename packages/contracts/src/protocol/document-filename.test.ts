@@ -3,7 +3,6 @@ import {
   documentFilenameAt,
   filenameForBinary,
   type NamedRow,
-  packageFileSegment,
   parseDocumentFilename,
   renderFilename,
   storedFilename,
@@ -142,7 +141,7 @@ const stored = (raw: string, current?: NamedRow) => {
   return result.ok ? result.name : `refused: ${result.message}`;
 };
 
-it("projects only Markdown package documents from a tree stem to a physical .md path", () => {
+it("keeps literal filenames for Markdown and source documents in packages", () => {
   for (const [scheme, path] of [
     ["space", ".mars/agents/coder.md"],
     ["home", ".agents/packages/writers/agents/coder.md"],
@@ -150,9 +149,8 @@ it("projects only Markdown package documents from a tree stem to a physical .md 
     const result = documentFilenameAt(sourceAddress(scheme, path));
     expect(result).toEqual({
       ok: true,
-      value: { name: "coder", extension: "", filetype: "markdown" },
+      value: { name: "coder", extension: "md", filetype: "markdown" },
     });
-    expect(packageFileSegment("coder~abcd", "markdown")).toBe("coder.md~abcd");
   }
   for (const [scheme, path] of [
     ["space", ".mars/packages/writers/mars.toml"],

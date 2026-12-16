@@ -171,7 +171,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
       writer.create(LIVE, actor, {
         kind: "document",
         parent: folderId,
-        name: "prose",
+        name: "prose.md",
         filetype: "markdown",
       });
       writer.create(LIVE, actor, {
