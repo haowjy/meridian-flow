@@ -71,19 +71,16 @@ function snippetForBlock(text: string): FindingSnippet {
   };
 }
 
-/** The flagged phrase with a little of its sentence on each side, so a row reads on its own. */
+/** Leads with the flagged phrase, so its squiggle sits on the row's first line. */
 function snippetForFinding(text: string, finding: FlaggedSpan): FindingSnippet {
   const flat = (value: string) => value.replace(/\s+/g, " ");
-  const sentenceStart = Math.max(
-    text.lastIndexOf(". ", finding.start),
-    text.lastIndexOf("! ", finding.start),
-    text.lastIndexOf("? ", finding.start),
-  );
-  const leadFrom = Math.max(sentenceStart < 0 ? 0 : sentenceStart + 2, finding.start - 40);
-  let before = flat(text.slice(leadFrom, finding.start)).trimStart();
-  if (leadFrom > 0 && leadFrom > sentenceStart + 2) before = `…${before.replace(/^\S*\s/, "")}`;
-  const after = flat(text.slice(finding.end, finding.end + 120));
-  return { before, phrase: flat(text.slice(finding.start, finding.end)), after };
+  const lead = text.slice(0, finding.start).trimEnd();
+  const atSentenceStart = lead === "" || /[.!?]["”’)]?$/.test(lead);
+  return {
+    before: atSentenceStart ? "" : "…",
+    phrase: flat(text.slice(finding.start, finding.end)).trim(),
+    after: flat(text.slice(finding.end, finding.end + 120)),
+  };
 }
 
 function strongestFinding(findings: readonly FlaggedSpan[]): FlaggedSpan | undefined {
@@ -519,6 +516,11 @@ export function useProseCheckController({
     [documentCheck],
   );
 
+  const handleIgnoreParagraph = useCallback(
+    (blockId: string) => documentCheck.ignoreAll([blockId]),
+    [documentCheck],
+  );
+
   const handleRestoreIgnored = useCallback(() => {
     documentCheck.restoreAll();
   }, [documentCheck]);
@@ -565,6 +567,7 @@ export function useProseCheckController({
           onJumpToParagraph={handleJumpToParagraph}
           onSendFindings={handleSendFindings}
           onIgnoreFindings={handleIgnoreFindings}
+          onIgnoreParagraph={handleIgnoreParagraph}
           onRestoreIgnored={handleRestoreIgnored}
           onOpenSettings={handleOpenSettings}
         />

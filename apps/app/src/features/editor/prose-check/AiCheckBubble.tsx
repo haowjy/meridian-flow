@@ -72,6 +72,7 @@ type AiCheckBubbleProps = {
   onJumpToParagraph: (blockId: string, finding?: FlaggedSpan) => void;
   onSendFindings: (items: readonly ElevatedParagraphItem[]) => void;
   onIgnoreFindings: (items: readonly ElevatedParagraphItem[]) => void;
+  onIgnoreParagraph: (blockId: string) => void;
   onRestoreIgnored: () => void;
   onOpenSettings: () => void;
 };
@@ -91,6 +92,7 @@ export function AiCheckBubble({
   onJumpToParagraph,
   onSendFindings,
   onIgnoreFindings,
+  onIgnoreParagraph,
   onRestoreIgnored,
   onOpenSettings,
 }: AiCheckBubbleProps) {
@@ -369,6 +371,7 @@ export function AiCheckBubble({
               badge={`${item.pct}%`}
               band={item.band}
               onClick={() => onJumpToParagraph(item.block.blockId, item.finding)}
+              onIgnore={() => onIgnoreParagraph(item.block.blockId)}
             />
           ))}
           {nextPending ? (
@@ -570,47 +573,62 @@ function FindingJumpRow({
   badge,
   band,
   onClick,
+  onIgnore,
 }: {
   snippet: FindingSnippet;
   meta?: React.ReactNode;
   badge: string;
   band: "high" | "moderate" | "pending";
   onClick: () => void;
+  onIgnore?: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="focus-ring flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-fill"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="line-clamp-2 pb-[3px] text-xs leading-[1.6] text-muted-foreground">
-          {snippet.before}
-          {snippet.phrase ? (
-            <span
-              className={cn(
-                "text-foreground underline decoration-wavy decoration-[1.25px] underline-offset-2",
-                band === "high" ? "decoration-cinnabar/70" : "decoration-warning/80",
-              )}
-            >
-              {snippet.phrase}
-            </span>
-          ) : null}
-          {snippet.after}
-        </div>
-        {meta ? <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div> : null}
-      </div>
-      <span
-        className={cn(
-          "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
-          band === "high" && "bg-destructive-tint text-cinnabar",
-          band === "moderate" && "bg-warning-tint text-warning-ink",
-          band === "pending" && "bg-ink-fill text-muted-foreground",
-        )}
+    <div className="group relative flex items-start rounded-md transition-colors hover:bg-ink-fill">
+      <button
+        type="button"
+        onClick={onClick}
+        className="focus-ring flex min-w-0 flex-1 items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left"
       >
-        {badge}
-      </span>
-    </button>
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 text-xs leading-normal text-muted-foreground">
+            {snippet.before}
+            {snippet.phrase ? (
+              <span
+                className={cn(
+                  "text-foreground underline decoration-wavy decoration-[1.25px] underline-offset-2",
+                  band === "high" ? "decoration-cinnabar/70" : "decoration-warning/80",
+                )}
+              >
+                {snippet.phrase}
+              </span>
+            ) : null}
+            {snippet.after}
+          </div>
+          {meta ? <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div> : null}
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
+            onIgnore && "group-focus-within:invisible group-hover:invisible",
+            band === "high" && "bg-destructive-tint text-cinnabar",
+            band === "moderate" && "bg-warning-tint text-warning-ink",
+            band === "pending" && "bg-ink-fill text-muted-foreground",
+          )}
+        >
+          {badge}
+        </span>
+      </button>
+      {onIgnore ? (
+        <Button
+          variant="quiet"
+          size="meta"
+          onClick={onIgnore}
+          className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+        >
+          <Trans>Ignore</Trans>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
