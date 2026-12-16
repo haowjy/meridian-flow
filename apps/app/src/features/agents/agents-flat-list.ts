@@ -18,7 +18,7 @@ import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { findingSentence } from "./findings";
 import { importName, packageFolderOf, packageTitleOf, statusOf } from "./package-reference";
 
-export type FlatAgentRowState = "clean" | "last-good-error" | "unavailable" | "hidden";
+export type FlatAgentRowState = "clean" | "last-good-error" | "unavailable";
 
 export type FlatAgentRow = {
   key: string;
@@ -34,7 +34,6 @@ export type FlatAgentRow = {
   pkgStatus: AgentPackageStatus | undefined;
   unsaved: boolean;
   state: FlatAgentRowState;
-  hiddenBy: AgentLevel | null;
   errorMessages: string[];
   collisionLabel: string | null;
 };
@@ -47,17 +46,6 @@ export function scopeLabelOf(level: AgentLevel): string {
       return t`All my Spaces`;
     case "builtin":
       return t`Built in`;
-  }
-}
-
-export function hiddenBySentence(slug: string, by: AgentLevel): string {
-  switch (by) {
-    case "project":
-      return t`Replaced by ${slug} in This Space`;
-    case "user":
-      return t`Replaced by ${slug} in All my Spaces`;
-    case "builtin":
-      return t`Replaced by ${slug} in Flow`;
   }
 }
 
@@ -116,8 +104,6 @@ function makeRow({
     state = "unavailable";
   } else if (hasFileError && fileStatus?.saved) {
     state = "last-good-error";
-  } else if (fileStatus?.hiddenBy) {
-    state = "hidden";
   }
 
   const errorMessages = [
@@ -139,7 +125,6 @@ function makeRow({
     pkgStatus,
     unsaved,
     state,
-    hiddenBy: fileStatus?.hiddenBy ?? null,
     errorMessages,
     collisionLabel: null,
   };
@@ -284,7 +269,7 @@ export function buildFlatAgentRows({
     ...collectLevelRows("project", projectTree, statusByKey, files),
     ...collectLevelRows("user", userTree, statusByKey, files),
     ...builtins,
-  ];
+  ].filter(({ fileStatus }) => !fileStatus?.hiddenBy);
 
   rows.sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "agent" ? -1 : 1;
