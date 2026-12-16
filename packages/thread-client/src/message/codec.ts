@@ -1,6 +1,5 @@
 import { type MarkupCodec, markdownCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
-import type { MessageDoc } from "./types";
 
 type DocumentSchema = ReturnType<typeof buildDocumentSchema>;
 
@@ -14,12 +13,6 @@ export const COMPOSER_MARKS: ReadonlySet<string> = new Set([
   "strike",
   "link",
 ]);
-
-export function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (node?.type !== "paragraph") return false;
-  if (node.attrs?.level != null) return false;
-  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
-}
 
 export function messageDocumentSchema(): DocumentSchema {
   if (!cachedSchema) cachedSchema = buildDocumentSchema();

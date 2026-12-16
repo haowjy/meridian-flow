@@ -2,13 +2,7 @@ import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { HandBackResult } from "@meridian/contracts/threads";
 import { UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
-import {
-  COMPOSER_MARKS,
-  createSentinel,
-  isPlainParagraph,
-  messageMarkdownCodec,
-  type Sentinel,
-} from "./codec";
+import { COMPOSER_MARKS, createSentinel, messageMarkdownCodec, type Sentinel } from "./codec";
 import { referenceNode } from "./occurrences";
 import type { MessageDoc, MessageInlineNode, MessageMark } from "./types";
 
@@ -211,18 +205,8 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
             .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
             .map((entry) => entry.body)
             .join("\n\n");
-      emitted = raw.split(/\r?\n/).map((line) => {
-        const content = expandText(line, placeholders, sentinel);
-        return content.length ? { type: "paragraph", content } : { type: "paragraph" };
-      });
-    }
-    if (index > 0 && isPlainParagraph(out.at(-1)) && isPlainParagraph(emitted[0])) {
-      const prevRange = parsed.blockRanges[index - 1] ?? null;
-      const blankLines =
-        prevRange && range
-          ? Math.max(0, (markdown.slice(prevRange.to, range.from).match(/\n/g)?.length ?? 1) - 1)
-          : 1;
-      for (let i = 0; i < blankLines; i += 1) out.push({ type: "paragraph" });
+      const content = expandText(raw.replace(/\r\n?/g, "\n"), placeholders, sentinel);
+      emitted = [content.length ? { type: "paragraph", content } : { type: "paragraph" }];
     }
     out.push(...emitted);
   });
@@ -231,10 +215,9 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
 
 export function composerDocFromHandedBack(handedBack: HandBackResult["handedBack"]): MessageDoc {
   const content: MessageDoc[] = [];
-  handedBack.forEach((message, index) => {
-    if (index) content.push({ type: "paragraph" });
+  for (const message of handedBack) {
     content.push(...blocksOf(message.blocks));
-  });
+  }
   return { type: "doc", content: content.length ? content : [{ type: "paragraph" }] };
 }
 
@@ -253,5 +236,5 @@ function hasContent(node: MessageDoc): boolean {
 export function prependMessageDoc(returned: MessageDoc, current: MessageDoc | null): MessageDoc {
   const above = returned.content ?? [];
   if (!current || !hasContent(current)) return { type: "doc", content: above };
-  return { type: "doc", content: [...above, { type: "paragraph" }, ...(current.content ?? [])] };
+  return { type: "doc", content: [...above, ...(current.content ?? [])] };
 }
