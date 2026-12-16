@@ -14,9 +14,11 @@ import { useOptionalDraftReview } from "@/features/draft-review/DraftReviewProvi
 import {
   landed,
   landingOf,
+  setReviewSideSwapped,
   useDraftPage,
   useReviewLayout,
   useReviewMode,
+  useReviewSideSwapped,
   useReviewSurface,
 } from "@/features/draft-review/review-mode";
 import { referenceOf, useReviewReference } from "@/features/draft-review/use-review-reference";
@@ -34,6 +36,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     zeroSnapshot,
   );
   const layout = useReviewLayout();
+  const swapped = useReviewSideSwapped();
   const surface = useReviewSurface();
   const pane = usePanePlace();
   const rows = useRef<readonly ReviewRow[] | null>(null);
@@ -58,6 +61,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   const reference = useReviewReference(mode);
   const against = reference?.kind ?? "live";
   const referenceDocs = reference && reference.kind !== "live" ? reference.docs : null;
+  const referenceLabel = useReferenceLabel(mode);
 
   const closeIfEmpty = () => {
     const { mode } = latest.current;
@@ -95,9 +99,12 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     };
     const config: ReviewChangesConfig = {
       layout: reviewing ? layout : "count",
+      swapped,
       against,
       target,
       reference: referenceDocs,
+      referenceLabel,
+      draftLabel: t`Draft`,
       draftId,
       focus: changeId,
       hidden,
@@ -112,6 +119,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
         restyled: t`Style`,
         commented: t`Comment`,
         image: t`Image`,
+        swapColumns: t`Swap columns`,
       },
       press,
       take: (row) => {
@@ -122,6 +130,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
         editor.view.focus();
       },
       focusRow: (row) => latest.current.mode?.focus(row.id),
+      swapSides: () => setReviewSideSwapped(!swapped),
       onRows: (all) => {
         rows.current = all;
         surface?.publishRows(all.filter((row) => !hidden.has(row.id)));
@@ -156,6 +165,8 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     draftId,
     editor,
     layout,
+    swapped,
+    referenceLabel,
     changeId,
     hidden,
     canApply,
@@ -205,6 +216,18 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
 
 const noSubscription = () => () => {};
 const zeroSnapshot = () => 0;
+
+function useReferenceLabel(mode: ReturnType<typeof useReviewMode>): string {
+  const drafts = useShellTreeVersion()?.workDrafts?.drafts ?? null;
+  const trees = useProjectTrees(mode?.projectId ?? "");
+  if (!mode) return t`Live`;
+  const target = referenceOf(mode.target);
+  if (target.kind === "live") return t`Live`;
+  if (target.kind === "file") {
+    return trees.find(target.documentId)?.file.name || t`File`;
+  }
+  return drafts?.find((draft) => draft.id === target.draftId)?.name || t`Draft`;
+}
 
 function useTargetGone(mode: ReturnType<typeof useReviewMode>): boolean {
   const drafts = useShellTreeVersion()?.workDrafts?.drafts ?? null;
