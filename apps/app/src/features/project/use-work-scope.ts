@@ -6,7 +6,6 @@ import { enterScope, followSidebarVersion } from "@/client/project-shell/documen
 import {
   NO_SCOPE,
   type ShownWorkDraft,
-  type TreeVersionChoice,
   useProjectScope,
   useShownWorkDraft,
   writeProjectScope,
@@ -49,18 +48,15 @@ export function useWorkScope(projectId: string) {
   const noWorkId = works.noWork?.id ?? null;
   const { workId } = useWorkScopeState(projectId);
   const setWorkId = useCallback(
-    (id: string, version?: TreeVersionChoice) => {
-      if (id === workId) {
-        if (version) writeTreeVersionChoice(accountId, projectId, version);
-        return;
-      }
+    (id: string) => {
+      if (id === workId) return;
       const state = workStateIn(works, id);
       const work = state.kind !== "unknown" && !state.work.isNoWork ? state.work : null;
       enterScope(queryClient, accountId, projectId, work?.draftId ?? null);
       writeTreeVersionChoice(
         accountId,
         projectId,
-        version ?? (work?.defaultAiWriteMode === "draft" ? "draft" : "live"),
+        work?.defaultAiWriteMode === "draft" ? "draft" : "live",
       );
       writeProjectScope(accountId, projectId, id === noWorkId ? NO_SCOPE : id);
     },

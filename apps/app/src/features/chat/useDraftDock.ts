@@ -6,7 +6,7 @@ import { useDraftNotice } from "@/features/draft-review/CommandNotice";
 import { hasApply } from "@/features/draft-review/tree-line";
 import { useBoundWorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-store";
-import { useShowWorkDraft, useWorkScope } from "@/features/project/use-work-scope";
+import { useShowWorkDraft } from "@/features/project/use-work-scope";
 
 export type DraftDockModel = ReturnType<typeof useDraftDock>;
 
@@ -32,7 +32,6 @@ export function useDraftDock({
   const notice = here;
   const ownerDrafts = useOwnerDrafts(projectId, draftId);
   const listed = ownerDrafts.files ?? [];
-  const { setWorkId } = useWorkScope(projectId);
   const showWorkDraft = useShowWorkDraft(projectId);
 
   const queryClient = useQueryClient();
@@ -58,8 +57,7 @@ export function useDraftDock({
     mounted: files.length > 0 || notice !== null,
     more,
     showChanges: () => {
-      if (work?.isNoWork) setWorkId(work.id, "draft");
-      else if (work) showWorkDraft({ workId: work.id, draftId });
+      if (work) showWorkDraft({ workId: work.id, draftId });
       useSidebarTabs.getState().reveal("space", "changes", work?.id);
     },
     canApply: applicable.length > 0,

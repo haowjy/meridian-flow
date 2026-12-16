@@ -28,7 +28,8 @@ journal in order with surrounding messages. Picking a Work in the new-chat
 composer keeps the mode on screen.
 
 The same menu chooses the chat's draft: Auto-apply, then the Work's drafts, then
-New draft (No Work chats get only Auto-apply and Draft). Picking a draft while on
+New draft. Drafts exist only in Works, so a No Work chat writes with Auto-apply
+and its composer has no Auto-apply/Draft chip. Picking a draft while on
 Auto-apply sends both the mode switch and `PUT /threads/:id/draft`. Composer choices
 never change the sidebar's Work, draft or Live/Draft choice: what the writer looks
 at and where a chat writes are separate choices, so switching chats never moves
