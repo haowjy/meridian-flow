@@ -141,24 +141,13 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
           }
           if ("target" in inverse) files[path] = inverse;
           else if (sha256(text) === inverse.digest) {
-            files[path] = { base: text, documentId: inverse.documentId };
+            files[path] = {
+              base: text,
+              documentId: inverse.documentId,
+              keepWithFolder: path === folderAt(path) + MANIFEST_PATH,
+            };
           } else keptEdits = true;
         }
-        // A draft left by Undo should still have the manifest needed to Save it.
-        const drafts = new Set<string>();
-        for (const path of [...Object.keys(live.files), ...Object.keys(live.problems)]) {
-          const folder = folderAt(path);
-          if (
-            ownedFolders.has(folder) &&
-            path !== folder + IMPORT_RECORD_PATH &&
-            path !== folder + MANIFEST_PATH &&
-            (!files[path] || files[path].target !== undefined)
-          )
-            drafts.add(folder);
-        }
-        for (const folder of drafts) delete files[folder + MANIFEST_PATH];
-        keptEdits ||= drafts.size > 0;
-
         const prepared = await levelFiles.prepareFiles({ ...scope, files });
         const result = await prepared.applyFiles();
         keptEdits ||= Object.values(result).some(

@@ -157,6 +157,19 @@ export async function prepareLevelFiles(
         }
       }
 
+      for (const { path, keepWithFolder } of edits) {
+        const result = results.get(path);
+        if (!keepWithFolder || result?.outcome !== "deleted" || !result.documentId) continue;
+        const prefix = path.slice(0, path.lastIndexOf("/") + 1);
+        const survives = [...paths.byPath].some(
+          ([other, docs]) =>
+            other !== path && other.startsWith(prefix) && docs.some(({ id }) => !deleted.has(id)),
+        );
+        if (!survives) continue;
+        deleted.delete(result.documentId);
+        results.set(path, { ...result, outcome: "kept" });
+      }
+
       // These plans contain only file roots; dropping a root here never needs to rebind another file.
       const trees = bound.flatMap(({ plan, contents }) => {
         const documents = plan.documents.filter(({ source }) => vacant.has(source.path));
