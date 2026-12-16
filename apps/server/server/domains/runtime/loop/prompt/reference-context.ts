@@ -149,6 +149,28 @@ export async function loadReferenceReads(input: {
   return { blocks: updated, evidence };
 }
 
+export interface ReferenceAttachment {
+  text: string;
+  media: JsonValue | undefined;
+}
+
+export function referenceAttachments(blocks: readonly Block[]): ReferenceAttachment[] {
+  const attached = new Set<string>();
+  const attachments: ReferenceAttachment[] = [];
+  for (const block of blocks) {
+    const reference = referenceOccurrenceContent(block);
+    if (reference?.kind !== "document" || !reference.read) continue;
+    const key = `${reference.documentId}\0${reference.uri}`;
+    if (attached.has(key)) continue;
+    attached.add(key);
+    attachments.push({
+      text: `Reference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
+      media: reference.read.media,
+    });
+  }
+  return attachments;
+}
+
 export function referenceReadText(result: JsonValue): string {
   if (typeof result === "string") return result;
   return isAgentEditResultEnvelope(result)

@@ -1,5 +1,5 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
-import { referenceOccurrenceContent, userTurnRuns } from "@meridian/contracts/protocol";
+import { userTurnRuns } from "@meridian/contracts/protocol";
 import type {
   Block,
   StoredMediaPart,
@@ -33,7 +33,7 @@ import { systemUpdate } from "../system-update.js";
 import { componentModelText } from "./component-model-text.js";
 import { assembleComposedSystemPrompt, isThreadPromptFrozen } from "./composed-system-prompt.js";
 import { describeMedia } from "./media-context.js";
-import { referenceReadText } from "./reference-context.js";
+import { referenceAttachments } from "./reference-context.js";
 
 export interface BuildContextInput {
   thread: Thread;
@@ -337,26 +337,15 @@ function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[
       if (image?.type === "media" && image.source) parts.push(image as MediaPart);
     }
   }
-  const included = new Set<string>();
   for (const block of blocks) {
-    if (block.blockType === "custom") {
-      const content = block.content as ComponentBlockContent;
-      if (content.kind === "thread-reference") {
-        const modelText = componentModelText(content);
-        if (modelText) parts.push(text(`\n\n${modelText}`));
-      }
-    }
-    const reference = referenceOccurrenceContent(block);
-    if (reference?.kind !== "document" || !reference.read) continue;
-    const key = `${reference.documentId}\0${reference.uri}`;
-    if (included.has(key)) continue;
-    included.add(key);
-    parts.push(
-      text(
-        `\n\nReference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
-      ),
-    );
-    const media = reference.read.media;
+    if (block.blockType !== "custom") continue;
+    const content = block.content as ComponentBlockContent;
+    if (content.kind !== "thread-reference") continue;
+    const modelText = componentModelText(content);
+    if (modelText) parts.push(text(`\n\n${modelText}`));
+  }
+  for (const { text: readText, media } of referenceAttachments(blocks)) {
+    parts.push(text(`\n\n${readText}`));
     if (typeof media === "string") parts.push(text(`\n${media}`));
     else if (media) parts.push(media as unknown as MediaPart);
   }
