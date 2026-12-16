@@ -48,7 +48,7 @@ export function FindingsChip({
       )}
       <PopoverContent
         align="end"
-        className="w-80 max-w-[calc(100vw-1rem)] p-2"
+        className="z-[60] w-80 max-w-[calc(100vw-1rem)] p-2"
         // React portal clicks bubble up the component tree; stopPropagation here keeps popover clicks from opening the chip's row.
         onClick={(event) => event.stopPropagation()}
       >

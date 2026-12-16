@@ -131,8 +131,8 @@ export function agentCommandDomain(
           const done = new Set(batch.filter(({ state }) => state === "done").map(({ id }) => id));
           void client.cancelQueries(filters).then(() => {
             if (onSettled !== settled) return;
-            const seen = whenRead(client, filters, { cached: true });
-            void client.invalidateQueries({ ...filters, refetchType: "all" });
+            const seen = whenRead(client, filters);
+            void client.invalidateQueries({ ...filters, refetchType: "active" });
             if (done.size) void seen.then(() => driver.observe(({ id }) => done.has(id)));
           });
           for (const { body } of batch) affected.add(body.projectId);

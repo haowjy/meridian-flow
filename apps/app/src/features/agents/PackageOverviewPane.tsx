@@ -241,15 +241,15 @@ export function PackageOverviewPane({
               }
             }}
           />
-        ) : (
+        ) : status ? (
           <p className="text-sm text-muted-foreground">
-            {status?.state === "removed" ? (
+            {status.state === "removed" ? (
               <Trans>Removed. Save to stop using it.</Trans>
             ) : (
               <Trans>No Agents or skills in this package yet.</Trans>
             )}
           </p>
-        )}
+        ) : null}
       </div>
     </PaneScrollBody>
   );

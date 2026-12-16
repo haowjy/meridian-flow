@@ -20,6 +20,7 @@ import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { ActionNotice } from "@/components/app/ActionNotice";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
 import {
   closeAgentsManager,
@@ -81,6 +82,7 @@ export function PackageActionReceipts({
   onOpenFile,
   onCompareFile,
   className,
+  itemClassName,
 }: {
   projectId: string;
   surface: Exclude<AgentActionSurface, "chat">;
@@ -88,6 +90,7 @@ export function PackageActionReceipts({
   onOpenFile?: OpenFile;
   onCompareFile?: CompareFile;
   className?: string;
+  itemClassName?: string;
 }) {
   const actions = useAgentCommands(projectId, surface);
   const heads = useAgentFiles(projectId)?.actionHeads;
@@ -170,7 +173,11 @@ export function PackageActionReceipts({
             : [];
         const dismiss = () => actions.dismiss(record.id);
         return (
-          <div key={record.lanes[0]} data-agent-receipt={surface}>
+          <div
+            key={record.lanes[0]}
+            data-agent-receipt={surface}
+            className={cn(itemClassName, itemClassName && dependencies.length > 0 && "rounded-2xl")}
+          >
             <ActionNotice
               name={target}
               sentence={target ? (name) => t`${sentence}: ${name}` : sentence}
