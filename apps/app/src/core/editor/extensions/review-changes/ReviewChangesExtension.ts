@@ -1,23 +1,34 @@
 import { t } from "@lingui/core/macro";
 import { type RoomDocs, readDocument, type ShapeBlock } from "@meridian/document-model";
-import { blocksOf, inlineNodes, loroSyncKey, nodeOf } from "@meridian/loro-prosemirror";
+import {
+  blockOf,
+  blocksOf,
+  inlineNodes,
+  loroSyncKey,
+  nodeOf,
+  REMOTE_META,
+} from "@meridian/loro-prosemirror";
 import { nestNodes } from "@meridian/prosemirror-schema";
 import { type Editor, Extension } from "@tiptap/core";
 import { DOMSerializer, type Node, type Schema } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { AddMarkStep, RemoveMarkStep, ReplaceStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 import { PropertiesReviewView } from "@/components/properties/PropertiesReviewView";
 import { nestingAttrs } from "../nesting";
 import {
+  allBlocks,
   blockText,
   draftDifferenceRows,
   fileDifferenceRows,
   type ReviewParagraph,
   type ReviewRow,
   reviewRows,
+  sameRowList,
   takenBlockId,
   textHash,
+  updateReviewRows,
 } from "./review-rows";
 
 export type ReviewVerdict = "apply" | "discard";
@@ -48,16 +59,30 @@ export type ReviewChangesConfig = {
   onRows: (rows: readonly ReviewRow[]) => void;
 };
 
+type Reference = {
+  blocks: ShapeBlock[];
+  byId: ReadonlyMap<string, ShapeBlock>;
+  nesting: Nesting;
+};
+
 type ReviewState = {
+  reference: Reference | null;
+  index: ReturnType<typeof reviewRows>["index"] | null;
   config: ReviewChangesConfig | null;
   rows: readonly ReviewRow[];
   decorations: DecorationSet;
 };
 
-type ReviewMeta = { config: ReviewChangesConfig | null } | { rows: readonly ReviewRow[] };
+type ReviewMeta = { config: ReviewChangesConfig | null } | { refresh: true };
 
 export const reviewChangesKey = new PluginKey<ReviewState>("review-changes");
-const SETTLE_MS = 150;
+const inactive: ReviewState = {
+  config: null,
+  reference: null,
+  index: null,
+  rows: [],
+  decorations: DecorationSet.empty,
+};
 
 export function setReviewChanges(view: EditorView, config: ReviewChangesConfig | null): void {
   view.dispatch(
@@ -345,34 +370,34 @@ const textUnchanged = (paragraph: ReviewParagraph) =>
   paragraph.kind === "moved" || paragraph.kind === "restyled" || paragraph.kind === "commented";
 
 /**
- * What a row's widget draws: its target, the reference's text, the words marked, the actions and
+ * What a paragraph widget draws: its target, the reference's text, the words marked, the actions and
  * their labels. A widget whose key holds still is reused as it is, click handlers included, so
  * anything it draws must be in the key.
  */
 function drawnKey(
   row: ReviewRow,
+  paragraph: ReviewParagraph,
   config: ReviewChangesConfig,
   focused: boolean,
   nesting: Nesting,
 ): string {
   const parts = [
     config.target,
+    ...(row.members ?? []),
     String(focused),
     String(row.removed),
     String(config.canApply ?? true),
     String(config.canDiscard ?? true),
     ...Object.values(config.labels),
   ];
-  for (const paragraph of row.paragraphs) {
-    parts.push(
-      paragraph.id,
-      paragraph.kind,
-      paragraph.before ?? "",
-      JSON.stringify(paragraph.reference),
-      JSON.stringify(nesting.get(paragraph.id) ?? null),
-    );
-    for (const word of paragraph.words) parts.push(word.kind, word.text);
-  }
+  parts.push(
+    paragraph.id,
+    paragraph.kind,
+    paragraph.before ?? "",
+    JSON.stringify(paragraph.reference),
+    JSON.stringify(nesting.get(paragraph.id) ?? null),
+  );
+  for (const word of paragraph.words) parts.push(word.kind, word.text);
   return `${row.id}:${textHash(parts.join("\u0000")).toString(36)}`;
 }
 
@@ -494,10 +519,11 @@ function paragraphWidget(
   positions: ReadonlyMap<string, number>,
   nesting: Nesting,
 ) {
+  const frontmatter = isFrontmatterParagraph(paragraph, doc, positions);
   return (view: EditorView) => {
     const wrap = cellOf(row, config, focused, view);
     if (paragraph.kind === "removed") wrap.classList.add("meridian-review-removed");
-    if (isFrontmatterParagraph(paragraph, doc, positions)) {
+    if (frontmatter) {
       appendRemovedProperties(wrap, editor, paragraph);
     } else if (textUnchanged(paragraph)) {
       wrap.append(noteElement(paragraph, config));
@@ -522,11 +548,12 @@ function sideCell(
   positions: ReadonlyMap<string, number>,
   nesting: Nesting,
 ) {
+  const frontmatter = isFrontmatterParagraph(paragraph, doc, positions);
   return (view: EditorView) => {
     const cell = cellOf(row, config, focused, view);
     if (paragraph.kind === "removed") cell.classList.add("meridian-review-removed");
     if (paragraph.kind === "added") cell.classList.add("meridian-review-is-empty");
-    if (isFrontmatterParagraph(paragraph, doc, positions)) {
+    if (frontmatter) {
       if (paragraph.kind === "removed") appendRemovedProperties(cell, editor, paragraph);
       else cell.append(emptyCell());
     } else {
@@ -595,26 +622,27 @@ function buildDecorations(
   state: EditorState,
   config: ReviewChangesConfig,
   rows: readonly ReviewRow[],
-): DecorationSet {
+  reference: Reference,
+  touched?: ReadonlyMap<string, number>,
+): Decoration[] {
   const doc = state.doc;
   const schema = state.schema;
   const side = config.layout === "side";
-  const positions = blockPositions(doc);
+  const positions = touched ?? blockPositions(doc);
   const decorations: Decoration[] = [];
   const rowed = new Set<string>();
-  const reference = referenceOf(state, config);
-  const referenceBlocks = reference ? readDocument(reference) : [];
-  const nesting = nestingOf(referenceBlocks);
+  const { nesting, byId: liveBlocks } = reference;
   let order = -10_000;
 
   for (const row of rows) {
     if (config.hidden.has(row.id)) continue;
     const focused = row.id === config.focus;
     const tone = focused ? " is-focused" : "";
-    const drawn = drawnKey(row, config, focused, nesting);
-    let pairPlaced = false;
 
     row.paragraphs.forEach((paragraph, index) => {
+      if (touched && !touched.has(paragraph.id)) return;
+      const drawn = drawnKey(row, paragraph, config, focused, nesting);
+      const blockId = paragraph.id;
       const inlinePara = !side && canRenderInlineParagraph(paragraph, doc, positions);
       if (side) {
         const before = paragraph.before === null ? undefined : positions.get(paragraph.before);
@@ -637,6 +665,7 @@ function buildDecorations(
           Decoration.widget(at, cell, {
             side: removed ? order++ : -1,
             key,
+            blockId,
             ...reviewCellEvents,
           }),
         );
@@ -657,8 +686,7 @@ function buildDecorations(
             : positions.get(paragraph.id);
         const at =
           before ?? (row.anchor ? positions.get(row.anchor) : undefined) ?? doc.content.size;
-        const withPair = !pairPlaced;
-        if (withPair) pairPlaced = true;
+        const withPair = index === 0;
         decorations.push(
           Decoration.widget(
             at,
@@ -677,6 +705,7 @@ function buildDecorations(
             {
               side: paragraph.kind === "removed" ? order++ : -1,
               key: `review:${paragraph.id}:${String(withPair)}:${drawn}`,
+              blockId,
               ...reviewCellEvents,
             },
           ),
@@ -691,17 +720,22 @@ function buildDecorations(
       rowed.add(paragraph.id);
       const addedBlock = paragraph.kind === "added" ? " meridian-review-added" : "";
       decorations.push(
-        Decoration.node(pos, pos + node.nodeSize, {
-          class: `meridian-review-draft${addedBlock}${tone}`,
-          "data-review-row": row.id,
-        }),
+        Decoration.node(
+          pos,
+          pos + node.nodeSize,
+          {
+            class: `meridian-review-draft${addedBlock}${tone}`,
+            "data-review-row": row.id,
+          },
+          { blockId },
+        ),
       );
-      if (inlinePara && !pairPlaced && hasPairActions(config)) {
-        pairPlaced = true;
+      if (inlinePara && index === 0 && hasPairActions(config)) {
         decorations.push(
           Decoration.widget(pos + node.nodeSize - 1, () => buildPairElement(row, config), {
             side: 1000,
             key: `pair:${drawn}`,
+            blockId,
             ...reviewCellEvents,
           }),
         );
@@ -711,7 +745,9 @@ function buildDecorations(
       const atOffset = createTextMapper(node, pos);
       const spans = addedSpans(paragraph);
       for (const [from, to] of textRanges(atOffset, spans))
-        decorations.push(Decoration.inline(from, to, { class: `meridian-review-ins${tone}` }));
+        decorations.push(
+          Decoration.inline(from, to, { class: `meridian-review-ins${tone}` }, { blockId }),
+        );
 
       if (inlinePara && paragraph.kind === "edited") {
         for (const run of inlineDeletionRuns(paragraph)) {
@@ -719,6 +755,7 @@ function buildDecorations(
           decorations.push(
             Decoration.widget(pmPos, inlineDeletionSpan(run.text, focused), {
               side: -1,
+              blockId,
               key: `del:${row.id}:${paragraph.id}:${run.offset}:${String(focused)}:${textHash(run.text).toString(36)}`,
               ignoreSelection: true,
             }),
@@ -729,8 +766,7 @@ function buildDecorations(
   }
 
   if (side) {
-    const liveBlocks = new Map(referenceBlocks.map((block) => [block.id, block]));
-    doc.forEach((node, offset) => {
+    const unchanged = (node: Node, offset: number) => {
       const id = node.attrs.id;
       if (typeof id === "string" && rowed.has(id)) return;
       const liveBlock = typeof id === "string" ? liveBlocks.get(id) : undefined;
@@ -741,13 +777,20 @@ function buildDecorations(
       decorations.push(
         Decoration.widget(offset, sideReference(schema, liveBlock, node, nesting), {
           side: -1,
+          blockId: id,
           key: `same:${id}:${node.type.name}:${textHash(drawn).toString(36)}`,
           ignoreSelection: true,
         }),
       );
-    });
+    };
+    if (touched) {
+      for (const offset of touched.values()) {
+        const node = doc.nodeAt(offset);
+        if (node && doc.resolve(offset).depth === 0) unchanged(node, offset);
+      }
+    } else doc.forEach(unchanged);
   }
-  return DecorationSet.create(doc, decorations);
+  return decorations;
 }
 
 function referenceOf(state: EditorState, config: ReviewChangesConfig): RoomDocs | null {
@@ -755,19 +798,97 @@ function referenceOf(state: EditorState, config: ReviewChangesConfig): RoomDocs 
   return loroSyncKey.getState(state)?.docs?.live ?? null;
 }
 
-function readRows(state: EditorState, config: ReviewChangesConfig): ReviewRow[] | null {
+function readReference(docs: RoomDocs): Reference {
+  const blocks = readDocument(docs);
+  return { blocks, byId: allBlocks(blocks), nesting: nestingOf(blocks) };
+}
+
+function rebuild(
+  editor: Editor,
+  state: EditorState,
+  config: ReviewChangesConfig,
+  reference: Reference | null,
+): ReviewState {
   const docs = loroSyncKey.getState(state)?.docs;
-  if (!docs?.live) return null;
-  const reference = referenceOf(state, config);
-  if (!reference) return [];
+  if (!docs?.live || !reference) return { ...inactive, config };
   const fork = blocksOf(state.doc);
-  if (config.against === "draft")
-    return draftDifferenceRows(readDocument(reference), fork, {
-      own: config.draftId,
-      other: config.target,
-    });
-  if (config.against === "file") return fileDifferenceRows(readDocument(reference), fork);
-  return reviewRows(docs, readDocument(reference), fork);
+  const { rows, index } =
+    config.against === "live"
+      ? reviewRows(docs, reference.byId, fork)
+      : {
+          index: null,
+          rows:
+            config.against === "draft"
+              ? draftDifferenceRows(reference.blocks, fork, {
+                  own: config.draftId,
+                  other: config.target,
+                })
+              : fileDifferenceRows(reference.blocks, fork),
+        };
+  const decorations = isVisibleReview(config)
+    ? DecorationSet.create(state.doc, buildDecorations(editor, state, config, rows, reference))
+    : DecorationSet.empty;
+  return { config, reference, index, rows, decorations };
+}
+
+function textEdits(tr: Transaction) {
+  if (tr.getMeta("uiEvent") === "drop" || tr.getMeta(loroSyncKey) === REMOTE_META) return null;
+  const touched = new Map<string, number>();
+  for (const [i, step] of tr.steps.entries()) {
+    if (step instanceof ReplaceStep) {
+      if (step.slice.openStart || step.slice.openEnd || step.slice.content.firstChild?.isBlock)
+        return null;
+    } else if (!(step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return null;
+    const from = tr.docs[i].resolve(step.from);
+    if (!from.parent.isTextblock || !from.sameParent(tr.docs[i].resolve(step.to))) return null;
+    touched.set(from.parent.attrs.id, tr.mapping.slice(i).map(from.before()));
+  }
+  return touched;
+}
+
+function sameTarget(a: ReviewChangesConfig | null | undefined, b: ReviewChangesConfig) {
+  return a?.target === b.target && a.reference === b.reference && a.against === b.against;
+}
+
+function updateReview(
+  editor: Editor,
+  tr: Transaction,
+  prior: ReviewState,
+  old: EditorState,
+  next: EditorState,
+  imported: Reference | null,
+): ReviewState {
+  const meta = tr.getMeta(reviewChangesKey) as ReviewMeta | undefined;
+  if (!meta && !tr.docChanged) return prior;
+  const config = meta && "config" in meta ? meta.config : prior.config;
+  if (!config) return inactive;
+  const { reference, index } = prior;
+  if (!reference || reference === imported || !sameTarget(prior.config, config)) {
+    const docs = referenceOf(next, config);
+    return rebuild(editor, next, config, docs && readReference(docs));
+  }
+  if (meta || !index || loroSyncKey.getState(old)?.kept.size)
+    return rebuild(editor, next, config, reference);
+  const touched = textEdits(tr);
+  if (!touched) return rebuild(editor, next, config, reference);
+  const blocks: ShapeBlock[] = [];
+  let decorations = prior.decorations.map(tr.mapping, next.doc);
+  for (const [id, pos] of touched) {
+    const node = next.doc.nodeAt(pos);
+    if (!node || node.attrs.id !== id) return rebuild(editor, next, config, reference);
+    blocks.push(blockOf(node));
+    decorations = decorations.remove(
+      decorations.find(pos, pos + node.nodeSize, (spec) => spec.blockId === id),
+    );
+  }
+  const rows = updateReviewRows(prior.rows, index, reference.byId, blocks);
+  if (!rows) return rebuild(editor, next, config, reference);
+  if (!isVisibleReview(config)) return { ...prior, rows };
+  decorations = decorations.add(
+    next.doc,
+    buildDecorations(editor, next, config, rows, reference, touched),
+  );
+  return { ...prior, rows, decorations };
 }
 
 function positionOf(doc: Node, id: string): number | null {
@@ -813,37 +934,14 @@ export const ReviewChangesExtension = Extension.create({
   name: "reviewChanges",
   addProseMirrorPlugins() {
     const editor = this.editor;
+    let imported: Reference | null = null;
     return [
       new Plugin<ReviewState>({
         key: reviewChangesKey,
         state: {
-          init: () => ({ config: null, rows: [], decorations: DecorationSet.empty }),
-          apply(tr, prior, _old, next) {
-            const meta = tr.getMeta(reviewChangesKey) as ReviewMeta | undefined;
-            if (meta && "config" in meta) {
-              const same =
-                meta.config &&
-                prior.config?.target === meta.config.target &&
-                prior.config.reference === meta.config.reference;
-              const rows = same ? prior.rows : [];
-              return {
-                config: meta.config,
-                rows,
-                decorations: isVisibleReview(meta.config)
-                  ? buildDecorations(editor, next, meta.config, rows)
-                  : DecorationSet.empty,
-              };
-            }
-            if (meta && "rows" in meta && prior.config)
-              return {
-                ...prior,
-                rows: meta.rows,
-                decorations: isVisibleReview(prior.config)
-                  ? buildDecorations(editor, next, prior.config, meta.rows)
-                  : DecorationSet.empty,
-              };
-            if (!tr.docChanged || !isVisibleReview(prior.config)) return prior;
-            return { ...prior, decorations: prior.decorations.map(tr.mapping, tr.doc) };
+          init: () => inactive,
+          apply(tr, prior, old, next) {
+            return updateReview(editor, tr, prior, old, next, imported);
           },
         },
         props: {
@@ -870,57 +968,50 @@ export const ReviewChangesExtension = Extension.create({
           },
         },
         view: () => {
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          let shownConfig: ReviewChangesConfig | null = null;
           let watched: RoomDocs | null = null;
           let unwatch = () => {};
-          const read = (view: EditorView) => {
-            timer = undefined;
-            if (view.isDestroyed) return;
-            const state = reviewChangesKey.getState(view.state);
-            if (!state?.config) return;
-            const rows = readRows(view.state, state.config) ?? [];
-            state.config.onRows(rows);
-            view.dispatch(
-              view.state.tr
-                .setMeta(reviewChangesKey, { rows } satisfies ReviewMeta)
-                .setMeta("addToHistory", false),
-            );
-          };
-          const readSoon = (view: EditorView) => {
-            clearTimeout(timer);
-            timer = setTimeout(() => read(view), SETTLE_MS);
-          };
-          const watch = (view: EditorView, live: RoomDocs | null) => {
-            if (live === watched) return;
-            unwatch();
-            watched = live;
-            unwatch = live?.beforeImport(() => readSoon(view)) ?? (() => {});
-          };
           return {
             update(view, previous) {
-              const config = reviewChangesKey.getState(view.state)?.config ?? null;
-              const turnedOn =
-                config !== null &&
-                (shownConfig === null ||
-                  shownConfig.target !== config.target ||
-                  shownConfig.reference !== config.reference);
-              shownConfig = config;
-              watch(view, config ? referenceOf(view.state, config) : null);
-              if (!config) {
-                clearTimeout(timer);
-                timer = undefined;
-                return;
+              const state = reviewChangesKey.getState(view.state);
+              if (state?.reference !== imported) imported = null;
+              const config = state?.config;
+              const reference = config ? referenceOf(view.state, config) : null;
+              if (reference !== watched) {
+                unwatch();
+                watched = reference;
+                unwatch =
+                  reference?.beforeImport(() => {
+                    // Forwarding can dispatch a draft edit during the import, or none at all.
+                    const snapshot = reviewChangesKey.getState(view.state)?.reference;
+                    if (!snapshot || snapshot === imported) return;
+                    imported = snapshot;
+                    queueMicrotask(() => {
+                      if (
+                        view.isDestroyed ||
+                        watched !== reference ||
+                        reviewChangesKey.getState(view.state)?.reference !== snapshot
+                      )
+                        return;
+                      view.dispatch(
+                        view.state.tr
+                          .setMeta(reviewChangesKey, { refresh: true } satisfies ReviewMeta)
+                          .setMeta("addToHistory", false),
+                      );
+                    });
+                  }) ?? (() => {});
               }
-              if (turnedOn) {
-                clearTimeout(timer);
-                queueMicrotask(() => read(view));
-                return;
-              }
-              if (view.state.doc !== previous.doc) readSoon(view);
+              if (!state || !config) return;
+              const prior = reviewChangesKey.getState(previous);
+              if (
+                !prior ||
+                !sameTarget(prior.config, config) ||
+                !sameRowList(prior.rows, state.rows)
+              )
+                config.onRows(state.rows);
             },
             destroy() {
-              clearTimeout(timer);
+              imported = null;
+              watched = null;
               unwatch();
             },
           };
