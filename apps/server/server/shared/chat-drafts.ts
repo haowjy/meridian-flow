@@ -10,7 +10,7 @@ import {
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { matchDraftReference, modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import { type AiWriteMode, settledWriteMode, workLifecycleState } from "@meridian/contracts/works";
-import { drafts, threads, works } from "@meridian/database/schema";
+import { drafts, threadInboxMessages, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
@@ -221,6 +221,21 @@ export async function resolveChatDraft(
   return id;
 }
 
+async function clearQueuedWriteModeControls(tx: DrizzleDb, threadId: ThreadId): Promise<void> {
+  await tx
+    .update(threadInboxMessages)
+    .set({ deliveredAt: sql`now()` })
+    .where(
+      and(
+        eq(threadInboxMessages.threadId, threadId),
+        eq(threadInboxMessages.intent, "control"),
+        sql`${threadInboxMessages.body}->>'kind' = 'write_mode'`,
+        isNull(threadInboxMessages.deliveredAt),
+        isNull(threadInboxMessages.handedBackBy),
+      ),
+    );
+}
+
 export async function moveChatDraft(
   db: DrizzleDb,
   threadId: ThreadId,
@@ -253,6 +268,7 @@ export async function moveChatDraft(
       .update(threads)
       .set({ draftId: null, aiWriteMode: "direct" })
       .where(eq(threads.id, threadId));
+    await clearQueuedWriteModeControls(tx, threadId);
     return;
   }
   const draftId = await resolveChatDraft(db, {
@@ -275,5 +291,8 @@ export async function moveChatDraft(
   }
   if (Object.keys(set).length > 0) {
     await tx.update(threads).set(set).where(eq(threads.id, threadId));
+  }
+  if (nextMode !== undefined) {
+    await clearQueuedWriteModeControls(tx, threadId);
   }
 }
