@@ -11,6 +11,7 @@ export interface AgentFinding {
   path: (string | number)[];
   message: string;
   dependencyUrl?: string;
+  restrictionLost?: boolean;
 }
 export const agentFindingSchema = z.object({
   file: z.string(),
@@ -19,6 +20,7 @@ export const agentFindingSchema = z.object({
   path: z.array(z.union([z.string(), z.number()])),
   message: z.string(),
   dependencyUrl: z.string().optional(),
+  restrictionLost: z.boolean().optional(),
 }) satisfies z.ZodType<AgentFinding>;
 
 export const shownFindings = <T extends Pick<AgentFinding, "severity">>(
@@ -42,6 +44,7 @@ const packageImportSchema = z.object({
   version: z.string().nullable(),
   commit: z.string(),
   chosen: z.boolean(),
+  uploadName: z.string().optional(),
   requiredBy: z.array(z.string()),
   deleted: z.array(z.string()),
   undoable: z.boolean(),

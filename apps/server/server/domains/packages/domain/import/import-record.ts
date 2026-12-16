@@ -20,6 +20,7 @@ const taken = z.object({
 const recordFields = z.object({
   name: named,
   url: named.optional(),
+  upload: z.object({ name: named, digest: named, importedAt: named }).optional(),
   version: named.optional(),
   subpath: named.optional(),
   plugin: named.optional(),
@@ -100,3 +101,6 @@ export function writeRestoredRecord(
 ): string {
   return writeImportRecord({ ...record, taken: taken.parse(previous) });
 }
+
+export const chosenImport = (record: ImportRecord | undefined) =>
+  Boolean(record?.url || record?.upload);

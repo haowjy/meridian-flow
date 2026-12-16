@@ -5,6 +5,8 @@ import type {
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
+  UndoImportRequest,
+  UndoImportResponse,
   UndoUpdateRequest,
   UndoUpdateResponse,
   UpdateImportRequest,
@@ -121,7 +123,9 @@ import {
   createPackageReverts,
   createWritingPackInstaller,
   type PackageFetcher,
+  type PackageUpload,
   readBuiltinPackages,
+  readUploadedPackage,
 } from "../domains/packages/index.js";
 import {
   type AccountSettingsRepository,
@@ -371,9 +375,18 @@ export type AppServices = {
     actorId: string,
   ) => ReturnType<typeof previewThreadSwap>;
   agentImports: {
-    inspect(userId: string, request: InspectImportRequest): Promise<InspectImportResponse>;
-    import(userId: string, request: ImportPackageRequest): Promise<ImportPackageResponse>;
+    inspect(
+      userId: string,
+      request: InspectImportRequest,
+      upload?: PackageUpload,
+    ): Promise<InspectImportResponse>;
+    import(
+      userId: string,
+      request: ImportPackageRequest,
+      upload?: PackageUpload,
+    ): Promise<ImportPackageResponse>;
     update(userId: string, request: UpdateImportRequest): Promise<UpdateImportResponse>;
+    undoImport(userId: string, request: UndoImportRequest): Promise<UndoImportResponse>;
     undoUpdate(userId: string, request: UndoUpdateRequest): Promise<UndoUpdateResponse>;
   };
   eventSink: EventSink;
@@ -837,17 +850,25 @@ export async function createProductionApp(input: {
     userId: string,
     request: ImportPackageRequest,
     fetcher: PackageFetcher,
+    upload?: PackageUpload,
   ) =>
     agentCatalog.importPackage({
       fetcher,
       userId,
       request,
+      ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
       runWrite: agentFilesWrite("agent.import", userId, request),
     });
   const agentImports: AppServices["agentImports"] = {
-    inspect: (userId, request) =>
-      agentCatalog.inspectImport({ fetcher: packageFetcherFor(userId), userId, request }),
-    import: (userId, request) => importAgentPackage(userId, request, packageFetcherFor(userId)),
+    inspect: (userId, request, upload) =>
+      agentCatalog.inspectImport({
+        fetcher: packageFetcherFor(userId),
+        userId,
+        request,
+        ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
+      }),
+    import: (userId, request, upload) =>
+      importAgentPackage(userId, request, packageFetcherFor(userId), upload),
     update: (userId, request) =>
       agentCatalog.updateImport({
         userId,
@@ -855,6 +876,12 @@ export async function createProductionApp(input: {
         fetcher: packageFetcherFor(userId),
         runWrite: agentFilesWrite("agent.import.update", userId, request),
       }),
+    undoImport: (userId, request) =>
+      agentCatalog.undoImport(
+        userId,
+        request,
+        agentFilesWrite("agent.import.undo", userId, request),
+      ),
     undoUpdate: (userId, request) =>
       agentCatalog.undoImportUpdate({
         userId,

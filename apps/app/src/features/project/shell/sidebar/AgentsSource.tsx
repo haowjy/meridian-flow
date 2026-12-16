@@ -308,7 +308,11 @@ export function AgentsSource({
       const copy = editCopy(row);
       if (copy) primary.push({ id: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: Copy });
       const groups: RowMenuEntry[][] = [primary];
-      if (row.level !== "builtin" && row.fileStatus?.upstream === "edited") {
+      if (
+        row.level !== "builtin" &&
+        row.pkgStatus?.import?.url &&
+        row.fileStatus?.upstream === "edited"
+      ) {
         const upstreamGroup: RowMenuEntry[] = [
           {
             id: "compare-upstream",

@@ -47,6 +47,7 @@ No instance follows every rule. Before copying one, check what it does:
 | Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
 | Chat submission | Yes, in the account's localStorage journal | Yes, its submission driver replays | New submission id |
 | Fork and handoff | Yes, same tab (`sessionStorage`) | Re-posts after a reload only | Same id; a refusal and no answer are both `failed` |
+| Agent package import | No, memory only | No | Same reviewed source and operation ID |
 | Import creation | No, memory only | No | Same import id |
 | Queued control | No, memory only | No | Same id; a refusal and no answer are both `failed` |
 | Hand-back and Stop | Yes, in the host's command store | No; Retry or resume | None: a refusal drops the command |
@@ -64,6 +65,7 @@ binding when the request ends rather than replaying an unanswered move.
 |---|---|---|
 | [Command driver](../../packages/command-driver/.context/state-machines.md) | package | `sending`, delivered until the server's stored outcome is known |
 | [Chat submission](../../apps/app/src/client/chat-submissions/.context/state-machines.md) | App | `posted`, with no answer |
+| [Agent package import](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) | App | Retry on the pending package; an operation ID replays its receipt |
 | [Import creation](../../apps/app/src/features/import/.context/state-machines.md) | App | `uncertain` |
 | [Queued control](../../apps/app/src/features/chat/.context/state-machines.md) | App | `failed`, retried under the same id |
 | [Hand-back and Stop](../../packages/thread-client/.context/state-machines.md) | thread-client | `ambiguous` |

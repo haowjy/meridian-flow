@@ -59,6 +59,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "3.5.1",
+    "fflate": "^0.8.3",
     "loro-crdt": "catalog:",
     "loro-protocol": "catalog:",
     "lowlight": "3.3.0",

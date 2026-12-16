@@ -7,8 +7,10 @@ import type {
   AgentPackageStatus,
   AgentsLevel,
 } from "@meridian/contracts/agents";
+import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Bot, ChevronRight, GitBranch, RefreshCw, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
@@ -20,6 +22,7 @@ import {
   firstImportedFile,
   openAgentImport,
   type RecentImportReceipt,
+  undoRecentImport,
 } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
@@ -127,6 +130,8 @@ export function PackageOverviewPane({
   onOpenFile: (level: AgentsLevel, path: string) => void;
   onOpenDiff: (target: DiffTarget) => void;
 }) {
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
   const updates = usePackageUpdates(projectId);
   const takeUpstream = usePackageReverts(projectId);
 
@@ -141,7 +146,7 @@ export function PackageOverviewPane({
     writable &&
     status?.state !== "removed" &&
     !hasDuplicateImport &&
-    (importInfo !== null || hasUnreadableImport);
+    (Boolean(importInfo?.url) || hasUnreadableImport);
   const updateState = updates.stateOf(pkg);
   const undoableUpdate =
     writable &&
@@ -153,11 +158,13 @@ export function PackageOverviewPane({
         ? false
         : Boolean(importInfo?.undoable));
 
-  const deletedUpstream = importInfo?.deleted ?? [];
+  const deletedUpstream = importInfo?.url ? importInfo.deleted : [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
   const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
   const warningCount = warnings.size + missingDependencies.length;
-  const firstRecentFile = recentImport ? firstImportedFile(recentImport.packages) : null;
+  const undo = recentImport?.undo;
+  const firstRecentFile =
+    recentImport && undo?.kind !== "undone" ? firstImportedFile(recentImport.packages) : null;
 
   return (
     <PaneScrollBody>
@@ -170,10 +177,12 @@ export function PackageOverviewPane({
                 <GitBranch aria-hidden className="size-3.5 shrink-0" />
                 <span className="truncate">{compactSourceLabel(importInfo.url)}</span>
               </span>
+            ) : importInfo?.uploadName ? (
+              <span className="wrap-anywhere">{importInfo.uploadName}</span>
             ) : null}
             {importInfo?.version ? (
               <span>{importInfo.version}</span>
-            ) : importInfo?.commit ? (
+            ) : importInfo?.url && importInfo.commit ? (
               <span className="font-mono text-muted-foreground/75">
                 {importInfo.commit.slice(0, 7)}
               </span>
@@ -231,7 +240,15 @@ export function PackageOverviewPane({
           <div className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-ink-fill/50 px-3.5 py-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <p className="font-medium text-foreground">
-                <Trans>Imported {recentImport.title}</Trans>
+                {undo?.kind === "undone" ? (
+                  undo.keptEdits ? (
+                    <Trans>Import undone. Your edits were kept.</Trans>
+                  ) : (
+                    <Trans>Import undone</Trans>
+                  )
+                ) : (
+                  <Trans>Imported {recentImport.title}</Trans>
+                )}
               </p>
               <div className="flex items-center gap-1">
                 {firstRecentFile && projectId ? (
@@ -244,70 +261,110 @@ export function PackageOverviewPane({
                     <Trans>Open</Trans>
                   </Button>
                 ) : null}
+                {writable &&
+                (undo?.kind === "ready" || undo?.kind === "pending" || undo?.kind === "failed") ? (
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="xs"
+                    disabled={undo.kind === "pending"}
+                    onClick={() => void undoRecentImport(projectId, queryClient, accountId)}
+                  >
+                    {undo.kind === "pending" ? (
+                      <Trans>Undoing…</Trans>
+                    ) : undo.kind === "failed" ? (
+                      <Trans>Retry Undo</Trans>
+                    ) : (
+                      <Trans>Undo</Trans>
+                    )}
+                  </Button>
+                ) : null}
                 <IconButton size="sm" label={t`Dismiss`} onClick={onDismissRecentImport}>
                   <X aria-hidden />
                 </IconButton>
               </div>
             </div>
-            {recentImport.packages.map((entry) => {
-              const textFiles = entry.textFiles;
-              const textOnly = Boolean(textFiles?.length);
-              const empty =
-                !textOnly &&
-                entry.outcome.outcome === "unchanged" &&
-                entry.outcome.findings.length === 0 &&
-                entry.outcome.renamed.length === 0;
-              return (
-                <div key={`${entry.level}:${entry.folder}`} className="flex flex-col gap-1">
-                  {textOnly && textFiles ? (
-                    <>
+            {undo?.kind === "failed" ? (
+              <p role="alert" className="text-destructive">
+                <Trans>Couldn't undo</Trans>
+              </p>
+            ) : null}
+            {undo?.kind === "later-save" ? (
+              <p role="status" className="text-muted-foreground">
+                <Trans>A later Save is in use. This import can no longer be undone.</Trans>
+              </p>
+            ) : null}
+            {undo?.kind !== "undone" &&
+              recentImport.packages.map((entry) => {
+                const textFiles = entry.textFiles;
+                const textOnly = Boolean(textFiles?.length);
+                const label = packageLabel(entry.outcome);
+                const outcome = {
+                  ...entry.outcome,
+                  findings: entry.outcome.findings.filter(
+                    ({ code }) => code !== "flow.model-unoffered",
+                  ),
+                };
+                const empty =
+                  !textOnly &&
+                  outcome.outcome === "unchanged" &&
+                  outcome.findings.length === 0 &&
+                  outcome.renamed.length === 0;
+                return (
+                  <section
+                    key={`${entry.level}:${entry.folder}`}
+                    className="flex flex-col gap-1 border-t border-border-subtle pt-2"
+                  >
+                    <h3 className="wrap-anywhere font-medium text-foreground">{label}</h3>
+                    {textOnly && textFiles ? (
+                      <>
+                        <p className="text-muted-foreground">
+                          {t`Imported as text. No Agents or skills to save yet.`}
+                        </p>
+                        <FileList
+                          className="px-2 py-1"
+                          summary={plural(textFiles.length, {
+                            one: "# file imported",
+                            other: "# files imported",
+                          })}
+                        >
+                          {textFiles.map((file) => {
+                            const path = `${entry.outcome.folder}${file}`;
+                            return (
+                              <li key={file} className="wrap-anywhere">
+                                <FileLink
+                                  label={path}
+                                  onOpen={
+                                    projectId
+                                      ? () => onOpenFile(entry.outcome.level, path)
+                                      : undefined
+                                  }
+                                  className="block break-words"
+                                />
+                              </li>
+                            );
+                          })}
+                        </FileList>
+                        <SaveResult
+                          outcome={outcome}
+                          projectId={projectId || null}
+                          onOpen={() => closeAgentsManager(projectId)}
+                        />
+                      </>
+                    ) : empty ? (
                       <p className="text-muted-foreground">
-                        {t`Imported as text in ${packageLabel(entry.outcome)}. No Agents or skills to save yet.`}
+                        <Trans>Already up to date.</Trans>
                       </p>
-                      <FileList
-                        className="px-2 py-1"
-                        summary={plural(textFiles.length, {
-                          one: "# file imported",
-                          other: "# files imported",
-                        })}
-                      >
-                        {textFiles.map((file) => {
-                          const path = `${entry.outcome.folder}${file}`;
-                          return (
-                            <li key={file} className="wrap-anywhere">
-                              <FileLink
-                                label={path}
-                                onOpen={
-                                  projectId
-                                    ? () => onOpenFile(entry.outcome.level, path)
-                                    : undefined
-                                }
-                                className="block break-words"
-                              />
-                            </li>
-                          );
-                        })}
-                      </FileList>
+                    ) : (
                       <SaveResult
-                        outcome={entry.outcome}
+                        outcome={outcome}
                         projectId={projectId || null}
                         onOpen={() => closeAgentsManager(projectId)}
                       />
-                    </>
-                  ) : empty ? (
-                    <p className="text-muted-foreground">
-                      <Trans>Already up to date.</Trans>
-                    </p>
-                  ) : (
-                    <SaveResult
-                      outcome={entry.outcome}
-                      projectId={projectId || null}
-                      onOpen={() => closeAgentsManager(projectId)}
-                    />
-                  )}
-                </div>
-              );
-            })}
+                    )}
+                  </section>
+                );
+              })}
           </div>
         ) : null}
 
@@ -403,7 +460,7 @@ export function PackageOverviewPane({
               }
             }}
           />
-        ) : (
+        ) : status || !recentImport ? (
           <p className="text-sm text-muted-foreground">
             {status?.state === "removed" ? (
               <Trans>Removed. Save to stop using it.</Trans>
@@ -411,7 +468,7 @@ export function PackageOverviewPane({
               <Trans>No Agents or skills in this package yet.</Trans>
             )}
           </p>
-        )}
+        ) : null}
       </div>
     </PaneScrollBody>
   );

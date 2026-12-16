@@ -43,7 +43,9 @@ definitions that chats can bind. See [Agent definitions and availability][defini
 - Save takes a coherent tree/text cut. Undo merges toward the previous
   Save under the same owner key and adds its own Save record atomically.
   It never creates/deletes files or overwrites concurrent edits in conflict.
-  Only the latest non-Undo save with a predecessor can be undone. Publish
+  The standalone Save action needs a predecessor; import receipt Undo can
+  revert a first Save to no published revision. Only the latest Save can be
+  reverted, and the import receipt owns the tree inverse. Publish
   the agent-files hint after commit even if no document changed.
 - Discard uses the same text change set as the files query, with the last
   Save as its target. Take upstream's uses the import's taken baseline.
@@ -99,6 +101,22 @@ Import, dependency, baseline and Update behavior lives in
   covers downloads and inflation across dependencies. Never send GitHub API
   credentials to codeload or another host, and never let rejected paths or links
   become files. See [package-fetch probes](qa/package-fetch.md).
+- Folder picks travel as ZIPs so local folders and archives share one path
+  validator, archive reader, and import plan. ZIPs are bounded before parsing
+  multipart, and accepted entries count against the same budget as dependency
+  fetches. Oversized entries are noted without inflating them; actual
+  inflation is budgeted too. The SHA-256 pins the archive bytes. The ZIP is
+  resent for review changes and Import; do not retain a staging copy in the
+  baseline store. An upload is a chosen import, not an upstream or a dependency.
+  Its resolver-only identity answers from the supplied tree or retained baseline
+  and is never fetched. The baseline still marks which files changed.
+- A receipt is scoped by actor, destination, and operation ID and committed
+  alongside its effects. Replay returns the stored outcome. Undo restores the
+  previous published revision (or none), and reverses actual file writes in
+  one tree change. Delete only untouched created files of the same identity;
+  merge replaced provenance, keep edited drafts and their manifest, and skip
+  dependencies a remaining chosen package still needs. A later Save in the
+  group ends the offer, rather than undoing that Save.
 - Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
   don't edit the bundle. Only automatic grant uses offline sources; mark the
   grant before importing so a failure never fails sign-in or retries on each

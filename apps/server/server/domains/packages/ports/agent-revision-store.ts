@@ -53,6 +53,7 @@ export interface AgentRevisionBinding {
 }
 export interface AgentRevisionStore {
   keepSource(coordinate: string, files: SkillFiles): Promise<string>;
+  readSourceAt(coordinate: string): Promise<AgentSourceSnapshot | undefined>;
   readSourceByDigest(coordinate: string, digest: string): Promise<AgentSourceSnapshot | undefined>;
   installSource(
     pkg: CompiledPackage,
@@ -81,6 +82,7 @@ export interface AgentRevisionStore {
     owner: SaveOwner,
     saveId: string,
     restore: (undone: PackageSave, target: PackageSave | null) => Promise<void>,
+    options?: { allowFirst?: boolean },
   ): Promise<
     | {
         current: PackageSave;

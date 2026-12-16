@@ -14,7 +14,10 @@ export interface ApplyFilesInput {
   userId: string;
   projectId?: string;
   /** Keys are stored paths relative to the level root, not raw repository paths. */
-  files: Record<string, { base?: string; target?: string; documentId?: string }>;
+  files: Record<
+    string,
+    { base?: string; target?: string; documentId?: string; keepWithFolder?: boolean }
+  >;
   restoreDeletes?: Record<string, string>;
   /** A revert acts on files, not their containing folders. */
   keepFolders?: true;

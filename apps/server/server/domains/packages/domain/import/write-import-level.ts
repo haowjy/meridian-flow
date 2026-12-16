@@ -43,6 +43,7 @@ const dependenciesAt = ({ held }: ImportLevel) =>
 
 type WritePlan<T> = Pick<ApplyFilesInput, "files" | "pruneFolders"> & {
   recheck?: (current: ImportLevel, live: LevelFiles) => boolean | Promise<boolean>;
+  beforeApply?: () => Promise<T | undefined>;
   finish: (result: FileChanges) => Promise<T>;
 };
 
@@ -58,7 +59,7 @@ export async function writeImportLevel<T>(
     const here = levelImports(scope.level, live);
     const step = await plan(here, live);
     if ("answer" in step) return step.answer;
-    const { files, pruneFolders, recheck, finish } = step;
+    const { files, pruneFolders, recheck, beforeApply, finish } = step;
     // Fetching upstream and binding new rooms must finish before taking the level write key.
     const prepared = await levelFiles.prepareFiles({ ...scope, files, pruneFolders });
     const outcome = await runWrite(async () => {
@@ -67,7 +68,8 @@ export async function writeImportLevel<T>(
       if (!isDeepStrictEqual(recordsOf(here), recordsOf(current))) return;
       if (dependencies && !isDeepStrictEqual(dependenciesAt(here), dependenciesAt(current))) return;
       if (recheck && !(await recheck(current, live))) return;
-      return { answer: await finish(await prepared.applyFiles()) };
+      const answer = await beforeApply?.();
+      return { answer: answer ?? (await finish(await prepared.applyFiles())) };
     });
     if (outcome) return outcome.answer;
   }

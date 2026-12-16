@@ -19,13 +19,20 @@ const hintSchema = z.union([
   z.strictObject({ dialect: importDialectSchema }),
   z.strictObject({ plugin: z.string().min(1) }),
 ]);
-const pinSchema = z.object({
+const githubPinSchema = z.object({
   commit: z.string().regex(/^[0-9a-f]{40}$/),
   ref: z.string().min(1).nullable(),
   path: z.string(),
 });
+const localPinSchema = z.object({
+  commit: z.string().regex(/^[0-9a-f]{64}$/),
+  ref: z.null(),
+  path: z.literal(""),
+});
+const pinSchema = z.union([githubPinSchema, localPinSchema]);
+const githubSource = { url: z.string().min(1) };
+const localSource = { upload: z.string().min(1).max(255) };
 const importTargetFields = {
-  url: z.string().min(1),
   hint: hintSchema.optional(),
   projectId: agentsProjectIdSchema.optional(),
   level: agentsLevelSchema,
@@ -36,19 +43,30 @@ const projectLevelError = {
   path: ["projectId"],
   message: "A project import needs a projectId",
 };
+const inspectFields = { ...importTargetFields, includeTree: z.boolean().optional() };
+const importFields = {
+  ...importTargetFields,
+  selection: z.array(z.string().min(1)).optional(),
+  operationId: z.uuid().optional(),
+};
 export const inspectImportRequestSchema = z
-  .strictObject({
-    ...importTargetFields,
-    pin: pinSchema.optional(),
-    includeTree: z.boolean().optional(),
-  })
+  .union([
+    z.strictObject({ ...inspectFields, ...githubSource, pin: githubPinSchema.optional() }),
+    z.strictObject({ ...inspectFields, ...localSource, pin: localPinSchema.optional() }),
+  ])
+  .refine(projectLevelCheck, projectLevelError);
+export const importPackageRequestSchema = z
+  .union([
+    z.strictObject({ ...importFields, ...githubSource, pin: githubPinSchema }),
+    z.strictObject({ ...importFields, ...localSource, pin: localPinSchema }),
+  ])
   .refine(projectLevelCheck, projectLevelError);
 
-export const importPackageRequestSchema = z
+export const undoImportRequestSchema = z
   .strictObject({
-    ...importTargetFields,
-    pin: pinSchema,
-    selection: z.array(z.string().min(1)).optional(),
+    projectId: agentsProjectIdSchema.optional(),
+    level: agentsLevelSchema,
+    undo: z.uuid(),
   })
   .refine(projectLevelCheck, projectLevelError);
 
@@ -62,6 +80,17 @@ const itemSchema = z.object({
   name: z.string(),
   description: z.string(),
   sourcePath: z.string(),
+  capability: z
+    .object({
+      tools: z.array(
+        z.object({
+          name: z.string(),
+          effect: z.enum(["allow", "deny"]),
+        }),
+      ),
+      subagents: z.array(z.string()),
+    })
+    .optional(),
 });
 
 export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
@@ -70,6 +99,7 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
     ok: z.literal(true),
     pin: pinSchema,
     title: z.string(),
+    folder: z.string(),
     plugin: z.string().nullable(),
     plugins: z.array(z.object({ name: z.string(), description: z.string() })),
     items: z.array(itemSchema),
@@ -98,6 +128,7 @@ export const importPackageResponseSchema = z.discriminatedUnion("ok", [
   importFetchFailureSchema,
   z.object({
     ok: z.literal(true),
+    undo: z.string().optional(),
     packages: z.array(
       z.object({
         level: saveOutcomeSchema.shape.level,
@@ -165,3 +196,12 @@ export type UpdateImportResponse = z.infer<typeof updateImportResponseSchema>;
 export type UndoUpdateRequest = z.infer<typeof undoUpdateRequestSchema>;
 export type UndoUpdateResponse = z.infer<typeof undoUpdateResponseSchema>;
 export type UpstreamFileResponse = z.infer<typeof upstreamFileResponseSchema>;
+
+export const undoImportResponseSchema = z.discriminatedUnion("ok", [
+  importFetchFailureSchema,
+  z.object({ ok: z.literal(true), keptEdits: z.boolean() }),
+]);
+export type UndoImportRequest = z.infer<typeof undoImportRequestSchema>;
+export type UndoImportResponse = z.infer<typeof undoImportResponseSchema>;
+
+export const MAX_IMPORT_UPLOAD_BYTES = 50 * 1024 * 1024;

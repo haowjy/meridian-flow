@@ -20,7 +20,7 @@ import {
   skillSlugOf,
 } from "../mars.js";
 import { IMPORT_TRANSLATOR } from "./import-files.js";
-import type { ImportRecord, ImportTaken } from "./import-record.js";
+import { chosenImport, type ImportRecord, type ImportTaken } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { dependenciesOf, type LevelImport, reachableDependencies } from "./level-imports.js";
 
@@ -98,9 +98,24 @@ export async function resolveLevel({
   const encoder = new TextEncoder();
   const listingRepos = new Set<string>();
 
+  // Mars's network resolver requires URL-shaped roots. Uploaded roots answer
+  // only from this request or a retained baseline; their synthetic identity is
+  // never fetched or written as upstream provenance.
+  const uploadUrl = (record: ImportRecord) =>
+    record.upload && `github.com/flow-local/${record.upload.digest}`;
+  const uploadCommit = (record: ImportRecord) => record.taken.commit.slice(0, 40);
+  const uploads = new Map<string, ImportRecord>();
   function addLock(entry: ImportRecord, files: () => Promise<Files | undefined>) {
     const { taken, plugin } = entry;
     const { url, version, subpath, commit, content } = taken;
+    const uploaded = uploadUrl(entry);
+    if (uploaded) {
+      const commit = uploadCommit(entry);
+      uploads.set(githubUrl(uploaded), entry);
+      locked.set(entry.name, { url: uploaded, commit });
+      localTrees.set(treeKey(uploaded, commit, null), files);
+      return;
+    }
     if (!url) return;
     locked.set(entry.name, { url, version, subpath, commit, plugin, content });
     if (plugin && (!content || refresh?.includes(entry.name))) {
@@ -114,7 +129,8 @@ export async function resolveLevel({
     if (!entry.record || entry.name === record.name) continue;
     const prior = entry.record;
     addLock(prior, () => baseline(prior));
-    if (prior.url) retained.set(entry.name, { record: prior, files: entry.files });
+    const root = { record: prior, files: entry.files };
+    if (chosenImport(prior)) retained.set(entry.name, root);
   }
   addLock(record, refresh ? () => baseline(record) : async () => focus.files);
   const focusKey = treeKey(
@@ -127,6 +143,13 @@ export async function resolveLevel({
   const trees = new Map<string, FetchedTree>();
   const answer = async (need: Need): Promise<Answer> => {
     try {
+      const localRoot = uploads.get(githubUrl(need.url));
+      if (localRoot) {
+        const commit = uploadCommit(localRoot);
+        if (need.kind === "tags") return { need, tags: [] };
+        if (need.kind === "ref") return { need, commit };
+        if (need.commit !== commit || need.path) return { need, missing: true };
+      }
       if (need.kind === "tags") return { need, tags: await fetcher.listTags(need.url, budget) };
       if (need.kind === "ref")
         return { need, commit: await fetcher.resolveRef(need.url, need.ref, budget) };
@@ -192,11 +215,11 @@ export async function resolveLevel({
   }
 
   const rootEntry = ({ record, files }: SelectedRoot): DependencyEntry => ({
-    url: record.url,
+    url: record.url ?? uploadUrl(record),
     subpath: record.subpath,
     version: record.version,
     dialect: record.dialect,
-    plugin: record.plugin,
+    plugin: record.upload ? undefined : record.plugin,
     ...(record.items !== undefined && {
       agents: Object.keys(files).flatMap((path) => agentSlugOf(path) ?? []),
       skills: Object.keys(files).flatMap((path) => skillSlugOf(path) ?? []),
@@ -217,7 +240,11 @@ export async function resolveLevel({
       });
       if ("failed" in result) return { unresolved: result.failed.message };
       if ("resolved" in result) {
-        if (!refresh && result.resolved.lock[record.name]?.commit !== record.taken.commit)
+        if (
+          !refresh &&
+          result.resolved.lock[record.name]?.commit !==
+            (record.upload ? uploadCommit(record) : record.taken.commit)
+        )
           return {
             unresolved: `The level's dependencies require a different version of "${record.name}" than the one reviewed.`,
           };
@@ -254,6 +281,7 @@ export async function resolveLevel({
     for (const [name, row] of rows) {
       if (name === record.name) continue;
       const prior = held.get(name)?.record;
+      if (prior?.upload && uploadUrl(prior) === row.url) continue;
       if (prior && (!refresh || conflict) && !sameTree(prior.taken, row)) {
         // A single-root resolve hasn't checked whether the other requesters accept a move.
         return {
@@ -268,6 +296,8 @@ export async function resolveLevel({
       rows.map(async ([name, row]) => {
         const isFocus = name === record.name;
         if (isFocus && !refresh) return { name, files: focus.files };
+        const uploaded = uploads.get(githubUrl(row.url));
+        if (uploaded) return { name, files: held.get(name)?.files ?? {} };
         const prior = held.get(name);
         const lock = resolved.lock[name];
         if (prior && !prior.record) return { name, files: prior.files };
@@ -342,7 +372,7 @@ export async function resolveLevel({
             row,
             commit,
             title: source.name,
-            files: held.get(name)?.record?.url ? files : selectedFiles(source, name),
+            files: chosenImport(held.get(name)?.record) ? files : selectedFiles(source, name),
           },
         ];
       }),
@@ -357,11 +387,11 @@ export async function resolveLevel({
   }
 
   const chosenRoots = [...retained.values()];
-  if (record.url) chosenRoots.push(focus);
+  if (chosenImport(record)) chosenRoots.push(focus);
   let roots = chosenRoots;
   let result = await resolve(manifestFor(roots));
   let conflict: string | undefined;
-  if (result.unresolved && record.url && retained.size) {
+  if (result.unresolved && chosenImport(record) && retained.size) {
     conflict = result.unresolved;
     roots = [focus];
     result = await resolve(manifestFor(roots));
