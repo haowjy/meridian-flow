@@ -8,7 +8,6 @@ import { type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import {
   COMPOSER_MARKS,
   createSentinel,
-  isPlainParagraph,
   messageDocumentSchema,
   messageMarkdownCodec,
 } from "./codec";
@@ -62,7 +61,7 @@ function splitInlineLines(nodes: readonly MessageDoc[]): MessageDoc[][] {
   return lines;
 }
 
-function splitNestedParagraphGroups(nodes: readonly MessageDoc[]): MessageDoc[][] {
+function splitParagraphGroups(nodes: readonly MessageDoc[]): MessageDoc[][] {
   const lines = splitInlineLines(nodes);
   const groups: MessageDoc[][] = [];
   let current: MessageDoc[] = [];
@@ -249,19 +248,9 @@ export function serializeMessageDoc(
           }),
         ];
       }
-      if (isPlainParagraph(node)) {
-        // Split on line breaks into separate plain paragraphs so consecutive or edge breaks
-        // serialize as real newlines instead of `&#xA;` entities inside one paragraph.
-        return splitInlineLines(node.content ?? []).map((line) => {
-          const content = prepareInlines(line, false);
-          return schema.nodeFromJSON({
-            type: "paragraph",
-            attrs: { ...node.attrs, level: null },
-            ...(content.length > 0 ? { content } : {}),
-          });
-        });
-      }
-      const groups = splitNestedParagraphGroups(node.content ?? []);
+      // Split on blank-line break runs so consecutive or edge breaks serialize as real
+      // paragraph/continuation breaks instead of `&#xA;` entities inside one paragraph.
+      const groups = splitParagraphGroups(node.content ?? []);
       if (groups.length === 0) return [];
       const continuationPath =
         typeof node.attrs?.path === "string" ? node.attrs.path.replace(/!/g, "") : node.attrs?.path;
@@ -282,15 +271,10 @@ export function serializeMessageDoc(
     return content.length > 0 ? [schema.nodeFromJSON({ type: "paragraph", content })] : [];
   };
 
-  const keptRawChildren: MessageDoc[] = [];
   const pmBlocks: PMNode[] = [];
   for (const child of doc.content ?? []) {
-    if (!isPlainParagraph(child) && !hasAuthoredContent(child)) continue;
-    const converted = prepareBlocks(child);
-    for (const block of converted) {
-      keptRawChildren.push(child);
-      pmBlocks.push(block);
-    }
+    if (!hasAuthoredContent(child)) continue;
+    pmBlocks.push(...prepareBlocks(child));
   }
 
   if (pmBlocks.length === 0) {
@@ -298,15 +282,7 @@ export function serializeMessageDoc(
   }
 
   const serialized = codec.serializeBlocks(pmBlocks, UNSCOPED_DOCUMENT_LINKS);
-  let rawMarkdown = "";
-  serialized.forEach((entry, index) => {
-    if (index > 0) {
-      const bothPlainParagraphs =
-        isPlainParagraph(keptRawChildren[index - 1]) && isPlainParagraph(keptRawChildren[index]);
-      rawMarkdown += bothPlainParagraphs ? "\n" : entry.gap;
-    }
-    rawMarkdown += entry.body;
-  });
+  const rawMarkdown = serialized.map((entry) => entry.gap + entry.body).join("");
 
   let cursor = 0;
   for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
