@@ -5,6 +5,7 @@ import {
   NEUTRAL_CHAT_STATE,
   type ProjectChatHelper,
   type ProjectChatItem,
+  type ProjectChatMatch,
 } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { Pencil, Pin, PinOff, Trash2, Users } from "lucide-react";
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ListRow, ListRowField } from "@/components/ui/list-row";
 import { ListSection } from "@/components/ui/list-section";
+import { MatchSnippet } from "@/components/ui/match-snippet";
 import { OverflowMenu } from "@/components/ui/overflow-menu";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
@@ -343,43 +345,17 @@ function ServerPagedChats({
   list: string;
   empty?: ReactNode;
 }) {
-  const list = useRef<HTMLDivElement>(null);
-  const focusFrom = useRef<number | null>(null);
-  const totalLoaded = pinned.length + chats.length;
-  useEffect(() => {
-    const from = focusFrom.current;
-    if (from === null || totalLoaded <= from) return;
-    focusFrom.current = null;
-    const added = list.current?.querySelectorAll<HTMLElement>("[data-paged-chat]")[from];
-    const control = added?.querySelector<HTMLElement>("[data-list-item]");
-    if (control) moveFocus(control, { ring: lastInputWasKeyboard() });
-  }, [totalLoaded]);
   const inLoaded =
     openId !== null &&
     (pinned.some((chat) => chat.id === openId) || chats.some((chat) => chat.id === openId));
   const openPastPage = !inLoaded && openFallback !== null ? openFallback : null;
   const { pinned: pinnedKey, page: pageKey } = chatLists(listKey);
-  const pinnedRows = withDeleted(pinnedKey, pinned, deleted, (chat) => (
-    <div key={chat.id} data-paged-chat>
-      {render(chat)}
-    </div>
-  ));
-  const pageRows = withDeleted(pageKey, chats, deleted, (chat) => (
-    <div key={chat.id} data-paged-chat>
-      {render(chat)}
-    </div>
-  ));
+  const pinnedRows = withDeleted(pinnedKey, pinned, deleted, render);
+  const pageRows = withDeleted(pageKey, chats, deleted, render);
   const isEmpty = pinnedRows.length === 0 && pageRows.length === 0 && !openPastPage;
   return (
-    <div ref={list} aria-busy={feed.isFetchingNextPage || undefined}>
-      <ChatFeedList
-        feed={feed}
-        isEmpty={isEmpty}
-        empty={empty}
-        onLoadMore={() => {
-          focusFrom.current = totalLoaded;
-        }}
-      >
+    <div aria-busy={feed.isFetchingNextPage || undefined}>
+      <ChatFeedList feed={feed} isEmpty={isEmpty} empty={empty}>
         {pinnedRows.length > 0 ? (
           <div data-pinned-list data-chat-list={pinnedKey}>
             {pinnedRows}
@@ -444,8 +420,8 @@ function DeletedRow({
           keptWith ? (
             <RowWord
               tone="note"
-              word={<Trans>With {keptWith}</Trans>}
-              sentence={t`Comes back when ${keptWith} is restored`}
+              word={<Trans>Work deleted</Trans>}
+              sentence={t`${keptWith} was deleted`}
             />
           ) : (
             <RowWord
@@ -474,6 +450,7 @@ type RowChat = {
   userId?: string;
   chatState?: ChatState;
   runningHelpers?: readonly ProjectChatHelper[];
+  match?: ProjectChatMatch;
 };
 
 const ChatRow = memo(function ChatRow({
@@ -554,6 +531,7 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
+            detail={chat.match ? <MatchSnippet {...chat.match} /> : undefined}
             meta={chat.isLocalChangeLog ? <Trans>Local</Trans> : undefined}
             controlProps={
               chatState.state === "needs_you"

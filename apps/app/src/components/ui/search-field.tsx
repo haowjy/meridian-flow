@@ -114,7 +114,7 @@ export function SettledSearchField({
   return <SearchField {...field} value={text} onChange={setText} />;
 }
 
-function useSettledSearch(
+export function useSettledSearch(
   settled: string | null,
   onSettle: (value: string | null) => void,
 ): [string, (text: string) => void] {

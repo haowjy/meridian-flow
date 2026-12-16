@@ -1,5 +1,6 @@
 import {
   type BlockId,
+  blockOfText,
   type DocChange,
   type DocKey,
   emptyParagraphOf,
@@ -49,6 +50,8 @@ export interface LoroSyncOptions {
 export interface LoroSyncState {
   docs: RoomDocs;
   kept: ReadonlySet<BlockId>;
+  /** Non-null iff the last transaction was a local write touching only `text:<blockId>` docs. */
+  writtenTextBlocks: readonly BlockId[] | null;
 }
 
 export const REMOTE_META = "remote";
@@ -116,16 +119,21 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
       return true;
     },
     state: {
-      init: () => ({ docs, kept: NONE }),
+      init: () => ({ docs, kept: NONE, writtenTextBlocks: null }),
       apply(tr, value, oldState, newState) {
         if (tr.getMeta(loroSyncKey) === REMOTE_META) {
-          const kept = tr.getMeta(KEPT_META) as ReadonlySet<BlockId> | undefined;
-          return kept === undefined || kept === value.kept ? value : { docs, kept };
+          const kept = (tr.getMeta(KEPT_META) as ReadonlySet<BlockId> | undefined) ?? value.kept;
+          return kept === value.kept && value.writtenTextBlocks === null
+            ? value
+            : { docs, kept, writtenTextBlocks: null };
         }
         let { kept } = value;
+        let writtenTextBlocks: readonly BlockId[] | null = null;
         if (tr.docChanged) {
+          let restoredCount = 0;
           if (kept.size > 0 && touchesKept(tr, kept)) {
             const restored = restore(docs, kept);
+            restoredCount = restored.length;
             if (restored.length) options.onLocalWrite?.(restored);
             kept = NONE;
           }
@@ -178,9 +186,23 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           if (recorded)
             history?.record(code ? changes.filter(({ key }) => key !== STRUCTURE_KEY) : changes);
           if (changes.length > 0) options.onLocalWrite?.(changes);
+          if (restoredCount === 0 && changes.length > 0) {
+            const ids: BlockId[] = [];
+            let textOnly = true;
+            for (const { key } of changes) {
+              if (key === STRUCTURE_KEY) {
+                textOnly = false;
+                break;
+              }
+              ids.push(blockOfText(key));
+            }
+            if (textOnly) writtenTextBlocks = ids;
+          }
         }
         if (kept.size > 0) kept = holding(newState, kept);
-        return kept === value.kept ? value : { docs, kept };
+        return kept === value.kept && writtenTextBlocks === value.writtenTextBlocks
+          ? value
+          : { docs, kept, writtenTextBlocks };
       },
     },
     appendTransaction(trs, oldState, newState) {

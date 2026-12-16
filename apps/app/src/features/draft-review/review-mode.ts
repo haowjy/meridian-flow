@@ -4,19 +4,15 @@ import type { ReviewRow } from "@/core/editor/extensions/review-changes/review-r
 import type { PanePlace } from "@/features/project/pane-place";
 import { createPreferenceSubscribers } from "@/lib/preference-subscribers";
 
-export type ReviewTarget = "live" | `file:${string}` | (string & {});
-
 export type ReviewMode = {
   projectId: string;
   documentId: string;
   draftId: string;
   itemKey: string;
-  target: ReviewTarget;
   changeId: string | null;
   listed: boolean | null;
   close: () => void;
   focus: (changeId: string) => void;
-  retarget: (target: ReviewTarget) => void;
 };
 
 export type DraftPage = { projectId: string; documentId: string; draftId: string; itemKey: string };

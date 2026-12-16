@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { History, Home, MessageSquare, PenLine } from "lucide-react";
+import { Home, MessageSquare, PenLine } from "lucide-react";
 import type { ReactNode } from "react";
 import type { MainTab, MainTabKind } from "@/client/project-shell/main-tabs";
 import { AppStatus } from "@/components/app/AppStatus";
@@ -17,9 +17,8 @@ export function MainHeader({
   kind,
   mainTab,
   landing = false,
-  keepMain = false,
   current,
-  onShowRecents,
+  onShowHome,
   onNew,
   sidebarToggle,
   sideToggle,
@@ -30,9 +29,8 @@ export function MainHeader({
   kind: MainTabKind;
   mainTab?: MainTab;
   landing?: boolean;
-  keepMain?: boolean;
   current?: ReactNode;
-  onShowRecents: () => void;
+  onShowHome: () => void;
   onNew?: () => void;
   sidebarToggle: PaneHeaderRailToggle;
   sideToggle: PaneHeaderRailToggle;
@@ -45,7 +43,7 @@ export function MainHeader({
       leading={
         <>
           <ModeLabel kind={kind} />
-          <RecentlyOpenedDoor kind={kind} active={landing} onClick={onShowRecents} />
+          <HomeDoor kind={kind} active={landing} onClick={onShowHome} />
         </>
       }
       title={
@@ -63,7 +61,7 @@ export function MainHeader({
             kind={kind}
             open={open}
             mainTab={mainTab}
-            keepMain={keepMain || landing}
+            keepMain={landing}
           />
         </div>
       }
@@ -90,7 +88,7 @@ function ModeLabel({ kind }: { kind: MainTabKind }) {
   );
 }
 
-function RecentlyOpenedDoor({
+function HomeDoor({
   kind,
   active,
   onClick,
@@ -101,16 +99,16 @@ function RecentlyOpenedDoor({
 }) {
   return (
     <BandIconButton
-      label={kind === "chat" ? t`Recent chats` : t`Browse files`}
+      label={kind === "chat" ? t`Chat home` : t`Browse files`}
       active={active}
-      data-recents-door
+      data-home-door
       onClick={(event) => {
         const focused = event.currentTarget === document.activeElement;
         onClick();
-        if (focused) holdFocus(() => document.querySelector("[data-recents-door][aria-current]"));
+        if (focused) holdFocus(() => document.querySelector("[data-home-door][aria-current]"));
       }}
     >
-      {kind === "chat" ? <History aria-hidden /> : <Home aria-hidden />}
+      <Home aria-hidden />
     </BandIconButton>
   );
 }

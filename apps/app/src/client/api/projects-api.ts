@@ -28,11 +28,10 @@ import {
   type ListProjectThreadsResponse,
   type ListWorksResponse,
   type ThreadListItem,
-  type Work,
 } from "@meridian/contracts/protocol";
 import { threadSchema } from "@meridian/contracts/threads";
 import type { UpdateWorkRequest, WorkAnswer } from "@meridian/contracts/works";
-import { workAnswerSchema, workSchema, worksSnapshotSchema } from "@meridian/contracts/works";
+import { workAnswerSchema, worksSnapshotSchema } from "@meridian/contracts/works";
 
 import { deleteJson, getJson, patchJson, postJson } from "./http-client";
 
@@ -110,14 +109,6 @@ export function updateWork(
   return patchJson<WorkAnswer>(urlFor(`/api/works/${workId}`, init), withCommandId(data), {
     headers: init?.headers,
     schema: workAnswerSchema,
-    signal: init?.signal,
-  });
-}
-
-export function restoreWork(workId: string, init?: RequestInitOptions): Promise<Work> {
-  return postJson<Work>(urlFor(`/api/works/${workId}/restore`, init), withCommandId({}), {
-    headers: init?.headers,
-    schema: workSchema,
     signal: init?.signal,
   });
 }

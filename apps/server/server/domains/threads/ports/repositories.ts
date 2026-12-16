@@ -279,7 +279,11 @@ export interface ThreadRepository {
       })
     | null
   >;
-  findLiveByProjectRef(projectId: ProjectId, ref: string): Promise<Thread | null>;
+  /** A chat or helper by ref, if `reader.userId` may read it now (see `readableChatSql`). */
+  findReadableByRef(
+    reader: { projectId: ProjectId; userId: UserId },
+    ref: string,
+  ): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

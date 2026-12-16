@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { withRowNote } from "@/components/ui/marks";
+import { useSettledSearch } from "@/components/ui/search-field";
 import { ScrollContainerProvider } from "@/components/ui/virtual-list";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +78,19 @@ export function Picker({
       {children}
     </div>
   );
+}
+
+/** A `PickerSearch` that reports its text once typing pauses, like `SettledSearchField`. */
+export function SettledPickerSearch({
+  value,
+  onSettle,
+  ...search
+}: Omit<Parameters<typeof PickerSearch>[0], "value" | "onChange"> & {
+  value: string | null;
+  onSettle: (value: string | null) => void;
+}) {
+  const [text, setText] = useSettledSearch(value, onSettle);
+  return <PickerSearch {...search} value={text} onChange={setText} />;
 }
 
 export function PickerSearch({
@@ -161,10 +175,12 @@ export function PickerSeparator({ className }: { className?: string }) {
 export function PickerResults({
   bound = "popover",
   stale = false,
+  className,
   children,
 }: {
   bound?: "popover" | "fill";
   stale?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -214,6 +230,7 @@ export function PickerResults({
         "app-scroll flex flex-col gap-1 transition-opacity",
         bound === "popover" ? "max-h-72" : "min-h-0 flex-1",
         stale && "opacity-60",
+        className,
       )}
     >
       <ScrollContainerProvider value={scroller}>{children}</ScrollContainerProvider>

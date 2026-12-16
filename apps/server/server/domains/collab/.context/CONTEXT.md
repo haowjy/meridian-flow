@@ -16,10 +16,12 @@ are keyed by draft, not by its naming chats, and roll up into each draft's Work.
 chat leaves named Work drafts behind and uses the destination draft (or `NULL` and Auto-apply
 when moving to No Work).
 
-Drafts can span editable attached Spaces and Personal Space. Stored pending counts cover
-only the owning Space. Review and draft listing add readable attachments; detaching hides
-pending changes without disposing of them. A write to an attachment notifies the owner after
-commit without rewriting the Work.
+Drafts can span editable attached Spaces and Personal Space. Personal Space has no
+`space_mounts` row: it is attached for its owner only, so only the owner writes, counts or
+applies a draft's changes there, and every other member's review skips it. Stored pending
+counts cover only the owning Space. Review and draft listing add readable attachments;
+detaching hides pending changes without disposing of them. A write to an attachment notifies
+the owner after commit without rewriting the Work.
 
 A chat in a named Work always names a live draft. Deleting a named-Work draft repoints its chats to the Work's
 fallback draft and records the draft's `deleted_at`, the fallback and the moved chat ids in

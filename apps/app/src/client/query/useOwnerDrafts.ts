@@ -14,7 +14,9 @@ import { projectReadEnabled } from "./project-read-gate";
 import { useProjectTreeViews } from "./useProjectTree";
 import { useProjectTrees } from "./useProjectTrees";
 import { useSpaceMounts } from "./useSpaceMounts";
+import { useWorks } from "./useWorks";
 import { projectWorkDraftFiles, type ReviewFileTarget } from "./work-draft-files";
+import { workStateIn } from "./work-state";
 import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
 const noSubscription = () => () => undefined;
@@ -174,6 +176,7 @@ export function useDraftLists(
 ): ReadonlyMap<string, OwnerDraftListStatus> {
   const enabled = (options?.enabled ?? true) && Boolean(projectId) && owners.length > 0;
   const lists = useOwnerDraftLists(projectId ?? "", owners, enabled);
+  const { works, deleted, noWork } = useWorks(projectId ?? "", { enabled });
   const hasAttached = useMemo(
     () =>
       [...lists.values()].some((list) =>
@@ -209,10 +212,16 @@ export function useDraftLists(
       }
       const result = unwrapListQuery({ ...query, data: query.data?.items });
       const visible = result.data;
+      const ended = workStateIn({ works, deleted, noWork }, query.data?.workId).kind === "ended";
+      const scopes = query.data?.lists
+        ? ended
+          ? query.data.lists.map((scope) => ({ ...scope, canApply: false, canDiscard: false }))
+          : query.data.lists
+        : undefined;
       const files = visible
         ? projectWorkDraftFiles(
             visible,
-            query.data?.lists,
+            scopes,
             {
               findDocument: (id) =>
                 Object.values(trees)
@@ -236,11 +245,11 @@ export function useDraftLists(
         draftId: query.data ? owner : null,
         folderIds: query.data?.folders.map((folder) => folder.id) ?? null,
         folders: query.data?.folders ?? null,
-        lists: query.data?.lists ?? null,
+        lists: scopes ?? null,
       });
     }
     return statuses;
-  }, [lists, enabled, trees, mounts, personalMount]);
+  }, [lists, enabled, trees, mounts, personalMount, works, deleted, noWork]);
 }
 
 export function useOwnerDrafts(

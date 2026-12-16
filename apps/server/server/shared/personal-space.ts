@@ -1,27 +1,31 @@
 import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { type SQLWrapper, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDb,
   runInDrizzleTransaction,
 } from "./drizzle-transaction.js";
 import { insertNoWork } from "./insert-no-work.js";
+import { isUuid } from "./uuid.js";
 
 const identity = { id: projects.id, name: projects.name };
+
+export function isPersonalSpaceFor(spaceId: SQLWrapper, userId: string) {
+  if (!isUuid(userId)) return sql<boolean>`false`;
+  return sql<boolean>`exists (select 1 from ${projects} as personal_space
+    where personal_space.id = ${spaceId}
+      and personal_space.user_id = ${userId}::uuid
+      and personal_space.is_personal
+      and personal_space.deleted_at is null)`;
+}
 
 export async function findPersonalSpace(db: DrizzleDb, userId: string) {
   const [row] = await currentDrizzleDb(db)
     .select(identity)
     .from(projects)
-    .where(
-      and(
-        eq(projects.userId, userId as UserId),
-        eq(projects.isPersonal, true),
-        isNull(projects.deletedAt),
-      ),
-    );
+    .where(isPersonalSpaceFor(projects.id, userId));
   return row ?? null;
 }
 

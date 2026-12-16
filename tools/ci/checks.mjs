@@ -18,4 +18,5 @@ export const CHECKS = [
   { script: "check:context", group: "static" },
   { script: "check:specs", group: "static" },
   { script: "check:db", group: "db" },
+  { script: "check:pr-body", group: "pr", showOutput: true },
 ];

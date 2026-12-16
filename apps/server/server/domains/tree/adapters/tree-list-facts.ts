@@ -7,6 +7,7 @@ import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { isPersonalSpaceFor } from "../../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
 import { canViewChat } from "../../../shared/space-visibility.js";
 import { isUuid } from "../../../shared/uuid.js";
@@ -149,10 +150,12 @@ export async function readConnection(
     SELECT d.id FROM drafts d JOIN projects p ON p.id = d.project_id
     WHERE p.deleted_at IS NULL
       AND ${memberRoleSql(sql`d.project_id`, accountId)} IN ('edit', 'owner')
-      AND (d.project_id = ${list.projectId}::uuid OR EXISTS (
-        SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
-        WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid
-          AND m.mode = 'edit' AND n.trash_record IS NULL
-      ))`);
+      AND (d.project_id = ${list.projectId}::uuid
+        OR ${isPersonalSpaceFor(sql`${list.projectId}::uuid`, accountId)}
+        OR EXISTS (
+          SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
+          WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid
+            AND m.mode = 'edit' AND n.trash_record IS NULL
+        ))`);
   return { drafts: new Set(rows.map(({ id }) => id)) };
 }

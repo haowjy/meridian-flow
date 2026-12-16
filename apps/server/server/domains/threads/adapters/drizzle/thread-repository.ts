@@ -42,7 +42,7 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapThread } from "./mappers.js";
 import { findPromptBakeById, insertPromptBake } from "./prompt-bake-repository.js";
-import { visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
+import { readableChatSql, visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -369,23 +369,15 @@ export function createDrizzleThreadRepository(
           }
         : null;
     },
-    async findLiveByProjectRef(projectId: ProjectId, ref: string) {
+    async findReadableByRef(reader, ref) {
       const [row] = await currentDrizzleDb(db)
         .select({
           ...threadColumns,
           workId: schema.threadWorks.workId,
         })
         .from(schema.threads)
-        .innerJoin(schema.projects, eq(schema.threads.projectId, schema.projects.id))
         .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
-        .where(
-          and(
-            eq(schema.threads.projectId, projectId),
-            eq(schema.threads.ref, ref),
-            isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
-          ),
-        );
+        .where(and(eq(schema.threads.ref, ref), readableChatSql({ thread: "threads", ...reader })));
       return row ? mapThread(row) : null;
     },
     async findProjectIdByIdIncludingDeleted(id: ThreadId) {

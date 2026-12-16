@@ -300,15 +300,15 @@ export function ChatView({
     () => composerRef.current?.focus(),
     () => {
       navigation.forgetChat(threadId);
-      void navigation.openNewChat({ replace: true });
+      void navigation.openChatHome({ replace: true });
     },
     {
       visible: active,
       leave: (moved) => {
         navigation.forgetChat(threadId);
-        if (moved) void navigation.openNewChat({ replace: true });
+        if (moved) void navigation.openChatHome({ replace: true });
         else if (navigation.display?.kind === "thread" && navigation.display.threadId === threadId)
-          void navigation.openNewChat({ replace: true });
+          void navigation.openChatHome({ replace: true, focus: false });
       },
     },
     receiveEditHandBack,

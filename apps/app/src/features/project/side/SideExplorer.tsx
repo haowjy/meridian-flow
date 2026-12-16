@@ -19,7 +19,7 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
 import { useOnScreenChatScratchSource } from "../chat/use-chat-scratch-source";
-import { useProjectMenuSource } from "../context/use-project-menu-source";
+import { type ProjectMenuFolder, useProjectMenuSource } from "../context/use-project-menu-source";
 
 const NO_TRAIL: readonly DrillNode[] = [];
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -100,6 +100,7 @@ export type SideExplorerState = {
   projectId: string;
   trail: readonly DrillNode[];
   folder: DrillNode | null;
+  folderTarget: ProjectMenuFolder | null;
   entries: ReturnType<typeof useDrill>["entries"];
   listState: "ready" | "loading" | "failed";
   enter: (node: DrillNode) => void;
@@ -121,7 +122,7 @@ export function useSideExplorer({
 }): SideExplorerState {
   const project = useProject(projectId);
   const scratch = useOnScreenChatScratchSource(projectId);
-  const { tree, loadState } = useProjectMenuSource({
+  const { tree, loadState, folderFor } = useProjectMenuSource({
     projectId,
     title: project?.title ?? "",
     scratch,
@@ -161,6 +162,7 @@ export function useSideExplorer({
     projectId,
     trail,
     folder,
+    folderTarget: folder ? folderFor(folder.id) : null,
     entries,
     listState: loadState(trail),
     enter: enterAndRecord,

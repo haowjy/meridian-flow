@@ -23,6 +23,16 @@ import {
 } from "./menu-tree";
 import { type ScratchSource, useScratchTrees } from "./use-scratch-trees";
 
+export type ProjectMenuFolder = {
+  scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
+  owner: ContextOwner;
+  path: string;
+  tree: TreeView;
+  entryId: string;
+  writable: boolean;
+};
+
 export type ProjectMenuSource = {
   tree: DrillTree;
   tabFor(rowId: string): ServerOpenDocument | null;
@@ -34,15 +44,7 @@ export type ProjectMenuSource = {
     tree: TreeView;
     entry: TreeEntry;
   } | null;
-  folderFor(rowId: string): {
-    scheme: ProjectContextTreeScheme;
-    mountAlias?: string;
-    owner: ContextOwner;
-    path: string;
-    tree: TreeView;
-    entryId: string;
-    writable: boolean;
-  } | null;
+  folderFor(rowId: string): ProjectMenuFolder | null;
   areaWritable(areaId: string): boolean;
   own: {
     tree: TreeView | null;
@@ -133,7 +135,7 @@ export function useProjectMenuSource({
         icon: schemeIcon("space"),
         tree: spaceView.tree,
         listed: true,
-        writable: open,
+        writable: open && !spaceView.readOnly,
       },
     ];
     if (personalMount) {
@@ -146,7 +148,7 @@ export function useProjectMenuSource({
         icon: schemeIcon("home"),
         tree: personalView.tree,
         listed: true,
-        writable: open,
+        writable: open && !personalView.readOnly,
       });
     }
     if (scratchArea) list.push(scratchArea);
@@ -165,8 +167,10 @@ export function useProjectMenuSource({
     return list;
   }, [
     spaceView.tree,
+    spaceView.readOnly,
     personalMount,
     personalView.tree,
+    personalView.readOnly,
     scratchArea,
     hiddenNeeded,
     documentScheme,

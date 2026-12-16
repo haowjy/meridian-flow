@@ -7,7 +7,6 @@ import {
   useOpenInEditor,
   useProjectDocumentNavigationProjectId,
 } from "./context/open-project-document";
-import type { ReviewTarget } from "./routing/project-address";
 import { useShellTreeVersion } from "./tree-version";
 
 export type ItemLaunchTarget = {
@@ -17,7 +16,7 @@ export type ItemLaunchTarget = {
   contextLocation: TreeLocation;
   documentName?: string;
   draftOnly?: boolean;
-  review?: ReviewTarget;
+  review?: true;
   focus?: { id: string };
   made?: true;
   replace?: true;
@@ -77,7 +76,7 @@ export function useItemLauncher(options?: ItemLauncherOptions) {
   );
   const openReview = useCallback(
     (target: ItemLaunchTarget) => {
-      void open({ ...target, review: target.review ?? "live" }).then((outcome) => {
+      void open({ ...target, review: true }).then((outcome) => {
         if (outcome.kind === "committed") focusReviewControls(target.documentId);
       });
     },

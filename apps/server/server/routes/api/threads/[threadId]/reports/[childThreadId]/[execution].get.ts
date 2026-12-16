@@ -22,7 +22,6 @@ export default defineEventHandler(async (event): Promise<ThreadReportResult> => 
     caller: parent,
     ref: child.ref,
     threads: app.threadRepos.threads,
-    turns: app.threadRepos.turns,
   });
   if (!readable.ok)
     throw createError({

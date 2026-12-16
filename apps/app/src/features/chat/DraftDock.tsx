@@ -1,11 +1,10 @@
 import { t } from "@lingui/core/macro";
-import { Plural, Trans } from "@lingui/react/macro";
+import { Plural } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { DraftNoticeLine, noticeAction } from "@/features/draft-review/CommandNotice";
-import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
+import { DraftChangeList } from "@/features/draft-review/DraftChangeList";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
-import { hasApply } from "@/features/draft-review/tree-line";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import type { DraftDockModel } from "./useDraftDock";
@@ -16,7 +15,7 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
 
   const root = useRef<HTMLDivElement>(null);
   useFocusSuccession(root, dock.mounted, noticeAction);
-  const count = dock.files.length;
+  const count = dock.totalCount;
   if (!dock.mounted) return null;
 
   return (
@@ -36,7 +35,7 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
         // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
         <div
           onClick={() => setExpanded((value) => !value)}
-          className="flex cursor-pointer flex-wrap items-center gap-x-[var(--chat-space-inline)] gap-y-0.5 min-h-(--strip-row) py-1 pr-2 pl-[var(--chat-card-pad-x)] text-xs text-foreground @max-[25rem]/dock:gap-x-1 @max-[25rem]/dock:pl-1"
+          className="flex cursor-pointer items-center gap-x-[var(--chat-space-inline)] min-h-(--strip-row) py-1 pr-2 pl-[var(--chat-card-pad-x)] text-xs text-foreground @max-[25rem]/dock:gap-x-1 @max-[25rem]/dock:pl-1"
         >
           <FoldToggle
             open={expanded}
@@ -45,11 +44,17 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
               setExpanded((value) => !value);
             }}
             inline
-            className="coarse:min-h-11 min-w-[12ch] flex-auto"
+            className="coarse:min-h-11 min-w-0 flex-1"
           >
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-jade-text" />
-            <span className="min-w-0 truncate text-foreground">
-              <Plural value={count} one="# document changed" other="# documents changed" />
+            <span className="min-w-0 truncate text-foreground @max-[14rem]/dock:sr-only">
+              <Plural value={count} one="# change" other="# changes" />
+            </span>
+            <span
+              aria-hidden
+              className="hidden min-w-0 truncate font-medium text-foreground tabular-nums @max-[14rem]/dock:inline"
+            >
+              {count}
             </span>
           </FoldToggle>
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: Stops the verb buttons from also toggling this row. */}
@@ -75,34 +80,15 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
         </div>
       ) : null}
       {expanded && count > 0 ? (
-        <ul className={"app-scroll max-h-[min(40svh,20rem)] px-1"}>
-          {dock.files.map((file) => (
-            <DraftFileRow
-              key={file.documentId}
-              projectId={dock.projectId}
-              draftId={dock.draftId}
-              file={file}
-              depth={0}
-              fault={null}
-              active={false}
-              canApply={file.canApply && hasApply(file.item)}
-              canDiscard={file.canDiscard}
-              controller={dock.controller}
-              touch={touch}
-            />
-          ))}
-        </ul>
-      ) : null}
-      {dock.more > 0 ? (
-        <div className="flex pr-2 pb-1 pl-[var(--chat-card-pad-x)] @max-[25rem]/dock:pl-1">
-          <button
-            type="button"
-            className="text-button flex items-center text-xs coarse:min-h-11"
-            onClick={dock.showChanges}
-          >
-            <Trans>Show {dock.more} more in the sidebar</Trans>
-          </button>
-        </div>
+        <DraftChangeList
+          projectId={dock.projectId}
+          draftId={dock.draftId}
+          groups={dock.groups}
+          faults={dock.faults}
+          controller={dock.controller}
+          touch={touch}
+          className="app-scroll max-h-[min(40svh,20rem)] px-1"
+        />
       ) : null}
     </div>
   );

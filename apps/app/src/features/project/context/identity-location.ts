@@ -69,8 +69,7 @@ export function tabLocation(tab: OpenDocument): TabLocation {
     folders: segments.slice(0, -1),
     leaf: tab.name,
     provisional:
-      (tab.scheme === "space" && tab.path.replace(/^\/+/, "").startsWith(`${UNFILED_ROOT}/`)) ||
-      (tab.kind === "tracked" && Boolean(tab.provisionalName)),
+      tab.scheme === "space" && tab.path.replace(/^\/+/, "").startsWith(`${UNFILED_ROOT}/`),
     editable: tab.kind === "tracked",
     path: tab.path,
     ...replaceOwner(tab),

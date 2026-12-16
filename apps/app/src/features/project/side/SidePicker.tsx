@@ -9,18 +9,19 @@ import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
+import { MatchSnippet } from "@/components/ui/match-snippet";
 import {
   focusPickerOnOpen,
   Picker,
   PickerResults,
-  PickerSearch,
   PickerSection,
   PickerSeparator,
+  SettledPickerSearch,
 } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
-import { useNewDocument } from "../context/use-new-document";
+import { type NewDocumentSideMeta, useNewDocument } from "../context/use-new-document";
 import { useChatGroups } from "../shell/sidebar/use-chat-groups";
 import { titleChipClass } from "../shell/tab-chip";
 import { useWorkScope } from "../use-work-scope";
@@ -89,7 +90,8 @@ function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () 
     [place, onDone],
   );
   const openDocumentInSide = useCallback(
-    (documentId: string) => choose({ kind: "document", documentId }),
+    (documentId: string, meta?: NewDocumentSideMeta) =>
+      choose({ kind: "document", documentId, ...meta }),
     [choose],
   );
   const sideOpener = useMemo(
@@ -118,15 +120,11 @@ function ChatChoices({
   projectId: string;
   choose: (item: PlacedItem) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<string | null>(null);
   const shown = useSideItem().item;
   const { workId, noWorkId } = useWorkScope(projectId);
   const { scopedFeed, othersFeed, groups, pinnedIds } = useChatGroups(projectId, workId, noWorkId);
-  const search = query.trim();
-  const searchFeed = useProjectChatFeed(projectId, {
-    search: search || null,
-    enabled: Boolean(search),
-  });
+  const searchFeed = useProjectChatFeed(projectId, { search, enabled: Boolean(search) });
   const found = search ? searchFeed.items : [];
   const row = (chat: ProjectChatItem) => {
     const Icon = pinnedIds.has(chat.id) || chat.isFavorite ? Pin : MessageSquare;
@@ -136,17 +134,22 @@ function ChatChoices({
           density="menu"
           current={shown?.kind === "chat" && shown.chatId === chat.id}
           onOpen={() => choose(chatItem(chat.id))}
-          leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+          leading={
+            <span className="flex h-5 shrink-0 items-center">
+              <Icon className="size-4 text-muted-foreground" aria-hidden />
+            </span>
+          }
           title={displayThreadTitle(chat.title)}
+          detail={chat.match ? <MatchSnippet {...chat.match} /> : undefined}
         />
       </li>
     );
   };
   return (
     <Picker label={t`Beside`} busy={search ? searchFeed.isFetching : undefined}>
-      <PickerSearch
-        value={query}
-        onChange={setQuery}
+      <SettledPickerSearch
+        value={search}
+        onSettle={setSearch}
         onSubmit={() => {
           const first = found[0];
           if (first) choose(chatItem(first.id));

@@ -17,7 +17,6 @@ export interface WorkOwner {
   handle: WorkHandle;
   name: string;
   state: WorkLifecycleState;
-  restorableDays: number | null;
 }
 
 export interface OwnerRow {
@@ -124,9 +123,7 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
   async function unknownWork(projectId: string, handle: string): Promise<string> {
     const owner = await deps.workByHandle(projectId, handle);
     if (owner?.state !== "deleted") return unknownWorkMessage(handle);
-    return owner.restorableDays === null
-      ? `Work ${handle} was deleted.`
-      : `Work ${handle} was deleted; restorable for ${owner.restorableDays} ${owner.restorableDays === 1 ? "day" : "days"}.`;
+    return `Work ${handle} was deleted.`;
   }
 
   async function notice(

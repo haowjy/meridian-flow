@@ -3,7 +3,6 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue, Thread } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
-import type { OwnerLookup } from "../../context/index.js";
 import type { ThreadRepositories, ThreadStatusReader } from "../../threads/index.js";
 import { renderThreadHistoryOutput } from "../spawn/history-result.js";
 import { readThreadHistory, ThreadHistoryInputSchema } from "../spawn/thread-history.js";
@@ -12,6 +11,11 @@ import {
   ThreadLsInputSchema,
   type ThreadLsResult,
 } from "../spawn/thread-ls.js";
+import {
+  searchThreads,
+  ThreadSearchInputSchema,
+  type ThreadSearchResult,
+} from "../spawn/thread-search.js";
 import { historyDocumentText } from "./document-text.js";
 import { threadHistorySummary } from "./history-summaries.js";
 import { modelToolSchema } from "./model-tool-schema.js";
@@ -20,8 +24,8 @@ import { renderAsText } from "./tool-content.js";
 import { toolFailureResult } from "./tool-executor.js";
 import type { ToolHandlerContext, ToolRegistration, ToolRegistry } from "./types.js";
 
-function renderThreadLsOutput(value: JsonValue): string {
-  const result = value as Partial<ThreadLsResult> | null;
+function renderListingOutput(value: JsonValue): string {
+  const result = value as Partial<ThreadLsResult | ThreadSearchResult> | null;
   return typeof result?.listing === "string" ? result.listing : renderRefusal(value);
 }
 
@@ -29,7 +33,6 @@ export function createInspectionToolRegistrations(deps: {
   repos: ThreadRepositories;
   statusReader: ThreadStatusReader;
   registry: ToolRegistry;
-  chatFiles?: OwnerLookup;
   tokenizer: (caller: Thread) => Promise<TokenizerFamily | { ok: false; error: MeridianError }>;
 }): ToolRegistration[] {
   return [
@@ -45,7 +48,7 @@ export function createInspectionToolRegistrations(deps: {
       input: ThreadLsInputSchema,
       sequential: true,
       historySummary: threadHistorySummary,
-      renderResult: renderAsText(renderThreadLsOutput),
+      renderResult: renderAsText(renderListingOutput),
       execution: {
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
@@ -68,8 +71,38 @@ export function createInspectionToolRegistrations(deps: {
       source: "core",
       definition: {
         type: "function",
+        name: "thread_search",
+        description:
+          "Search this Space's chats by title and message text, newest first. Read a result with thread_history.",
+        inputSchema: modelToolSchema(ThreadSearchInputSchema),
+      },
+      input: ThreadSearchInputSchema,
+      sequential: true,
+      renderResult: renderAsText(renderListingOutput),
+      execution: {
+        type: "server",
+        handler: async (input: unknown, ctx: ToolHandlerContext) => {
+          const caller = await deps.repos.threads.findById(ctx.threadId as ThreadId);
+          if (!caller)
+            return toolFailureResult({
+              ok: false,
+              error: meridianErrorFromSystem("thread_not_found", "Thread not found"),
+            });
+          const result = await searchThreads({
+            repos: deps.repos,
+            caller,
+            input: input as z.output<typeof ThreadSearchInputSchema>,
+          });
+          return "ok" in result ? toolFailureResult(result) : result;
+        },
+      },
+    },
+    {
+      source: "core",
+      definition: {
+        type: "function",
         name: "thread_history",
-        description: "Read the history of this or a connected conversation.",
+        description: "Read the history of this or another conversation in this Space.",
         inputSchema: modelToolSchema(ThreadHistoryInputSchema),
       },
       input: ThreadHistoryInputSchema,
