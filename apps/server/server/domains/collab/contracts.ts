@@ -196,8 +196,8 @@ export type MarkdownDocumentStore = LinkBinder & {
   ): Promise<Result<VersionedDocumentRead<string>, SyncError>>;
   /** The markdown of the document's text, even one in the trash; empty when it holds none. */
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
-  /** Reads a live room the caller has already identified as a source document. */
-  readSourceText(documentId: DocumentId): Promise<string>;
+  /** Reads a Live room with the destinations spelled as written. */
+  readWrittenText(documentId: DocumentId): Promise<string>;
   /** Writes only a document with no state yet; otherwise a no-op. */
   seedFromMarkdown(
     documentId: string,
@@ -216,17 +216,7 @@ export type MarkdownDocumentStore = LinkBinder & {
   ): Promise<void>;
   writeDocument: import("./domain/markdown-document.js").MarkdownDocumentEngine["writeDocument"];
   writeCreatedContent: import("./domain/markdown-document.js").MarkdownDocumentEngine["writeCreatedContent"];
-  /**
-   * Brings the change from `base` to `target` into a code document's text, merged under the
-   * document owner's write key; where `base` and the live text both changed the
-   * same text, the live text stays. Inside the caller's transaction like any write.
-   */
-  mergeCodeText(input: {
-    documentId: DocumentId;
-    base: string;
-    target: string;
-    origin: DocumentWriteOrigin;
-  }): Promise<Result<{ text: string; clashes: number; changed: boolean }, SyncError>>;
+  mergeWrittenText: import("./domain/markdown-document.js").MarkdownDocumentEngine["mergeWrittenText"];
 };
 
 export type DocumentProjectionRefresher = {

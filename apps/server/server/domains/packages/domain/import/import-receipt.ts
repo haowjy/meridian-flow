@@ -43,17 +43,14 @@ export function importReceipts(store: AgentRevisionStore, levelFiles: AgentLevel
       operationId: string,
       response: Response,
       written: FileChanges,
-      changes: ApplyFilesInput["files"],
       root: string,
     ): Promise<Response> {
       const inverse: Receipt["inverse"] = {};
-      for (const [path, { outcome, documentId, text }] of Object.entries(written)) {
+      for (const [path, { outcome, documentId, text, before }] of Object.entries(written)) {
         if (!documentId || text === undefined) continue;
         if (outcome === "created") inverse[path] = { documentId, digest: sha256(text) };
-        else if (outcome === "merged") {
-          const prior = changes[path].base;
-          if (prior !== undefined) inverse[path] = { documentId, base: text, target: prior };
-        }
+        else if (outcome === "merged" && before !== undefined)
+          inverse[path] = { documentId, base: text, target: before };
       }
       const saves = new Map(
         (await store.readSaved(ownerOf(scope))).map((row) => [row.folder, row]),

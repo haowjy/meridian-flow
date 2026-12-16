@@ -25,6 +25,10 @@ import {
   createProductionApp,
 } from "../../../../apps/server/server/lib/compose.js";
 import { runInDrizzleTransaction } from "../../../../apps/server/server/shared/drizzle-transaction.js";
+import {
+  packageMarkdownCodec,
+  serializePackageMarkdown,
+} from "../../../../apps/server/server/shared/package-markdown.js";
 import { setTestHook } from "../../../../apps/server/server/shared/test-hooks.js";
 import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.js";
 import { insertWorks } from "../../../../apps/server/server/test-support/work-rows.js";
@@ -47,6 +51,8 @@ const userId = randomUUID();
 const projectId = randomUUID();
 const actor = userActor(userId);
 const folder = "packages/probe/";
+const canonical = (text: string) =>
+  serializePackageMarkdown(packageMarkdownCodec.parse(text).blocks);
 const bulk = Array.from({ length: 160 }, (_, i) => `${folder}file-${i}.TXT`);
 type Changes = ApplyFilesInput["files"];
 const creates = (paths: readonly string[]) =>
@@ -178,7 +184,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     [edited]: { target: "do not overwrite" },
     [removals[0]]: { base: removals[0], target: "do not resurrect" },
     [nested.slice(0, -1)]: { target: "do not replace a folder" },
-    [prose]: { base: "", target: "do not replace prose" },
+    [prose]: {
+      base: "",
+      target: "# Readable\n\n[Support](nested/help.md) and ![Reference](nested/banner.png)\n",
+    },
     [binary]: { base: "" },
     [`${edited}/child.txt`]: { target: "do not create through a document" },
   });
@@ -186,7 +195,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     [edited]: "kept",
     [removals[0]]: "kept",
     [nested.slice(0, -1)]: "skipped",
-    [prose]: "skipped",
+    [prose]: "merged",
     [binary]: "skipped",
     [`${edited}/child.txt`]: "skipped",
   });
@@ -220,7 +229,11 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   );
   assert.equal(afterRace.files[edited], `updated ${edited}`);
   for (const path of [...removals, resurrect]) assert.equal(afterRace.files[path], undefined);
-  assert.match(afterRace.problems[prose], /prose document/);
+  assert.equal(afterRace.problems[prose], undefined);
+  assert.equal(afterRace.files[prose], blocked[prose].text);
+  assert.match(afterRace.files[prose], /\[Support\]\(nested\/help.md\)/);
+  assert.match(afterRace.files[prose], /!\[Reference\]\(nested\/banner.png\)/);
+  assert.equal((await tree()).nodes.get(blocked[prose].documentId as string)?.filetype, "markdown");
   assert.match(afterRace.problems[binary], /stored file/);
   console.log(
     `${level}: replacement, unchanged, Trash, kept edits/missing/unbound, obstructions, two prepared creates with no twins`,
@@ -266,7 +279,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
 
   const undoFolder = "packages/undo-probe/";
   const fixture = Object.fromEntries(
-    Object.entries(agentFixture().files).map(([path, text]) => [undoFolder + path, text]),
+    Object.entries(agentFixture().files).map(([path, text]) => [
+      undoFolder + path,
+      path.endsWith(".md") ? canonical(text) : text,
+    ]),
   );
   const undoFiles = await apply(
     Object.fromEntries(Object.entries(fixture).map(([path, text]) => [path, { target: text }])),
@@ -306,8 +322,8 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
 
   const [missing, modified] = undoPaths;
   const extraPath = `${undoFolder}scratch.txt`;
-  const edit = `${fixture[modified]}\nWriter edit.\n`;
-  const typing = `${fixture[modified]}\nConcurrent typing.\n`;
+  const edit = canonical(`${fixture[modified]}\nWriter edit.\n`);
+  const typing = canonical(`${fixture[modified]}\nConcurrent typing.\n`);
   const extraFile = await apply({
     [modified]: { base: fixture[modified], target: edit },
     [extraPath]: { target: "Keep this on Undo" },
@@ -412,6 +428,41 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     `${level}: Discard merges around concurrent typing, replays, and Undo restores exact Trash and text`,
   );
 
+  // The two edits share a YAML node; the body edit also arrives after the base was read.
+  const linkedPath = "packages/linked/agents/probe.md";
+  const supportPath = "packages/linked/agents/support.md";
+  const linked = canonical(
+    `---\nname: Probe # keep\ndescription: Base\n---\n\n[Support](support.md) ![Reference](frame.png)\n`,
+  );
+  const createdLinks = await apply({
+    [linkedPath]: { target: linked },
+    [supportPath]: { target: "# Support\n" },
+  });
+  const linkedId = createdLinks[linkedPath].documentId;
+  assert.ok(linkedId);
+  assert.equal((await read()).files[linkedPath], linked);
+  const names = linked.replace("name: Probe", "name: Writer");
+  const independent = linked
+    .replace("description: Base", "description: New")
+    .replace("[Support]", "[Read support]");
+  await apply({ [linkedPath]: { base: linked, target: names } });
+  const merged = (await apply({ [linkedPath]: { base: linked, target: independent } }))[linkedPath];
+  const both = independent.replace("name: Probe", "name: Writer");
+  assert.equal(merged.documentId, linkedId);
+  assert.equal(merged.clashes, 0);
+  assert.equal(merged.before, names);
+  assert.equal(merged.text, both);
+  const clash = (
+    await apply({
+      [linkedPath]: { base: linked, target: linked.replace("name: Probe", "name: Incoming") },
+    })
+  )[linkedPath];
+  assert.ok(clash.clashes > 0);
+  assert.equal(clash.text, both);
+  console.log(
+    `${level}: bound relative links and image spelling survive an independent YAML/body merge; a same-field clash keeps Live`,
+  );
+
   const retired = "packages/retired";
   const kept = "packages/kept";
   const retiredPaths = [`${retired}/import.toml`, `${retired}/nested/upstream.txt`];
@@ -442,7 +493,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     const begin = performance.now();
     const result = await read();
     const elapsed = performance.now() - begin;
-    assert.deepEqual(result.files, Object.fromEntries(timing.map((path) => [path, path])));
+    assert.deepEqual(
+      result.files,
+      Object.fromEntries(timing.map((path) => [path, canonical(path)])),
+    );
     console.log(
       `${level}: read 164 files: ${elapsed.toFixed(1)} ms (${i === 0 ? "cold texts" : "warm"})`,
     );

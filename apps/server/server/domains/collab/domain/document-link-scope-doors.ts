@@ -14,7 +14,7 @@ export function scopeMarkdownEngine(
     readRoom: engine.readRoom,
     readRooms: engine.readRooms,
     editMarkdownRoom: engine.editMarkdownRoom,
-    readSourceText: engine.readSourceText,
+    readWrittenText: engine.readWrittenText,
     serializeVersionedDocument: (documentId, doc, view) =>
       scopes.within(by(documentId), () => engine.serializeVersionedDocument(documentId, doc, view)),
     readVersionedMarkdown: (documentId) =>
@@ -31,8 +31,8 @@ export function scopeMarkdownEngine(
       scopes.within(by(input.documentId), () => engine.writeDocument(input)),
     writeCreatedContent: (input) =>
       scopes.within(by(input.documentId), () => engine.writeCreatedContent(input)),
-    mergeCodeText: (input) =>
-      scopes.within(by(input.documentId), () => engine.mergeCodeText(input)),
+    mergeWrittenText: (input) =>
+      scopes.within(by(input.documentId), () => engine.mergeWrittenText(input)),
     encodeSeed: engine.encodeSeed,
     installSeeds: engine.installSeeds,
   };

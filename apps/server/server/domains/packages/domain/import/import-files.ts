@@ -1,4 +1,13 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
+import {
+  packageDocumentFilename,
+  packageFileSegment,
+  renderFilename,
+} from "@meridian/contracts/protocol";
+import {
+  packageMarkdownCodec,
+  serializePackageMarkdown,
+} from "../../../../shared/package-markdown.js";
 import { MAX_PACKAGE_FILE_BYTES } from "../../ports/package-fetcher.js";
 import { isPackagePath } from "../compile-package.js";
 import { type Inspection, MANIFEST_PATH, MARS_VERSION, type Prepared } from "../mars.js";
@@ -13,7 +22,7 @@ type ImportFileInput = {
 
 // Bump when buildImportFiles changes which files it stores: Update re-translates an
 // import whose translator differs, even at an unchanged commit.
-export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-1`;
+export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-2`;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const ROOT_LICENSE_FILE = /^(?:LICENSE|COPYING|NOTICE)[^/]*$/i;
@@ -43,6 +52,18 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   };
 
   const dropped: { path: string; reason: "non-text" | "too-large" | "unstable-path" }[] = [];
+  const storedPath = (path: string) => {
+    const slash = path.lastIndexOf("/") + 1;
+    const leaf = path.slice(slash);
+    const filename = packageDocumentFilename(leaf);
+    if (!filename.ok) return null;
+    const { name, extension, filetype } = filename.value;
+    const segment = normalEntryName(
+      filetype === "source" ? "folder" : "document",
+      renderFilename(name, extension),
+    );
+    return packageFileSegment(segment, filetype) === leaf ? path.slice(0, slash) + segment : null;
+  };
   const usablePath = (path: string, source: string) => {
     if (
       isPackagePath(path) &&
@@ -70,13 +91,25 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
 
   const files = new Map<string, string>();
   const directories = new Set<string>();
-  const put = (path: string, text: string) => {
-    files.set(path, text);
+  const occupied = new Set<string>([IMPORT_RECORD_PATH]);
+  const put = (path: string, text: string, source: string) => {
+    const stored = storedPath(path);
+    if (!stored || blocked(path) || blocked(stored)) {
+      dropped.push({ path: source, reason: "unstable-path" });
+      return;
+    }
+    const markdown = stored !== path;
+    files.set(
+      path,
+      markdown ? serializePackageMarkdown(packageMarkdownCodec.parse(text).blocks) : text,
+    );
+    occupied.add(stored);
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
       directories.add(path.slice(0, end));
     }
   };
-  const isFile = (path: string) => path === IMPORT_RECORD_PATH || files.has(path);
+  const isFile = (path: string) =>
+    path === IMPORT_RECORD_PATH || files.has(path) || occupied.has(path);
   const blocked = (path: string) => {
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
       if (isFile(path.slice(0, end))) return true;
@@ -100,7 +133,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     }
     const text = textOf(source ?? file.output_path, file.normalized_bytes);
     if (text !== undefined && usablePath(file.output_path, source ?? file.output_path)) {
-      put(file.output_path, text);
+      put(file.output_path, text, source ?? file.output_path);
     }
   }
   for (const file of translations) {
@@ -127,8 +160,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
       root !== undefined && destination !== undefined && root !== destination
         ? `${destination}/${root ? source.slice(root.length + 1) : source}`
         : source;
-    if (blocked(path)) dropped.push({ path: source, reason: "unstable-path" });
-    else if (usablePath(path, source)) put(path, text);
+    if (usablePath(path, source)) put(path, text, source);
   }
 
   return {

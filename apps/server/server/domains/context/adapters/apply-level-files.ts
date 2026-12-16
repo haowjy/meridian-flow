@@ -1,11 +1,16 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
-import { documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
+import {
+  documentFilenameAt,
+  packageFileSegment,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { LIVE, userActor } from "@meridian/project-tree";
 import { isInDrizzleTransaction, requireWriteKeys } from "../../../shared/drizzle-transaction.js";
+import { serializePackageMarkdown } from "../../../shared/package-markdown.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ApplyFilesInput, FileChange, FileChanges } from "../../packages/index.js";
 import { type TreeList, type TreeListStore, writeKeysForLists } from "../../tree/index.js";
@@ -22,7 +27,7 @@ export interface ApplyLevelFilesDeps {
   db: Database;
   documentSync: CopyTreeDeps["documentSync"] &
     CopyTreeDeps["documentCreation"] &
-    Pick<CollabDomain, "bindStatic" | "encodeSeed" | "mergeCodeText" | "readSourceText">;
+    Pick<CollabDomain, "importBinder" | "encodeSeed" | "mergeWrittenText" | "readWrittenText">;
   treeLists: Pick<TreeListStore, "read" | "submit">;
 }
 
@@ -57,6 +62,7 @@ export async function prepareLevelFiles(
   );
   const bound: BoundTree[] = [];
   const targets = new Map<string, string>();
+  const written = new Map<string, string>();
   if (creates.length > 0) {
     if (isInDrizzleTransaction())
       throw new Error("New Agent files must be prepared outside the transaction");
@@ -85,16 +91,44 @@ export async function prepareLevelFiles(
       else groups.set(dir, [file]);
       targets.set(path, target);
     }
+    const plans = [...groups].map(([dir, roots]) =>
+      planCopyTree(copy, { dir: dir.split("/"), roots }),
+    );
+    const plannedTargets = new Map(
+      plans.flatMap(({ documents }) =>
+        documents.flatMap((file) => [
+          [file.source.uri, file.id as DocumentId] as const,
+          [file.uri, file.id as DocumentId] as const,
+        ]),
+      ),
+    );
+    const planned = new Set(plannedTargets.values());
     let lastYield = performance.now();
-    for (const [dir, roots] of groups) {
-      const plan = planCopyTree(copy, { dir: dir.split("/"), roots });
+    for (const plan of plans) {
       bound.push(
-        await bindTree(plan, (file) => ({
-          state: documentSync.encodeSeed(
-            documentSync.bindStatic(targets.get(file.source.path) as string, "source"),
-            { type: "system" },
-          ),
-        })),
+        await bindTree(plan, async (file) => {
+          const markdown = targets.get(file.source.path) as string;
+          const filetype = file.source.filetype;
+          const id = file.id as DocumentId;
+          const content =
+            filetype === "source"
+              ? documentSync.importBinder.bindPlannedCode(id, filetype, markdown)
+              : (
+                  await documentSync.importBinder.bindPlannedMarkdown({
+                    markdown,
+                    holder: { documentId: id, uri: file.uri, projectId: projectId ?? "", filetype },
+                    accountId: userId,
+                    planned,
+                    plannedTargets,
+                    keepWrittenDestinations: true,
+                  })
+                ).content;
+          written.set(
+            file.source.path,
+            content.schemaType === "code" ? markdown : serializePackageMarkdown(content.blocks),
+          );
+          return { state: documentSync.encodeSeed(content, { type: "system" }) };
+        }),
       );
       if (performance.now() - lastYield >= 12) {
         await delay(0);
@@ -116,7 +150,7 @@ export async function prepareLevelFiles(
         if (found.kind === "obstructed") {
           results.set(path, { outcome: "skipped", clashes: 1 });
         } else if (found.kind === "absent") {
-          if (base === undefined && target !== undefined) vacant.add(path);
+          if (base === undefined && target !== undefined && written.has(path)) vacant.add(path);
           results.set(path, { outcome: "kept", clashes: 0 });
         } else {
           const documentId = found.document.id as DocumentId;
@@ -125,13 +159,15 @@ export async function prepareLevelFiles(
           } else if (target === undefined) {
             deleteChecks.push({ path, documentId, base });
           } else {
-            const before = input.keepFolders
-              ? await documentSync.readSourceText(documentId)
-              : undefined;
-            const merged = await documentSync.mergeCodeText({ documentId, base, target, origin });
+            const merged = await documentSync.mergeWrittenText({
+              documentId,
+              base,
+              target,
+              origin,
+            });
             if (!merged.ok) throw new Error(`Cannot merge a package file: ${merged.error.code}`);
             results.set(path, {
-              before,
+              before: merged.value.before,
               text: merged.value.text,
               clashes: merged.value.clashes,
               documentId,
@@ -143,7 +179,7 @@ export async function prepareLevelFiles(
       for (let i = 0; i < deleteChecks.length; i += DELETE_READ_BATCH_SIZE) {
         const batch = deleteChecks.slice(i, i + DELETE_READ_BATCH_SIZE);
         const texts = await Promise.all(
-          batch.map(({ documentId }) => documentSync.readSourceText(documentId)),
+          batch.map(({ documentId }) => documentSync.readWrittenText(documentId)),
         );
         for (let j = 0; j < batch.length; j++) {
           const { path, documentId, base } = batch[j];
@@ -181,12 +217,22 @@ export async function prepareLevelFiles(
         const inserted = await insertPlannedTrees(copy, trees);
         if (!inserted.ok || inserted.value.kind !== "copied")
           throw new Error("Could not insert prepared Agent files");
+        const landed = new Map(inserted.value.entries.map(({ id, path }) => [id, path]));
         for (const { plan } of trees) {
           for (const { id, source } of plan.documents) {
+            const actual = landed.get(id);
+            const slash = actual?.lastIndexOf("/") ?? -1;
+            if (
+              !actual ||
+              actual.slice(0, slash + 1) +
+                packageFileSegment(actual.slice(slash + 1), source.filetype) !==
+                `${root.path}/${source.path}`
+            )
+              throw new Error(`Package file landed at another path: ${source.path}`);
             results.set(source.path, {
               outcome: "created",
               documentId: id,
-              text: targets.get(source.path),
+              text: written.get(source.path),
               clashes: 0,
             });
           }

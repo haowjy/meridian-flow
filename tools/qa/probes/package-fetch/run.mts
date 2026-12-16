@@ -67,7 +67,7 @@ const fakeRepo = (files: Record<string, string>, tags: Record<string, string> = 
 const latest = "a".repeat(40);
 const older = "b".repeat(40);
 const tagObject = "c".repeat(40);
-const skill = (name: string) => `---\nname: ${name}\ndescription: Use ${name}.\n---\n# ${name}\n`;
+const skill = (name: string) => `---\nname: ${name}\ndescription: Use ${name}.\n---\n\n# ${name}\n`;
 const one = "skills/one/SKILL.md";
 const two = "skills/two/SKILL.md";
 const readme = "# Just a README\n";
@@ -703,6 +703,43 @@ const recordAt = async (folder: string) => {
 };
 const packageStatus = async (folder: string) =>
   (await changeCatalog.files(userId, { projectId })).packages.find((row) => row.folder === folder);
+
+const formatPath = "skills/format-only/SKILL.md";
+const canonicalSkill = skill("format-only") + "\n| A | B |\n| - | - |\n| First | Second |\n";
+const formatManifest = manifest("format-only");
+release("format-only", "v1.0.0", older, {
+  "mars.toml": formatManifest,
+  [formatPath]: canonicalSkill.replace("\n---\n\n", "\n---\n").replace("| - | - |", "|---|---|"),
+});
+const formatFolder = await take("format-only");
+const originalFormat = await recordAt(formatFolder);
+assert.equal((await read())[formatFolder + formatPath], canonicalSkill);
+release("format-only", "v2.0.0", latest, {
+  "mars.toml": formatManifest,
+  [formatPath]: canonicalSkill,
+});
+const formatUpdate = await update(formatFolder);
+assert.ok(formatUpdate.ok && formatUpdate.status === "updated");
+assert.deepEqual(formatUpdate.packages[0].replaced, []);
+const formatted = await recordAt(formatFolder);
+assert.equal(formatted.taken.commit, latest);
+assert.equal(formatted.taken.baseline, originalFormat.taken.baseline);
+changeFiles.write(
+  "project",
+  formatFolder + "import.toml",
+  writeImportRecord({
+    ...formatted,
+    taken: { ...formatted.taken, translator: "test-prior-translator" },
+  }),
+);
+const retake = await update(formatFolder);
+assert.ok(retake.ok && retake.status === "updated");
+assert.deepEqual(retake.packages[0].replaced, []);
+assert.equal((await recordAt(formatFolder)).taken.translator, formatted.taken.translator);
+assert.equal((await read())[formatFolder + formatPath], canonicalSkill);
+console.log(
+  "Formatting-only Update advanced the pin without replacing the room; a translator change retook the same commit",
+);
 
 const pathFor = (name: string) => `skills/${name}/SKILL.md`;
 const paths = Object.fromEntries(

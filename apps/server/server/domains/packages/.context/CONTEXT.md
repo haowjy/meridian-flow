@@ -41,7 +41,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   usable manifest can't publish yet, while a never-saved import with no
   `mars.toml`, Agents or skills is treated as plain text (no manifest error
   or unsaved changes). Warn about names against the whole resulting saved
-  catalog, after the packages settle. Files queries compare raw edits with
+  catalog, after the packages settle. Files queries compare Live document text with
   that Save, not with what a new Save would publish.
 - Save takes a coherent tree/text cut. Undo merges toward the previous
   Save under the same owner key and adds its own Save record atomically.
@@ -100,6 +100,14 @@ Import, dependency, baseline and Update behavior lives in
   skill folder whole), dropping non-item repository files and unchecked items'
   subtrees; when Mars finds no items, land the tree as text. Keep Flow's import
   record independent of Mars validation.
+- A package path ending in `.md` is an ordinary Markdown room. A Markdown tree
+  stem occupies its tree name, but Mars and archives address the file with
+  one `.md` suffix. Non-Markdown package files remain literal source. Compare
+  Markdown in the shared serializer's written-link spelling, never using
+  workspace or export aliases. Normalize the upstream map after Mars
+  relocates files so a new import compares equal to its taken baseline.
+  Revert and Update apply a three-way block merge to the existing room, and
+  their inverses use actual text changed, not the requested target.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
   re-translates a pinned import at the same commit. Folders left empty by an
