@@ -61,9 +61,25 @@ const HOVER_CLOSE_DELAY_MS = 140;
 const noSubscription = () => () => {};
 
 function snippetForBlock(text: string, findingExcerpt?: string): string {
-  const source = (findingExcerpt ?? text).replace(/\s+/g, " ").trim();
-  if (source.length <= 72) return source;
-  return `${source.slice(0, 71).trimEnd()}…`;
+  const flat = text.replace(/\s+/g, " ").trim();
+  const excerpt = findingExcerpt?.replace(/\s+/g, " ").trim();
+  const at = excerpt ? flat.indexOf(excerpt) : -1;
+  // The excerpt is a few words cut mid-sentence; widen it to its sentence so a row reads on its own.
+  const source =
+    excerpt && at >= 0 ? sentenceAround(flat, at, at + excerpt.length) : (excerpt ?? flat);
+  if (source.length <= 140) return source;
+  return `${source.slice(0, 139).trimEnd()}…`;
+}
+
+function sentenceAround(text: string, from: number, to: number): string {
+  let start = from;
+  while (start > 0 && !/[.!?]["”’)]?\s$/.test(text.slice(start - 3, start))) start--;
+  const rest = text.slice(to).search(/[.!?]["”’)]?(\s|$)/);
+  const end = rest < 0 ? text.length : to + rest + 1;
+  return text
+    .slice(start, end)
+    .replace(/^["”’)\s]+/, "")
+    .trim();
 }
 
 function firstVisibleBlockId(

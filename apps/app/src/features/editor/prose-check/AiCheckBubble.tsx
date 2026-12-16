@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Info } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -15,6 +15,7 @@ import {
   toMegabytes,
 } from "@/core/prose-check";
 import { cn } from "@/lib/utils";
+import { ExperimentalTag } from "./ExperimentalTag";
 import type { ExtractedBlock } from "./extract-blocks";
 
 const downloadMb = MELD_DOWNLOAD_MB;
@@ -360,7 +361,6 @@ export function AiCheckBubble({
             <FindingJumpRow
               key={item.block.blockId}
               snippet={item.snippet}
-              meta={<Trans>Paragraph {item.block.paragraphNumber}</Trans>}
               badge={`${item.pct}%`}
               band={item.band}
               onClick={() => onJumpToParagraph(item.block.blockId)}
@@ -369,13 +369,7 @@ export function AiCheckBubble({
           {nextPending ? (
             <FindingJumpRow
               snippet={nextPending.snippet}
-              meta={
-                isPaused ? (
-                  <Trans>Paragraph {nextPending.block.paragraphNumber}, paused</Trans>
-                ) : (
-                  <Trans>Paragraph {nextPending.block.paragraphNumber}, next</Trans>
-                )
-              }
+              meta={isPaused ? <Trans>Paused</Trans> : <Trans>Checking next</Trans>}
               badge="…"
               band="pending"
               onClick={() => onJumpToParagraph(nextPending.block.blockId)}
@@ -477,36 +471,61 @@ function BubbleHeader({
   subtitle?: React.ReactNode;
   right?: React.ReactNode;
 }) {
-  const [infoOpen, setInfoOpen] = useState(false);
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-foreground">
-            {title}
-            <button
-              type="button"
-              aria-label={t`About AI check`}
-              aria-expanded={infoOpen}
-              onClick={() => setInfoOpen((open) => !open)}
-              className={cn(
-                "focus-ring inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground",
-                infoOpen && "bg-ink-fill text-foreground",
-              )}
-            >
-              <Info className="size-3.5" aria-hidden />
-            </button>
-          </div>
-          {subtitle ? (
-            <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">
-              {subtitle}
-            </div>
-          ) : null}
+    <div className="relative flex items-start justify-between gap-2">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-foreground">
+          {title}
+          <ExperimentalTag />
+          <AboutAiCheck />
         </div>
-        {right ? <div className="shrink-0">{right}</div> : null}
+        {subtitle ? (
+          <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{subtitle}</div>
+        ) : null}
       </div>
-      {infoOpen ? (
-        <div className="flex flex-col gap-1.5 rounded-md bg-ink-fill px-2.5 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+      {right ? <div className="shrink-0">{right}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * The card is a DOM child of the bubble, not a portal: the bubble closes on pointerleave,
+ * and moving onto a portalled card would count as leaving it.
+ */
+function AboutAiCheck() {
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setOpen(true);
+  };
+  const hide = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setOpen(false), 150);
+  };
+  useEffect(
+    () => () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover over the icon or the card keeps it open; the button handles keyboard and click.
+    <span onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide}>
+      <button
+        type="button"
+        aria-label={t`About AI check`}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={cn(
+          "focus-ring inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground",
+          open && "bg-ink-fill text-foreground",
+        )}
+      >
+        <Info className="size-3.5" aria-hidden />
+      </button>
+      {open ? (
+        <div className="absolute top-full right-0 left-0 z-10 mt-1 flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-card px-2.5 py-2 text-[11.5px] font-normal leading-relaxed text-muted-foreground shadow-float">
           <p className="m-0">
             <Trans>
               Checks paragraphs of 40 words or more and underlines phrases that may read as
@@ -514,27 +533,29 @@ function BubbleHeader({
               verdict.
             </Trans>
           </p>
-          <p className="m-0 flex gap-3">
+          <p className="m-0">
+            <Trans>Currently uses MELD:</Trans>{" "}
             <a
               href={MELD_PAPER_URL}
               target="_blank"
               rel="noreferrer"
               className="focus-ring rounded text-foreground underline underline-offset-2"
             >
-              <Trans>The MELD paper</Trans>
+              <Trans>paper</Trans>
             </a>
+            {" · "}
             <a
               href={MELD_MODEL_URL}
               target="_blank"
               rel="noreferrer"
               className="focus-ring rounded text-foreground underline underline-offset-2"
             >
-              <Trans>The model</Trans>
+              <Trans>model</Trans>
             </a>
           </p>
         </div>
       ) : null}
-    </div>
+    </span>
   );
 }
 
@@ -546,7 +567,7 @@ function FindingJumpRow({
   onClick,
 }: {
   snippet: string;
-  meta: React.ReactNode;
+  meta?: React.ReactNode;
   badge: string;
   band: "high" | "moderate" | "pending";
   onClick: () => void;
@@ -558,8 +579,8 @@ function FindingJumpRow({
       className="focus-ring flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-fill"
     >
       <div className="min-w-0 flex-1">
-        <div className="truncate text-xs text-foreground">{snippet}</div>
-        <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div>
+        <div className="line-clamp-2 text-xs leading-snug text-foreground">{snippet}</div>
+        {meta ? <div className="mt-0.5 text-[11px] text-muted-foreground">{meta}</div> : null}
       </div>
       <span
         className={cn(
