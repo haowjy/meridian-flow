@@ -16,7 +16,7 @@ import { createAgentLevelFiles } from "../../../../apps/server/server/domains/co
 import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.js";
 import type {
   ApplyFilesInput,
-  StoredPackageAction,
+  PackageAction,
 } from "../../../../apps/server/server/domains/packages/index.js";
 import {
   type TreeList,
@@ -294,11 +294,9 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     const commandId = randomUUID() as CommandId;
     const body = { ...scope, folder: undoFolder };
     const action = await app.agentCommands<
-      StoredPackageAction<
-        Awaited<ReturnType<AppServices["agentCatalog"]["savePackage"]>>["response"]
-      >
-    >({ accountId, commandId, scope, kind: "agent_save", body }, (write) =>
-      write(async () => ({ ...(await app.agentCatalog.savePackage(userId, body)), scope })),
+      PackageAction<Awaited<ReturnType<AppServices["agentCatalog"]["savePackage"]>>["response"]>
+    >({ accountId, commandId, scope: body, kind: "agent_save", body }, (write) =>
+      write(() => app.agentCatalog.savePackage(userId, body)),
     );
     const [saved] = action.response.outcomes;
     assert.equal(saved.outcome, "saved", JSON.stringify(saved.findings));
@@ -311,7 +309,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     commandId: string;
     originalCommandId: string;
   }) => {
-    assert.deepEqual(await app.agentCommandHistory.scope(accountId, originalCommandId), scope);
+    assert.deepEqual(await app.agentCommandHistory.scope(accountId, originalCommandId), {
+      level,
+      ...(level === "project" ? { projectId } : {}),
+    });
     return undoAgentPackageResponseSchema.parse(
       await app.agentCommands(
         {
@@ -341,7 +342,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   const saveId = await save();
   await trash(undoFiles[undoPaths[0]].documentId as string);
   const undone = await submitUndo({ commandId: randomUUID(), originalCommandId: saveId });
-  assert.deepEqual(undone, { kept: 0 });
+  assert.deepEqual(undone, { changed: 1, kept: 0 });
   const afterUndo = await read();
   assert.equal(afterUndo.files[undoPaths[0]], undefined);
   assert.equal(
@@ -365,12 +366,12 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   const command = { commandId: randomUUID(), ...scope, folder: undoFolder, to: "saved" as const };
   const submitRevert = async ({ commandId, ...body }: RevertPackageRequest) => {
     const result = await app.agentCommands<
-      StoredPackageAction<ReturnType<typeof revertPackageResponseSchema.parse>>
+      PackageAction<ReturnType<typeof revertPackageResponseSchema.parse>>
     >(
-      { accountId, commandId: commandId as CommandId, scope, kind: "agent_revert", body },
+      { accountId, commandId: commandId as CommandId, scope: body, kind: "agent_revert", body },
       async (write) => {
         const apply = await app.agentCatalog.prepareRevert(accountId, body);
-        return write(async () => ({ ...(await apply()), scope }));
+        return write(apply);
       },
     );
     return {
@@ -421,9 +422,9 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   const undo = { commandId: randomUUID(), originalCommandId: command.commandId };
   const undoRevert = () => submitUndo(undo);
   const restored = await undoRevert();
-  assert.deepEqual(restored, { kept: 0 });
+  assert.deepEqual(restored, { changed: 2, kept: 0 });
   assert.deepEqual(await undoRevert(), restored);
-  assert.deepEqual(await submitUndo({ ...undo, commandId: randomUUID() }), { kept: 0 });
+  assert.deepEqual(await submitUndo({ ...undo, commandId: randomUUID() }), { changed: 0, kept: 0 });
   const afterUndoRevert = await read();
   assert.equal(afterUndoRevert.files[missing], undefined);
   assert.equal(afterUndoRevert.files[modified], typing);
@@ -446,7 +447,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
       originalCommandId: textCommand.commandId,
       commandId: randomUUID(),
     }),
-    { kept: 0 },
+    { changed: 1, kept: 0 },
   );
   assert.equal((await read()).files[modified], typing);
   console.log(

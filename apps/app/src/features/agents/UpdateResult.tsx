@@ -5,10 +5,7 @@ import { Button } from "@/components/ui/button";
 import { importName } from "./package-reference";
 import { FileLink, FileList } from "./ResultLists";
 
-type PackageUpdateEntry = Extract<
-  UpdateImportResponse,
-  { ok: true; status: "updated" }
->["packages"][number];
+type PackageUpdateEntry = Extract<UpdateImportResponse, { ok: true }>["packages"][number];
 type AppliedChange = { path: string; kind: "replaced" | "added" | "deleted" };
 
 function appliedChangesOf(entry: PackageUpdateEntry): AppliedChange[] {

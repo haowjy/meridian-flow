@@ -26,7 +26,6 @@ import { useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles, useSavedAgentFile } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -106,20 +105,12 @@ export function AgentsSource({
   drop: SourceDrop;
 }) {
   const files = useAgentFiles(projectId);
-  const saves = useAgentCommands(projectId, "save-all");
-  const latestSaves = new Map(
-    saves.records
-      .filter((record) => record.kind === "agent_save")
-      .map((record) => [`${record.body.ref.level}:${record.body.ref.folder}`, record]),
-  );
-  const failedSaves = [...latestSaves.values()].filter(
-    (record) => record.body.surface === "save-all" && record.state === "never",
-  );
+  const saves = useAgentCommands(projectId, "sidebar");
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId);
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const registry = useDocumentSessionRegistry();
-  const takeUpstream = usePackageReverts(projectId, "agents-menu");
+  const takeUpstream = usePackageReverts(projectId, "sidebar");
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("agent");
@@ -169,14 +160,6 @@ export function AgentsSource({
     () => buildFlatAgentRows({ files, projectTree, userTree }),
     [files, projectTree, userTree],
   );
-
-  const openAgent = allRows.find(
-    ({ treeFile }) => treeFile && treeFile.documentId === activeDocumentId,
-  );
-  const activePackage =
-    openAgent && openAgent.level !== "builtin"
-      ? { level: openAgent.level, folder: openAgent.folder }
-      : undefined;
 
   const agentCount = useMemo(() => allRows.filter((row) => row.kind === "agent").length, [allRows]);
   const skillCount = useMemo(() => allRows.filter((row) => row.kind === "skill").length, [allRows]);
@@ -402,16 +385,7 @@ export function AgentsSource({
 
   const headerActions = (
     <>
-      {writable && failedSaves.length ? (
-        <RowWord
-          tone="warning"
-          word={<Trans>Retry</Trans>}
-          sentence={t`Couldn't save all packages`}
-          onAction={() => {
-            for (const record of failedSaves) saves.retry(record.id);
-          }}
-        />
-      ) : writable && dirtyPackages.length > 1 ? (
+      {writable && dirtyPackages.length > 1 ? (
         <span className="inline-flex items-center">
           <Button
             type="button"
@@ -593,7 +567,9 @@ export function AgentsSource({
                     )}
                   </div>
                 </div>
-                {writable ? <PackageSave projectId={projectId} pkg={pkg} status={pkg} /> : null}
+                {writable ? (
+                  <PackageSave projectId={projectId} pkg={pkg} status={pkg} surface="sidebar" />
+                ) : null}
               </div>
             );
           })}
@@ -603,23 +579,28 @@ export function AgentsSource({
       {writable && activeFeedbackPackages.length > 0 ? (
         <div className="flex max-h-32 flex-col gap-1 overflow-y-auto border-t border-border-subtle bg-chrome px-2.5 py-1.5">
           {activeFeedbackPackages.map((pkg) => (
-            <div key={`${pkg.level}|${pkg.folder}`} className="flex min-w-0 flex-col text-xs">
+            <div
+              key={`${pkg.level}|${pkg.folder}`}
+              className="flex min-w-0 items-center gap-1 text-xs"
+            >
               <span
-                className="truncate font-medium text-muted-foreground"
+                className="min-w-0 flex-1 truncate font-medium text-muted-foreground"
                 title={packageTitleOf(pkg)}
               >
                 {packageTitleOf(pkg)}
               </span>
-              <PackageSave projectId={projectId} pkg={pkg} status={pkg} />
+              <PackageSave projectId={projectId} pkg={pkg} status={pkg} surface="sidebar" />
             </div>
           ))}
         </div>
       ) : null}
 
       {writable ? (
-        <div className="px-2.5">
-          <PackageActionReceipts projectId={projectId} except={activePackage} />
-        </div>
+        <PackageActionReceipts
+          projectId={projectId}
+          surface="sidebar"
+          className="max-h-32 overflow-y-auto overscroll-y-contain"
+        />
       ) : null}
 
       <div className="border-t border-border-subtle px-3 py-2">

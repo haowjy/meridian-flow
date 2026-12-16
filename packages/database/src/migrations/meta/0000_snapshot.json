@@ -120,6 +120,146 @@
       },
       "isRLSEnabled": false
     },
+    "public.agent_package_action_heads": {
+      "name": "agent_package_action_heads",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "folder": {
+          "name": "folder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "command_id": {
+          "name": "command_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "agent_package_action_heads_user_folder": {
+          "name": "agent_package_action_heads_user_folder",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "folder",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_package_action_heads_project_folder": {
+          "name": "agent_package_action_heads_project_folder",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "folder",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_package_action_heads_command": {
+          "name": "agent_package_action_heads_command",
+          "columns": [
+            {
+              "expression": "command_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agent_package_action_heads_user_id_users_id_fk": {
+          "name": "agent_package_action_heads_user_id_users_id_fk",
+          "tableFrom": "agent_package_action_heads",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_package_action_heads_project_id_projects_id_fk": {
+          "name": "agent_package_action_heads_project_id_projects_id_fk",
+          "tableFrom": "agent_package_action_heads",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_package_action_heads_command_id_commands_id_fk": {
+          "name": "agent_package_action_heads_command_id_commands_id_fk",
+          "tableFrom": "agent_package_action_heads",
+          "tableTo": "commands",
+          "columnsFrom": [
+            "command_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "agent_package_action_heads_one_owner": {
+          "name": "agent_package_action_heads_one_owner",
+          "value": "(\"agent_package_action_heads\".\"user_id\" IS NULL) <> (\"agent_package_action_heads\".\"project_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.agent_package_revisions": {
       "name": "agent_package_revisions",
       "schema": "",

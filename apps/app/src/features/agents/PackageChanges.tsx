@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentPackageStatus } from "@meridian/contracts/agents";
 import { FileDiff } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import type { AgentActionSurface } from "@/client/query/agent-commands";
 import { cn } from "@/lib/utils";
 import { useAgentFileDocument } from "./agent-file-document";
 import { FindingsChip } from "./FindingsChip";
@@ -16,17 +17,17 @@ export function PackageChanges({
   status,
   word,
   showLabel = false,
-  writable = false,
+  revertSurface,
 }: {
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus;
   word?: ReactNode;
   showLabel?: boolean;
-  writable?: boolean;
+  revertSurface?: AgentActionSurface;
 }) {
   const [opened, setOpened] = useState<AgentFileChange | null>(null);
-  const reverts = usePackageReverts(projectId, "changes");
+  const reverts = usePackageReverts(projectId, revertSurface ?? "package");
   const documentOf = useAgentFileDocument(projectId);
   const { changes } = status;
   const count = !status.saveId
@@ -76,7 +77,7 @@ export function PackageChanges({
                   </span>
                   <ChangeWord change={change.change} />
                 </button>
-                {writable ? (
+                {revertSurface ? (
                   <PackageRevertAction
                     action={reverts(pkg, "saved", [change.path])}
                     label={t`Discard changes to ${change.path}`}

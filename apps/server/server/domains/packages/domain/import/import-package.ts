@@ -333,18 +333,19 @@ export function createPackageImporter(deps: {
           return {
             ...group,
             finish: async (written) => {
-              const updates = await group.finish(store, written);
+              const packages = await group.finish(store, written);
               const inverse = fileInverse(written);
+              const affectedFolders = [root.folder, ...packages.map(({ folder }) => folder)];
               if (!root.newFolder) {
                 return {
                   response: {
                     ok: true,
-                    status: updates.length ? "updated" : "up-to-date",
+                    status: packages.length ? "updated" : "up-to-date",
                     folder: root.folder,
-                    packages: [],
-                    updates,
+                    packages,
                   },
                   inverse,
+                  affectedFolders,
                 };
               }
               const outcomes = await settlePackages(userId, {
@@ -375,7 +376,7 @@ export function createPackageImporter(deps: {
               const writesByFolder = new Map(
                 plans.map(({ folder, upstream }) => [folder, upstream]),
               );
-              const response: Extract<ImportPackageResponse, { ok: true }> = {
+              const response: Extract<ImportPackageResponse, { status: "imported" }> = {
                 ok: true,
                 status: "imported",
                 folder: root.folder,
@@ -397,11 +398,16 @@ export function createPackageImporter(deps: {
                   },
                 ),
               };
-              return { response, inverse };
+              return { response, inverse, affectedFolders };
             },
           };
         },
-        { dependencies: true },
+        () => ({
+          response: failImport(
+            "destination-changed",
+            "The installed packages kept changing while planning this write.",
+          ),
+        }),
       );
     },
   };

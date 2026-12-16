@@ -10,7 +10,6 @@ import {
 import { meridianErrorFromTool } from "@meridian/contracts/errors";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { z } from "zod";
-import type { StoredPackageAction } from "../../domains/packages/index.js";
 import {
   modelToolSchema,
   renderAsText,
@@ -143,19 +142,16 @@ export function createSaveAgentsRegistration(
         const projectId = thread.projectId;
         const callId = ctx.toolCallId ?? randomUUID();
         for (const ref of targets.flatMap(({ target }) => target ?? [])) {
-          const scope = { level: ref.level, projectId };
+          const scope = { ...ref, projectId };
           const body = { ...ref, projectId, by: "ai" as const };
           const commandId = uuidV5(
             SAVE_NAMESPACE,
             JSON.stringify([ctx.threadId, ctx.turnId, callId, ref.level, ref.folder]),
           ) as CommandId;
-          const action = await deps.agentCommands<StoredPackageAction<{ outcomes: SaveOutcome[] }>>(
-            { accountId: thread.userId, commandId, scope, kind: "agent_save", body },
-            (write) =>
-              write(async () => ({
-                ...(await deps.agentCatalog.savePackage(thread.userId, body)),
-                scope,
-              })),
+          const action = await deps.agentCommands<
+            Awaited<ReturnType<typeof deps.agentCatalog.savePackage>>
+          >({ accountId: thread.userId, commandId, scope, kind: "agent_save", body }, (write) =>
+            write(() => deps.agentCatalog.savePackage(thread.userId, body)),
           );
           for (const outcome of action.response.outcomes)
             outcomes.push(

@@ -23,6 +23,7 @@ import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
+import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
 import {
   copyBuiltinToProject,
@@ -124,7 +125,9 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     () =>
       commands.filter(
         (record): record is AgentCommand<"agent_import"> =>
-          record.kind === "agent_import" && (record.state !== "done" || !record.observed),
+          !record.projectionOnly &&
+          record.kind === "agent_import" &&
+          (record.state !== "done" || !record.observed),
       ),
     [commands],
   );
@@ -272,7 +275,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         key: job.id,
         selection: { kind: "pending", id: job.id },
         label: job.body.title ?? "",
-        subtitle: job.state !== "never" ? t`Importing…` : t`Couldn't import`,
+        subtitle: job.state !== "never" ? t`Importing…` : undefined,
         icon: Package,
         indicator: job.state !== "never" ? undefined : "error",
       }));
@@ -353,19 +356,28 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     );
 
   const receipts = (
-    <PackageActionReceipts
-      projectId={projectId}
-      pkg={
-        activeSelection.kind === "package" && (!isPhone || phoneDetail)
-          ? activeSelection.pkg
-          : undefined
-      }
-      onCompareFile={(pkg, path) =>
-        setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
-      }
-      canEditSpace={canEditSpace}
-      onOpenFile={openManagerFile}
-    />
+    <>
+      <PackageActionReceipts
+        projectId={projectId}
+        surface="manager"
+        className={cn(
+          "max-h-40 shrink-0 overflow-y-auto overscroll-y-contain border-border-subtle border-b pl-2",
+          isPhone ? "pr-2" : "pr-12",
+        )}
+        onCompareFile={(pkg, path) =>
+          setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
+        }
+        onOpenFile={openManagerFile}
+      />
+      {activeSelection.kind === "package" && (!isPhone || phoneDetail) ? (
+        <PackageActionReceipts
+          projectId={projectId}
+          pkg={activeSelection.pkg}
+          surface="package"
+          className={cn("shrink-0 border-border-subtle border-b pl-2", isPhone ? "pr-2" : "pr-12")}
+        />
+      ) : null}
+    </>
   );
   const rail = (
     <>

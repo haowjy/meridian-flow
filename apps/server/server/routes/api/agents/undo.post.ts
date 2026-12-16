@@ -15,7 +15,14 @@ export default defineEventHandler(async (event) => {
   const scope = await history.scope(userId, originalCommandId);
   if (!scope) throw createError({ statusCode: 404, message: "Package command not found" });
   const request = { ...scope, ...parsed.data };
-  return runAgentPackageCommand(event, auth, "agent_undo", commandId, request, (write) =>
-    write(() => history.undo(userId, originalCommandId)),
+  return runAgentPackageCommand<Awaited<ReturnType<typeof history.undo>>>(
+    event,
+    auth,
+    "agent_undo",
+    commandId,
+    request,
+    (write) => write(() => history.undo(userId, originalCommandId)),
+    undefined,
+    ({ changed, kept }) => ({ changed, kept }),
   );
 });

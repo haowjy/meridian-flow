@@ -23,6 +23,8 @@ export type CommandRecord<Body = unknown> = {
   attempts: number;
   since: number;
   settledAt?: number;
+  /** Removed from the journal in this tab; only stale-read projection still needs it. */
+  projectionOnly?: true;
 };
 
 export type HttpRequest = {
@@ -55,6 +57,7 @@ export type CommandKind<Body = unknown> = {
   holdsLane?: boolean;
   ready?(record: CommandRecord<Body>, signal: AbortSignal): Promise<boolean> | Promise<void>;
   onSettled?(record: CommandRecord<Body>): void;
+  retireEarlier?(settled: CommandRecord<Body>, earlier: CommandRecord): boolean;
   retain?(record: CommandRecord<Body>): boolean;
 };
 

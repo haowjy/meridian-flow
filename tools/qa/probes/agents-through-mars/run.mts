@@ -87,9 +87,11 @@ function publish(files: Record<string, string>) {
   return name;
 }
 const savePackage = async (folder: string) => {
-  const [outcome] = await catalog.savePackages(USER, {
-    packages: [{ level: "user", folder }],
-  });
+  const {
+    response: {
+      outcomes: [outcome],
+    },
+  } = await catalog.savePackage(USER, { level: "user", folder });
   assert.ok(outcome, "nothing to save");
   return outcome;
 };

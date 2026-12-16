@@ -12,7 +12,10 @@ import type { PackageRef } from "./package-reference";
 import { ImportUploadError } from "./package-upload";
 
 export type InspectSuccess = Extract<InspectImportResponse, { ok: true }>;
-export type ImportedPackage = Extract<ImportPackageResponse, { ok: true }>["packages"][number];
+export type ImportedPackage = Extract<
+  ImportPackageResponse,
+  { status: "imported" }
+>["packages"][number];
 
 export type AgentsManagerSelection =
   | { kind: "import" }

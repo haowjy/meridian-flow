@@ -289,7 +289,12 @@ async function bring(
     })
   ).response;
   assert.ok(result.ok);
-  return { ...result.packages[0], folder: result.folder, status: result.status };
+  return {
+    outcome: result.status === "imported" ? result.packages[0].outcome : undefined,
+    textFiles: result.status === "imported" ? result.packages[0].textFiles : undefined,
+    folder: result.folder,
+    status: result.status,
+  };
 }
 
 const packagePaths = (files: Record<string, string>, folder: string) =>
@@ -394,8 +399,8 @@ assert.deepEqual(
 assert.equal((await catalog.userSkills(userId, {})).length, 1);
 assert.ok(homeImports.some(({ status }) => status === "updated"));
 const homeFiles = await levelFiles.read({ level: "user", userId });
-assert.equal(homeFiles.files["packages/tagged/" + one], skill("one"));
-assert.equal(homeFiles.files["packages/tagged/" + two], skill("two"));
+assert.equal(homeFiles.files[`packages/tagged/${one}`], skill("one"));
+assert.equal(homeFiles.files[`packages/tagged/${two}`], skill("two"));
 console.log(
   "concurrent first and repeat Imports into Home installed one package and staged the added skill",
 );
@@ -408,8 +413,8 @@ const readmeResult = await bring("readme", readmeReview, "user");
 const readmeLive = await levelFiles.read({ level: "user", userId });
 assert.deepEqual(packagePaths(readmeLive.files, readmeResult.folder), ["README.md", "import.toml"]);
 assert.equal(readmeLive.files[`${readmeResult.folder}README.md`], readme);
-assert.equal(readmeResult.outcome.outcome, "unchanged");
-assert.deepEqual(readmeResult.outcome.findings, []);
+assert.equal(readmeResult.outcome?.outcome, "unchanged");
+assert.deepEqual(readmeResult.outcome?.findings, []);
 assert.deepEqual(readmeResult.textFiles, ["README.md"]);
 
 for (const [repo, path, text] of [
@@ -425,10 +430,10 @@ for (const [repo, path, text] of [
   const result = await bring(repo, review, "user");
   const live = await levelFiles.read({ level: "user", userId });
   assert.equal(live.files[result.folder + path], text);
-  assert.equal(result.outcome.outcome, "unchanged");
+  assert.equal(result.outcome?.outcome, "unchanged");
   assert.equal(result.textFiles, undefined);
   assert.deepEqual(
-    result.outcome.findings.filter(({ file }) => file === "mars.toml"),
+    result.outcome?.findings.filter(({ file }) => file === "mars.toml"),
     review.findings.filter(({ file }) => file === "mars.toml"),
   );
 }
@@ -538,7 +543,7 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
     })
   ).response;
   assert.ok(result.ok);
-  return { review, packages: result.packages, folder: result.folder };
+  return { review, ...result };
 };
 const userReview = await reviewDeps(source("c"), "empty-project");
 assert.deepEqual(userReview.dependencies, [
@@ -572,6 +577,7 @@ console.log("Inspect at the user level excludes its own names and dependencies a
 const projectFiles = async (projectId = "dependencies") =>
   (await levelFiles.read({ level: "project", userId, projectId })).files;
 const firstDeps = await depsImport("a");
+assert.equal(firstDeps.status, "imported");
 assert.deepEqual(firstDeps.review.dependencies, [
   { name: "base", title: "base", url: "github.com/example/base" },
 ]);
@@ -607,6 +613,7 @@ console.log(
 );
 
 const conflict = await depsImport("conflict");
+assert.equal(conflict.status, "imported");
 assert.deepEqual(
   conflict.packages.map(({ folder }) => folder),
   ["packages/conflict/"],
@@ -628,6 +635,7 @@ console.log(
 );
 
 const gone = await depsImport("gone");
+assert.equal(gone.status, "imported");
 assert.deepEqual(
   gone.packages.map(({ folder }) => folder),
   ["packages/gone/"],
@@ -688,7 +696,7 @@ const take = async (repo: string, hint?: { plugin: string }) => {
     runWrite,
   });
   assert.ok(result.ok);
-  return result.packages[0].folder;
+  return result.folder;
 };
 const inverses = new Map<
   string,
@@ -726,7 +734,7 @@ const packageStatus = async (folder: string) =>
   (await changeCatalog.files(userId, { projectId })).packages.find((row) => row.folder === folder);
 
 const formatPath = "skills/format-only/SKILL.md";
-const canonicalSkill = skill("format-only") + "\n| A | B |\n| - | - |\n| First | Second |\n";
+const canonicalSkill = `${skill("format-only")}\n| A | B |\n| - | - |\n| First | Second |\n`;
 const formatManifest = manifest("format-only");
 release("format-only", "v1.0.0", older, {
   "mars.toml": formatManifest,
@@ -747,7 +755,7 @@ assert.equal(formatted.taken.commit, latest);
 assert.equal(formatted.taken.baseline, originalFormat.taken.baseline);
 changeFiles.write(
   "project",
-  formatFolder + "import.toml",
+  `${formatFolder}import.toml`,
   writeImportRecord({
     ...formatted,
     taken: { ...formatted.taken, translator: "test-prior-translator" },
@@ -836,6 +844,7 @@ assert.ok(updated.ok && updated.status === "updated", JSON.stringify(updated));
 assert.deepEqual(updated.packages, [
   {
     folder,
+    change: "updated",
     replaced: [paths.replace],
     created: [paths["create-edit"], paths.create],
     deleted: [paths.delete],
@@ -886,7 +895,7 @@ assert.equal(
   (await changeCatalog.upstreamFile(userId, { ...scope, path: `${folder}import.toml` })).text,
   null,
 );
-assert.deepEqual(await update(folder), { ok: true, status: "up-to-date", packages: [] });
+assert.deepEqual(await update(folder), { ok: true, status: "up-to-date", folder, packages: [] });
 assert.deepEqual(await read(), after);
 console.log(
   "Update matched all eight file rules, exposed upstream state and wrote nothing on a second Update",
@@ -899,7 +908,7 @@ const replacementEdit = v2[paths.replace].replace(
 const creationEdit = `${v2[paths["create-edit"]]}Writer edited the new file\n`;
 write(paths.replace, replacementEdit);
 write(paths["create-edit"], creationEdit);
-assert.deepEqual(await undo(folder), { kept: 1 });
+assert.equal((await undo(folder)).kept, 1);
 const undone = await read();
 assert.equal(
   undone[folder + paths.replace],
@@ -925,7 +934,7 @@ for (const [file, text] of Object.entries(missingBefore)) {
   if (file.startsWith(folder) && file !== `${folder}import.toml`)
     assert.equal((await read())[file], text);
 }
-assert.deepEqual(await undo(folder), { kept: 0 });
+assert.equal((await undo(folder)).kept, 0);
 assert.deepEqual(await read(), missingBefore);
 assert.ok((await update(folder)).ok);
 changeFiles.write(
@@ -976,7 +985,7 @@ assert.ok(typingUpdate.ok && typingUpdate.status === "updated", JSON.stringify(t
 assert.equal(typingAttempts, 1);
 assert.equal((await read())["agents/unrelated.md"], "An unrelated edit.\n");
 assert.equal((await read())[typingFolder + one], "A writer's opening.\nA new ending.\n");
-assert.deepEqual(await undo(typingFolder), { kept: 0 });
+assert.equal((await undo(typingFolder)).kept, 0);
 assert.equal((await read())[typingFolder + one], "A writer's opening.\nThe old ending.\n");
 console.log("Update merged typing at the write boundary and Undo kept it");
 
@@ -988,7 +997,7 @@ const { response: graphUpdate } = await changeCatalog.updateImport({
   runWrite: (operation) =>
     runWrite(async () => {
       if (++graphAttempts === 1) {
-        const path = typingFolder + "import.toml";
+        const path = `${typingFolder}import.toml`;
         changeFiles.write(
           scope.level,
           path,
@@ -1062,7 +1071,7 @@ assert.equal((await read())["packages/old-dep/import.toml"], undefined);
 assert.equal((await read())["packages/old-dep/README.md"], "Writer's notes");
 assert.equal((await read())[`packages/old-dep/${two}`], undefined);
 assert.equal((await packageStatus(otherRequester))?.state, "saved");
-assert.deepEqual(await undo(requester), { kept: 0 });
+assert.equal((await undo(requester)).kept, 0);
 assert.deepEqual(await read(), dependencyBefore);
 console.log(
   "Updating one requester moved the shared dependency once, added and retired dependencies, and undid the whole group",

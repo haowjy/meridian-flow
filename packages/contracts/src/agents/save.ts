@@ -114,4 +114,4 @@ export const saveAgentPackageRequestSchema = z
 export const undoAgentPackageRequestSchema = z.strictObject({
   originalCommandId: z.uuid().toLowerCase(),
 });
-export const undoAgentPackageResponseSchema = z.object({ kept: z.number() });
+export const undoAgentPackageResponseSchema = z.object({ changed: z.number(), kept: z.number() });

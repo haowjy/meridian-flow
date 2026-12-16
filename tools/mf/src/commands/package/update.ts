@@ -41,9 +41,9 @@ export const packageUpdateCommand: CommandSpec = {
       status === "up-to-date"
         ? "Up to date"
         : packages
-            .map(({ folder, ...files }) =>
+            .map(({ folder, change, ...files }) =>
               [
-                folder,
+                `${folder}: ${change}`,
                 ...Object.entries(files).flatMap(([kind, paths]) =>
                   paths.map((path) => `  ${kind}: ${path}`),
                 ),
@@ -69,6 +69,14 @@ export const packageUndoCommand: CommandSpec = {
       { commandId: randomUUID(), originalCommandId },
       { timeoutMs: 120_000, decode: jsonResponse(undoAgentPackageResponseSchema) },
     );
-    ctx.out.result(result, ({ kept }) => (kept ? `Undone; kept ${kept} later changes` : "Undone"));
+    ctx.out.result(result, ({ changed, kept }) =>
+      changed
+        ? kept
+          ? `Undone; kept ${kept} later changes`
+          : "Undone"
+        : kept
+          ? `Nothing undone; kept ${kept} later changes`
+          : "Nothing to undo",
+    );
   },
 };

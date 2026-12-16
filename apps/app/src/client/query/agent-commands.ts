@@ -42,10 +42,18 @@ type Request = {
   agent_undo: { commandId: string };
 };
 
+export type AgentActionSurface =
+  | "sidebar"
+  | "package"
+  | "manager"
+  | "chat"
+  | `file:${string}`
+  | `changes:${string}`;
+
 type AgentCommandBody<K extends AgentCommandKind> = {
   ref: Ref;
   projectId: string;
-  surface: string;
+  surface: AgentActionSurface;
   request: Request[K];
   title?: string;
   rooms?: readonly RoomAcknowledgement[];
@@ -89,9 +97,9 @@ export function agentCommandDomain(
           : true;
       },
       onSettled: (record) => onSettled?.(record),
-      retain: (record) =>
-        record.state === "never" ||
-        (record.state === "done" && (kind === "agent_undo" || canUndo(record))),
+      retireEarlier: (record, earlier) =>
+        isAgentCommand(earlier) && earlier.lanes[0] === record.lanes[0],
+      retain: (record) => record.body.surface !== "chat",
     };
   }
   return {
@@ -155,15 +163,24 @@ export function useAgentCommandRecords(projectId: string) {
 
 export const sameAgentPackage = (a: Ref, b: Ref) => a.level === b.level && a.folder === b.folder;
 
-export function useAgentCommands(projectId: string, surface: string, documentId?: string) {
+export function useAgentCommands(
+  projectId: string,
+  surface: AgentActionSurface,
+  documentId?: string,
+) {
   const registry = useDocumentSessionRegistry();
   const driver = useCommandDriver();
-  const records = useAgentCommandRecords(projectId);
+  const commands = useAgentCommandRecords(projectId);
+  const records = useMemo(
+    () => commands.filter(({ projectionOnly }) => !projectionOnly),
+    [commands],
+  );
   function input<K extends AgentCommandKind>(
     kind: K,
     ref: Ref,
     request: Request[K],
     title?: string,
+    source = surface,
   ) {
     const lane = `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
     const rooms =
@@ -176,7 +193,7 @@ export function useAgentCommands(projectId: string, surface: string, documentId?
     return {
       kind,
       lanes: [lane],
-      body: { ref, request, projectId, surface, title, rooms },
+      body: { ref, request, projectId, surface: source, title, rooms },
     };
   }
   const report = (detail: unknown) =>
@@ -198,6 +215,19 @@ export function useAgentCommands(projectId: string, surface: string, documentId?
         return undefined;
       });
     },
+    undo(record: AgentCommand) {
+      void driver
+        ?.submit(
+          input(
+            "agent_undo",
+            record.body.ref,
+            { commandId: record.sendId },
+            record.body.title,
+            record.body.surface,
+          ),
+        )
+        .catch(report);
+    },
     saveAll(refs: readonly Ref[]) {
       void driver
         ?.submitMany(
@@ -209,8 +239,7 @@ export function useAgentCommands(projectId: string, surface: string, documentId?
         .catch(report);
     },
     retry: (id: string) => void driver?.retry(id).catch(report),
-    dismiss: (id: string, related?: readonly string[]) =>
-      void driver?.dismiss(id, related).catch(report),
+    dismiss: (id: string) => void driver?.dismiss(id).catch(report),
   };
 }
 

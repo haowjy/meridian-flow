@@ -20,7 +20,7 @@ import { planPackageVersion, planVersionWrites } from "./plan-package-version.js
 import { fileAt } from "./plan-update.js";
 import { resolvedContent, resolveLevel } from "./resolve-level.js";
 import {
-  failImport as fail,
+  failImport,
   type ImportLevel as Here,
   type RunWrite,
   type ImportScope as Scope,
@@ -33,8 +33,8 @@ type Args<R> = { userId: string; request: UpdateImportRequest; runWrite: RunWrit
 function requestedImport(here: Here, folder: string) {
   const entry = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1));
   if (!entry || entry.text === undefined)
-    return fail("import_not_found", "There is no readable import.toml in that package.");
-  if (!entry.record) return fail("import_unreadable", "Couldn't read import.toml.");
+    return failImport("import_not_found", "There is no readable import.toml in that package.");
+  if (!entry.record) return failImport("import_unreadable", "Couldn't read import.toml.");
   return { ok: true as const, entry, record: entry.record };
 }
 
@@ -85,7 +85,10 @@ export function createPackageUpdater({
           if (!source)
             return {
               answer: {
-                response: fail("import_unreadable", "import.toml doesn't name an upstream source."),
+                response: failImport(
+                  "import_unreadable",
+                  "import.toml doesn't name an upstream source.",
+                ),
               },
             };
           const old = await load(record.taken.baseline);
@@ -116,7 +119,7 @@ export function createPackageUpdater({
             if (!record.url)
               return {
                 answer: {
-                  response: fail(
+                  response: failImport(
                     "dependency_unresolved",
                     resolved.unresolved ?? "No chosen import reaches this dependency.",
                   ),
@@ -129,7 +132,7 @@ export function createPackageUpdater({
             if (record.plugin && translated.plugin?.name !== record.plugin)
               return {
                 answer: {
-                  response: fail(
+                  response: failImport(
                     "plugin_not_found",
                     "The selected plugin is no longer in this repository.",
                   ),
@@ -189,20 +192,27 @@ export function createPackageUpdater({
           ).filter((item) => item !== undefined);
           const group = await planVersionWrites(here, plans, load, resolved.reachable);
           if (!Object.keys(group.files).length)
-            return { answer: { response: { ok: true, status: "up-to-date", packages: [] } } };
+            return {
+              answer: { response: { ok: true, status: "up-to-date", folder, packages: [] } },
+            };
           return {
             ...group,
-            finish: async (result) => ({
-              response: {
-                ok: true,
-                status: "updated",
-                packages: await group.finish(store, result),
-              },
-              inverse: fileInverse(result),
-            }),
+            finish: async (result) => {
+              const packages = await group.finish(store, result);
+              return {
+                response: { ok: true, status: "updated", folder, packages },
+                affectedFolders: packages.map(({ folder }) => folder),
+                inverse: fileInverse(result),
+              };
+            },
           };
         },
-        { dependencies: true },
+        () => ({
+          response: failImport(
+            "destination-changed",
+            "The installed packages kept changing while planning this write.",
+          ),
+        }),
       );
     },
 

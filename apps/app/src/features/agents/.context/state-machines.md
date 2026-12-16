@@ -24,21 +24,25 @@ stateDiagram-v2
   Sending --> Retry: definite failure
   Retry --> Sending: retry
   Sending --> Done: stored outcome
-  Done --> Receipt: inverse in outcome
-  Done --> [*]: no inverse, projection observed
-  Receipt --> Undoing: journal Undo
-  Undoing --> Undoing: unanswered, replay
-  Undoing --> Receipt: definite failure, Retry
-  Undoing --> Undone: inverse consumed
-  Receipt --> [*]: dismiss
-  Undone --> [*]: dismiss
-  Retry --> [*]: dismiss
+  Done --> Receipt: show result on its source surface
+  Receipt --> Sending: journal Undo on the same lane
+  Receipt --> [*]: dismiss or superseded
+  Retry --> [*]: dismiss or superseded
 ```
 
-A receipt survives a reload or manager close; only an Undo or Dismiss
-settles that offer. A superseded Save cannot be taken back through the
-receipt. AI Save records the same outcome, with the command ID carried by
-its chat card; the card shares the journal for Undo.
+Settlement retires earlier terminal records on the package lane in the same
+journal transaction. A retired record may still project over a stale read in
+another tab, but cannot supply a receipt. A receipt lives on its originating
+surface: the exact file, the sidebar footer, the package page, the manager
+for Import and Update, or the AI's chat card. Use the same action notice as
+draft commands. Reloading or closing a surface does not dismiss its receipt.
+
+Only the package's latest settled action can offer Undo. The server's package
+head makes a Save from chat and a write from another browser supersede the
+same offer as a local command; the publication pointer is not an Undo stack.
+An Undo result says what it changed, or that it did nothing. The card already
+gets its offer from the package head, so its successful Undo record ages out
+after the read observes it rather than becoming a persistent receipt.
 
 ## One file
 
@@ -71,8 +75,8 @@ stateDiagram-v2
 
 On a phone, entering a package or Import replaces the installed list. Back
 returns to that list without closing the manager. Leaving Import cancels only
-the read-only check. The compact editor toolbar gives the package actions
-their own row on phones.
+the read-only check. File actions and their result use the editor subheader so they never compete
+with formatting controls for width.
 
 ## Agent import review
 
