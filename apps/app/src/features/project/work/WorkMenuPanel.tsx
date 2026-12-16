@@ -72,7 +72,7 @@ export function WorkMenuPanel({
   onChoose,
   onClose,
   onManage,
-  restoreAction,
+  unarchiveAction,
 }: {
   projectId: string;
   purposeLabel?: string;
@@ -80,7 +80,7 @@ export function WorkMenuPanel({
   onChoose: (work: WorkChoice) => void;
   onClose?: () => void;
   onManage?: () => void;
-  restoreAction?: { label: string; onSelect: () => void } | null;
+  unarchiveAction?: { label: string; onSelect: () => void } | null;
 }) {
   const [query, setQuery] = useState("");
   const { view, canEditSpace, manageWorks } = useWorkMenuModel(projectId, query);
@@ -116,7 +116,7 @@ export function WorkMenuPanel({
             }
           : undefined
       }
-      restoreAction={restoreAction}
+      unarchiveAction={unarchiveAction}
     />
   );
 }
@@ -206,7 +206,7 @@ function WorkMenuPanelView({
   onChoose,
   onNewWork,
   onManage,
-  restoreAction,
+  unarchiveAction,
   searchRef,
   focusRefs,
 }: {
@@ -218,7 +218,7 @@ function WorkMenuPanelView({
   onChoose: (work: Work) => void;
   onNewWork?: () => void;
   onManage?: () => void;
-  restoreAction?: { label: string; onSelect: () => void } | null;
+  unarchiveAction?: { label: string; onSelect: () => void } | null;
   searchRef?: RefObject<HTMLInputElement | null>;
   focusRefs?: {
     selected: RefObject<HTMLButtonElement | null>;
@@ -257,15 +257,15 @@ function WorkMenuPanelView({
         label={t`Find a Work`}
       />
       <PickerResults>
-        {restoreAction ? (
+        {unarchiveAction ? (
           <>
             <PickerSection>
               <li>
                 <ListRow
                   density="menu"
                   leading={<RotateCcw aria-hidden className="text-muted-foreground" />}
-                  onOpen={restoreAction.onSelect}
-                  title={restoreAction.label}
+                  onOpen={unarchiveAction.onSelect}
+                  title={unarchiveAction.label}
                 />
               </li>
             </PickerSection>

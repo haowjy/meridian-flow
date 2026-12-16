@@ -49,5 +49,9 @@ export function workFailureLine(
 
 function restoreRefusal(error: WorkCommandRefused, name?: string): ReactNode {
   if (error.code !== "work_not_found") return null;
-  return name ? <Trans>{name} is gone from Trash.</Trans> : <Trans>Gone from Trash.</Trans>;
+  return name ? (
+    <Trans>{name} no longer exists.</Trans>
+  ) : (
+    <Trans>This Work no longer exists.</Trans>
+  );
 }
