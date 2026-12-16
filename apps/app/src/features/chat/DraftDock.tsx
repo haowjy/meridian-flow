@@ -73,7 +73,7 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
         // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
         <div
           onClick={() => setExpanded((value) => !value)}
-          className="flex cursor-pointer flex-wrap items-center gap-x-[var(--chat-space-inline)] gap-y-0.5 min-h-(--strip-row) py-1 pr-2 pl-[var(--chat-card-pad-x)] text-xs text-foreground @max-[25rem]/dock:gap-x-1 @max-[25rem]/dock:pl-1"
+          className="flex cursor-pointer items-center gap-x-[var(--chat-space-inline)] min-h-(--strip-row) py-1 pr-2 pl-[var(--chat-card-pad-x)] text-xs text-foreground @max-[25rem]/dock:gap-x-1 @max-[25rem]/dock:pl-1"
         >
           <FoldToggle
             open={expanded}
@@ -82,10 +82,10 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
               setExpanded((value) => !value);
             }}
             inline
-            className="coarse:min-h-11 min-w-[12ch] flex-auto"
+            className="coarse:min-h-11 min-w-0 flex-1"
           >
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-jade-text" />
-            <span className="min-w-0 truncate text-foreground">
+            <span className="min-w-0 truncate text-foreground @max-[18rem]/dock:sr-only">
               {dock.files.length > 0 && dock.folderCount === 0 ? (
                 <Plural
                   value={dock.files.length}
@@ -97,6 +97,12 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
               ) : (
                 <Plural value={count} one="# change" other="# changes" />
               )}
+            </span>
+            <span
+              aria-hidden
+              className="hidden min-w-0 truncate font-medium text-foreground tabular-nums @max-[18rem]/dock:inline"
+            >
+              {count}
             </span>
           </FoldToggle>
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: Stops the verb buttons from also toggling this row. */}
