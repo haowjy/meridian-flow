@@ -972,10 +972,10 @@ function SourceView({ source }: { source: SidebarSection }) {
   const drop = useDrop();
   return (
     <>
-      {notice?.surface.kind === "sidebar" && notice.surface.section === source ? (
-        <DraftNoticeLine notice={notice} className="shrink-0 border-b border-border-subtle" />
-      ) : null}
       <Body drop={drop} />
+      {notice?.surface.kind === "sidebar" && notice.surface.section === source ? (
+        <DraftNoticeLine notice={notice} className="shrink-0 border-t border-border-subtle" />
+      ) : null}
     </>
   );
 }
