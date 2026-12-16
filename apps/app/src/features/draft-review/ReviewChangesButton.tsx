@@ -1,6 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { OpenDocument } from "@/client/stores";
+import { Chip } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useItemLauncher } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
@@ -42,35 +43,36 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={fullLabel}
-          onClick={handleClick}
+        <Chip
+          asChild
+          interactive
           className={cn(
-            "focus-ring inline-grid h-6 min-w-[4.75rem] shrink-0 place-items-center rounded-md border border-transparent px-2 text-xs font-medium text-foreground transition-colors coarse:min-h-11",
-            active ? "bg-ink-fill-strong" : "bg-ink-fill hover:bg-ink-fill-strong",
+            "inline-grid min-w-[4.75rem] place-items-center",
+            active && "bg-ink-fill-strong",
           )}
         >
-          <span
-            aria-hidden
-            className={cn(
-              "col-start-1 row-start-1 inline-flex select-none items-center gap-1 whitespace-nowrap",
-              active && "invisible",
-            )}
-          >
-            <Trans>Review</Trans>
-            <span className="tabular-nums text-jade-text">{count}</span>
-          </span>
-          <span
-            aria-hidden
-            className={cn(
-              "col-start-1 row-start-1 select-none whitespace-nowrap",
-              !active && "invisible",
-            )}
-          >
-            <Trans>Done</Trans>
-          </span>
-        </button>
+          <button type="button" aria-label={fullLabel} onClick={handleClick}>
+            <span
+              aria-hidden
+              className={cn(
+                "col-start-1 row-start-1 inline-flex select-none items-center gap-1 whitespace-nowrap",
+                active && "invisible",
+              )}
+            >
+              <Trans>Review</Trans>
+              <span className="tabular-nums text-jade-text">{count}</span>
+            </span>
+            <span
+              aria-hidden
+              className={cn(
+                "col-start-1 row-start-1 select-none whitespace-nowrap",
+                !active && "invisible",
+              )}
+            >
+              <Trans>Done</Trans>
+            </span>
+          </button>
+        </Chip>
       </TooltipTrigger>
       <TooltipContent side="bottom">{fullLabel}</TooltipContent>
     </Tooltip>

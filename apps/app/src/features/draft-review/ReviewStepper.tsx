@@ -36,7 +36,6 @@ export function ReviewStepper({
         label={t`Previous change`}
         disabled={stepDisabled}
         onClick={() => onStep(-1)}
-        className="size-6 rounded-md"
       >
         <ArrowUp aria-hidden />
       </IconButton>
@@ -58,7 +57,6 @@ export function ReviewStepper({
         label={t`Next change`}
         disabled={stepDisabled}
         onClick={() => onStep(1)}
-        className="size-6 rounded-md"
       >
         <ArrowDown aria-hidden />
       </IconButton>

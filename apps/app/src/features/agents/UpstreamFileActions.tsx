@@ -59,12 +59,7 @@ export function UpstreamFileActions({
       <span className={touch ? "inline-flex" : "inline-flex sm:hidden"}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Chip
-              asChild
-              tone="neutral"
-              interactive
-              className={cn("focus-ring cursor-pointer", touch ? "h-11" : "coarse:h-11")}
-            >
+            <Chip asChild tone="neutral" interactive className={cn(touch && "h-11")}>
               <button type="button" aria-label={t`Upstream actions`}>
                 <FileDiff aria-hidden className="size-3" />
                 <Trans>Upstream</Trans>

@@ -3,6 +3,7 @@ import { isReservedCommentPath } from "@meridian/contracts/address";
 import { Columns2 } from "lucide-react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { IconButton } from "@/components/ui/icon-button";
+import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { usePanePlace } from "@/features/project/pane-place";
 import { useItemLauncher } from "@/features/project/review-launch";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
@@ -101,7 +102,7 @@ export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boo
       {showNarrowTarget ? (
         <span className="flex min-w-0 items-center gap-1 @[480px]:hidden">
           <ReviewTargetPicker mode={mode} />
-          <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+          <ToolbarDivider />
         </span>
       ) : null}
       <ReviewStepper
@@ -114,14 +115,13 @@ export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boo
       />
       {wide ? (
         <>
-          <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+          <ToolbarDivider />
           <IconButton
             size="xs"
             variant="quiet"
             label={layout === "side" ? t`Show inline` : t`Show side by side`}
             aria-pressed={layout === "side"}
             onClick={() => setReviewLayout(layout === "side" ? "inline" : "side")}
-            className="size-6 rounded-md"
           >
             <Columns2 aria-hidden />
           </IconButton>
@@ -129,14 +129,7 @@ export function ReviewBar({ showNarrowTarget = false }: { showNarrowTarget?: boo
       ) : null}
       {live && (canDiscardDocument || canApplyDocument) ? (
         <>
-          <span
-            className={
-              showNarrowTarget
-                ? "mx-0.5 hidden h-3.5 w-px shrink-0 bg-border-subtle @[480px]:block"
-                : "mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle"
-            }
-            aria-hidden
-          />
+          <ToolbarDivider className={showNarrowTarget ? "hidden @[480px]:block" : undefined} />
           <ReviewActions
             scope="document"
             named

@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { FileText, Layers } from "lucide-react";
 import { useRef, useState } from "react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
+import { Chip } from "@/components/ui/chip";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ListRow } from "@/components/ui/list-row";
@@ -48,17 +49,18 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-review-target={mode.target}
-          aria-label={t`Compare with ${name}`}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className="focus-ring inline-flex h-6 min-w-0 shrink items-center gap-1 rounded-md border border-transparent bg-ink-fill px-2 text-xs font-medium text-foreground transition-colors hover:bg-ink-fill-strong popup-open:bg-ink-fill-strong coarse:min-h-11"
-        >
-          <span className="max-w-40 min-w-0 truncate">{name}</span>
-          <ChooserMark className="-mr-0.5" />
-        </button>
+        <Chip asChild interactive className="min-w-0 shrink">
+          <button
+            type="button"
+            data-review-target={mode.target}
+            aria-label={t`Compare with ${name}`}
+            aria-expanded={open}
+            aria-haspopup="dialog"
+          >
+            <span className="max-w-40 min-w-0 truncate">{name}</span>
+            <ChooserMark className="-mr-0.5" />
+          </button>
+        </Chip>
       </PopoverTrigger>
       <PopoverContent
         {...densityPopoverCollisionProps}

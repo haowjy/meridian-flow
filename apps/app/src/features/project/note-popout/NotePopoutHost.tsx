@@ -26,6 +26,7 @@ import { useAccountId } from "@/client/account/account-context";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import type { OpenDocument } from "@/client/stores";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -599,18 +600,20 @@ export function NotePopoutHost({
               activeNoteInfo && associationLabel ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button
+                    <Button
                       type="button"
+                      variant="quiet"
+                      size="xs"
                       data-note-popout-association
                       aria-label={associationLabel}
                       title={associationLabel}
-                      className="focus-ring interactive order-first inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground"
+                      className="order-first tabular-nums"
                     >
                       <FileText className="size-3.5" aria-hidden />
                       {activeNoteInfo.forDocs.length > 0 ? (
                         <span>{activeNoteInfo.forDocs.length}</span>
                       ) : null}
-                    </button>
+                    </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
                     <DropdownMenuLabel>

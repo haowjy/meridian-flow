@@ -22,7 +22,7 @@ const chipVariants = cva(
         warning: "border-warning/40 bg-warning-tint text-warning-ink",
         destructive: "border-destructive/40 bg-destructive/12 text-destructive",
       },
-      interactive: { true: "", false: "" },
+      interactive: { true: "focus-ring cursor-pointer coarse:min-h-11", false: "" },
       dashed: { true: "border-dashed border-border", false: "" },
     },
     compoundVariants: [

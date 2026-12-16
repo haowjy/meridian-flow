@@ -47,6 +47,10 @@ client contracts, stores and server-owned runtime behavior.
   beside it. Both keep Copy a 24px icon on a 24px first line, so it never hangs across two lines,
   and the text never runs under it. Chat code blocks and editor fences float their action pills
   inside the top-right corner on hover and focus.
+- A 24px control in a toolbar, identity row or review dock is [`Button`](src/components/ui/button.tsx)
+  `size="xs"` (`quiet` for a bare control, `IconButton` when icon-only), a filled pill the writer
+  clicks is [`Chip`](src/components/ui/chip.tsx) `interactive`, and the rule between control groups is
+  [`ToolbarDivider`](src/components/ui/toolbar-divider.tsx); don't restate their height, radius or states.
 - Icon-only controls use `IconButton`'s tooltip. A tooltip shouldn't overlap the
   content its button acts on, so the action row under a turn opens its tooltips below the row.
 

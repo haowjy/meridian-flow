@@ -36,6 +36,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ChooserMark } from "@/components/ui/marks";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { openLinkForm } from "@/core/editor/links/editor";
 import {
@@ -554,13 +555,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
             return (
               <span key={id} className="contents">
                 {index === HISTORY_CONTROL_COUNT ? (
-                  <span
+                  <ToolbarDivider
                     ref={dividerRef}
-                    aria-hidden
-                    className={cn(
-                      "mx-1 h-3.5 w-px shrink-0 bg-border-subtle",
-                      !showDivider && HIDDEN_SLOT_CLASS,
-                    )}
+                    className={cn(!showDivider && HIDDEN_SLOT_CLASS)}
                   />
                 ) : null}
                 <span
@@ -637,7 +634,7 @@ function ToolbarViewModePicker({
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <span className="mx-1 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+      <ToolbarDivider />
       <EditorMenu
         editor={editor}
         id="toolbar-view-mode"
@@ -718,12 +715,9 @@ function ViewModeTrigger({
         {...rest}
         type="button"
         size="xs"
-        variant="ghost"
+        variant="quiet"
         aria-label={tooltip}
-        className={cn(
-          "h-6 shrink-0 gap-1 rounded-md border border-transparent px-2 text-xs font-medium text-muted-foreground hover:text-foreground",
-          viewMode !== "writing" && "text-foreground",
-        )}
+        className={cn(viewMode !== "writing" && "text-foreground")}
       >
         {viewMode === "clean" ? (
           <EyeOff className="size-3.5" aria-hidden />

@@ -163,13 +163,7 @@ function OriginalFileChip({ documentId, filename }: { documentId: string; filena
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Chip
-          kind="state"
-          tone="neutral"
-          interactive
-          asChild
-          className="focus-ring cursor-pointer no-underline"
-        >
+        <Chip kind="state" tone="neutral" interactive asChild className="no-underline">
           <a href={documentOriginalUrl(documentId)} download={filename}>
             <FileDown className="size-3 shrink-0" aria-hidden />
             <span>
@@ -195,13 +189,7 @@ function MountedSpaceChip({ mounted, path }: { mounted: SpaceMountSummary; path:
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Chip
-          kind="state"
-          tone="neutral"
-          interactive
-          asChild
-          className="focus-ring cursor-pointer no-underline"
-        >
+        <Chip kind="state" tone="neutral" interactive asChild className="no-underline">
           <Link to={href} aria-label={t`Open in ${spaceName}`}>
             <Link2 className="size-3 shrink-0" aria-hidden />
             <span className="max-w-40 truncate">{spaceName}</span>

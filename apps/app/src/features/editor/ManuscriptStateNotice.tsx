@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react";
 import { Info } from "lucide-react";
 import { useDocumentDraftHints } from "@/client/query/useDocumentDraftHints";
 import type { OpenDocument } from "@/client/stores";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   type PendingTreeChange,
@@ -72,7 +73,6 @@ function ManuscriptStateChip({ state, touch }: { state: ManuscriptState; touch: 
       </span>
     </>
   );
-  const height = touch ? "h-11" : "h-6 coarse:h-11";
   return (
     <div
       role="status"
@@ -81,22 +81,30 @@ function ManuscriptStateChip({ state, touch }: { state: ManuscriptState; touch: 
     >
       {state.sentence ? (
         <Popover>
-          <PopoverTrigger
-            aria-label={state.sentence}
-            title={state.sentence}
-            className={cn(
-              "focus-ring interactive flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-1.5 font-medium transition-colors hover:text-foreground",
-              height,
-            )}
-          >
-            {content}
+          <PopoverTrigger asChild>
+            <Button
+              variant="quiet"
+              size="xs"
+              aria-label={state.sentence}
+              title={state.sentence}
+              className={cn("min-w-0 shrink gap-1.5 px-1.5", touch && "h-11")}
+            >
+              {content}
+            </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-80 max-w-[calc(100vw-1rem)] p-3 text-sm">
             {state.sentence}
           </PopoverContent>
         </Popover>
       ) : (
-        <span className={cn("flex min-w-0 items-center gap-1.5 px-1.5", height)}>{content}</span>
+        <span
+          className={cn(
+            "flex h-(--control-dense) min-w-0 items-center gap-1.5 px-1.5 coarse:min-h-11",
+            touch && "h-11",
+          )}
+        >
+          {content}
+        </span>
       )}
     </div>
   );

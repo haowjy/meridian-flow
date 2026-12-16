@@ -16,7 +16,8 @@ const buttonVariants = cva(
         outline: "interactive border border-border bg-card shadow-raise",
         secondary: "interactive bg-ink-fill text-foreground",
         ghost: "interactive",
-        quiet: "interactive text-muted-foreground hover:text-foreground popup-open:text-foreground",
+        quiet:
+          "interactive text-muted-foreground hover:text-foreground aria-pressed:text-foreground popup-open:text-foreground",
       },
       size: {
         default: "h-8 px-4 has-[>svg]:px-3 coarse:min-h-11",

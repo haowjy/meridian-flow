@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Link2, MessageSquare } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { RightColumnMode } from "./useCommentMarginState";
 
@@ -16,9 +17,6 @@ type EditorCommentsBarProps = {
   onPrefetchReferences?: () => void;
   onJumpToChapterComments: () => void;
 };
-
-const toggleButtonClass =
-  "focus-ring interactive inline-flex h-6 shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:text-foreground coarse:min-h-11 coarse:min-w-11";
 
 export function EditorCommentsBar({
   showComments,
@@ -62,18 +60,20 @@ export function EditorCommentsBar({
         {showComments ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
                 type="button"
+                variant="quiet"
+                size="xs"
+                className="coarse:min-w-11"
                 aria-label={commentsTooltip}
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
-                className={toggleButtonClass}
               >
                 <MessageSquare className="size-3.5" aria-hidden />
                 {openCommentCount > 0 ? (
                   <span className="tabular-nums">{openCommentCount}</span>
                 ) : null}
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{commentsTooltip}</TooltipContent>
           </Tooltip>
@@ -82,18 +82,20 @@ export function EditorCommentsBar({
         {showReferences ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
                 type="button"
+                variant="quiet"
+                size="xs"
+                className="coarse:min-w-11"
                 aria-label={referencesTooltip}
                 aria-pressed={referencesActive}
                 onClick={onToggleReferences}
                 onPointerEnter={onPrefetchReferences}
                 onFocus={onPrefetchReferences}
-                className={toggleButtonClass}
               >
                 <Link2 className="size-3.5" aria-hidden />
                 {referenceCount > 0 ? <span className="tabular-nums">{referenceCount}</span> : null}
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{referencesTooltip}</TooltipContent>
           </Tooltip>

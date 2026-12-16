@@ -1,5 +1,6 @@
 import type { ReactNode, Ref, UIEventHandler } from "react";
 
+import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { cn } from "@/lib/utils";
 import { editorColumnChrome } from "./editor-column";
 
@@ -54,10 +55,7 @@ export function EditorSurfaceFrame({
         >
           {toolbarLeading}
           {toolbarLeading && (toolbar || toolbarHeld) ? (
-            <span
-              className="mx-1 h-3.5 w-px shrink-0 bg-border-subtle peer-empty:hidden"
-              aria-hidden
-            />
+            <ToolbarDivider className="peer-empty:hidden" />
           ) : null}
           {toolbarHeld ? (
             <div className="flex h-full min-w-0 flex-1 items-center">{toolbarHeld}</div>

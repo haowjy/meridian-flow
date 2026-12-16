@@ -318,7 +318,6 @@ function QuestionTakeover({
           variant="quiet"
           size="sm"
           aria-pressed={entry.choice?.kind === "skipped"}
-          className={cn(entry.choice?.kind === "skipped" && "text-foreground")}
           onClick={() => choose({ kind: "skipped" })}
         >
           {t`Skip`}
