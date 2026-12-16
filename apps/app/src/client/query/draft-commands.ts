@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type {
   CommandDriver,
   CommandKind,
@@ -16,6 +17,7 @@ import { listWorkDrafts } from "@/client/api/drafts-api";
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
@@ -76,23 +78,64 @@ export function projectChatDrafts(
   return projected;
 }
 
+function useSubmitChatDraft(projectId: string) {
+  const client = useQueryClient();
+  const driver = useCommandDriver();
+  const accountSignal = useAccountEpochSignal();
+  return async (input: {
+    threadId: string;
+    lanes: string[];
+    body: ChatDraftBody;
+    failureKey: string;
+    failureTitle: string;
+    beforeSubmit?: () => void;
+    onSuccess?: (result: SetChatDraftResult) => void;
+  }) => {
+    if (!driver || accountSignal.aborted) return;
+    input.beforeSubmit?.();
+    const record = await submitCommand(driver, {
+      kind: CHAT_DRAFT,
+      lanes: input.lanes,
+      body: input.body,
+    });
+    if (!record) {
+      if (!accountSignal.aborted)
+        invalidateThreadProjectionDependencies(client, { projectId, threadId: input.threadId });
+      return;
+    }
+    const settled = await driver.whenSettled(record.id);
+    if (accountSignal.aborted || !settled) return;
+    if (settled.state === "done") {
+      const result = settled.outcome?.result as SetChatDraftResult | undefined;
+      if (result) input.onSuccess?.(result);
+    } else if (settled.state === "never") {
+      void driver.dismiss(record.id);
+      const outcome = settled.outcome;
+      notifyFailure({
+        key: input.failureKey,
+        title: input.failureTitle,
+        detail:
+          outcome?.status === "never" && outcome.code
+            ? new Error(outcome.code)
+            : new Error(input.failureTitle),
+      });
+    }
+  };
+}
+
 /**
  * Points one chat at another draft of its Work. It goes in the Work's draft lane too, so a
  * draft made just before (`+ New draft`) exists when the server points the chat at it.
  */
 export function useSetChatDraft(projectId: string, workId: string) {
-  const driver = useCommandDriver();
+  const submit = useSubmitChatDraft(projectId);
   return (thread: { id: string }, draftId: string) => {
-    if (!driver) return;
-    const body: ChatDraftBody = {
-      projectId,
+    void submit({
       threadId: thread.id,
-      draftId,
-    };
-    void submitCommand(driver, {
-      kind: CHAT_DRAFT,
       lanes: [`chat-draft:${thread.id}`, lane(workId)],
-      body,
+      body: { projectId, threadId: thread.id, draftId },
+      failureKey: `chat-draft:${thread.id}`,
+      failureTitle: t`Couldn't change draft`,
     });
   };
 }
@@ -103,51 +146,34 @@ export function useSetChatDraft(projectId: string, workId: string) {
  */
 export function useSetChatWork(projectId: string, threadId: string) {
   const client = useQueryClient();
-  const driver = useCommandDriver();
   const accountSignal = useAccountEpochSignal();
-  return async (
+  const submit = useSubmitChatDraft(projectId);
+  return (
     target: Pick<Work, "id" | "name"> & { isNoWork?: boolean },
-    callbacks?: {
-      onSuccess?: (result: SetChatDraftResult) => void;
-      onError?: (error: unknown) => void;
-    },
+    onSuccess?: (result: SetChatDraftResult) => void,
   ) => {
-    if (!driver || accountSignal.aborted) return;
-    patchThreadWorkBinding(
-      client,
-      { projectId, threadId, workId: target.id, title: target.name },
-      accountSignal,
-    );
-    const body: ChatDraftBody = {
-      projectId,
+    void submit({
       threadId,
-      workId: target.isNoWork ? null : target.id,
-      optimisticWorkId: target.id,
-      workName: target.name,
-    };
-    const lanes = target.isNoWork
-      ? [`chat-draft:${threadId}`]
-      : [`chat-draft:${threadId}`, `work:${target.id}`];
-    const record = await submitCommand(driver, { kind: CHAT_DRAFT, lanes, body });
-    if (!record) {
-      if (!accountSignal.aborted)
-        invalidateThreadProjectionDependencies(client, { projectId, threadId });
-      return;
-    }
-    const settled = await driver.whenSettled(record.id);
-    if (accountSignal.aborted || !settled) return;
-    if (settled.state === "done") {
-      const result = settled.outcome?.result as SetChatDraftResult | undefined;
-      if (result) callbacks?.onSuccess?.(result);
-    } else if (settled.state === "never") {
-      void driver.dismiss(record.id);
-      const outcome = settled.outcome;
-      callbacks?.onError?.(
-        outcome?.status === "never"
-          ? new Error(outcome.code ?? "Couldn't change Work")
-          : new Error("Couldn't change Work"),
-      );
-    }
+      lanes: target.isNoWork
+        ? [`chat-draft:${threadId}`]
+        : [`chat-draft:${threadId}`, `work:${target.id}`],
+      body: {
+        projectId,
+        threadId,
+        workId: target.isNoWork ? null : target.id,
+        optimisticWorkId: target.id,
+        workName: target.name,
+      },
+      failureKey: `thread-work:${threadId}`,
+      failureTitle: t`Couldn't change Work`,
+      beforeSubmit: () =>
+        patchThreadWorkBinding(
+          client,
+          { projectId, threadId, workId: target.id, title: target.name },
+          accountSignal,
+        ),
+      onSuccess,
+    });
   };
 }
 

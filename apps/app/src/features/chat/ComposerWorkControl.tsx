@@ -5,7 +5,6 @@ import { useAccountEpochSignal } from "@/client/account/account-context";
 import { announce } from "@/client/announcements";
 import { useSetChatWork } from "@/client/query/draft-commands";
 import { useWorks } from "@/client/query/useWorks";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import {
   ComposerCurrentValueTrigger,
@@ -33,24 +32,14 @@ export function useComposerWorkToolbarControl({
     currentWorkId: work.id,
     onChoose: (target) => {
       if (target.id === work.id) return;
-      void setChatWork(target, {
-        onSuccess: ({ workId }) => {
-          if (workId === previousWorkId || accountSignal.aborted) return;
-          const after =
-            workId === null
-              ? noWork
-              : (works?.find((candidate) => candidate.id === workId) ?? target);
-          if (!after) return;
-          announce(t`This chat now uses ${nameOf(after)}.`);
-        },
-        onError: (error) => {
-          if (accountSignal.aborted) return;
-          notifyFailure({
-            key: `thread-work:${threadId}`,
-            title: t`Couldn't change Work`,
-            detail: error,
-          });
-        },
+      setChatWork(target, ({ workId }) => {
+        if (workId === previousWorkId || accountSignal.aborted) return;
+        const after =
+          workId === null
+            ? noWork
+            : (works?.find((candidate) => candidate.id === workId) ?? target);
+        if (!after) return;
+        announce(t`This chat now uses ${nameOf(after)}.`);
       });
     },
   });
