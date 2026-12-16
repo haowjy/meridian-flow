@@ -17,7 +17,8 @@ import { useRenameProject } from "@/client/query/project-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectWake } from "@/client/query/useProjectWake";
-import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
+import { useWorks } from "@/client/query/useWorks";
+import { workStateIn } from "@/client/query/work-state";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
 import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
 import { useScopePackageUpdates } from "@/features/agents/package-update";
@@ -336,11 +337,10 @@ function HydratedReviewControllers({
   const chatThreadId = useChatOnScreen();
   const openThread = usePlaceChat();
   useConversationRevealRouting(openThread);
-  const { works, noWork } = useWorks(props.projectId);
+  const { works, deleted, noWork } = useWorks(props.projectId);
   const chatThread = useDisplayedThread(props.projectId, chatThreadId);
-  const chatWork = chatThread?.workId
-    ? workFromSnapshot(noWork ? { works: works ?? [], noWork } : null, chatThread.workId)
-    : null;
+  const chatWorkState = workStateIn({ works, deleted, noWork }, chatThread?.workId);
+  const chatWork = chatWorkState.kind === "unknown" ? null : chatWorkState.work;
   const chatDraft = chatWork && chatThread ? chatThread.draftId : "";
   const chatDrafts = useMemo(() => (chatDraft ? [chatDraft] : []), [chatDraft]);
   const chatCommands = usePressCommands({
