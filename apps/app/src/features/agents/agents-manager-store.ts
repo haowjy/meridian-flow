@@ -205,7 +205,7 @@ export function openAgentsManager(
   selection?: Extract<AgentsManagerSelection, { kind: "builtin" | "package" }>,
 ) {
   const current = read(projectId);
-  write(projectId, { ...current, open: true, selection: selection ?? current.selection });
+  write(projectId, { ...current, open: true, selection: selection ?? null });
 }
 
 export function selectAgentsManagerItem(
@@ -216,6 +216,11 @@ export function selectAgentsManagerItem(
   const current = read(projectId);
   if (current.selection && sameManagerSelection(current.selection, selection)) return;
   write(projectId, { ...current, selection, defaultLevel: defaultLevel ?? current.defaultLevel });
+}
+
+export function backToAgentsManagerList(projectId: string) {
+  cancelImportInspect(projectId);
+  write(projectId, { ...read(projectId), selection: null });
 }
 
 export function openAgentImport(

@@ -113,6 +113,7 @@ export function createInMemoryCollabDomain(
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
       readWrittenText: runtime.markdownDocuments.readWrittenText,
+      hasBufferedLiveWrites: () => false,
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,
       seedFromMarkdown: runtime.markdownDocuments.seedFromMarkdown,
       async endDocumentRooms() {},

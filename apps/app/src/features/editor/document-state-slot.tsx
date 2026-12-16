@@ -113,6 +113,10 @@ function SlotHost({
   );
 }
 
+export function useHasDocumentStateSlot(): boolean {
+  return useContext(DocumentStateSlotContext) !== null;
+}
+
 export function DocumentStatePortal({ children }: { children: ReactNode }) {
   const element = useContext(DocumentStateSlotContext)?.element;
   return element ? createPortal(children, element) : children;
@@ -121,10 +125,6 @@ export function DocumentStatePortal({ children }: { children: ReactNode }) {
 export function DocumentToolbarLeadingPortal({ children }: { children: ReactNode }) {
   const leading = useContext(DocumentStateSlotContext)?.leading;
   return leading ? createPortal(children, leading) : null;
-}
-
-export function useHasBottomNoticeHost(): boolean {
-  return useContext(DocumentStateSlotContext) !== null;
 }
 
 export function DocumentBottomNoticePortal({ children }: { children: ReactNode }) {

@@ -32,7 +32,9 @@ export function UpstreamFileActions({
   writable: boolean;
   touch?: boolean;
 }) {
-  const action = usePackageReverts(projectId, `upstream:${path}`)(pkg, "upstream", [path]);
+  const action = usePackageReverts(projectId, `upstream:${path}`, documentId)(pkg, "upstream", [
+    path,
+  ]);
   const [compareOpen, setCompareOpen] = useState(false);
   return (
     <>

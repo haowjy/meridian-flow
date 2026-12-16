@@ -12,6 +12,7 @@ import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { LabelNote } from "@/components/ui/marks";
+import { cn } from "@/lib/utils";
 import { FindingsChip } from "./FindingsChip";
 import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageChanges } from "./PackageChanges";
@@ -28,6 +29,8 @@ export function PackageSave({
   before,
   onOpenFile,
   filePath,
+  documentId,
+  wrap = false,
   surface: atSurface,
 }: {
   projectId: string;
@@ -37,10 +40,12 @@ export function PackageSave({
   before?: ReactNode;
   onOpenFile?: () => void;
   filePath?: string;
+  documentId?: string;
+  wrap?: boolean;
   surface?: string;
 }) {
   const surface = atSurface ?? (filePath ? `file:${filePath}` : look);
-  const saves = useAgentCommands(projectId, surface);
+  const saves = useAgentCommands(projectId, surface, documentId);
   const record = saves.record("agent_save", pkg);
   const outcome =
     record?.state === "done" && (record.body.editDigest === status?.editDigest || !status)
@@ -48,17 +53,20 @@ export function PackageSave({
           .optional()
           .parse((record.outcome?.result as { outcomes?: unknown[] } | undefined)?.outcomes?.[0])
       : undefined;
-  const reverts = usePackageReverts(projectId, surface);
-  const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
+  const reverts = usePackageReverts(projectId, surface, documentId);
   const saveId =
     status?.undoable?.saveId ?? saves.record("agent_save_undo", pkg)?.body.request.saveId;
+  const discard = reverts(pkg, "saved", filePath ? [filePath] : undefined);
   const label = packageLabel(pkg);
   const unsaved = status && status.state !== "saved";
   const count = outcome ? notSavedCount(outcome) : 0;
   const notSaved = count ? plural(count, { one: "# not saved", other: "# not saved" }) : null;
   const compact = Boolean(notSaved && look === "package");
   return (
-    <span className="flex min-w-0 shrink-0 items-center gap-1" data-package-save>
+    <span
+      className={cn(wrap ? "contents" : "flex min-w-0 shrink-0 items-center gap-1")}
+      data-package-save
+    >
       {before}
       {unsaved ? (
         status.changes.length ? (
@@ -140,8 +148,14 @@ export function PackageSave({
           label={filePath ? t`Discard changes to ${filePath}` : t`Discard changes in ${label}`}
         />
       ) : null}
-      {look !== "overview" ? <PackageActionReceipts projectId={projectId} pkg={pkg} /> : null}
-      {saveId ? (
+      {look !== "overview" ? (
+        <PackageActionReceipts
+          projectId={projectId}
+          pkg={pkg}
+          currentPath={filePath}
+          save={{ pkg, status, surface }}
+        />
+      ) : saveId ? (
         <UndoSave projectId={projectId} pkg={pkg} saveId={saveId} surface={surface} />
       ) : null}
     </span>

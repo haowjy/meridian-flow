@@ -87,7 +87,7 @@ function AccountCommandDriver({ children }: { children: ReactNode }) {
       domains={(client) =>
         combineDomains(
           workDomain(client),
-          agentCommandDomain(client),
+          agentCommandDomain(client, registry),
 
           projectDomain(client),
           threadOverridesDomain(client),

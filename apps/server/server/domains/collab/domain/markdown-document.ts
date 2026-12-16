@@ -334,6 +334,7 @@ export function createMarkdownDocumentEngine<Tx>(
     input: RoomEditInput,
     format: { schemaType: TrackedSchemaType; filetype: string | null },
     edit: (doc: LoroDocument, view: LinkView) => Promise<T>,
+    write: WriteOptions = writeOptionsOf(input.origin),
   ): Promise<T> {
     const view = input.view ?? LIVE_VIEW;
     return deps.transaction("markdown.write", input.documentId, async (tx) => {
@@ -345,7 +346,7 @@ export function createMarkdownDocumentEngine<Tx>(
       try {
         const before = docs.version();
         const code = format.schemaType === "code" ? format.filetype : null;
-        const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(input.origin), code);
+        const doc = new LoroDocument(docs, deps.schema, write, code);
         const result = await edit(doc, view);
         const update = docs.exportSince(before);
         if (update.size > 0)
@@ -531,48 +532,53 @@ export function createMarkdownDocumentEngine<Tx>(
     async mergeWrittenText({ documentId, base, target, origin }) {
       const format = await documentFormat(documentId);
       if (!format.ok) return format;
-      const result = await editRoom({ documentId, origin }, format.value, async (doc) => {
-        const before = writtenText(doc);
-        if (base === target || before === target)
-          return Ok({ before, text: before, clashes: 0, changed: false });
-        let clashes: number;
-        if (format.value.schemaType === "code") {
-          const merged = mergeCodeText({ base, live: before, target });
-          clashes = merged.clashes;
-          if (merged.text !== before) doc.overwriteCodeText(merged.text);
-        } else {
-          const holder = { documentId };
-          const current = blocksOf(doc);
-          const baseBlocks = deps.codec.parse(base).blocks;
-          const targetBlocks = deps.codec.parse(target).blocks;
-          // A ref can settle without changing package text. Merge the written links, then
-          // bind the result against the existing room so settled refs aren't edits or clashes.
-          const occurrences = walkLinkOccurrences(current);
-          const writtenBlocks = rebuildOccurrences(
-            current,
-            occurrences,
-            occurrences.map(({ attrs }) => ({ ...attrs, ref: null })),
-          );
-          const merged = contentMerge(deps.schema, baseBlocks, targetBlocks, writtenBlocks);
-          clashes = merged.conflicts.length;
-          const markdown = serializePackageMarkdown(merged.blocks);
-          if (markdown !== before) {
-            const content = await deps.bindMarkdown(
-              {
-                holder,
-                markdown,
-                keepWrittenDestinations: true,
-                parse: () => ({ blocks: merged.blocks }),
-              },
+      const result = await editRoom(
+        { documentId, origin },
+        format.value,
+        async (doc) => {
+          const before = writtenText(doc);
+          if (base === target || before === target)
+            return Ok({ before, text: before, clashes: 0, changed: false });
+          let clashes: number;
+          if (format.value.schemaType === "code") {
+            const merged = mergeCodeText({ base, live: before, target });
+            clashes = merged.clashes;
+            if (merged.text !== before) doc.overwriteCodeText(merged.text);
+          } else {
+            const holder = { documentId };
+            const current = blocksOf(doc);
+            const baseBlocks = deps.codec.parse(base).blocks;
+            const targetBlocks = deps.codec.parse(target).blocks;
+            // A ref can settle without changing package text. Merge the written links, then
+            // bind the result against the existing room so settled refs aren't edits or clashes.
+            const occurrences = walkLinkOccurrences(current);
+            const writtenBlocks = rebuildOccurrences(
               current,
+              occurrences,
+              occurrences.map(({ attrs }) => ({ ...attrs, ref: null })),
             );
-            const applied = await overwrite(documentId, doc, content);
-            if (!applied.ok) return applied;
+            const merged = contentMerge(deps.schema, baseBlocks, targetBlocks, writtenBlocks);
+            clashes = merged.conflicts.length;
+            const markdown = serializePackageMarkdown(merged.blocks);
+            if (markdown !== before) {
+              const content = await deps.bindMarkdown(
+                {
+                  holder,
+                  markdown,
+                  keepWrittenDestinations: true,
+                  parse: () => ({ blocks: merged.blocks }),
+                },
+                current,
+              );
+              const applied = await overwrite(documentId, doc, content);
+              if (!applied.ok) return applied;
+            }
           }
-        }
-        const text = writtenText(doc);
-        return Ok({ before, text, clashes, changed: before !== text });
-      });
+          const text = writtenText(doc);
+          return Ok({ before, text, clashes, changed: before !== text });
+        },
+        { ...writeOptionsOf(origin), keepCaret: false },
+      );
       if (result.ok && result.value.changed) await deps.afterWrite?.({ documentId });
       return result;
     },

@@ -198,6 +198,7 @@ export type MarkdownDocumentStore = LinkBinder & {
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
   /** Reads a Live room with the destinations spelled as written. */
   readWrittenText(documentId: DocumentId): Promise<string>;
+  hasBufferedLiveWrites(documentId: DocumentId): boolean;
   /** Writes only a document with no state yet; otherwise a no-op. */
   seedFromMarkdown(
     documentId: string,

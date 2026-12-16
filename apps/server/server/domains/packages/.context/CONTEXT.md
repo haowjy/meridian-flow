@@ -49,7 +49,10 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   The standalone Save action needs a predecessor; import receipt Undo can
   revert a first Save to no published revision. Only the latest Save can be
   reverted, and the import receipt owns the tree inverse. Publish
-  the agent-files hint after commit even if no document changed.
+  the agent-files hint after commit even if no document changed. An
+  acknowledged room batch can be in memory before its durable content
+  sequence advances. Reads that plan package actions must not reuse text
+  cached under that sequence while the room has buffered writes.
 - Discard uses the same text change set as the files query, with the last
   Save as its target. Take upstream's uses the import's taken baseline.
   Neither publishes. Plan before locking; under the same owner key as Save,
@@ -104,10 +107,14 @@ Import, dependency, baseline and Update behavior lives in
   stem occupies its tree name, but Mars and archives address the file with
   one `.md` suffix. Non-Markdown package files remain literal source. Compare
   Markdown in the shared serializer's written-link spelling, never using
-  workspace or export aliases. Normalize the upstream map after Mars
+  workspace or export aliases. Bind links to files already in the package
+  plan or tree; missing paths stay literal instead of registering an ahead
+  reference in a Space that may not own the package. Normalize the upstream map after Mars
   relocates files so a new import compares equal to its taken baseline.
   Revert and Update apply a three-way block merge to the existing room, and
-  their inverses use actual text changed, not the requested target.
+  their inverses use actual text changed, not the requested target. Package
+  merges use the room's ordinary update batch, with removals marked not to
+  linger under an editor's caret; unseen concurrent typing still survives.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
   re-translates a pinned import at the same commit. Folders left empty by an

@@ -25,8 +25,23 @@ journal until dismissed together. Observation retires the optimistic overlay,
 not the receipt. A fresh files read started after settlement never projects
 old receipts, even on the first load of the journal. A per-file action can remove the row that submitted it; its
 receipt lives in the package toolbar or manager frame instead.
+The active file toolbar projects local room edits before that query hears the
+server. At room acknowledgement, hand status back to the package read after
+it refreshes; room receipt and durability are not publication. File Save and
+Revert capture
+unacknowledged room writes in their command record. Delivery waits for that
+cut, so an immediate action includes the typing the writer just saw.
+
 Only the server changes room text: an optimistic write of that text by a
 browser would merge a second copy into the shared room.
+
+## Package navigation
+
+The phone opens the installed list unless the caller chose a package or
+Import. Entering either replaces the list; Back returns to the list without
+closing the manager. Leaving Import cancels the read-only check, not a
+journaled Import. Desktop keeps the same list beside its detail. Receipts
+take their own space above the scroll body, never over it.
 
 ## Agent import review
 

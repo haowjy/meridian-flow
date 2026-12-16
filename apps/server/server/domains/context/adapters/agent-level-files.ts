@@ -8,6 +8,7 @@ import {
   isInDrizzleTransaction,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
+import type { CollabDomain } from "../../collab/index.js";
 import type { AgentLevelFiles, LevelFiles } from "../../packages/index.js";
 import { createProjectContextDocumentStore } from "../context-document-store.js";
 import type { ContextDocument } from "../ports/context-document-store.js";
@@ -18,7 +19,11 @@ const CACHED_TEXTS = 2000;
 
 const ROOM_READ_BATCH_SIZE = 16;
 
-export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFiles {
+export function createAgentLevelFiles(
+  deps: ApplyLevelFilesDeps & {
+    documentSync: Pick<CollabDomain, "hasBufferedLiveWrites">;
+  },
+): AgentLevelFiles {
   const texts = new Map<string, { version: bigint; text: string }>();
 
   async function versionsOf(ids: string[]): Promise<Map<string, bigint>> {
@@ -30,11 +35,16 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
     return new Map(rows.map((row) => [row.id, row.seq]));
   }
 
-  async function storedText(documentId: DocumentId, version: bigint | undefined, cache: boolean) {
-    const cached = texts.get(documentId);
-    if (cached && version !== undefined && cached.version === version) return cached.text;
+  async function storedText(
+    documentId: DocumentId,
+    version: bigint | undefined,
+    populateCache: boolean,
+  ) {
+    const cacheable = version !== undefined && !deps.documentSync.hasBufferedLiveWrites(documentId);
+    const cached = cacheable ? texts.get(documentId) : undefined;
+    if (cached && cached.version === version) return cached.text;
     const text = await deps.documentSync.readWrittenText(documentId);
-    if (cache && version !== undefined) {
+    if (populateCache && cacheable && !deps.documentSync.hasBufferedLiveWrites(documentId)) {
       texts.delete(documentId);
       texts.set(documentId, { version, text });
       if (texts.size > CACHED_TEXTS) texts.delete(texts.keys().next().value as string);

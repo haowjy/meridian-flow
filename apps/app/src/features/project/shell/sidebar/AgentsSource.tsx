@@ -53,11 +53,7 @@ import {
   makeLevelFile,
 } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
-import {
-  buildFlatAgentRows,
-  type FlatAgentRow,
-  hiddenBySentence,
-} from "@/features/agents/agents-flat-list";
+import { buildFlatAgentRows, type FlatAgentRow } from "@/features/agents/agents-flat-list";
 import { openAgentImport, openAgentsManager } from "@/features/agents/agents-manager-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { usePackageReverts } from "@/features/agents/PackageRevertAction";
@@ -741,11 +737,9 @@ function FlatAgentListRow({
 }) {
   const phone = usePhoneShell();
   const canDragSkill = row.kind === "skill" && row.state !== "unavailable" && phone === false;
-  const hiddenHint =
-    row.state === "hidden" && row.hiddenBy ? hiddenBySentence(row.slug, row.hiddenBy) : undefined;
   const marks = <RowMarks row={row} />;
   const hasMarks = row.unsaved || row.state === "last-good-error" || row.state === "unavailable";
-  const content = (
+  return (
     <ListRow
       icon={row.kind === "agent" ? Bot : BookOpen}
       title={row.slug}
@@ -756,7 +750,6 @@ function FlatAgentListRow({
       revealActions
       menu={menu}
       onOpen={onOpen}
-      controlProps={hiddenHint ? { title: hiddenHint } : undefined}
       frameProps={{
         "data-agent-row": row.slug,
         "data-agent-state": row.state,
@@ -769,11 +762,6 @@ function FlatAgentListRow({
       }}
     />
   );
-
-  if (row.state === "hidden") {
-    return <div className="text-muted-foreground opacity-75">{content}</div>;
-  }
-  return content;
 }
 
 function RowMarks({ row }: { row: FlatAgentRow }) {

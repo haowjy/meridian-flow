@@ -555,7 +555,6 @@ function ActiveSessionEditorView({
   }, [chapterReferences.references, projectId, queryClient]);
 
   const isNote = Boolean(holderUri && classifyDocumentKind(holderUri) === "note");
-  const documentKind = isNote ? "note" : "chapter";
 
   // The Notepad popout renders outside any pane.
   const inPane = useOptionalPanePlace() !== null;
@@ -568,7 +567,6 @@ function ActiveSessionEditorView({
       <ChapterCommentsSection
         ref={chapterCommentsRef}
         scope={editorComments.scope}
-        documentKind={documentKind}
         openChapterComments={editorComments.openChapterComments}
         resolvedComments={editorComments.resolvedComments}
         anchoredCommentIds={editorComments.anchoredCommentIds}
@@ -662,7 +660,6 @@ function ActiveSessionEditorView({
                 <EditorCommentsBar
                   showComments={showCommentsToggle}
                   showReferences={showReferencesToggle}
-                  documentKind={documentKind}
                   openCommentCount={editorComments.openCount}
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   referenceCount={chapterReferences.counts.all}

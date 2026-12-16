@@ -12,7 +12,13 @@ import { PaintCapture } from "@/components/app/PaintHold";
 import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
+import { AgentFileState } from "@/features/agents/AgentFileState";
 import { definitionTargetOf } from "@/features/agents/definition/definition-target";
+import {
+  DocumentStatePortal,
+  DocumentSubheaderPortal,
+  useHasDocumentStateSlot,
+} from "@/features/editor/document-state-slot";
 import type { EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { loadMars } from "@/lib/mars-schema";
@@ -57,6 +63,9 @@ export function ContextDocumentHost({
 }: ContextDocumentHostProps) {
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
+  const hasToolbarSlot = useHasDocumentStateSlot();
+  const touch = presentation.bindingOwner === "mobile-project-document-host";
+  const AgentStatePortal = touch ? DocumentSubheaderPortal : DocumentStatePortal;
   const shownDraftId = paint?.draft?.draftId ?? null;
   const editable = presentation.editable && !readOnly;
   const renderEditor = (
@@ -144,6 +153,17 @@ export function ContextDocumentHost({
                   session={session}
                   readOnly={readOnly}
                 />
+              ) : null}
+              {active && hasToolbarSlot && session.room.kind === "live" && !shownDraftId ? (
+                <AgentStatePortal>
+                  <AgentFileState
+                    projectId={projectId}
+                    document={document}
+                    session={session}
+                    writable={editable}
+                    touch={touch}
+                  />
+                </AgentStatePortal>
               ) : null}
               <SurfaceErrorBoundary
                 onReset={() => {
