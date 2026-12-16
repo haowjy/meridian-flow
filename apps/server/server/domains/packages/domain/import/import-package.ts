@@ -10,7 +10,7 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { fileInverse, type PackageAction, packageInverse } from "../package-inverse.js";
+import { type PackageAction, packageInverse } from "../package-inverse.js";
 import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
@@ -102,7 +102,6 @@ export function createPackageImporter(deps: {
         upload: "upload" in request ? request.upload : undefined,
       });
       const planned = await planImport(fetcher, budget, live, focus, loadBaseline);
-      if (!planned.ok) return planned;
       const { plans } = planned;
       const [root, ...dependencies] = plans;
       const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
@@ -214,7 +213,6 @@ export function createPackageImporter(deps: {
             upload: "upload" in request ? request.upload : undefined,
           });
           const planned = await planImport(fetcher, budget, here, focus, loadBaseline);
-          if (!planned.ok) return { answer: { response: planned } };
           const { plans, reachable } = planned;
           const [root] = plans;
           const group = await planVersionWrites(
@@ -228,6 +226,8 @@ export function createPackageImporter(deps: {
             finish: async (written) => {
               const packages = await group.finish(store, written);
               const affectedFolders = [root.folder, ...packages.map(({ folder }) => folder)];
+              const outcomes = await group.publish(settlePackages, scope, written);
+              const inverse = packageInverse(written, outcomes);
               if (!root.newFolder) {
                 return {
                   response: {
@@ -236,21 +236,10 @@ export function createPackageImporter(deps: {
                     folder: root.folder,
                     packages,
                   },
-                  inverse: fileInverse(written),
+                  inverse,
                   affectedFolders,
                 };
               }
-              const outcomes = await settlePackages(userId, {
-                projectId,
-                packages: plans.flatMap(({ folder, newFolder, files }) => {
-                  if (newFolder) return [{ level, folder }];
-                  const paths = Object.keys(files).filter(
-                    (path) =>
-                      written[path]?.outcome === "created" || written[path]?.outcome === "merged",
-                  );
-                  return paths.length ? [{ level, folder, paths }] : [];
-                }),
-              });
               for (const saved of outcomes) {
                 for (const [path, change] of Object.entries(written)) {
                   if (change.outcome !== "skipped" || !path.startsWith(saved.folder)) continue;
@@ -290,7 +279,7 @@ export function createPackageImporter(deps: {
                   },
                 ),
               };
-              return { response, inverse: packageInverse(written, outcomes), affectedFolders };
+              return { response, inverse, affectedFolders };
             },
           };
         },

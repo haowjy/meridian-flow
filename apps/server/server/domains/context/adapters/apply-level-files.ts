@@ -285,6 +285,7 @@ export async function prepareLevelFiles(
       if (deleted.size > 0 || restores.length > 0) {
         const { result: records } = await treeLists.submit({
           lists: [list],
+          reconcilePackageFiles: true,
           make: ([{ writer }]) => {
             if (restores.length > 0) {
               const trash = new Set(writer.view(LIVE).trash.map(({ id }) => id));

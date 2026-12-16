@@ -3,11 +3,13 @@ import { Trans } from "@lingui/react/macro";
 import {
   type AgentFileStatus,
   type AgentPackageStatus,
+  agentsRootOf,
   importPackageResponseSchema,
 } from "@meridian/contracts/agents";
-import { ArrowLeft, Feather, FileText, Package, Plus } from "lucide-react";
+import { ArrowLeft, Feather, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useAgentFiles, useAgentPackageUpdates } from "@/client/query/useAgentFiles";
@@ -18,10 +20,14 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneTakeover } from "@/components/ui/phone-shell";
+import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
+import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/CommandNotice";
+import { dragEntry } from "@/features/project/context/entry-drag/entry";
 import { useEntryActions } from "@/features/project/context/entry-drag/entry-actions";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
+import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
@@ -143,6 +149,8 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
   const registry = useDocumentSessionRegistry();
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
+  const deleteEntries = useDeleteContextEntries(projectId, "packages", LIVE_VERSION);
+  const deleteNotice = useDraftNotice(deleteNoticeKey(projectId));
   const openFile = useOpenAgentFile(projectId);
   const openInEditor = useOpenInEditor(projectId);
   const documentOf = useAgentFileDocument(projectId);
@@ -357,8 +365,24 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       />
     );
 
+  function deleteMenu(selection: AgentsManagerSelection): RowMenu | undefined {
+    if (selection.kind !== "package" || !selection.pkg.folder) return;
+    const { level, folder } = selection.pkg;
+    const tree = level === "project" ? projectTree : userTree;
+    if (level === "project" && !canEditSpace) return;
+    const entry = tree?.findFolder(`/${agentsRootOf(level).path}/${folder.slice(0, -1)}`);
+    if (!entry) return;
+    return {
+      groups: [[{ id: "delete", label: <Trans>Delete</Trans>, icon: Trash2, destructive: true }]],
+      onSelect: () => deleteEntries([dragEntry(entry)]),
+    };
+  }
+
   const receipts = (
     <>
+      {deleteNotice?.surface.kind === "packages" ? (
+        <DraftNoticeLine notice={deleteNotice} className="shrink-0 border-b border-border-subtle" />
+      ) : null}
       <PackageActionReceipts
         projectId={projectId}
         surface="manager"
@@ -399,6 +423,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                   key={item.key}
                   item={item}
                   active={!isPhone && sameManagerSelection(activeSelection, item.selection)}
+                  menu={deleteMenu(item.selection)}
                   onSelect={() => select(item.selection)}
                 />
               ))}
@@ -498,8 +523,10 @@ function RailItemButton({
   item,
   active,
   onSelect,
+  menu,
 }: {
   item: RailItem;
+  menu?: RowMenu;
   active: boolean;
   onSelect: () => void;
 }) {
@@ -507,6 +534,8 @@ function RailItemButton({
     <ListRow
       icon={item.icon}
       title={item.label}
+      menu={menu}
+      revealActions
       detail={item.subtitle}
       current={active ? "page" : undefined}
       onOpen={onSelect}

@@ -8,7 +8,13 @@ import {
   type View,
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
-import { clearTreeFeedback, type DeleteStep, endWhenRestored, rememberTreeStep } from "./tree-undo";
+import {
+  clearTreeFeedback,
+  type DeleteStep,
+  endWhenRestored,
+  rememberTreeStep,
+  undoDelete,
+} from "./tree-undo";
 import { LIVE_VERSION, type TreeVersion } from "./tree-version";
 import type { TreeDestination, TreeView } from "./tree-view";
 
@@ -105,6 +111,11 @@ export class TreeActions {
     rememberTreeStep(made.session, step);
     endWhenRestored(made.session, step);
     return step;
+  }
+
+  undoDelete(step: DeleteStep): void {
+    const session = this.session();
+    if (session) undoDelete(session, step, this.actor);
   }
 
   restore(nodes: readonly string[], into?: TreeDestination): void {

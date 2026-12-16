@@ -32,6 +32,10 @@ even though the list has no chat foreign key.
   draft or a record that depends on a dropped create is dropped. Draft disposal settles
   pending projections before deleting the draft; history that projected nothing no longer
   holds Trash after disposal.
+- A Live package-folder delete attaches unneeded dependency folders to its
+  Trash entry before writing the snapshot, for both admitted and submitted records.
+  Restore and Undo can then replay the single delete without consulting the graph again.
+  Version commands reconcile their own file paths and inverses.
 - The delete in force is part of row identity for retention: `trashed_at` dates its admission,
   not authorship. A folder move can change descendants' location versions without changing
   their own names or parents.

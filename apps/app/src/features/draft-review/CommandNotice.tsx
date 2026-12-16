@@ -181,6 +181,9 @@ function DraftNoticeCopy({ notice, className, showUndo = true }: DraftNoticeLine
             : plural(notice.count, { one: "# item deleted.", other: "# items deleted." })
         }
         name={notice.count === 1 ? notice.name : null}
+        action={
+          showUndo && notice.undo ? { label: <Trans>Undo</Trans>, onClick: notice.undo } : undefined
+        }
         onDismiss={notice.dismiss}
         className={className}
       />

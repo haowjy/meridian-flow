@@ -87,6 +87,8 @@ export interface TreeListStore {
   submit<T>(input: {
     lists: readonly TreeList[];
     make: ServerChange<T>;
+    /** Package reconciliation already scopes its deletes and records its own inverse. */
+    reconcilePackageFiles?: boolean;
   }): Promise<{ committed: readonly (CommittedTreeUpdate | null)[]; result: T }>;
   /**
    * Reads the lists' replays as stored, without a key: every row a commit made is

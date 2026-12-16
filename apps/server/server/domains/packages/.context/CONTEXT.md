@@ -33,7 +33,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   give bash access. Scoped Bash matching is a guardrail, not a security
   boundary; the sandbox and file grants remain the boundary. Flow can't enforce path or MCP scopes: a deny is broader
   than written, and a scoped grant doesn't widen access.
-- Only Save publishes. Space and account Agent files are Live in every mode; the
+- Save, Import, and Update publish. Space and account Agent files are Live in every mode; the
   Live cut, not a Work draft, supplies unsaved changes. Preserve the last good file
   on an error, including
   its skill support directory. A rejected manifest uses the last good one
@@ -117,8 +117,9 @@ Import, dependency, baseline and Update behavior lives in
   Update plans replacements only for files that still match the old baseline;
   it moves the baseline even for files it leaves alone. The write merges only
   to protect typing after the plan. Unresolved package links stay literal both
-  when creating rooms and merging into them. Re-import uses the same version plan and write
-  rather than publishing the Live package as a side effect.
+  when creating rooms and merging into them. Re-import uses the same version plan, write, and publication as Update.
+  Publish only paths the action wrote, including deletions; kept writer edits remain
+  unsaved. The import record alone is provenance, not an unsaved change.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
   re-translates an import at the same commit. Folders left empty by an
@@ -146,14 +147,20 @@ Import, dependency, baseline and Update behavior lives in
 - Review reads both editable levels and defaults to the existing copy when
   the preferred level has none. Selecting a separate copy is explicit; the
   journal stores the reviewed destination and never switches it during delivery.
-  Initial Import publishes. Undo restores the previous publication of each
-  package whose import Save is still current. Keep the import record and
+  Undo restores the previous publication of each package whose Import or Update
+  publication is still current. Keep the import record and
   manifest when later edits leave the folder in place.
 - A GitHub URL chooses a repository and optional subpath, not a version.
   Use the newest version tag or, if there is none, the default branch.
   Flow excludes dependency version selectors from Mars graph inputs without
   changing upstream files. Already-installed dependencies stay where they
-  are until Update; Update also refreshes the dependencies it reaches.
+  are until their chosen import updates; dependencies do not update on their own.
+  A direct import makes the existing dependency a chosen import without moving it.
+  A package folder delete checks the remaining chosen imports at that level
+  under the tree owner key. Unneeded dependency folders join the same Trash
+  entry and restore with it. A chosen import stays unless explicitly deleted.
+  Version commands instead reconcile only the paths they planned; their
+  inverse must not trash a dependency file the writer changed later.
   The reviewed commit identifies exactly what the writer saw; the taken
   commit and baseline support comparison and Undo, not release selection.
 - The starter writing pack uses the same GitHub import as any other package.

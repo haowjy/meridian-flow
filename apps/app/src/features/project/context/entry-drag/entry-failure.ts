@@ -5,6 +5,7 @@ import {
   type NoticeSurface,
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
+import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { DeleteStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
@@ -17,7 +18,7 @@ export type EntryContext = {
   projectId: string;
   actions: EntryActions;
   removal?: Pick<ContextRemovalCoordinator, "beginOwnRemoval"> | null;
-  notice?: { notices: DraftNotices; at: "tree" | "main" } | null;
+  notice?: { notices: DraftNotices; at: "tree" | "main" | "packages" } | null;
 };
 
 export function runMove(
@@ -68,12 +69,12 @@ export function runDelete(
     removal?.beginOwnRemoval(projectId, covered.flat(), (landing) => {
       if (shown !== null) context.notice?.notices.landed(shown, landing);
     }) ?? null;
-  const steps: DeleteStep[] = [];
+  const steps: { list: TreeActions; step: DeleteStep }[] = [];
   for (const list of new Set(entries.map((item) => item.list))) {
     const mine = entries.filter((item) => item.list === list);
-    steps.push(list.remove(mine.map(({ entry }) => entry.id)));
+    steps.push({ list, step: list.remove(mine.map(({ entry }) => entry.id)) });
   }
-  if (context.notice && entries.length > 0 && (leaving || context.notice.at === "main"))
+  if (context.notice && entries.length > 0 && (leaving || context.notice.at !== "tree"))
     shown = showDeleteNotice(
       context.notice,
       projectId,
@@ -85,19 +86,22 @@ export function runDelete(
 }
 
 function showDeleteNotice(
-  { notices }: NonNullable<EntryContext["notice"]>,
+  { notices, at }: NonNullable<EntryContext["notice"]>,
   projectId: string,
-  steps: readonly DeleteStep[],
+  steps: readonly { list: TreeActions; step: DeleteStep }[],
   names: readonly string[],
   leaving: string | null,
   documentId: string,
 ): number | null {
-  const surface: NoticeSurface = leaving
-    ? { kind: "page", documentId: leaving, draftId: null }
-    : { kind: "landing" };
+  const surface: NoticeSurface =
+    at === "packages"
+      ? { kind: "packages" }
+      : leaving
+        ? { kind: "page", documentId: leaving, draftId: null }
+        : { kind: "landing" };
   let id: number | null = null;
-  const standing = new Set(steps);
-  for (const step of steps) {
+  const standing = new Set(steps.map(({ step }) => step));
+  for (const { step } of steps) {
     step.onEnd = () => {
       if (!standing.delete(step) || standing.size > 0 || id === null) return;
       notices.end(id);
@@ -109,6 +113,9 @@ function showDeleteNotice(
     surface,
     name: names[0] ?? "",
     count: names.length,
+    undo: () => {
+      for (const { list, step } of steps) list.undoDelete(step);
+    },
     documentIds: [leaving ?? documentId],
   });
   return id;

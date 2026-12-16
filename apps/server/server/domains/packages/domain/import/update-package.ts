@@ -9,10 +9,11 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { PackageFetcher } from "../../ports/package-fetcher.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { PACKAGES_DIR } from "../level-packages.js";
-import { fileInverse, type PackageAction } from "../package-inverse.js";
+import { type PackageAction, packageInverse } from "../package-inverse.js";
+import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
-import { IMPORT_RECORD_PATH, type ImportRecord } from "./import-record.js";
+import { chosenImport, IMPORT_RECORD_PATH, type ImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { levelImports } from "./level-imports.js";
 import { importSelection, planImport } from "./plan-import.js";
@@ -28,14 +29,6 @@ import {
 } from "./write-import-level.js";
 
 type Args<R> = { userId: string; request: UpdateImportRequest; runWrite: RunWrite<R> };
-
-function requestedImport(here: Here, folder: string) {
-  const entry = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1));
-  if (!entry || entry.text === undefined)
-    return failImport("import_not_found", "There is no readable import.toml in that package.");
-  if (!entry.record) return failImport("import_unreadable", "Couldn't read import.toml.");
-  return { ok: true as const, entry, record: entry.record };
-}
 
 async function updateFocus(
   fetcher: PackageFetcher,
@@ -79,10 +72,12 @@ export function createPackageUpdater({
   store,
   levelFiles,
   baseline: load,
+  settlePackages,
 }: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
   baseline: BaselineLoader;
+  settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
 }) {
   return {
     async updateImport({
@@ -100,19 +95,23 @@ export function createPackageUpdater({
         scope,
         runWrite,
         async (here) => {
-          const target = requestedImport(here, folder);
-          if (!target.ok) return { answer: { response: target } };
+          const target = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1));
+          if (target?.text !== undefined && !target.record)
+            return {
+              answer: { response: failImport("import_unreadable", "Couldn't read import.toml.") },
+            };
+          if (!target?.record || !chosenImport(target.record))
+            return {
+              answer: {
+                response: failImport(
+                  "import_not_found",
+                  "There is no chosen import at that folder.",
+                ),
+              },
+            };
           const selected = await updateFocus(fetcher, budget, here, target.record, load);
           if (!selected.ok) return { answer: { response: selected } };
-          const planned = await planImport(
-            fetcher,
-            budget,
-            here,
-            selected.focus,
-            load,
-            target.entry,
-          );
-          if (!planned.ok) return { answer: { response: planned } };
+          const planned = await planImport(fetcher, budget, here, selected.focus, load, target);
           const group = await planVersionWrites(here, planned.plans, load, planned.reachable);
           if (!Object.keys(group.files).length)
             return {
@@ -122,10 +121,11 @@ export function createPackageUpdater({
             ...group,
             finish: async (result) => {
               const packages = await group.finish(store, result);
+              const publications = await group.publish(settlePackages, scope, result);
               return {
                 response: { ok: true, status: "updated", folder, packages },
                 affectedFolders: packages.map(({ folder }) => folder),
-                inverse: fileInverse(result),
+                inverse: packageInverse(result, publications),
               };
             },
           };

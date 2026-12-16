@@ -4,16 +4,12 @@ import { sourceDigest } from "../compile-package.js";
 import { PACKAGES_DIR } from "../level-packages.js";
 import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
+import type { createPackageSaver } from "../save-packages.js";
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
-import {
-  chosenImport,
-  IMPORT_RECORD_PATH,
-  type ImportRecord,
-  writeImportRecord,
-} from "./import-record.js";
-import { dependenciesOf, reachableDependencies, requiredByImports } from "./level-imports.js";
+import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
+import { dependenciesOf, reachableDependencies, unrequiredImports } from "./level-imports.js";
 import { planUpdate } from "./plan-update.js";
-import type { ImportLevel } from "./write-import-level.js";
+import type { ImportLevel, ImportScope } from "./write-import-level.js";
 
 type Files = Record<string, string>;
 
@@ -62,6 +58,7 @@ export async function planVersionWrites(
   resultReachable?: ReadonlySet<string>,
 ) {
   const released = new Set<string>();
+  let unused: string[] = [];
   if (resultReachable) {
     const before = new Map(
       [...here.held].map(([name, { files }]) => [name, Object.keys(dependenciesOf(files))]),
@@ -81,18 +78,14 @@ export async function planVersionWrites(
             : Object.keys(dependenciesOf({ [MANIFEST_PATH]: manifest.target })),
         );
     }
-    const requiredBy = requiredByImports(imports, (name) => after.get(name) ?? []);
-    for (const name of released) {
-      if (
-        requiredBy.has(name) ||
-        resultReachable.has(name) ||
-        chosenImport(imports.get(name)?.record)
-      )
-        released.delete(name);
-    }
+    unused = unrequiredImports(
+      imports,
+      (name) => after.get(name) ?? [],
+      [...released].filter((name) => !resultReachable.has(name)),
+    );
   }
   const removals = await Promise.all(
-    [...released].flatMap((name) => {
+    unused.flatMap((name) => {
       const entry = here.held.get(name);
       const record = entry?.record;
       if (!entry || !record) return [];
@@ -126,6 +119,26 @@ export async function planVersionWrites(
       plans.every(
         ({ folder, newFolder }) => !newFolder || !current.occupied.has(folder.slice(0, -1)),
       ),
+    publish(
+      settle: ReturnType<typeof createPackageSaver>["settlePackages"],
+      { userId, level, projectId }: ImportScope,
+      result: FileChanges,
+    ) {
+      const packages = changes.flatMap(({ folder }) => {
+        const paths = Object.entries(files).flatMap(([path, edit]) => {
+          if (!path.startsWith(folder)) return [];
+          const actual = result[path];
+          return actual &&
+            (actual.outcome === "created" ||
+              actual.outcome === "deleted" ||
+              (actual.outcome === "merged" && actual.text === edit.target))
+            ? [path]
+            : [];
+        });
+        return paths.length ? [{ level, folder, paths }] : [];
+      });
+      return packages.length ? settle(userId, { projectId, packages }) : [];
+    },
     async finish(store: AgentRevisionStore, result: FileChanges) {
       await Promise.all(
         plans

@@ -68,7 +68,6 @@ export async function planImport(
     held,
     focus,
   });
-  if (!resolved.ok) return resolved;
   const plans = await Promise.all(
     resolved.packages.map(async ({ record, files, title }, index) => {
       const prior = (index === 0 ? target : undefined) ?? held.get(record.name);
@@ -87,5 +86,5 @@ export async function planImport(
       };
     }),
   );
-  return { ok: true as const, plans, reachable: resolved.reachable };
+  return { plans, reachable: resolved.reachable };
 }

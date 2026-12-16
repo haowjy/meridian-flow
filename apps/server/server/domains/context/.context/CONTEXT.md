@@ -11,7 +11,7 @@ Under `.mars/`, a `.md` file is an ordinary Markdown document and every other tr
 file is a `source` document (`packageDocumentFilename`). Mars, not the document kind, decides
 which Markdown files are Agents or skills, so prose copied to an Agent path is read as one. Package status ignores an empty Agent or skill until its room has been saved: its tree
 entry can arrive before its template. Space and account `.mars/` stay Live in every mode;
-a package's Save is the only publication step. On update, remove an empty import-owned folder or the next resolve
+Save, Import, and Update publish package revisions. On update, remove an empty import-owned folder or the next resolve
 can read it as a hand-made dependency.
 
 ## Addresses and ownership
