@@ -128,28 +128,16 @@ export function LinkMenu({
         {menu.target && menu.target.kind !== "external" ? t`Copy reference` : t`Copy link address`}
       </EditorMenuItem>
       {canMutate ? (
-        <>
-          <EditorMenuItem
-            onSelect={() => {
-              editor.commands.setTextSelection(linkMenuRange(menu));
-              openLinkForm(editor);
-            }}
-            note={shortcutLabel("Mod+K")}
-          >
-            <Pencil aria-hidden />
-            {t`Edit link`}
-          </EditorMenuItem>
-          <EditorMenuSeparator />
-          <EditorMenuItem
-            onSelect={() => {
-              removeLinkAt(editor, linkMenuRange(menu));
-              close();
-            }}
-          >
-            <Unlink aria-hidden />
-            {t`Remove link`}
-          </EditorMenuItem>
-        </>
+        <EditorMenuItem
+          onSelect={() => {
+            editor.commands.setTextSelection(linkMenuRange(menu));
+            openLinkForm(editor);
+          }}
+          note={shortcutLabel("Mod+K")}
+        >
+          <Pencil aria-hidden />
+          {t`Edit link`}
+        </EditorMenuItem>
       ) : null}
       <EditorMenuSeparator />
       <ClipboardMenuItems
@@ -160,6 +148,21 @@ export function LinkMenu({
           editor.commands.setTextSelection(linkMenuRange(menu));
         }}
       />
+      {canMutate ? (
+        <>
+          <EditorMenuSeparator />
+          <EditorMenuItem
+            variant="destructive"
+            onSelect={() => {
+              removeLinkAt(editor, linkMenuRange(menu));
+              close();
+            }}
+          >
+            <Unlink aria-hidden />
+            {t`Remove link`}
+          </EditorMenuItem>
+        </>
+      ) : null}
     </EditorMenu>
   );
 }

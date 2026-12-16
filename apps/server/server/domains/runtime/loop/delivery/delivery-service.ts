@@ -5,6 +5,7 @@ import {
   isPendingPlaceholder,
   type JsonValue,
   type OrchestratorEvent,
+  readMcpChangeLog,
   type Thread,
   type Turn,
 } from "@meridian/contracts/threads";
@@ -1081,6 +1082,20 @@ export function createRuntimeDelivery(
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
+      // Only an external MCP log applies a writer's switch at once: it has no reply to wait for,
+      // and its pure reads never drain the queue. A held claim means an external turn is running;
+      // its own drain picks the switch up.
+      async applyWriteModeIfIdle(threadId) {
+        const thread = await deps.repos.threads.findById(threadId);
+        if (!thread || readMcpChangeLog(thread.metadata) === null) return;
+        const claim = await deps.runClaim.hold(threadId);
+        if (!claim) return;
+        try {
+          await drainQueuedControls(threadId);
+        } finally {
+          await claim.release();
+        }
+      },
     }),
     async yieldsAtBoundary(threadId: ThreadId) {
       return next((await eligiblePending(threadId)).eligible, "boundary").kind === "yield";

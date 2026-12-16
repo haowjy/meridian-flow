@@ -429,6 +429,7 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
+        ...(ctx.authorLabel !== undefined ? { authorLabel: ctx.authorLabel } : {}),
         held: ctx.held,
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),

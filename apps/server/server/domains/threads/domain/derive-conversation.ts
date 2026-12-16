@@ -5,7 +5,7 @@ import type { HandoffSeedProps } from "@meridian/contracts/components";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import { NO_OVERRIDES } from "@meridian/contracts/threads";
+import { NO_OVERRIDES, readMcpChangeLog } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type {
   AgentRevisionBinding,
@@ -256,20 +256,22 @@ export async function forkThreadAgent(
       if (existing) return { thread: existing, created: false };
 
       const cutoff = await requireDerivationCutoff(deps, lockedSource, input.originTurnId, "fork");
-      const inheritedBake = own ? await bakeAt(deps, cutoff.turn) : null;
+      const isMcpLog = readMcpChangeLog(lockedSource.metadata) !== null;
+      const inheritedBake = own && !isMcpLog ? await bakeAt(deps, cutoff.turn) : null;
       const sourceWorkId = await requirePrimaryWorkId(
         deps,
         lockedSource.id,
         lockedSource.projectId,
       );
-      const binding = own
-        ? await resolveDerivedBinding(deps, lockedSource, input.userId)
-        : await resolveCollaboratorBinding(
-            deps,
-            input.userId,
-            lockedSource.projectId,
-            input.agentSelection,
-          );
+      const binding =
+        own && !isMcpLog
+          ? await resolveDerivedBinding(deps, lockedSource, input.userId)
+          : await resolveCollaboratorBinding(
+              deps,
+              input.userId,
+              lockedSource.projectId,
+              input.agentSelection,
+            );
       const result = await deps.threads.createDerivedPrimary({
         id: input.id as ThreadId,
         userId: input.userId,
@@ -279,7 +281,7 @@ export async function forkThreadAgent(
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        overrides: own ? lockedSource.overrides : NO_OVERRIDES,
+        overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,
         initialPromptBakeId: inheritedBake?.id ?? null,

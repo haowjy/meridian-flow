@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { entrySegment } from "@meridian/contracts/protocol";
-import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { ChevronLeft, type LucideIcon } from "lucide-react";
 import {
   type ComponentPropsWithoutRef,
   type ForwardedRef,
@@ -209,6 +209,7 @@ export function DrillInMenuBody({
     <Fragment key={action.key}>
       <DropdownMenuItem
         disabled={action.disabled}
+        chevron={Boolean(action.choices)}
         aria-describedby={action.note ? `${noteId}-${action.key}` : undefined}
         onSelect={(event) => {
           event.preventDefault();
@@ -218,7 +219,6 @@ export function DrillInMenuBody({
       >
         <action.icon aria-hidden />
         <span className="min-w-0 flex-1 truncate">{action.label}</span>
-        {action.choices ? <ChevronRight className="ml-auto" aria-hidden /> : null}
       </DropdownMenuItem>
       {action.note ? (
         <p
@@ -296,6 +296,7 @@ export function DrillInMenuBody({
             key={node.id}
             disabled={disabled}
             selected={here}
+            chevron={node.folder}
             onSelect={(event) => {
               if (node.folder) {
                 event.preventDefault();
@@ -307,7 +308,6 @@ export function DrillInMenuBody({
             <span className="min-w-0 flex-1 truncate">
               <EntryName name={node.name} suffix={node.suffix} truncate />
             </span>
-            {node.folder ? <ChevronRight className="ml-auto" aria-hidden /> : null}
           </DropdownMenuItem>
         ))}
       </div>

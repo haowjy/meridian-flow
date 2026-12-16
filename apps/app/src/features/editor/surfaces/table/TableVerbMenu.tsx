@@ -2,6 +2,9 @@ import type { Editor } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
 import {
   AlignCenter,
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
   AlignLeft,
   AlignRight,
   ArrowDownFromLine,
@@ -13,6 +16,7 @@ import {
   MoveLeft,
   MoveRight,
   MoveUp,
+  PanelTop,
   Rows3,
   Ruler,
   TableCellsMerge,
@@ -65,6 +69,7 @@ function HeaderRowMenuItem({ run, states }: Pick<VerbProps, "run" | "states">) {
       checked={states.headerRow.active}
       onCheckedChange={() => run("headerRow")}
     >
+      <PanelTop aria-hidden />
       {tableVerbLabel("headerRow")}
     </EditorMenuCheckboxItem>
   );
@@ -161,14 +166,6 @@ function RowAxisItems({
         icon={<MoveDown aria-hidden />}
         shortcut="Alt+↓"
       />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="deleteRow"
-        icon={<Trash2 aria-hidden />}
-        destructive
-      />
     </>
   );
 }
@@ -203,14 +200,39 @@ function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
         icon={<MoveRight aria-hidden />}
         shortcut="Alt+→"
       />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="deleteColumn"
-        icon={<Trash2 aria-hidden />}
-        destructive
-      />
+    </>
+  );
+}
+
+function AxisSubmenus(props: VerbProps) {
+  return (
+    <>
+      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
+        <RowAxisItems {...props} />
+        <EditorMenuSeparator />
+        <TableVerbItem
+          run={props.run}
+          states={props.states}
+          verb="deleteRow"
+          icon={<Trash2 aria-hidden />}
+          destructive
+        />
+      </TableMenuSub>
+      <TableMenuSub
+        label={tableChromeCopy.columnVerbs()}
+        icon={<Columns3 aria-hidden />}
+        name="column"
+      >
+        <ColumnAxisItems {...props} />
+        <EditorMenuSeparator />
+        <TableVerbItem
+          run={props.run}
+          states={props.states}
+          verb="deleteColumn"
+          icon={<Trash2 aria-hidden />}
+          destructive
+        />
+      </TableMenuSub>
     </>
   );
 }
@@ -223,6 +245,14 @@ export function TableRowMenuItems(props: VerbProps) {
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
       <TableSubmenu {...props} />
+      <EditorMenuSeparator />
+      <TableVerbItem
+        run={props.run}
+        states={props.states}
+        verb="deleteRow"
+        icon={<Trash2 aria-hidden />}
+        destructive
+      />
     </>
   );
 }
@@ -237,6 +267,14 @@ export function TableColumnMenuItems(props: VerbProps) {
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
       <TableSubmenu {...props} />
+      <EditorMenuSeparator />
+      <TableVerbItem
+        run={props.run}
+        states={props.states}
+        verb="deleteColumn"
+        icon={<Trash2 aria-hidden />}
+        destructive
+      />
     </>
   );
 }
@@ -246,16 +284,7 @@ export function TableCellMenuItems(props: VerbProps) {
     <>
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
-      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <RowAxisItems {...props} />
-      </TableMenuSub>
-      <TableMenuSub
-        label={tableChromeCopy.columnVerbs()}
-        icon={<Columns3 aria-hidden />}
-        name="column"
-      >
-        <ColumnAxisItems {...props} />
-      </TableMenuSub>
+      <AxisSubmenus {...props} />
       <EditorMenuSeparator />
       <TableAlignmentItems run={props.run} alignment={props.alignment} />
       <EditorMenuSeparator />
@@ -280,9 +309,18 @@ export function TableMenuItems({ run, states, alignment, placement }: VerbProps)
           else run("placeLeft");
         }}
       >
-        <EditorMenuRadioItem value="left">{tableVerbLabel("placeLeft")}</EditorMenuRadioItem>
-        <EditorMenuRadioItem value="center">{tableVerbLabel("placeCenter")}</EditorMenuRadioItem>
-        <EditorMenuRadioItem value="right">{tableVerbLabel("placeRight")}</EditorMenuRadioItem>
+        <EditorMenuRadioItem value="left">
+          <AlignHorizontalJustifyStart aria-hidden />
+          {tableVerbLabel("placeLeft")}
+        </EditorMenuRadioItem>
+        <EditorMenuRadioItem value="center">
+          <AlignHorizontalJustifyCenter aria-hidden />
+          {tableVerbLabel("placeCenter")}
+        </EditorMenuRadioItem>
+        <EditorMenuRadioItem value="right">
+          <AlignHorizontalJustifyEnd aria-hidden />
+          {tableVerbLabel("placeRight")}
+        </EditorMenuRadioItem>
       </EditorMenuRadioGroup>
       <EditorMenuSeparator />
       <TableVerbItem
@@ -291,6 +329,7 @@ export function TableMenuItems({ run, states, alignment, placement }: VerbProps)
         verb="resetColumnWidths"
         icon={<Ruler aria-hidden />}
       />
+      <EditorMenuSeparator />
       <TableVerbItem
         run={run}
         states={states}
@@ -334,16 +373,7 @@ export function TableCaretMenuItems({ editor }: { editor: Editor }) {
     <>
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
-      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <RowAxisItems {...props} />
-      </TableMenuSub>
-      <TableMenuSub
-        label={tableChromeCopy.columnVerbs()}
-        icon={<Columns3 aria-hidden />}
-        name="column"
-      >
-        <ColumnAxisItems {...props} />
-      </TableMenuSub>
+      <AxisSubmenus {...props} />
       <TableSubmenu {...props} />
     </>
   );

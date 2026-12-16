@@ -70,16 +70,22 @@ export function ContextMenuContent({
 
 export function ContextMenuItem({
   className,
+  variant = "default",
+  selected = false,
   note,
   children,
   ...props
 }: ComponentProps<typeof Primitive.Item> & {
+  variant?: "default" | "destructive";
+  selected?: boolean;
   note?: ReactNode;
 }) {
   return (
     <Primitive.Item
+      data-variant={variant}
+      aria-current={selected || undefined}
       {...props}
-      className={cn(dropdownRowVariants(), dropdownMenuItemClass, className)}
+      className={cn(dropdownRowVariants({ selected }), dropdownMenuItemClass, className)}
     >
       {withRowNote(children, note)}
     </Primitive.Item>
@@ -108,7 +114,7 @@ export function ContextMenuSubTrigger({
       )}
     >
       {children}
-      <ChevronRight aria-hidden className="ml-auto size-3.5" />
+      <ChevronRight aria-hidden className="ml-auto size-4" />
     </Primitive.SubTrigger>
   );
 }

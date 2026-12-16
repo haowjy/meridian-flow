@@ -15,10 +15,18 @@ function goalParagraphs(goal: string): string[] {
   return goal.trim().split(/\n\s*\n/);
 }
 
-export function WorkGoal({ work, projectId }: { work: Work; projectId: string }) {
+export function WorkGoal({
+  work,
+  projectId,
+  canEdit = true,
+}: {
+  work: Work;
+  projectId: string;
+  canEdit?: boolean;
+}) {
   const { update } = useWorkMutations(projectId);
   const [editing, setEditing] = useState(false);
-  const readOnly = isWorkArchived(work);
+  const readOnly = !canEdit || isWorkArchived(work);
   const save = useCallback(
     (goal: string) => {
       void update({ workId: work.id, data: { goal } }, { keepFailure: true }).then((error) => {

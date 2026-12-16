@@ -636,6 +636,14 @@ export function createDrizzleThreadRepository(
         .returning({ id: schema.threads.id });
       if (rows.length === 0) throw new Error(`Thread not found: ${id}`);
     },
+    async setMcpWorkspaceFingerprint(id, fingerprint) {
+      await currentDrizzleDb(db)
+        .update(schema.threads)
+        .set({
+          metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,lastWorkspaceFingerprint}', to_jsonb(${fingerprint}::text), true)`,
+        })
+        .where(and(eq(schema.threads.id, id), sql`${schema.threads.metadata} ? 'mcpChangeLog'`));
+    },
     async setActiveLeaf(id, leafTurnId) {
       const rows = await currentDrizzleDb(db)
         .update(schema.threads)

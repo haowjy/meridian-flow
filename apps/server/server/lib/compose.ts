@@ -1247,6 +1247,7 @@ export async function createProductionApp(input: {
     blocks: threadRepos.blocks,
     documentEvidence: documentSync.modelEvidence(),
     workContext,
+    notices,
     agentRevisions,
     agentCatalog,
     toolRegistry,

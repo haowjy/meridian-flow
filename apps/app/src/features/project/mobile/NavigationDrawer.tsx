@@ -94,6 +94,7 @@ export function NavigationDrawer({
                     projectId={projectId}
                     workId={scope.workId}
                     onPick={scope.setWorkId}
+                    className="mx-2"
                     onManage={() => {
                       manageWorks?.open();
                       onOpenChange(false);

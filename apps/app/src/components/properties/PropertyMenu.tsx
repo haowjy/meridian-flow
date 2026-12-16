@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { JsonValue } from "@meridian/contracts/threads";
-import { Check, ClipboardPaste, Copy, Scissors, Trash2 } from "lucide-react";
+import { ClipboardPaste, Copy, Scissors, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   DropdownMenu,
@@ -96,7 +96,7 @@ export function PropertyMenu({
       <DropdownMenuContent align="start" onCloseAutoFocus={onCloseAutoFocus}>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={held || kind === "complex"}>
-            <Icon aria-hidden className="size-3.5 text-muted-foreground" />
+            <Icon aria-hidden />
             {t`Property type`}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -110,9 +110,8 @@ export function PropertyMenu({
                 const OptionIcon = PROPERTY_KIND_ICONS[option];
                 return (
                   <DropdownMenuRadioItem key={option} value={option}>
-                    <OptionIcon aria-hidden className="size-3.5 text-muted-foreground" />
+                    <OptionIcon aria-hidden />
                     {kindLabel(option)}
-                    {option === kind ? <Check aria-hidden className="ml-auto size-3.5" /> : null}
                   </DropdownMenuRadioItem>
                 );
               })}
@@ -121,20 +120,20 @@ export function PropertyMenu({
         </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={held} onSelect={() => dispatch(onCut)}>
-          <Scissors aria-hidden className="size-3.5 text-muted-foreground" />
+          <Scissors aria-hidden />
           {t`Cut`}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => dispatch(onCopy)}>
-          <Copy aria-hidden className="size-3.5 text-muted-foreground" />
+          <Copy aria-hidden />
           {t`Copy`}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={held} onSelect={() => dispatch(onPaste)}>
-          <ClipboardPaste aria-hidden className="size-3.5 text-muted-foreground" />
+          <ClipboardPaste aria-hidden />
           {t`Paste`}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={held} variant="destructive" onSelect={() => dispatch(onRemove)}>
-          <Trash2 aria-hidden className="size-3.5" />
+          <Trash2 aria-hidden />
           {t`Remove`}
         </DropdownMenuItem>
       </DropdownMenuContent>

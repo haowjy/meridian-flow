@@ -16,10 +16,12 @@ type MainMode = "write" | "chat";
 export function MainModeSwitch({
   projectId,
   onSwitched,
+  compact = false,
   className,
 }: {
   projectId: string;
   onSwitched?: () => void;
+  compact?: boolean;
   className?: string;
 }) {
   const chat = useChatNavigation();
@@ -55,13 +57,22 @@ export function MainModeSwitch({
   return (
     <SegmentedTabs
       label={t`Write or chat`}
-      fill
+      fill={!compact}
+      compact={compact}
+      tone="flat"
       className={className}
       value={pressed ?? mode}
-      options={[
-        { value: "write", label: t`Write`, icon: PenLine },
-        { value: "chat", label: t`Chat`, icon: MessageSquare },
-      ]}
+      options={
+        compact
+          ? [
+              { value: "write", ariaLabel: t`Write`, tooltip: t`Write`, icon: PenLine },
+              { value: "chat", ariaLabel: t`Chat`, tooltip: t`Chat`, icon: MessageSquare },
+            ]
+          : [
+              { value: "write", label: t`Write`, icon: PenLine },
+              { value: "chat", label: t`Chat`, icon: MessageSquare },
+            ]
+      }
       onChange={(next) => {
         const press = ++latestPress.current;
         setPressed(next);

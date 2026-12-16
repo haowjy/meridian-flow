@@ -47,6 +47,11 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   `space` tool (`command: "list" | "open"`) plus the flat core tools with a single required `chat`
   argument injected on each schema (stripped before `toolExecutor.executeTool`, along with any
   legacy `space` key, because strict Zod schemas reject unknown keys).
+- **No Flow Agent behind account MCP.** The client runs its own model, so the Agent a change-log
+  thread is bound to is only a placeholder: `MCP_TOOL_NAMES` alone decides which tools run (it
+  matches `tools/list`), and `readAgentChain` gives change-log threads `edit`, so customizing
+  `general` can't break a session. Space roles still gate every file read and write. Forking a
+  change log binds the writer's current default Agent, never the placeholder.
 - **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
   (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
   `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
@@ -59,6 +64,16 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
   gets its handle back. Threads with `turn_count = 0` stay out of chat listings until their first
   mutation (`visibleMcpChangeLogSql`), so read-only sessions leave no trace in the sidebar.
+- **Writer changes reach the client on its next call.** Remote MCP can't push to an idle client,
+  so a Write mode, Work, Draft or attached-Space change, or an Undo, rides on the next tool
+  response as a `<system_update>`. `mcpChangeLog.lastWorkspaceFingerprint` is the state the client
+  last saw; it stays server-private, out of the shared thread contract. `work` calls never get the
+  workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
+  it. A thread opened before the fingerprint existed sets its baseline silently on its next call.
+  A tool that throws persists nothing, so the update comes with the next call.
+- **A writer's Write-mode switch applies at once on an idle change log.** Pure reads never drain
+  the control queue, so a queued switch would leave `read` on the old room. When an external turn
+  holds the run claim the switch stays queued and that turn drains it as it settles.
 - **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
   `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64
   rows per room) and `forDocument` queries `thread_shown_links` directly by `(thread_id,

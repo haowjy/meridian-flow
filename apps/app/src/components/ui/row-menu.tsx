@@ -112,10 +112,10 @@ function MenuEntries({
     <Item
       key={id}
       disabled={disabled}
-      data-variant={destructive ? "destructive" : "default"}
+      variant={destructive ? "destructive" : "default"}
       onSelect={() => onSelect(id)}
     >
-      <Icon aria-hidden className={destructive ? "size-3.5" : "size-3.5 text-muted-foreground"} />
+      <Icon aria-hidden />
       {label}
     </Item>
   );
@@ -128,7 +128,7 @@ function MenuEntries({
         return (
           <Sub key={entry.id}>
             <SubTrigger>
-              <Icon aria-hidden className="size-3.5 text-muted-foreground" />
+              <Icon aria-hidden />
               {entry.label}
             </SubTrigger>
             <SubContent>{entry.items.map(item)}</SubContent>

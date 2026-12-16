@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { FilePlus } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
@@ -64,7 +64,6 @@ export function DocumentChoices({
   editableOnly = true,
   showOpenTabs = true,
   recentLinks = false,
-  searchRef,
   targetFolder,
 }: {
   projectId: string;
@@ -75,7 +74,6 @@ export function DocumentChoices({
   editableOnly?: boolean;
   showOpenTabs?: boolean;
   recentLinks?: boolean;
-  searchRef?: Ref<HTMLInputElement>;
   targetFolder?: BrowseFolderTarget | null;
 }) {
   const [inFolder, setInFolder] = useState(false);
@@ -138,7 +136,6 @@ export function DocumentChoices({
   return (
     <Picker label={t`Documents`}>
       <PickerSearch
-        ref={searchRef}
         value={query}
         onChange={setQuery}
         onSubmit={() => {

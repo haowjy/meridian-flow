@@ -79,7 +79,7 @@ export function UpstreamFileActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setCompareOpen(true)}>
-              <FileDiff aria-hidden className="size-4" />
+              <FileDiff aria-hidden />
               <Trans>Compare with upstream</Trans>
             </DropdownMenuItem>
             {writable ? (
@@ -87,7 +87,7 @@ export function UpstreamFileActions({
                 disabled={takingUpstream}
                 onSelect={() => void takeUpstream.take({ level: pkg.level, path })}
               >
-                <RotateCcw aria-hidden className="size-4" />
+                <RotateCcw aria-hidden />
                 {takingUpstream ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>}
               </DropdownMenuItem>
             ) : null}

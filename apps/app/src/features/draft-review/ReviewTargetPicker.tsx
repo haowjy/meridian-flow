@@ -6,7 +6,7 @@ import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
-import { PickerSection } from "@/components/ui/picker";
+import { focusPickerOnOpen, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { documentDisplayName } from "@/features/chat/document-display-name";
 import { DocumentChoices } from "@/features/project/side/DocumentChoices";
@@ -19,7 +19,7 @@ import { referenceOf } from "./use-review-reference";
 export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const shell = useShellTreeVersion();
   const trees = useProjectTrees(mode.projectId);
   const workDrafts = shell?.workDrafts?.drafts ?? [];
@@ -61,6 +61,7 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
       </PopoverTrigger>
       <PopoverContent
         {...densityPopoverCollisionProps}
+        ref={contentRef}
         align="start"
         className={cn(
           dropdownSurfaceVariants({ measure: "catalog" }),
@@ -68,14 +69,13 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          searchRef.current?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
       >
         {open ? (
           <DocumentChoices
             projectId={mode.projectId}
             current={target.kind === "file" ? target.documentId : null}
-            searchRef={searchRef}
             choose={(documentId) =>
               pick(documentId === mode.documentId ? "live" : `file:${documentId}`)
             }

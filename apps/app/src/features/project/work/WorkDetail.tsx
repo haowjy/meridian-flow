@@ -18,12 +18,14 @@ const HEADER_FAILURES = ["archive", "unarchive", "update"] as const;
 export function WorkDetail({
   projectId,
   work,
+  canEdit = true,
   deletion,
   onDeleted,
   onShowWork,
 }: {
   projectId: string;
   work: AddressableWork;
+  canEdit?: boolean;
   deletion: WorkDeletion;
   onDeleted: () => void;
   onShowWork: (workId: string) => void;
@@ -38,7 +40,7 @@ export function WorkDetail({
             <WorkTitleLine
               title={
                 <WorkName work={work} className="gap-2">
-                  <WorkHeading projectId={projectId} work={work} />
+                  <WorkHeading projectId={projectId} work={work} canEdit={canEdit} />
                 </WorkName>
               }
               status={work.status}
@@ -50,14 +52,16 @@ export function WorkDetail({
               <Trans>Show this Work</Trans>
             </Button>
           )}
-          <WorkActionsMenu
-            work={work}
-            onToggleArchive={() => void toggleArchive(work)}
-            onDelete={() => {
-              deletion.remove(work);
-              onDeleted();
-            }}
-          />
+          {canEdit ? (
+            <WorkActionsMenu
+              work={work}
+              onToggleArchive={() => void toggleArchive(work)}
+              onDelete={() => {
+                deletion.remove(work);
+                onDeleted();
+              }}
+            />
+          ) : null}
         </div>
         {isWorkArchived(work) ? (
           <div className="mt-1.5 min-w-0">
@@ -65,7 +69,7 @@ export function WorkDetail({
           </div>
         ) : null}
         {headerFailure ? <WorkCommandFailureRow failure={headerFailure} /> : null}
-        <WorkGoal work={work} projectId={projectId} />
+        <WorkGoal work={work} projectId={projectId} canEdit={canEdit} />
       </header>
     </article>
   );
