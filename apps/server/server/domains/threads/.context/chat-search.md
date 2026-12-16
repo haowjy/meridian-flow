@@ -41,7 +41,9 @@ the source for them; matches on a branch the writer edited away still count.
 - `match` (turn, snippet, highlight ranges in UTF-16 units) explains a chat found by
   a message whose title doesn't match (decided in SQL): the newest matching message,
   read as plain text the way chat previews read it (`markdownPlainText`), then cut by
-  `searchSnippet`, which `thread_history` also uses on raw text. A query that only
+  `searchSnippet`, which `thread_history` also uses on raw text. Only the paragraphs
+  holding the query are parsed: parsing runs on the request thread at about 2 ms per KB,
+  and one reply can be a chapter. A query that only
   matched markup, such as a link's address, leaves the chat without a `match`.
 - Each keystroke that reaches the server is a scan of the Space, so every chat search
   box in the app settles typing first (`SettledSearchField`, or `SettledPickerSearch`

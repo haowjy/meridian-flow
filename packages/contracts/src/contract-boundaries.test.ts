@@ -6,8 +6,8 @@ it("parses a structured report authorization error without presenting it as a sa
   const error = {
     ok: false,
     error: {
-      code: "thread_not_connected",
-      message: "Not connected",
+      code: "thread_not_found",
+      message: "Thread not found",
       source: "system",
       retryable: false,
     },

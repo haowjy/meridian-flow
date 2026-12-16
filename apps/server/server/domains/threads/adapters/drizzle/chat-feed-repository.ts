@@ -11,7 +11,7 @@ import { searchLikePatternSql } from "@meridian/database/schema";
 import { markdownParser, markdownPlainText } from "@meridian/markup";
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
-import { searchSnippet } from "../../domain/search-text.js";
+import { type SearchSnippet, searchSnippet, searchTextMatches } from "../../domain/search-text.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { notHandedBackSql } from "./handed-back.js";
@@ -228,10 +228,27 @@ async function readMessageMatches(
   );
   const matches = new Map<string, ProjectChatMatch>();
   for (const row of rows) {
-    // Writers read replies rendered, so the snippet is the message's words without markdown. A
-    // query that only matched markup (a link's address) leaves the chat with no snippet.
-    const cut = searchSnippet(markdownPlainText(markdown.parse(row.model_text)), search);
+    const cut = messageSnippet(row.model_text, search);
     if (cut) matches.set(row.thread_id, { turnId: row.turn_id, ...cut });
   }
   return matches;
+}
+
+/**
+ * Writers read replies rendered, so the snippet is the message's words without markdown. Only
+ * the passages holding the query are parsed: a reply can run to chapter length, and parsing
+ * costs about 2 ms per KB on the request thread for each of a page's chats. A passage cut from
+ * inside a code fence reads as prose, which a snippet tolerates. A query that only matched
+ * markup (a link's address) leaves the chat with no snippet.
+ */
+function messageSnippet(text: string, search: string): SearchSnippet | null {
+  let found = false;
+  for (const passage of text.split(/\n\s*\n/u)) {
+    if (!searchTextMatches(passage, search)) continue;
+    found = true;
+    const cut = searchSnippet(markdownPlainText(markdown.parse(passage)), search);
+    if (cut) return cut;
+  }
+  // The query spans a paragraph break.
+  return found ? null : searchSnippet(markdownPlainText(markdown.parse(text)), search);
 }
