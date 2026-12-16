@@ -1,4 +1,3 @@
-import { t } from "@lingui/core/macro";
 import { agentsFileOf } from "@meridian/contracts/agents";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
@@ -27,11 +26,9 @@ export async function agentFileTemplate(levelPath: string): Promise<string | nul
   const file = agentsFileOf(levelPath);
   if (!file) return null;
   const frontmatter = await agentFrontmatterTemplate(file.kind, file.slug);
-  const body =
-    file.kind === "agent"
-      ? t`Write this Agent’s instructions here.`
-      : t`Write the steps of ${file.slug} here.`;
-  return `${frontmatter}${body}\n`;
+  return file.kind === "agent"
+    ? frontmatter
+    : `${frontmatter}Write the steps of ${file.slug} here.\n`;
 }
 
 export async function writeFirstText(

@@ -29,7 +29,9 @@ validates whatever text the server has.
 
 Agent and skill definitions use the ordinary document schema. Use Mars's emitter
 in new templates so names that resemble YAML values stay strings, and seed only
-an empty room. Leave mode unset for Agents usable by both writers and other Agents.
+an empty room. New Agents start with settings but no instruction prose; a
+starter hint must not become part of the prompt. Leave mode unset for Agents
+usable by both writers and other Agents.
 
 Properties is the same frontmatter card as a chapter, with Mars fields only at a
 definition path. Start Mars at chunk load and hold paint while it loads. Field
