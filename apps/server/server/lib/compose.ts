@@ -389,7 +389,8 @@ export type AppServices = {
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   runStarter: RunStarter;
-  delivery: ThreadControls & Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch">;
+  delivery: ThreadControls &
+    Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch" | "withThreadLock">;
   asks: AskService;
   handoffSeedRenderer: HandoffSeedRenderer;
   shutdown(): Promise<void>;
