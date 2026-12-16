@@ -674,7 +674,6 @@ function PropertyRow({
       labelSlot={labelSlot}
       summary={stringValue.trim() || t`Empty`}
       mutedSummary={!stringValue.trim()}
-      clampLines={2}
       open={open}
       onToggle={() => {
         if (editable) onToggle();

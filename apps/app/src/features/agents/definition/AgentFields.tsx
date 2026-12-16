@@ -276,7 +276,6 @@ export function AgentFields({
           label={<Trans>Description</Trans>}
           summary={fields.description?.trim() || t`Empty`}
           mutedSummary={!fields.description?.trim()}
-          clampLines={2}
           fieldId="description"
           open={openFieldId === "description"}
           onToggle={() => onToggleField("description")}

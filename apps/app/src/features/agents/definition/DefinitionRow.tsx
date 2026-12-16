@@ -102,7 +102,6 @@ export function PropertyFieldRow({
   label,
   summary,
   mutedSummary = false,
-  clampLines = 1,
   fieldId,
   open,
   onToggle,
@@ -120,7 +119,6 @@ export function PropertyFieldRow({
   label: ReactNode;
   summary: ReactNode;
   mutedSummary?: boolean;
-  clampLines?: 1 | 2;
   fieldId: string;
   open: boolean;
   onToggle: () => void;
@@ -167,7 +165,6 @@ export function PropertyFieldRow({
       label={label}
       summary={summary}
       mutedSummary={mutedSummary || ignored || Boolean(unknownMark)}
-      clampLines={clampLines}
       fieldId={fieldId}
       open={open}
       onToggle={onToggle}

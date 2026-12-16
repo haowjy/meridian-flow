@@ -63,7 +63,6 @@ export function PropertyFieldRow({
   labelSlot,
   summary,
   mutedSummary = false,
-  clampLines = 1,
   fieldId,
   open,
   onToggle,
@@ -84,7 +83,6 @@ export function PropertyFieldRow({
   labelSlot?: ReactNode;
   summary: ReactNode;
   mutedSummary?: boolean;
-  clampLines?: 1 | 2;
   fieldId: string;
   open: boolean;
   onToggle: () => void;
@@ -100,13 +98,6 @@ export function PropertyFieldRow({
   dataExitDown?: boolean;
   children: ReactNode;
 }) {
-  const summaryContent =
-    clampLines === 2 ? (
-      <span className="line-clamp-2 whitespace-normal break-words">{summary}</span>
-    ) : (
-      summary
-    );
-
   if (labelSlot) {
     return (
       <div
@@ -145,12 +136,11 @@ export function PropertyFieldRow({
                 aria-label={valueAriaLabel}
                 onClick={onToggle}
                 className={cn(
-                  "focus-ring block w-full cursor-pointer rounded-md border border-transparent px-2 py-1 text-left leading-4 transition-colors max-md:min-h-10 coarse:min-h-10",
-                  clampLines === 1 && "truncate",
+                  "focus-ring block w-full cursor-pointer truncate rounded-md border border-transparent px-2 py-1 text-left leading-4 transition-colors max-md:min-h-10 coarse:min-h-10",
                   mutedSummary ? "text-muted-foreground" : "text-foreground",
                 )}
               >
-                {summaryContent}
+                {summary}
               </button>
             )}
           </div>
@@ -205,12 +195,11 @@ export function PropertyFieldRow({
           </span>
           <span
             className={cn(
-              "min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 leading-4",
-              clampLines === 1 && "truncate",
+              "min-w-0 flex-1 truncate rounded-md border border-transparent px-2 py-1 leading-4",
               mutedSummary ? "text-muted-foreground" : "text-foreground",
             )}
           >
-            {summaryContent}
+            {summary}
           </span>
           {statusMark}
           {trailingBadge}

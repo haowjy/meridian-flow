@@ -240,7 +240,6 @@ export function GenericFieldRow({
       label={<span className="font-mono text-[0.75rem]">{label ?? fieldKey}</span>}
       summary={summaryNode}
       mutedSummary={muted}
-      clampLines={isMultilineString ? 2 : 1}
       fieldId={fieldId}
       open={open}
       onToggle={onToggle}
