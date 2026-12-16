@@ -661,13 +661,23 @@ function buildDecorations(
             continue;
           }
           if (!offset) {
+            // On the first grapheme, not the block: list markers own the block's ::before.
+            const lead = words.find((each) => each.kind !== "removed" && each.text)?.text;
+            const first = lead && graphemes.segment(lead).containing(0)?.segment.length;
             decorations.push(
-              Decoration.node(
-                pos,
-                pos + node.nodeSize,
-                { [node.content.size ? "data-review-before" : "data-review-after"]: part.text },
-                { blockId },
-              ),
+              first
+                ? Decoration.inline(
+                    atOffset(0, "start"),
+                    atOffset(first, "end"),
+                    { "data-review-before": part.text },
+                    { blockId },
+                  )
+                : Decoration.node(
+                    pos,
+                    pos + node.nodeSize,
+                    { "data-review-after": part.text },
+                    { blockId },
+                  ),
             );
             continue;
           }

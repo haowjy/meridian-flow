@@ -130,7 +130,7 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-del,
-.meridian-editor .ProseMirror .is-focused[data-review-before]::before,
+.meridian-editor .ProseMirror .is-focused [data-review-before]::before,
 .meridian-editor .ProseMirror .is-focused[data-review-after]::after,
 .meridian-editor .ProseMirror .is-focused [data-review-after]::after {
   background: var(--color-diff-del-strong);
