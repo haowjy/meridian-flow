@@ -18,8 +18,8 @@ in `@meridian/thread-client`.
 - A local batch is sent only after the session stored it in the IndexedDB copy. On every
   Join the transport sends `copy.exportSince(serverVersion)`, so a reconnect resends whatever
   the server lacks; nothing keeps an outbox of frames.
-- `subscribeStatus` publishes the current status synchronously, then every later
-  transition. `DocumentSession` derives its first status from that callback, and a
+- `subscribeState` publishes the current state synchronously, then every later
+  transition (status, access, readOnlyWhy, and acknowledgement together). `DocumentSession` derives its first status from that callback, and a
   deferred emission opens a timing gap between transport and session snapshots.
 - New network connections subscribe to the injected `ConnectivityHintsPort`; don't
   add private window connectivity or wake listeners.

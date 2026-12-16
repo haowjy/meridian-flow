@@ -34,10 +34,15 @@ export function createDraftListScopes(db: Database) {
     requestedList?: string,
   ): Promise<DraftListScope[]> => {
     const tx = currentDrizzleDb(db);
-    const [owner] = await tx.execute<{ project_id: string }>(sql`
-      SELECT project_id::text FROM drafts WHERE id = ${draft}`);
+    const [owner] = await tx.execute<{ project_id: string; work_ended: boolean }>(sql`
+      SELECT d.project_id::text,
+             (w.archived_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS work_ended
+      FROM drafts d
+      LEFT JOIN works w ON w.id = d.work_id
+      WHERE d.id = ${draft}`);
     if (!owner) return [];
     const origin = owner.project_id;
+    const workEnded = owner.work_ended;
     const access = await scopeAccess(db, origin, actor);
     if (!access.size) return [];
     const projects = sql.join(
@@ -68,6 +73,8 @@ export function createDraftListScopes(db: Database) {
       const pendingFolderCount = byList.get(list_id)?.folders ?? 0;
       return {
         ...scope,
+        canApply: workEnded ? false : scope.canApply,
+        canDiscard: workEnded ? false : scope.canDiscard,
         listId: list_id,
         targetSpaceId: project_id,
         pendingDocumentCount,

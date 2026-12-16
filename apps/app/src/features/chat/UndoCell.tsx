@@ -11,7 +11,7 @@ export function UndoCell({ state }: { state: CellState | null }) {
   const action = state?.kind === "undo" || state?.kind === "redo" ? state : null;
   const redo = action?.kind === "redo";
   return (
-    <span className="ml-auto flex min-w-30 shrink-0 items-center justify-end">
+    <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
       {state?.kind === "undone" || redo ? (
         <span className="text-muted-foreground" role="status">
           <Trans>Undone</Trans>
