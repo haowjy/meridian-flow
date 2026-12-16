@@ -11,7 +11,10 @@ import {
   useState,
 } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
-import { FrontmatterDisclosure } from "@/core/editor/extensions/FrontmatterNodeView";
+import {
+  FrontmatterDisclosure,
+  frontmatterBodyClass,
+} from "@/core/editor/extensions/FrontmatterNodeView";
 import { frontmatterUiKey } from "@/core/editor/extensions/frontmatter-ui";
 import { RawYamlRepair } from "@/core/editor/extensions/RawYamlRepair";
 import { handleEditorUndoKeyDown } from "@/core/properties/use-synced-text-field";
@@ -194,7 +197,6 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
     >
       <div ref={toggleRef}>
         <FrontmatterDisclosure
-          variant="plain"
           open={cardOpen}
           summary={
             held ? (
@@ -211,7 +213,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
       </div>
 
       {cardOpen ? (
-        <div className="mt-1 min-w-0 border-b border-border-subtle/70 pb-2.5">
+        <div className={frontmatterBodyClass}>
           {held && (
             <RawYamlRepair
               editor={editor}

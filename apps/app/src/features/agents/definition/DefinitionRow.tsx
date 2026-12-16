@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   AlignLeft,
   Braces,
-  Check,
   CheckSquare,
   CircleAlert,
   CircleChevronDown,
@@ -15,14 +14,20 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
+import {
+  PropertyFieldRow as BasePropertyFieldRow,
+  PropertyInlineRow as BasePropertyInlineRow,
+  PROPERTY_ICON_CLASS,
+  PropertyCheckbox,
+} from "@/components/properties/PropertyRow";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
 import type { FlowUse } from "./flow-use";
 
-const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
+export { PROPERTY_ICON_CLASS, PropertyCheckbox };
 
-export const PROPERTY_ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
+const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
 export function fieldIconComponentForShape(shape?: FieldShape): LucideIcon {
   switch (shape?.type) {
@@ -64,49 +69,32 @@ export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode
   return <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />;
 }
 
-export function PropertyCheckbox({
-  id,
-  checked,
-  disabled,
-  readOnly,
-  ariaLabel,
-  onCheckedChange,
-}: {
-  id?: string;
-  checked: boolean;
-  disabled?: boolean;
-  readOnly?: boolean;
-  ariaLabel: string;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  return (
-    <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        aria-label={ariaLabel}
-        aria-readonly={readOnly || undefined}
-        disabled={disabled}
-        onChange={(event) => {
-          if (disabled || readOnly) return;
-          onCheckedChange(event.target.checked);
-        }}
-        className={cn(
-          "focus-ring peer size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-          checked
-            ? "border-primary bg-primary"
-            : "border-border-strong bg-transparent hover:border-foreground/50",
-        )}
-      />
-      {checked ? (
-        <Check
-          aria-hidden
-          className="pointer-events-none absolute size-3 stroke-[2.75] text-primary-foreground"
-        />
-      ) : null}
-    </span>
-  );
+function buildStatusMark(
+  flowUse?: FlowUse,
+  ignoredTooltip?: string,
+  unknownMark?: string,
+): ReactNode {
+  if (flowUse === "ignores") {
+    return (
+      <span
+        title={ignoredTooltip ?? t`It applies when this Agent runs in another tool.`}
+        className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
+      >
+        <Trans>Flow doesn't use this</Trans>
+      </span>
+    );
+  }
+  if (unknownMark) {
+    return (
+      <span
+        title={unknownMark}
+        className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
+      >
+        <Trans>Mars doesn't read this</Trans>
+      </span>
+    );
+  }
+  return null;
 }
 
 export function PropertyFieldRow({
@@ -152,96 +140,46 @@ export function PropertyFieldRow({
   const hasWarning = !hasError && (indicator?.some((f) => f.severity === "warning") ?? false);
   const firstSentence = indicator?.[0] ? findingSentence(indicator[0]) : undefined;
 
-  const statusMark = ignored ? (
-    <span
-      title={ignoredTooltip ?? t`It applies when this Agent runs in another tool.`}
-      className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
-    >
-      <Trans>Flow doesn't use this</Trans>
-    </span>
-  ) : unknownMark ? (
-    <span
-      title={unknownMark}
-      className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
-    >
-      <Trans>Mars doesn't read this</Trans>
-    </span>
-  ) : null;
+  const trailingBadge =
+    hasError || hasWarning ? (
+      <span
+        title={firstSentence}
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 self-center text-[0.6875rem] font-medium",
+          hasError ? "text-destructive" : "text-warning-ink",
+        )}
+      >
+        {hasError ? (
+          <CircleAlert aria-hidden className="size-3.5" />
+        ) : (
+          <AlertTriangle aria-hidden className="size-3.5" />
+        )}
+        <span className="sr-only">
+          {hasError ? t`Error on this field` : t`Warning on this field`}
+        </span>
+      </span>
+    ) : null;
 
   return (
-    <div
-      ref={rowRef}
-      data-definition-field={fieldId}
-      data-field-open={open || undefined}
+    <BasePropertyFieldRow
+      rowRef={rowRef}
+      icon={icon}
+      label={label}
+      summary={summary}
+      mutedSummary={mutedSummary || ignored || Boolean(unknownMark)}
+      clampLines={clampLines}
+      fieldId={fieldId}
+      open={open}
+      onToggle={onToggle}
+      statusMark={buildStatusMark(flowUse, ignoredTooltip, unknownMark)}
+      trailingBadge={trailingBadge}
+      footer={<FieldFindings findings={findings} className="px-2" />}
+      indent={indent}
       style={flashed ? FLASH_STYLE : undefined}
-      className={cn("rounded-sm", indent && "pl-3", flashed && "meridian-agent-flash")}
+      className={flashed ? "meridian-agent-flash" : undefined}
     >
-      {open ? (
-        <div
-          data-definition-field-editor={fieldId}
-          className="flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1"
-        >
-          <button
-            type="button"
-            aria-expanded={true}
-            onClick={onToggle}
-            className="focus-ring flex w-36 shrink-0 cursor-pointer items-center gap-2 rounded-sm py-1 text-left leading-4 text-muted-foreground transition-colors hover:text-foreground @max-sm/frontmatter:w-auto @max-sm/frontmatter:py-0"
-          >
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </button>
-          <div className="min-w-0 flex-1">
-            {children}
-            {statusMark ? <div className="mt-1 px-2">{statusMark}</div> : null}
-            <FieldFindings findings={findings} className="px-2" />
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          aria-expanded={false}
-          onClick={onToggle}
-          className="focus-ring flex w-full cursor-pointer items-start gap-2 rounded-sm px-1.5 py-0.5 text-left text-xs transition-colors hover:bg-ink-fill/70 max-md:min-h-10 max-md:items-center coarse:min-h-10 coarse:items-center"
-        >
-          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </span>
-          <span
-            className={cn(
-              "min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 leading-4",
-              clampLines === 1 && "truncate",
-              mutedSummary || ignored || unknownMark ? "text-muted-foreground" : "text-foreground",
-            )}
-          >
-            {clampLines === 2 ? (
-              <span className="line-clamp-2 whitespace-normal break-words">{summary}</span>
-            ) : (
-              summary
-            )}
-          </span>
-          {statusMark}
-          {hasError || hasWarning ? (
-            <span
-              title={firstSentence}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 self-center text-[0.6875rem] font-medium",
-                hasError ? "text-destructive" : "text-warning-ink",
-              )}
-            >
-              {hasError ? (
-                <CircleAlert aria-hidden className="size-3.5" />
-              ) : (
-                <AlertTriangle aria-hidden className="size-3.5" />
-              )}
-              <span className="sr-only">
-                {hasError ? t`Error on this field` : t`Warning on this field`}
-              </span>
-            </span>
-          ) : null}
-        </button>
-      )}
-    </div>
+      {children}
+    </BasePropertyFieldRow>
   );
 }
 
@@ -274,51 +212,22 @@ export function PropertyInlineRow({
   trailing?: ReactNode;
   children: ReactNode;
 }) {
-  const ignored = flowUse === "ignores";
-  const statusMark = ignored ? (
-    <span
-      title={ignoredTooltip ?? t`It applies when this Agent runs in another tool.`}
-      className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
-    >
-      <Trans>Flow doesn't use this</Trans>
-    </span>
-  ) : unknownMark ? (
-    <span
-      title={unknownMark}
-      className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
-    >
-      <Trans>Mars doesn't read this</Trans>
-    </span>
-  ) : null;
-
   return (
-    <div
-      ref={rowRef}
-      data-definition-field={fieldId}
+    <BasePropertyInlineRow
+      rowRef={rowRef}
+      icon={icon}
+      label={label}
+      labelHtmlFor={labelHtmlFor}
+      fieldId={fieldId}
+      statusMark={buildStatusMark(flowUse, ignoredTooltip, unknownMark)}
+      trailing={trailing}
+      footer={<FieldFindings findings={findings} className="px-1.5 pb-1" />}
+      indent={indent}
       style={flashed ? FLASH_STYLE : undefined}
-      className={cn("group rounded-sm", indent && "pl-3", flashed && "meridian-agent-flash")}
+      className={flashed ? "meridian-agent-flash" : undefined}
     >
-      <div className="flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-ink-fill/70 max-md:min-h-10 coarse:min-h-10">
-        {labelHtmlFor ? (
-          <label
-            htmlFor={labelHtmlFor}
-            className="flex w-36 shrink-0 cursor-pointer items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28"
-          >
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </label>
-        ) : (
-          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </span>
-        )}
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1">{children}</div>
-        {statusMark}
-        {trailing}
-      </div>
-      <FieldFindings findings={findings} className="px-1.5 pb-1" />
-    </div>
+      {children}
+    </BasePropertyInlineRow>
   );
 }
 

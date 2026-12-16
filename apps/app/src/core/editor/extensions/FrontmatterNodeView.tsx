@@ -39,29 +39,23 @@ import { blockText, type ReviewParagraph } from "./review-changes/review-rows";
 
 export const FrontmatterFormContext = createContext<ComponentType<NodeViewProps> | null>(null);
 
-export const frontmatterFormClass =
-  "m-0 min-w-0 max-h-72 overflow-y-auto border-0 border-t border-border-subtle px-2.5 py-2 max-md:max-h-none max-md:overflow-visible @max-sm/frontmatter:max-h-none @max-sm/frontmatter:overflow-visible";
+export const frontmatterBodyClass = "mt-1 min-w-0 border-b border-border-subtle/70 pb-2.5";
 
 export function FrontmatterDisclosure({
   open,
   onToggle,
   summary,
-  variant = "card",
 }: {
   open: boolean;
   onToggle: () => void;
   summary?: ReactNode;
-  variant?: "card" | "plain";
 }) {
   return (
     <button
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className={cn(
-        "focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs text-muted-foreground transition-colors hover:text-foreground max-md:min-h-10 coarse:min-h-10",
-        variant === "plain" ? "px-1.5 py-1 hover:bg-ink-fill/60" : "px-3 py-1.5",
-      )}
+      className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-ink-fill/60 hover:text-foreground max-md:min-h-10 coarse:min-h-10"
     >
       <ChevronRight
         aria-hidden
@@ -93,10 +87,7 @@ export function FrontmatterNodeView(props: NodeViewProps) {
       data-block-id={blockId}
       aria-label={t`Properties`}
       {...OWN_CONTEXT_MENU_ATTRIBUTES}
-      className={cn(
-        "@container/frontmatter mb-5 select-none",
-        !Form && "mb-4 rounded-md border border-border-subtle bg-ink-fill/40",
-      )}
+      className="@container/frontmatter mb-5 select-none"
     >
       <NodeViewContent as="div" className="hidden" aria-hidden="true" />
       {Form ? <Form {...props} /> : <ChapterFrontmatterForm {...props} />}
@@ -266,7 +257,7 @@ function ChapterFrontmatterForm({ node, editor, getPos, extension }: NodeViewPro
       />
       {effectiveOpen ? (
         <fieldset
-          className={frontmatterFormClass}
+          className={cn("m-0 border-0 p-0", frontmatterBodyClass)}
           onFocus={() => setFormFocused(true)}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {

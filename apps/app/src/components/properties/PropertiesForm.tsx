@@ -4,8 +4,8 @@ import type { SpaceProperties } from "@meridian/contracts";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
 import type { Editor } from "@tiptap/core";
-import { Plus, X } from "lucide-react";
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type Ref,
   useCallback,
@@ -16,27 +16,33 @@ import {
   useRef,
   useState,
 } from "react";
-import { Switch } from "@/components/ui/switch";
+import { Chip } from "@/components/ui/chip";
 import {
   convertPropertyValue,
   defaultValueForNewProperty,
   inferPropertyKind,
   isPrimitiveList,
+  type PickableKind,
   valueFromFirstText,
 } from "@/core/properties/property-kind";
-import {
-  handleEditorUndoKeyDown,
-  isEditorUndoKey,
-  useSyncedTextField,
-} from "@/core/properties/use-synced-text-field";
+import { handleEditorUndoKeyDown, isEditorUndoKey } from "@/core/properties/use-synced-text-field";
 import { type PropertyChange, propertyAsYaml } from "@/core/properties/yaml-write";
-import { usePhoneSheet } from "@/hooks/use-phone-shell";
+import { i18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { PropertyKindIcon } from "./PropertyKindIcon";
+import { AddPropertyMenu, type AddPropertyOption } from "./AddPropertyMenu";
+import {
+  type CloseField,
+  InlineNumberField,
+  InlineTextField,
+  isStayingInFieldRow,
+  PROPERTY_INLINE_INPUT_CLASS,
+} from "./InlinePropertyInputs";
+import { PROPERTY_KIND_ICONS, PropertyKindIcon, propertyIcon } from "./PropertyKindIcon";
 import { PropertyListField } from "./PropertyListField";
 import { PropertyMenu } from "./PropertyMenu";
-import { MobileSuggestionSheet, PropertySuggestionInput } from "./PropertySuggestionPopover";
-import { ADD_PROPERTY_CLASS, PROPERTY_FIELD_CLASS } from "./property-field";
+import { PropertyCheckbox, PropertyFieldRow, PropertyInlineRow } from "./PropertyRow";
+import { PropertySuggestionInput } from "./PropertySuggestionPopover";
+import { PROPERTY_FIELD_CLASS } from "./property-field";
 
 export type PropertyEntry = readonly [key: string, value: JsonValue];
 
@@ -50,21 +56,62 @@ export type PropertiesFormHandle = {
   startAdd: () => void;
 };
 
-const ROW_INPUT_CLASS = cn(
-  PROPERTY_FIELD_CLASS,
-  "min-h-7 w-full py-1 leading-4 text-foreground disabled:opacity-60 max-md:min-h-10",
-);
-
 const KEY_INPUT_CLASS = cn(
   PROPERTY_FIELD_CLASS,
-  "min-h-7 w-full truncate py-1 leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-10",
+  "min-h-6 w-full truncate py-0.5 leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-9",
 );
 
-function parseNumberInput(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  const num = Number(trimmed);
-  return Number.isFinite(num) ? num : null;
+const PICKABLE_KINDS: readonly PickableKind[] = [
+  "text",
+  "list",
+  "number",
+  "boolean",
+  "date",
+  "datetime",
+];
+
+function kindLabel(kind: PickableKind): string {
+  switch (kind) {
+    case "text":
+      return t`Text`;
+    case "list":
+      return t`List`;
+    case "number":
+      return t`Number`;
+    case "boolean":
+      return t`Checkbox`;
+    case "date":
+      return t`Date`;
+    case "datetime":
+      return t`Date & time`;
+  }
+}
+
+function formatIsoDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return new Intl.DateTimeFormat(i18n.locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function formatIsoDateTime(value: string): string {
+  const [datePart, timePart] = value.split("T");
+  if (!datePart || !timePart) return value;
+  const [year, month, day] = datePart.split("-").map(Number);
+  const [hour, minute, second = 0] = timePart.split(":").map(Number);
+  if (!year || !month || !day) return value;
+  return new Intl.DateTimeFormat(i18n.locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day, hour, minute, second)));
 }
 
 export function PropertiesForm({
@@ -98,15 +145,14 @@ export function PropertiesForm({
   onExitEscape?: () => void;
   write: PropertiesWrite;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [newKey, setNewKey] = useState("");
-  const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
-  const [mobileAddSheet, setMobileAddSheet] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [selectedKind, setSelectedKind] = useState<PickableKind | null>(null);
+  const [openFieldKey, setOpenFieldKey] = useState<string | null>(null);
+  const containerRef = useRef<HTMLFieldSetElement | null>(null);
+  const pointerDownTargetRowRef = useRef<string | null>(null);
   const firstFocusElRef = useRef<HTMLElement | null>(null);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
-  const newKeyInputRef = useRef<HTMLInputElement | null>(null);
   const valueRefs = useRef(new Map<string, HTMLElement>());
-  const phoneSheet = usePhoneSheet();
   const listSuggestions = useMemo(
     () => new Map(suggestions?.listValues),
     [suggestions?.listValues],
@@ -120,16 +166,70 @@ export function PropertiesForm({
     return keys;
   }, [entries, reservedKeys]);
 
+  useEffect(() => {
+    const clearTarget = () => {
+      pointerDownTargetRowRef.current = null;
+    };
+    window.addEventListener("pointerup", clearTarget);
+    window.addEventListener("pointercancel", clearTarget);
+    return () => {
+      window.removeEventListener("pointerup", clearTarget);
+      window.removeEventListener("pointercancel", clearTarget);
+    };
+  }, []);
+
+  // Close the open property row when clicking outside it (ignoring portalled menus/dialogs).
+  useEffect(() => {
+    if (!openFieldKey) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(
+          "[data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [role='listbox']",
+        )
+      ) {
+        return;
+      }
+      const openRow = containerRef.current?.querySelector(
+        `[data-property-row="${CSS.escape(openFieldKey)}"]`,
+      );
+      if (openRow?.contains(target)) return;
+      const otherRow = target.closest("[data-property-row]");
+      if (otherRow && containerRef.current?.contains(otherRow)) return;
+      if (
+        document.activeElement instanceof HTMLElement &&
+        openRow?.contains(document.activeElement)
+      ) {
+        document.activeElement.blur();
+      }
+      setOpenFieldKey(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [openFieldKey]);
+
+  const closeField = useCallback((key: string, options?: { restoreFocus?: boolean }) => {
+    if (
+      !options?.restoreFocus &&
+      pointerDownTargetRowRef.current &&
+      pointerDownTargetRowRef.current !== key
+    ) {
+      return;
+    }
+    setOpenFieldKey((current) => (current === key ? null : current));
+    if (options?.restoreFocus) {
+      requestAnimationFrame(() => {
+        valueRefs.current.get(key)?.focus();
+      });
+    }
+  }, []);
+
   const startAdd = useCallback(() => {
     if (!editable || held) return;
-    setNewKey("");
-    if (phoneSheet && (suggestions?.keys.length ?? 0) > 0) {
-      setMobileAddSheet(true);
-    } else {
-      setAdding(true);
-      requestAnimationFrame(() => newKeyInputRef.current?.focus());
-    }
-  }, [editable, held, phoneSheet, suggestions?.keys.length]);
+    setSelectedKind(null);
+    setAddMenuOpen(true);
+  }, [editable, held]);
 
   const focusFirst = useCallback(() => {
     firstFocusElRef.current?.focus();
@@ -137,42 +237,37 @@ export function PropertiesForm({
 
   useImperativeHandle(formRef, () => ({ focusFirst, startAdd }), [focusFirst, startAdd]);
 
-  useEffect(() => {
-    if (!pendingFocusKey) return;
-    const target = valueRefs.current.get(pendingFocusKey);
-    if (target) {
-      target.focus();
-      setPendingFocusKey(null);
-    }
-  }, [entries, pendingFocusKey]);
-
   const bindFirstFocus = useCallback((el: HTMLElement | null) => {
     firstFocusElRef.current = el;
   }, []);
 
-  const cancelAdd = () => {
-    setAdding(false);
-    setNewKey("");
-    if (entries.length === 0) {
-      onCancelEmptyAdd?.();
-    } else {
-      requestAnimationFrame(() => addButtonRef.current?.focus());
-    }
-  };
-
-  const commitNewProperty = (rawName: string): boolean => {
+  const commitNewProperty = (rawName: string, kindOverride?: PickableKind): boolean => {
     if (!editable || held) return false;
     const trimmed = rawName.trim();
     if (!trimmed || existingKeys.has(trimmed)) return false;
-    const initialValue = defaultValueForNewProperty(trimmed, listSuggestions);
+    const kind = kindOverride ?? selectedKind;
+    const initialValue = kind
+      ? convertPropertyValue("", kind)
+      : defaultValueForNewProperty(trimmed, listSuggestions);
     const ok = write(() => [{ kind: "set", path: [trimmed], value: initialValue }], {
       discrete: true,
     });
     if (!ok) return false;
-    setAdding(false);
-    setNewKey("");
-    setPendingFocusKey(trimmed);
+    setSelectedKind(null);
+    if (inferPropertyKind(initialValue) !== "boolean") {
+      setOpenFieldKey(trimmed);
+    }
     return true;
+  };
+
+  const handleAddMenuOpenChange = (nextOpen: boolean) => {
+    setAddMenuOpen(nextOpen);
+    if (!nextOpen) {
+      setSelectedKind(null);
+      if (entries.length === 0) {
+        onCancelEmptyAdd?.();
+      }
+    }
   };
 
   const pasteProperties = async () => {
@@ -190,10 +285,17 @@ export function PropertiesForm({
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     // React bubbles keys from portalled menus and sheets here too; those keep their own keys.
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
-    if (event.key === "Escape" && onExitEscape) {
-      event.preventDefault();
-      onExitEscape();
-      return;
+    if (event.key === "Escape") {
+      if (openFieldKey) {
+        event.preventDefault();
+        closeField(openFieldKey, { restoreFocus: true });
+        return;
+      }
+      if (onExitEscape) {
+        event.preventDefault();
+        onExitEscape();
+        return;
+      }
     }
     if (event.key === "ArrowDown" && onExitDown) {
       const target = event.target instanceof HTMLElement ? event.target : null;
@@ -206,14 +308,54 @@ export function PropertiesForm({
     handleEditorUndoKeyDown(editor, event, false);
   };
 
+  const suggestionOptions: AddPropertyOption[] = useMemo(() => {
+    const keys = suggestions?.keys ?? [];
+    return keys
+      .filter((key) => !existingKeys.has(key))
+      .map((key) => {
+        const inferredKind = inferPropertyKind(defaultValueForNewProperty(key, listSuggestions));
+        return {
+          id: key,
+          label: key,
+          searchText: key,
+          icon: propertyIcon(inferredKind, key),
+          onSelect: () => {
+            commitNewProperty(key);
+          },
+        };
+      });
+  }, [existingKeys, listSuggestions, suggestions?.keys]);
+
+  const kindOptions: AddPropertyOption[] = PICKABLE_KINDS.map((kind) => ({
+    id: `kind:${kind}`,
+    label: kindLabel(kind),
+    icon: PROPERTY_KIND_ICONS[kind],
+    active: selectedKind === kind,
+    onSelect: (query) => {
+      if (query) {
+        commitNewProperty(query, kind);
+      } else {
+        setSelectedKind((current) => (current === kind ? null : kind));
+      }
+    },
+  }));
+
   return (
     <fieldset
+      ref={containerRef}
       className="@container/properties m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0"
       onKeyDown={handleFormKeyDown}
+      onPointerDownCapture={(event) => {
+        pointerDownTargetRowRef.current =
+          event.target instanceof HTMLElement
+            ? (event.target.closest<HTMLElement>("[data-property-row]")?.dataset.propertyRow ??
+              null)
+            : null;
+      }}
     >
       {entries.map(([key, value], index) => {
         const isFirst = index === 0;
-        const isLast = index === entries.length - 1 && !adding;
+        const isLast = index === entries.length - 1;
         return (
           <PropertyRow
             key={key}
@@ -226,6 +368,9 @@ export function PropertiesForm({
             editable={editable}
             held={held}
             allowRename={allowRename}
+            open={openFieldKey === key}
+            onToggle={() => setOpenFieldKey((current) => (current === key ? null : key))}
+            onClose={(opts) => closeField(key, opts)}
             isLast={isLast}
             firstFocusRef={isFirst ? bindFirstFocus : undefined}
             bindValueRef={(el) => {
@@ -239,7 +384,7 @@ export function PropertiesForm({
                 return;
               }
               if (!write(() => [{ kind: "remove", path: [key] }], { discrete: true })) return;
-              // Focus sat in the removed row; keep it in the form so Undo and the keyboard still reach it.
+              if (openFieldKey === key) setOpenFieldKey(null);
               const neighbor = (entries[index + 1] ?? entries[index - 1])?.[0];
               requestAnimationFrame(() => {
                 const target = neighbor ? valueRefs.current.get(neighbor) : undefined;
@@ -252,160 +397,26 @@ export function PropertiesForm({
         );
       })}
 
-      {editable && adding ? (
-        <NewPropertyRow
-          editor={editor}
-          value={newKey}
-          existingKeys={existingKeys}
-          keySuggestions={suggestions?.keys ?? []}
-          held={held}
-          inputRef={(el) => {
-            newKeyInputRef.current = el;
-            if (entries.length === 0) bindFirstFocus(el);
-          }}
-          onChange={setNewKey}
-          onCommit={commitNewProperty}
-          onCancel={cancelAdd}
-        />
-      ) : null}
-
-      {editable && !adding ? (
-        <div className={cn(entries.length > 0 && "mt-1", "flex items-center")}>
-          <button
-            ref={(el) => {
-              addButtonRef.current = el;
-              if (entries.length === 0) bindFirstFocus(el);
-            }}
-            type="button"
-            data-exit-down=""
-            disabled={held}
-            onClick={startAdd}
-            className={ADD_PROPERTY_CLASS}
-          >
-            <Plus aria-hidden className="size-3.5" />
-            <span>{addLabel ?? t`Add property`}</span>
-          </button>
-        </div>
-      ) : null}
-
-      {phoneSheet ? (
-        <MobileSuggestionSheet
-          open={mobileAddSheet}
-          onOpenChange={setMobileAddSheet}
-          title={addLabel ?? t`Add property`}
-          placeholder={t`Property name`}
-          suggestions={suggestions?.keys ?? []}
-          exclude={existingKeys}
-          query={newKey}
-          onQueryChange={setNewKey}
-          onSelect={(picked) => {
-            commitNewProperty(picked);
-          }}
-        />
-      ) : null}
+      <AddPropertyMenu
+        primaryOptions={suggestionOptions}
+        secondarySectionLabel={<Trans>Type</Trans>}
+        secondaryOptions={kindOptions}
+        filterSecondary={false}
+        leadingIcon={selectedKind ? PROPERTY_KIND_ICONS[selectedKind] : PROPERTY_KIND_ICONS.text}
+        addLabel={addLabel}
+        editable={editable}
+        held={held}
+        open={addMenuOpen}
+        onOpenChange={handleAddMenuOpenChange}
+        triggerRef={(el) => {
+          addButtonRef.current = el;
+          if (entries.length === 0) bindFirstFocus(el);
+        }}
+        dataExitDown
+        canAddCustomKey={(key) => !existingKeys.has(key)}
+        onAddCustomKey={(key) => commitNewProperty(key)}
+      />
     </fieldset>
-  );
-}
-
-function NewPropertyRow({
-  editor,
-  value,
-  existingKeys,
-  keySuggestions,
-  held,
-  inputRef,
-  onChange,
-  onCommit,
-  onCancel,
-}: {
-  editor: Editor;
-  value: string;
-  existingKeys: ReadonlySet<string>;
-  keySuggestions: readonly string[];
-  held: boolean;
-  inputRef: (el: HTMLInputElement | null) => void;
-  onChange: (next: string) => void;
-  onCommit: (name: string) => boolean;
-  onCancel: () => void;
-}) {
-  const duplicateId = useId();
-  const trimmed = value.trim();
-  const duplicate = Boolean(trimmed) && existingKeys.has(trimmed);
-
-  return (
-    <div
-      data-property-new-row
-      data-exit-down=""
-      className="grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-[minmax(0,1fr)_auto]"
-    >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <PropertyKindIcon kind="text" className="mx-[5px]" />
-        <PropertySuggestionInput
-          editor={editor}
-          value={value}
-          onChange={onChange}
-          suggestions={keySuggestions}
-          exclude={existingKeys}
-          initiallyOpen
-          listboxLabel={t`Property name suggestions`}
-          inputRef={inputRef}
-          readOnly={held}
-          aria-label={t`Property name`}
-          aria-invalid={duplicate || undefined}
-          aria-describedby={duplicate ? duplicateId : undefined}
-          placeholder={t`Property name`}
-          onSelect={onCommit}
-          onBlur={() => {
-            if (!trimmed) onCancel();
-            else if (!duplicate) onCommit(trimmed);
-          }}
-          onKeyDown={(event, { highlighted }) => {
-            if (event.key === "Enter" || event.key === "Tab") {
-              const picked = highlighted ?? (trimmed && !duplicate ? trimmed : undefined);
-              if (picked) {
-                event.preventDefault();
-                onCommit(picked);
-                return;
-              }
-              if (event.key === "Enter") {
-                event.preventDefault();
-                return;
-              }
-            }
-            if (event.key === "Escape") {
-              event.preventDefault();
-              onCancel();
-              return;
-            }
-            if (value !== "" && isEditorUndoKey(event)) {
-              event.stopPropagation();
-            }
-          }}
-          className={cn(KEY_INPUT_CLASS, "border-border-subtle bg-ink-fill text-foreground")}
-        />
-      </div>
-      <span
-        id={duplicate ? duplicateId : undefined}
-        role={duplicate ? "status" : undefined}
-        className={cn(
-          "px-1.5 text-xs text-warning-ink",
-          duplicate
-            ? "@max-sm/properties:col-span-2 @max-sm/properties:pl-5"
-            : "@max-sm/properties:hidden",
-        )}
-      >
-        {duplicate ? <Trans>Already used</Trans> : null}
-      </span>
-      <button
-        type="button"
-        aria-label={t`Cancel adding property`}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={onCancel}
-        className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-ink-fill hover:text-foreground max-md:size-10 coarse:size-10"
-      >
-        <X aria-hidden className="size-3.5" />
-      </button>
-    </div>
   );
 }
 
@@ -419,6 +430,9 @@ function PropertyRow({
   editable,
   held,
   allowRename,
+  open,
+  onToggle,
+  onClose,
   isLast,
   firstFocusRef,
   bindValueRef,
@@ -435,6 +449,9 @@ function PropertyRow({
   editable: boolean;
   held: boolean;
   allowRename: boolean;
+  open: boolean;
+  onToggle: () => void;
+  onClose: CloseField;
   isLast: boolean;
   firstFocusRef?: (el: HTMLElement | null) => void;
   bindValueRef: (el: HTMLElement | null) => void;
@@ -442,9 +459,7 @@ function PropertyRow({
   onPaste: () => void;
   write: PropertiesWrite;
 }) {
-  // A text field keeps its control while the writer types, even once the text reads as a date.
-  const [typingText, setTypingText] = useState(false);
-  const kind = typingText && typeof value === "string" ? "text" : inferPropertyKind(value);
+  const kind = inferPropertyKind(value);
   const [duplicateRename, setDuplicateRename] = useState(false);
   const duplicateId = useId();
 
@@ -464,116 +479,354 @@ function PropertyRow({
 
   const copy = () => navigator.clipboard.writeText(propertyAsYaml(fieldKey, value));
 
+  const labelSlot = (
+    <>
+      {editable ? (
+        <PropertyMenu
+          fieldKey={fieldKey}
+          value={value}
+          kind={kind}
+          held={held}
+          onPickKind={(next) => commitValue(convertPropertyValue(value, next))}
+          onCut={async () => {
+            await copy();
+            onRemove();
+          }}
+          onCopy={copy}
+          onPaste={onPaste}
+          onRemove={onRemove}
+        />
+      ) : (
+        <PropertyKindIcon kind={kind} fieldKey={fieldKey} className="mx-[5px]" />
+      )}
+      {editable && allowRename && kind !== "complex" ? (
+        <PropertyKeyInput
+          editor={editor}
+          fieldKey={fieldKey}
+          existingKeys={existingKeys}
+          keySuggestions={keySuggestions ?? []}
+          held={held}
+          inputRef={firstFocusRef}
+          duplicateId={duplicateId}
+          onDuplicateChange={setDuplicateRename}
+          onCommit={commitRename}
+        />
+      ) : (
+        <span className="min-w-0 truncate px-1 text-xs text-muted-foreground">{fieldKey}</span>
+      )}
+    </>
+  );
+
+  const duplicateFooter = duplicateRename ? (
+    <p id={duplicateId} role="status" className="mt-0.5 pl-6 text-xs leading-4 text-warning-ink">
+      <Trans>Already used</Trans>
+    </p>
+  ) : null;
+
+  if (kind === "boolean" && typeof value === "boolean") {
+    return (
+      <PropertyInlineRow
+        fieldId={fieldKey}
+        labelSlot={labelSlot}
+        footer={duplicateFooter}
+        dataExitDown={isLast}
+      >
+        <PropertyCheckbox
+          inputRef={bindValueRef}
+          ariaLabel={t`Value of ${fieldKey}`}
+          checked={value}
+          disabled={!editable}
+          readOnly={held}
+          onCheckedChange={(checked) => commitValue(checked)}
+        />
+      </PropertyInlineRow>
+    );
+  }
+
+  if (kind === "complex") {
+    return (
+      <PropertyInlineRow
+        fieldId={fieldKey}
+        labelSlot={labelSlot}
+        footer={duplicateFooter}
+        dataExitDown={isLast}
+      >
+        <span className="truncate text-xs text-muted-foreground">
+          <Trans>An Agent can change this</Trans>
+        </span>
+      </PropertyInlineRow>
+    );
+  }
+
+  if (kind === "list" && isPrimitiveList(value)) {
+    const isTags = fieldKey === "tags";
+    const summaryNode =
+      value.length > 0 ? (
+        <span className="flex flex-wrap items-center gap-1">
+          {value.map((item, idx) => (
+            <Chip
+              key={`${String(item)}-${idx}`}
+              kind="label"
+              tone={isTags ? "jade" : "neutral"}
+              className="max-w-full py-0 font-normal"
+            >
+              <span className="truncate">{String(item)}</span>
+            </Chip>
+          ))}
+        </span>
+      ) : (
+        t`Empty`
+      );
+
+    return (
+      <PropertyFieldRow
+        fieldId={fieldKey}
+        labelSlot={labelSlot}
+        summary={summaryNode}
+        mutedSummary={value.length === 0}
+        open={open}
+        onToggle={() => {
+          if (editable) onToggle();
+        }}
+        valueAriaLabel={t`Value of ${fieldKey}`}
+        valueButtonRef={bindValueRef}
+        footer={duplicateFooter}
+        dataExitDown={isLast}
+      >
+        <InlineDocumentListField
+          editor={editor}
+          fieldKey={fieldKey}
+          values={value}
+          suggestions={listSuggestions}
+          editable={editable}
+          held={held}
+          onCommit={commitValue}
+          onClose={onClose}
+        />
+      </PropertyFieldRow>
+    );
+  }
+
+  if ((kind === "date" || kind === "datetime") && typeof value === "string") {
+    const formatted = kind === "datetime" ? formatIsoDateTime(value) : formatIsoDate(value);
+    return (
+      <PropertyFieldRow
+        fieldId={fieldKey}
+        labelSlot={labelSlot}
+        summary={<span className="tabular-nums">{formatted}</span>}
+        open={open}
+        onToggle={() => {
+          if (editable) onToggle();
+        }}
+        valueAriaLabel={t`Value of ${fieldKey}`}
+        valueButtonRef={bindValueRef}
+        footer={duplicateFooter}
+        dataExitDown={isLast}
+      >
+        <InlineDateField
+          withTime={kind === "datetime"}
+          fieldKey={fieldKey}
+          value={value}
+          editable={editable}
+          held={held}
+          onCommit={commitValue}
+          onClose={onClose}
+        />
+      </PropertyFieldRow>
+    );
+  }
+
+  if (kind === "number" && typeof value === "number") {
+    return (
+      <PropertyFieldRow
+        fieldId={fieldKey}
+        labelSlot={labelSlot}
+        summary={<span className="tabular-nums">{String(value)}</span>}
+        open={open}
+        onToggle={() => {
+          if (editable) onToggle();
+        }}
+        valueAriaLabel={t`Value of ${fieldKey}`}
+        valueButtonRef={bindValueRef}
+        footer={duplicateFooter}
+        dataExitDown={isLast}
+      >
+        <InlineNumberField
+          value={value}
+          ariaLabel={t`Value of ${fieldKey}`}
+          editable={editable}
+          held={held}
+          allowClear
+          onCommit={(next) => commitValue(next)}
+          onClear={() => commitValue("")}
+          onClose={onClose}
+        />
+      </PropertyFieldRow>
+    );
+  }
+
+  const stringValue = typeof value === "string" ? value : "";
+  const startedEmpty = value === null || stringValue === "";
+
   return (
-    <div data-property-row={fieldKey} data-exit-down={isLast ? "" : undefined}>
-      <div className="grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-1">
-        <div className="flex min-w-0 items-center gap-1">
-          {editable ? (
-            <PropertyMenu
-              fieldKey={fieldKey}
-              value={value}
-              kind={kind}
-              held={held}
-              onPickKind={(next) => commitValue(convertPropertyValue(value, next))}
-              onCut={async () => {
-                await copy();
-                onRemove();
-              }}
-              onCopy={copy}
-              onPaste={onPaste}
-              onRemove={onRemove}
-            />
-          ) : (
-            <PropertyKindIcon kind={kind} fieldKey={fieldKey} className="mx-[5px]" />
-          )}
-          {editable && allowRename && kind !== "complex" ? (
-            <PropertyKeyInput
-              editor={editor}
-              fieldKey={fieldKey}
-              existingKeys={existingKeys}
-              keySuggestions={keySuggestions ?? []}
-              held={held}
-              inputRef={firstFocusRef}
-              duplicateId={duplicateId}
-              onDuplicateChange={setDuplicateRename}
-              onCommit={commitRename}
-            />
-          ) : (
-            <span className="truncate px-1.5 text-xs text-muted-foreground">{fieldKey}</span>
-          )}
-        </div>
+    <PropertyFieldRow
+      fieldId={fieldKey}
+      labelSlot={labelSlot}
+      summary={stringValue.trim() || t`Empty`}
+      mutedSummary={!stringValue.trim()}
+      clampLines={2}
+      open={open}
+      onToggle={() => {
+        if (editable) onToggle();
+      }}
+      valueAriaLabel={t`Value of ${fieldKey}`}
+      valueButtonRef={bindValueRef}
+      footer={duplicateFooter}
+      dataExitDown={isLast}
+    >
+      <InlineTextField
+        value={stringValue}
+        multiline
+        placeholder={t`Empty`}
+        ariaLabel={t`Value of ${fieldKey}`}
+        editable={editable}
+        held={held}
+        onCommit={(next) => {
+          if (value === null && next === "") return true;
+          const coerced = startedEmpty ? valueFromFirstText(next) : next;
+          return commitValue(coerced);
+        }}
+        onClose={onClose}
+      />
+    </PropertyFieldRow>
+  );
+}
 
-        <div className="min-w-0 @max-sm/properties:pl-6">
-          {kind === "boolean" && typeof value === "boolean" ? (
-            <div className="flex items-center px-1.5 py-0.5">
-              <Switch
-                ref={bindValueRef}
-                aria-label={t`Value of ${fieldKey}`}
-                checked={value}
-                disabled={!editable}
-                aria-readonly={held || undefined}
-                onCheckedChange={(checked) => commitValue(checked)}
-              />
-            </div>
-          ) : kind === "list" && isPrimitiveList(value) ? (
-            <PropertyListField
-              editor={editor}
-              fieldKey={fieldKey}
-              values={value}
-              suggestions={listSuggestions}
-              editable={editable}
-              held={held}
-              inputRef={bindValueRef}
-              onCommit={commitValue}
-            />
-          ) : (kind === "date" || kind === "datetime") && typeof value === "string" ? (
-            <PropertyDateInput
-              withTime={kind === "datetime"}
-              fieldKey={fieldKey}
-              value={value}
-              editable={editable}
-              held={held}
-              inputRef={bindValueRef}
-              onCommit={commitValue}
-            />
-          ) : kind === "number" && typeof value === "number" ? (
-            <PropertyNumberInput
-              fieldKey={fieldKey}
-              value={value}
-              editable={editable}
-              held={held}
-              inputRef={bindValueRef}
-              onCommit={commitValue}
-            />
-          ) : kind === "text" && (value === null || typeof value === "string") ? (
-            <PropertyTextInput
-              editor={editor}
-              fieldKey={fieldKey}
-              value={value}
-              editable={editable}
-              held={held}
-              inputRef={bindValueRef}
-              write={write}
-              onTypingChange={setTypingText}
-            />
-          ) : (
-            <span className="block truncate px-1.5 py-1 text-xs text-muted-foreground">
-              <Trans>An Agent can change this</Trans>
-            </span>
-          )}
-        </div>
-      </div>
+function InlineDocumentListField({
+  editor,
+  fieldKey,
+  values,
+  suggestions,
+  editable,
+  held,
+  onCommit,
+  onClose,
+}: {
+  editor: Editor;
+  fieldKey: string;
+  values: readonly (string | number | boolean)[];
+  suggestions?: readonly string[];
+  editable: boolean;
+  held: boolean;
+  onCommit: (next: (string | number | boolean)[]) => boolean;
+  onClose: CloseField;
+}) {
+  const initialRef = useRef(values);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-      {duplicateRename ? (
-        <p
-          id={duplicateId}
-          role="status"
-          className="mt-0.5 pl-5 text-xs leading-4 text-warning-ink"
-        >
-          <Trans>Already used</Trans>
-        </p>
-      ) : null}
-    </div>
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const handleBlur = (event: FocusEvent<HTMLFieldSetElement>) => {
+    if (
+      event.relatedTarget instanceof HTMLElement &&
+      event.relatedTarget.closest(
+        "[data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [role='listbox']",
+      )
+    ) {
+      return;
+    }
+    if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
+      onClose({ restoreFocus: false });
+    }
+  };
+
+  return (
+    <fieldset
+      onBlur={handleBlur}
+      className="m-0 rounded-md border border-border-subtle bg-ink-fill px-1.5 py-0.5 transition-colors focus-within:border-focus [&_input]:border-0 [&_input]:bg-transparent [&_input]:shadow-none [&_input]:outline-none [&_input]:ring-0"
+    >
+      <PropertyListField
+        editor={editor}
+        fieldKey={fieldKey}
+        values={values}
+        suggestions={suggestions}
+        editable={editable}
+        held={held}
+        inputRef={(el) => {
+          inputRef.current = el;
+        }}
+        onCommit={onCommit}
+        onEmptyEnter={() => onClose({ restoreFocus: true })}
+        onEmptyEscape={() => {
+          if (JSON.stringify(values) !== JSON.stringify(initialRef.current)) {
+            onCommit([...initialRef.current]);
+          }
+          onClose({ restoreFocus: true });
+        }}
+      />
+    </fieldset>
+  );
+}
+
+function InlineDateField({
+  withTime,
+  fieldKey,
+  value,
+  editable,
+  held,
+  onCommit,
+  onClose,
+}: {
+  withTime: boolean;
+  fieldKey: string;
+  value: string;
+  editable: boolean;
+  held: boolean;
+  onCommit: (next: JsonValue) => boolean;
+  onClose: CloseField;
+}) {
+  const initialRef = useRef(value);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <input
+      ref={inputRef}
+      type={withTime ? "datetime-local" : "date"}
+      value={value}
+      aria-label={t`Value of ${fieldKey}`}
+      readOnly={held}
+      disabled={!editable}
+      onChange={(event) => {
+        if (!editable || held) return;
+        onCommit(event.target.value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (value !== initialRef.current) onCommit(initialRef.current);
+          onClose({ restoreFocus: true });
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          onClose({ restoreFocus: true });
+        }
+      }}
+      onBlur={(event) => {
+        if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
+          onClose({ restoreFocus: false });
+        }
+      }}
+      className={cn(
+        PROPERTY_INLINE_INPUT_CLASS,
+        "w-auto max-w-full tabular-nums max-md:min-h-10 coarse:min-h-10",
+      )}
+    />
   );
 }
 
@@ -666,238 +919,6 @@ function PropertyKeyInput({
         }
       }}
       className={KEY_INPUT_CLASS}
-    />
-  );
-}
-
-function PropertyTextInput({
-  editor,
-  fieldKey,
-  value,
-  editable,
-  held,
-  inputRef,
-  write,
-  onTypingChange,
-  onUnaddressable,
-}: {
-  editor: Editor;
-  fieldKey: string;
-  value: string | null;
-  editable: boolean;
-  held: boolean;
-  inputRef?: (el: HTMLTextAreaElement | null) => void;
-  write: PropertiesWrite;
-  onTypingChange: (typing: boolean) => void;
-  onUnaddressable?: (unaddressable: boolean) => void;
-}) {
-  const stringValue = value ?? "";
-  const startedEmptyRef = useRef(false);
-  const { ref, onKeyDown, onFocus, onBlur, ...handlers } = useSyncedTextField<
-    HTMLTextAreaElement,
-    readonly PropertyEntry[],
-    readonly PropertyChange[]
-  >({
-    editor,
-    read: (latest) => {
-      const current = latest.find(([key]) => key === fieldKey)?.[1];
-      return typeof current === "string" ? current : "";
-    },
-    changes: (latest, next) => {
-      const current = latest.find(([key]) => key === fieldKey)?.[1];
-      return [
-        {
-          kind: "set",
-          path: [fieldKey],
-          value: current === null && next === "" ? null : next,
-        },
-      ];
-    },
-    value: stringValue,
-    write,
-    onUnaddressable,
-  });
-
-  // A textarea, so a value with line breaks shows and edits them instead of losing them.
-  return (
-    <textarea
-      {...handlers}
-      ref={(el) => {
-        ref.current = el;
-        inputRef?.(el);
-      }}
-      rows={1}
-      defaultValue={stringValue}
-      placeholder={t`Empty`}
-      aria-label={t`Value of ${fieldKey}`}
-      readOnly={held}
-      disabled={!editable}
-      onFocus={() => {
-        startedEmptyRef.current = stringValue === "";
-        onTypingChange(true);
-        onFocus();
-      }}
-      onBlur={() => {
-        if (startedEmptyRef.current && editable && !held) {
-          write(
-            (latest) => {
-              const current = latest.find(([key]) => key === fieldKey)?.[1];
-              const first = typeof current === "string" ? valueFromFirstText(current) : current;
-              return typeof first === "string" || first === undefined
-                ? []
-                : [{ kind: "set", path: [fieldKey], value: first }];
-            },
-            { discrete: false },
-          );
-        }
-        onTypingChange(false);
-        onBlur();
-      }}
-      onKeyDown={(event) => {
-        const el = event.currentTarget;
-        if (event.key === "Enter" && !event.shiftKey && !el.value.includes("\n")) {
-          // Shift+Enter starts a second line; plain Enter adds lines only once there are some.
-          if (!event.nativeEvent.isComposing) {
-            event.preventDefault();
-            el.blur();
-          }
-          return;
-        }
-        if (event.key === "ArrowDown" && el.value.indexOf("\n", el.selectionEnd) !== -1) {
-          event.stopPropagation();
-          return;
-        }
-        onKeyDown(event);
-      }}
-      className={cn(ROW_INPUT_CLASS, "block resize-none overflow-hidden")}
-    />
-  );
-}
-
-function PropertyNumberInput({
-  fieldKey,
-  value,
-  editable,
-  held,
-  inputRef,
-  onCommit,
-}: {
-  fieldKey: string;
-  value: number;
-  editable: boolean;
-  held: boolean;
-  inputRef?: (el: HTMLInputElement | null) => void;
-  onCommit: (next: JsonValue) => boolean;
-}) {
-  const formatted = String(value);
-  const [draft, setDraft] = useState(formatted);
-  const [prevFormatted, setPrevFormatted] = useState(formatted);
-  const [invalid, setInvalid] = useState(false);
-
-  if (prevFormatted !== formatted) {
-    setPrevFormatted(formatted);
-    setDraft(formatted);
-    if (invalid) setInvalid(false);
-  }
-
-  const commit = (): boolean => {
-    if (!editable || held) {
-      setDraft(formatted);
-      setInvalid(false);
-      return true;
-    }
-    if (draft === formatted) {
-      setInvalid(false);
-      return true;
-    }
-    if (draft.trim() === "") {
-      setInvalid(false);
-      return onCommit("");
-    }
-    const parsed = parseNumberInput(draft);
-    if (parsed === null) {
-      setInvalid(true);
-      return false;
-    }
-    if (Object.is(parsed, value)) {
-      setDraft(formatted);
-      setInvalid(false);
-      return true;
-    }
-    const ok = onCommit(parsed);
-    setInvalid(false);
-    if (!ok) setDraft(formatted);
-    return true;
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (commit()) event.currentTarget.blur();
-      return;
-    }
-    if (event.key === "Escape" && draft !== formatted) {
-      event.preventDefault();
-      setDraft(formatted);
-      setInvalid(false);
-      return;
-    }
-    if (draft !== formatted && isEditorUndoKey(event)) {
-      event.stopPropagation();
-    }
-  };
-
-  return (
-    <input
-      ref={inputRef}
-      type="text"
-      inputMode="decimal"
-      value={draft}
-      aria-label={t`Value of ${fieldKey}`}
-      aria-invalid={invalid || undefined}
-      readOnly={held}
-      disabled={!editable}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        if (invalid) setInvalid(false);
-      }}
-      onBlur={commit}
-      onKeyDown={handleKeyDown}
-      className={cn(ROW_INPUT_CLASS, "tabular-nums")}
-    />
-  );
-}
-
-function PropertyDateInput({
-  withTime,
-  fieldKey,
-  value,
-  editable,
-  held,
-  inputRef,
-  onCommit,
-}: {
-  withTime: boolean;
-  fieldKey: string;
-  value: string;
-  editable: boolean;
-  held: boolean;
-  inputRef?: (el: HTMLInputElement | null) => void;
-  onCommit: (next: JsonValue) => boolean;
-}) {
-  return (
-    <input
-      ref={inputRef}
-      type={withTime ? "datetime-local" : "date"}
-      value={value}
-      aria-label={t`Value of ${fieldKey}`}
-      readOnly={held}
-      disabled={!editable}
-      onChange={(event) => {
-        if (!editable || held) return;
-        onCommit(event.target.value);
-      }}
-      className={cn(ROW_INPUT_CLASS, "w-auto max-w-full tabular-nums")}
     />
   );
 }

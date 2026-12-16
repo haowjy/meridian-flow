@@ -3,12 +3,12 @@ import {
   Braces,
   Calendar,
   CalendarClock,
+  CheckSquare,
   CornerUpRight,
   Hash,
   List,
   type LucideIcon,
   Tags,
-  ToggleLeft,
 } from "lucide-react";
 import type { PropertyKind } from "@/core/properties/property-kind";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ export const PROPERTY_KIND_ICONS: Record<PropertyKind, LucideIcon> = {
   text: AlignLeft,
   list: List,
   number: Hash,
-  boolean: ToggleLeft,
+  boolean: CheckSquare,
   date: Calendar,
   datetime: CalendarClock,
   complex: Braces,
