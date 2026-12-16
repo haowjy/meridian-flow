@@ -43,26 +43,22 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   or unsaved changes). Warn about names against the whole resulting saved
   catalog, after the packages settle. Files queries compare Live document text with
   that Save, not with what a new Save would publish.
-- Save takes a coherent tree/text cut. Undo merges toward the previous
-  Save under the same owner key and adds its own Save record atomically.
-  It never creates/deletes files or overwrites concurrent edits in conflict.
-  The standalone Save action needs a predecessor; import receipt Undo can
-  revert a first Save to no published revision. Only the latest Save can be
-  reverted, and the import receipt owns the tree inverse. Publish
-  the agent-files hint after commit even if no document changed. An
+- Save takes a coherent tree/text cut. A file Save compiles the selected file
+  with the other files from the last Save, not other Live edits. Package Save
+  takes the whole Live package. A publication Undo moves the pointer back only
+  if that Save is still current, without rewriting Live text or chat bindings.
+  Publish the agent-files hint after commit even if no document changed. An
   acknowledged room batch can be in memory before its durable content
-  sequence advances. Reads that plan package actions must not reuse text
-  cached under that sequence while the room has buffered writes.
-- Discard uses the same text change set as the files query, with the last
-  Save as its target. Take upstream's uses the import's taken baseline.
-  Neither publishes. Plan before locking; under the same owner key as Save,
-  merge the change into the current text, keep obstructions and unreadable
-  files (including binaries), and touch only the proposed document identities.
-  New files go to Trash; missing files are recreated. Undo merges back what
-  Revert actually wrote and restores its exact Trash delete IDs; it never
-  reconstructs those files from text or deletes an edited recreation. The
-  original outcome is immutable; a done Undo that names it consumes the inverse
-  under that same owner key.
+  sequence advances; don't reuse cached durable text while writes are buffered.
+- Discard uses the last Save as its target; Take upstream's uses the taken
+  baseline. Neither publishes. Plan before locking; under the owner key, merge
+  against current text, keep obstructions, and touch only the proposed identities.
+- The actor's action outcome holds the inverse: actual before/after text,
+  identities of newly created files, and exact Trash delete IDs. Only Save puts
+  a publication pointer in it. Undo consumes the inverse under the same owner key
+  as the write, so replay can't apply it again. Public command reads must never
+  expose the inverse itself: it can contain text from a Space the actor has since
+  lost access to. Neither copy nor export carries a command outcome.
 
 ## Resolution and bindings
 
@@ -107,22 +103,21 @@ Import, dependency, baseline and Update behavior lives in
   stem occupies its tree name, but Mars and archives address the file with
   one `.md` suffix. Non-Markdown package files remain literal source. Compare
   Markdown in the shared serializer's written-link spelling, never using
-  workspace or export aliases. Bind links to files already in the package
-  plan or tree; missing paths stay literal instead of registering an ahead
-  reference in a Space that may not own the package. Normalize the upstream map after Mars
+  workspace or export aliases. Normalize the upstream map after Mars
   relocates files so a new import compares equal to its taken baseline.
-  Revert and Update apply a three-way block merge to the existing room, and
-  their inverses use actual text changed, not the requested target. Package
-  merges use the room's ordinary update batch, with removals marked not to
-  linger under an editor's caret; unseen concurrent typing still survives.
+  Update plans replacements only for files that still match the old baseline;
+  it moves the baseline even for files it leaves alone. The write merges only
+  to protect typing after the plan. Unresolved package links stay literal both
+  when creating rooms and merging into them. Re-import uses the same version plan and write
+  rather than publishing the Live package as a side effect.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
   re-translates a pinned import at the same commit. Folders left empty by an
   Update's deletions go with them.
 - Prepare new rooms before taking the level key, then recheck placement and
-  dependency facts (graph edits replan; typing doesn't). Undo a complete update
-  group or none, recording what Update actually changed so Undo merges the
-  inverse without overwriting later edits.
+  dependency facts (graph edits replan; typing doesn't). An action's inverse
+  covers the full group; obstructed paths keep later work, not the requested
+  inverse. An emptied folder's Trash ID restores the tree it removed.
 - Fetch cache keys must include credential scope and full pin; a shared budget
   covers downloads and inflation across dependencies. Never send GitHub API
   credentials to codeload or another host, and never let rejected paths or links
@@ -139,14 +134,11 @@ Import, dependency, baseline and Update behavior lives in
   Staging expires independently of retained baselines and command outcomes. An upload is a chosen import, not an upstream or a dependency.
   Its resolver-only identity answers from the supplied tree or retained baseline
   and is never fetched. The baseline still marks which files changed.
-- A receipt is scoped by actor, destination, and operation ID and committed
-  alongside its effects. The command outcome alone answers replay; the receipt
-  only holds the inverse. Undo restores the
-  previous published revision (or none), and reverses actual file writes in
-  one tree change. Delete only untouched created files of the same identity;
-  merge replaced provenance, keep edited drafts and their manifest, and skip
-  dependencies a remaining chosen package still needs. A later Save in the
-  group ends the offer, rather than undoing that Save.
+- Review reads both editable levels and defaults to the existing copy when
+  the preferred level has none. Selecting a separate copy is explicit; the
+  journal stores the reviewed destination and never switches it during delivery.
+  Initial Import publishes; Undo Import only changes Live. Save the remaining
+  Live package (or its deletion) to change what new chats use.
 - Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
   don't edit the bundle. Only automatic grant uses offline sources; mark the
   grant before importing so a failure never fails sign-in or retries on each

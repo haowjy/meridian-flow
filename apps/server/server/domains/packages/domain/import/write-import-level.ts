@@ -52,15 +52,24 @@ export async function writeImportLevel<T>(
   runWrite: RunWrite<T>,
   plan: (here: ImportLevel, live: LevelFiles) => Promise<WritePlan<T> | { answer: T }>,
   { dependencies = false } = {},
-): Promise<T | ReturnType<typeof failImport>> {
-  for (let attempt = 0; attempt < 5; attempt++) {
+): Promise<T> {
+  for (;;) {
     const live = await levelFiles.read(scope);
     const here = levelImports(scope.level, live);
     const step = await plan(here, live);
     if ("answer" in step) return step.answer;
     const { files, pruneFolders, recheck, finish } = step;
     // Fetching upstream and binding new rooms must finish before taking the level write key.
-    const prepared = await levelFiles.prepareFiles({ ...scope, files, pruneFolders });
+    const prepared = await levelFiles.prepareFiles({
+      ...scope,
+      files: Object.fromEntries(
+        Object.entries(files).map(([path, edit]) => [
+          path,
+          { ...edit, documentId: live.documentIds?.get(path) },
+        ]),
+      ),
+      pruneFolders,
+    });
     const outcome = await runWrite(async () => {
       const live = await levelFiles.read(scope);
       const current = levelImports(scope.level, live);
@@ -71,5 +80,4 @@ export async function writeImportLevel<T>(
     });
     if (outcome !== undefined) return outcome;
   }
-  return failImport("level-changed", "The import graph kept changing. Try again.");
 }

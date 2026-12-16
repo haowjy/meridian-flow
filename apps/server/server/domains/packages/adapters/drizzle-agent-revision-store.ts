@@ -6,7 +6,7 @@ import {
   agentPackageSaves,
   threadAgentBindings,
 } from "@meridian/database/schema";
-import { and, desc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import {
   AgentSourceError,
@@ -60,16 +60,13 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
   const saveOf = (
     row: typeof agentPackageSaves.$inferSelect,
     digest: string | null,
-    hasPrevious = false,
   ): PackageSave => ({
     id: row.id,
     folder: row.folder,
     packageRevisionId: row.packageRevisionId,
     contentDigest: digest,
     createdAt: row.createdAt,
-    undoneSaveId: row.undoneSaveId,
     savedBy: row.savedBy,
-    hasPrevious,
   });
   const latestOf = async (owner: SaveOwner, folder: string) => {
     const [row] = await db()
@@ -115,14 +112,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
       const digest = sourceDigest({ coordinate, files });
       await keep(coordinate, digest, files);
       return digest;
-    },
-    async readSourceAt(coordinate) {
-      const [row] = await db()
-        .select()
-        .from(agentPackageRevisions)
-        .where(eq(agentPackageRevisions.coordinate, coordinate))
-        .limit(1);
-      return row && snapshotOf(row);
     },
     async readSourceByDigest(coordinate, digest) {
       const row = await sourceByDigest(coordinate, digest);
@@ -189,7 +178,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
               folder,
               packageRevisionId: publish.packageRevisionId,
               savedBy: publish.savedBy,
-              undoneSaveId: publish.undoneSaveId,
             })
             .returning();
           return {
@@ -199,7 +187,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
               publish.contentDigest !== undefined
                 ? publish.contentDigest
                 : await digestOf(row.packageRevisionId),
-              Boolean(latest),
             ),
           };
         },
@@ -217,7 +204,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
         .selectDistinctOn([agentPackageSaves.folder], {
           save: agentPackageSaves,
           digest: agentPackageRevisions.contentDigest,
-          hasPrevious: sql<boolean>`lead(${agentPackageSaves.seq}) over (partition by ${agentPackageSaves.folder} order by ${agentPackageSaves.seq} desc) is not null`,
         })
         .from(agentPackageSaves)
         .leftJoin(
@@ -226,70 +212,7 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
         )
         .where(ownerIs(owner))
         .orderBy(agentPackageSaves.folder, desc(agentPackageSaves.seq));
-      const undos = await db()
-        .select({ folder: agentPackageSaves.folder, undone: agentPackageSaves.undoneSaveId })
-        .from(agentPackageSaves)
-        .where(and(ownerIs(owner), isNotNull(agentPackageSaves.undoneSaveId)));
-      return rows.map((row) => ({
-        ...saveOf(row.save, row.digest, row.hasPrevious),
-        undoneSaveIds: undos
-          .filter((undo) => undo.folder === row.save.folder)
-          .map((undo) => undo.undone as string),
-      }));
-    },
-    async undoSave(owner, saveId, restore, { allowFirst = false } = {}) {
-      return runInDrizzleTransaction(
-        database,
-        {
-          label: "agent.undo_save",
-          writeKeys:
-            "userId" in owner ? { accounts: [owner.userId] } : { projects: [owner.projectId] },
-        },
-        async () => {
-          const [target] = await db()
-            .select()
-            .from(agentPackageSaves)
-            .where(and(eq(agentPackageSaves.id, saveId), ownerIs(owner)));
-          if (!target) return undefined;
-          const latest = (await latestOf(owner, target.folder)) as PackageSave;
-          const [undo] = await db()
-            .select({ id: agentPackageSaves.id })
-            .from(agentPackageSaves)
-            .where(and(ownerIs(owner), eq(agentPackageSaves.undoneSaveId, saveId)))
-            .limit(1);
-          if (undo) return { current: latest, undone: null, reason: "already-undone" };
-          if (latest.id !== target.id)
-            return { current: latest, undone: null, reason: "later-save" };
-          const [before] = await db()
-            .select()
-            .from(agentPackageSaves)
-            .where(
-              and(
-                ownerIs(owner),
-                eq(agentPackageSaves.folder, target.folder),
-                lt(agentPackageSaves.seq, target.seq),
-              ),
-            )
-            .orderBy(desc(agentPackageSaves.seq))
-            .limit(1);
-          if ((!before && !allowFirst) || target.undoneSaveId)
-            return { current: latest, undone: null, reason: "not-undoable" };
-          const undone = saveOf(target, await digestOf(target.packageRevisionId));
-          await restore(
-            undone,
-            before ? saveOf(before, await digestOf(before.packageRevisionId)) : null,
-          );
-          const current = await store.savePackage(
-            owner,
-            target.folder,
-            before?.packageRevisionId ?? null,
-            {
-              undoneSaveId: saveId,
-            },
-          );
-          return { current, undone };
-        },
-      );
+      return rows.map((row) => saveOf(row.save, row.digest));
     },
     async readSavedRevision(userId, projectId, id) {
       const [row] = await db()

@@ -222,12 +222,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "undone_save_id": {
-          "name": "undone_save_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "saved_by": {
           "name": "saved_by",
           "type": "text",

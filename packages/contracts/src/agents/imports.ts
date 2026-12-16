@@ -43,11 +43,14 @@ const projectLevelError = {
   path: ["projectId"],
   message: "A project import needs a projectId",
 };
-const inspectFields = { ...importTargetFields, includeTree: z.boolean().optional() };
+const inspectFields = {
+  ...importTargetFields,
+  includeTree: z.boolean().optional(),
+  keepLevel: z.boolean().optional(),
+};
 const importFields = {
   ...importTargetFields,
   selection: z.array(z.string().min(1)).optional(),
-  operationId: z.uuid().optional(),
 };
 export const inspectImportRequestSchema = z
   .union([
@@ -79,14 +82,6 @@ export const importCommandRequestSchema = z
   });
 export type ImportCommandRequest = z.infer<typeof importCommandRequestSchema>;
 
-export const undoImportRequestSchema = z
-  .strictObject({
-    projectId: agentsProjectIdSchema.optional(),
-    level: agentsLevelSchema,
-    undo: z.uuid(),
-  })
-  .refine(projectLevelCheck, projectLevelError);
-
 export const importFetchFailureSchema = z.object({
   ok: z.literal(false),
   error: z.object({ code: z.string(), message: z.string() }),
@@ -116,6 +111,8 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
     ok: z.literal(true),
     pin: pinSchema,
     title: z.string(),
+    level: agentsLevelSchema,
+    existing: z.array(z.object({ level: agentsLevelSchema, version: z.string().nullable() })),
     folder: z.string(),
     plugin: z.string().nullable(),
     plugins: z.array(z.object({ name: z.string(), description: z.string() })),
@@ -141,11 +138,25 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
   }),
 ]);
 
+const packageUpdateSchema = z.object({
+  folder: z.string(),
+  replaced: z.array(z.string()),
+  created: z.array(z.string()),
+  deleted: z.array(z.string()),
+  keptEdited: z.array(z.string()),
+  keptDeleted: z.array(z.string()),
+  keptNewCollision: z.array(z.string()),
+  keptUpstreamRemoved: z.array(z.string()),
+  skipped: z.array(z.string()),
+});
+
 export const importPackageResponseSchema = z.discriminatedUnion("ok", [
   importFetchFailureSchema,
   z.object({
     ok: z.literal(true),
-    undo: z.string().optional(),
+    status: z.enum(["imported", "updated", "up-to-date"]),
+    folder: z.string(),
+    updates: z.array(packageUpdateSchema).optional(),
     packages: z.array(
       z.object({
         level: saveOutcomeSchema.shape.level,
@@ -173,19 +184,6 @@ export const updateImportRequestSchema = z
     path: ["projectId"],
     message: "A project update needs a projectId",
   });
-export const undoUpdateRequestSchema = updateImportRequestSchema;
-
-const packageUpdateSchema = z.object({
-  folder: z.string(),
-  replaced: z.array(z.string()),
-  created: z.array(z.string()),
-  deleted: z.array(z.string()),
-  keptEdited: z.array(z.string()),
-  keptDeleted: z.array(z.string()),
-  keptNewCollision: z.array(z.string()),
-  keptUpstreamRemoved: z.array(z.string()),
-  skipped: z.array(z.string()),
-});
 
 export const updateImportResponseSchema = z.union([
   importFetchFailureSchema,
@@ -197,11 +195,6 @@ export const updateImportResponseSchema = z.union([
   }),
 ]);
 
-export const undoUpdateResponseSchema = z.discriminatedUnion("ok", [
-  importFetchFailureSchema,
-  z.object({ ok: z.literal(true), packages: z.array(z.string()) }),
-]);
-
 export const upstreamFileResponseSchema = z.object({
   text: z.string().nullable(),
   commit: z.string().nullable(),
@@ -210,16 +203,7 @@ export const upstreamFileResponseSchema = z.object({
 
 export type UpdateImportRequest = z.infer<typeof updateImportRequestSchema>;
 export type UpdateImportResponse = z.infer<typeof updateImportResponseSchema>;
-export type UndoUpdateRequest = z.infer<typeof undoUpdateRequestSchema>;
-export type UndoUpdateResponse = z.infer<typeof undoUpdateResponseSchema>;
 export type UpstreamFileResponse = z.infer<typeof upstreamFileResponseSchema>;
-
-export const undoImportResponseSchema = z.discriminatedUnion("ok", [
-  importFetchFailureSchema,
-  z.object({ ok: z.literal(true), keptEdits: z.boolean() }),
-]);
-export type UndoImportRequest = z.infer<typeof undoImportRequestSchema>;
-export type UndoImportResponse = z.infer<typeof undoImportResponseSchema>;
 
 export const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
   ".git",

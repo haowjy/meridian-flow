@@ -1,30 +1,25 @@
-import { isDeepStrictEqual } from "node:util";
 import type {
   ImportFetchFailure,
   ImportPackageRequest,
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
-  UndoImportRequest,
 } from "@meridian/contracts/agents";
-import type {
-  AgentLevelFiles,
-  ApplyFilesInput,
-  LevelFiles,
-} from "../../ports/agent-level-files.js";
+import type { AgentLevelFiles } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
-import { losesRestriction, sourceDigest } from "../compile-package.js";
+import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
+import { fileInverse, type PackageAction } from "../package-inverse.js";
 import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
-import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import type { BaselineLoader } from "./import-baseline.js";
 import { IMPORT_TRANSLATOR } from "./import-files.js";
-import { importReceipts } from "./import-receipt.js";
-import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
+import type { ImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { destination, levelImports } from "./level-imports.js";
+import { planPackageVersion, planVersionWrites } from "./plan-package-version.js";
 import { previewImport } from "./preview-import.js";
 import { resolvedContent, resolveLevel } from "./resolve-level.js";
 
@@ -55,55 +50,10 @@ async function readTree(
 }
 
 type Files = Record<string, string>;
-type ImportPlan = {
-  record: ImportRecord;
-  title: string;
-  baseline: Files;
-  creates: Files;
-  root?: true;
-};
-
 function extendSelection(prior: ImportRecord | undefined, request?: readonly string[]) {
   if (request === undefined || ((prior?.url || prior?.upload) && prior.items === undefined))
     return undefined;
   return [...new Set([...(prior?.items ?? []), ...request])].sort();
-}
-
-function placePlans({ occupied, held }: Level, plans: ImportPlan[]) {
-  const used = new Set(occupied);
-  return plans.map((plan) => {
-    const prior = held.get(plan.record.name);
-    return {
-      ...plan,
-      prior,
-      folderName: prior?.record ? prior.folderName : destination(used, plan.record.name),
-    };
-  });
-}
-
-function writesFor(level: Level, live: LevelFiles, plans: ImportPlan[]) {
-  const changes: ApplyFilesInput["files"] = {};
-  const writes: Array<{ folder: string; files: Files }> = [];
-  for (const { record, baseline, creates, root, prior, folderName } of placePlans(level, plans)) {
-    const folder = folderOf(folderName);
-    const target = writeImportRecord(record);
-    let changed = false;
-    for (const [path, text] of Object.entries(creates)) {
-      const key = folder + path;
-      if (Object.hasOwn(live.files, key) || Object.hasOwn(live.problems, key)) continue;
-      changes[key] = { target: text };
-      changed = true;
-    }
-    if (prior?.text !== target) {
-      changes[folder + IMPORT_RECORD_PATH] = {
-        base: prior?.record ? prior.text : undefined,
-        target,
-      };
-      changed = true;
-    }
-    if (root || changed) writes.push({ folder, files: baseline });
-  }
-  return { changes, writes };
 }
 
 export function createPackageImporter(deps: {
@@ -111,19 +61,16 @@ export function createPackageImporter(deps: {
   levelFiles: AgentLevelFiles;
   baseline: BaselineLoader;
   settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
-  onSaved?: Parameters<typeof createPackageSaver>[0]["onSaved"];
   preview: Parameters<typeof previewImport>[0];
 }) {
   const { levelFiles, store, baseline: loadBaseline, settlePackages } = deps;
-
-  const receipts = importReceipts(store, levelFiles);
 
   async function planImport(
     fetcher: PackageFetcher,
     budget: FetchBudget,
     tree: FetchedTree,
     source: ReturnType<typeof importSource>,
-    { held }: Level,
+    { held, occupied }: Level,
     request: InspectImportRequest | ImportPackageRequest,
   ) {
     const prior = held.get(source.name)?.record;
@@ -152,41 +99,24 @@ export function createPackageImporter(deps: {
         translator: IMPORT_TRANSLATOR,
       },
     };
-    async function plan(
-      record: ImportRecord,
-      title: string,
-      files: Files,
-      root?: true,
-    ): Promise<ImportPlan> {
-      const prior = held.get(record.name)?.record;
-      const was =
-        prior &&
-        prior.taken.commit === record.taken.commit &&
-        prior.taken.url === record.taken.url &&
-        prior.taken.subpath === record.taken.subpath
-          ? await loadBaseline(prior.taken.baseline)
-          : undefined;
-      const baseline = { ...was, ...files };
+    const used = new Set(occupied);
+    async function plan(record: ImportRecord, title: string, upstream: Files) {
+      const prior = held.get(record.name);
+      const folderName = prior?.record ? prior.folderName : destination(used, record.name);
+      const baseline = await loadBaseline(prior?.record?.taken.baseline);
       return {
-        record: {
-          ...record,
-          taken: {
-            ...record.taken,
-            baseline: sourceDigest({ coordinate: UPSTREAM_COORDINATE, files: baseline }),
-          },
-        },
+        ...planPackageVersion({
+          prior: prior?.record ? prior : undefined,
+          record,
+          baseline: prior?.record ? (baseline ?? null) : {},
+          upstream,
+          folder: folderOf(folderName),
+        }),
+        folderName,
         title,
-        baseline,
-        creates:
-          root || !was
-            ? files
-            : Object.fromEntries(
-                Object.entries(files).filter(([path]) => !Object.hasOwn(was, path)),
-              ),
-        root,
       };
     }
-    const { dependencies, root, unresolved } = await resolveLevel({
+    const { dependencies, root, unresolved, reachable } = await resolveLevel({
       fetcher,
       budget,
       baseline: ({ taken }) => loadBaseline(taken.baseline),
@@ -200,13 +130,17 @@ export function createPackageImporter(deps: {
           taken: {
             ...record.taken,
             ...(root &&
-              !record.upload && { url: root.url, version: root.version, subpath: root.subpath }),
+              !record.upload && {
+                url: root.url,
+                version: root.version,
+                subpath: root.subpath,
+                content: resolvedContent(root),
+              }),
             unresolved,
           },
         },
         source.name,
         built.files,
-        true,
       ),
       ...dependencies.map(({ name, row, commit, title, files }) => {
         const prior = held.get(name)?.record;
@@ -215,13 +149,14 @@ export function createPackageImporter(deps: {
             ...prior,
             name,
             plugin: prior?.plugin ?? row.plugin,
-            taken: prior?.taken ?? {
+            taken: {
               url: row.url,
               version: row.version,
               commit,
               subpath: row.subpath,
               content: resolvedContent(row),
               translator: IMPORT_TRANSLATOR,
+              unresolved: prior?.taken.unresolved,
             },
           },
           title,
@@ -229,25 +164,22 @@ export function createPackageImporter(deps: {
         );
       }),
     ]);
-    return { plans, dropped: built.dropped };
+    return { plans, dropped: built.dropped, reachable };
   }
 
   return {
-    undoImport: (
-      userId: string,
-      request: UndoImportRequest,
-      runWrite: Parameters<typeof receipts.undo>[2],
-    ) => receipts.undo(userId, request, runWrite, deps.onSaved),
     async inspectImport({
       fetcher,
       userId,
       request,
       uploadedTree,
+      canEditSpace = true,
     }: {
       fetcher: PackageFetcher;
       userId: string;
       request: InspectImportRequest;
       uploadedTree?: UploadedTree;
+      canEditSpace?: boolean;
     }): Promise<InspectImportResponse> {
       const budget = createFetchBudget();
       const fetched = await readTree(fetcher, request, budget, uploadedTree);
@@ -257,12 +189,29 @@ export function createPackageImporter(deps: {
         hint: request.hint,
         ...("url" in request && { url: request.url }),
       });
-      const { level, projectId } = request;
-      const snapshot = await levelFiles.read({ level, userId, projectId });
-      const live = levelImports(level, snapshot);
+      const { projectId } = request;
+      const preferred = request.level === "project" && !canEditSpace ? "user" : request.level;
+      const [account, space] = await Promise.all([
+        levelFiles.read({ level: "user", userId }).then((files) => levelImports("user", files)),
+        projectId
+          ? levelFiles
+              .read({ level: "project", userId, projectId })
+              .then((files) => levelImports("project", files))
+          : undefined,
+      ]);
+      const inAccount = account.held.get(source.name)?.record;
+      const inSpace = space?.held.get(source.name)?.record;
+      const level = request.keepLevel
+        ? preferred
+        : preferred === "project" && !inSpace && inAccount
+          ? "user"
+          : preferred === "user" && !inAccount && inSpace && canEditSpace
+            ? "project"
+            : preferred;
+      const live = level === "project" && space ? space : account;
       const { plans, dropped } = await planImport(fetcher, budget, tree, source, live, request);
-      const [root, ...dependencies] = placePlans(live, plans);
-      const { changes } = writesFor(live, snapshot, plans);
+      const [root, ...dependencies] = plans;
+      const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
       const predicted = new Map<string, Files>();
       for (const [path, { target }] of Object.entries(changes)) {
         const slash = path.indexOf("/", "packages/".length);
@@ -274,6 +223,7 @@ export function createPackageImporter(deps: {
           predicted.set(name, files);
         }
         if (target !== undefined) files[path.slice(slash + 1)] = target;
+        else delete files[path.slice(slash + 1)];
       }
       const filesAt = (name: string) => predicted.get(name) ?? live.byFolder.get(name)?.files ?? {};
       const { findings, taken, capabilities } = await previewImport(deps.preview, userId, {
@@ -293,6 +243,15 @@ export function createPackageImporter(deps: {
         ok: true,
         pin: { commit: tree.commit, ref: tree.ref, path: tree.path },
         title: source.name,
+        level,
+        existing: [
+          ...(inAccount
+            ? [{ level: "user" as const, version: inAccount.taken.version ?? null }]
+            : []),
+          ...(inSpace
+            ? [{ level: "project" as const, version: inSpace.taken.version ?? null }]
+            : []),
+        ],
         folder: folderOf(root.folderName),
         plugin: source.plugin?.name ?? null,
         plugins: source.plugins,
@@ -340,35 +299,64 @@ export function createPackageImporter(deps: {
       userId: string;
       request: ImportPackageRequest;
       uploadedTree?: UploadedTree;
-      runWrite: RunWrite<ImportPackageResponse>;
-    }): Promise<ImportPackageResponse> {
-      const { level, projectId, operationId } = request;
+      runWrite: RunWrite<PackageAction<ImportPackageResponse>>;
+    }): Promise<PackageAction<ImportPackageResponse>> {
+      const { level, projectId } = request;
       const scope: ImportScope = { level, userId, projectId };
       const budget = createFetchBudget();
       const fetched = await readTree(fetcher, request, budget, uploadedTree);
-      if (!fetched.ok) return fetched;
+      if (!fetched.ok) return { response: fetched };
       const source = importSource(fetched.tree, {
         hint: request.hint,
         ...("url" in request && { url: request.url }),
       });
-      return writeImportLevel<ImportPackageResponse>(
+      return writeImportLevel<PackageAction<ImportPackageResponse>>(
         levelFiles,
         scope,
         runWrite,
-        async (here, live) => {
-          const { plans } = await planImport(fetcher, budget, fetched.tree, source, here, request);
-          const { changes, writes } = writesFor(here, live, plans);
+        async (here) => {
+          const { plans, reachable } = await planImport(
+            fetcher,
+            budget,
+            fetched.tree,
+            source,
+            here,
+            request,
+          );
+          const [root] = plans;
+          const group = await planVersionWrites(
+            here,
+            plans,
+            loadBaseline,
+            root.newFolder ? undefined : reachable,
+          );
           return {
-            files: changes,
-            recheck: (current, live) =>
-              isDeepStrictEqual({ changes, writes }, writesFor(current, live, plans)),
+            ...group,
             finish: async (written) => {
-              await Promise.all(
-                writes.map(({ files }) => store.keepSource(UPSTREAM_COORDINATE, files)),
-              );
+              const updates = await group.finish(store, written);
+              const inverse = fileInverse(written);
+              if (!root.newFolder) {
+                return {
+                  response: {
+                    ok: true,
+                    status: updates.length ? "updated" : "up-to-date",
+                    folder: root.folder,
+                    packages: [],
+                    updates,
+                  },
+                  inverse,
+                };
+              }
               const outcomes = await settlePackages(userId, {
                 projectId,
-                packages: writes.map(({ folder }) => ({ level, folder })),
+                packages: plans.flatMap(({ folder, newFolder, files }) => {
+                  if (newFolder) return [{ level, folder }];
+                  const paths = Object.keys(files).filter(
+                    (path) =>
+                      written[path]?.outcome === "created" || written[path]?.outcome === "merged",
+                  );
+                  return paths.length ? [{ level, folder, paths }] : [];
+                }),
               });
               for (const saved of outcomes) {
                 for (const [path, change] of Object.entries(written)) {
@@ -384,28 +372,32 @@ export function createPackageImporter(deps: {
                   });
                 }
               }
-              const writesByFolder = new Map(writes.map(({ folder, files }) => [folder, files]));
+              const writesByFolder = new Map(
+                plans.map(({ folder, upstream }) => [folder, upstream]),
+              );
               const response: Extract<ImportPackageResponse, { ok: true }> = {
                 ok: true,
-                packages: outcomes.map(({ textFiles: liveText, ...saved }) => {
-                  const baseline = writesByFolder.get(saved.folder);
-                  const textFiles =
-                    liveText &&
-                    baseline &&
-                    saved.findings.every((item) => item.severity !== "error")
-                      ? liveText.filter((path) => Object.hasOwn(baseline, path)).sort()
-                      : undefined;
-                  return {
-                    level,
-                    folder: saved.folder,
-                    outcome: saved,
-                    ...(textFiles?.length ? { textFiles } : {}),
-                  };
-                }),
+                status: "imported",
+                folder: root.folder,
+                packages: outcomes.map(
+                  ({ textFiles: liveText, beforePublication: _, ...saved }) => {
+                    const baseline = writesByFolder.get(saved.folder);
+                    const textFiles =
+                      liveText &&
+                      baseline &&
+                      saved.findings.every((item) => item.severity !== "error")
+                        ? liveText.filter((path) => Object.hasOwn(baseline, path)).sort()
+                        : undefined;
+                    return {
+                      level,
+                      folder: saved.folder,
+                      outcome: saved,
+                      ...(textFiles?.length ? { textFiles } : {}),
+                    };
+                  },
+                ),
               };
-              return operationId
-                ? receipts.keep(scope, operationId, response, written, writes[0].folder)
-                : response;
+              return { response, inverse };
             },
           };
         },

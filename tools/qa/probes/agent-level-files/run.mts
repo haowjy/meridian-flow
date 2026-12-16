@@ -6,8 +6,7 @@ import {
   type AgentsLevel,
   type RevertPackageRequest,
   revertPackageResponseSchema,
-  type UndoRevertRequest,
-  undoRevertResponseSchema,
+  undoAgentPackageResponseSchema,
 } from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -15,7 +14,10 @@ import { runMigrations } from "@meridian/database/migration-runner";
 import { projects, users } from "@meridian/database/schema";
 import { createAgentLevelFiles } from "../../../../apps/server/server/domains/context/index.js";
 import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.js";
-import type { ApplyFilesInput } from "../../../../apps/server/server/domains/packages/index.js";
+import type {
+  ApplyFilesInput,
+  StoredPackageAction,
+} from "../../../../apps/server/server/domains/packages/index.js";
 import {
   type TreeList,
   writeKeysForLists,
@@ -287,14 +289,41 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   const undoFiles = await apply(
     Object.fromEntries(Object.entries(fixture).map(([path, text]) => [path, { target: text }])),
   );
+  const accountId = userId as UserId;
   const save = async () => {
-    const [saved] = await app.agentCatalog.savePackages(userId, {
-      ...scope,
-      packages: [{ level, folder: undoFolder }],
-    });
+    const commandId = randomUUID() as CommandId;
+    const body = { ...scope, folder: undoFolder };
+    const action = await app.agentCommands<
+      StoredPackageAction<
+        Awaited<ReturnType<AppServices["agentCatalog"]["savePackage"]>>["response"]
+      >
+    >({ accountId, commandId, scope, kind: "agent_save", body }, (write) =>
+      write(async () => ({ ...(await app.agentCatalog.savePackage(userId, body)), scope })),
+    );
+    const [saved] = action.response.outcomes;
     assert.equal(saved.outcome, "saved", JSON.stringify(saved.findings));
-    assert.ok(saved.saveId);
-    return saved.saveId;
+    return commandId;
+  };
+  const submitUndo = async ({
+    commandId,
+    originalCommandId,
+  }: {
+    commandId: string;
+    originalCommandId: string;
+  }) => {
+    assert.deepEqual(await app.agentCommandHistory.scope(accountId, originalCommandId), scope);
+    return undoAgentPackageResponseSchema.parse(
+      await app.agentCommands(
+        {
+          accountId,
+          commandId: commandId as CommandId,
+          scope,
+          kind: "agent_undo",
+          body: { originalCommandId },
+        },
+        (write) => write(() => app.agentCommandHistory.undo(accountId, originalCommandId)),
+      ),
+    );
   };
   await save();
   const undoPaths = [
@@ -311,48 +340,43 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   );
   const saveId = await save();
   await trash(undoFiles[undoPaths[0]].documentId as string);
-  const undone = await app.agentCatalog.undoSave(userId, { ...scope, saveId });
-  assert.deepEqual(undone, { undone: true, reason: null });
+  const undone = await submitUndo({ commandId: randomUUID(), originalCommandId: saveId });
+  assert.deepEqual(undone, { kept: 0 });
   const afterUndo = await read();
   assert.equal(afterUndo.files[undoPaths[0]], undefined);
-  assert.equal(afterUndo.files[undoPaths[1]], fixture[undoPaths[1]]);
-  console.log(
-    `${level}: real Save Undo keeps the deleted file in Trash and restores the other file`,
+  assert.equal(
+    afterUndo.files[undoPaths[1]],
+    `${fixture[undoPaths[1]]}\nAdded after first Save.\n`,
   );
+  assert.equal(
+    await app.agentCatalog.savedFile(userId, { ...scope, path: undoPaths[1] }),
+    fixture[undoPaths[1]],
+  );
+  console.log(`${level}: Save Undo moves publication back and leaves Live unchanged`);
 
   const [missing, modified] = undoPaths;
   const extraPath = `${undoFolder}scratch.txt`;
   const edit = canonical(`${fixture[modified]}\nWriter edit.\n`);
   const typing = canonical(`${fixture[modified]}\nConcurrent typing.\n`);
   const extraFile = await apply({
-    [modified]: { base: fixture[modified], target: edit },
+    [modified]: { base: afterUndo.files[modified], target: edit },
     [extraPath]: { target: "Keep this on Undo" },
   });
   const command = { commandId: randomUUID(), ...scope, folder: undoFolder, to: "saved" as const };
-  const accountId = userId as UserId;
-  const submitRevert = async ({ commandId, ...body }: RevertPackageRequest) =>
-    revertPackageResponseSchema.parse(
-      await app.agentCommands(
-        { accountId, commandId: commandId as CommandId, scope, kind: "agent_revert", body },
-        async (write) => write(await app.agentCommandHistory.prepareRevert(accountId, body)),
-      ),
+  const submitRevert = async ({ commandId, ...body }: RevertPackageRequest) => {
+    const result = await app.agentCommands<
+      StoredPackageAction<ReturnType<typeof revertPackageResponseSchema.parse>>
+    >(
+      { accountId, commandId: commandId as CommandId, scope, kind: "agent_revert", body },
+      async (write) => {
+        const apply = await app.agentCatalog.prepareRevert(accountId, body);
+        return write(async () => ({ ...(await apply()), scope }));
+      },
     );
-  const submitUndo = async ({ commandId, revertCommandId }: UndoRevertRequest) => {
-    const receipt = await app.agentCommandHistory.revert(accountId, revertCommandId);
-    assert.ok(receipt);
-    return undoRevertResponseSchema.parse(
-      await app.agentCommands(
-        {
-          accountId,
-          commandId: commandId as CommandId,
-          scope,
-          kind: "agent_revert_undo",
-          body: { ...scope, revertCommandId },
-        },
-        (write) =>
-          write(() => app.agentCommandHistory.undoRevert(accountId, revertCommandId, receipt)),
-      ),
-    );
+    return {
+      ...revertPackageResponseSchema.parse(result.response),
+      undoable: Boolean(result.inverse),
+    };
   };
   const binaryResult = await submitRevert({
     ...command,
@@ -394,15 +418,12 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   )?.id;
   assert.ok(deletedId);
   assert.deepEqual(await revert(), reverted);
-  const undo = { commandId: randomUUID(), revertCommandId: command.commandId };
+  const undo = { commandId: randomUUID(), originalCommandId: command.commandId };
   const undoRevert = () => submitUndo(undo);
   const restored = await undoRevert();
-  assert.deepEqual(restored, { restored: [missing, extraPath], kept: [] });
+  assert.deepEqual(restored, { kept: 0 });
   assert.deepEqual(await undoRevert(), restored);
-  assert.deepEqual(await submitUndo({ ...undo, commandId: randomUUID() }), {
-    restored: [],
-    kept: [],
-  });
+  assert.deepEqual(await submitUndo({ ...undo, commandId: randomUUID() }), { kept: 0 });
   const afterUndoRevert = await read();
   assert.equal(afterUndoRevert.files[missing], undefined);
   assert.equal(afterUndoRevert.files[modified], typing);
@@ -420,8 +441,12 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   });
   assert.equal((await read()).files[modified], fixture[modified]);
   assert.deepEqual(
-    await submitUndo({ ...undo, revertCommandId: textCommand.commandId, commandId: randomUUID() }),
-    { restored: [modified], kept: [] },
+    await submitUndo({
+      ...undo,
+      originalCommandId: textCommand.commandId,
+      commandId: randomUUID(),
+    }),
+    { kept: 0 },
   );
   assert.equal((await read()).files[modified], typing);
   console.log(

@@ -1,10 +1,5 @@
 import type { ApplyFilesInput } from "../../ports/agent-level-files.js";
-import {
-  IMPORT_RECORD_PATH,
-  type ImportPrevious,
-  readPackageImport,
-  writeRestoredRecord,
-} from "./import-record.js";
+import { IMPORT_RECORD_PATH } from "./import-record.js";
 
 type Files = Record<string, string>;
 type Edits = ApplyFilesInput["files"];
@@ -64,32 +59,4 @@ export function planUpdate({
     }
   }
   return plan;
-}
-
-export function planUndoUpdate({
-  previous,
-  oldBaseline,
-  newBaseline,
-  live,
-}: {
-  previous: ImportPrevious;
-  oldBaseline: Files;
-  newBaseline: Files;
-  live: Files;
-}) {
-  const applyFiles: Edits = Object.create(null);
-  for (const path of previous.replaced) {
-    applyFiles[path] = { base: fileAt(newBaseline, path), target: fileAt(oldBaseline, path) };
-  }
-  for (const path of previous.created) applyFiles[path] = { base: fileAt(newBaseline, path) };
-  for (const path of previous.deleted) applyFiles[path] = { target: fileAt(oldBaseline, path) };
-  const { record } = readPackageImport(live);
-  if (record) {
-    const { previous: _, ...rest } = record;
-    applyFiles[IMPORT_RECORD_PATH] = {
-      base: live[IMPORT_RECORD_PATH],
-      target: "added" in previous ? undefined : writeRestoredRecord(rest, previous),
-    };
-  }
-  return applyFiles;
 }

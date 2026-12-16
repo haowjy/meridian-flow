@@ -2,7 +2,12 @@ import type { CommandId } from "@meridian/contracts";
 import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import { serializeTransport } from "@meridian/contracts/protocol";
 import { type H3Event, setResponseStatus } from "nitro/h3";
-import type { AgentCommand } from "../domains/packages/index.js";
+import {
+  type AgentCommand,
+  type PackageAction,
+  publicPackageAction,
+  type StoredPackageAction,
+} from "../domains/packages/index.js";
 import { requireSpaceRole } from "../domains/projects/index.js";
 import { CommandConflictError } from "../shared/commands/command-record.js";
 import { confirmScopedEdits } from "../shared/edit-confirmation.js";
@@ -62,4 +67,38 @@ export async function runAgentPackageCommand<R>(
     if (cause instanceof CommandConflictError) return throwCommandConflict();
     throw cause;
   }
+}
+
+export function runAgentPackageAction<R extends object>(
+  event: H3Event,
+  auth: Awaited<ReturnType<typeof requireAppUser>>,
+  kind: AgentCommand["kind"],
+  commandId: CommandId,
+  body: AgentCommand["scope"],
+  plan: (
+    write: <S extends PackageAction<R> | undefined>(effect: () => Promise<S>) => Promise<S>,
+  ) => Promise<PackageAction<R>>,
+  outcomeOf?: (response: R) => "done" | "refused",
+) {
+  const scope = { level: body.level, projectId: body.projectId };
+  return runAgentPackageCommand<StoredPackageAction<R>>(
+    event,
+    auth,
+    kind,
+    commandId,
+    body,
+    async (write) => {
+      let settled: StoredPackageAction<R> | undefined;
+      const action = await plan(async (effect) => {
+        settled = await write(async () => {
+          const result = await effect();
+          return result === undefined ? undefined : { ...result, scope };
+        });
+        return settled as Awaited<ReturnType<typeof effect>>;
+      });
+      return settled ?? { ...action, scope };
+    },
+    (action) => outcomeOf?.(action.response) ?? "done",
+    publicPackageAction,
+  );
 }

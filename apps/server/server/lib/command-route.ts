@@ -1,5 +1,4 @@
 import type { CommandId, ProjectId, UserId } from "@meridian/contracts";
-import { revertPackageResponseSchema } from "@meridian/contracts/agents";
 import {
   COMMAND_CONFLICT_CODE,
   COMMAND_KINDS,
@@ -10,6 +9,11 @@ import {
 } from "@meridian/contracts/commands";
 import { meridianErrorFromSystem } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
+import {
+  isPackageAction,
+  publicPackageAction,
+  type StoredPackageAction,
+} from "../domains/packages/index.js";
 import {
   type CommandEnvelope,
   CommandExistsError,
@@ -53,11 +57,12 @@ function publicOutcome(
   found: Extract<Awaited<ReturnType<CommandStore["lookup"]>>, { kind: "stored" }>,
 ) {
   const { commandKind, outcome } = found;
-  if (commandKind !== "agent_revert" || outcome.status !== "done") return outcome;
-  // Undo needs pre-revert text, which must not be readable after Space access is lost.
+  if (!isPackageAction(commandKind) || outcome.status === "never") return outcome;
   return {
-    status: "done" as const,
-    result: revertPackageResponseSchema.parse(outcome.result) as typeof outcome.result,
+    ...outcome,
+    result: publicPackageAction(
+      outcome.result as unknown as StoredPackageAction,
+    ) as typeof outcome.result,
   };
 }
 

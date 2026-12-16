@@ -47,19 +47,15 @@ const packageImportSchema = z.object({
   uploadName: z.string().optional(),
   requiredBy: z.array(z.string()),
   deleted: z.array(z.string()),
-  undoable: z.boolean(),
 });
 
 export interface AgentPackageStatus {
   level: AgentsLevel;
   folder: string;
   state: AgentPackageState;
-  editDigest: string | null;
   import: z.infer<typeof packageImportSchema> | null;
   savedAt: string | null;
   saveId: string | null;
-  undoneSaveIds: string[];
-  undoable: { saveId: string; at: string; by: "writer" | "ai" } | null;
   changes: AgentFileChange[];
   findings: AgentFinding[];
 }
@@ -67,14 +63,9 @@ export const agentPackageStatusSchema = z.object({
   level: agentsLevelSchema,
   folder: z.string(),
   state: z.enum(["saved", "unsaved", "removed"]),
-  editDigest: z.string().nullable(),
   import: packageImportSchema.nullable(),
   savedAt: z.string().nullable(),
   saveId: z.string().nullable(),
-  undoneSaveIds: z.array(z.string()),
-  undoable: z
-    .object({ saveId: z.string(), at: z.string(), by: z.enum(["writer", "ai"]) })
-    .nullable(),
   changes: z.array(agentFileChangeSchema),
   findings: z.array(agentFindingSchema),
 }) satisfies z.ZodType<AgentPackageStatus>;
@@ -85,6 +76,7 @@ export interface SaveOutcome {
   // Stored chat receipts can still contain "failed".
   outcome: "saved" | "failed" | "unchanged";
   saveId?: string;
+  undo?: { commandId: string; actorId: string };
   changes: AgentFileChange[];
   findings: AgentFinding[];
   kept: string[];
@@ -96,6 +88,7 @@ export const saveOutcomeSchema = z.object({
   folder: z.string(),
   outcome: z.enum(["saved", "failed", "unchanged"]),
   saveId: z.string().optional(),
+  undo: z.object({ commandId: z.uuid(), actorId: z.uuid() }).optional(),
   changes: z.array(agentFileChangeSchema),
   findings: z.array(agentFindingSchema),
   kept: z.array(z.string()),
@@ -113,18 +106,12 @@ export const saveAgentPackageRequestSchema = z
     projectId: agentsProjectIdSchema.optional(),
     level: agentsLevelSchema,
     folder: z.string(),
+    path: z.string().min(1).optional(),
   })
+  .refine(({ folder, path }) => path === undefined || (path.startsWith(folder) && path !== folder))
   .refine(({ level, projectId }) => level !== "project" || projectId !== undefined);
 
-export const undoSaveRequestSchema = z
-  .strictObject({
-    projectId: agentsProjectIdSchema.optional(),
-    level: agentsLevelSchema,
-    saveId: z.string().refine((value): boolean => isUuid(value), "must be a canonical UUID"),
-  })
-  .refine(({ level, projectId }) => level !== "project" || projectId !== undefined);
-export const undoSaveResponseSchema = z.object({
-  undone: z.boolean(),
-  reason: z.enum(["already-undone", "later-save", "not-undoable", "not-found"]).nullable(),
+export const undoAgentPackageRequestSchema = z.strictObject({
+  originalCommandId: z.uuid().toLowerCase(),
 });
-export type UndoSaveResponse = z.infer<typeof undoSaveResponseSchema>;
+export const undoAgentPackageResponseSchema = z.object({ kept: z.number() });

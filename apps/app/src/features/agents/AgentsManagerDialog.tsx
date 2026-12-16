@@ -210,8 +210,8 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       const record = commands.find((command) => command.id === selection.id);
       if (record?.state === "done") {
         const result = importPackageResponseSchema.parse(record.outcome?.result);
-        const first = result.ok && result.packages[0];
-        if (first) return { kind: "package", pkg: { level: first.level, folder: first.folder } };
+        if (result.ok)
+          return { kind: "package", pkg: { level: record.body.ref.level, folder: result.folder } };
       }
     }
     const first = projectPackages[0] ?? userPackages[0];
@@ -349,13 +349,20 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         agentMetaByKey={agentMetaByKey}
         skillMetaBySlug={skillMetaBySlug}
         onOpenFile={openManagerFile}
-        onOpenDiff={setDiffTarget}
       />
     );
 
   const receipts = (
     <PackageActionReceipts
       projectId={projectId}
+      pkg={
+        activeSelection.kind === "package" && (!isPhone || phoneDetail)
+          ? activeSelection.pkg
+          : undefined
+      }
+      onCompareFile={(pkg, path) =>
+        setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
+      }
       canEditSpace={canEditSpace}
       onOpenFile={openManagerFile}
     />

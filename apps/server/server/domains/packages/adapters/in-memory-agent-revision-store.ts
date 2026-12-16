@@ -17,7 +17,6 @@ import type {
   AgentRevision,
   AgentRevisionStore,
   CatalogRevision,
-  LatestSave,
   PackageSave,
   SaveOwner,
 } from "../ports/agent-revision-store.js";
@@ -96,12 +95,6 @@ export function createInMemoryAgentRevisionStore(input: {
       keep(source, digest);
       return digest;
     },
-    async readSourceAt(coordinate) {
-      return copy(
-        [...state().sources.values()].find(({ source }) => source.coordinate === coordinate)
-          ?.source,
-      );
-    },
     async readSourceByDigest(coordinate, digest) {
       return copy(sourceByDigest(coordinate, digest)?.[1].source);
     },
@@ -153,47 +146,18 @@ export function createInMemoryAgentRevisionStore(input: {
         packageRevisionId,
         contentDigest: digest,
         createdAt: new Date(),
-        undoneSaveId: metadata?.undoneSaveId ?? null,
         savedBy: metadata?.savedBy ?? "writer",
-        hasPrevious: [...state().saves.values()].some(
-          (row) => row.owner === ownerKey(owner) && row.folder === folder,
-        ),
       };
       state().saves.set(save.id, { ...save, owner: ownerKey(owner) });
       return copy(save);
     },
     async readSaved(owner) {
-      const latest = new Map<string, LatestSave>();
+      const latest = new Map<string, PackageSave>();
       for (const { owner: by, ...save } of state().saves.values()) {
         if (by !== ownerKey(owner)) continue;
-        const undone = latest.get(save.folder)?.undoneSaveIds ?? [];
-        latest.set(save.folder, {
-          ...save,
-          undoneSaveIds: save.undoneSaveId ? [...undone, save.undoneSaveId] : undone,
-        });
+        latest.set(save.folder, save);
       }
       return copy([...latest.values()]);
-    },
-    async undoSave(owner, saveId, restore, { allowFirst = false } = {}) {
-      const rows = [...state().saves.values()].filter((save) => save.owner === ownerKey(owner));
-      const index = rows.findIndex((save) => save.id === saveId);
-      if (index < 0) return undefined;
-      const same = rows.filter((save) => save.folder === rows[index].folder);
-      const latest = same[same.length - 1];
-      if (same.some((row) => row.undoneSaveId === saveId))
-        return { current: copy(latest), undone: null, reason: "already-undone" };
-      if (latest.id !== saveId)
-        return { current: copy(latest), undone: null, reason: "later-save" };
-      const before = same[same.length - 2];
-      if ((!before && !allowFirst) || latest.undoneSaveId)
-        return { current: copy(latest), undone: null, reason: "not-undoable" };
-      await restore(copy(latest), before ? copy(before) : null);
-      return {
-        current: await store.savePackage(owner, latest.folder, before?.packageRevisionId ?? null, {
-          undoneSaveId: saveId,
-        }),
-        undone: copy(latest),
-      };
     },
     async readSavedRevision(userId, projectId, id) {
       const row = state().revisions.get(id);

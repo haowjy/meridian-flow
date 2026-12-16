@@ -21,23 +21,25 @@ export function usePackageReverts(projectId: string, surface: string, documentId
 export function PackageRevertAction({
   action,
   label,
+  word,
 }: {
   action: ReturnType<ReturnType<typeof usePackageReverts>>;
   label?: string;
+  word?: string;
 }) {
   return (
     <Button
       type="button"
       variant="quiet"
       size="xs"
-      aria-label={label ?? action.label}
+      aria-label={label ?? word ?? action.label}
       disabled={action.pending}
       onClick={(event) => {
         event.stopPropagation();
         action.apply();
       }}
     >
-      {action.label}
+      {word ?? action.label}
     </Button>
   );
 }

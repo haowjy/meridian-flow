@@ -1,6 +1,6 @@
 import { type UpdateImportResponse, updateImportRequestSchema } from "@meridian/contracts/agents";
 import { createError, defineEventHandler, readBody } from "nitro/h3";
-import { runAgentPackageCommand } from "../../../../lib/agent-package-http.js";
+import { runAgentPackageAction } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { splitCommandBody } from "../../../../lib/command-route.js";
 
@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   const { commandId, body } = splitCommandBody(await readBody(event));
   const parsed = updateImportRequestSchema.safeParse(body);
   if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid package command" });
-  return runAgentPackageCommand<UpdateImportResponse>(
+  return runAgentPackageAction<UpdateImportResponse>(
     event,
     auth,
     "agent_update",

@@ -1,36 +1,14 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { UpdateImportResponse } from "@meridian/contracts/agents";
-import { X } from "lucide-react";
-import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { importName, type PackageRef, packageLabel } from "./package-reference";
+import { importName } from "./package-reference";
 import { FileLink, FileList } from "./ResultLists";
 
 type PackageUpdateEntry = Extract<
   UpdateImportResponse,
   { ok: true; status: "updated" }
 >["packages"][number];
-export type PackageUpdateState =
-  | { kind: "updating" }
-  | { kind: "up-to-date" }
-  | { kind: "undoing" }
-  | { kind: "updated"; packages: PackageUpdateEntry[] }
-  | { kind: "undone"; packages: string[] };
-
-export function UndoUpdate({ pkg, onUndo }: { pkg: PackageRef; onUndo: () => void }) {
-  const label = packageLabel(pkg);
-  return (
-    <RowWord
-      tone="action"
-      word={<Trans>Undo update</Trans>}
-      label={t`Undo update of ${label}`}
-      onAction={onUndo}
-    />
-  );
-}
-
 type AppliedChange = { path: string; kind: "replaced" | "added" | "deleted" };
 
 function appliedChangesOf(entry: PackageUpdateEntry): AppliedChange[] {
@@ -79,79 +57,21 @@ function AppliedFiles({ entry }: { entry: PackageUpdateEntry }) {
 }
 
 export function UpdateResult({
-  pkg,
-  state,
-  undoable,
-  onUndo,
-  onDismiss,
+  packages,
   onOpenFile,
   onCompareFile,
 }: {
-  pkg: PackageRef;
-  state: PackageUpdateState;
-  undoable: boolean;
-  onUndo: () => void;
-  onDismiss: () => void;
+  packages: PackageUpdateEntry[];
   onOpenFile: (levelPath: string) => void;
   onCompareFile: (folder: string, levelPath: string) => void;
 }) {
-  if (state.kind === "updating") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        <Trans>Checking for updates…</Trans>
-      </p>
-    );
-  }
-  if (state.kind === "up-to-date") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        <Trans>Up to date</Trans>
-      </p>
-    );
-  }
-  if (state.kind === "undoing") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        <Trans>Undoing update…</Trans>
-      </p>
-    );
-  }
-  if (state.kind === "undone") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        {state.packages.length > 1 ? (
-          plural(state.packages.length, {
-            one: "Update undone in # package.",
-            other: "Update undone in # packages.",
-          })
-        ) : (
-          <Trans>Update undone.</Trans>
-        )}
-      </p>
-    );
-  }
-
   return (
-    <div
-      className="flex flex-col gap-2 rounded-md border border-border-subtle bg-chrome p-2.5 text-xs"
-      data-update-result
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-medium text-foreground">
-          <Trans>Updated</Trans>
-        </p>
-        <div className="flex items-center gap-1">
-          {undoable ? <UndoUpdate pkg={pkg} onUndo={onUndo} /> : null}
-          <IconButton size="sm" label={t`Dismiss`} onClick={onDismiss}>
-            <X aria-hidden />
-          </IconButton>
-        </div>
-      </div>
-      {state.packages.map((entry) => {
+    <div className="flex max-h-80 flex-col gap-2 overflow-y-auto p-2 text-xs" data-update-result>
+      {packages.map((entry) => {
         const keptEdits = [...entry.keptEdited, ...entry.keptNewCollision];
         return (
           <div key={entry.folder} className="flex flex-col gap-1.5">
-            {state.packages.length > 1 ? (
+            {packages.length > 1 ? (
               <p className="font-medium text-muted-foreground">{importName(entry.folder)}</p>
             ) : null}
             <AppliedFiles entry={entry} />

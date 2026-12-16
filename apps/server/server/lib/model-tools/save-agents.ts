@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import type { CommandId } from "@meridian/contracts";
 import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   type AgentsLevel,
@@ -8,13 +10,14 @@ import {
 import { meridianErrorFromTool } from "@meridian/contracts/errors";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { z } from "zod";
-import type { BoundAgentCatalog } from "../../domains/packages/index.js";
+import type { StoredPackageAction } from "../../domains/packages/index.js";
 import {
   modelToolSchema,
   renderAsText,
   type ToolHandlerContext,
   type ToolRegistration,
 } from "../../domains/runtime/index.js";
+import { uuidV5 } from "../../shared/model-edit-ids.js";
 import type { ToolWiringDeps } from "./tool-context.js";
 
 const SaveAgentsInputSchema = z
@@ -94,10 +97,10 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
     .join("\n\n");
 }
 
+const SAVE_NAMESPACE = "807ac796-d144-4b27-b1f3-cdb8a9c05c25";
+
 export function createSaveAgentsRegistration(
-  deps: Pick<ToolWiringDeps, "threads"> & {
-    agentCatalog: Pick<BoundAgentCatalog, "savePackages">;
-  },
+  deps: Pick<ToolWiringDeps, "threads" | "agentCatalog" | "agentCommands">,
 ): ToolRegistration {
   return {
     source: "core",
@@ -136,11 +139,31 @@ export function createSaveAgentsRegistration(
             ),
           };
         }
-        const outcomes = await deps.agentCatalog.savePackages(thread.userId, {
-          by: "ai",
-          projectId: thread.projectId,
-          packages: targets.flatMap((item) => item.target ?? []),
-        });
+        const outcomes: SaveOutcome[] = [];
+        const projectId = thread.projectId;
+        const callId = ctx.toolCallId ?? randomUUID();
+        for (const ref of targets.flatMap(({ target }) => target ?? [])) {
+          const scope = { level: ref.level, projectId };
+          const body = { ...ref, projectId, by: "ai" as const };
+          const commandId = uuidV5(
+            SAVE_NAMESPACE,
+            JSON.stringify([ctx.threadId, ctx.turnId, callId, ref.level, ref.folder]),
+          ) as CommandId;
+          const action = await deps.agentCommands<StoredPackageAction<{ outcomes: SaveOutcome[] }>>(
+            { accountId: thread.userId, commandId, scope, kind: "agent_save", body },
+            (write) =>
+              write(async () => ({
+                ...(await deps.agentCatalog.savePackage(thread.userId, body)),
+                scope,
+              })),
+          );
+          for (const outcome of action.response.outcomes)
+            outcomes.push(
+              action.inverse
+                ? { ...outcome, undo: { commandId, actorId: thread.userId } }
+                : outcome,
+            );
+        }
         return { output: { outcomes }, metadata: { agentsSaved: outcomes } };
       },
     },

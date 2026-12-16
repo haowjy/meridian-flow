@@ -19,9 +19,8 @@ retained binding, not the newest catalog revision.
 
 ## Files
 
-The picker reads saved winners. The sidebar uses editable file rows but leaves
-out definitions that saved name resolution shadows; the manager and Save still
-read both levels. Do not substitute the picker query for the files query. Text edits require a hint even when the tree
+The picker reads saved winners; the tab and Save read all levels' files. Do not
+substitute one query for the other. Text edits require a hint even when the tree
 didn't change. An Agents hint also invalidates catalog and slash-skill reads;
 a first read in flight cannot be allowed to publish stale diagnostics. The files
 read doesn't diagnose a brand-new room before its first Live write, but Save
@@ -29,9 +28,7 @@ validates whatever text the server has.
 
 Agent and skill definitions use the ordinary document schema. Use Mars's emitter
 in new templates so names that resemble YAML values stay strings, and seed only
-an empty room. New Agents start with settings but no instruction prose; a
-starter hint must not become part of the prompt. Leave mode unset for Agents
-usable by both writers and other Agents.
+an empty room. Leave mode unset for Agents usable by both writers and other Agents.
 
 Properties is the same frontmatter card as a chapter, with Mars fields only at a
 definition path. Start Mars at chunk load and hold paint while it loads. Field
@@ -48,8 +45,7 @@ doesn't read. Specialized rows (such as `models`) own only the fields they
 render and delegate remaining nested fields (such as per-model `sandbox`,
 `approval`, `network`) to `NestedObjectFieldsEditor`. Tools and effort pickers
 read Mars's `toolCatalog("meridian-flow")` and `effortOptions("meridian-flow")`
-rather than local lists. Add rule uses Mars’s tool-key parser and catalog’s
-pattern support, then writes through the same field splice as existing rules. Unknown and retired keys take their marks from Mars's
+rather than local lists. Unknown and retired keys take their marks from Mars's
 live diagnostics (`field.unknown` is Info, so it comes from
 `reading.diagnostics` rather than `shownFindings`). `flow-use.ts` classifies
 every Mars field (and `ModelEntry` field) as `uses`, `ignores` (shown muted and
@@ -67,19 +63,18 @@ Warnings don't block publication. “Unavailable” is a runtime verdict, not a
 rejected edit. Save that publishes nothing is an answer; An unanswered request replays; Retry is for a definite refusal. Keep diagnostics attached to the file (manifest included). Name warnings
 come from the current project's catalog even for all-projects files.
 
-Save Undo belongs to its Save, not the current edit state. Keep it with the
-other package receipts so only the latest action puts Undo in the foreground. Reload restores the
-offer and resumes any journaled Undo. Undo merges against the current files so it preserves
-subsequent edits. The projected tree overrides a stale removal read when Undo
-restores files. The sidebar uses package status for recoverable removed packages,
-not tab memory. The AI's Save receipt uses the same content and Undo as the writer.
+The file toolbar projects local typing before the files query refreshes. Its
+commands wait for that room acknowledgement, so an immediate action includes
+the typing the writer just saw.
 
-Read upstream identity from the manifest summary, not a path.
-Discard and Take upstream's send one server Revert per package, optionally
-limited to named files. Let the rooms and tree deliver the result; never
-also write it through the editor. Their notice offers Undo of the changes
-that landed, even if some files were kept. The package toolbar or manager frame
-owns the receipt, not the row that disappears. Imports keep the same offer in
-the manager even if the dialog was closed when the command settled. Unanswered
-requests reuse the command ID.
-[State machines](state-machines.md) cover Save, Undo and package update.
+The file toolbar saves or discards only the open file. The package page and
+sidebar apply those actions to the whole package. Save changes publication;
+Undo Save leaves Live alone. The latest package action's Undo comes from
+the command journal, not package status or the editor's own Undo stack.
+The AI's Save card points to the same server outcome and submits the same Undo.
+
+Discard and Take upstream's send one server Revert. Let the rooms and tree
+deliver the result; never also write it through the editor. A receipt belongs
+to the package surface, not the row that may disappear. Closing the manager
+does not dismiss or cancel it. [State machines](state-machines.md) cover command
+delivery and the Live file's relationship to publication and upstream.

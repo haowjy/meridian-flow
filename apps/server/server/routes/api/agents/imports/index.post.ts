@@ -1,6 +1,6 @@
 import { type ImportPackageResponse, importCommandRequestSchema } from "@meridian/contracts/agents";
 import { assertBodySize, createError, defineEventHandler, readBody } from "nitro/h3";
-import { runAgentPackageCommand } from "../../../../lib/agent-package-http.js";
+import { runAgentPackageAction } from "../../../../lib/agent-package-http.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { splitCommandBody } from "../../../../lib/command-route.js";
 
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const { commandId, body } = splitCommandBody(await readBody(event));
   const parsed = importCommandRequestSchema.safeParse(body);
   if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid import request" });
-  return runAgentPackageCommand<ImportPackageResponse>(
+  return runAgentPackageAction<ImportPackageResponse>(
     event,
     auth,
     "agent_import",
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     parsed.data,
     async (write) => {
       const { source, uploadName, ...target } = parsed.data;
-      const fields = { ...target, operationId: commandId };
+      const fields = target;
       const userId = auth.user.userId;
       if (source.kind === "github") {
         return auth.app.agentImports.import(
@@ -31,8 +31,10 @@ export default defineEventHandler(async (event) => {
       const bytes = await auth.app.agentUploadStaging.read(userId, source.digest);
       if (!bytes || !uploadName)
         return {
-          ok: false,
-          error: { code: "upload-expired", message: "The reviewed ZIP is no longer available." },
+          response: {
+            ok: false,
+            error: { code: "upload-expired", message: "The reviewed ZIP is no longer available." },
+          },
         };
       const pin = { commit: source.digest, ref: null, path: "" } as const;
       return auth.app.agentImports.import(

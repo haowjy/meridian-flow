@@ -10,11 +10,7 @@ import { type DragEntry, dragEntry } from "@/features/project/context/entry-drag
 import { statusOf } from "./package-reference";
 
 export function isRemovedImport(pkg: AgentPackageStatus): boolean {
-  return (
-    pkg.folder !== "" &&
-    (pkg.state === "removed" ||
-      (pkg.state === "saved" && pkg.savedAt === null && pkg.undoable !== null))
-  );
+  return pkg.folder !== "" && pkg.state === "removed";
 }
 
 export function visibleAgentPackages(

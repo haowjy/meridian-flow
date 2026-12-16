@@ -5,10 +5,6 @@ import type {
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
-  UndoImportRequest,
-  UndoImportResponse,
-  UndoUpdateRequest,
-  UndoUpdateResponse,
   UpdateImportRequest,
   UpdateImportResponse,
 } from "@meridian/contracts/agents";
@@ -124,6 +120,7 @@ import {
   createGithubPackageFetcher,
   createPackageFetchCache,
   createWritingPackInstaller,
+  type PackageAction,
   type PackageFetcher,
   type PackageUpload,
   readBuiltinPackages,
@@ -384,29 +381,20 @@ export type AppServices = {
     inspect(
       userId: string,
       request: InspectImportRequest,
-      upload?: PackageUpload,
+      upload: PackageUpload | undefined,
+      canEditSpace: boolean,
     ): Promise<InspectImportResponse>;
     import(
       userId: string,
       request: ImportPackageRequest,
       upload: PackageUpload | undefined,
-      runWrite: ImportWrite<ImportPackageResponse>,
-    ): Promise<ImportPackageResponse>;
+      runWrite: ImportWrite<PackageAction<ImportPackageResponse>>,
+    ): Promise<PackageAction<ImportPackageResponse>>;
     update(
       userId: string,
       request: UpdateImportRequest,
-      runWrite: ImportWrite<UpdateImportResponse>,
-    ): Promise<UpdateImportResponse>;
-    undoImport(
-      userId: string,
-      request: UndoImportRequest,
-      runWrite: (effect: () => Promise<UndoImportResponse>) => Promise<UndoImportResponse>,
-    ): Promise<UndoImportResponse>;
-    undoUpdate(
-      userId: string,
-      request: UndoUpdateRequest,
-      runWrite: ImportWrite<UndoUpdateResponse>,
-    ): Promise<UndoUpdateResponse>;
+      runWrite: ImportWrite<PackageAction<UpdateImportResponse>>,
+    ): Promise<PackageAction<UpdateImportResponse>>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -870,7 +858,11 @@ export async function createProductionApp(input: {
     request: ImportPackageRequest,
     fetcher: PackageFetcher,
     upload?: PackageUpload,
-    runWrite: ImportWrite<ImportPackageResponse> = agentFilesWrite("agent.import", userId, request),
+    runWrite: ImportWrite<PackageAction<ImportPackageResponse>> = agentFilesWrite(
+      "agent.import",
+      userId,
+      request,
+    ),
   ) =>
     agentCatalog.importPackage({
       fetcher,
@@ -880,8 +872,9 @@ export async function createProductionApp(input: {
       runWrite,
     });
   const agentImports: AppServices["agentImports"] = {
-    inspect: (userId, request, upload) =>
+    inspect: (userId, request, upload, canEditSpace) =>
       agentCatalog.inspectImport({
+        canEditSpace,
         fetcher: packageFetcherFor(userId),
         userId,
         request,
@@ -896,17 +889,10 @@ export async function createProductionApp(input: {
         fetcher: packageFetcherFor(userId),
         runWrite,
       }),
-    undoImport: (userId, request, runWrite) => agentCatalog.undoImport(userId, request, runWrite),
-    undoUpdate: (userId, request, runWrite) =>
-      agentCatalog.undoImportUpdate({
-        userId,
-        request,
-        runWrite,
-      }),
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,
-    importPackage: importAgentPackage,
+    importPackage: async (...args) => (await importAgentPackage(...args)).response,
     onFailure: (userId, error) =>
       emitEvent(eventSink, {
         level: "warn",
@@ -1197,6 +1183,7 @@ export async function createProductionApp(input: {
     outputs: outputs.comments,
     hint: documentReadHints.hint,
   });
+  const agentCommands = createAgentCommands(db);
   const coreToolDeps = {
     comments,
     documentView,
@@ -1226,6 +1213,7 @@ export async function createProductionApp(input: {
     chatUploads,
     documentTrash,
     agentCatalog,
+    agentCommands,
   };
   const asks = createAskService({
     repos: threadRepos,
@@ -1631,7 +1619,7 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
-    agentCommands: createAgentCommands(db),
+    agentCommands,
     agentUploadStaging: createAgentUploadStaging(objectStore),
     agentCommandHistory: createAgentCommandHistory(db, agentCatalog),
     previewThreadSwap: (thread, candidate, actorId) => {
