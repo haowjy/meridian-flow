@@ -49,6 +49,8 @@ export function PackageSave({
           ({ file, severity }) => severity === "error" && pkg.folder + file === filePath,
         )
       : status.state !== "saved");
+  const canSave = unsaved && record?.state !== "sending";
+  const canDiscard = changes.length > 0;
   return (
     <span
       className={cn(
@@ -80,38 +82,41 @@ export function PackageSave({
           <Trans>Saving…</Trans>
         </span>
       ) : null}
-      {unsaved && record?.state !== "sending" ? (
-        <Button
-          type="button"
-          variant="quiet"
-          size="xs"
-          aria-label={filePath ? t`Save this file` : t`Save package: ${label}`}
-          className="text-jade-text"
-          onClick={(event) => {
-            event.stopPropagation();
-            void saves.submit("agent_save", pkg, {
-              level: pkg.level,
-              folder: pkg.folder,
-              path: filePath,
-            });
-          }}
-        >
-          {compact ? (
-            <Trans>Save</Trans>
-          ) : filePath ? (
-            <Trans>Save file</Trans>
-          ) : (
-            <Trans>Save package</Trans>
-          )}
-        </Button>
-      ) : null}
-      {status?.changes.some(({ path }) => !filePath || path === filePath) &&
-      (look !== "file" || Boolean(filePath)) ? (
-        <PackageRevertAction
-          action={discard}
-          label={filePath ? t`Discard file edits` : t`Discard package edits: ${label}`}
-          word={compact ? t`Discard` : filePath ? t`Discard file edits` : t`Discard package edits`}
-        />
+      {canSave || canDiscard ? (
+        <span className="inline-flex shrink-0 items-center gap-1">
+          {canSave ? (
+            <Button
+              type="button"
+              variant="quiet"
+              size="xs"
+              aria-label={filePath ? t`Save this file` : t`Save package: ${label}`}
+              className="text-jade-text"
+              onClick={(event) => {
+                event.stopPropagation();
+                void saves.submit("agent_save", pkg, {
+                  level: pkg.level,
+                  folder: pkg.folder,
+                  path: filePath,
+                });
+              }}
+            >
+              {compact ? (
+                <Trans>Save</Trans>
+              ) : filePath ? (
+                <Trans>Save file</Trans>
+              ) : (
+                <Trans>Save package</Trans>
+              )}
+            </Button>
+          ) : null}
+          {canDiscard ? (
+            <PackageRevertAction
+              action={discard}
+              label={filePath ? t`Discard file edits` : t`Discard package edits: ${label}`}
+              word={filePath ? t`Discard file edits` : t`Discard`}
+            />
+          ) : null}
+        </span>
       ) : null}
     </span>
   );

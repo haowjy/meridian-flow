@@ -75,8 +75,10 @@ stateDiagram-v2
 
 At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back
 returns to that list without closing the manager. Leaving Import cancels only
-the read-only check. File actions and their result use the editor subheader so they never compete
-with formatting controls for width.
+the read-only check. File actions use the editor subheader, separate from the
+formatting toolbar. The result uses the editor's floating action notice dock:
+typing can bring back Save and Discard without moving the prose or hiding the
+latest Undo.
 
 ## Agent import review
 
