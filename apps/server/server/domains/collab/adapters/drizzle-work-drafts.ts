@@ -26,7 +26,6 @@ import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 const DRAFT_PURGE_BATCH = 100;
 
 export type WorkDrafts = {
-  listProject(projectId: string, actor: UserId): Promise<WorkDraft[]>;
   list(workId: WorkId, accountId?: UserId): Promise<WorkDraft[]>;
   countReadableByWork(
     workIds: readonly WorkId[],
@@ -98,36 +97,6 @@ export function createDrizzleWorkDrafts(
     deps.workProjection.mutate({ projects: [projectId], works: [workId] }, run);
 
   return {
-    async listProject(projectId, actor) {
-      const rows = await tx()
-        .select(columns)
-        .from(drafts)
-        .innerJoin(works, eq(works.id, drafts.workId))
-        .where(
-          and(
-            eq(drafts.projectId, projectId),
-            isNull(drafts.deletedAt),
-            isNull(works.deletedAt),
-            isNull(works.archivedAt),
-            draftVisibleToSql(drafts.projectId, actor),
-          ),
-        )
-        .orderBy(asc(drafts.workId), asc(drafts.number));
-      if (rows.length === 0) return [];
-      const counts = new Map(
-        (await readableDraftCounts(db, { draftIds: rows.map(({ id }) => id) }, actor)).map(
-          (row) => [row.draft_id, row],
-        ),
-      );
-      return rows.map((row) =>
-        answer({
-          ...row,
-          pendingDocumentCount: counts.get(row.id)?.documents ?? 0,
-          pendingFolderCount: counts.get(row.id)?.folders ?? 0,
-        }),
-      );
-    },
-
     async list(workId, accountId) {
       const [rows, counts] = await Promise.all([
         tx()

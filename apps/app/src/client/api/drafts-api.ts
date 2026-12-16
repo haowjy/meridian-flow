@@ -6,7 +6,6 @@ import type {
 import {
   apiProjectDocumentDraftsPath,
   apiProjectDraftItemsPath,
-  apiProjectDraftsPath,
 } from "@meridian/contracts/protocol";
 
 import { getJson } from "./http-client";
@@ -29,8 +28,4 @@ export function listDocumentDraftHints(
 
 export function listWorkDrafts(workId: string): Promise<WorkDraftsResponse> {
   return getJson<WorkDraftsResponse>(`/api/works/${workId}/drafts`);
-}
-
-export function listProjectDrafts(projectId: string): Promise<WorkDraftsResponse> {
-  return getJson<WorkDraftsResponse>(apiProjectDraftsPath(projectId));
 }
