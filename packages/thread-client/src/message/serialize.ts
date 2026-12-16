@@ -58,6 +58,18 @@ function splitInlineLines(nodes: readonly MessageDoc[]): MessageDoc[][] {
     }
     lines[lines.length - 1]?.push(node);
   }
+  // Markdown gives trailing whitespace no meaning, so the codec would spell it `&#x20;`.
+  for (const line of lines) {
+    for (let last = line.at(-1); last?.type === "text"; last = line.at(-1)) {
+      if (last.marks?.some((mark) => mark.type === "code")) break;
+      const text = (last.text ?? "").trimEnd();
+      if (text) {
+        line[line.length - 1] = { ...last, text };
+        break;
+      }
+      line.pop();
+    }
+  }
   return lines;
 }
 
@@ -66,7 +78,7 @@ function splitParagraphGroups(nodes: readonly MessageDoc[]): MessageDoc[][] {
   const groups: MessageDoc[][] = [];
   let current: MessageDoc[] = [];
   for (const line of lines) {
-    if (line.length === 0) {
+    if (line.every((node) => node.type === "text" && !node.text?.trim())) {
       if (current.length > 0) {
         groups.push(current);
         current = [];

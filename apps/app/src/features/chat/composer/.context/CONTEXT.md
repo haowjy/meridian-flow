@@ -13,7 +13,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   composer, what the model receives in its prompt and reads in `thread_history`, what chat
   renders back, and what the document editor saves are the same Markdown (`@meridian/markup`),
   in both directions. Composer blocks join with `@meridian/markup`'s supplied gaps (`\n\n`
-  between paragraphs), blank-line break runs split into paragraphs rather than emitting `&#xA;`,
+  between paragraphs), blank-line break runs (whitespace-only lines count as blank) split into
+  paragraphs rather than emitting `&#xA;`, trailing whitespace on a line is dropped rather than
+  spelled `&#x20;`,
   and `Shift+Enter` in the collapsed composer splits blocks and continues lists so lists and
   blank lines serialize cleanly without added escapes. First trip canonicalizes equivalent
   spellings (`* item` → `- item`); from the second trip on, paste → send → echo → copy → paste

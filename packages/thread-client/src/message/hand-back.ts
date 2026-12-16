@@ -205,10 +205,8 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
             .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
             .map((entry) => entry.body)
             .join("\n\n");
-      emitted = raw.split(/\r?\n/).map((line) => {
-        const content = expandText(line, placeholders, sentinel);
-        return content.length ? { type: "paragraph", content } : { type: "paragraph" };
-      });
+      const content = expandText(raw.replace(/\r\n?/g, "\n"), placeholders, sentinel);
+      emitted = [content.length ? { type: "paragraph", content } : { type: "paragraph" }];
     }
     out.push(...emitted);
   });
