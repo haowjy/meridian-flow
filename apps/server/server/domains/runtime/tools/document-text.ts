@@ -58,6 +58,21 @@ export function showsDocumentText(result: JsonValue | undefined): boolean {
   return result.status === "returned" || (result.status === "not_found" && "blocks" in result);
 }
 
+export function withoutDocumentBody(input: JsonObject): JsonObject {
+  const {
+    content: _content,
+    find: _find,
+    around: _around,
+    edits: _edits,
+    oldText: _oldText,
+    newText: _newText,
+    old_string: _oldString,
+    new_string: _newString,
+    ...kept
+  } = input;
+  return kept;
+}
+
 function mutationDocumentText(tool: "edit" | "write" | "undo"): DocumentTextPolicy {
   return {
     kind: "write",
@@ -67,17 +82,7 @@ function mutationDocumentText(tool: "edit" | "write" | "undo"): DocumentTextPoli
         return readDocumentText.elide({ input, result }, changed, treatment);
       const legacy = tool === "write" ? writeCommandName(input) : undefined;
       const command = legacy ?? tool;
-      const {
-        content: _content,
-        find: _find,
-        around: _around,
-        edits: _edits,
-        oldText: _oldText,
-        newText: _newText,
-        old_string: _oldString,
-        new_string: _newString,
-        ...kept
-      } = input;
+      const kept = withoutDocumentBody(input);
       const redact =
         (!legacy && tool !== "undo") ||
         legacy === "create" ||

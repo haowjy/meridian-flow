@@ -66,7 +66,7 @@ Removal-proof rules are in [queued compaction](compaction-surfaces.md#queued-com
 
 A chat created from another one, shown before the server has it (`DerivationStatus` in
 [`derivation/derive-conversation.ts`](../derivation/derive-conversation.ts)). A fork keeps the conversation up to a chosen turn; a
-handoff starts fresh from a brief the model writes about the old chat. The writer is taken to the new chat first; see
+handoff starts fresh with a settled seed pointing back to the old chat. The writer is taken to the new chat first; see
 [fork-and-handoff.md](fork-and-handoff.md).
 
 ```mermaid

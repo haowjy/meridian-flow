@@ -98,14 +98,12 @@ export async function executeCompaction({
               if (!current || current.cancelRequested) throw new CompactionCancelledError();
             },
             source: { threadId: input.threadId },
-            instruction: "compaction",
             writerInstructions: decision.instructions,
             changedDocuments: changed,
             requestInHand: decision.requestInHand,
             funding: summaryFunding,
             knownTooLarge:
-              decision.knownTooLarge ??
-              previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id, "compaction"),
+              decision.knownTooLarge ?? previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id),
             retainedMessages: decision.plan.retainedSuffix.flatMap(({ turn, blocks }) =>
               turnContextMessages(
                 turn,

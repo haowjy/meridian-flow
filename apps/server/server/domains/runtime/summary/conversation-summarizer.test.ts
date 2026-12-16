@@ -132,7 +132,6 @@ function setup(
   const input: Parameters<typeof service.summarize>[0] = {
     owner: { userId: "writer", rootThreadId: "root", threadId: "thread", turnId: "summary" },
     source: { threadId: "thread" },
-    instruction: "compaction",
     funding: "writer_credits",
     requestInHand: {
       model: threadModel.id,
@@ -507,7 +506,7 @@ describe("conversation summarizer", () => {
   });
 });
 
-it("C7b warm brief preserves the source request and tools, correlating rows to the owner", async () => {
+it("a warm branch summary preserves the source request and tools, correlating rows to the owner", async () => {
   const rig = setup({ warm: true });
   const requestInHand = rig.input.requestInHand;
   if (!requestInHand) throw new Error("Expected a source request");
@@ -526,8 +525,6 @@ it("C7b warm brief preserves the source request and tools, correlating rows to t
     ...rig.input,
     owner: { userId: "writer", rootThreadId: "root", threadId: "destination", turnId: "seed" },
     source: { threadId: "thread", throughTurnId: "cutoff" },
-    instruction: "handoff",
-    incomingAgentName: "Editor",
     changedDocuments: ["manuscript/chapter-12.md"],
     requestInHand: sourceRequest,
   });
@@ -535,10 +532,6 @@ it("C7b warm brief preserves the source request and tools, correlating rows to t
   expect(request.messages.slice(0, -1)).toEqual(sourceRequest.messages);
   expect(request.tools).toEqual(sourceRequest.tools);
   expect(request.messages).toHaveLength(sourceRequest.messages.length + 1);
-  expect(JSON.stringify(request.messages.at(-1))).toContain("Editor");
-  expect(JSON.stringify(request.messages.at(-1))).toContain(
-    "The user message immediately before this system update is unanswered and is the open request to report; do not answer it.",
-  );
   expect(JSON.stringify(request.messages.at(-1))).toContain("<system_update>\\n");
   expect(JSON.stringify(request.messages.at(-1))).toContain("\\n</system_update>");
   expect(request.messages.slice(0, -1)).toEqual(sourceRequest.messages);
@@ -621,7 +614,6 @@ it("flow_sponsored maintenance skips Anthropic even when warm and COMPACTION_SUM
   const outcome = await service.summarize({
     owner: { userId: "writer", rootThreadId: "root", threadId: "thread", turnId: "summary" },
     source: { threadId: "thread" },
-    instruction: "handoff",
     funding: "flow_sponsored",
     requestInHand: {
       model: claudeModel.id,

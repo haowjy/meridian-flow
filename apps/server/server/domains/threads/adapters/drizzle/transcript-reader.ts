@@ -1,10 +1,12 @@
 import type { TurnId } from "@meridian/contracts/runtime";
-import type { Turn } from "@meridian/contracts/threads";
-import { SYSTEM_TURN_KINDS } from "@meridian/contracts/threads";
+import type { Block, Turn } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type {
+  FindMatchingTurnIdsInput,
+  HydratedTurn,
+  LineageTurnHeader,
   ReadTranscriptItemsInput,
   TranscriptItemRow,
   TranscriptSpan,
@@ -120,16 +122,30 @@ export function transcriptItemKeysSql(input: ReadTranscriptItemsInput) {
   `;
 }
 
-const conversationTurnSql = sql`(
-  COALESCE(t.metadata->>'kind', '') NOT IN (${sql.join(
-    SYSTEM_TURN_KINDS.map((kind) => sql`${kind}`),
-    sql`, `,
-  )})
-  AND (
-    (t.role = 'user' AND (t.origin = 'writer' OR (t.origin = 'system' AND t.metadata->>'kind' = 'inbox_message')))
-    OR (t.role = 'assistant' AND t.origin = 'assistant')
-  )
-)`;
+async function loadTurnsAndBlocks(
+  db: ReturnType<typeof currentDrizzleDb>,
+  turnIds: readonly string[],
+): Promise<{ turnById: Map<string, Turn>; blocksByTurn: Map<string, Block[]> }> {
+  const uniqueIds = [...new Set(turnIds)];
+  if (uniqueIds.length === 0) return { turnById: new Map(), blocksByTurn: new Map() };
+  const [turnRows, blockRows] = await Promise.all([
+    db.select().from(schema.turns).where(inArray(schema.turns.id, uniqueIds)),
+    db
+      .select()
+      .from(schema.turnBlocks)
+      .where(inArray(schema.turnBlocks.turnId, uniqueIds))
+      .orderBy(asc(schema.turnBlocks.sequence)),
+  ]);
+  const turnById = new Map(turnRows.map((row) => [row.id, mapTurn(row)]));
+  const blocksByTurn = new Map<string, Block[]>();
+  for (const row of blockRows) {
+    const block = mapBlock(row);
+    const list = blocksByTurn.get(block.turnId) ?? [];
+    list.push(block);
+    blocksByTurn.set(block.turnId, list);
+  }
+  return { turnById, blocksByTurn };
+}
 
 export function transcriptUnsettledTurnsSql(spans: readonly TranscriptSpan[]) {
   const leafIds = spansLeafIds(spans);
@@ -168,8 +184,9 @@ export function createDrizzleTranscriptReader(
 ): Pick<
   TurnRepository,
   | "readTranscriptItems"
-  | "countConversationTurns"
-  | "findConversationTurnByOrdinal"
+  | "listVisibleLineageTurns"
+  | "findMatchingTurnIds"
+  | "loadTurnsWithBlocks"
   | "findFirstUnsettledTranscriptTurn"
   | "hasTranscriptPosition"
   | "listUnsettledForThread"
@@ -230,36 +247,72 @@ export function createDrizzleTranscriptReader(
         ];
       });
     },
-    async countConversationTurns(spans, beforePosition) {
-      if (spansLeafIds(spans).length === 0) return 0;
+    async listVisibleLineageTurns(spans): Promise<LineageTurnHeader[]> {
+      if (spansLeafIds(spans).length === 0) return [];
       const result = await turns().execute(sql`
         ${transcriptLineageWithSql(spans)}
-        SELECT count(*)::int AS count
+        SELECT t.id, t.thread_id, t.position, t.role, t.origin, t.status, t.metadata
         FROM live_lineage t
-        WHERE t.position < ${beforePosition}
-          AND ${conversationTurnSql}
-          AND NOT ${isForgottenOnLineageSql("t", "live_lineage")}
-      `);
-      const [row] = Array.from(result as unknown as Iterable<{ count: number }>);
-      return row?.count ?? 0;
-    },
-    async findConversationTurnByOrdinal(spans, ordinal) {
-      if (spansLeafIds(spans).length === 0 || !Number.isSafeInteger(ordinal) || ordinal < 1)
-        return null;
-      const result = await turns().execute(sql`
-        ${transcriptLineageWithSql(spans)}
-        SELECT t.id
-        FROM live_lineage t
-        WHERE ${conversationTurnSql}
-          AND NOT ${isForgottenOnLineageSql("t", "live_lineage")}
+        WHERE NOT ${isForgottenOnLineageSql("t", "live_lineage")}
         ORDER BY t.position ASC
-        OFFSET ${ordinal - 1}
-        LIMIT 1
       `);
-      const [row] = Array.from(result as unknown as Iterable<{ id: string }>);
-      if (!row) return null;
-      const [turn] = await turns().select().from(schema.turns).where(eq(schema.turns.id, row.id));
-      return turn ? mapTurn(turn) : null;
+      return Array.from(
+        result as unknown as Iterable<{
+          id: string;
+          thread_id: string;
+          position: number;
+          role: Turn["role"];
+          origin: Turn["origin"];
+          status: Turn["status"];
+          metadata: Turn["metadata"];
+        }>,
+      ).map((row) => ({
+        id: row.id as TurnId,
+        threadId: row.thread_id as Turn["threadId"],
+        position: row.position,
+        role: row.role,
+        origin: row.origin,
+        status: row.status,
+        metadata: row.metadata ?? null,
+      }));
+    },
+    async findMatchingTurnIds(input: FindMatchingTurnIdsInput): Promise<TurnId[]> {
+      const uniqueTurnIds = [...new Set(input.turnIds)];
+      if (uniqueTurnIds.length === 0 || input.blockTypes.length === 0) return [];
+      const conditions: SQL[] = [
+        inArray(schema.turnBlocks.turnId, uniqueTurnIds),
+        inArray(schema.turnBlocks.blockType, [...input.blockTypes] as Block["blockType"][]),
+      ];
+      if (input.toolNames && input.toolNames.length > 0) {
+        const names = sql.join(
+          input.toolNames.map((name) => sql`${name}`),
+          sql`, `,
+        );
+        conditions.push(
+          sql`(${schema.turnBlocks.content}->>'toolName' IN (${names}) OR ${schema.turnBlocks.content}->>'deferredTool' IN (${names}))`,
+        );
+      }
+      if (input.query !== undefined) {
+        conditions.push(
+          sql`(
+            strpos(lower(COALESCE(${schema.turnBlocks.modelText}, '')), lower(${input.query})) > 0
+            OR strpos(lower(COALESCE(${schema.turnBlocks.content}::text, '')), lower(${input.query})) > 0
+          )`,
+        );
+      }
+      const rows = await turns()
+        .selectDistinct({ turnId: schema.turnBlocks.turnId })
+        .from(schema.turnBlocks)
+        .where(and(...conditions));
+      return rows.map((row) => row.turnId as TurnId);
+    },
+    async loadTurnsWithBlocks(turnIds): Promise<Map<TurnId, HydratedTurn>> {
+      const { turnById, blocksByTurn } = await loadTurnsAndBlocks(turns(), turnIds);
+      const hydrated = new Map<TurnId, HydratedTurn>();
+      for (const [id, turn] of turnById) {
+        hydrated.set(id as TurnId, { turn, blocks: blocksByTurn.get(id) ?? [] });
+      }
+      return hydrated;
     },
     async findFirstUnsettledTranscriptTurn(spans) {
       if (spansLeafIds(spans).length === 0) return null;

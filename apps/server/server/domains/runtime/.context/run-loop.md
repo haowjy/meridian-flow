@@ -57,7 +57,7 @@ optional read can strand the heartbeating claim.
 
 Retry replay checks the durable reservation before eligibility, including a compaction reserved before the client-ID reply exists.
 
-Share the detached tracker for wakes, children, briefs, lease I/O and
+Share the detached tracker for wakes, children, lease I/O and
 post-commit work. Set shutdown before aborting so cleanup doesn't start
 new runs; preserve paid settlement and use [recovery](recovery.md) for a
 process that cannot drain.
@@ -82,8 +82,8 @@ applies fixed priority: direct maker key (`anthropic` / `openai` / `google`) →
 `https://openrouter.ai/api/v1`, no custom provider routing overrides) → Flow credits. On BYO calls, decrypt
 the key onto a shallow copy of the request at exec time (never mutate `built.request`
 or log keys to `modelRequestDebug`), persist only HTTP status and classified reason
-on failure, and never fall back to Flow's key or credits. Compaction and handoff briefs
-on BYO threads use `flow_sponsored` non-Anthropic summarization, enforced in `modelCall`.
+on failure, and never fall back to Flow's key or credits. Compaction
+on BYO threads uses `flow_sponsored` non-Anthropic summarization, enforced in `modelCall`.
 
 Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
 writing `turn_blocks`; the Claude sink owns all blocks and events, buffers

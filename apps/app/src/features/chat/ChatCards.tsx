@@ -14,7 +14,6 @@ export type ChatCardHandlers = {
   editMessage: (turnId: string) => void;
   tryAgainCompaction: (turnId: string) => void;
   retryLost: (turnId: string) => void;
-  retryBriefStop: (turnId: string) => void;
   handBack: { retry: (requestId: string) => void; dismiss: (requestId: string) => void };
   sendNow: { retry: () => void; dismiss: () => void };
   control: { retry: (controlId: string) => void; stop: (controlId: string) => void };
@@ -357,8 +356,6 @@ function tryAgain(
     const turnId = anchor.turn;
     if (card.copy === "compaction-failed")
       return button(label, () => handlers.tryAgainCompaction(turnId));
-    if (card.copy === "brief-stop-failed")
-      return button(label, () => handlers.retryBriefStop(turnId));
     return button(label, () => handlers.retryLost(turnId));
   }
   if (card.copy === "send-now-failed") return button(label, handlers.sendNow.retry);

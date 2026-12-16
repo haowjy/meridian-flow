@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   try {
     const result = await handoffThreadAgent(
       {
-        handoffBriefs: app.handoffBriefs,
+        handoffSeedRenderer: app.handoffSeedRenderer,
         threads: app.threadRepos.threads as ThreadAgentSwapDeps["threads"],
         threadWorks: app.threadRepos.threadWorks,
         turns: app.threadRepos.turns,

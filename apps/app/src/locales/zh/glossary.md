@@ -71,8 +71,6 @@
 | Question | 问题 | |
 | Answer | 回答 | |
 | Handoff | 交接 | |
-| Brief | 简报 | |
-| Handoff brief | 交接简报 | |
 | Fork | 分叉 | |
 | Workspace | 工作区 | 仅技术语境。 |
 | Composer | 输入框 | 写作者输入消息的区域。 |

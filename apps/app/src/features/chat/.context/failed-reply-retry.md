@@ -57,5 +57,4 @@ Pressing Retry moves focus to the transcript, because the button leaves with the
 error block. A stand-in reads no lineage and live announcements skip it, so a lost
 request isn't reported as a failed run.
 
-Use the same stand-in lifecycle for reply and handoff brief Retry. Place a reply's
-stand-in after adjacent write-mode switches but before a newer writer message.
+Place a reply's stand-in after adjacent write-mode switches but before a newer writer message.

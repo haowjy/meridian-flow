@@ -35,7 +35,6 @@ export interface AttemptMember {
 
 export interface ForgettingFacts {
   latest: Turn | null;
-  failedSeeds: readonly Turn[];
   members: readonly AttemptMember[];
 }
 
@@ -52,18 +51,6 @@ export interface ForgettingDecision {
 
 const NOTHING: ForgettingDecision = { forget: [], ends: [], reason: null };
 
-function isHandoffSeed(turn: Turn): boolean {
-  const metadata = turn.metadata;
-  return (
-    turn.role === "system" &&
-    !!metadata &&
-    typeof metadata === "object" &&
-    !Array.isArray(metadata) &&
-    metadata.kind === "derivation_seed" &&
-    metadata.derivation === "handoff"
-  );
-}
-
 function isFailedAttemptTurn(turn: Turn): boolean {
   return turn.status === "error" && (turn.role === "assistant" || turn.role === "compaction");
 }
@@ -73,20 +60,15 @@ export function decideForgetting(
   appended: AppendedTurns,
 ): ForgettingDecision {
   if (!appended.closes) return NOTHING;
-  const seedEnds: FailureEnd[] = facts.failedSeeds.map((seed) => ({
-    turnId: seed.id,
-    end: "moved_on",
-  }));
   const attempt = facts.members.map((member) => member.turn);
   const { latest } = facts;
-  if (!latest || !isFailedAttemptTurn(latest) || attempt.length === 0)
-    return { forget: [], ends: seedEnds, reason: null };
+  if (!latest || !isFailedAttemptTurn(latest) || attempt.length === 0) return NOTHING;
   const pending = facts.members.filter((member) => member.turn.forgottenBy == null);
   const latestEnds = (end: FailureEnd["end"]): FailureEnd[] =>
     latest.forgottenBy == null ? [{ turnId: latest.id, end }] : [];
   const kept = (): ForgettingDecision => ({
     forget: [],
-    ends: [...seedEnds, ...latestEnds("moved_on")],
+    ends: latestEnds("moved_on"),
     reason: null,
   });
   if (latest.executionId && appended.reservationExecutionId === latest.executionId) return kept();
@@ -95,7 +77,7 @@ export function decideForgetting(
   if (appended.retries === latest.id)
     return {
       forget: pending.map((member) => member.turn.id),
-      ends: [...seedEnds, ...latestEnds("retried")],
+      ends: latestEnds("retried"),
       reason: "retried",
     };
   const drawsNothing = pending.every(
@@ -105,8 +87,8 @@ export function decideForgetting(
   if (!drawsNothing) return kept();
   const forget = pending.map((member) => member.turn.id);
   return forget.length === 0
-    ? { forget, ends: [...seedEnds, ...latestEnds("moved_on")], reason: null }
-    : { forget, ends: [...seedEnds, ...latestEnds("forgotten")], reason: "forgotten" };
+    ? { forget, ends: latestEnds("moved_on"), reason: null }
+    : { forget, ends: latestEnds("forgotten"), reason: "forgotten" };
 }
 
 export interface ForgettingDeps {
@@ -119,12 +101,9 @@ export async function loadForgettingFacts(
   _threadId: ThreadId,
   leaf: TurnId | null,
 ): Promise<ForgettingFacts> {
-  const { latest, walkedOver } = await latestRowAt(deps.turns, leaf);
-  const newestSeed = walkedOver.find(isHandoffSeed);
-  const failedSeeds = newestSeed?.status === "error" ? [newestSeed] : [];
+  const { latest } = await latestRowAt(deps.turns, leaf);
   const none: ForgettingFacts = {
     latest,
-    failedSeeds,
     members: [],
   };
   if (!latest || !isFailedAttemptTurn(latest)) return none;
@@ -191,7 +170,6 @@ export async function loadForgettingFacts(
 
   return {
     latest,
-    failedSeeds,
     members,
   };
 }

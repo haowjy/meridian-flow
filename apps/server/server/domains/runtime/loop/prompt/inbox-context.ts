@@ -6,6 +6,7 @@ import {
   inboxMessageMetadata,
   nextTurnPosition,
   noticesMetadata,
+  systemNotificationMetadata,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
@@ -235,7 +236,7 @@ export function messageTurnFor(
             agentName: message.provenance.agentName,
           })
         : message.provenance.kind === "system"
-          ? { kind: "system_update", source: message.provenance.source }
+          ? systemNotificationMetadata(message.provenance.source)
           : message.provenance.kind === "writer"
             ? null
             : inboxMessageMetadata(

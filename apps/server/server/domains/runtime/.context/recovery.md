@@ -7,7 +7,6 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [command repair](../loop/lifecycle/command-recovery.ts)
 - [lease ownership](../adapters/drizzle-run-claim.ts)
 - [child report repair](../spawn/orphan-report-repair.ts)
-- [handoff recovery](../handoff/brief-service.ts)
 
 See [process death](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#process-death-ends-in-flight-turns).
 
@@ -33,9 +32,7 @@ orphan. Paid debits survive publication failure; process-local holds and
 usage that never reached debit cannot be reconstructed. Open questions
 survive restart; stale-execution repair cancels only pending questions.
 
-## Handoff and process lanes
+## Process lanes
 
-Recover a pending handoff seed through the ordinary placeholder sweep and
-destination claim. Never relaunch the brief. Shut down through the bounded
-tracker; Nitro dev can end its worker without that drain, leaving repair
-to restart.
+Shut down through the bounded tracker; Nitro dev can end its worker without
+that drain, leaving repair to restart.

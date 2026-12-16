@@ -404,6 +404,7 @@ export interface CreateTurnInput {
   runnerKind?: string;
   writeMode?: AiWriteMode | null;
   status?: TurnStatus;
+  completedAt?: string | null;
   executionId?: string | null;
   reservedForUserTurnIds?: readonly string[] | null;
   requestParams?: JsonValue | null;
@@ -448,23 +449,37 @@ export interface ReadTranscriptItemsInput {
   through?: TranscriptKey;
 }
 
+export type LineageTurnHeader = Pick<
+  Turn,
+  "id" | "threadId" | "position" | "role" | "origin" | "status" | "metadata"
+>;
+
+export interface FindMatchingTurnIdsInput {
+  turnIds: readonly TurnId[];
+  blockTypes: readonly string[];
+  query?: string;
+  toolNames?: readonly string[];
+}
+
+export interface HydratedTurn {
+  turn: Turn;
+  blocks: Block[];
+}
+
 export interface TurnRepository {
   readonly [TURN_GRAPH]: TurnGraph;
   create(input: CreateTurnInput): Promise<Turn>;
   findById(id: TurnId): Promise<Turn | null>;
   findByControlId(threadId: ThreadId, controlId: string): Promise<Turn | null>;
-  findLatestHandoffSeed(threadId: ThreadId): Promise<Turn | null>;
   listLatestLocalRequesterText(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, string>>;
   listPendingPlaceholders(
     limit: number,
     afterTurnId?: TurnId,
   ): Promise<Array<Pick<Turn, "id" | "threadId" | "role">>>;
   readTranscriptItems(input: ReadTranscriptItemsInput): Promise<TranscriptItemRow[]>;
-  countConversationTurns(spans: readonly TranscriptSpan[], beforePosition: number): Promise<number>;
-  findConversationTurnByOrdinal(
-    spans: readonly TranscriptSpan[],
-    ordinal: number,
-  ): Promise<Turn | null>;
+  listVisibleLineageTurns(spans: readonly TranscriptSpan[]): Promise<LineageTurnHeader[]>;
+  findMatchingTurnIds(input: FindMatchingTurnIdsInput): Promise<TurnId[]>;
+  loadTurnsWithBlocks(turnIds: readonly TurnId[]): Promise<Map<TurnId, HydratedTurn>>;
   findFirstUnsettledTranscriptTurn(spans: readonly TranscriptSpan[]): Promise<Turn | null>;
   hasTranscriptPosition(spans: readonly TranscriptSpan[], position: number): Promise<boolean>;
   listUnsettledForThread(threadId: ThreadId): Promise<Turn[]>;

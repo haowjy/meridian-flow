@@ -3,7 +3,6 @@ import {
   type ProviderErrorResponse,
   type QuestionAnswer,
   readCompactionFacts,
-  readHandoffBrief,
   readHandoffSeed,
   readWriteModeSwitch,
   replyProviderError,
@@ -134,7 +133,7 @@ export type ChatRow = {
   response?: { parts: string[]; stats: TurnStats };
   compaction?: ReturnType<typeof readCompactionFacts>;
   writeMode?: string;
-  handoff?: ReturnType<typeof readHandoffSeed> & { latest: boolean; brief: string | null };
+  handoff?: NonNullable<ReturnType<typeof readHandoffSeed>>;
   ask?: AskReceipt;
   references?: Array<{ threadId: string; title: string | null }>;
 };
@@ -186,7 +185,6 @@ export function chatSnapshot(
     sends: new Map(),
     handBack: [],
     retries: [],
-    briefStops: [],
     controls,
   });
   const view = viewTranscript({
@@ -343,7 +341,7 @@ function chatRow(
   }
   if (row.kind === "handoff-seed") {
     const seed = readHandoffSeed(turn);
-    if (seed) out.handoff = { ...seed, latest: row.latest, brief: readHandoffBrief(turn) };
+    if (seed) out.handoff = seed;
   }
   if (row.kind === "thread-reference") out.references = [...row.references];
   if (turn.role === "assistant") {
@@ -498,10 +496,7 @@ function rowLines(row: ChatRow): string[] {
       lines.push(`write mode: ${row.writeMode ?? "?"}${tag} ${id}`);
       break;
     case "handoff-seed":
-      lines.push(
-        `handoff brief: from ${row.handoff?.sourceThreadId ?? "?"}${row.handoff?.latest ? " (latest)" : ""}${tag} ${id}`,
-      );
-      if (row.handoff?.brief) lines.push(...indent(`brief: ${oneLine(row.handoff.brief)}`));
+      lines.push(`handoff: from ${row.handoff?.sourceThreadId ?? "?"}${tag} ${id}`);
       break;
     case "thread-reference":
       lines.push(

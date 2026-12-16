@@ -59,3 +59,13 @@ export async function areThreadsConnected(
   }
   return false;
 }
+
+export async function handoffCutoffTurnId(
+  caller: Thread,
+  target: Thread,
+  turns: Pick<TurnRepository, typeof TURN_GRAPH>,
+): Promise<string | null> {
+  if (caller.originType !== "handoff" || !caller.originTurnId) return null;
+  const origin = await turnGraph(turns).findById(caller.originTurnId);
+  return origin && origin.threadId === target.id ? origin.id : null;
+}

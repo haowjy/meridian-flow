@@ -153,14 +153,6 @@ import {
 } from "../domains/recent-documents/index.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
 import {
-  generateHandoffBrief,
-  resolveHandoffBriefFunding,
-} from "../domains/runtime/handoff/brief-request.js";
-import {
-  createHandoffBriefs,
-  type HandoffBriefs,
-} from "../domains/runtime/handoff/brief-service.js";
-import {
   activatedSkillAuthorizer,
   asMultiThreadLocker,
   type CommandResolver,
@@ -173,10 +165,9 @@ import {
   createConversationSummarizer,
   createDrizzleAdmissionRecords,
   createDrizzleGivenAddresses,
-  createDrizzleHandoffStatusReader,
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
-  createDrizzleThreadLock,
+  createHandoffSeedRenderer,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -225,7 +216,6 @@ import { createWakeIfRunnable } from "../domains/runtime/loop/lifecycle/wake-if-
 import { modelInfo, threadModelId } from "../domains/runtime/loop/prompt/turn-context-assembly.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import { createModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
-import type { HandoffBriefStopper } from "../domains/runtime/ports/handoff-briefs.js";
 import {
   createObjectRelease,
   type LocalObjectStoreAdapter,
@@ -241,6 +231,7 @@ import {
 import { readThreadActivity } from "../domains/threads/domain/thread-activity.js";
 import {
   createDrizzleTopPrimaryChatResolver,
+  type HandoffSeedRenderer,
   requireThreadOwner,
   TurnStartConflictError,
 } from "../domains/threads/index.js";
@@ -399,7 +390,7 @@ export type AppServices = {
   runStarter: RunStarter;
   delivery: ThreadControls & Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch">;
   asks: AskService;
-  handoffBriefs: HandoffBriefs;
+  handoffSeedRenderer: HandoffSeedRenderer;
   shutdown(): Promise<void>;
   recovery: {
     scanWakes(): Promise<number>;
@@ -537,7 +528,6 @@ export async function createProductionApp(input: {
   const rawRunClaim = createDrizzleRunClaim(db, {
     holderId: `${process.pid}-${crypto.randomUUID()}`,
   });
-  const statusReader = createDrizzleHandoffStatusReader(db, rawRunClaim);
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
   const treeLists = createDrizzleTreeListStore({
@@ -1004,8 +994,8 @@ export async function createProductionApp(input: {
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
-      statusReader.read(threadId),
-      statusReader.readRunningTurnId(threadId),
+      rawRunClaim.read(threadId),
+      rawRunClaim.readRunningTurnId(threadId),
     ]);
     await threadEventHub.appendEvent(threadId, {
       type: "thread.status",
@@ -1203,7 +1193,7 @@ export async function createProductionApp(input: {
   }
   for (const registration of createInspectionToolRegistrations({
     repos: threadRepos,
-    statusReader,
+    statusReader: rawRunClaim,
     registry: toolRegistry,
     chatFiles: contextPorts.chatFiles,
     async tokenizer(caller) {
@@ -1279,7 +1269,7 @@ export async function createProductionApp(input: {
     readThreadActivity(
       {
         threads: threadRepos.threads,
-        statusReader,
+        statusReader: rawRunClaim,
         executionReports: threadRepos.executionReports,
       },
       threadId,
@@ -1290,7 +1280,6 @@ export async function createProductionApp(input: {
     readActivity,
     eventSink,
   });
-  const threadLock = createDrizzleThreadLock(db, threadEventHub);
   const reportPublisher = createReportPublisher({
     repos: threadRepos,
     eventWriter: threadEventHub,
@@ -1440,10 +1429,6 @@ export async function createProductionApp(input: {
     agentCatalog,
     eventSink,
   });
-  let handoffBriefs!: HandoffBriefs;
-  const handoffBriefStopper: HandoffBriefStopper = {
-    stop: (threadId, seedTurnId) => handoffBriefs.stop(threadId, seedTurnId),
-  };
   const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
     backgroundTasks,
     shutdown,
@@ -1509,7 +1494,6 @@ export async function createProductionApp(input: {
     modelRequestDebug,
     delivery,
     runClaim,
-    handoffBriefs: handoffBriefStopper,
     mediaResolver,
     openrouterGateway,
     promptHintsFor,
@@ -1520,23 +1504,9 @@ export async function createProductionApp(input: {
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
-  handoffBriefs = createHandoffBriefs({
-    backgroundTasks,
+  const handoffSeedRenderer = createHandoffSeedRenderer({
     repos: threadRepos,
-    eventWriter: threadEventHub,
-    eventSink,
-    threadLock,
-    runClaim,
-    shutdown,
-    wakeIfRunnable,
-    billingUsage,
-    resolveFunding: ({ destination, seed }) =>
-      resolveHandoffBriefFunding(orchestratorDeps, destination, seed),
-    toolRegistry,
-    generate: ({ destination, seed, signal, funding }) =>
-      generateHandoffBrief(orchestratorDeps, destination, seed, signal, funding),
-    publishStatus: publishThreadStatus,
-    schedulePostCommit: runAfterDrizzleCommit,
+    registry: toolRegistry,
   });
 
   const app: AppServices = {
@@ -1567,7 +1537,7 @@ export async function createProductionApp(input: {
     journalWriter,
     threadEventHub,
     threadRuntime: createThreadRuntimeService({
-      statusReader,
+      statusReader: rawRunClaim,
       threads: threadRepos.threads,
       executionReports: threadRepos.executionReports,
       readRunState: (threadId) => readRunStateAtHead(db, threadId),
@@ -1658,7 +1628,7 @@ export async function createProductionApp(input: {
     delivery,
     asks,
     recovery,
-    handoffBriefs,
+    handoffSeedRenderer,
     userTurnAdmission,
     runClaim,
     toolRegistry,
@@ -1678,7 +1648,6 @@ export async function createProductionApp(input: {
     notices,
     async shutdown() {
       runner.beginShutdown();
-      handoffBriefs.beginShutdown();
       const drainDeadline = Date.now() + APP_DRAIN_DEADLINE_MS;
       const gatewayDrained = loroGateway.drain();
       // Producers close before derivations stop and background work drains, so a final room flush

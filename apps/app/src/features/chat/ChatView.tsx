@@ -90,7 +90,7 @@ import { useOpenChatThread } from "./ChatThreadNavigation";
 import { chatLineageId } from "./chat-scratch-owner";
 import { useControlTurnAnnouncements } from "./compaction/useControlTurnAnnouncements";
 import { useRegisterChatComposer } from "./composer-insertion";
-import { composerRun } from "./composer-run";
+import { replyStreaming } from "./composer-run";
 import {
   canDeriveFrom,
   type TurnDerivation,
@@ -103,7 +103,6 @@ import {
 } from "./derivation/derive-conversation";
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
 import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
-import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { InlineEditComposer } from "./InlineEditComposer";
 import { McpChangeLogFooter, McpChangeLogHeader } from "./McpChangeLogChrome";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
@@ -198,13 +197,11 @@ export function ChatView({
   const threadUsage = useThreadStore(
     (state) => state.syncedByThread[threadId]?.threadUsage ?? null,
   );
-  const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);
   const replyRetry = useReplyRetry({ threadId, storedTurns });
   const intent = derivation?.intent;
-  const { localSeeds } = brief;
-  const { standIns: replyStandIns, retried: retriedReplies, requestOf } = replyRetry;
+  const { standIns, retried: retriedReplies, requestOf } = replyRetry;
   const isStandIn = useCallback((turnId: string) => requestOf(turnId) !== null, [requestOf]);
   const activity = useThreadActivity({
     threadId,
@@ -244,7 +241,6 @@ export function ChatView({
         : null,
     [derivation?.state, intent, storedTurns, threadId],
   );
-  const standIns = useMemo(() => [...localSeeds, ...replyStandIns], [localSeeds, replyStandIns]);
   const awaitingSubagents = runningBackgroundSubagents.length > 0;
   const turnFacts = useMemo<TurnFacts>(
     () => ({
@@ -263,13 +259,9 @@ export function ChatView({
       .reverse()
       .find((turn) => turn.role === "assistant" && replyRetry.requestOf(turn.id) === null) ?? null;
   const isStreaming = latestAssistantTurn?.status === "streaming";
-  const { canStop: canStopSeed } = brief;
   const working = isBusy(runState) && !(isAwaitingExecution(runState) && usageBlocked);
-  const run = useMemo(
-    () => composerRun(turns.filter((turn) => !isHandoffSeed(turn) || canStopSeed(turn))),
-    [canStopSeed, turns],
-  );
-  const running = run !== null || working;
+  const streaming = useMemo(() => replyStreaming(turns), [turns]);
+  const running = streaming || working;
 
   const pageTitle = activeThread?.title ? displayThreadTitle(activeThread.title) : t`New chat`;
   const listedChat = useTopChat(projectId, activeThread);
@@ -398,8 +390,7 @@ export function ChatView({
         turns: normalized,
         runState,
         handBack: [...handBack.unresolved, ...(sendNow.failed ? [sendNow.failed] : [])],
-        retries: [...replyRetry.outcomes, ...brief.outcomes],
-        briefStops: brief.stopFailures,
+        retries: replyRetry.outcomes,
         controls: controls.queued,
         movingTurnIds,
         sends: new Map(
@@ -410,8 +401,6 @@ export function ChatView({
       }),
     [
       unavailable,
-      brief.outcomes,
-      brief.stopFailures,
       controls.queued,
       submissions.presentation,
       handBack.unresolved,
@@ -436,7 +425,6 @@ export function ChatView({
   );
   const { retry: retryControl, withdraw: withdrawControl, queued: queuedControls } = controls;
   const { retry: retryReplyPress } = replyRetry;
-  const { retry: retryBrief, stop: stopBrief } = brief;
   const { operation: handBackOperation } = handBack;
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
@@ -472,10 +460,8 @@ export function ChatView({
   const retryLostCard = useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);
     if (!turn) return;
-    if (isHandoffSeed(turn)) retryBrief(turn);
-    else retryReplyPress(turn);
+    retryReplyPress(turn);
   });
-  const retryBriefStopCard = useCommittedEvent((turnId: string) => stopBrief(turnId));
   const retryHandBackCard = useCommittedEvent((requestId: string) => {
     void handBackOperation.retry(requestId).then((outcome) => {
       if (outcome?.kind !== "confirmed" || outcome.result.handedBack.length === 0) return;
@@ -713,7 +699,6 @@ export function ChatView({
       editMessage: editMessageCard,
       tryAgainCompaction: retryCompactionCard,
       retryLost: retryLostCard,
-      retryBriefStop: retryBriefStopCard,
       handBack: { retry: retryHandBackCard, dismiss: dismissHandBackCard },
       sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
       control: { retry: retryControlCard, stop: stopControlCard },
@@ -735,7 +720,6 @@ export function ChatView({
       editMessageCard,
       openAiAccountsCard,
       pausedByoProvider,
-      retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,
       retryHandBackCard,
@@ -902,8 +886,7 @@ export function ChatView({
   ]);
 
   const handleStop = useCommittedEvent(() => {
-    if (run?.kind === "placeholder") brief.stop(run.turn.id);
-    else chatStop.stop();
+    chatStop.stop();
   });
   const handleWriteModeChange = useCommittedEvent(controls.switchWriteMode);
 
@@ -1017,7 +1000,6 @@ export function ChatView({
                           controls={readOnlyChat ? null : controls}
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
-                          brief={readOnlyChat ? undefined : brief}
                           inlineEdit={inlineEdit}
                           onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
                           onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}

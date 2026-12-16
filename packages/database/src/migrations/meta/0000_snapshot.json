@@ -3204,7 +3204,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"turns\".\"status\" = 'pending' AND \"turns\".\"role\" IN ('compaction', 'system')",
+          "where": "\"turns\".\"status\" = 'pending' AND \"turns\".\"role\" IN ('compaction')",
           "concurrently": false,
           "method": "btree",
           "with": {}

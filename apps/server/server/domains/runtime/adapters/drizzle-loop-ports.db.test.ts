@@ -133,46 +133,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await inbox.pendingMessageThreads(1, THREAD_B)).toEqual([]);
     });
 
-    it("discovers queued messages behind pending handoff seeds for ordinary repair", async () => {
-      const repos = createDrizzleRepositoriesForTest(db);
-      const runClaim = createDrizzleRunClaim(db, { holderId: "handoff-repair" });
-      const inbox = createLockedDrizzleInbox(db);
-      const delivery = createTestDrizzleDelivery(db, { repos, runClaim });
-      const seed = await repos.turns.create({
-        threadId: THREAD_A,
-        role: "system",
-        origin: "system",
-        status: "pending",
-        metadata: {
-          kind: "derivation_seed",
-          derivation: "handoff",
-          sourceThreadId: THREAD_B,
-          sourceRef: "c9",
-          sourceTitle: "Source",
-          cutoffTurnId: crypto.randomUUID(),
-        },
-      });
-      const waiting = await inbox.enqueue(message("wait-for-seed", THREAD_A));
-      await inbox.enqueue(message("other-thread", THREAD_B));
-
-      expect(await delivery.pendingMessageThreads(10)).toEqual([THREAD_A, THREAD_B]);
-      expect(await inbox.selectPending(THREAD_A)).toMatchObject([{ id: waiting.id }]);
-      expect(await runClaim.holder(THREAD_A)).toBeNull();
-      const repairLease = required(
-        await runClaim.startExecution(THREAD_A, crypto.randomUUID(), () =>
-          delivery.settleStaleExecution(THREAD_A),
-        ),
-      );
-      expect(await repos.turns.findById(seed.id)).toMatchObject({
-        status: "error",
-        metadata: { reason: "interrupted", phase: "recovery" },
-      });
-      await releaseLeaseUnderLock(db, runClaim, repairLease);
-
-      expect(await delivery.pendingMessageThreads(10)).toEqual([THREAD_A, THREAD_B]);
-      expect(await inbox.selectPending(THREAD_A)).toMatchObject([{ id: waiting.id }]);
-    });
-
     it("retires a failed compaction successor before crash recovery", async () => {
       const { failCompactionSuccessor } = await import(
         "../loop/compaction/compaction-successor.js"

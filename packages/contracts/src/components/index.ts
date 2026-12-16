@@ -19,14 +19,11 @@ export type ThreadReferenceProps = {
   text: string;
 };
 
-export type HandoffBriefProps = {
-  state: "available" | "unavailable";
-  brief: string | null;
+export type HandoffSeedProps = {
   sourceThreadId: string;
   sourceRef: string;
   sourceTitle: string | null;
   cutoffTurnId: string;
-  model: string | null;
   modelText: string;
 };
 

@@ -6,9 +6,9 @@
 - [summary input](../summary/transcript.ts)
 - [summary path](../summary/summary-path.ts)
 
-Compaction and handoff share one summarizer and the same active history
-projection as runtime. The owner supplies the payer and response turn;
-the source is the conversation and cutoff, which can belong to another chat.
+Compaction summarizes the same active history projection as runtime. The
+owner supplies the payer and response turn; the source is the conversation
+and cutoff.
 
 A warm branch preserves the cached request prefix. Its instruction includes
 the read schema unless the advertised schema matches; an older bake may not.
@@ -22,6 +22,6 @@ the budget; split oversize blocks instead of refusing on an estimate.
 
 Each call settles usage independently before the next segment. Keep priced
 response rows even if a later segment or publication fails. A thrown
-stream can report usage without leaving a response row. Seed/compaction
+stream can report usage without leaving a response row. Compaction
 settlement stores rows, not debits. See the
 [summary policy](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#two-summary-paths).

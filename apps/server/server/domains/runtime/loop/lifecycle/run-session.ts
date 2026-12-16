@@ -16,7 +16,6 @@ import {
   TurnStartConflictError,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
-import type { HandoffBriefStopper } from "../../ports/handoff-briefs.js";
 import { createLocalTurn } from "../controls/local-turn.js";
 import type { RunSessionDelivery } from "../delivery/runtime-delivery.js";
 import { latestRowAt } from "../latest-row.js";
@@ -87,7 +86,6 @@ export function createRunSessions(deps: {
   }): Promise<Turn>;
   runClaim: RunClaim;
   delivery: RunSessionDelivery;
-  handoffBriefs: HandoffBriefStopper;
   repos: {
     turns: TurnRepository;
     threads: Pick<ThreadRepository, "findById" | "listSubtreeIds">;
@@ -492,7 +490,6 @@ export function createRunSessions(deps: {
     ): Promise<"cancelled" | "already_finished" | "not_found"> {
       const turn = await deps.repos.turns.findById(turnId);
       if (!turn || turn.threadId !== threadId) return "not_found";
-      if (await deps.handoffBriefs.stop(threadId, turnId)) return "cancelled";
       return cancelLineage(threadId, async () => {
         const live = await authority.cancelExecution(threadId, turnId);
         const current = live ? turn : await deps.repos.turns.findById(turnId);

@@ -215,6 +215,12 @@ export function createDrizzleTurnRepository(
             requestParams: input.requestParams ?? null,
             metadata: input.metadata ?? null,
             createdAt: input.createdAt === undefined ? undefined : toDate(input.createdAt),
+            completedAt:
+              input.completedAt === undefined
+                ? undefined
+                : input.completedAt === null
+                  ? null
+                  : toDate(input.completedAt),
           })
           .onConflictDoNothing({ target: schema.turns.id })
           .returning();
@@ -393,22 +399,6 @@ export function createDrizzleTurnRepository(
         .select()
         .from(schema.turns)
         .where(and(eq(schema.turns.id, id), notHandedBackSql("turns.id")));
-      return row ? mapTurn(row) : null;
-    },
-    async findLatestHandoffSeed(threadId) {
-      const [row] = await currentDrizzleDb(db)
-        .select()
-        .from(schema.turns)
-        .where(
-          and(
-            eq(schema.turns.threadId, threadId),
-            eq(schema.turns.role, "system"),
-            sql`${schema.turns.metadata}->>'kind' = 'derivation_seed'`,
-            sql`${schema.turns.metadata}->>'derivation' = 'handoff'`,
-          ),
-        )
-        .orderBy(desc(schema.turns.position))
-        .limit(1);
       return row ? mapTurn(row) : null;
     },
     async findByControlId(threadId, controlId) {

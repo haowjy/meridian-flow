@@ -167,7 +167,6 @@ export type ToolHandler<TContext extends ToolHandlerContext = ToolHandlerContext
 export interface ToolRegistration {
   documentText?: DocumentTextPolicy;
   historySummary?: (input: JsonObject, result: JsonValue) => string | undefined;
-  historyKind?: "routine" | ((input: JsonObject) => "routine" | "receipt");
   source: "core" | "spawn" | "skill" | "mcp";
   definition: Tool;
   /** Optional per-writer tool definition override (return null to hide the tool for this writer). */

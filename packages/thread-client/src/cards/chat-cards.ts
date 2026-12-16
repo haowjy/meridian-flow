@@ -12,17 +12,17 @@ import {
   replyByoProvider,
   replyProviderError,
 } from "@meridian/contracts/protocol";
-import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
+import { type ControlBody, readCompactionFacts } from "@meridian/contracts/threads";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
 import type { FailedSendNow } from "../hand-back/send-now";
 import { usageBlockedMessages } from "../run-state/fold-messages";
 import type { RunStateView } from "../run-state/run-state-view";
-import { latestRow, retryableHandoffSeed } from "../view/latest-row";
+import { latestRow } from "../view/latest-row";
 import type { NormalizedTurns } from "../view/normalize-turns";
 import { classifyTurn } from "../view/transcript-model";
 import { handBackCards } from "./hand-back-cards";
-import type { BriefStopFailure, ChatCard, ChatCardAnchor, ChatCards, RetryOutcome } from "./types";
+import type { ChatCard, ChatCardAnchor, ChatCards, RetryOutcome } from "./types";
 
 export type CardControl = { id: string; control: ControlBody } & (
   | { status: "sending" | "queued"; failure?: never }
@@ -36,7 +36,6 @@ export type ChatCardsInput = {
   runState: RunStateView;
   handBack: readonly (UnresolvedHandBack | FailedSendNow)[];
   retries: readonly RetryOutcome[];
-  briefStops: readonly BriefStopFailure[];
   controls: readonly CardControl[];
   movingTurnIds?: ReadonlySet<string>;
   sends: ReadonlyMap<string, CommandFailure>;
@@ -125,24 +124,10 @@ export function chatCards(input: ChatCardsInput): ChatCards {
   const eligible = new Set(turns.slice(latest?.index ?? 0));
   const current = (turn: Turn) => eligible.has(turn);
   const placedById = new Map(normalized.placed.map((turn) => [turn.id, turn]));
-  const turnsById = new Map(turns.map((turn) => [turn.id, turn]));
-  const retryableSeed = retryableHandoffSeed(turns);
-  const canRecover = (turn: Turn) => (isHandoffSeed(turn) ? turn === retryableSeed : current(turn));
   const compactQueued = input.controls.some((control) => control.control.kind === "compact");
   for (const turn of turns) {
-    if (turn.status !== "error" || !canRecover(turn)) continue;
-    if (isHandoffSeed(turn)) {
-      cards.push(
-        card({
-          key: turn.id,
-          failure: replyFailure(turn),
-          copy: "brief-failed",
-          action: "retry_brief",
-          anchor: onTurn(turn.id),
-          text: turn.error,
-        }),
-      );
-    } else if (turn.role === "compaction") {
+    if (turn.status !== "error" || !current(turn)) continue;
+    if (turn.role === "compaction") {
       if (readCompactionFacts(turn).trigger !== "manual") continue;
       if (compactQueued) continue;
       cards.push(
@@ -207,32 +192,18 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           requestId: outcome.requestId,
         }),
       );
-    } else if (target.status === "error" && canRecover(target)) {
+    } else if (target.status === "error" && current(target)) {
       cards.push(
         card({
           key,
           failure: classifyCommandFailure({ kind: "lost" }),
-          copy: isHandoffSeed(target) ? "brief-retry-lost" : "retry-lost",
+          copy: "retry-lost",
           action: "try_again",
           anchor: onTurn(target.id),
           requestId: outcome.requestId,
         }),
       );
     }
-  }
-
-  for (const stop of input.briefStops) {
-    const seed = turnsById.get(stop.turnId);
-    if (!seed || (seed.status !== "pending" && seed.status !== "streaming")) continue;
-    cards.push(
-      card({
-        key: occurrenceKey(stop),
-        failure: classifyCommandFailure({ kind: "lost" }),
-        copy: "brief-stop-failed",
-        action: "try_again",
-        anchor: onTurn(stop.turnId),
-      }),
-    );
   }
 
   for (const [turnId, failure] of input.sends) {
