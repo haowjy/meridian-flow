@@ -19,7 +19,6 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  type ComponentProps,
   type ComponentType,
   createContext,
   useCallback,
@@ -38,7 +37,6 @@ import {
   writeSidebarSection,
   writeSourceView,
 } from "@/client/project-shell/store";
-import { useAgentFiles } from "@/client/query/useAgentFiles";
 import {
   scratchListOf,
   type TreeViewResult,
@@ -58,7 +56,6 @@ import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { type TreeFile as ContextFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
-import { expandDeleteOf } from "@/features/agents/agent-entry-actions";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useWorkDraftMenu } from "@/features/draft-review/work-draft-menu";
@@ -236,9 +233,8 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
       shownDraft(file.documentId)?.draftId === file.item.draftId,
     onPicked,
   });
-  const Panel = sources.showAgentFolders ? RevealedAgentTree : ContextTreePanel;
   return (
-    <Panel
+    <ContextTreePanel
       scheme="space"
       showAgentFolders={sources.showAgentFolders}
       treeState={sources.catalogs.space}
@@ -253,23 +249,6 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
         changes.work
           ? { view, onChange: setView, count: changes.spaceCount, ...changesView }
           : undefined
-      }
-    />
-  );
-}
-
-function RevealedAgentTree(props: ComponentProps<typeof ContextTreePanel>) {
-  const files = useAgentFiles(props.projectId);
-  return (
-    <ContextTreePanel
-      {...props}
-      expandDelete={(entries) =>
-        expandDeleteOf(
-          files?.packages,
-          props.treeState.tree,
-          props.scheme === "home" ? "user" : "project",
-          entries,
-        )
       }
     />
   );
@@ -517,7 +496,7 @@ const SOURCES: Record<SidebarSection, Source> = {
       const sources = useWriteSources();
       if (sources.showAgentFolders) {
         return (
-          <RevealedAgentTree
+          <ContextTreePanel
             scheme="home"
             showAgentFolders
             label={`~/${agentsRootOf("user").path}/`}

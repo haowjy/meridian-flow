@@ -1,3 +1,4 @@
+export { attachUnusedPackages } from "./adapters/attach-unused-packages.js";
 export {
   createAgentCommandHistory,
   isPackageAction,

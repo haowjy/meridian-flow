@@ -101,3 +101,15 @@ export function destination(occupied: Set<string>, label: string) {
   occupied.add(PACKAGES_DIR + name);
   return name;
 }
+
+export function unrequiredImports(
+  imports: ReadonlyMap<string, { record?: ImportRecord }>,
+  dependencies: (name: string) => Iterable<string>,
+  candidates: Iterable<string> = imports.keys(),
+): string[] {
+  const requiredBy = requiredByImports(imports, dependencies);
+  return [...candidates].flatMap((name) => {
+    const record = imports.get(name)?.record;
+    return record && !chosenImport(record) && !requiredBy.has(name) ? [name] : [];
+  });
+}

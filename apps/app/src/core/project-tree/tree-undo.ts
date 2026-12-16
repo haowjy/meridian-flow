@@ -102,12 +102,23 @@ export async function undoLatest(
     const step = stack[at] as TreeStep;
     if (step.draft !== view.draft) continue;
     if (step.kind === "delete" && rests(session, step)) continue;
-    stack.splice(at, 1);
-    const undone = takeBack(session, step, view, actor);
-    if (step.kind === "delete") step.onEnd?.();
-    if (undone) return { kind: "undone", nodes: step.nodes };
+    if (undoAt(session, stack, at, actor)) return { kind: "undone", nodes: step.nodes };
   }
   return { kind: "nothing" };
+}
+
+export function undoDelete(session: TreeListSession, step: DeleteStep, actor: string): void {
+  if (session.getSnapshot().readOnly || rests(session, step)) return;
+  const stack = stackOf(session);
+  const at = stack.indexOf(step);
+  if (at >= 0) undoAt(session, stack, at, actor);
+}
+
+function undoAt(session: TreeListSession, stack: TreeStep[], at: number, actor: string): boolean {
+  const [step] = stack.splice(at, 1) as [TreeStep];
+  const undone = takeBack(session, step, { draft: step.draft }, actor);
+  if (step.kind === "delete") step.onEnd?.();
+  return undone;
 }
 
 function rests(session: TreeListSession, step: DeleteStep): boolean {

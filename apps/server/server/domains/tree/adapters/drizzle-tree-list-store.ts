@@ -94,6 +94,11 @@ export type PgTreeListStore = TreeListStore & {
 export function createDrizzleTreeListStore(deps: {
   db: Database;
   commentReader?: ChapterLinkReaderDeps;
+  onPackageDeletes?: (
+    list: TreeList,
+    writer: TreeWriter,
+    records: readonly TreeRecord[],
+  ) => Promise<void>;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
@@ -226,9 +231,11 @@ export function createDrizzleTreeListStore(deps: {
     created: readonly TreeRecord[],
     claimed: readonly TreeRecord[],
     records: readonly TreeRecord[],
+    reconcilePackageFiles = false,
   ): Promise<CommittedTreeUpdate> {
     const [refused] = await claimNodeIds(tx, listId, claimed);
     if (refused !== undefined) throw new NodeIdRefusedError(refused);
+    if (!reconcilePackageFiles) await deps.onPackageDeletes?.(list, copy.writer, records);
     if (list.kind === "project" && deps.commentReader)
       await attachOwnedComments(db, copy.writer, listId, deps.commentReader, records);
     const update = withVector(before, (from) => copy.doc.export({ mode: "update", from }));
@@ -343,7 +350,7 @@ export function createDrizzleTreeListStore(deps: {
       });
     },
 
-    submit: ({ lists, make }) =>
+    submit: ({ lists, make, reconcilePackageFiles }) =>
       withLists(lists, async (tx, held, owner) => {
         const marks = held.map(({ copy }) => ({
           before: docVersion(copy.doc),
@@ -386,6 +393,7 @@ export function createDrizzleTreeListStore(deps: {
               claimed,
               claimed,
               added,
+              reconcilePackageFiles,
             ),
           );
         }

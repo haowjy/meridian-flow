@@ -155,6 +155,12 @@ Import, dependency, baseline and Update behavior lives in
   Flow excludes dependency version selectors from Mars graph inputs without
   changing upstream files. Already-installed dependencies stay where they
   are until their chosen import updates; dependencies do not update on their own.
+  A direct import makes the existing dependency a chosen import without moving it.
+  A package folder delete checks the remaining chosen imports at that level
+  under the tree owner key. Unneeded dependency folders join the same Trash
+  entry and restore with it. A chosen import stays unless explicitly deleted.
+  Version commands instead reconcile only the paths they planned; their
+  inverse must not trash a dependency file the writer changed later.
   The reviewed commit identifies exactly what the writer saw; the taken
   commit and baseline support comparison and Undo, not release selection.
 - The starter writing pack uses the same GitHub import as any other package.

@@ -114,6 +114,7 @@ import {
 import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
+  attachUnusedPackages,
   type BoundAgentCatalog,
   createAgentCommandHistory,
   createAgentCommands,
@@ -559,6 +560,15 @@ export async function createProductionApp(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
+    onPackageDeletes: async (list, writer, records) => {
+      if (list.kind === "project" || list.kind === "account")
+        await attachUnusedPackages(
+          writer,
+          list.kind === "project" ? "project" : "user",
+          records,
+          (id) => documentSync.readWrittenText(id),
+        );
+    },
     commentReader: {
       readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
       summaries: (input) => documentSync.readChapterLinkSummaries(input),

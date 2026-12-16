@@ -6,13 +6,8 @@ import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
-import {
-  chosenImport,
-  IMPORT_RECORD_PATH,
-  type ImportRecord,
-  writeImportRecord,
-} from "./import-record.js";
-import { dependenciesOf, reachableDependencies, requiredByImports } from "./level-imports.js";
+import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
+import { dependenciesOf, reachableDependencies, unrequiredImports } from "./level-imports.js";
 import { planUpdate } from "./plan-update.js";
 import type { ImportLevel, ImportScope } from "./write-import-level.js";
 
@@ -63,6 +58,7 @@ export async function planVersionWrites(
   resultReachable?: ReadonlySet<string>,
 ) {
   const released = new Set<string>();
+  let unused: string[] = [];
   if (resultReachable) {
     const before = new Map(
       [...here.held].map(([name, { files }]) => [name, Object.keys(dependenciesOf(files))]),
@@ -82,18 +78,14 @@ export async function planVersionWrites(
             : Object.keys(dependenciesOf({ [MANIFEST_PATH]: manifest.target })),
         );
     }
-    const requiredBy = requiredByImports(imports, (name) => after.get(name) ?? []);
-    for (const name of released) {
-      if (
-        requiredBy.has(name) ||
-        resultReachable.has(name) ||
-        chosenImport(imports.get(name)?.record)
-      )
-        released.delete(name);
-    }
+    unused = unrequiredImports(
+      imports,
+      (name) => after.get(name) ?? [],
+      [...released].filter((name) => !resultReachable.has(name)),
+    );
   }
   const removals = await Promise.all(
-    [...released].flatMap((name) => {
+    unused.flatMap((name) => {
       const entry = here.held.get(name);
       const record = entry?.record;
       if (!entry || !record) return [];

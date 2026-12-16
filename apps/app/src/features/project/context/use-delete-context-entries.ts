@@ -11,7 +11,7 @@ import { runDelete } from "./entry-drag/entry-failure";
 
 export function useDeleteContextEntries(
   projectId: string,
-  at: "tree" | "main" = "tree",
+  at: "tree" | "main" | "packages" = "tree",
   version?: TreeVersion,
   targetProjectId: string = projectId,
 ) {
