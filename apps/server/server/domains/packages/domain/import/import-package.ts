@@ -243,7 +243,11 @@ export function createPackageImporter(deps: {
         taken,
         dependencies: dependencies
           .filter(({ record }) => !live.held.has(record.name))
-          .map(({ record, title }) => ({ name: record.name, title })),
+          .map(({ record, title }) => ({
+            name: record.name,
+            title,
+            ...(record.taken.url ? { url: record.taken.url } : {}),
+          })),
         ...(request.includeTree
           ? {
               tree: {

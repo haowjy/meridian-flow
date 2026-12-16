@@ -75,7 +75,9 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
     items: z.array(itemSchema),
     leftOut: z.array(leftOutSchema),
     findings: z.array(agentFindingSchema),
-    dependencies: z.array(z.object({ name: z.string(), title: z.string() })),
+    dependencies: z.array(
+      z.object({ name: z.string(), title: z.string(), url: z.string().optional() }),
+    ),
     taken: z.array(z.object({ kind: itemSchema.shape.kind, name: z.string() })),
     tree: z
       .object({

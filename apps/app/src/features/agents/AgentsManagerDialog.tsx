@@ -15,6 +15,8 @@ import {
   ArrowLeft,
   BookOpen,
   Bot,
+  ChevronRight,
+  ExternalLink,
   Feather,
   FileText,
   FolderOpen,
@@ -1047,20 +1049,16 @@ function PackageOverviewPane({
         ) : null}
 
         {warningCount > 0 ? (
-          <div className="flex flex-col gap-1.5 rounded-lg border border-warning/40 bg-warning-tint p-3 text-xs text-warning-ink">
-            <p className="font-medium">
-              {plural(warningCount, { one: "# note", other: "# notes" })}
-            </p>
-            <NoteGroups
-              missingDependencies={missingDependencies}
-              warnings={warnings}
-              label={(file) => file}
-              open={(file) => onOpenFile(pkg.level, `${pkg.folder}${file}`)}
-              importDependency={
-                writable ? (url) => openAgentImport(projectId, pkg.level, url) : undefined
-              }
-            />
-          </div>
+          <CollapsiblePackageNotes
+            key={`${pkg.level}|${pkg.folder}`}
+            count={warningCount}
+            missingDependencies={missingDependencies}
+            warnings={warnings}
+            onOpenFile={(file) => onOpenFile(pkg.level, `${pkg.folder}${file}`)}
+            importDependency={
+              writable ? (url) => openAgentImport(projectId, pkg.level, url) : undefined
+            }
+          />
         ) : null}
 
         {agents.length > 0 || skills.length > 0 ? (
@@ -1085,6 +1083,52 @@ function PackageOverviewPane({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+function CollapsiblePackageNotes({
+  count,
+  missingDependencies,
+  warnings,
+  onOpenFile,
+  importDependency,
+}: {
+  count: number;
+  missingDependencies: AgentFinding[];
+  warnings: Map<string, Set<string>>;
+  onOpenFile: (file: string) => void;
+  importDependency?: (url: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg border border-border-subtle bg-ink-fill/40 text-xs">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="focus-ring flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-left font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+        <span>{plural(count, { one: "# note", other: "# notes" })}</span>
+      </button>
+      {open ? (
+        <div className="border-t border-border-subtle px-3 py-2.5 text-warning-ink">
+          <NoteGroups
+            missingDependencies={missingDependencies}
+            warnings={warnings}
+            label={(file) => file}
+            open={onOpenFile}
+            importDependency={importDependency}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1372,7 +1416,7 @@ function PasteStep({
         >
           <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
             <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <Trans>The writing pack</Trans>
+            <Trans>Creative writing skills</Trans>
           </span>
           <span className="min-w-0 truncate text-xs text-muted-foreground">
             haowjy/creative-writing-skills
@@ -1522,19 +1566,31 @@ function ReviewStep({
         ) : null}
 
         {review.dependencies.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              <Trans>Also brings</Trans>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              <Trans>Dependencies:</Trans>
             </span>
-            <ul className="flex flex-wrap gap-1.5">
-              {review.dependencies.map((dependency) => (
-                <li
-                  key={dependency.name}
-                  className="rounded-md border border-border-subtle px-2 py-0.5 text-xs text-foreground"
-                >
-                  {dependency.title || dependency.name}
-                </li>
-              ))}
+            <ul className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              {review.dependencies.map((dependency) => {
+                const label = dependency.title || dependency.name;
+                return (
+                  <li key={dependency.name}>
+                    {dependency.url ? (
+                      <a
+                        href={dependency.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="focus-ring inline-flex items-center gap-1 rounded-sm font-medium text-foreground hover:text-jade-text hover:underline"
+                      >
+                        <span>{label}</span>
+                        <ExternalLink aria-hidden className="size-3 shrink-0 opacity-60" />
+                      </a>
+                    ) : (
+                      <span className="font-medium text-foreground">{label}</span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ) : null}
