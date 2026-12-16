@@ -54,9 +54,8 @@ beyond them. Whole-chapter comments and comments whose passage was deleted
 comments section, after `.ProseMirror`'s `pb-24` bottom inset (short chapters
 still fill the first screen via `min-h-full`), under a "Comments" heading with
 Filter (Open/Resolved/All) and Sort (Newest/Oldest) icon buttons and a framed
-comment box at the top ("Comment on this chapter" for chapters, "Comment on
-this note" for `.context/` notes; the toolbar comments button likewise reads
-"Note comments" on notes). Local
+comment box at the top. Use document-wide wording: the same composer also
+serves notes and Agent files. Local
 deletion of marked text in ProseMirror immediately moves an anchored comment into that
 section (and Undo returns it to the margin) without waiting for the server
 `comments-hint` wake; classification waits until the chapter room has hydrated so
