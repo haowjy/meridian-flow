@@ -30,7 +30,24 @@ export type ParagraphCheckResult = {
     band: CheckBand;
   };
   findings: readonly FlaggedSpan[];
+  /** Number of findings on this paragraph that the writer ignored. */
+  ignoredCount: number;
 };
+
+export type FlaggedParagraphResult = ParagraphCheckResult & {
+  status: "scored";
+  meld: NonNullable<ParagraphCheckResult["meld"]>;
+};
+
+/**
+ * The one definition of "flagged": a scored paragraph with at least one
+ * unignored finding. The bubble, pill, Ask AI and editor marks all read this.
+ */
+export function isParagraphFlagged(
+  result: ParagraphCheckResult | undefined,
+): result is FlaggedParagraphResult {
+  return result?.status === "scored" && result.meld !== undefined && result.findings.length > 0;
+}
 
 export type DetectorState =
   | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute"; cached: boolean }
@@ -66,6 +83,8 @@ export type DocumentCheck = {
   pause(): void;
   resume(): void;
   ignore(blockId: string, findingId: string): void;
+  ignoreAll(blockIds: readonly string[]): void;
+  restoreAll(): void;
 };
 
 export type DocumentCheckInput = {

@@ -21,6 +21,7 @@ import {
   type DocumentCheck,
   type DocumentCheckSeat,
   formatPreliminaryCheckTurn,
+  isParagraphFlagged,
   type ParagraphCheckResult,
   type PreliminaryCheckParagraph,
 } from "@/core/prose-check";
@@ -115,7 +116,7 @@ function findingView(
   ref: FindingRef,
 ): FindingView | null {
   const result = results.get(ref.blockId);
-  if (result?.status !== "scored" || !result.meld || result.meld.pAi < 0.5) return null;
+  if (!isParagraphFlagged(result)) return null;
   const finding = result.findings.find((f) => f.id === ref.findingId);
   return finding ? { blockId: ref.blockId, result, finding } : null;
 }
@@ -249,11 +250,12 @@ export function useProseCheckController({
   }, [editor, viewKey, marks, documentCheck.results, card?.pinned, card?.findingId]);
 
   // Elevated and pending paragraphs for the bubble, in document order
-  const { elevated, pending, highCount, moderateCount } = useMemo(() => {
+  const { elevated, pending, highCount, moderateCount, ignoredCount } = useMemo(() => {
     const elevatedItems: ElevatedParagraphItem[] = [];
     const pendingItems: PendingParagraphItem[] = [];
     let high = 0;
     let moderate = 0;
+    let ignored = 0;
 
     for (const block of blocksRef.current) {
       const result = documentCheck.results.get(block.blockId);
@@ -266,7 +268,10 @@ export function useProseCheckController({
         });
         continue;
       }
-      if (result.status === "scored" && result.meld && result.meld.pAi >= 0.5) {
+      if (result.status === "scored" && result.ignoredCount > 0) {
+        ignored += 1;
+      }
+      if (isParagraphFlagged(result)) {
         const pct = Math.round(result.meld.pAi * 100);
         const band = result.meld.band === "high" ? "high" : "moderate";
         if (band === "high") high += 1;
@@ -286,6 +291,7 @@ export function useProseCheckController({
       pending: pendingItems,
       highCount: high,
       moderateCount: moderate,
+      ignoredCount: ignored,
     };
   }, [documentCheck.results]);
 
@@ -467,6 +473,19 @@ export function useProseCheckController({
     setCard(null);
   }, [cardView, documentCheck]);
 
+  const handleIgnoreFindings = useCallback(
+    (items: readonly ElevatedParagraphItem[]) => {
+      if (items.length === 0) return;
+      documentCheck.ignoreAll(items.map((item) => item.block.blockId));
+      setListView((current) => (current.band ? { ...current, band: null } : current));
+    },
+    [documentCheck],
+  );
+
+  const handleRestoreIgnored = useCallback(() => {
+    documentCheck.restoreAll();
+  }, [documentCheck]);
+
   const handleOpenSettings = useCallback(() => {
     setPinned(false);
     setHovered(false);
@@ -501,12 +520,15 @@ export function useProseCheckController({
           pending={pending}
           highCount={highCount}
           moderateCount={moderateCount}
+          ignoredCount={ignoredCount}
           showInText={showInText}
           onShowInTextChange={setShowInText}
           listView={listView}
           onListViewChange={setListView}
           onJumpToParagraph={handleJumpToParagraph}
           onSendFindings={handleSendFindings}
+          onIgnoreFindings={handleIgnoreFindings}
+          onRestoreIgnored={handleRestoreIgnored}
           onOpenSettings={handleOpenSettings}
         />
       </div>

@@ -12,6 +12,7 @@ import type {
 import { DocumentCheckSeats, MELD_DOWNLOAD_MB } from "@/core/prose-check";
 
 export const DEV_FAKE_STORAGE_KEY = "flow:prose-check-fake";
+const DEV_FAKE_IGNORED_STORAGE_KEY = "flow:prose-check-fake-ignored";
 
 export type DevFakePreset =
   | "ready-gpu"
@@ -51,8 +52,57 @@ function readInitialFakeEnabled(): boolean {
   }
 }
 
+function fakeTextHash(text: string): string {
+  const normalized = text.trim().replace(/\s+/g, " ");
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+function readFakeIgnored(): ReadonlyMap<string, ReadonlySet<string>> {
+  const result = new Map<string, Set<string>>();
+  if (!DEBUG_FEATURE_ALLOWED || typeof window === "undefined") return result;
+  try {
+    const raw = window.localStorage.getItem(DEV_FAKE_IGNORED_STORAGE_KEY);
+    if (!raw) return result;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    for (const [hash, keys] of Object.entries(parsed)) {
+      if (Array.isArray(keys) && keys.length > 0) {
+        result.set(hash, new Set(keys.filter((k): k is string => typeof k === "string")));
+      }
+    }
+  } catch {
+    // Ignore malformed dev storage.
+  }
+  return result;
+}
+
+function writeFakeIgnored(map: ReadonlyMap<string, ReadonlySet<string>>): void {
+  if (!DEBUG_FEATURE_ALLOWED || typeof window === "undefined") return;
+  try {
+    if (map.size === 0) {
+      window.localStorage.removeItem(DEV_FAKE_IGNORED_STORAGE_KEY);
+      return;
+    }
+    const obj: Record<string, string[]> = {};
+    for (const [hash, keys] of map) {
+      if (keys.size > 0) obj[hash] = [...keys];
+    }
+    window.localStorage.setItem(DEV_FAKE_IGNORED_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage write errors.
+  }
+}
+
 function stateForPreset(preset: DevFakePreset, enabled: boolean): DevFakeStoreState {
-  const ignored = new Map<string, Set<string>>();
+  const ignored = readFakeIgnored();
   switch (preset) {
     case "ready-gpu":
       return {
@@ -390,11 +440,37 @@ function resumeFake() {
   emit();
 }
 
-function ignoreFakeFinding(blockId: string, findingId: string) {
-  const next = new Map(store().ignored);
-  const existing = new Set(next.get(blockId) ?? []);
-  existing.add(findingId);
-  next.set(blockId, existing);
+function addFakeIgnored(updates: ReadonlyMap<string, readonly string[]>) {
+  if (updates.size === 0) return;
+  const next = new Map<string, Set<string>>();
+  for (const [hash, keys] of store().ignored) next.set(hash, new Set(keys));
+  let changed = false;
+  for (const [hash, added] of updates) {
+    let set = next.get(hash);
+    if (!set) {
+      set = new Set();
+      next.set(hash, set);
+    }
+    const before = set.size;
+    for (const key of added) set.add(key);
+    if (set.size > before) changed = true;
+  }
+  if (!changed) return;
+  writeFakeIgnored(next);
+  current = { ...store(), ignored: next };
+  emit();
+}
+
+function clearFakeIgnored(hashes: readonly string[]) {
+  if (hashes.length === 0) return;
+  const next = new Map<string, Set<string>>();
+  for (const [hash, keys] of store().ignored) next.set(hash, new Set(keys));
+  let changed = false;
+  for (const hash of hashes) {
+    if (next.delete(hash)) changed = true;
+  }
+  if (!changed) return;
+  writeFakeIgnored(next);
   current = { ...store(), ignored: next };
   emit();
 }
@@ -513,6 +589,39 @@ function createFakeDocumentCheck(): DocumentCheckSource {
   let priorStore: DevFakeStoreState | null = null;
   let snapshot: DocumentCheck = offSnapshot();
 
+  function ignore(blockId: string, findingId: string): void {
+    const block = input?.blocks.find((b) => b.blockId === blockId);
+    if (!block) return;
+    const key = findingId.slice(blockId.length + 1);
+    addFakeIgnored(new Map([[fakeTextHash(block.text), [key]]]));
+  }
+
+  function ignoreAll(blockIds: readonly string[]): void {
+    if (!input) return;
+    const blockById = new Map(input.blocks.map((b) => [b.blockId, b]));
+    const grouped = new Map<string, Set<string>>();
+    for (const blockId of blockIds) {
+      const block = blockById.get(blockId);
+      const res = snapshot.results.get(blockId);
+      if (!block || !res || res.findings.length === 0) continue;
+      const hash = fakeTextHash(block.text);
+      let keys = grouped.get(hash);
+      if (!keys) {
+        keys = new Set();
+        grouped.set(hash, keys);
+      }
+      for (const f of res.findings) keys.add(f.id.slice(blockId.length + 1));
+    }
+    const updates = new Map<string, readonly string[]>();
+    for (const [hash, keys] of grouped) updates.set(hash, [...keys]);
+    addFakeIgnored(updates);
+  }
+
+  function restoreAll(): void {
+    if (!input) return;
+    clearFakeIgnored(input.blocks.map((b) => fakeTextHash(b.text)));
+  }
+
   function offSnapshot(): DocumentCheck {
     return {
       status: { kind: "off" },
@@ -520,7 +629,9 @@ function createFakeDocumentCheck(): DocumentCheckSource {
       results: EMPTY_RESULTS,
       pause: pauseFake,
       resume: resumeFake,
-      ignore: ignoreFakeFinding,
+      ignore,
+      ignoreAll,
+      restoreAll,
     };
   }
 
@@ -587,7 +698,9 @@ function createFakeDocumentCheck(): DocumentCheckSource {
       results,
       pause: pauseFake,
       resume: resumeFake,
-      ignore: ignoreFakeFinding,
+      ignore,
+      ignoreAll,
+      restoreAll,
     };
   }
 
@@ -613,6 +726,14 @@ function createFakeDocumentCheck(): DocumentCheckSource {
 
   subscribe(recompute);
 
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (event.key !== DEV_FAKE_IGNORED_STORAGE_KEY) return;
+      current = { ...store(), ignored: readFakeIgnored() };
+      emit();
+    });
+  }
+
   return {
     enlist: () => seats.enlist(update),
     getOwner: () => seats.owner,
@@ -634,33 +755,39 @@ function fakeResult(
   backend: "gpu" | "cpu",
 ): ParagraphCheckResult {
   const { blockId } = block;
-  if (idx < 0) return { blockId, status: "too_short", findings: [] };
-  if (isStale) return { blockId, status: "stale", findings: [] };
+  if (idx < 0) return { blockId, status: "too_short", findings: [], ignoredCount: 0 };
+  if (isStale) return { blockId, status: "stale", findings: [], ignoredCount: 0 };
   const isCpuScan = snap.scanMode === "scanning" || snap.scanMode === "paused";
   if (isCpuScan && idx === 3) {
     return {
       blockId,
       status: snap.scanMode === "scanning" ? "scoring" : "queued",
       findings: [],
+      ignoredCount: 0,
     };
   }
-  if (isCpuScan && idx >= 4) return { blockId, status: "queued", findings: [] };
+  if (isCpuScan && idx >= 4) return { blockId, status: "queued", findings: [], ignoredCount: 0 };
 
   const profile = snap.noFlags ? FIXED_PROFILES[0] : FIXED_PROFILES[idx % FIXED_PROFILES.length];
-  const ignoredForBlock = snap.ignored.get(blockId);
+  const ignoredForBlock = snap.ignored.get(fakeTextHash(block.text));
   const findings = [];
+  let ignoredCount = 0;
   if (profile.pAi >= 0.5) {
     const span = pickPhraseSpan(block.text, 0.28);
-    const findingId = `${blockId}:span-0`;
-    if (span && !ignoredForBlock?.has(findingId)) {
-      findings.push({
-        id: findingId,
-        start: span.start,
-        end: span.end,
-        excerpt: block.text.slice(span.start, span.end),
-        label: "May read as AI-written",
-        strength: profile.score,
-      });
+    const key = "span-0";
+    if (span) {
+      if (ignoredForBlock?.has(key)) {
+        ignoredCount += 1;
+      } else {
+        findings.push({
+          id: `${blockId}/${key}`,
+          start: span.start,
+          end: span.end,
+          excerpt: block.text.slice(span.start, span.end),
+          label: "May read as AI-written",
+          strength: profile.score,
+        });
+      }
     }
   }
   return {
@@ -675,5 +802,6 @@ function fakeResult(
       band: profile.band,
     },
     findings,
+    ignoredCount,
   };
 }

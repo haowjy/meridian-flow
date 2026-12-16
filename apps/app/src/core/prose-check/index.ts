@@ -11,7 +11,6 @@ export {
   type PreliminaryCheckTurn,
 } from "./preliminary-check-prompt";
 export { DocumentCheckSeats } from "./seats";
-
 export type {
   CheckBand,
   CheckBlock,
@@ -20,10 +19,12 @@ export type {
   DocumentCheckInput,
   DocumentCheckSeat,
   DocumentCheckSource,
+  FlaggedParagraphResult,
   FlaggedSpan,
   LocalDetector,
   ParagraphCheckResult,
 } from "./types";
+export { isParagraphFlagged } from "./types";
 
 export function useLocalDetector(): LocalDetector | null {
   const state = useSyncExternalStore(meldRuntime.subscribe, meldRuntime.getSnapshot, () => null);

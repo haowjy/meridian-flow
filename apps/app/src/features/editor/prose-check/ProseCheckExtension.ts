@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { ParagraphCheckResult } from "@/core/prose-check";
+import { isParagraphFlagged, type ParagraphCheckResult } from "@/core/prose-check";
 import {
   extractEligibleBlocks,
   isEligibleProseParagraph,
@@ -36,8 +36,6 @@ function blockDecorations(
   activeFindingId: string | null,
   isFlashed: boolean,
 ): Decoration[] {
-  const showScored =
-    result?.status === "scored" && result.meld !== undefined && result.meld.pAi >= 0.5;
   const decorations: Decoration[] = [];
 
   if (isFlashed) {
@@ -51,7 +49,7 @@ function blockDecorations(
     );
   }
 
-  if (!showScored || !result?.meld) return decorations;
+  if (!isParagraphFlagged(result)) return decorations;
   const bandClass =
     result.meld.band === "high" ? "prose-check-meld-high" : "prose-check-meld-moderate";
   for (const finding of result.findings) {

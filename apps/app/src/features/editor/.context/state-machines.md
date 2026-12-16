@@ -62,8 +62,8 @@ stateDiagram-v2
   hover --> pinned: click on an underline
   pinned --> closed: Escape, pointer outside, Close, Ask AI, or Ignore
   hover --> closed: Ask AI or Ignore
-  hover --> closed: the paragraph is edited, scores under 50%, or marks are hidden
-  pinned --> closed: the paragraph is edited, scores under 50%, or marks are hidden
+  hover --> closed: the paragraph is edited, ignored elsewhere, scores under 50%, or marks are hidden
+  pinned --> closed: the paragraph is edited, ignored elsewhere, scores under 50%, or marks are hidden
 ```
 
 Hover timing is the [chrome kernel's](../../../core/editor/chrome/.context/CONTEXT.md) hover intent, the same

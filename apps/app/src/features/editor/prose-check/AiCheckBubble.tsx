@@ -54,12 +54,15 @@ type AiCheckBubbleProps = {
   pending: readonly PendingParagraphItem[];
   highCount: number;
   moderateCount: number;
+  ignoredCount: number;
   showInText: boolean;
   onShowInTextChange: (next: boolean) => void;
   listView: FindingListView;
   onListViewChange: (next: FindingListView) => void;
   onJumpToParagraph: (blockId: string) => void;
   onSendFindings: (items: readonly ElevatedParagraphItem[]) => void;
+  onIgnoreFindings: (items: readonly ElevatedParagraphItem[]) => void;
+  onRestoreIgnored: () => void;
   onOpenSettings: () => void;
 };
 
@@ -70,26 +73,42 @@ export function AiCheckBubble({
   pending,
   highCount,
   moderateCount,
+  ignoredCount,
   showInText,
   onShowInTextChange,
   listView,
   onListViewChange,
   onJumpToParagraph,
   onSendFindings,
+  onIgnoreFindings,
+  onRestoreIgnored,
   onOpenSettings,
 }: AiCheckBubbleProps) {
   const { state } = detector;
-  const shown = arrangeFindings(elevated, listView);
-  const sendButton = (
-    <Button
-      size="xs"
-      className="w-full"
-      disabled={shown.length === 0}
-      onClick={() => onSendFindings(shown)}
-    >
-      <SendLabel count={shown.length} band={listView.band} />
-    </Button>
-  );
+  const effectiveBand =
+    (listView.band === "high" && highCount === 0) ||
+    (listView.band === "moderate" && moderateCount === 0)
+      ? null
+      : listView.band;
+  const effectiveView: FindingListView =
+    effectiveBand === listView.band ? listView : { ...listView, band: effectiveBand };
+  const shown = arrangeFindings(elevated, effectiveView);
+  const actionRow =
+    shown.length > 0 ? (
+      <div className="flex items-center gap-1.5">
+        <Button size="xs" className="min-w-0 flex-1" onClick={() => onSendFindings(shown)}>
+          <SendLabel count={shown.length} band={effectiveBand} />
+        </Button>
+        <Button
+          variant="quiet"
+          size="xs"
+          className="shrink-0"
+          onClick={() => onIgnoreFindings(shown)}
+        >
+          <IgnoreLabel count={shown.length} band={effectiveBand} />
+        </Button>
+      </div>
+    ) : null;
 
   if (state.kind === "unsupported") return null;
 
@@ -305,9 +324,11 @@ export function AiCheckBubble({
           </div>
         ) : null}
 
+        <IgnoredRow count={ignoredCount} onRestore={onRestoreIgnored} />
+
         <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
 
-        {sendButton}
+        {actionRow}
       </BubbleFrame>
     );
   }
@@ -331,20 +352,20 @@ export function AiCheckBubble({
               count={highCount}
               label={<Trans>High (80%+)</Trans>}
               countClass="text-cinnabar"
-              active={listView.band === "high"}
+              active={effectiveBand === "high"}
               onToggle={() =>
-                onListViewChange({ ...listView, band: listView.band === "high" ? null : "high" })
+                onListViewChange({ ...listView, band: effectiveBand === "high" ? null : "high" })
               }
             />
             <BandFilter
               count={moderateCount}
               label={<Trans>Medium (50–79%)</Trans>}
               countClass="text-warning-ink"
-              active={listView.band === "moderate"}
+              active={effectiveBand === "moderate"}
               onToggle={() =>
                 onListViewChange({
                   ...listView,
-                  band: listView.band === "moderate" ? null : "moderate",
+                  band: effectiveBand === "moderate" ? null : "moderate",
                 })
               }
             />
@@ -380,9 +401,11 @@ export function AiCheckBubble({
         </p>
       )}
 
+      <IgnoredRow count={ignoredCount} onRestore={onRestoreIgnored} />
+
       <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
 
-      {sendButton}
+      {actionRow}
     </BubbleFrame>
   );
 }
@@ -391,6 +414,26 @@ function SendLabel({ count, band }: { count: number; band: FindingListView["band
   if (band === "high") return <Trans>Ask AI about {count} high</Trans>;
   if (band === "moderate") return <Trans>Ask AI about {count} medium</Trans>;
   return <Trans>Ask AI about all {count}</Trans>;
+}
+
+function IgnoreLabel({ count, band }: { count: number; band: FindingListView["band"] }) {
+  if (band === "high") return <Trans>Ignore {count} high</Trans>;
+  if (band === "moderate") return <Trans>Ignore {count} medium</Trans>;
+  return <Trans>Ignore all {count}</Trans>;
+}
+
+function IgnoredRow({ count, onRestore }: { count: number; onRestore: () => void }) {
+  if (count <= 0) return null;
+  return (
+    <div className="flex items-center justify-between text-xs text-muted-foreground">
+      <span className="tabular-nums">
+        <Trans>{count} ignored</Trans>
+      </span>
+      <Button variant="quiet" size="meta" className="-mr-2" onClick={onRestore}>
+        <Trans>Restore</Trans>
+      </Button>
+    </div>
+  );
 }
 
 function BandFilter({

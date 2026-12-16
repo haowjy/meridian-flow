@@ -10,11 +10,13 @@ import {
 import { meldRuntime } from "./meld-runtime";
 import { MELD_MODEL_SPEC } from "./model-spec";
 import {
-  addIgnoredFindingKey,
+  addIgnoredFindingKeys,
   buildScoreCacheKey,
   type CachedScoreEntry,
+  clearIgnoredFindingKeys,
   getCachedScores,
   putCachedScore,
+  SCORE_IGNORE_CHANGE_STORAGE_KEY,
 } from "./score-cache";
 import { DocumentCheckSeats } from "./seats";
 import type {
@@ -78,16 +80,20 @@ function projectFindings(
   prep: Prepared,
   pAi: number,
   score: CachedScoreEntry,
-): FlaggedSpan[] {
+): { findings: FlaggedSpan[]; ignoredCount: number } {
   // Underlines only on paragraphs at 50%+ (design §7.2 item 4).
-  if (pAi < 0.5) return [];
+  if (pAi < 0.5) return { findings: [], ignoredCount: 0 };
   const ignored = score.ignoredKeys?.length ? new Set(score.ignoredKeys) : null;
   const findings: FlaggedSpan[] = [];
+  let ignoredCount = 0;
   for (const hs of score.canonicalHotspots) {
     const key = findingKey(hs);
-    if (ignored?.has(key)) continue;
     const [start, end] = mapCanonicalSpanToRaw(hs.start, hs.end, prep.canonToRaw, rawText);
     if (end <= start) continue;
+    if (ignored?.has(key)) {
+      ignoredCount++;
+      continue;
+    }
     findings.push({
       id: findingId(blockId, key),
       start,
@@ -97,7 +103,36 @@ function projectFindings(
       strength: hs.avg,
     });
   }
-  return findings;
+  return { findings, ignoredCount };
+}
+
+function mergeIgnoredKeys(
+  entry: CachedScoreEntry,
+  added: readonly string[],
+): CachedScoreEntry | null {
+  const next = new Set(entry.ignoredKeys ?? []);
+  const before = next.size;
+  for (const key of added) next.add(key);
+  return next.size === before ? null : { ...entry, ignoredKeys: [...next] };
+}
+
+function stripIgnoredKeys(entry: CachedScoreEntry): CachedScoreEntry {
+  if (!entry.ignoredKeys?.length) return entry;
+  const { ignoredKeys: _, ...rest } = entry;
+  return rest;
+}
+
+function sameStringList(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined,
+): boolean {
+  const lenA = a?.length ?? 0;
+  const lenB = b?.length ?? 0;
+  if (lenA !== lenB) return false;
+  for (let i = 0; i < lenA; i++) {
+    if (a?.[i] !== b?.[i]) return false;
+  }
+  return true;
 }
 
 function isVisible(): boolean {
@@ -188,13 +223,71 @@ export class DocumentCheckScheduler {
   ignore = (blockId: string, id: string): void => {
     const block = this.blocks.get(blockId);
     if (!block?.score) return;
-    const key = keyOfFinding(blockId, id);
-    const ignoredKeys = [...(block.score.ignoredKeys ?? []), key];
-    block.score = { ...block.score, ignoredKeys };
-    this.setResult(block);
-    this.flush();
-    void addIgnoredFindingKey(block.score.key, key);
+    this.applyIgnoredKeys(new Map([[block.score.key, [keyOfFinding(blockId, id)]]]));
   };
+
+  ignoreAll = (blockIds: readonly string[]): void => {
+    const grouped = new Map<string, Set<string>>();
+    for (const blockId of blockIds) {
+      const block = this.blocks.get(blockId);
+      if (!block?.score || block.result.findings.length === 0) continue;
+      let keys = grouped.get(block.score.key);
+      if (!keys) {
+        keys = new Set();
+        grouped.set(block.score.key, keys);
+      }
+      for (const finding of block.result.findings) {
+        keys.add(keyOfFinding(blockId, finding.id));
+      }
+    }
+    if (grouped.size === 0) return;
+    const updates = new Map<string, readonly string[]>();
+    for (const [cacheKey, keys] of grouped) updates.set(cacheKey, [...keys]);
+    this.applyIgnoredKeys(updates);
+  };
+
+  restoreAll = (): void => {
+    const cacheKeys = new Set<string>();
+    for (const block of this.blocks.values()) {
+      if (block.score?.ignoredKeys?.length) {
+        cacheKeys.add(block.score.key);
+        block.score = stripIgnoredKeys(block.score);
+        this.setResult(block);
+      }
+      if (block.lastScore?.ignoredKeys?.length) {
+        cacheKeys.add(block.lastScore.key);
+        block.lastScore = stripIgnoredKeys(block.lastScore);
+      }
+    }
+    if (cacheKeys.size === 0) return;
+    this.flush();
+    void clearIgnoredFindingKeys([...cacheKeys]);
+  };
+
+  private applyIgnoredKeys(updates: ReadonlyMap<string, readonly string[]>): void {
+    if (updates.size === 0) return;
+    for (const block of this.blocks.values()) {
+      if (block.score) {
+        const added = updates.get(block.score.key);
+        if (added) {
+          const merged = mergeIgnoredKeys(block.score, added);
+          if (merged) {
+            block.score = merged;
+            this.setResult(block);
+          }
+        }
+      }
+      if (block.lastScore && block.lastScore !== block.score) {
+        const added = updates.get(block.lastScore.key);
+        if (added) {
+          const merged = mergeIgnoredKeys(block.lastScore, added);
+          if (merged) block.lastScore = merged;
+        }
+      }
+    }
+    this.flush();
+    void addIgnoredFindingKeys(updates);
+  }
 
   private wire(): void {
     if (this.wired) return;
@@ -203,7 +296,48 @@ export class DocumentCheckScheduler {
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", () => this.pump());
     }
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", this.onStorage);
+    }
     this.onRuntimeChange();
+  }
+
+  private onStorage = (event: StorageEvent): void => {
+    if (event.key !== SCORE_IGNORE_CHANGE_STORAGE_KEY) return;
+    void this.syncIgnoresFromCache();
+  };
+
+  private async syncIgnoresFromCache(): Promise<void> {
+    const keys = new Set<string>();
+    for (const block of this.blocks.values()) {
+      if (block.score) keys.add(block.score.key);
+      if (block.lastScore) keys.add(block.lastScore.key);
+    }
+    if (keys.size === 0) return;
+    const generation = this.generation;
+    const maxTokens = this.maxTokens;
+    const hits = await getCachedScores([...keys]);
+    if (generation !== this.generation || maxTokens !== this.maxTokens) return;
+    for (const block of this.blocks.values()) {
+      if (block.score) {
+        const fresh = hits.get(block.score.key);
+        if (fresh && !sameStringList(block.score.ignoredKeys, fresh.ignoredKeys)) {
+          block.score = fresh.ignoredKeys?.length
+            ? { ...block.score, ignoredKeys: fresh.ignoredKeys }
+            : stripIgnoredKeys(block.score);
+          this.setResult(block);
+        }
+      }
+      if (block.lastScore && block.lastScore !== block.score) {
+        const fresh = hits.get(block.lastScore.key);
+        if (fresh && !sameStringList(block.lastScore.ignoredKeys, fresh.ignoredKeys)) {
+          block.lastScore = fresh.ignoredKeys?.length
+            ? { ...block.lastScore, ignoredKeys: fresh.ignoredKeys }
+            : stripIgnoredKeys(block.lastScore);
+        }
+      }
+    }
+    this.flush();
   }
 
   private onRuntimeChange = (): void => {
@@ -316,7 +450,7 @@ export class DocumentCheckScheduler {
       lookup: "done",
       score: null,
       lastScore: prior?.score ?? prior?.lastScore ?? null,
-      result: prior?.result ?? { blockId, status: "queued", findings: [] },
+      result: prior?.result ?? { blockId, status: "queued", findings: [], ignoredCount: 0 },
     };
     if (countProseWords(rawText) >= MELD_MODEL_SPEC.minProseWords) {
       const { canonical, canonToRaw } = canonicalizeForMeld(rawText);
@@ -465,11 +599,12 @@ export class DocumentCheckScheduler {
     const { blockId, prep, score } = block;
     let next: ParagraphCheckResult;
     if (!prep) {
-      next = { blockId, status: "too_short", findings: [] };
+      next = { blockId, status: "too_short", findings: [], ignoredCount: 0 };
     } else if (block.stale) {
-      next = { blockId, status: "stale", findings: [] };
+      next = { blockId, status: "stale", findings: [], ignoredCount: 0 };
     } else if (score) {
       const pAi = scoreToProbability(score.score);
+      const { findings, ignoredCount } = projectFindings(blockId, block.rawText, prep, pAi, score);
       next = {
         blockId,
         status: "scored",
@@ -481,11 +616,12 @@ export class DocumentCheckScheduler {
           pAi,
           band: probabilityToBand(pAi),
         },
-        findings: projectFindings(blockId, block.rawText, prep, pAi, score),
+        findings,
+        ignoredCount,
       };
     } else {
       const scoring = this.job?.blockId === blockId && this.job.textHash === prep.textHash;
-      next = { blockId, status: scoring ? "scoring" : "queued", findings: [] };
+      next = { blockId, status: scoring ? "scoring" : "queued", findings: [], ignoredCount: 0 };
     }
     if (next.status === prev.status && next.status !== "scored") return;
     if (next.status === "scored" && prev.status === "scored" && sameScored(prev, next)) return;
@@ -503,7 +639,13 @@ export class DocumentCheckScheduler {
   }
 
   private computeSnapshot(): DocumentCheck {
-    const base = { pause: this.pause, resume: this.resume, ignore: this.ignore };
+    const base = {
+      pause: this.pause,
+      resume: this.resume,
+      ignore: this.ignore,
+      ignoreAll: this.ignoreAll,
+      restoreAll: this.restoreAll,
+    };
     if (!this.seats.owner || !this.viewKey || !this.active || !this.backend) {
       return { ...base, status: { kind: "off" }, backend: null, results: new Map() };
     }
@@ -539,6 +681,7 @@ function sameScored(a: ParagraphCheckResult, b: ParagraphCheckResult): boolean {
   ) {
     return false;
   }
+  if (a.ignoredCount !== b.ignoredCount) return false;
   if (a.findings.length !== b.findings.length) return false;
   return a.findings.every((f, i) => {
     const g = b.findings[i];

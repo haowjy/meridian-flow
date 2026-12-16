@@ -16,6 +16,21 @@ const SCORED_AT_INDEX = "by_scored_at";
 const MAX_ENTRIES = 10_500;
 const PRUNE_BATCH = 1_000;
 
+/**
+ * Written after an ignore or restore commits to IndexedDB so other tabs
+ * re-read `ignoredKeys` for their open document.
+ */
+export const SCORE_IGNORE_CHANGE_STORAGE_KEY = "flow:prose-check-ignores-change";
+
+function announceScoreIgnoreChange(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(SCORE_IGNORE_CHANGE_STORAGE_KEY, `${Date.now()}:${Math.random()}`);
+  } catch {
+    // Ignore storage write errors in restricted contexts.
+  }
+}
+
 let dbInstance: ReturnType<typeof openIndexedDbDatabase> | null = null;
 
 function getDb() {
@@ -118,24 +133,69 @@ async function pruneOldestEntries(): Promise<void> {
   }
 }
 
-export async function addIgnoredFindingKey(cacheKey: string, findingKey: string): Promise<void> {
+export async function addIgnoredFindingKeys(
+  updates: ReadonlyMap<string, readonly string[]>,
+): Promise<void> {
+  if (updates.size === 0) return;
   const db = getDb();
   if (!db) return;
 
+  let wrote = false;
   try {
     await db.transact([STORE_NAME], "readwrite", async (tx) => {
       const store = tx.objectStore(STORE_NAME);
-      const existing = await settled(
-        store.get(cacheKey) as IDBRequest<CachedScoreEntry | undefined>,
+      const entries = await Promise.all(
+        [...updates.entries()].map(async ([cacheKey, keys]) => ({
+          keys,
+          existing: await settled(store.get(cacheKey) as IDBRequest<CachedScoreEntry | undefined>),
+        })),
       );
-      if (!existing) return;
-      const prev = existing.ignoredKeys ?? [];
-      if (prev.includes(findingKey)) return;
-      await settled(store.put({ ...existing, ignoredKeys: [...prev, findingKey] }));
+      const writes: Promise<unknown>[] = [];
+      for (const { existing, keys } of entries) {
+        if (!existing || keys.length === 0) continue;
+        const next = new Set(existing.ignoredKeys ?? []);
+        const before = next.size;
+        for (const key of keys) next.add(key);
+        if (next.size === before) continue;
+        wrote = true;
+        writes.push(settled(store.put({ ...existing, ignoredKeys: [...next] })));
+      }
+      if (writes.length > 0) await Promise.all(writes);
     });
   } catch {
-    // Best-effort cache update.
+    return;
   }
+  if (wrote) announceScoreIgnoreChange();
+}
+
+export async function clearIgnoredFindingKeys(cacheKeys: readonly string[]): Promise<void> {
+  const unique = [...new Set(cacheKeys)];
+  if (unique.length === 0) return;
+  const db = getDb();
+  if (!db) return;
+
+  let wrote = false;
+  try {
+    await db.transact([STORE_NAME], "readwrite", async (tx) => {
+      const store = tx.objectStore(STORE_NAME);
+      const entries = await Promise.all(
+        unique.map((cacheKey) =>
+          settled(store.get(cacheKey) as IDBRequest<CachedScoreEntry | undefined>),
+        ),
+      );
+      const writes: Promise<unknown>[] = [];
+      for (const existing of entries) {
+        if (!existing?.ignoredKeys?.length) continue;
+        const { ignoredKeys: _, ...rest } = existing;
+        wrote = true;
+        writes.push(settled(store.put(rest)));
+      }
+      if (writes.length > 0) await Promise.all(writes);
+    });
+  } catch {
+    return;
+  }
+  if (wrote) announceScoreIgnoreChange();
 }
 
 export async function clearScoreCache(): Promise<void> {
