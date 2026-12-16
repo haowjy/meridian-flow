@@ -398,13 +398,13 @@ assert.deepEqual(
   (await store.readSaved({ userId })).map(({ folder }) => folder),
   ["packages/tagged/"],
 );
-assert.equal((await catalog.userSkills(userId, {})).length, 1);
+assert.equal((await catalog.userSkills(userId, {})).length, 2);
 assert.ok(homeImports.some(({ status }) => status === "updated"));
 const homeFiles = await levelFiles.read({ level: "user", userId });
 assert.equal(homeFiles.files[`packages/tagged/${one}`], skill("one"));
 assert.equal(homeFiles.files[`packages/tagged/${two}`], skill("two"));
 console.log(
-  "concurrent first and repeat Imports into Home installed one package and staged the added skill",
+  "concurrent first and repeat Imports into Home installed one package and published the added skill",
 );
 
 const readmeReview = await inspect("readme");
@@ -829,7 +829,10 @@ const v2: Record<string, string> = {
 release("updating", "v1.0.0", older, v1);
 const folder = await take("updating");
 const firstRecord = await recordAt(folder);
-const savedBefore = await changeStore.readSaved({ projectId });
+const savedBefore = (await changeStore.readSaved({ projectId })).find(
+  (row) => row.folder === folder,
+);
+assert.ok(savedBefore);
 const write = (path: string, text: string) => changeFiles.write(scope.level, folder + path, text);
 const remove = (path: string) => changeFiles.remove(scope.level, folder + path);
 write(paths.edit, `${v1[paths.edit]}Writer's edit\n`);
@@ -879,7 +882,16 @@ assert.equal(statusOf("edit"), "edited");
 assert.equal(statusOf("writer-only"), "added");
 assert.deepEqual((await packageStatus(folder))?.import?.deleted, [paths["stay-deleted"]]);
 assert.equal((await packageStatus(folder))?.state, "unsaved");
-assert.deepEqual(await changeStore.readSaved({ projectId }), savedBefore);
+const published = (await changeStore.readSaved({ projectId })).find((row) => row.folder === folder);
+assert.ok(published?.packageRevisionId);
+const { [paths.delete]: _removed, ...kept } = v1;
+assert.deepEqual((await changeStore.readSource(published.packageRevisionId))?.files, {
+  ...kept,
+  [paths.replace]: v2[paths.replace],
+  [paths.create]: v2[paths.create],
+  [paths["create-edit"]]: v2[paths["create-edit"]],
+  "import.toml": after[`${folder}import.toml`],
+});
 assert.deepEqual(
   await changeCatalog.upstreamFile(userId, { ...scope, path: folder + paths.edit }),
   {
@@ -921,7 +933,11 @@ assert.equal(undone[folder + paths["create-edit"]], creationEdit);
 assert.equal(undone[folder + paths.delete], v1[paths.delete]);
 assert.equal(undone[folder + paths.edit], after[folder + paths.edit]);
 assert.deepEqual(await recordAt(folder), firstRecord);
-assert.deepEqual(await changeStore.readSaved({ projectId }), savedBefore);
+assert.equal(
+  (await changeStore.readSaved({ projectId })).find((row) => row.folder === folder)
+    ?.packageRevisionId,
+  savedBefore.packageRevisionId,
+);
 
 console.log("Undo restored the previous baseline and kept edits made before and after Update");
 

@@ -96,7 +96,11 @@ export function createPackageUpdater({
         runWrite,
         async (here) => {
           const target = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1));
-          if (!target?.record || !chosenImport(target.record)) {
+          if (target?.text !== undefined && !target.record)
+            return {
+              answer: { response: failImport("import_unreadable", "Couldn't read import.toml.") },
+            };
+          if (!target?.record || !chosenImport(target.record))
             return {
               answer: {
                 response: failImport(
@@ -105,7 +109,6 @@ export function createPackageUpdater({
                 ),
               },
             };
-          }
           const selected = await updateFocus(fetcher, budget, here, target.record, load);
           if (!selected.ok) return { answer: { response: selected } };
           const planned = await planImport(fetcher, budget, here, selected.focus, load, target);
