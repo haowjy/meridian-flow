@@ -23,6 +23,7 @@ const copyProcessor = unified()
     attributes: {
       ...defaultSchema.attributes,
       code: [...(defaultSchema.attributes?.code ?? []), "metastring"],
+      span: [...(defaultSchema.attributes?.span ?? []), "dataMeridianLink"],
     },
     protocols: {
       ...defaultSchema.protocols,
@@ -67,7 +68,7 @@ function stripPresentation(tree: HastNode): void {
       for (const key of Object.keys(node.properties)) {
         if (
           /^(className|style|role|tabIndex|target|rel)$/.test(key) ||
-          /^(aria|data)[A-Z-]/i.test(key)
+          (/^(aria|data)[A-Z-]/i.test(key) && key !== "dataMeridianLink")
         ) {
           delete node.properties[key];
         }
@@ -84,7 +85,46 @@ type HastNode = {
   children?: HastNode[];
 };
 
-function prepareCopyAst(node: CopyAst, source: string): void {
+function isPreservedCopyHtml(value: string): boolean {
+  const trimmed = value.trimStart();
+  return /^<(?:table|img|br)(?:[\s/>]|$)/i.test(trimmed);
+}
+
+function sourceSlice(node: CopyAst, source: string): string | null {
+  const start = node.position?.start.offset;
+  const end = node.position?.end?.offset;
+  return typeof start === "number" && typeof end === "number" ? source.slice(start, end) : null;
+}
+
+function prepareCopyAst(node: CopyAst, source: string, inInline = false): void {
+  if (node.type === "html" && typeof node.value === "string" && !isPreservedCopyHtml(node.value)) {
+    const raw = sourceSlice(node, source) ?? node.value;
+    if (inInline) {
+      node.type = "text";
+      node.value = raw;
+    } else {
+      node.type = "paragraph";
+      node.children = [{ type: "text", value: raw }];
+      delete node.value;
+    }
+    return;
+  }
+  if (node.type === "footnoteReference") {
+    const raw = sourceSlice(node, source);
+    if (raw) {
+      node.type = "text";
+      node.value = raw;
+      return;
+    }
+  }
+  if (node.type === "footnoteDefinition") {
+    const raw = sourceSlice(node, source);
+    if (raw) {
+      node.type = "paragraph";
+      node.children = [{ type: "text", value: raw }];
+      return;
+    }
+  }
   if (node.type === "code" && node.meta) {
     node.data = { ...node.data, hProperties: { ...node.data?.hProperties, metastring: node.meta } };
   }
@@ -101,15 +141,28 @@ function prepareCopyAst(node: CopyAst, source: string): void {
       label.value = readSegment(target.uri.split("/").at(-1) ?? "").name || target.uri;
     }
     node.type = "copyLabel";
-    node.data = { hName: "meridian-copy-label" };
+    node.data = {
+      hName: "span",
+      hProperties: { dataMeridianLink: node.url ?? "" },
+    };
   }
-  for (const child of node.children ?? []) prepareCopyAst(child, source);
+  const childInline =
+    inInline ||
+    node.type === "paragraph" ||
+    node.type === "heading" ||
+    node.type === "tableCell" ||
+    node.type === "strong" ||
+    node.type === "emphasis" ||
+    node.type === "delete" ||
+    node.type === "link" ||
+    node.type === "copyLabel";
+  for (const child of node.children ?? []) prepareCopyAst(child, source, childInline);
 }
 type CopyAst = {
   type: string;
   url?: string;
   value?: string;
-  position?: { start: { offset?: number } };
+  position?: { start: { offset?: number }; end?: { offset?: number } };
   meta?: string;
   data?: { hName?: string; hProperties?: Record<string, string> };
   children?: CopyAst[];

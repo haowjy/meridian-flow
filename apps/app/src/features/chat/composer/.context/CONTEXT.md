@@ -17,11 +17,16 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   paragraphs rather than emitting `&#xA;`, trailing whitespace on a line is dropped rather than
   spelled `&#x20;`,
   and `Shift+Enter` in the collapsed composer splits blocks and continues lists so lists and
-  blank lines serialize cleanly without added escapes. First trip canonicalizes equivalent
-  spellings (`* item` → `- item`); from the second trip on, paste → send → echo → copy → paste
-  is character-for-character identical. Reason: escape noise wastes tokens, models copy escapes
-  into chapters, and differing paragraph or list rules between composer, chat, and documents
-  break round-trips.
+  blank lines serialize cleanly without added escapes. The composer shares the document editor's
+  `MeridianTable` and `MeridianImage` nodes (`createProseCoreExtensions`): pasted tables save in
+  the same HTML `<table>` form documents use; pasted `![alt](url)` pointing at a project file
+  becomes a `reference` chip (not a new upload) while external image URLs stay `image` nodes
+  saved as `![alt](url)`; raw HTML, HTML comments, and footnotes stay literal text with no added
+  escapes and never render as live HTML. First trip canonicalizes equivalent
+  spellings (`* item` → `- item`, pipe tables → HTML `<table>`); from the second trip on, paste →
+  send → echo → copy → paste is character-for-character identical. Reason: escape noise wastes
+  tokens, models copy escapes into chapters, and differing block or escaping rules between
+  composer, chat, and documents break round-trips.
 - A reference's destination is `spellDocumentHref(null, uri)`, not the raw URI, so
   `#` or `%` in a name stays part of the address. A copied occurrence doesn't own
   the source draft's upload lifecycle.

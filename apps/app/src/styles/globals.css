@@ -393,6 +393,50 @@
   --prose-space-row: 0.125em;
   --prose-space-quote: 0.25em;
   --link-chip-surface: var(--color-card);
+  --meridian-picture-cap: 9rem;
+}
+
+.composer-input .tableWrapper {
+  overflow-x: auto;
+  margin-block: 0.375rem;
+}
+
+.composer-input table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  border-left: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  font-size: 0.9em;
+}
+
+.composer-input th,
+.composer-input td {
+  position: relative;
+  border-right: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background-clip: padding-box;
+  padding: 0.3rem 0.5rem;
+  vertical-align: top;
+}
+
+.composer-input th {
+  background-color: var(--color-ink-fill);
+  font-size: 0.85em;
+  font-weight: 650;
+  text-transform: uppercase;
+  text-align: start;
+}
+
+.composer-input :is(th, td) > p {
+  margin-block: 0;
+}
+
+.composer-input .meridian-image-node > img {
+  max-height: var(--meridian-picture-cap);
+  width: auto;
 }
 
 :is([data-composer], [data-comment-composer])[data-expanded] .composer-input {
@@ -457,6 +501,25 @@
 
 @utility user-message-bubble {
   @apply overflow-hidden rounded-[var(--radius-lg)_var(--radius-sm)_var(--radius-lg)_var(--radius-lg)] border border-transparent bg-ink-fill px-4 py-3 text-foreground;
+}
+
+.user-message-bubble .document-prose table {
+  background-color: var(--color-card);
+  border-color: var(--color-border);
+}
+
+.user-message-bubble .document-prose :is(th, td) {
+  border-color: var(--color-border);
+  padding: 0.375rem 0.5rem;
+}
+
+.user-message-bubble .document-prose :is(th, td) > p {
+  margin-block: 0;
+}
+
+.user-message-bubble .document-prose img {
+  max-height: 16rem;
+  width: auto;
 }
 
 [data-queued] .user-message-bubble {

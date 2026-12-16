@@ -291,6 +291,7 @@ export type CreateProseCoreOptions = {
   documentNode?: typeof ProseDocument;
   localHistory?: boolean;
   plainCodeBlock?: boolean;
+  assetRenderContext?: AssetRenderContext;
   atReferences?: AtReferenceExtensionOptions;
   landing?: {
     entries?: DropDoor;
@@ -303,6 +304,7 @@ export function createProseCoreExtensions({
   documentNode = ProseDocument,
   localHistory = false,
   plainCodeBlock = false,
+  assetRenderContext,
   atReferences,
   landing,
 }: CreateProseCoreOptions = {}): Extensions {
@@ -328,6 +330,14 @@ export function createProseCoreExtensions({
     MeridianHorizontalRule,
     MeridianParagraph,
     MeridianCodeBlockLowlight.configure({ lowlight, plainView: plainCodeBlock }),
+    MeridianTable,
+    MeridianTableRow,
+    MeridianTableHeader,
+    MeridianTableCell,
+    MeridianImage.configure({
+      projectId: assetRenderContext?.projectId,
+      owner: assetRenderContext?.owner,
+    }),
     ...(atReferences
       ? [
           AtReferenceExtension.configure({
@@ -346,12 +356,14 @@ export function createProseCoreExtensions({
 }
 
 export type CreateComposerExtensionsOptions = {
+  assetRenderContext?: AssetRenderContext;
   atReferences?: AtReferenceExtensionOptions;
   landing?: CreateProseCoreOptions["landing"];
   extraExtensions?: Extensions;
 };
 
 export function createComposerEditorExtensions({
+  assetRenderContext,
   atReferences,
   landing,
   extraExtensions = [],
@@ -361,6 +373,7 @@ export function createComposerEditorExtensions({
       documentNode: ComposerDocument,
       localHistory: true,
       plainCodeBlock: true,
+      assetRenderContext,
       atReferences,
       landing,
     }),
@@ -418,6 +431,7 @@ export function createStandaloneEditorExtensions({
       documentNode: ProseDocument,
       localHistory: false,
       plainCodeBlock: false,
+      assetRenderContext,
       atReferences,
       landing: {
         entries: referenceDrop && referenceDropDoor(referenceDrop),
@@ -430,14 +444,6 @@ export function createStandaloneEditorExtensions({
     CommentMark,
     InlineComment,
     CommentBlock,
-    MeridianTable,
-    MeridianTableRow,
-    MeridianTableHeader,
-    MeridianTableCell,
-    MeridianImage.configure({
-      projectId: assetRenderContext?.projectId,
-      owner: assetRenderContext?.owner,
-    }),
     MeridianJsxLeaf,
     MeridianJsxContainer,
     MeridianFigure.configure({

@@ -117,6 +117,8 @@ export function referencedUploadIds(doc: JSONContent, ids = new Set<string>()): 
 export function composerDocHasContent(node: JSONContent): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.trim().length > 0);
   if (node.type === "reference" || node.type === "horizontal_rule") return true;
+  if (node.type === "image")
+    return typeof node.attrs?.src === "string" && node.attrs.src.length > 0;
   if (node.type === "composerSkill") {
     return typeof node.attrs?.slug === "string" && node.attrs.slug.length > 0;
   }

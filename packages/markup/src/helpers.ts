@@ -296,7 +296,11 @@ export function parseInlineChildren(
       }
       case "inlineComment": {
         const markType = ctx.schema.marks.inline_comment;
-        if (!markType) throw new Error('schema missing mark "inline_comment"');
+        if (!markType) {
+          const raw = rawTextForAst(child, ctx);
+          if (raw.length > 0) out.push(ctx.schema.text(raw, activeMarks));
+          break;
+        }
         const value = typeof child.value === "string" ? child.value : "";
         const mark = markType.create({ syntax: commentSyntax(child.syntax) });
         out.push(

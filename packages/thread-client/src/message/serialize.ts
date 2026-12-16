@@ -34,10 +34,20 @@ function collectRawText(node: MessageDoc): string {
   return out;
 }
 
+function escapeHtmlText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return escapeHtmlText(value).replaceAll('"', "&quot;");
+}
+
 function hasAuthoredContent(node: MessageDoc): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.length > 0);
   if (node.type === "reference" || node.type === "composerSkill") return true;
   if (node.type === "horizontal_rule") return true;
+  if (node.type === "image")
+    return typeof node.attrs?.src === "string" && node.attrs.src.length > 0;
   return (node.content ?? []).some(hasAuthoredContent);
 }
 
@@ -124,6 +134,7 @@ export function serializeMessageDoc(
 
   const blocks: UserMessageBlock[] = [];
   const occurrences: (ReferenceOccurrence | SkillOccurrence)[] = [];
+  const occurrenceMeta = new Map<number, ParsedReferenceNode>();
   const references = new Map<string, SubmittedReference>();
   const activatedSkillSlugs: string[] = [];
   const seenSkillSlugs = new Set<string>();
@@ -185,6 +196,18 @@ export function serializeMessageDoc(
         }
         continue;
       }
+      if (node.type === "image") {
+        const src = typeof node.attrs?.src === "string" ? node.attrs.src : "";
+        if (!src) continue;
+        const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : null;
+        const title = typeof node.attrs?.title === "string" ? node.attrs.title : null;
+        const width =
+          typeof node.attrs?.width === "number" && Number.isFinite(node.attrs.width)
+            ? node.attrs.width
+            : null;
+        out.push({ type: "image", attrs: { src, alt, title, width } });
+        continue;
+      }
       if (node.type === "reference") {
         const value = parseReferenceNodeAttrs(node.attrs);
         if (!value) continue;
@@ -192,6 +215,7 @@ export function serializeMessageDoc(
         const occurrence = referenceOccurrence(value);
         const id = occurrences.length;
         occurrences.push(occurrence);
+        occurrenceMeta.set(id, value);
         if (value.kind === "folder") {
           const key = `folder:${value.folderId}\0${value.uri}`;
           references.set(key, { kind: "folder", folderId: value.folderId, uri: value.uri });
@@ -279,6 +303,30 @@ export function serializeMessageDoc(
         });
       });
     }
+    if (node.type === "table") {
+      const rows: PMNode[] = [];
+      for (const row of node.content ?? []) {
+        if (row.type !== "table_row") continue;
+        const cells: PMNode[] = [];
+        for (const cell of row.content ?? []) {
+          if (cell.type !== "table_header" && cell.type !== "table_cell") continue;
+          const cellBlocks: PMNode[] = [];
+          for (const block of cell.content ?? []) {
+            cellBlocks.push(...prepareBlocks(block));
+          }
+          cells.push(
+            schema.node(
+              cell.type,
+              cell.attrs ?? null,
+              cellBlocks.length > 0 ? cellBlocks : [schema.node("paragraph")],
+            ),
+          );
+        }
+        if (cells.length > 0) rows.push(schema.node("table_row", row.attrs ?? null, cells));
+      }
+      if (rows.length === 0) return [];
+      return [schema.node("table", node.attrs ?? null, rows)];
+    }
     const content = prepareInlines([node], false);
     return content.length > 0 ? [schema.nodeFromJSON({ type: "paragraph", content })] : [];
   };
@@ -300,11 +348,21 @@ export function serializeMessageDoc(
   for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
     const index = match.index;
     if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
-    const id = Number(match[1] ?? match[2] ?? match[3]);
+    const isHtmlLink = match[4] !== undefined;
+    const id = Number(match[1] ?? match[2] ?? match[3] ?? match[4]);
     const occurrence = occurrences[id];
     if (occurrence) {
-      blocks.push(occurrence);
-      text += occurrence.text;
+      if (isHtmlLink && occurrence.type === "reference") {
+        const ref = occurrenceMeta.get(id);
+        const href = ref ? `/${ref.uri}${ref.kind === "folder" ? "/" : ""}` : `/${occurrence.uri}`;
+        const label = ref?.label ?? occurrence.uri;
+        const htmlText = `<a href="${escapeHtmlAttribute(href)}">${escapeHtmlText(label)}</a>`;
+        blocks.push({ ...occurrence, text: htmlText });
+        text += htmlText;
+      } else {
+        blocks.push(occurrence);
+        text += occurrence.text;
+      }
     }
     cursor = index + match[0].length;
   }
