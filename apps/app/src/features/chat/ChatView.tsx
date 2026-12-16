@@ -744,21 +744,23 @@ export function ChatView({
   const swapCold = isSwapBannerVisible(swapPreview);
   const handleRevertWarmSetup = useCommittedEvent(
     (prev: NonNullable<NonNullable<typeof swapPreview>["previousWarmSetup"]>) => {
-      const prevCatalogAgent = catalogAgents.find((agent) => agent.slug === prev.agentSlug);
+      const prevCatalogAgent = catalogAgents.find((agent) => agent.slug === prev.agent?.slug);
       const prevDefaultModel = prevCatalogAgent?.model ?? null;
       const prevDefaultEffort =
         prevCatalogAgent?.modelDefaults?.find((entry) => entry.model === prev.modelId)?.effort ??
         prevCatalogAgent?.effort ??
         null;
       setThreadSetup({
-        agent: {
-          selection: {
-            slug: prev.agentSlug,
-            definitionRevisionId: prev.definitionRevisionId,
-          },
-          slug: prev.agentSlug,
-          name: prev.agentName,
-        },
+        agent: prev.agent
+          ? {
+              selection: {
+                slug: prev.agent.slug,
+                definitionRevisionId: prev.agent.definitionRevisionId,
+              },
+              slug: prev.agent.slug,
+              name: prev.agent.name,
+            }
+          : null,
         overrides: {
           model: prev.modelId === prevDefaultModel ? null : prev.modelId,
           effort: prev.effort === prevDefaultEffort ? null : prev.effort,

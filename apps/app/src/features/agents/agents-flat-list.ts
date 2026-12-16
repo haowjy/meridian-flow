@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import {
   type AgentFileStatus,
   type AgentFiles,
-  type AgentLevel,
   type AgentPackageStatus,
   type AgentsLevel,
   agentsFileOf,
@@ -20,7 +19,7 @@ export type FlatAgentRow = {
   key: string;
   kind: "agent" | "skill";
   slug: string;
-  level: AgentLevel;
+  level: AgentsLevel;
   scheme: ProjectContextTreeScheme;
   path: string;
   folder: string;
@@ -34,7 +33,7 @@ export type FlatAgentRow = {
   collisionLabel: string | null;
 };
 
-export function scopeLabelOf(level: AgentLevel): string {
+export function scopeLabelOf(level: AgentsLevel): string {
   switch (level) {
     case "project":
       return t`This Space`;
@@ -51,7 +50,7 @@ function fileNameOf(row: Pick<FlatAgentRow, "kind" | "path">): string {
   return parts[parts.length - 1] ?? row.path;
 }
 
-const LEVEL_ORDER: Record<AgentLevel, number> = {
+const LEVEL_ORDER: Record<AgentsLevel, number> = {
   project: 0,
   user: 1,
 };
@@ -68,7 +67,7 @@ function makeRow({
 }: {
   kind: "agent" | "skill";
   slug: string;
-  level: AgentLevel;
+  level: AgentsLevel;
   scheme: ProjectContextTreeScheme;
   path: string;
   treeFile: TreeFile | null;

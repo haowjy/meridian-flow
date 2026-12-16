@@ -1,6 +1,5 @@
 import {
   type AgentFiles,
-  type AgentLevel,
   type AgentPackageStatus,
   type AgentsLevel,
   agentsLocationOf,
@@ -173,7 +172,7 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
 }
 
 export function useSavedAgentFile(
-  file: { projectId?: string; level: AgentLevel; path: string; saveId: string | null } | null,
+  file: { projectId?: string; level: AgentsLevel; path: string; saveId: string | null } | null,
 ) {
   const accountSignal = useAccountEpochSignal();
   const accountId = useAccountId();

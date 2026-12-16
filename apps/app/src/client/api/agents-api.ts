@@ -1,7 +1,6 @@
 import type {
   AgentCatalog,
   AgentFiles,
-  AgentLevel,
   AgentsLevel,
   InspectImportRequest,
   InspectImportResponse,
@@ -43,7 +42,7 @@ export function listAgentPackageUpdates(signal: AbortSignal, projectId: string) 
 
 export async function readSavedAgentFile(
   signal: AbortSignal,
-  file: { projectId?: string; level: AgentLevel; path: string },
+  file: { projectId?: string; level: AgentsLevel; path: string },
 ): Promise<string> {
   const { projectId, level, path } = file;
   const query = new URLSearchParams({ level, path, ...(projectId ? { projectId } : {}) });

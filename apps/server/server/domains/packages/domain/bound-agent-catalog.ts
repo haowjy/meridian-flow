@@ -3,7 +3,6 @@ import {
   type AgentCatalogItem,
   type AgentFileStatus,
   type AgentFiles,
-  type AgentLevel,
   type AgentSelection,
   type AgentsLevel,
   type ResolvedAgentConfiguration,
@@ -54,7 +53,6 @@ import {
   type AgentEntry,
   agentsOf,
   createPackageLevels,
-  folderOf,
   type PackageLevel,
   type PackageLevels,
   type SkillEntry,
@@ -99,7 +97,7 @@ export function boundAgentIdentity(binding: AgentRevisionBinding): PromptBakeAge
 }
 
 export interface CatalogSkill extends SkillListing {
-  level: AgentLevel;
+  level: AgentsLevel;
 }
 
 type PrimaryResolution<R extends AgentRevision | null> =
@@ -144,7 +142,7 @@ export interface BoundAgentCatalog extends PackageSaver {
   ): Promise<ThreadAgent | undefined>;
   savedFile(
     userId: string,
-    input: { projectId?: string; level: AgentLevel; path: string },
+    input: { projectId?: string; level: AgentsLevel; path: string },
   ): Promise<string | undefined>;
   upstreamFile(
     userId: string,
@@ -496,12 +494,12 @@ export function createBoundAgentCatalog(
           ]),
         ),
       );
-      const changeOf = (level: AgentLevel, path: string): "added" | "changed" | null => {
+      const changeOf = (level: AgentsLevel, path: string): "added" | "changed" | null => {
         const change = changed.get(`${level}:${path}`);
         return change === "added" || change === "changed" ? change : null;
       };
       const upstreamOf = (
-        level: AgentLevel,
+        level: AgentsLevel,
         folder: string,
         file: string,
         files: Record<string, string>,

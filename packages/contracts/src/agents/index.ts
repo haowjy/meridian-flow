@@ -38,7 +38,6 @@ export function sameAgent(
   return left?.definitionRevisionId === right?.definitionRevisionId && left?.slug === right?.slug;
 }
 
-export type AgentLevel = "user" | "project";
 const agentModelDefaultSchema = z.object({
   model: z.string(),
   effort: reasoningLevelSchema.nullable(),
@@ -57,15 +56,14 @@ export interface AgentCatalogItem {
   modelDefaults?: AgentModelDefault[];
   nameWarnings?: AgentFinding[];
   primary: boolean;
-  level: AgentLevel;
-  shadows: AgentLevel[];
+  level: AgentsLevel;
+  shadows: AgentsLevel[];
   unavailableReasons: string[];
 }
 export interface AgentCatalog {
   agents: AgentCatalogItem[];
 }
 
-const agentLevelSchema = z.enum(["user", "project"]);
 export const agentCatalogSchema = z.object({
   agents: z.array(
     z.object({
@@ -79,8 +77,8 @@ export const agentCatalogSchema = z.object({
       modelDefaults: z.array(agentModelDefaultSchema).optional(),
       nameWarnings: z.array(agentFindingSchema).optional(),
       primary: z.boolean(),
-      level: agentLevelSchema,
-      shadows: z.array(agentLevelSchema),
+      level: agentsLevelSchema,
+      shadows: z.array(agentsLevelSchema),
       unavailableReasons: z.array(z.string()),
     }),
   ),
@@ -89,15 +87,15 @@ export const agentCatalogSchema = z.object({
 export interface AgentFileStatus {
   kind: "agent" | "skill";
   slug: string;
-  level: AgentLevel;
+  level: AgentsLevel;
   path: string;
   unavailableReasons: string[];
   nameWarnings: AgentFinding[];
   savedNameWarnings: AgentFinding[];
   saved: boolean;
   pickable: boolean;
-  shadows: AgentLevel[];
-  hiddenBy: AgentLevel | null;
+  shadows: AgentsLevel[];
+  hiddenBy: AgentsLevel | null;
   change: "added" | "changed" | null;
   upstream?: "same" | "edited" | "added";
 }
@@ -117,15 +115,15 @@ export const agentFilesSchema = z.object({
     z.object({
       kind: z.enum(["agent", "skill"]),
       slug: z.string().min(1),
-      level: agentLevelSchema,
+      level: agentsLevelSchema,
       path: z.string().min(1),
       unavailableReasons: z.array(z.string()),
       nameWarnings: z.array(agentFindingSchema),
       savedNameWarnings: z.array(agentFindingSchema),
       saved: z.boolean(),
       pickable: z.boolean(),
-      shadows: z.array(agentLevelSchema),
-      hiddenBy: agentLevelSchema.nullable(),
+      shadows: z.array(agentsLevelSchema),
+      hiddenBy: agentsLevelSchema.nullable(),
       change: z.enum(["added", "changed"]).nullable(),
       upstream: z.enum(["same", "edited", "added"]).optional(),
     }),
@@ -135,7 +133,7 @@ export const agentFilesSchema = z.object({
     .array(z.object({ level: agentsLevelSchema, folder: z.string(), commandId: z.uuid() }))
     .optional(),
 }) satisfies z.ZodType<AgentFiles>;
-export const savedAgentFileQuerySchema = z.object({ level: agentLevelSchema, path: z.string() });
+export const savedAgentFileQuerySchema = z.object({ level: agentsLevelSchema, path: z.string() });
 export const savedAgentFileSchema = z.object({ text: z.string() });
 
 export const threadAgentSchema = z.object({

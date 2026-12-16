@@ -1,15 +1,15 @@
-import type { AgentLevel } from "@meridian/contracts/agents";
+import type { AgentsLevel } from "@meridian/contracts/agents";
 
 export interface LevelItems<T> {
-  level: AgentLevel;
+  level: AgentsLevel;
   root: Array<{ name: string; value: T }>;
   imports: Array<{ package: string; items: Array<{ name: string; value: T }> }>;
 }
 
 export interface Combined<T> {
   slug: string;
-  level: AgentLevel;
-  shadows: AgentLevel[];
+  level: AgentsLevel;
+  shadows: AgentsLevel[];
   value: T | null;
   clash?: string;
   contenders?: T[];
@@ -64,7 +64,7 @@ function withinLevel<T>(level: LevelItems<T>): {
 }
 
 export interface Layered<T> extends Combined<T> {
-  hiddenBy: AgentLevel | null;
+  hiddenBy: AgentsLevel | null;
 }
 
 export function layerByName<T>(levels: LevelItems<T>[]): Layered<T>[] {

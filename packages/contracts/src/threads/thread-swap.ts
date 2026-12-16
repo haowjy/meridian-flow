@@ -14,9 +14,7 @@ export const threadSwapPreviewSchema = z.object({
   estimatedExtraInputCredits: z.number().int().positive().nullable(),
   previousWarmSetup: z
     .object({
-      agentSlug: z.string(),
-      agentName: z.string(),
-      definitionRevisionId: z.uuid(),
+      agent: agentSelectionSchema.extend({ name: z.string() }).nullable(),
       modelId: z.string(),
       modelName: z.string(),
       effort: reasoningLevelSchema.nullable(),

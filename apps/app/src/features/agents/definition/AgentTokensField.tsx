@@ -39,14 +39,11 @@ function deduplicateFiles(
   files: readonly AgentFileStatus[],
   kind: "skill" | "agent",
 ): Map<string, AgentFileStatus> {
-  // Project level shadows user level; builtin is lowest.
-  const rank = (level: AgentFileStatus["level"]) =>
-    level === "project" ? 2 : level === "user" ? 1 : 0;
   const bySlug = new Map<string, AgentFileStatus>();
   for (const file of files) {
     if (file.kind !== kind) continue;
     const existing = bySlug.get(file.slug);
-    if (!existing || rank(file.level) > rank(existing.level)) {
+    if (!existing || (file.level === "project" && existing.level === "user")) {
       bySlug.set(file.slug, file);
     }
   }

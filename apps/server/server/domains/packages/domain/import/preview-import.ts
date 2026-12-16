@@ -27,7 +27,7 @@ export async function previewImport(
   },
 ) {
   const { level, folderName } = input;
-  const [[builtin, user, project], models] = await Promise.all([
+  const [[user, project], models] = await Promise.all([
     levels.saved(userId, input.projectId),
     resolveModels?.(userId),
   ]);
@@ -46,7 +46,7 @@ export async function previewImport(
     input.held,
     models,
   );
-  const others = [builtin, user, project].map((entry) =>
+  const others = [user, project].map((entry) =>
     entry === target
       ? { ...entry, imports: entry.imports.filter((item) => item !== existing) }
       : entry,

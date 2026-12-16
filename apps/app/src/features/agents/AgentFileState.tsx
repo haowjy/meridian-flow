@@ -2,7 +2,7 @@ import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import {
   type AgentFileStatus,
-  type AgentLevel,
+  type AgentsLevel,
   agentsFileOf,
   agentsLocationOf,
 } from "@meridian/contracts/agents";
@@ -30,7 +30,7 @@ export function agentFileAt(
   return files.find((file) => file.level === at.level && file.path === at.path) ?? null;
 }
 
-function whose(level: AgentLevel, slug: string): string {
+function whose(level: AgentsLevel, slug: string): string {
   switch (level) {
     case "project":
       return t`this space's ${slug}`;

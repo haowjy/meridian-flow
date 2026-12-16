@@ -1,4 +1,4 @@
-import type { AgentLevel, AgentsLevel } from "@meridian/contracts/agents";
+import type { AgentsLevel } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave, SaveOwner } from "../ports/agent-revision-store.js";
 import { type Combined, type Layered, type LevelItems, layerByName } from "./combine-agents.js";
@@ -27,7 +27,7 @@ export interface SkillEntry {
 }
 
 export interface PackageLevel {
-  level: AgentLevel;
+  level: AgentsLevel;
   root: CompiledPackage | null;
   imports: Array<{ name: string; package: CompiledPackage }>;
 }
@@ -153,7 +153,9 @@ export function createPackageLevels(input: {
     return levelsOf({ user, project });
   }
 
-  const levelsOf = (writer: Record<AgentsLevel, Omit<PackageLevel, "level">>): PackageLevel[] => [
+  const levelsOf = (
+    writer: Record<AgentsLevel, Omit<PackageLevel, "level">>,
+  ): [PackageLevel, PackageLevel] => [
     { level: "user", ...writer.user },
     { level: "project", ...writer.project },
   ];

@@ -3,8 +3,8 @@ import { Trans } from "@lingui/react/macro";
 import { formatAddress } from "@meridian/contracts/address";
 import type {
   AgentCatalogItem,
-  AgentLevel,
   AgentModelDefault,
+  AgentsLevel,
   ReasoningLevel,
 } from "@meridian/contracts/agents";
 import { agentsRootOf } from "@meridian/contracts/agents";
@@ -70,7 +70,7 @@ type AgentPickerPanelProps = {
   };
 };
 
-type PickerAgent = Omit<AgentCatalogItem, "level"> & { level?: AgentLevel };
+type PickerAgent = Omit<AgentCatalogItem, "level"> & { level?: AgentsLevel };
 const NO_AGENT_KEY = "";
 
 function pickable(agent: PickerAgent): boolean {
@@ -114,7 +114,7 @@ export function AgentPickerPanel({
   const choicesRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const openAgentFile = useOpenAgentFile(projectId);
-  const bound = useThreadAgent(mode.kind === "chat" ? mode.threadId : null);
+  const bound = useThreadAgent(mode.kind === "chat" && current.hasAgent ? mode.threadId : null);
 
   const currentSlug =
     current.slug ?? (current.hasAgent ? bound.data?.selection.slug : undefined) ?? NO_AGENT_KEY;
