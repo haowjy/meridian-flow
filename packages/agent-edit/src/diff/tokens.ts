@@ -411,17 +411,22 @@ function coalesceWhitespaceBridges(parts: WordPart[]): WordPart[] {
   return out;
 }
 
-export function wordDiff(a: string, b: string): WordPart[] {
+export function wordEdits(a: string, b: string): WordPart[] {
   const wa = splitWords(a);
   const wb = splitWords(b);
   let i = 0;
   let j = 0;
-  const raw = diffKeys(wa, wb).map(([op, n]) => {
+  return diffKeys(wa, wb).map(([op, n]) => {
     const from = op === DIFF_INSERT ? wb : wa;
     const at = op === DIFF_INSERT ? j : i;
     if (op !== DIFF_INSERT) i += n;
     if (op !== DIFF_DELETE) j += n;
     return { kind: PART_KIND[op as keyof typeof PART_KIND], text: from.slice(at, at + n).join("") };
   });
-  return coalesceWhitespaceBridges(raw);
+}
+
+// Display diff: the resolver lowers wordEdits instead, so an unchanged space between two
+// edits keeps its CRDT identity.
+export function wordDiff(a: string, b: string): WordPart[] {
+  return coalesceWhitespaceBridges(wordEdits(a, b));
 }
