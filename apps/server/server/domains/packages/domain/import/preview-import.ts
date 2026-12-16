@@ -1,8 +1,8 @@
-import { type AgentsLevel, projectToolPolicy, shownFindings } from "@meridian/contracts/agents";
+import { type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
 import type { AgentModels } from "../agent-model.js";
-import { type CompiledAgentDefinition, isError } from "../compile-package.js";
+import { isError } from "../compile-package.js";
 import { agentsOf, folderOf, type PackageLevels, skillsOf } from "../package-levels.js";
-import { nameCatalog, nameFindings, resolveNode } from "../resolve-agent-names.js";
+import { nameCatalog, nameFindings } from "../resolve-agent-names.js";
 import type { KeepLastGood } from "../save-packages.js";
 
 export async function previewImport(
@@ -70,13 +70,6 @@ export async function previewImport(
   const taken = input.items
     .filter(({ kind, name }) => names[kind].has(name))
     .map(({ kind, name }) => ({ kind, name }));
-  const capabilities = new Map<
-    string,
-    {
-      tools: { name: string; effect: "allow" | "deny" }[];
-      subagents: string[];
-    }
-  >();
   if (effective) {
     const dependencyFolders = new Set(input.dependencies.map(({ folderName }) => folderName));
     const after = others.map((entry) =>
@@ -99,35 +92,6 @@ export async function previewImport(
     );
     const catalog = nameCatalog(after);
     findings.push(...nameFindings(catalog, effective));
-    const describe = (meta: CompiledAgentDefinition["metadata"], names: string[]) => {
-      const allowed = projectToolPolicy(meta, "primary");
-      const tools = [...allowed]
-        .filter((name) => name !== "spawn")
-        .map((name) => ({ name, effect: "allow" as const }));
-      const subagents = allowed.has("spawn") ? names : [];
-      return {
-        tools: [
-          ...tools,
-          ...(meta["bash-policy"]?.deny ?? []).map((name) => ({
-            name: `bash(${name})`,
-            effect: "deny" as const,
-          })),
-        ],
-        subagents,
-      };
-    };
-    for (const agent of effective.agents) {
-      if (agent.definition) {
-        const { node } = resolveNode(catalog, { package: effective, agent });
-        capabilities.set(
-          agent.slug,
-          describe(
-            agent.definition.metadata,
-            node.namedTargets.map(({ name }) => name),
-          ),
-        );
-      }
-    }
   }
-  return { taken, capabilities, findings: shownFindings(findings) };
+  return { taken, findings: shownFindings(findings) };
 }

@@ -39,6 +39,7 @@ import {
 import {
   type AgentsManagerSelection,
   backToAgentsManagerList,
+  backToImportSource,
   closeAgentsManager,
   sameManagerSelection,
   selectAgentsManagerItem,
@@ -339,7 +340,12 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       : undefined;
   const rightPane =
     activeSelection.kind === "import" ? (
-      <PackageImportPane projectId={projectId} canEditSpace={canEditSpace} phase={state.phase} />
+      <PackageImportPane
+        projectId={projectId}
+        canEditSpace={canEditSpace}
+        phase={state.phase}
+        isPhone={Boolean(isPhone)}
+      />
     ) : activeSelection.kind === "pending" ? (
       activeJob ? (
         <ImportJobPane job={activeJob} projectId={projectId} />
@@ -455,8 +461,18 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
               phoneDetail ? (
                 <IconButton
                   size="sm"
-                  label={t`Back to packages`}
-                  onClick={() => backToAgentsManagerList(projectId)}
+                  label={
+                    activeSelection.kind === "import" && state.phase.kind === "review"
+                      ? t`Back to import`
+                      : t`Back to packages`
+                  }
+                  onClick={() => {
+                    if (activeSelection.kind === "import" && state.phase.kind === "review") {
+                      backToImportSource(projectId);
+                    } else {
+                      backToAgentsManagerList(projectId);
+                    }
+                  }}
                 >
                   <ArrowLeft aria-hidden />
                 </IconButton>

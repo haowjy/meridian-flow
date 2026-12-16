@@ -119,7 +119,7 @@ export function createPackageImporter(deps: {
         else delete files[path.slice(slash + 1)];
       }
       const filesAt = (name: string) => predicted.get(name) ?? live.byFolder.get(name)?.files ?? {};
-      const { findings, taken, capabilities } = await previewImport(deps.preview, userId, {
+      const { findings, taken } = await previewImport(deps.preview, userId, {
         projectId,
         level,
         folderName: root.folderName,
@@ -148,12 +148,7 @@ export function createPackageImporter(deps: {
         folder: folderOf(root.folderName),
         plugin: source.plugin?.name ?? null,
         plugins: source.plugins,
-        items: source.items
-          .filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath)))
-          .map((item) => ({
-            ...item,
-            capability: item.kind === "agent" ? capabilities.get(item.name) : undefined,
-          })),
+        items: source.items.filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath))),
         leftOut: [...source.leftOut, ...dropped].sort((a, b) => a.path.localeCompare(b.path)),
         findings: [...source.translationFindings, ...findings].map((finding) =>
           losesRestriction(finding) ? { ...finding, restrictionLost: true } : finding,

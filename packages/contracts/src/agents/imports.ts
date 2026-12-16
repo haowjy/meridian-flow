@@ -92,17 +92,6 @@ const itemSchema = z.object({
   name: z.string(),
   description: z.string(),
   sourcePath: z.string(),
-  capability: z
-    .object({
-      tools: z.array(
-        z.object({
-          name: z.string(),
-          effect: z.enum(["allow", "deny"]),
-        }),
-      ),
-      subagents: z.array(z.string()),
-    })
-    .optional(),
 });
 
 export const inspectImportResponseSchema = z.discriminatedUnion("ok", [

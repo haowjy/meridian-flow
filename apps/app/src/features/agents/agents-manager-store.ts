@@ -153,29 +153,6 @@ export function importFetchErrorMessage(code: string): string {
   }
 }
 
-export function leftOutReason(reason: string): string {
-  switch (reason) {
-    case "command-not-run":
-      return t`Commands aren't run in Flow`;
-    case "hooks-not-run":
-      return t`Hooks aren't run in Flow`;
-    case "mcp-not-run":
-      return t`MCP servers aren't imported`;
-    case "non-text":
-      return t`Not a text file`;
-    case "too-large":
-      return t`Over 2 MB`;
-    case "link":
-      return t`Symbolic link`;
-    case "unstable-path":
-      return t`Path name isn't supported`;
-    case "plugin-not-in-tree":
-      return t`Not in this repository`;
-    default:
-      return reason;
-  }
-}
-
 export function firstImportedFile(
   packages: readonly ImportedPackage[],
 ): { level: AgentsLevel; path: string } | null {
@@ -224,6 +201,16 @@ export function selectAgentsManagerItem(
 export function backToAgentsManagerList(projectId: string) {
   cancelImportInspect(projectId);
   write(projectId, { ...read(projectId), selection: null });
+}
+
+export function backToImportSource(projectId: string) {
+  const current = read(projectId);
+  abortInspect(projectId);
+  if (current.phase.kind !== "review") return;
+  write(projectId, {
+    ...current,
+    phase: { kind: "paste", url: current.phase.url, error: null },
+  });
 }
 
 export function openAgentImport(
