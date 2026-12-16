@@ -3,14 +3,13 @@ import { documentCheckScheduler } from "./check-scheduler";
 import { meldRuntime } from "./meld-runtime";
 import type { DocumentCheckSource, LocalDetector } from "./types";
 
-export { MELD_DOWNLOAD_MB, toMegabytes } from "./model-spec";
+export { MELD_DOWNLOAD_MB, MELD_MIN_FREE_GB, MELD_MODEL_SPEC, toMegabytes } from "./model-spec";
 export {
   formatPreliminaryCheckTurn,
   type PreliminaryCheckParagraph,
   type PreliminaryCheckPromptInput,
   type PreliminaryCheckTurn,
 } from "./preliminary-check-prompt";
-export { DocumentCheckSeats } from "./seats";
 export type {
   CheckBand,
   CheckBlock,

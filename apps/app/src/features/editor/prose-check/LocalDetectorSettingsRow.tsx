@@ -3,17 +3,22 @@ import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { MELD_DOWNLOAD_MB, toMegabytes } from "@/core/prose-check";
-import { useProseCheckDetector } from "./runtime-hooks";
+import {
+  MELD_DOWNLOAD_MB,
+  MELD_MIN_FREE_GB,
+  toMegabytes,
+  useLocalDetector,
+} from "@/core/prose-check";
 
 const downloadMb = MELD_DOWNLOAD_MB;
+const minFreeGb = MELD_MIN_FREE_GB;
 
 /**
  * Settings -> Preferences -> This device row for the browser-local AI detector.
  * Renders nothing until the < 20 ms live eligibility check resolves.
  */
 export function LocalDetectorSettingsRow() {
-  const detector = useProseCheckDetector();
+  const detector = useLocalDetector();
   if (!detector) return null;
 
   const { state } = detector;
@@ -41,7 +46,7 @@ export function LocalDetectorSettingsRow() {
     }
     case "not_downloaded": {
       if (state.lastError === "storage") {
-        subtitle = <Trans>Needs about 1.2 GB of free space</Trans>;
+        subtitle = <Trans>Needs about {minFreeGb} GB of free space</Trans>;
         controls = (
           <Button size="sm" onClick={() => detector.retry()}>
             <Trans>Retry</Trans>

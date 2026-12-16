@@ -1,6 +1,6 @@
 import type { CanonicalHotspot } from "./meld-math";
 
-export type WorkerInitRequest = {
+type WorkerInitRequest = {
   id: number;
   type: "init";
   tier: "gpu" | "cpu";
@@ -9,19 +9,14 @@ export type WorkerInitRequest = {
   ortWasmBasePath: string;
 };
 
-export type WorkerScoreRequest = {
+type WorkerScoreRequest = {
   id: number;
   type: "score";
   canonicalText: string;
   maxTokens: number;
 };
 
-export type WorkerDisposeRequest = {
-  id: number;
-  type: "dispose";
-};
-
-export type WorkerRequest = WorkerInitRequest | WorkerScoreRequest | WorkerDisposeRequest;
+export type WorkerRequest = WorkerInitRequest | WorkerScoreRequest;
 
 export type WorkerResponse =
   | { id: number; type: "init-ok"; jspi: boolean; loadMs: number; warmupMs: number }
@@ -33,6 +28,5 @@ export type WorkerResponse =
       canonicalHotspots: CanonicalHotspot[];
       ms: number;
     }
-  | { id: number; type: "dispose-ok" }
   | { id: number; type: "error"; message: string; filesMissing?: true }
   | { type: "device-lost"; reason: string };

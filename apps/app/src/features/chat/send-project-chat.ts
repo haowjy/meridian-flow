@@ -14,7 +14,6 @@ export type SendProjectChatArgs = {
   accountId: string;
   projectId: string;
   text: string;
-  titleHint?: string;
   blocks: readonly UserMessageBlock[];
   references: readonly SubmittedReference[];
   submissionId: string;
@@ -41,7 +40,6 @@ export function sendProjectChat({
   accountId,
   projectId,
   text,
-  titleHint,
   blocks,
   references,
   submissionId,
@@ -61,7 +59,7 @@ export function sendProjectChat({
 }: SendProjectChatArgs): SendProjectChatResult | null {
   const threadId = mintedThreadId ?? crypto.randomUUID();
   const timestamp = new Date(now ?? Date.now()).toISOString();
-  const title = deriveTitleFromMessage((titleHint ?? text).trim());
+  const title = deriveTitleFromMessage(text.trim());
 
   {
     // Record the durable submission before showing or navigating to the destination

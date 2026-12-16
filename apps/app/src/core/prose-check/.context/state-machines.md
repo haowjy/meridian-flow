@@ -91,9 +91,10 @@ stateDiagram-v2
 ```
 
 Each block keeps its last score through edits, so Undo restores it at once instead of waiting out
-the typing pause and a lookup (including its `ignoredKeys`). Single ignore, bulk ignore and restore
-persist to IndexedDB in one write per unique cache key and signal other tabs through
-`flow:prose-check-ignores-change` in `localStorage` so they re-read `ignoredKeys` without rescoring.
+the typing pause and a lookup. Writer ignores live in [`ignore-store.ts`](../ignore-store.ts) keyed
+by canonical text hash, independent of the score cache: single ignore, bulk ignore and restore
+persist to IndexedDB in one write per unique hash and signal other tabs through
+`flow:prose-check-ignores-change` in `localStorage` so they re-read ignores without rescoring.
 The pill's "Scoring N of M" counts only blocks waiting on the
 worker: a stale block or a cache lookup is not a scan. While a lookup batch is in flight the
 scheduler holds its snapshot, so a cached chapter goes from "AI check" straight to its count.

@@ -47,10 +47,6 @@ export class WorkerSession {
 
   constructor(readonly backend: Backend) {}
 
-  get isDisposed(): boolean {
-    return this.disposed;
-  }
-
   own(teardown: () => void): void {
     if (this.disposed) {
       teardown();

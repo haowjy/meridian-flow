@@ -1,3 +1,4 @@
+import { DEBUG_FEATURE_ALLOWED } from "../debug-gate";
 import {
   type Backend,
   clearFailureRecord,
@@ -6,6 +7,7 @@ import {
   recordBackendFailure,
   selectBackend,
 } from "./device";
+import { scoreParagraphFake } from "./fake-scorer";
 import type { CanonicalHotspot } from "./meld-math";
 import {
   DEVICE_CHANGE_STORAGE_KEY,
@@ -33,9 +35,16 @@ const WATCHDOG_CPU_TIMEOUT_MS = 45_000;
 const IDLE_UNLOAD_MS = 3 * 60 * 1000;
 const HIDDEN_GRACE_MS = 5_000;
 
-export { WorkerCancelledError };
+function isFakeScorerEnabled(): boolean {
+  if (!DEBUG_FEATURE_ALLOWED || typeof localStorage === "undefined") return false;
+  try {
+    return localStorage.getItem("flow:prose-check-fake") === "1";
+  } catch {
+    return false;
+  }
+}
 
-export type ScoreJobResult = {
+type ScoreJobResult = {
   score: number;
   truncated: boolean;
   canonicalHotspots: CanonicalHotspot[];
@@ -84,16 +93,6 @@ class MeldRuntimeController {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Test/QA hooks (not exported from index.ts)
-  public testHooks: {
-    checkQuota?: () => Promise<boolean>;
-    modelBaseUrl?: string;
-    forceWarmupTimeoutMs?: number;
-    forceWatchdogTimeoutMs?: number;
-    idleUnloadMs?: number;
-    hiddenGraceMs?: number;
-  } = {};
-
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     if (!this.ready && typeof window !== "undefined") {
@@ -125,12 +124,23 @@ class MeldRuntimeController {
       this.hiddenTimer = null;
       void this.refresh();
     });
-    this.capabilities = await probeDeviceCapabilities();
+    if (!isFakeScorerEnabled()) {
+      this.capabilities = await probeDeviceCapabilities();
+    }
     await this.refresh();
   }
 
   /** Re-derives this tab's state from the shared install, preference and failure record. */
   private async refresh(): Promise<void> {
+    if (isFakeScorerEnabled()) {
+      this.emit({
+        kind: "installed",
+        backend: "gpu",
+        enabled: readMeldEnabled(),
+        runtime: "idle",
+      });
+      return;
+    }
     const caps = this.capabilities;
     if (!caps || this.downloadAbort) return;
     const seq = ++this.refreshSeq;
@@ -189,8 +199,6 @@ class MeldRuntimeController {
 
     void downloadAndInstallModel({
       signal: abort.signal,
-      baseUrl: this.testHooks.modelBaseUrl,
-      checkQuota: this.testHooks.checkQuota,
       onProgress: (receivedBytes, totalBytes) => {
         if (this.downloadAbort !== abort || abort.signal.aborted) return;
         this.emit({ kind: "downloading", backend, receivedBytes, totalBytes });
@@ -261,7 +269,7 @@ class MeldRuntimeController {
     this.hiddenTimer = setTimeout(() => {
       this.hiddenTimer = null;
       if (!isTabVisible()) this.unloadWorker();
-    }, this.testHooks.hiddenGraceMs ?? HIDDEN_GRACE_MS);
+    }, HIDDEN_GRACE_MS);
   }
 
   private scheduleIdleUnload(): void {
@@ -269,7 +277,7 @@ class MeldRuntimeController {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       this.unloadWorker();
-    }, this.testHooks.idleUnloadMs ?? IDLE_UNLOAD_MS);
+    }, IDLE_UNLOAD_MS);
   }
 
   /** A ready session failed (watchdog, worker error, device lost): record it and step down. */
@@ -312,9 +320,7 @@ class MeldRuntimeController {
       return { kind: "cancelled" };
     }
     this.emit({ ...now, backend, runtime: "loading" });
-    const warmup =
-      this.testHooks.forceWarmupTimeoutMs ??
-      (this.warmedUp.has(backend) ? WARMUP_WARM_TIMEOUT_MS : WARMUP_COLD_TIMEOUT_MS);
+    const warmup = this.warmedUp.has(backend) ? WARMUP_WARM_TIMEOUT_MS : WARMUP_COLD_TIMEOUT_MS;
     const outcome = await startWorker(backend, abort.signal, warmup);
     if (outcome.kind === "ready" && abort.signal.aborted) {
       outcome.session.dispose();
@@ -371,15 +377,16 @@ class MeldRuntimeController {
 
   /** Throws `WorkerCancelledError` when stopped on purpose; any other error is a real failure. */
   async scoreParagraph(canonicalText: string): Promise<ScoreJobResult> {
+    if (DEBUG_FEATURE_ALLOWED && isFakeScorerEnabled()) {
+      return scoreParagraphFake(canonicalText);
+    }
     // One automatic step-down from Tier 1 to Tier 2 per call.
     for (let attempt = 0; ; attempt++) {
       const session = await this.ensureSession();
       const backend = session.backend;
       const maxTokens =
         backend === "gpu" ? MELD_MODEL_SPEC.maxTokensGpu : MELD_MODEL_SPEC.maxTokensCpu;
-      const watchdogMs =
-        this.testHooks.forceWatchdogTimeoutMs ??
-        (backend === "gpu" ? WATCHDOG_GPU_TIMEOUT_MS : WATCHDOG_CPU_TIMEOUT_MS);
+      const watchdogMs = backend === "gpu" ? WATCHDOG_GPU_TIMEOUT_MS : WATCHDOG_CPU_TIMEOUT_MS;
       if (this.idleTimer) clearTimeout(this.idleTimer);
       try {
         const res = await session.rpc({ type: "score", canonicalText, maxTokens }, watchdogMs);

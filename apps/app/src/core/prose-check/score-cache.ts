@@ -6,7 +6,6 @@ export type CachedScoreEntry = {
   score: number;
   truncated: boolean;
   canonicalHotspots: readonly CanonicalHotspot[];
-  ignoredKeys?: readonly string[];
   scoredAt: number;
 };
 
@@ -15,21 +14,6 @@ const STORE_NAME = "scores";
 const SCORED_AT_INDEX = "by_scored_at";
 const MAX_ENTRIES = 10_500;
 const PRUNE_BATCH = 1_000;
-
-/**
- * Written after an ignore or restore commits to IndexedDB so other tabs
- * re-read `ignoredKeys` for their open document.
- */
-export const SCORE_IGNORE_CHANGE_STORAGE_KEY = "flow:prose-check-ignores-change";
-
-function announceScoreIgnoreChange(): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(SCORE_IGNORE_CHANGE_STORAGE_KEY, `${Date.now()}:${Math.random()}`);
-  } catch {
-    // Ignore storage write errors in restricted contexts.
-  }
-}
 
 let dbInstance: ReturnType<typeof openIndexedDbDatabase> | null = null;
 
@@ -46,10 +30,11 @@ function getDb() {
 
 export function buildScoreCacheKey(
   modelVersion: string,
+  scoringVersion: number,
   maxTokens: number,
   canonicalHash: string,
 ): string {
-  return `${modelVersion}:${maxTokens}:${canonicalHash}`;
+  return `${modelVersion}:s${scoringVersion}:${maxTokens}:${canonicalHash}`;
 }
 
 /** Write-free batch lookup of cached scores. */
@@ -85,13 +70,7 @@ export async function putCachedScore(entry: CachedScoreEntry): Promise<void> {
   try {
     await db.transact([STORE_NAME], "readwrite", async (tx) => {
       const store = tx.objectStore(STORE_NAME);
-      const existing = await settled(
-        store.get(entry.key) as IDBRequest<CachedScoreEntry | undefined>,
-      );
-      const merged: CachedScoreEntry = existing?.ignoredKeys?.length
-        ? { ...entry, ignoredKeys: existing.ignoredKeys }
-        : entry;
-      await settled(store.put(merged));
+      await settled(store.put(entry));
       const count = await settled(store.count());
       if (count > MAX_ENTRIES) shouldPrune = true;
     });
@@ -131,71 +110,6 @@ async function pruneOldestEntries(): Promise<void> {
   } catch {
     // Best-effort background pruning.
   }
-}
-
-export async function addIgnoredFindingKeys(
-  updates: ReadonlyMap<string, readonly string[]>,
-): Promise<void> {
-  if (updates.size === 0) return;
-  const db = getDb();
-  if (!db) return;
-
-  let wrote = false;
-  try {
-    await db.transact([STORE_NAME], "readwrite", async (tx) => {
-      const store = tx.objectStore(STORE_NAME);
-      const entries = await Promise.all(
-        [...updates.entries()].map(async ([cacheKey, keys]) => ({
-          keys,
-          existing: await settled(store.get(cacheKey) as IDBRequest<CachedScoreEntry | undefined>),
-        })),
-      );
-      const writes: Promise<unknown>[] = [];
-      for (const { existing, keys } of entries) {
-        if (!existing || keys.length === 0) continue;
-        const next = new Set(existing.ignoredKeys ?? []);
-        const before = next.size;
-        for (const key of keys) next.add(key);
-        if (next.size === before) continue;
-        wrote = true;
-        writes.push(settled(store.put({ ...existing, ignoredKeys: [...next] })));
-      }
-      if (writes.length > 0) await Promise.all(writes);
-    });
-  } catch {
-    return;
-  }
-  if (wrote) announceScoreIgnoreChange();
-}
-
-export async function clearIgnoredFindingKeys(cacheKeys: readonly string[]): Promise<void> {
-  const unique = [...new Set(cacheKeys)];
-  if (unique.length === 0) return;
-  const db = getDb();
-  if (!db) return;
-
-  let wrote = false;
-  try {
-    await db.transact([STORE_NAME], "readwrite", async (tx) => {
-      const store = tx.objectStore(STORE_NAME);
-      const entries = await Promise.all(
-        unique.map((cacheKey) =>
-          settled(store.get(cacheKey) as IDBRequest<CachedScoreEntry | undefined>),
-        ),
-      );
-      const writes: Promise<unknown>[] = [];
-      for (const existing of entries) {
-        if (!existing?.ignoredKeys?.length) continue;
-        const { ignoredKeys: _, ...rest } = existing;
-        wrote = true;
-        writes.push(settled(store.put(rest)));
-      }
-      if (writes.length > 0) await Promise.all(writes);
-    });
-  } catch {
-    return;
-  }
-  if (wrote) announceScoreIgnoreChange();
 }
 
 export async function clearScoreCache(): Promise<void> {

@@ -1,4 +1,10 @@
 import {
+  addIgnoredFindingKeys,
+  clearIgnoredFindingKeys,
+  getIgnoredFindingKeys,
+  IGNORE_CHANGE_STORAGE_KEY,
+} from "./ignore-store";
+import {
   type CanonicalHotspot,
   canonicalizeForMeld,
   countProseWords,
@@ -10,13 +16,10 @@ import {
 import { meldRuntime } from "./meld-runtime";
 import { MELD_MODEL_SPEC } from "./model-spec";
 import {
-  addIgnoredFindingKeys,
   buildScoreCacheKey,
   type CachedScoreEntry,
-  clearIgnoredFindingKeys,
   getCachedScores,
   putCachedScore,
-  SCORE_IGNORE_CHANGE_STORAGE_KEY,
 } from "./score-cache";
 import { DocumentCheckSeats } from "./seats";
 import type {
@@ -37,12 +40,12 @@ type Backend = "gpu" | "cpu";
 
 type Prepared = { canonical: string; canonToRaw: number[]; textHash: string };
 
-/** The scheduler's record of one eligible block in the owned view. */
 /** Looked up, missed the cache and not being edited: only the worker can score it. */
 function awaitsWorker(block: Block | undefined): block is Block {
   return Boolean(block?.prep && !block.stale && block.lookup === "done" && !block.score);
 }
 
+/** The scheduler's record of one eligible block in the owned view. */
 type Block = {
   blockId: string;
   rawText: string;
@@ -74,23 +77,43 @@ function keyOfFinding(blockId: string, id: string): string {
   return id.slice(blockId.length + 1);
 }
 
+/**
+ * Interval overlap in canonical UTF-16 coordinates keeps an ignore intact when
+ * the same paragraph is rescored under another `maxTokens` or `scoringVersion`
+ * and a hotspot shifts by a few characters.
+ */
+function isSpanIgnored(
+  hotspot: CanonicalHotspot,
+  ignoredKeys: readonly string[] | undefined,
+): boolean {
+  if (!ignoredKeys?.length) return false;
+  for (const key of ignoredKeys) {
+    const colon = key.indexOf(":");
+    if (colon <= 0) continue;
+    const start = Number(key.slice(0, colon));
+    const end = Number(key.slice(colon + 1));
+    if (hotspot.start < end && start < hotspot.end) return true;
+  }
+  return false;
+}
+
 function projectFindings(
   blockId: string,
   rawText: string,
   prep: Prepared,
   pAi: number,
   score: CachedScoreEntry,
+  ignoredKeys: readonly string[] | undefined,
 ): { findings: FlaggedSpan[]; ignoredCount: number } {
-  // Underlines only on paragraphs at 50%+ (design §7.2 item 4).
+  // Underlines only on paragraphs at 50%+.
   if (pAi < 0.5) return { findings: [], ignoredCount: 0 };
-  const ignored = score.ignoredKeys?.length ? new Set(score.ignoredKeys) : null;
   const findings: FlaggedSpan[] = [];
   let ignoredCount = 0;
   for (const hs of score.canonicalHotspots) {
     const key = findingKey(hs);
     const [start, end] = mapCanonicalSpanToRaw(hs.start, hs.end, prep.canonToRaw, rawText);
     if (end <= start) continue;
-    if (ignored?.has(key)) {
+    if (isSpanIgnored(hs, ignoredKeys)) {
       ignoredCount++;
       continue;
     }
@@ -104,22 +127,6 @@ function projectFindings(
     });
   }
   return { findings, ignoredCount };
-}
-
-function mergeIgnoredKeys(
-  entry: CachedScoreEntry,
-  added: readonly string[],
-): CachedScoreEntry | null {
-  const next = new Set(entry.ignoredKeys ?? []);
-  const before = next.size;
-  for (const key of added) next.add(key);
-  return next.size === before ? null : { ...entry, ignoredKeys: [...next] };
-}
-
-function stripIgnoredKeys(entry: CachedScoreEntry): CachedScoreEntry {
-  if (!entry.ignoredKeys?.length) return entry;
-  const { ignoredKeys: _, ...rest } = entry;
-  return rest;
 }
 
 function sameStringList(
@@ -145,11 +152,12 @@ function isVisible(): boolean {
  * that changes one of them calls `pump()`. A finishing job only writes its
  * result, so it can't decide whether the current view advances.
  */
-export class DocumentCheckScheduler {
+class DocumentCheckScheduler {
   private listeners = new Set<() => void>();
   private viewKey: string | null = null;
   private generation = 0;
   private blocks = new Map<string, Block>();
+  private ignoredByHash = new Map<string, readonly string[]>();
   private order: readonly string[] = [];
   private editedBlockId: string | null = null;
   private viewportStartBlockId: (() => string | null) | null = null;
@@ -222,19 +230,19 @@ export class DocumentCheckScheduler {
 
   ignore = (blockId: string, id: string): void => {
     const block = this.blocks.get(blockId);
-    if (!block?.score) return;
-    this.applyIgnoredKeys(new Map([[block.score.key, [keyOfFinding(blockId, id)]]]));
+    if (!block?.prep) return;
+    this.applyIgnoredKeys(new Map([[block.prep.textHash, [keyOfFinding(blockId, id)]]]));
   };
 
   ignoreAll = (blockIds: readonly string[]): void => {
     const grouped = new Map<string, Set<string>>();
     for (const blockId of blockIds) {
       const block = this.blocks.get(blockId);
-      if (!block?.score || block.result.findings.length === 0) continue;
-      let keys = grouped.get(block.score.key);
+      if (!block?.prep || block.result.findings.length === 0) continue;
+      let keys = grouped.get(block.prep.textHash);
       if (!keys) {
         keys = new Set();
-        grouped.set(block.score.key, keys);
+        grouped.set(block.prep.textHash, keys);
       }
       for (const finding of block.result.findings) {
         keys.add(keyOfFinding(blockId, finding.id));
@@ -242,47 +250,44 @@ export class DocumentCheckScheduler {
     }
     if (grouped.size === 0) return;
     const updates = new Map<string, readonly string[]>();
-    for (const [cacheKey, keys] of grouped) updates.set(cacheKey, [...keys]);
+    for (const [textHash, keys] of grouped) updates.set(textHash, [...keys]);
     this.applyIgnoredKeys(updates);
   };
 
   restoreAll = (): void => {
-    const cacheKeys = new Set<string>();
+    const hashes = new Set<string>();
     for (const block of this.blocks.values()) {
-      if (block.score?.ignoredKeys?.length) {
-        cacheKeys.add(block.score.key);
-        block.score = stripIgnoredKeys(block.score);
-        this.setResult(block);
-      }
-      if (block.lastScore?.ignoredKeys?.length) {
-        cacheKeys.add(block.lastScore.key);
-        block.lastScore = stripIgnoredKeys(block.lastScore);
+      const hash = block.prep?.textHash;
+      if (hash && this.ignoredByHash.has(hash)) {
+        hashes.add(hash);
       }
     }
-    if (cacheKeys.size === 0) return;
+    if (hashes.size === 0) return;
+    for (const hash of hashes) this.ignoredByHash.delete(hash);
+    for (const block of this.blocks.values()) {
+      if (block.prep && hashes.has(block.prep.textHash)) {
+        this.setResult(block);
+      }
+    }
     this.flush();
-    void clearIgnoredFindingKeys([...cacheKeys]);
+    void clearIgnoredFindingKeys([...hashes]);
   };
 
   private applyIgnoredKeys(updates: ReadonlyMap<string, readonly string[]>): void {
     if (updates.size === 0) return;
+    const changed = new Set<string>();
+    for (const [textHash, added] of updates) {
+      const next = new Set(this.ignoredByHash.get(textHash) ?? []);
+      const before = next.size;
+      for (const key of added) next.add(key);
+      if (next.size === before) continue;
+      this.ignoredByHash.set(textHash, [...next]);
+      changed.add(textHash);
+    }
+    if (changed.size === 0) return;
     for (const block of this.blocks.values()) {
-      if (block.score) {
-        const added = updates.get(block.score.key);
-        if (added) {
-          const merged = mergeIgnoredKeys(block.score, added);
-          if (merged) {
-            block.score = merged;
-            this.setResult(block);
-          }
-        }
-      }
-      if (block.lastScore && block.lastScore !== block.score) {
-        const added = updates.get(block.lastScore.key);
-        if (added) {
-          const merged = mergeIgnoredKeys(block.lastScore, added);
-          if (merged) block.lastScore = merged;
-        }
+      if (block.prep && changed.has(block.prep.textHash)) {
+        this.setResult(block);
       }
     }
     this.flush();
@@ -303,38 +308,32 @@ export class DocumentCheckScheduler {
   }
 
   private onStorage = (event: StorageEvent): void => {
-    if (event.key !== SCORE_IGNORE_CHANGE_STORAGE_KEY) return;
-    void this.syncIgnoresFromCache();
+    if (event.key !== IGNORE_CHANGE_STORAGE_KEY) return;
+    void this.syncIgnoresFromStore();
   };
 
-  private async syncIgnoresFromCache(): Promise<void> {
-    const keys = new Set<string>();
+  private async syncIgnoresFromStore(): Promise<void> {
+    const hashes = new Set<string>();
     for (const block of this.blocks.values()) {
-      if (block.score) keys.add(block.score.key);
-      if (block.lastScore) keys.add(block.lastScore.key);
+      if (block.prep) hashes.add(block.prep.textHash);
     }
-    if (keys.size === 0) return;
+    if (hashes.size === 0) return;
     const generation = this.generation;
-    const maxTokens = this.maxTokens;
-    const hits = await getCachedScores([...keys]);
-    if (generation !== this.generation || maxTokens !== this.maxTokens) return;
+    const fresh = await getIgnoredFindingKeys([...hashes]);
+    if (generation !== this.generation) return;
+    const changed = new Set<string>();
+    for (const hash of hashes) {
+      const next = fresh.get(hash);
+      const prev = this.ignoredByHash.get(hash);
+      if (sameStringList(prev, next)) continue;
+      if (next?.length) this.ignoredByHash.set(hash, next);
+      else this.ignoredByHash.delete(hash);
+      changed.add(hash);
+    }
+    if (changed.size === 0) return;
     for (const block of this.blocks.values()) {
-      if (block.score) {
-        const fresh = hits.get(block.score.key);
-        if (fresh && !sameStringList(block.score.ignoredKeys, fresh.ignoredKeys)) {
-          block.score = fresh.ignoredKeys?.length
-            ? { ...block.score, ignoredKeys: fresh.ignoredKeys }
-            : stripIgnoredKeys(block.score);
-          this.setResult(block);
-        }
-      }
-      if (block.lastScore && block.lastScore !== block.score) {
-        const fresh = hits.get(block.lastScore.key);
-        if (fresh && !sameStringList(block.lastScore.ignoredKeys, fresh.ignoredKeys)) {
-          block.lastScore = fresh.ignoredKeys?.length
-            ? { ...block.lastScore, ignoredKeys: fresh.ignoredKeys }
-            : stripIgnoredKeys(block.lastScore);
-        }
+      if (block.prep && changed.has(block.prep.textHash)) {
+        this.setResult(block);
       }
     }
     this.flush();
@@ -370,6 +369,7 @@ export class DocumentCheckScheduler {
     this.generation++;
     this.viewKey = null;
     this.blocks.clear();
+    this.ignoredByHash.clear();
     this.order = [];
     this.editedBlockId = null;
     this.viewportStartBlockId = null;
@@ -463,7 +463,12 @@ export class DocumentCheckScheduler {
         block.stale = prior.stale;
       } else if (
         block.lastScore?.key ===
-        buildScoreCacheKey(MELD_MODEL_SPEC.modelVersion, this.maxTokens, textHash)
+        buildScoreCacheKey(
+          MELD_MODEL_SPEC.modelVersion,
+          MELD_MODEL_SPEC.scoringVersion,
+          this.maxTokens,
+          textHash,
+        )
       ) {
         // Back to text it was scored for (Undo): restore that score, no lookup.
         block.score = block.lastScore;
@@ -484,6 +489,7 @@ export class DocumentCheckScheduler {
       block.lookup = "loading";
       const key = buildScoreCacheKey(
         MELD_MODEL_SPEC.modelVersion,
+        MELD_MODEL_SPEC.scoringVersion,
         this.maxTokens,
         block.prep.textHash,
       );
@@ -493,13 +499,19 @@ export class DocumentCheckScheduler {
     const generation = this.generation;
     const maxTokens = this.maxTokens;
     this.lookupsInFlight++;
-    void getCachedScores(batch.map((b) => b.key)).then((hits) => {
+    void Promise.all([
+      getCachedScores(batch.map((b) => b.key)),
+      getIgnoredFindingKeys(batch.map((b) => b.textHash)),
+    ]).then(([hits, ignores]) => {
       this.lookupsInFlight--;
       if (generation !== this.generation || maxTokens !== this.maxTokens) {
         this.flush();
         return;
       }
       for (const { blockId, textHash, key } of batch) {
+        const ignoredKeys = ignores.get(textHash);
+        if (ignoredKeys?.length) this.ignoredByHash.set(textHash, ignoredKeys);
+        else this.ignoredByHash.delete(textHash);
         const block = this.blocks.get(blockId);
         if (!block || block.prep?.textHash !== textHash || block.lookup !== "loading") continue;
         block.lookup = "done";
@@ -533,7 +545,12 @@ export class DocumentCheckScheduler {
     meldRuntime.scoreParagraph(next.prep.canonical).then(
       (scored) => {
         const entry: CachedScoreEntry = {
-          key: buildScoreCacheKey(MELD_MODEL_SPEC.modelVersion, scored.maxTokens, job.textHash),
+          key: buildScoreCacheKey(
+            MELD_MODEL_SPEC.modelVersion,
+            MELD_MODEL_SPEC.scoringVersion,
+            scored.maxTokens,
+            job.textHash,
+          ),
           score: scored.score,
           truncated: scored.truncated,
           canonicalHotspots: scored.canonicalHotspots,
@@ -604,7 +621,14 @@ export class DocumentCheckScheduler {
       next = { blockId, status: "stale", findings: [], ignoredCount: 0 };
     } else if (score) {
       const pAi = scoreToProbability(score.score);
-      const { findings, ignoredCount } = projectFindings(blockId, block.rawText, prep, pAi, score);
+      const { findings, ignoredCount } = projectFindings(
+        blockId,
+        block.rawText,
+        prep,
+        pAi,
+        score,
+        this.ignoredByHash.get(prep.textHash),
+      );
       next = {
         blockId,
         status: "scored",
@@ -647,7 +671,7 @@ export class DocumentCheckScheduler {
       restoreAll: this.restoreAll,
     };
     if (!this.seats.owner || !this.viewKey || !this.active || !this.backend) {
-      return { ...base, status: { kind: "off" }, backend: null, results: new Map() };
+      return { ...base, status: { kind: "off" }, results: new Map() };
     }
     const results = new Map<string, ParagraphCheckResult>();
     // Progress counts only paragraphs waiting on the worker: a cache lookup or
@@ -669,7 +693,7 @@ export class DocumentCheckScheduler {
         : this.paused
           ? { kind: "paused", done, total }
           : { kind: "scanning", done, total };
-    return { ...base, status, backend: this.backend, results };
+    return { ...base, status, results };
   }
 }
 

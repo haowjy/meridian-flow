@@ -13,10 +13,12 @@ import {
 import { getEditorChrome, hoverOwner } from "@/core/editor/chrome";
 import {
   type DocumentCheckSeat,
+  documentCheckSource,
   formatPreliminaryCheckTurn,
   isParagraphFlagged,
   type ParagraphCheckResult,
   type PreliminaryCheckParagraph,
+  useLocalDetector,
 } from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
@@ -37,7 +39,6 @@ import {
   proseCheckFindingAt,
   syncProseCheckDecorations,
 } from "./ProseCheckExtension";
-import { useDocumentCheckSource, useProseCheckDetector } from "./runtime-hooks";
 import { useShowInText } from "./useShowInText";
 
 type ProseCheckControllerProps = {
@@ -135,8 +136,8 @@ export function useProseCheckController({
   eligibleDocument,
   cleanMode,
 }: ProseCheckControllerProps) {
-  const detector = useProseCheckDetector();
-  const source = useDocumentCheckSource();
+  const detector = useLocalDetector();
+  const source = documentCheckSource;
   const [showInText, setShowInText] = useShowInText();
   const [listView, setListView] = useState<FindingListView>({ band: null, sort: "order" });
   const settingsNav = useSettingsNavigation();
@@ -419,7 +420,6 @@ export function useProseCheckController({
       if (paragraphs.length === 0 || !holderUri) return;
       const folded = formatPreliminaryCheckTurn({
         documentTitle,
-        backend: documentCheck.backend,
         paragraphs,
       });
       const reference: ReferenceNodeInput = {
@@ -430,7 +430,7 @@ export function useProseCheckController({
       };
       stageInChat({ reference, folded });
     },
-    [documentCheck.backend, documentId, documentTitle, holderUri, stageInChat],
+    [documentId, documentTitle, holderUri, stageInChat],
   );
 
   const handleCloseBubble = useCallback(() => {
@@ -542,7 +542,6 @@ export function useProseCheckController({
         editor={editor}
         view={card?.pinned ? null : cardView}
         cardRef={setHint}
-        backend={documentCheck.backend}
         onAskAi={handlePopoverAskAi}
         onIgnore={handlePopoverIgnore}
       />
@@ -550,7 +549,6 @@ export function useProseCheckController({
         <FindingPopover
           editor={editor}
           view={cardView}
-          backend={documentCheck.backend}
           onAskAi={handlePopoverAskAi}
           onIgnore={handlePopoverIgnore}
           onClose={() => setCard(null)}

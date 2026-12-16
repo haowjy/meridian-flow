@@ -179,15 +179,6 @@ async function handleScore(req: Extract<WorkerRequest, { type: "score" }>): Prom
   });
 }
 
-async function handleDispose(req: Extract<WorkerRequest, { type: "dispose" }>): Promise<void> {
-  if (session) {
-    await session.release?.().catch(() => {});
-    session = null;
-  }
-  tokenizer = null;
-  post({ id: req.id, type: "dispose-ok" });
-}
-
 async function dispatch(message: WorkerRequest): Promise<void> {
   try {
     switch (message.type) {
@@ -196,9 +187,6 @@ async function dispatch(message: WorkerRequest): Promise<void> {
         break;
       case "score":
         await handleScore(message);
-        break;
-      case "dispose":
-        await handleDispose(message);
         break;
     }
   } catch (err) {

@@ -38,7 +38,7 @@ function readFailureRecord(): FailureRecord {
   }
 }
 
-export function isBackendBlocked(backend: Backend, now = Date.now()): boolean {
+function isBackendBlocked(backend: Backend, now = Date.now()): boolean {
   const entry = readFailureRecord().tiers[tierOf(backend)];
   if (!entry) return false;
   if (now - entry.lastAt > FAILURE_WINDOW_MS) return false;
@@ -96,7 +96,7 @@ let dipProbe: Promise<boolean> | null = null;
  * frame over the network, so it runs only when Tier 1 can't serve: never on the
  * path of the quick system check when WebGPU is usable.
  */
-export function hasDipFrame(): Promise<boolean> {
+function hasDipFrame(): Promise<boolean> {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return Promise.resolve(false);
   }

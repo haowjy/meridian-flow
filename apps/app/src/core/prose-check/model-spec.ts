@@ -1,4 +1,4 @@
-export type MeldModelFileSpec = {
+type MeldModelFileSpec = {
   readonly name: string;
   readonly sizeBytes: number;
   readonly sha256: string;
@@ -34,17 +34,15 @@ const MELD_FILES: readonly MeldModelFileSpec[] = [
 
 export const MELD_MODEL_SPEC = {
   modelVersion: "v2-q4f16-r1",
+  /** Bump when hotspot extraction or scoring changes to invalidate cached scores without re-downloading weights. */
+  scoringVersion: 1,
   baseUrl: "https://models.meridian-flow.com/meld/v2-q4f16-r1/",
-  ortVersion: "1.31.1",
   ortWasmBasePath: "/assets/ort-1.31.1/",
   files: MELD_FILES,
   totalBytes: MELD_FILES.reduce((sum, file) => sum + file.sizeBytes, 0),
   clsId: 50281,
   sepId: 50282,
   rho: 0.25,
-  clip: 30,
-  /** MELD's 1%-false-positive `flagged` threshold on the raw score; not a shift applied to `pAi`. */
-  scoreOffset: 2.009,
   maxTokensGpu: 512,
   maxTokensCpu: 256,
   minProseWords: 40,
@@ -52,7 +50,7 @@ export const MELD_MODEL_SPEC = {
 } as const;
 
 export const MELD_CACHE_PREFIX = "flow-meld-";
-export const MELD_STAGING_CACHE_PREFIX = "flow-meld-staging-";
+const MELD_STAGING_CACHE_PREFIX = "flow-meld-staging-";
 export const MELD_CACHE_NAME = `${MELD_CACHE_PREFIX}${MELD_MODEL_SPEC.modelVersion}`;
 export const MELD_STAGING_CACHE_NAME = `${MELD_STAGING_CACHE_PREFIX}${MELD_MODEL_SPEC.modelVersion}`;
 export const MELD_LOCK_NAME = "flow:meld-worker";
@@ -78,3 +76,8 @@ export function toMegabytes(bytes: number): number {
 
 /** The download size shown in copy, from the files themselves. */
 export const MELD_DOWNLOAD_MB = toMegabytes(MELD_MODEL_SPEC.totalBytes);
+
+/** Free-space requirement shown in storage-error copy, in decimal gigabytes. */
+export const MELD_MIN_FREE_GB = Number(
+  (MELD_MODEL_SPEC.minFreeQuotaBytes / 1_000_000_000).toFixed(1),
+);

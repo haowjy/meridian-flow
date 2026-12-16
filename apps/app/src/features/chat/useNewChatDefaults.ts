@@ -25,9 +25,9 @@ import {
 import { type ShellTreeVersion, useShellTreeVersion } from "@/features/project/tree-version";
 import { useWorkScope } from "@/features/project/use-work-scope";
 
-export type ComposerSetup = AccountSettings["composerSetup"];
+type ComposerSetup = AccountSettings["composerSetup"];
 
-export type NewChatCreationContext = {
+type NewChatCreationContext = {
   workId: string;
   workAiWriteMode: AiWriteMode;
   workDraftId: string | null;
@@ -36,7 +36,7 @@ export type NewChatCreationContext = {
   overrides: ThreadOverrides;
 };
 
-export type ResolvedNewChatDefaults = {
+type ResolvedNewChatDefaults = {
   workId: string | null;
   selectedWork: Work | null;
   work: Work | null;
@@ -53,7 +53,7 @@ export type ResolvedNewChatDefaults = {
   ready: boolean;
 };
 
-export function newestPrimaryThread(
+function newestPrimaryThread(
   threads: readonly ThreadListItem[] | null,
   workId?: string | null,
 ): ThreadListItem | null {
@@ -66,7 +66,7 @@ export function newestPrimaryThread(
   return newest;
 }
 
-export function rememberedAgentOverrides(
+function rememberedAgentOverrides(
   composerSetup: ComposerSetup | undefined,
   slug: string,
 ): ThreadOverrides {
@@ -77,7 +77,7 @@ export function rememberedAgentOverrides(
   };
 }
 
-export function resolveNewChatDefaults(input: {
+function resolveNewChatDefaults(input: {
   threads: readonly ThreadListItem[] | null;
   agents: readonly AgentCatalogItem[] | null;
   agentsStatus: "disabled" | "loading" | "error" | "empty" | "ready";

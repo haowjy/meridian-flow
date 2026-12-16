@@ -8,6 +8,7 @@ import {
   type DocumentCheck,
   type LocalDetector,
   MELD_DOWNLOAD_MB,
+  MELD_MIN_FREE_GB,
   type ParagraphCheckResult,
   toMegabytes,
 } from "@/core/prose-check";
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
 import type { ExtractedBlock } from "./extract-blocks";
 
 const downloadMb = MELD_DOWNLOAD_MB;
+const minFreeGb = MELD_MIN_FREE_GB;
 
 export type ElevatedParagraphItem = {
   block: ExtractedBlock;
@@ -36,7 +38,7 @@ export type FindingListView = {
 };
 
 /** Score sort compares the whole percent shown on each row, then document order. */
-export function arrangeFindings(
+function arrangeFindings(
   items: readonly ElevatedParagraphItem[],
   view: FindingListView,
 ): ElevatedParagraphItem[] {
@@ -134,7 +136,7 @@ export function AiCheckBubble({
                 </div>
                 {isStorage ? (
                   <div className="mt-0.5 text-[11px] text-muted-foreground">
-                    <Trans>Free about 1.2 GB, then retry.</Trans>
+                    <Trans>Free about {minFreeGb} GB, then retry.</Trans>
                   </div>
                 ) : null}
               </div>

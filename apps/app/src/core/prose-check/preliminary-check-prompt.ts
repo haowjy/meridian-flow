@@ -1,3 +1,4 @@
+import { MELD_MODEL_SPEC } from "./model-spec";
 import type { FlaggedSpan, ParagraphCheckResult } from "./types";
 
 export type PreliminaryCheckParagraph = {
@@ -13,7 +14,6 @@ export type PreliminaryCheckParagraph = {
 export type PreliminaryCheckPromptInput = {
   documentTitle: string;
   paragraphs: readonly PreliminaryCheckParagraph[];
-  backend: "gpu" | "cpu" | null;
 };
 
 export type PreliminaryCheckTurn = {
@@ -64,7 +64,9 @@ export function formatPreliminaryCheckTurn(
         ? ` (block ${item.blockNumber})`
         : "";
     const partial =
-      item.result.meld?.truncated && input.backend === "cpu" ? ", first ~200 words" : "";
+      item.result.meld?.truncated && item.result.meld.maxTokens <= MELD_MODEL_SPEC.maxTokensCpu
+        ? ", first ~200 words"
+        : "";
     const spans = item.focusFinding ? [item.focusFinding] : item.result.findings;
     const quoted =
       spans.length > 0

@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
-import type { FlaggedSpan, ParagraphCheckResult } from "@/core/prose-check";
+import { type FlaggedSpan, MELD_MODEL_SPEC, type ParagraphCheckResult } from "@/core/prose-check";
 import { cn } from "@/lib/utils";
 import {
   EditorPopover,
@@ -24,7 +24,6 @@ export type FindingView = {
 };
 
 type FindingActions = {
-  backend: "gpu" | "cpu" | null;
   onAskAi: () => void;
   onIgnore: () => void;
 };
@@ -127,7 +126,6 @@ export function FindingPopover({
 
 function FindingCardBody({
   view,
-  backend,
   onAskAi,
   onIgnore,
   onClose,
@@ -135,7 +133,9 @@ function FindingCardBody({
   const meld = view.result.meld;
   const pct = Math.round((meld?.pAi ?? 0) * 100);
   const isHigh = meld?.band === "high";
-  const isCpuTruncated = Boolean(meld?.truncated && backend === "cpu");
+  const isShortTruncated = Boolean(
+    meld?.truncated && meld.maxTokens <= MELD_MODEL_SPEC.maxTokensCpu,
+  );
 
   return (
     <>
@@ -151,7 +151,7 @@ function FindingCardBody({
         </span>
       </div>
 
-      {isCpuTruncated ? (
+      {isShortTruncated ? (
         <p className="m-0 text-[11px] text-muted-foreground">
           <Trans>Only the first ~200 words were checked.</Trans>
         </p>

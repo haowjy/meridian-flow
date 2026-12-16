@@ -109,47 +109,6 @@ function projectRow(accountId: string, entry: NewChatSubmission, actions: Thread
   return row;
 }
 
-export function submitToThread(
-  accountId: string,
-  threadId: string,
-  envelope: ComposerSubmitEnvelope,
-  options: {
-    projectId: string;
-    actions: ThreadStoreActions;
-    editOfTurnId?: string;
-  },
-): boolean {
-  const creation = readChatSubmissions(accountId).find(
-    (record) => record.threadId === threadId && record.creation,
-  )?.creation;
-  const entry: NewChatSubmission = {
-    recordId: envelope.submissionId,
-    submissionId: envelope.submissionId,
-    threadId,
-    projectId: options.projectId,
-    createdAt: new Date().toISOString(),
-    text: envelope.text,
-    blocks: [...envelope.blocks],
-    references: [...envelope.references],
-    activatedSkillSlugs: [...envelope.activatedSkillSlugs],
-    ...(options.editOfTurnId ? { editOfTurnId: options.editOfTurnId } : {}),
-    draft: envelope.draft,
-    creation,
-  };
-  if (
-    !recordAndProjectSubmission(accountId, entry, options.actions, { kind: "chat", id: threadId })
-  ) {
-    return false;
-  }
-  const model = models.get(JSON.stringify([accountId, threadId]));
-  if (model && model.epoch === getChatSubmissionEpoch()) {
-    for (const binding of model.bindings) {
-      binding.drive();
-    }
-  }
-  return true;
-}
-
 export function recordAndProjectSubmission(
   accountId: string,
   entry: NewChatSubmission,
@@ -764,11 +723,25 @@ export class ChatSubmissionOwner {
   ): Promise<boolean> => {
     const { accountId, threadId, projectId, actions, current } = this.options;
     if (!current()) return false;
-    return submitToThread(accountId, threadId, envelope, {
+    const creation = this.entries().find((entry) => entry.creation)?.creation;
+    const entry: NewChatSubmission = {
+      recordId: envelope.submissionId,
+      submissionId: envelope.submissionId,
+      threadId,
       projectId,
-      actions,
-      editOfTurnId: options?.editOfTurnId,
-    });
+      createdAt: new Date().toISOString(),
+      text: envelope.text,
+      blocks: [...envelope.blocks],
+      references: [...envelope.references],
+      activatedSkillSlugs: [...envelope.activatedSkillSlugs],
+      ...(options?.editOfTurnId ? { editOfTurnId: options.editOfTurnId } : {}),
+      draft: envelope.draft,
+      creation,
+    };
+    if (!recordAndProjectSubmission(accountId, entry, actions, { kind: "chat", id: threadId }))
+      return false;
+    void this.driver.drive(threadId);
+    return true;
   };
 
   private endAccountFailures() {
@@ -777,10 +750,6 @@ export class ChatSubmissionOwner {
     for (const { occurrence } of this.model.unsavedSwitches.values())
       this.log({ ...occurrence, kind: "unsaved" }, "moot");
   }
-
-  drive = () => {
-    if (this.options.current()) void this.driver.drive(this.options.threadId);
-  };
 
   dispose() {
     if (this.epoch !== getChatSubmissionEpoch()) this.endAccountFailures();

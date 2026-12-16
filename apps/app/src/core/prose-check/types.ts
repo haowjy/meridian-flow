@@ -23,8 +23,7 @@ export type ParagraphCheckResult = {
     score: number; // raw MELD logit
     /**
      * `sigmoid(score)`, upstream's `p_ai`; the 50%/80% bands read this. MELD's
-     * separate `flagged` verdict (`score > MELD_MODEL_SPEC.scoreOffset`, its 1%
-     * false-positive threshold) is not applied here.
+     * separate 1%-false-positive `flagged` threshold is not applied here.
      */
     pAi: number;
     band: CheckBand;
@@ -77,7 +76,6 @@ export type DocumentCheck = {
     | { kind: "scanning"; done: number; total: number }
     | { kind: "paused"; done: number; total: number }
     | { kind: "done" };
-  backend: "gpu" | "cpu" | null;
   /** Keyed by blockId; findings' start/end are UTF-16 offsets into that block's raw `text`. */
   results: ReadonlyMap<string, ParagraphCheckResult>;
   pause(): void;

@@ -22,7 +22,7 @@ export const DEVICE_CHANGE_STORAGE_KEY = "flow:meld-device-change";
 
 export type DownloadErrorKind = "storage" | "network" | "verify";
 
-export type DownloadOutcome =
+type DownloadOutcome =
   | { ok: true }
   | { ok: false; cancelled: true }
   | { ok: false; cancelled: false; error: DownloadErrorKind };
@@ -47,7 +47,7 @@ export function writeMeldEnabled(on: boolean): void {
   announceDeviceChange();
 }
 
-export function announceDeviceChange(): void {
+function announceDeviceChange(): void {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(DEVICE_CHANGE_STORAGE_KEY, `${Date.now()}:${Math.random()}`);
@@ -80,7 +80,7 @@ export async function isModelInstalled(): Promise<boolean> {
   }
 }
 
-export async function checkFreeStorageQuota(
+async function checkFreeStorageQuota(
   minFreeBytes = MELD_MODEL_SPEC.minFreeQuotaBytes,
 ): Promise<boolean> {
   if (typeof navigator === "undefined" || !navigator.storage?.estimate) return true;
@@ -124,20 +124,18 @@ async function deleteOldModelCaches(keepName?: string): Promise<void> {
 export async function downloadAndInstallModel(options: {
   signal: AbortSignal;
   onProgress: (receivedBytes: number, totalBytes: number) => void;
-  baseUrl?: string;
-  checkQuota?: () => Promise<boolean>;
 }): Promise<DownloadOutcome> {
   const run = async (): Promise<DownloadOutcome> => {
     if (options.signal.aborted) return { ok: false, cancelled: true };
     // Another tab may have installed while this one waited on the lock.
     if (await isModelInstalled()) return { ok: true };
 
-    const hasQuota = await (options.checkQuota ?? checkFreeStorageQuota)();
+    const hasQuota = await checkFreeStorageQuota();
     if (!hasQuota) {
       return { ok: false, cancelled: false, error: "storage" };
     }
 
-    const baseUrl = options.baseUrl ?? resolveModelBaseUrl();
+    const baseUrl = resolveModelBaseUrl();
     const totalBytes = MELD_MODEL_SPEC.totalBytes;
     let receivedBytes = 0;
     let lastProgressAt = 0;

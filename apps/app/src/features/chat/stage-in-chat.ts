@@ -15,12 +15,12 @@ import {
 import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
 import { useOptionalPlace, useOptionalShowingChat } from "@/features/project/side/SideView";
 
-export type FoldedMessageInput = {
+type FoldedMessageInput = {
   reference: ReferenceNodeInput;
   folded?: ComposerFoldedAttrs | null;
 };
 
-export function clampFoldedSummary(summary: string): string {
+function clampFoldedSummary(summary: string): string {
   const trimmed = summary.trim();
   return trimmed.length > FOLDED_SUMMARY_MAX_LENGTH
     ? trimmed.slice(0, FOLDED_SUMMARY_MAX_LENGTH)
@@ -35,7 +35,7 @@ export function formatPassageFoldedText(docTitle: string, passage: string): stri
   return `Passage from ${docTitle}:\n\n${quoted}`;
 }
 
-export function buildFoldedMessageDoc({ reference, folded }: FoldedMessageInput): JSONContent {
+function buildFoldedMessageDoc({ reference, folded }: FoldedMessageInput): JSONContent {
   const content: JSONContent[] = [
     { type: "paragraph", content: [composerReferenceContent(reference)] },
   ];

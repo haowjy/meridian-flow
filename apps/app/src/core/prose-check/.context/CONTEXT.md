@@ -10,7 +10,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [scoring scheduler](../check-scheduler.ts) and [ownership](../seats.ts)
 - [worker entrypoint](../meld.worker.ts)
 - [model spec](../model-spec.ts)
-- [score cache](../score-cache.ts)
+- [score cache](../score-cache.ts) and [ignore store](../ignore-store.ts)
 - [local detector state machine](state-machines.md)
 - [DIP worker frame route](../../../routes/meld-worker-frame.tsx)
 - [export & upload guide](../../../../../../tools/meld-export/README.md)
@@ -72,18 +72,23 @@ Multi-threaded ORT WASM requires `SharedArrayBuffer` (`crossOriginIsolated === t
 
 Plain `ort.wasm.min.mjs` (`ort-wasm-simd-threaded.wasm`, 14.2 MB) includes the `GatherBlockQuantized` CPU kernel; `ort.webgpu.min.mjs` and `ort.jspi.min.mjs` strip it (`ORT #33961`).
 
-- Selecting the ORT JS entrypoint by tier (`ort.jspi.min.mjs` / `ort.webgpu.min.mjs` for WebGPU, `ort.wasm.min.mjs` for WASM) lets one 553 MB `q4f16` model serve both GPU and CPU instead of shipping a separate 905 MB `q4m` CPU file.
-- That saves 352 MB of download, cuts CPU peak RAM from 4.24 GB to 1.96 GB, and matches `q4m` accuracy and speed (`t4` median 2,031 ms, 44.9 s chapter, `meanAbsD` 0.198, 0 flips across 39 reference paragraphs). Do not switch to `q2f16` (13–14/39 verdict flips and 2× slower on CPU).
+- Selecting the ORT JS entrypoint by tier (`ort.jspi.min.mjs` / `ort.webgpu.min.mjs` for WebGPU, `ort.wasm.min.mjs` for WASM) lets one 583 MB `q4f16` model serve both GPU and CPU instead of shipping a separate ~950 MB `q4m` CPU file.
+- That saves ~367 MB of download, cuts CPU peak RAM from 4.24 GB to 1.96 GB, and matches `q4m` accuracy and speed (`t4` median 2,031 ms, 44.9 s chapter, `meanAbsD` 0.198, 0 flips across 39 reference paragraphs). Do not switch to `q2f16` (13–14/39 verdict flips and 2× slower on CPU).
 
-## Score cache key contract
+## Score cache and ignore store
 
-`buildScoreCacheKey(modelVersion, maxTokens, canonicalHash)` in [`score-cache.ts`](../score-cache.ts) keys IndexedDB (`flow-prose-check` / `scores`, capped at 10,500 entries with oldest-1,000 pruning) by `(modelVersion, maxTokens, sha256(canonicalText))`:
+`buildScoreCacheKey(modelVersion, scoringVersion, maxTokens, canonicalHash)` in [`score-cache.ts`](../score-cache.ts) keys the disposable compute cache (`flow-prose-check` / `scores`, capped at 10,500 entries with oldest-1,000 pruning, cleared on Remove) by `(modelVersion, scoringVersion, maxTokens, sha256(canonicalText))`:
 
+- `scoringVersion` invalidates cached scores when hotspot extraction or scoring logic changes without bumping `modelVersion` (so writers do not re-download 583 MB of weights).
 - `maxTokens` must be part of the key because GPU (`512`) and CPU (`256`) truncate differently and produce different pooled `score` values.
 - `canonicalHash` hashes `canonicalForMeld(rawText)`, and `canonicalHotspots` store UTF-16 `[start, end]` offsets in that canonical string (mapped back to raw block offsets via `canonToRaw` on read).
-- `ignoredKeys` (`"${start}:${end}"` in canonical coordinates) are preserved across cache overwrites in `putCachedScore()`. Identical paragraphs share one entry, so the key stays canonical; the finding id the editor sees is `"${blockId}/${key}"`, unique in the document, because the underline, its popover anchor and Ignore must address one paragraph. Bulk ignore (`addIgnoredFindingKeys`) and restore (`clearIgnoredFindingKeys`) batch into one IndexedDB write per unique cache key and write `flow:prose-check-ignores-change` in `localStorage` so other tabs re-read `ignoredKeys` from IndexedDB.
 - Hotspots are projected through the current text's `canonToRaw` on every result, so a whitespace edit that keeps the hash re-places the underline; a combining mark after the span's end stays inside it.
-- Cached entries keep the hotspots they were scored with. A change to `extractMeldHotspots` reaches a cached paragraph only when its text changes or `modelVersion` is bumped, and a bump also re-downloads the model.
+
+Writer ignores live in their own IndexedDB database (`flow-prose-check-ignores` / `ignores`, [`ignore-store.ts`](../ignore-store.ts)) keyed only by `canonicalHash`, so cache pruning, GPU↔CPU fallback, `scoringVersion`/`modelVersion` bumps, and Remove never erase writer decisions:
+
+- Stored span keys are `"${start}:${end}"` in canonical coordinates; identical paragraphs share one entry, while the finding id the editor sees is `"${blockId}/${key}"` so underlines, popover anchors and Ignore address one paragraph.
+- Matching uses canonical interval overlap (`hotspot.start < end && start < hotspot.end`) rather than exact string equality, so an ignore survives minor hotspot boundary shifts when the same text is rescored under a different `maxTokens` (e.g. GPU 512 → CPU 256) or `scoringVersion`, without hiding unrelated hotspots elsewhere in the paragraph.
+- Single ignore, bulk ignore (`addIgnoredFindingKeys`) and restore (`clearIgnoredFindingKeys`) batch into one IndexedDB write per unique `canonicalHash` and write `flow:prose-check-ignores-change` in `localStorage` so other tabs re-read ignores without rescoring.
 
 ## Marks in the text
 
