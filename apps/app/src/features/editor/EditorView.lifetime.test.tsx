@@ -42,10 +42,7 @@ const threadList: { current: ThreadListItem[] } = {
 const controller = { draftId: "" };
 
 vi.mock("@/features/draft-review/DraftReviewProvider", () => ({
-  useDraftReview: () => ({
-    controller,
-    fileForDocument: () => null,
-  }),
+  useDraftReview: () => ({ controller }),
 }));
 
 const openDocument = vi.hoisted(() => vi.fn());

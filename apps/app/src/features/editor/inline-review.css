@@ -226,7 +226,6 @@
 .meridian-editor .ProseMirror .meridian-review-chg hr.meridian-review-ref.meridian-review-del {
   border-top-color: var(--color-diff-del-strike);
   background: none;
-  box-shadow: none;
 }
 
 .meridian-editor .ProseMirror .meridian-review-same {

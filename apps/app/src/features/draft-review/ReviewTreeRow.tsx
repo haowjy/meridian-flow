@@ -7,7 +7,7 @@ import { useReviewMode } from "./review-mode";
 export function ReviewTreeRow({ documentId }: { documentId: string }) {
   const mode = useReviewMode();
   const rows = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null).files ?? [];
-  if (!mode || mode.documentId !== documentId || mode.target !== "live") return null;
+  if (!mode || mode.documentId !== documentId) return null;
   const row = rows.find((file) => file.documentId === documentId)?.item;
   const tree = row?.tree;
   if (!row || !(tree?.deleted || tree?.movedFrom)) return null;

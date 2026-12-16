@@ -64,7 +64,6 @@ import {
   useOpenContextRoute,
   useTrashNavigation,
 } from "../routing/ProjectNavigationContext";
-import type { ReviewTarget } from "../routing/project-address";
 import { openDocumentFromDraftGroup } from "./open-document-from-draft";
 import { UploadViewerDialog } from "./UploadViewerDialog";
 
@@ -86,7 +85,7 @@ export type DraftItemRef = {
   contextLocation: TreeLocation;
   documentName?: string;
   draftOnly?: boolean;
-  review?: ReviewTarget;
+  review?: boolean;
   changeId?: string;
 };
 
@@ -105,7 +104,7 @@ export type DocumentPlacementPort = (
     rootThreadId?: string;
     mount?: ShownMount;
   },
-  draft?: DraftPin & { review?: ReviewTarget; changeId?: string },
+  draft?: DraftPin & { review?: boolean; changeId?: string },
 ) => PanePlace;
 
 export type OpenInEditorRequest = {
@@ -463,7 +462,7 @@ export class ProjectDocumentNavigationAdapter {
       rootThreadId?: string;
       mount?: ShownMount;
     };
-    placementDraft?: DraftPin & { review?: ReviewTarget; changeId?: string };
+    placementDraft?: DraftPin & { review?: boolean; changeId?: string };
     isCurrent: () => boolean;
     commitMain: () => Promise<OpenDocumentOutcome>;
   }): Promise<OpenDocumentOutcome> {

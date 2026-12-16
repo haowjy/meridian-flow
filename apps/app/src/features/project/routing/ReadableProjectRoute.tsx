@@ -619,15 +619,6 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
         if (!navigation || !address.review || address.changeId === changeId) return;
         void navigation.replaceIfCurrent(navigation.capture(), { ...address, changeId });
       },
-      retarget: (review) => {
-        const { navigation, address } = latest.current;
-        if (!navigation || !address.itemKey || address.review === review) return;
-        void navigation.replaceIfCurrent(navigation.capture(), {
-          ...address,
-          review,
-          changeId: undefined,
-        });
-      },
     }),
     [history],
   );
@@ -730,7 +721,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
             activeContextChat={locatorOwner.rootThreadId ?? null}
             draftItemKey={itemKey}
             draftOwner={draftOwner}
-            reviewTarget={address.review}
+            reviewing={address.review}
             reviewChangeId={address.changeId}
             reviewControls={reviewControls}
             mainAddressDocumentId={addressDocumentId}

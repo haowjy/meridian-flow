@@ -1,19 +1,11 @@
 import { t } from "@lingui/core/macro";
 import type { WordPart } from "@meridian/agent-edit/diff";
 import { type RoomDocs, readDocument, type ShapeBlock } from "@meridian/document-model";
-import {
-  blockOf,
-  blocksOf,
-  inlineNodes,
-  loroSyncKey,
-  nodeOf,
-  REMOTE_META,
-} from "@meridian/loro-prosemirror";
+import { blockOf, blocksOf, loroSyncKey, nodeOf } from "@meridian/loro-prosemirror";
 import { nestNodes } from "@meridian/prosemirror-schema";
 import { type Editor, Extension } from "@tiptap/core";
-import { DOMSerializer, type Node, type Schema } from "@tiptap/pm/model";
+import { DOMSerializer, type Node, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
-import { AddMarkStep, RemoveMarkStep, ReplaceStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 import { PropertiesReviewView } from "@/components/properties/PropertiesReviewView";
@@ -21,13 +13,10 @@ import { nestingAttrs } from "../nesting";
 import {
   allBlocks,
   blockText,
-  draftDifferenceRows,
-  fileDifferenceRows,
   type ReviewParagraph,
   type ReviewRow,
   reviewRows,
   sameRowList,
-  takenBlockId,
   textHash,
   updateReviewRows,
 } from "./review-rows";
@@ -36,26 +25,11 @@ export type ReviewVerdict = "apply" | "discard";
 
 export type ReviewChangesConfig = {
   layout: "inline" | "side" | "count";
-  against: "live" | "draft" | "file";
-  target: string;
-  reference: RoomDocs | null;
-  draftId: string;
   focus: string | null;
   hidden: ReadonlySet<string>;
   canApply?: boolean;
   canDiscard?: boolean;
-  labels: {
-    apply: string;
-    discard: string;
-    restore: string;
-    take: string;
-    moved: string;
-    restyled: string;
-    commented: string;
-    image: string;
-  };
   press: (verdict: ReviewVerdict, row: ReviewRow) => void;
-  take: (row: ReviewRow) => void;
   focusRow: (id: string) => void;
   onRows: (rows: readonly ReviewRow[], caretRow?: string) => void;
 };
@@ -306,13 +280,7 @@ function serializeBlock(schema: Schema, node: Node, nesting: Nesting): HTMLEleme
   return element;
 }
 
-function blockReference(
-  schema: Schema,
-  block: ShapeBlock,
-  removed: boolean,
-  labels: ReviewChangesConfig["labels"],
-  nesting: Nesting,
-) {
+function blockReference(schema: Schema, block: ShapeBlock, removed: boolean, nesting: Nesting) {
   if (block.node === "horizontal_rule") {
     const rule = document.createElement("hr");
     rule.className = `meridian-review-ref${removed ? " meridian-review-del" : ""}`;
@@ -321,7 +289,7 @@ function blockReference(
   if (block.node === "figure") {
     const element = document.createElement("p");
     element.className = "meridian-review-ref";
-    const text = String(block.attrs.caption || block.attrs.alt || "") || labels.image;
+    const text = String(block.attrs.caption || block.attrs.alt || "") || t`Image`;
     if (!removed) element.textContent = text;
     else {
       const span = document.createElement("span");
@@ -340,7 +308,6 @@ function blockReference(
 function referenceElement(
   schema: Schema,
   paragraph: ReviewParagraph,
-  labels: ReviewChangesConfig["labels"],
   nesting: Nesting,
 ): HTMLElement {
   const live = paragraph.reference;
@@ -350,7 +317,7 @@ function referenceElement(
     return empty;
   }
   if (live.kind !== "text")
-    return blockReference(schema, live, paragraph.kind === "removed", labels, nesting);
+    return blockReference(schema, live, paragraph.kind === "removed", nesting);
   const element = serializeBlock(schema, nodeOf(schema, live), nesting);
   element.classList.add("meridian-review-ref");
   if (paragraph.kind === "removed") wrapDomRemovedSpans(element, [[0, blockText(live).length]]);
@@ -359,17 +326,13 @@ function referenceElement(
   return element;
 }
 
-function noteElement(paragraph: ReviewParagraph, config: ReviewChangesConfig): HTMLElement {
+function noteElement(paragraph: ReviewParagraph): HTMLElement {
   const note = document.createElement("p");
   note.className = "meridian-review-ref meridian-review-note";
   const tag = document.createElement("span");
   tag.className = "meridian-review-tag";
   tag.textContent =
-    paragraph.kind === "moved"
-      ? config.labels.moved
-      : paragraph.kind === "commented"
-        ? config.labels.commented
-        : config.labels.restyled;
+    paragraph.kind === "moved" ? t`Moved` : paragraph.kind === "commented" ? t`Comment` : t`Style`;
   note.append(tag);
   return note;
 }
@@ -377,42 +340,32 @@ function noteElement(paragraph: ReviewParagraph, config: ReviewChangesConfig): H
 const textUnchanged = (paragraph: ReviewParagraph) =>
   paragraph.kind === "moved" || paragraph.kind === "restyled" || paragraph.kind === "commented";
 
-/**
- * What a paragraph widget draws: its target, the reference's text, the words marked, the actions and
- * their labels. A widget whose key holds still is reused as it is, click handlers included, so
- * anything it draws must be in the key.
- */
 function drawnKey(
   row: ReviewRow,
   paragraph: ReviewParagraph,
   config: ReviewChangesConfig,
   focused: boolean,
+  first: boolean,
   nesting: Nesting,
 ): string {
   const parts = [
     config.layout,
-    config.target,
-    ...(row.members ?? []),
+    String(first),
     String(focused),
     String(row.removed),
     String(config.canApply ?? true),
     String(config.canDiscard ?? true),
-    ...Object.values(config.labels),
-  ];
-  parts.push(
     paragraph.id,
     paragraph.kind,
     paragraph.before ?? "",
     JSON.stringify(paragraph.reference),
     JSON.stringify(nesting.get(paragraph.id) ?? null),
-  );
+  ];
   for (const word of paragraph.words) parts.push(word.kind, word.text);
   return `${row.id}:${textHash(parts.join("\u0000")).toString(36)}`;
 }
 
 function hasPairActions(config: ReviewChangesConfig): boolean {
-  if (config.against === "file") return false;
-  if (config.against === "draft") return true;
   return config.canDiscard !== false || config.canApply !== false;
 }
 
@@ -420,52 +373,20 @@ function buildPairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElem
   const pair = document.createElement("span");
   pair.className = "meridian-review-pair";
   pair.contentEditable = "false";
-  const button = (kind: string, label: string, act: () => void) => {
+  pair.dataset.reviewRow = row.id;
+  const button = (kind: ReviewVerdict, label: string) => {
     const element = document.createElement("button");
     element.type = "button";
     element.className = `meridian-review-act meridian-review-${kind}`;
+    element.dataset.reviewAction = kind;
     element.setAttribute("aria-label", label);
     element.textContent = label;
-    element.addEventListener("mousedown", (event) => event.preventDefault());
-    element.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      act();
-    });
     return element;
   };
-  if (config.against === "draft") {
-    pair.append(button("take", config.labels.take, () => config.take(row)));
-    return pair;
-  }
-  const buttons = [
-    ...(config.canDiscard === false
-      ? []
-      : [
-          button("discard", row.removed ? config.labels.restore : config.labels.discard, () =>
-            config.press("discard", row),
-          ),
-        ]),
-    ...(config.canApply === false
-      ? []
-      : [button("apply", config.labels.apply, () => config.press("apply", row))]),
-  ];
-  pair.append(...buttons);
+  if (config.canDiscard !== false)
+    pair.append(button("discard", row.removed ? t`Restore` : t`Discard`));
+  if (config.canApply !== false) pair.append(button("apply", t`Apply`));
   return pair;
-}
-
-function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, view: EditorView) {
-  const cell = document.createElement("div");
-  cell.className = `meridian-review-chg${focused ? " is-focused" : ""}`;
-  cell.contentEditable = "false";
-  cell.dataset.reviewRow = row.id;
-  cell.addEventListener("mousedown", (event) => {
-    if ((event.target as HTMLElement).closest("button")) return;
-    event.preventDefault();
-    config.focusRow(row.id);
-    view.focus();
-  });
-  return cell;
 }
 
 function isFrontmatterParagraph(
@@ -512,7 +433,7 @@ function canRenderInlineParagraph(
   );
 }
 
-function paragraphWidget(
+function referenceCell(
   editor: Editor,
   schema: Schema,
   row: ReviewRow,
@@ -520,53 +441,29 @@ function paragraphWidget(
   config: ReviewChangesConfig,
   focused: boolean,
   first: boolean,
-  doc: Node,
-  positions: ReadonlyMap<string, number>,
+  frontmatter: boolean,
+  side: boolean,
   nesting: Nesting,
 ) {
-  const frontmatter = isFrontmatterParagraph(paragraph, doc, positions);
-  return (view: EditorView) => {
-    const wrap = cellOf(row, config, focused, view);
-    if (paragraph.kind === "removed") wrap.classList.add("meridian-review-removed");
-    if (frontmatter) {
-      appendRemovedProperties(wrap, editor, paragraph);
-    } else if (textUnchanged(paragraph)) {
-      wrap.append(noteElement(paragraph, config));
-    } else if (paragraph.kind !== "added") {
-      wrap.append(referenceElement(schema, paragraph, config.labels, nesting));
-    }
-    if (first && hasPairActions(config)) wrap.prepend(buildPairElement(row, config));
-    return wrap;
-  };
-}
-
-function sideCell(
-  editor: Editor,
-  schema: Schema,
-  row: ReviewRow,
-  paragraph: ReviewParagraph,
-  config: ReviewChangesConfig,
-  focused: boolean,
-  first: boolean,
-  doc: Node,
-  positions: ReadonlyMap<string, number>,
-  nesting: Nesting,
-) {
-  const frontmatter = isFrontmatterParagraph(paragraph, doc, positions);
-  return (view: EditorView) => {
-    const cell = cellOf(row, config, focused, view);
+  return () => {
+    const cell = document.createElement("div");
+    cell.className = `meridian-review-chg${focused ? " is-focused" : ""}`;
+    cell.contentEditable = "false";
+    cell.dataset.reviewRow = row.id;
     if (paragraph.kind === "removed") cell.classList.add("meridian-review-removed");
-    if (paragraph.kind === "added") cell.classList.add("meridian-review-is-empty");
+    if (side && paragraph.kind === "added") cell.classList.add("meridian-review-is-empty");
     if (frontmatter) {
       if (paragraph.kind === "removed") appendRemovedProperties(cell, editor, paragraph);
-      else cell.append(emptyCell());
-    } else {
+      else if (side) cell.append(emptyCell());
+    } else if (side) {
       cell.append(
-        paragraph.kind === "added"
-          ? emptyCell()
-          : referenceElement(schema, paragraph, config.labels, nesting),
+        paragraph.kind === "added" ? emptyCell() : referenceElement(schema, paragraph, nesting),
       );
-      if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
+      if (textUnchanged(paragraph)) cell.append(noteElement(paragraph));
+    } else if (textUnchanged(paragraph)) {
+      cell.append(noteElement(paragraph));
+    } else if (paragraph.kind !== "added") {
+      cell.append(referenceElement(schema, paragraph, nesting));
     }
     if (first && hasPairActions(config)) cell.prepend(buildPairElement(row, config));
     return cell;
@@ -617,8 +514,19 @@ const reviewCellEvents = {
   },
   ignoreSelection: true,
   stopEvent: (event: Event) =>
-    event.target instanceof Element && event.target.closest("button") !== null,
+    event.type !== "mousedown" &&
+    event.type !== "click" &&
+    event.target instanceof Element &&
+    event.target.closest("button") !== null,
 };
+
+function hasInlineCell(
+  paragraph: ReviewParagraph,
+  frontmatter: boolean,
+  inlinePara: boolean,
+): boolean {
+  return !inlinePara && (frontmatter ? paragraph.kind === "removed" : paragraph.kind !== "added");
+}
 
 function buildDecorations(
   editor: Editor,
@@ -645,14 +553,24 @@ function buildDecorations(
     row.paragraphs.forEach((paragraph, index) => {
       if (touched && !touched.has(paragraph.id)) return;
       const first = index === 0;
-      const key = `review:${first}:${drawnKey(row, paragraph, config, focused, nesting)}`;
       const blockId = paragraph.id;
+      const frontmatter = isFrontmatterParagraph(paragraph, doc, positions);
       const inlinePara = !side && canRenderInlineParagraph(paragraph, doc, positions);
-      if (side) {
-        const before = paragraph.before === null ? undefined : positions.get(paragraph.before);
-        const at = before ?? doc.content.size;
+      const inlineCell = !side && hasInlineCell(paragraph, frontmatter, inlinePara);
+      if (side || inlineCell) {
+        const key = `review:${drawnKey(row, paragraph, config, focused, first, nesting)}`;
+        const before =
+          side || paragraph.kind === "removed"
+            ? paragraph.before === null
+              ? undefined
+              : positions.get(paragraph.before)
+            : positions.get(paragraph.id);
+        const at =
+          before ??
+          (!side && row.anchor ? positions.get(row.anchor) : undefined) ??
+          doc.content.size;
         const removed = paragraph.kind === "removed";
-        const cell = sideCell(
+        const cell = referenceCell(
           editor,
           schema,
           row,
@@ -660,8 +578,8 @@ function buildDecorations(
           config,
           focused,
           first,
-          doc,
-          positions,
+          frontmatter,
+          side,
           nesting,
         );
         decorations.push(
@@ -672,7 +590,7 @@ function buildDecorations(
             ...reviewCellEvents,
           }),
         );
-        if (removed)
+        if (side && removed)
           decorations.push(
             Decoration.widget(at, draftHole, {
               side: order++,
@@ -680,38 +598,6 @@ function buildDecorations(
               ignoreSelection: true,
             }),
           );
-      } else if (!inlinePara) {
-        const before =
-          paragraph.kind === "removed"
-            ? paragraph.before === null
-              ? undefined
-              : positions.get(paragraph.before)
-            : positions.get(paragraph.id);
-        const at =
-          before ?? (row.anchor ? positions.get(row.anchor) : undefined) ?? doc.content.size;
-        decorations.push(
-          Decoration.widget(
-            at,
-            paragraphWidget(
-              editor,
-              schema,
-              row,
-              paragraph,
-              config,
-              focused,
-              first,
-              doc,
-              positions,
-              nesting,
-            ),
-            {
-              side: paragraph.kind === "removed" ? order++ : -1,
-              key,
-              blockId,
-              ...reviewCellEvents,
-            },
-          ),
-        );
       }
 
       if (paragraph.kind === "removed") return;
@@ -732,7 +618,8 @@ function buildDecorations(
           { blockId },
         ),
       );
-      if (inlinePara && first && hasPairActions(config)) {
+      if (!side && !inlineCell && first && hasPairActions(config)) {
+        const pairKey = `pair:${row.id}:${row.removed}:${config.canDiscard !== false}:${config.canApply !== false}`;
         decorations.push(
           Decoration.widget(
             pos,
@@ -744,7 +631,7 @@ function buildDecorations(
             },
             {
               side: -1,
-              key,
+              key: pairKey,
               blockId,
               ...reviewCellEvents,
             },
@@ -825,8 +712,7 @@ function buildDecorations(
   return decorations;
 }
 
-function referenceOf(state: EditorState, config: ReviewChangesConfig): RoomDocs | null {
-  if (config.against !== "live") return config.reference;
+function liveOf(state: EditorState): RoomDocs | null {
   return loroSyncKey.getState(state)?.docs?.live ?? null;
 }
 
@@ -843,51 +729,36 @@ function rebuild(
 ): ReviewState {
   const docs = loroSyncKey.getState(state)?.docs;
   if (!docs?.live || !reference) return { ...inactive, config };
-  const fork = blocksOf(state.doc);
-  const { rows, index } =
-    config.against === "live"
-      ? reviewRows(docs, reference.byId, fork)
-      : {
-          index: null,
-          rows:
-            config.against === "draft"
-              ? draftDifferenceRows(reference.blocks, fork, {
-                  own: config.draftId,
-                  other: config.target,
-                })
-              : fileDifferenceRows(reference.blocks, fork),
-        };
+  const { rows, index } = reviewRows(docs, reference.byId, blocksOf(state.doc));
   const decorations = isVisibleReview(config)
     ? DecorationSet.create(state.doc, buildDecorations(editor, state, config, rows, reference))
     : DecorationSet.empty;
   return { config, reference, index, rows, decorations };
 }
 
-function textEdits(tr: Transaction) {
-  // A drop links the moved text's blocks in `d.pieces`, which regroups rows.
-  if (tr.getMeta("uiEvent") === "drop" || tr.getMeta(loroSyncKey) === REMOTE_META) return null;
-  const touched = new Map<string, number>();
-  for (const [i, step] of tr.steps.entries()) {
-    if (step instanceof ReplaceStep) {
-      if (step.slice.openStart || step.slice.openEnd || step.slice.content.firstChild?.isBlock)
-        return null;
-    } else if (!(step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return null;
-    const from = tr.docs[i].resolve(step.from);
-    if (!from.parent.isTextblock || !from.sameParent(tr.docs[i].resolve(step.to))) return null;
-    touched.set(from.parent.attrs.id, tr.mapping.slice(i).map(from.before()));
+function positionsOf(
+  doc: Node,
+  ids: readonly string[],
+  $head: ResolvedPos,
+): Map<string, number> | null {
+  if (ids.length === 1 && $head.depth > 0 && $head.parent.attrs.id === ids[0]) {
+    return new Map([[ids[0], $head.before()]]);
   }
-  return touched;
-}
-
-function sameTarget(a: ReviewChangesConfig | null | undefined, b: ReviewChangesConfig) {
-  return a?.target === b.target && a.reference === b.reference && a.against === b.against;
+  const wanted = new Set(ids);
+  const found = new Map<string, number>();
+  doc.descendants((node, pos) => {
+    if (found.size === wanted.size) return false;
+    const id = node.attrs.id;
+    if (typeof id === "string" && wanted.has(id)) found.set(id, pos);
+    return !node.isTextblock;
+  });
+  return found.size === wanted.size ? found : null;
 }
 
 function updateReview(
   editor: Editor,
   tr: Transaction,
   prior: ReviewState,
-  old: EditorState,
   next: EditorState,
   imported: Reference | null,
 ): ReviewState {
@@ -896,66 +767,46 @@ function updateReview(
   const config = meta && "config" in meta ? meta.config : prior.config;
   if (!config) return inactive;
   const { reference, index } = prior;
-  if (!reference || reference === imported || !sameTarget(prior.config, config)) {
-    const docs = referenceOf(next, config);
+  if (!reference || !index || reference === imported || (meta && "refresh" in meta)) {
+    const docs = liveOf(next);
     return rebuild(editor, next, config, docs && readReference(docs));
   }
-  // A write into a block the editor keeps restores removed blocks in the fork, not in ProseMirror.
-  if (meta || !index || loroSyncKey.getState(old)?.kept.size)
-    return rebuild(editor, next, config, reference);
-  const touched = textEdits(tr);
+  if (!tr.docChanged) {
+    const decorations = isVisibleReview(config)
+      ? DecorationSet.create(
+          next.doc,
+          buildDecorations(editor, next, config, prior.rows, reference),
+        )
+      : DecorationSet.empty;
+    return { ...prior, config, decorations };
+  }
+  const written = loroSyncKey.getState(next)?.writtenTextBlocks;
+  if (!written) return rebuild(editor, next, config, reference);
+  const touched = positionsOf(next.doc, written, next.selection.$head);
   if (!touched) return rebuild(editor, next, config, reference);
   const blocks: ShapeBlock[] = [];
-  let decorations = prior.decorations.map(tr.mapping, next.doc);
   for (const [id, pos] of touched) {
     const node = next.doc.nodeAt(pos);
     if (!node || node.attrs.id !== id) return rebuild(editor, next, config, reference);
     blocks.push(blockOf(node));
-    decorations = decorations.remove(
-      decorations.find(pos, pos + node.nodeSize, (spec) => spec.blockId === id),
-    );
   }
   const rows = updateReviewRows(prior.rows, index, reference.byId, blocks);
   if (!rows) return rebuild(editor, next, config, reference);
-  if (!isVisibleReview(config)) return { ...prior, rows };
+  if (!isVisibleReview(config)) return { ...prior, config, rows };
+  let decorations = prior.decorations.map(tr.mapping, next.doc);
+  for (const [id, pos] of touched) {
+    const node = next.doc.nodeAt(pos);
+    if (node) {
+      decorations = decorations.remove(
+        decorations.find(pos, pos + node.nodeSize, (spec) => spec.blockId === id),
+      );
+    }
+  }
   decorations = decorations.add(
     next.doc,
     buildDecorations(editor, next, config, rows, reference, touched),
   );
-  return { ...prior, rows, decorations };
-}
-
-function positionOf(doc: Node, id: string): number | null {
-  return blockPositions(doc).get(id) ?? null;
-}
-
-export function takeRow(view: EditorView, row: ReviewRow, draftId: string): void {
-  const { schema } = view.state;
-  const tr = view.state.tr;
-  for (const paragraph of [...row.paragraphs].reverse()) {
-    const doc = tr.doc;
-    if (paragraph.kind === "removed" && paragraph.reference) {
-      const id = takenBlockId(paragraph.id, draftId);
-      if (positionOf(doc, id) !== null) continue;
-      const before = paragraph.before === null ? null : positionOf(doc, paragraph.before);
-      const node = nodeOf(schema, { ...paragraph.reference, id });
-      tr.insert(before ?? doc.content.size, node);
-      continue;
-    }
-    const pos = positionOf(doc, paragraph.id);
-    const node = pos === null ? null : doc.nodeAt(pos);
-    if (pos === null || !node) continue;
-    if (paragraph.kind === "added") {
-      tr.delete(pos, pos + node.nodeSize);
-      continue;
-    }
-    const reference = paragraph.reference;
-    if (reference?.kind !== "text") continue;
-    if (nodeOf(schema, { ...reference, id: node.attrs.id }).eq(node)) continue;
-    tr.replaceWith(pos + 1, pos + node.nodeSize - 1, inlineNodes(schema, reference.inline));
-    tr.setNodeMarkup(pos, schema.nodes[reference.node], { ...reference.attrs, id: node.attrs.id });
-  }
-  if (tr.docChanged) view.dispatch(tr);
+  return { ...prior, config, rows, decorations };
 }
 
 export function isVisibleReview(
@@ -974,8 +825,8 @@ export const ReviewChangesExtension = Extension.create({
         key: reviewChangesKey,
         state: {
           init: () => inactive,
-          apply(tr, prior, old, next) {
-            return updateReview(editor, tr, prior, old, next, imported);
+          apply(tr, prior, _old, next) {
+            return updateReview(editor, tr, prior, next, imported);
           },
         },
         props: {
@@ -989,11 +840,37 @@ export const ReviewChangesExtension = Extension.create({
           handleDOMEvents: {
             mousedown(view, event) {
               const target = event.target;
-              if (!(target instanceof Element) || target.closest("button")) return false;
-              const id = target.closest<HTMLElement>("[data-review-row]")?.dataset.reviewRow;
+              if (!(target instanceof Element)) return false;
+              if (target.closest("[data-review-action]")) {
+                event.preventDefault();
+                return true;
+              }
+              if (target.closest("button")) return false;
+              const cell = target.closest<HTMLElement>("[data-review-row]");
+              const id = cell?.dataset.reviewRow;
               const config = reviewChangesKey.getState(view.state)?.config;
               if (id && config && config.focus !== id) config.focusRow(id);
+              if (cell?.classList.contains("meridian-review-chg")) {
+                event.preventDefault();
+                view.focus();
+                return true;
+              }
               return false;
+            },
+            click(view, event) {
+              const target = event.target;
+              if (!(target instanceof Element)) return false;
+              const button = target.closest<HTMLElement>("[data-review-action]");
+              if (!button) return false;
+              event.preventDefault();
+              event.stopPropagation();
+              const verdict = button.dataset.reviewAction as ReviewVerdict | undefined;
+              const rowId = button.closest<HTMLElement>("[data-review-row]")?.dataset.reviewRow;
+              const state = reviewChangesKey.getState(view.state);
+              if (!verdict || !rowId || !state?.config) return true;
+              const row = state.rows.find((each) => each.id === rowId);
+              if (row) state.config.press(verdict, row);
+              return true;
             },
           },
         },
@@ -1005,7 +882,7 @@ export const ReviewChangesExtension = Extension.create({
               const state = reviewChangesKey.getState(view.state);
               if (state?.reference !== imported) imported = null;
               const config = state?.config;
-              const reference = config ? referenceOf(view.state, config) : null;
+              const reference = config ? liveOf(view.state) : null;
               if (reference !== watched) {
                 unwatch();
                 watched = reference;
@@ -1032,8 +909,7 @@ export const ReviewChangesExtension = Extension.create({
               }
               if (!state || !config) return;
               const prior = reviewChangesKey.getState(previous);
-              const rowsChanged =
-                !prior || !sameTarget(prior.config, config) || !sameRowList(prior.rows, state.rows);
+              const rowsChanged = !prior?.config || !sameRowList(prior.rows, state.rows);
               const { selection, doc } = view.state;
               // A stepper click changes the config, not the selection. Leave its destination alone.
               const caretRow =

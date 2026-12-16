@@ -5,7 +5,6 @@ import type {
   ProjectRouteCommands,
 } from "@/client/project-shell/project-route";
 import type { OpenDocument } from "@/client/stores";
-import type { ReviewTarget } from "./project-address";
 
 export type OpenContextOptions = {
   replace?: boolean;
@@ -15,7 +14,7 @@ export type OpenContextOptions = {
   focus?: true;
   afterCommit?: () => void;
   itemKey?: string | null;
-  review?: ReviewTarget;
+  review?: boolean;
   changeId?: string;
   isCurrent?: () => boolean;
   canCommit?: () => boolean;

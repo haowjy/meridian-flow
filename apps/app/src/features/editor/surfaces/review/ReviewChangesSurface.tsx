@@ -1,14 +1,12 @@
-import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
-import { useProjectTrees } from "@/client/query/useProjectTrees";
 import {
   caretReviewRow,
   type ReviewChangesConfig,
   type ReviewVerdict,
+  reviewChangesKey,
   setReviewChanges,
-  takeRow,
 } from "@/core/editor/extensions/review-changes/ReviewChangesExtension";
 import type { ReviewRow } from "@/core/editor/extensions/review-changes/review-rows";
 import { useOptionalDraftReview } from "@/features/draft-review/DraftReviewProvider";
@@ -20,9 +18,7 @@ import {
   useReviewMode,
   useReviewSurface,
 } from "@/features/draft-review/review-mode";
-import { referenceOf, useReviewReference } from "@/features/draft-review/use-review-reference";
 import { usePanePlace } from "@/features/project/pane-place";
-import { useShellTreeVersion } from "@/features/project/tree-version";
 
 const SIDE_BY_SIDE_MIN_PX = 680;
 
@@ -37,9 +33,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   const layout = useReviewLayout();
   const surface = useReviewSurface();
   const pane = usePanePlace();
-  const rows = useRef<readonly ReviewRow[] | null>(null);
-  const latest = useRef({ mode, review });
-  latest.current = { mode, review };
   const page = useDraftPage();
   const documentId = page?.documentId ?? null;
   const draftId = page?.draftId ?? null;
@@ -48,34 +41,34 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   const canApply = currentFile?.canApply === true && !currentFile.item.wholeItem;
   const canDiscard = currentFile?.canDiscard === true && !currentFile.item.wholeItem;
   const currentListId = currentFile?.item.listId;
-  const target = mode?.target ?? "live";
   const changeId = mode?.changeId ?? null;
   const hidden = useMemo(
     () => review?.controller.owner.heldChanges(mode?.itemKey ?? "") ?? new Set<string>(),
     [review, mode?.itemKey, ownerRevision],
   );
+  const latest = useRef({ mode, review, hidden });
+  latest.current = { mode, review, hidden };
   const active = page !== null;
   const reviewing = mode !== null;
-  const reference = useReviewReference(mode);
-  const against = reference?.kind ?? "live";
-  const referenceDocs = reference && reference.kind !== "live" ? reference.docs : null;
+
+  const currentRows = () => {
+    if (editor.isDestroyed) return null;
+    const state = reviewChangesKey.getState(editor.state);
+    return state?.config ? state.rows : null;
+  };
 
   const closeIfEmpty = () => {
-    const { mode } = latest.current;
-    const left = rows.current?.filter((row) => !hidden.has(row.id));
-    if (mode?.target === "live" && left?.length === 0 && mode.listed === false) mode.close();
+    const { mode, hidden } = latest.current;
+    const left = currentRows()?.filter((row) => !hidden.has(row.id));
+    if (mode && left?.length === 0 && mode.listed === false) mode.close();
   };
   useEffect(closeIfEmpty, [mode?.listed]);
 
-  const gone = useTargetGone(mode);
-  useEffect(() => {
-    if (gone) latest.current.mode?.retarget("live");
-  }, [gone]);
-
   useEffect(() => {
     if (!active || !documentId || !draftId || editor.isDestroyed) return;
+    const visible = (all: readonly ReviewRow[]) => all.filter((row) => !hidden.has(row.id));
     const nextAfter = (row: ReviewRow) => {
-      const before = (rows.current ?? []).filter((each) => !hidden.has(each.id));
+      const before = visible(currentRows() ?? []);
       const index = before.findIndex((each) => each.id === row.id);
       return before[index + 1] ?? before[index - 1];
     };
@@ -94,45 +87,11 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
       else mode.close();
       void review.controller.pressChange(verdict, ref, row.id);
     };
-    const config: ReviewChangesConfig = {
-      layout: reviewing ? layout : "count",
-      against,
-      target,
-      reference: referenceDocs,
-      draftId,
-      focus: changeId,
-      hidden,
-      canApply,
-      canDiscard,
-      labels: {
-        apply: t`Apply`,
-        discard: t`Discard`,
-        restore: t`Restore`,
-        take: t`Take`,
-        moved: t`Moved`,
-        restyled: t`Style`,
-        commented: t`Comment`,
-        image: t`Image`,
-      },
-      press,
-      take: (row) => {
-        if (editor.isDestroyed) return;
-        const next = nextAfter(row);
-        takeRow(editor.view, row, draftId);
-        if (next) latest.current.mode?.focus(next.id);
-        editor.view.focus();
-      },
-      focusRow: (id) => latest.current.mode?.focus(id),
-      onRows: (all, caretRow) => {
-        rows.current = all;
-        surface?.publishRows(all.filter((row) => !hidden.has(row.id)));
-        settle(caretRow);
-      },
-    };
-    const settle = (caretRow?: string) => {
+    let published = false;
+    const settle = (all: readonly ReviewRow[], caretRow?: string) => {
       const { mode } = latest.current;
-      const left = (rows.current ?? []).filter((row) => !hidden.has(row.id));
-      closeIfEmpty();
+      const left = visible(all);
+      if (mode && left.length === 0 && mode.listed === false) mode.close();
       if (!mode || left.length === 0) return;
       if (caretRow && caretRow !== mode.changeId) return mode.focus(caretRow);
       if (left.some((row) => row.id === mode.changeId)) return landed(pane, mode.documentId);
@@ -143,18 +102,31 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
         named ?? (landingOf(pane, mode.documentId) === "last" ? left.at(-1) : left[0]);
       if (landing) mode.focus(landing.id);
     };
-    const previous = rows.current;
+    const config: ReviewChangesConfig = {
+      layout: reviewing ? layout : "count",
+      focus: changeId,
+      hidden,
+      canApply,
+      canDiscard,
+      press,
+      focusRow: (id) => latest.current.mode?.focus(id),
+      onRows: (all, caretRow) => {
+        published = true;
+        surface?.publishRows(visible(all));
+        settle(all, caretRow);
+      },
+    };
     setReviewChanges(editor.view, config);
-    if (rows.current && rows.current === previous) {
-      surface?.publishRows(rows.current.filter((row) => !hidden.has(row.id)));
-      settle();
+    if (!published) {
+      const all = currentRows();
+      if (all) {
+        surface?.publishRows(visible(all));
+        settle(all);
+      }
     }
   }, [
     active,
     reviewing,
-    against,
-    target,
-    referenceDocs,
     documentId,
     draftId,
     editor,
@@ -171,7 +143,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   useEffect(() => {
     if (!active || editor.isDestroyed) return;
     return () => {
-      rows.current = null;
       if (!editor.isDestroyed) setReviewChanges(editor.view, null);
     };
   }, [active, editor]);
@@ -179,7 +150,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   useEffect(() => {
     if (!documentId) return;
     return () => {
-      rows.current = null;
       surface?.publishRows(null);
     };
   }, [documentId, surface]);
@@ -210,17 +180,3 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
 
 const noSubscription = () => () => {};
 const zeroSnapshot = () => 0;
-
-function useTargetGone(mode: ReturnType<typeof useReviewMode>): boolean {
-  const drafts = useShellTreeVersion()?.workDrafts?.drafts ?? null;
-  const trees = useProjectTrees(mode?.projectId ?? "");
-  if (!mode) return false;
-  const target = referenceOf(mode.target);
-  if (target.kind === "file") return trees.isComplete && trees.find(target.documentId) === null;
-  return (
-    target.kind === "draft" &&
-    drafts !== null &&
-    drafts.some((draft) => draft.id === mode.draftId) &&
-    !drafts.some((draft) => draft.id === target.draftId)
-  );
-}

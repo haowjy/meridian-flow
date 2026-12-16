@@ -6,7 +6,6 @@ import {
   type ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
-import type { ReviewTarget } from "@/features/draft-review/review-mode";
 
 export type ProjectDestination =
   | { kind: "chat-home" | "editor" }
@@ -19,7 +18,7 @@ export type ProjectAddress = {
   destination: ProjectDestination;
   owner?: ScratchOwnerKey;
   itemKey?: string;
-  review?: ReviewTarget;
+  review?: true;
   changeId?: string;
   settings?: SettingsSection;
 };
@@ -27,8 +26,6 @@ export type ParsedProjectAddress =
   | { kind: "valid"; address: ProjectAddress; href: string }
   | { kind: "invalid"; reason: string };
 const RECOGNIZED_QUERY = new Set(["owner", "item", "review", "change", "settings"]);
-
-export type { ReviewTarget };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -152,7 +149,7 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
   }
   const document = destination.kind === "document";
   const itemKey = document ? query.get("item") || undefined : undefined;
-  const review = itemKey ? query.get("review") || undefined : undefined;
+  const review = itemKey && query.get("review") ? true : undefined;
   const changeId = review ? query.get("change") || undefined : undefined;
   const ownerParam = query.get("owner");
   const parsedOwner = ownerParam === null ? null : parseScratchOwner(ownerParam);
@@ -202,7 +199,7 @@ export function projectAddressHref(address: ProjectAddress): string {
     if (address.itemKey) {
       query.set("item", address.itemKey);
       if (address.review) {
-        query.set("review", address.review);
+        query.set("review", "live");
         if (address.changeId) query.set("change", address.changeId);
       }
     }
