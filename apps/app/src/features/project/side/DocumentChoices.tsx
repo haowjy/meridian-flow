@@ -276,7 +276,8 @@ export function DocumentChoices({
             onChange={setQuery}
             onSubmit={submitSearch}
             label={t`Find a document`}
-            className="w-36 @md:w-52"
+            placeholder={t`Find`}
+            className="w-24 @md:w-52"
           />
           {onNewDocument ? (
             <IconButton

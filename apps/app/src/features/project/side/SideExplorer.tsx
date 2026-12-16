@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { entrySegment } from "@meridian/contracts/protocol";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Fragment, type RefObject, useEffect } from "react";
+import { Fragment, type RefObject, useEffect, useRef } from "react";
 import { useProject } from "@/client/query/useProjectList";
 import { type DrillNode, useDrill } from "@/components/app/DrillInMenu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -92,10 +92,17 @@ export function SideExplorerBreadcrumbs({
   showRoot?: boolean;
 }) {
   const { folder, trail, jumpAndFocus } = explorer;
+  const navRef = useRef<HTMLElement>(null);
+  const trailKey = trail.map((crumb) => crumb.id).join("/");
+  useEffect(() => {
+    const nav = navRef.current;
+    if (nav && trailKey) nav.scrollLeft = nav.scrollWidth;
+  }, [trailKey]);
   if (!folder && !showRoot) return null;
   const atRoot = trail.length === 0;
   return (
     <nav
+      ref={navRef}
       aria-label={t`Folder path`}
       className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-xs text-muted-foreground"
     >

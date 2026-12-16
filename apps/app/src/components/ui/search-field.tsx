@@ -9,6 +9,7 @@ export function SearchField({
   value,
   onChange,
   label,
+  placeholder,
   disabled,
   onSubmit,
   listItem,
@@ -19,6 +20,7 @@ export function SearchField({
   value: string;
   onChange: (value: string) => void;
   label: string;
+  placeholder?: string;
   disabled?: boolean;
   onSubmit?: () => void;
   listItem?: boolean;
@@ -47,7 +49,7 @@ export function SearchField({
         value={value}
         disabled={disabled}
         aria-label={label}
-        placeholder={label}
+        placeholder={placeholder ?? label}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={
           onSubmit
