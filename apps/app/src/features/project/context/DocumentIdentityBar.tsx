@@ -7,7 +7,7 @@ import type {
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, FileDown, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, FileDown, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { documentOriginalUrl } from "@/client/api/document-originals-api";
@@ -22,9 +22,13 @@ import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
+import { ReviewTargetPicker } from "@/features/draft-review/ReviewTargetPicker";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
-import { DocumentStatePortal, DocumentToolbarPortal } from "@/features/editor/document-state-slot";
+import {
+  DocumentBottomDockPortal,
+  DocumentStatePortal,
+} from "@/features/editor/document-state-slot";
 import { ManuscriptStateSlot, useManuscriptState } from "@/features/editor/ManuscriptStateNotice";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { projectAddressHref } from "../routing/project-address";
@@ -88,15 +92,15 @@ export function DocumentIdentityBar({
   return (
     <>
       {mode ? (
-        <DocumentToolbarPortal tone="review">
-          <ReviewBar />
-        </DocumentToolbarPortal>
+        <DocumentBottomDockPortal>
+          <ReviewBar showNarrowTarget />
+        </DocumentBottomDockPortal>
       ) : null}
       <PageNotice projectId={projectId} documentId={document.documentId} />
       <DocumentStatePortal>
         <div
           data-document-identity-row
-          className="flex min-w-0 shrink items-center gap-1 text-sm text-muted-foreground"
+          className="flex min-w-0 shrink items-center gap-1 text-xs text-muted-foreground"
         >
           {placementOpen ? (
             <IdentityPlacementField
@@ -116,7 +120,7 @@ export function DocumentIdentityBar({
           {mounted ? (
             <>
               <MountedSpaceChip mounted={mounted} path={location.path} />
-              <Chip kind="state" tone={mountedEditable ? "jade" : "neutral"}>
+              <Chip kind="state" tone="neutral">
                 {mountedEditable ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
               </Chip>
             </>
@@ -141,8 +145,14 @@ export function DocumentIdentityBar({
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          <ReviewChangesButton document={document} />
+          {mode ? (
+            <span className="hidden min-w-0 shrink items-center gap-1 @[480px]:flex">
+              <ReviewTargetPicker mode={mode} />
+              <ArrowLeft className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            </span>
+          ) : null}
           <DocumentVersionMenu projectId={projectId} document={document} />
+          <ReviewChangesButton document={document} />
         </div>
       </DocumentStatePortal>
     </>
@@ -153,12 +163,7 @@ function OriginalFileChip({ documentId, filename }: { documentId: string; filena
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Chip
-          kind="state"
-          tone="neutral"
-          asChild
-          className="focus-ring cursor-pointer no-underline hover:border-border hover:bg-ink-fill hover:text-foreground"
-        >
+        <Chip kind="state" tone="neutral" interactive asChild className="no-underline">
           <a href={documentOriginalUrl(documentId)} download={filename}>
             <FileDown className="size-3 shrink-0" aria-hidden />
             <span>
@@ -184,12 +189,7 @@ function MountedSpaceChip({ mounted, path }: { mounted: SpaceMountSummary; path:
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Chip
-          kind="state"
-          tone="neutral"
-          asChild
-          className="focus-ring cursor-pointer no-underline hover:border-border hover:bg-ink-fill hover:text-foreground"
-        >
+        <Chip kind="state" tone="neutral" interactive asChild className="no-underline">
           <Link to={href} aria-label={t`Open in ${spaceName}`}>
             <Link2 className="size-3 shrink-0" aria-hidden />
             <span className="max-w-40 truncate">{spaceName}</span>

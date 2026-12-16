@@ -15,8 +15,7 @@ Close and Escape go Back only if the entry belongs to that review, otherwise
 replace. Stepper and target changes replace, so Back doesn't visit every
 change. An inner menu, dialog or field gets Escape before the review.
 
-Review controls replace the formatting toolbar to keep writing space, and the
-review exit stays where the entry control was. A pane too narrow for split view offers Inline without closing a neighboring
+The formatting toolbar stays intact in Review mode: `[<target> ⌄ ←]` expands directly left of the version chip while the version chip, `Review N` / `Done` toggle, and comments/references toggles stay anchored at the same horizontal position. Stepper, inline/side-by-side toggle, and whole-file actions float in a bottom-center review dock (`EditorSurfaceFrame`'s bottom overlay stack) so transient notices stack cleanly above it. A pane too narrow for split view offers Inline without closing a neighboring
 panel; layout is a device preference, not an address. Keep old text in
 decorations so Undo and the binding see only the draft; step count and margin
 rows use the same change groups. A draft-only document can be inspected per

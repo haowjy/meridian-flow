@@ -62,7 +62,7 @@ export function DraftSwitcher({
           {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
         </span>
         <DraftChipFace
-          state={showing === "draft" ? "reviewing" : drafts.length > 0 ? "pending" : "live"}
+          state={showing === "draft" ? "draft" : drafts.length > 0 ? "pending" : "live"}
           menu
           touch={touch}
         >

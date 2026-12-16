@@ -1,14 +1,14 @@
 .meridian-editor .ProseMirror.meridian-review {
-  --review-add-tint: color-mix(in oklab, var(--color-primary) 12%, transparent);
-  --review-add-emphasis: color-mix(in oklab, var(--color-primary) 22%, transparent);
-  --review-add-line: color-mix(in oklab, var(--color-primary) 40%, transparent);
-  --review-del-tint: color-mix(in oklab, var(--color-destructive) 12%, transparent);
-  --review-del-emphasis: color-mix(in oklab, var(--color-destructive) 22%, transparent);
-  --review-del-line: color-mix(in oklab, var(--color-destructive) 40%, transparent);
+  --review-add-tint: color-mix(in oklab, var(--color-primary) 11%, transparent);
+  --review-add-emphasis: color-mix(in oklab, var(--color-primary) 18%, transparent);
+  --review-del-tint: color-mix(in oklab, var(--color-destructive) 10%, transparent);
+  --review-del-emphasis: color-mix(in oklab, var(--color-destructive) 17%, transparent);
+  --review-del-strike: color-mix(in oklab, var(--color-destructive) 45%, transparent);
+  --review-focus-wash: color-mix(in oklab, var(--color-foreground) 2.5%, transparent);
 }
 
 .meridian-editor .ProseMirror.meridian-review {
-  --prose-trail: 4rem;
+  --prose-trail: 4.5rem;
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg {
@@ -17,6 +17,33 @@
   user-select: none;
   -webkit-user-select: none;
   scroll-margin: 64px 0 96px;
+  margin-left: -0.75rem;
+  padding-left: 0.625rem;
+  border-left: 2px solid var(--color-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.meridian-editor .ProseMirror .meridian-review-chg.is-focused {
+  border-left-color: var(--color-primary);
+  background-color: var(--review-focus-wash);
+}
+
+.meridian-editor .ProseMirror .meridian-review-draft {
+  margin-left: -0.75rem;
+  padding-left: 0.625rem;
+  border-left: 2px solid var(--color-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.meridian-editor .ProseMirror .meridian-review-draft.is-focused {
+  border-left-color: var(--color-primary);
+  background-color: var(--review-focus-wash);
 }
 
 .meridian-editor .ProseMirror .meridian-review-ref {
@@ -50,23 +77,23 @@
 
 .meridian-editor .ProseMirror .meridian-review-del {
   background: var(--review-del-tint);
-  border-radius: 2px;
+  border-radius: 3px;
   color: var(--color-paper-ink);
+  text-decoration: line-through;
+  text-decoration-color: var(--review-del-strike);
 }
 
 .meridian-editor .ProseMirror .meridian-review-ins {
   background: var(--review-add-tint);
-  box-shadow: inset 0 -1px 0 0 var(--review-add-line);
+  border-radius: 3px;
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-del {
   background: var(--review-del-emphasis);
-  box-shadow: inset 0 -2px 0 0 var(--review-del-line);
 }
 
 .meridian-editor .ProseMirror .meridian-review-ins.is-focused {
   background: var(--review-add-emphasis);
-  box-shadow: inset 0 -2px 0 0 var(--review-add-line);
 }
 
 .meridian-editor .ProseMirror .meridian-review-pair {
@@ -80,11 +107,15 @@
 .meridian-editor .ProseMirror .meridian-review-act {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--color-muted-foreground);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .meridian-editor .ProseMirror .meridian-review-act::before {
@@ -127,21 +158,14 @@
   color: var(--color-jade-text);
 }
 
+.meridian-editor .ProseMirror .meridian-review-apply:hover {
+  background: var(--color-ink-fill);
+  color: var(--color-jade-text);
+}
+
 .meridian-editor .ProseMirror .meridian-review-act:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
-}
-
-.meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-act {
-  border-color: var(--color-border);
-  background-color: var(--color-card);
-  box-shadow: var(--shadow-raise);
-}
-
-.meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-apply {
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-primary-foreground);
 }
 
 .meridian-editor .ProseMirror .meridian-review-note {
@@ -164,19 +188,18 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg hr.meridian-review-ref.meridian-review-del {
-  border-top-color: var(--review-del-line);
+  border-top-color: var(--review-del-strike);
   background: none;
   box-shadow: none;
 }
 
 .meridian-editor .ProseMirror .meridian-review-added {
-  border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 4px var(--review-add-tint);
+  border-left: 2px solid var(--color-primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background-color: var(--review-add-tint);
 }
 
 .meridian-editor .ProseMirror .meridian-review-added.is-focused {
-  box-shadow: 0 0 0 4px var(--review-add-emphasis);
   background-color: var(--review-add-emphasis);
 }
 
@@ -187,10 +210,10 @@
 }
 
 .meridian-editor .ProseMirror.meridian-review-side {
-  --review-gutter: 1.25rem;
+  --review-gutter: 1.5rem;
   --review-centring: max(0px, (100% - 76rem) / 2);
   padding-left: calc(var(--review-centring) + 3rem);
-  padding-right: calc(var(--review-centring) + 3.5rem);
+  padding-right: calc(var(--review-centring) + 4.5rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: var(--review-gutter);

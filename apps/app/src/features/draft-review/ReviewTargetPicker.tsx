@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro";
-import { Layers } from "lucide-react";
+import { FileText, Layers } from "lucide-react";
 import { useRef, useState } from "react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
+import { Chip } from "@/components/ui/chip";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ListRow } from "@/components/ui/list-row";
@@ -48,16 +49,18 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-review-target={mode.target}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className="focus-ring inline-flex min-w-0 shrink items-center gap-1 rounded-sm px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground coarse:min-h-11"
-        >
-          <span className="min-w-0 truncate">{t`against ${name}`}</span>
-          <ChooserMark />
-        </button>
+        <Chip asChild interactive className="min-w-0 shrink">
+          <button
+            type="button"
+            data-review-target={mode.target}
+            aria-label={t`Compare with ${name}`}
+            aria-expanded={open}
+            aria-haspopup="dialog"
+          >
+            <span className="max-w-40 min-w-0 truncate">{name}</span>
+            <ChooserMark className="-mr-0.5" />
+          </button>
+        </Chip>
       </PopoverTrigger>
       <PopoverContent
         {...densityPopoverCollisionProps}
@@ -86,6 +89,9 @@ export function ReviewTargetPicker({ mode }: { mode: ReviewMode }) {
                     density="menu"
                     current={target.kind === "live"}
                     onOpen={() => pick("live")}
+                    leading={
+                      <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    }
                     title={t`Live`}
                   />
                 </li>

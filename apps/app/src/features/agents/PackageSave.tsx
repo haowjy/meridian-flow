@@ -100,9 +100,9 @@ export function PackageSave({
           <Button
             type="button"
             variant="quiet"
-            size="meta"
+            size="xs"
             aria-label={t`Save ${label}`}
-            className="-my-1 text-jade-text"
+            className="text-jade-text"
             onClick={(event) => {
               event.stopPropagation();
               void saves.save([status]);

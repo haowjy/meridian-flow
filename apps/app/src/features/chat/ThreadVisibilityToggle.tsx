@@ -48,13 +48,13 @@ export function ThreadVisibilityToggle({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Chip kind="state" tone={isShared ? "jade" : "neutral"} asChild>
+        <Chip kind="state" tone={isShared ? "jade" : "neutral"} interactive asChild>
           <button
             type="button"
             aria-pressed={isShared}
             disabled={setVisibility.isPending}
             onClick={handleToggle}
-            className="focus-ring h-6 cursor-pointer px-2 hover:bg-ink-fill disabled:opacity-60"
+            className="disabled:opacity-60"
           >
             {isShared ? (
               <>

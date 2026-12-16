@@ -61,11 +61,13 @@ import {
 } from "./comments";
 import { CommentSurfaceProvider } from "./comments/CommentSurfaceProvider";
 import {
+  DocumentBottomDockSlotHost,
+  DocumentBottomNoticeSlotHost,
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
+  useBottomDockMounted,
   useToolbarTaken,
-  useToolbarTone,
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
@@ -689,34 +691,37 @@ function ActiveSessionEditorView({
                 </CommentSurfaceProvider>
               ) : null
             }
+            bottomNotices={
+              active ? (
+                <>
+                  <DocumentBottomNoticeSlotHost />
+                  {editorComments.deleted ? (
+                    <ActionNotice
+                      sentence={t`Comment deleted`}
+                      action={{
+                        label: t`Undo`,
+                        onClick: () => void editorComments.undoDelete(),
+                        pending: editorComments.undoPending,
+                      }}
+                      onDismiss={() => editorComments.setDeleted(null)}
+                      className={cn(dropdownPanelClass, "pointer-events-auto")}
+                    />
+                  ) : null}
+                </>
+              ) : null
+            }
+            bottomTrailing={
+              <>
+                {projectId && documentInTrash ? (
+                  <InTrashStatus documentId={documentId} />
+                ) : (
+                  <SyncStatus session={session} />
+                )}
+                {editor && showWordCount ? <WordCount editor={editor} /> : null}
+              </>
+            }
             scrollRef={scrollContainerRef}
           />
-          {active && editorComments.deleted ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center px-3">
-              <ActionNotice
-                sentence={t`Comment deleted`}
-                action={{
-                  label: t`Undo`,
-                  onClick: () => void editorComments.undoDelete(),
-                  pending: editorComments.undoPending,
-                }}
-                onDismiss={() => editorComments.setDeleted(null)}
-                className={cn(dropdownPanelClass, "pointer-events-auto")}
-              />
-            </div>
-          ) : null}
-          <div
-            className={cn(
-              "absolute right-4 bottom-3 flex max-w-[calc(100%-2rem)] items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden",
-            )}
-          >
-            {projectId && documentInTrash ? (
-              <InTrashStatus documentId={documentId} />
-            ) : (
-              <SyncStatus session={session} />
-            )}
-            {editor && showWordCount ? <WordCount editor={editor} /> : null}
-          </div>
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>
             <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
@@ -762,6 +767,8 @@ function EditorCanvas({
   lead,
   toolbar,
   commentsBar,
+  bottomNotices,
+  bottomTrailing,
   referencesPanel,
   comments,
   scrollRef,
@@ -775,6 +782,8 @@ function EditorCanvas({
   lead?: ReactNode;
   toolbar?: ReactNode;
   commentsBar?: ReactNode;
+  bottomNotices?: ReactNode;
+  bottomTrailing?: ReactNode;
   referencesPanel?: ReactNode;
   comments?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
@@ -782,7 +791,7 @@ function EditorCanvas({
 }) {
   const touch = useCoarsePointer();
   const taken = useToolbarTaken() && active;
-  const toolbarTone = useToolbarTone();
+  const hasBottomDock = useBottomDockMounted() && active;
   useEffect(
     () =>
       editor && touch && scrollRef?.current
@@ -797,15 +806,18 @@ function EditorCanvas({
       toolbarLeading={active ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
-      toolbarTone={taken ? toolbarTone : null}
       toolbarTrailing={
         active ? (
-          <div className="flex min-w-0 items-center gap-2">
-            {commentsBar}
+          <div className="flex min-w-0 items-center gap-1">
             <DocumentStateSlotHost />
+            {commentsBar}
           </div>
         ) : null
       }
+      bottomNotices={bottomNotices}
+      bottomDock={active ? <DocumentBottomDockSlotHost /> : null}
+      bottomTrailing={bottomTrailing}
+      hasBottomDock={hasBottomDock}
       commentMargin={commentMargin}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor-pane meridian-editor main-pane"
