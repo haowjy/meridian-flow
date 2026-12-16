@@ -3,7 +3,7 @@ import type { Database } from "@meridian/database";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { draftOwnerSql } from "../../../shared/draft-owner.js";
+import { draftOwnerSql, draftReachesSql, draftsIdColumn } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
@@ -68,11 +68,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         .where(
           and(
             eq(drafts.projectId, projectId),
-            or(
-              isNotNull(drafts.workId),
-              sql`exists (select 1 from ${threads} where ${threads.draftId} = ${drafts.id}
-            and (${threads.visibility} = 'space' or ${threads.createdByUserId} = ${accountId}))`,
-            ),
+            or(isNotNull(drafts.workId), draftReachesSql(draftsIdColumn, accountId, "read")),
           ),
         );
       return row?.count ?? 0;

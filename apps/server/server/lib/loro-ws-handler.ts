@@ -41,12 +41,12 @@ import {
 } from "loro-protocol";
 import {
   documentAccessKey,
+  draftAccessKey,
   type FileAccess,
   type FileAccessChanges,
   type FileFacts,
   type FileTarget,
   fileAccessChangeKey,
-  grantOwnerIds,
   isFileAccessDenied,
   memberAccessKey,
   mountAccessKey,
@@ -624,11 +624,15 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
 }
 
 function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): string[] {
-  const { workIds, lineageRootIds } = grantOwnerIds(facts);
-  const origin = facts.draftOwner?.projectId;
+  const workIds: string[] = [];
+  if (facts.ownerWork && !facts.ownerWork.isNoWork) workIds.push(facts.ownerWork.id);
+  const { draftOwner } = facts;
+  if (draftOwner?.owner?.kind === "work" && !draftOwner.isNoWork)
+    workIds.push(draftOwner.owner.workId);
+  const origin = draftOwner?.projectId;
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
-    ...lineageRootIds.map((rootThreadId) => ownerAccessKey({ rootThreadId })),
+    ...(draftOwner?.owner?.kind === "lineage" ? [draftAccessKey(draftOwner.draftId)] : []),
     ...(facts.owner.kind === "project"
       ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
       : []),

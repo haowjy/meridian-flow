@@ -16,7 +16,9 @@ export function createInMemoryDraftStore(namedDraft: NamedDraft): DraftStore {
   return {
     async ownerOf(draftId) {
       const row = rows.get(draftId);
-      return row ? { draft: row, owner: ownerOfDraft(draftId), handle: null } : null;
+      return row
+        ? { draft: row, owner: ownerOfDraft(draftId), handle: null, audience: null }
+        : null;
     },
     async ofOwner(owner) {
       const draft = await namedDraft(owner);

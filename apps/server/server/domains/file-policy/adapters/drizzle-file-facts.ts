@@ -14,6 +14,7 @@ import type { Database } from "@meridian/database";
 import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  draftAudienceSql,
   draftOwnerSql,
   lineageHasLiveMember,
   ownerOfColumns,
@@ -494,8 +495,7 @@ async function readDraftOwner(
       .select({
         ref: threads.ref,
         live: lineageHasLiveMember(owner.rootThreadId),
-        visibility: threads.visibility,
-        createdByUserId: threads.createdByUserId,
+        audience: draftAudienceSql(sql`${draftId}`),
       })
       .from(threads)
       .where(eq(threads.id, owner.rootThreadId))
@@ -513,7 +513,7 @@ async function readDraftOwner(
           deleted: false,
           purged: false,
           frozen: !root.live,
-          thread: { visibility: root.visibility, createdByUserId: root.createdByUserId },
+          ...(root.audience && { audience: root.audience }),
         },
       };
   }

@@ -1,4 +1,5 @@
 import type { DraftId, DraftOwner, ProjectId, UserId, WorkId } from "@meridian/contracts";
+import type { DraftAudience } from "../../../../shared/draft-owner.js";
 import type { WorkWriteOptions } from "../../../projects/index.js";
 
 export type Draft = {
@@ -14,6 +15,8 @@ export type DraftOwnerView = {
   draft: Draft;
   owner: DraftOwner | null;
   handle: string | null;
+  /** Set for a No Work draft. */
+  audience: DraftAudience | null;
 };
 
 export interface DraftStore {

@@ -38,11 +38,28 @@ and purge, and the cascade FK could delete the chat with a different root.
 A new root opens on the draft of the chat it came from unless its creator names
 another, so a Handoff or Fork shows the pending edits the writer was looking at.
 For a Handoff that is the chat the writer acted on, not the cutoff owner. A
-collaborator's fork of a shared chat gets a fresh draft: the source writer's
-draft is theirs, like the Scratch and edit targets the fork leaves behind. In No
-Work several roots can therefore name one draft; the earliest root whose lineage
-is live owns it and gives it its handle (`draftOwnerSql`), and it stays writable
-until every lineage naming it is in Trash.
+collaborator's fork of a shared chat gets a fresh draft (a named Work's default
+in a named Work): the source writer's draft is theirs, like the Scratch and edit
+targets the fork leaves behind. The client picks the draft and sends it, so the
+optimistic chat and the server agree from the first frame.
+
+In No Work several roots can therefore name one draft, and two separate rules
+read them:
+
+- **Audience** (`DraftAudience` in `shared/draft-owner.ts`): an account sees the
+  draft when some root naming it is shared with the Space or was created by that
+  account, and writes it only as such a creator. Every check of who may see or
+  write a No Work draft (grants, review routes, trash holds, wake hints, pending
+  counts, tree connections) uses this rule, never one root's visibility, so
+  sharing any chat on the draft shares its pending edits. Draft rooms are keyed
+  by the draft (`draftAccessKey`), and sharing or trashing any root naming it
+  re-checks them. Nothing ensures every root naming a draft has one creator; the
+  rule doesn't rely on it.
+- **Label** (`lineageRootOf`): the earliest root whose lineage is live gives the
+  draft its handle. The label can therefore change when a chat is trashed or
+  restored; that is accepted.
+
+The draft stays writable until every lineage naming it is in Trash.
 
 ## Prompt lifetime
 

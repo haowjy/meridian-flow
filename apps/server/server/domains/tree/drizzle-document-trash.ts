@@ -50,7 +50,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
-import { lineageHasLiveMember, lineageRootOf } from "../../shared/draft-owner.js";
+import { draftReachesSql, lineageHasLiveMember, lineageRootOf } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";
@@ -243,7 +243,7 @@ export function createDrizzleDocumentTrash(deps: {
         LEFT JOIN ${works} w ON w.id = readable.work_id
         LEFT JOIN ${threads} t ON readable.work_id IS NULL AND t.id = ${lineageRootOf(sql`readable.id`)}
         WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL
-          AND (w.id IS NOT NULL OR t.visibility = 'space' OR t.created_by_user_id = ${userId}::uuid)
+          AND (w.id IS NOT NULL OR ${draftReachesSql(sql`readable.id`, userId, "read")})
       ) visible ON true
       ORDER BY p.document_id::text, 3, 2
     `);

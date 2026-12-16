@@ -5,6 +5,7 @@ import type { WorkId } from "@meridian/contracts/runtime";
 export type FileAccessChange =
   | { workId: WorkId; closed?: ClosedOwnerWhy }
   | { rootThreadId: string; closed?: ClosedOwnerWhy }
+  | { draftId: string; closed?: ClosedOwnerWhy }
   | { projectId: string; userId?: string }
   | { documentId: string }
   | { mountOriginId: string; mountTargetId: string };
@@ -17,11 +18,17 @@ export function fileAccessChangeKey(change: FileAccessChange): string {
       : projectAccessKey(change.projectId);
   if ("mountOriginId" in change) return mountAccessKey(change.mountOriginId, change.mountTargetId);
   if ("documentId" in change) return documentAccessKey(change.documentId);
+  if ("draftId" in change) return draftAccessKey(change.draftId);
   return ownerAccessKey({ rootThreadId: change.rootThreadId });
 }
 
 export function ownerAccessKey(owner: { workId: string } | { rootThreadId: string }): string {
   return "workId" in owner ? `work:${owner.workId}` : `lineage:${owner.rootThreadId}`;
+}
+
+/** A No Work draft's rooms: who reaches the draft follows every root chat naming it. */
+export function draftAccessKey(draftId: string): string {
+  return `draft:${draftId}`;
 }
 
 export function projectAccessKey(projectId: string): string {

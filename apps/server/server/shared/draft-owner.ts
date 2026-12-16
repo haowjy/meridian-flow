@@ -92,7 +92,34 @@ export function draftHasLiveRoot(draftId: SQLWrapper) {
     AND ${lineageHasLiveMember(sql`naming.id`)})`;
 }
 
-/** The root chat that owns a No Work draft: the earliest live one, else the earliest. */
+/** The root chats naming a No Work draft decide who reaches it: one shared with the Space lets
+ * every member read it, and creating one lets that account write it. */
+export type DraftAudience = { shared: boolean; creators: UserId[] };
+
+/** `drafts.id` qualified: a bare column inside these subqueries would bind to `threads.id`. */
+export const draftsIdColumn = sql`${drafts}.${sql.identifier("id")}`;
+
+export function draftAudienceSql(draftId: SQLWrapper) {
+  return sql<DraftAudience | null>`(SELECT CASE WHEN count(*) > 0 THEN json_build_object(
+      'shared', bool_or(a.visibility = 'space'),
+      'creators', json_agg(DISTINCT a.created_by_user_id)) END
+    FROM threads a WHERE a.draft_id = ${draftId} AND a.root_thread_id = a.id)`;
+}
+
+export function draftReach(audience: DraftAudience, accountId: string): "write" | "read" | null {
+  if (audience.creators.includes(accountId as UserId)) return "write";
+  return audience.shared ? "read" : null;
+}
+
+/** `draftReach` in SQL: whether `accountId` reaches the No Work draft at `level`. */
+export function draftReachesSql(draftId: SQLWrapper, accountId: string, level: "read" | "write") {
+  return sql<boolean>`EXISTS (SELECT 1 FROM threads a WHERE a.draft_id = ${draftId}
+    AND a.root_thread_id = a.id AND (a.created_by_user_id = ${accountId}::uuid
+      ${level === "read" ? sql`OR a.visibility = 'space'` : sql``}))`;
+}
+
+/** The root chat a No Work draft is labelled and keyed by: the earliest live one, else the
+ * earliest. It says nothing about who may see the draft: that is `DraftAudience`. */
 export function lineageRootOf(draftId: SQLWrapper) {
   return sql<string | null>`(SELECT ot.id FROM threads ot WHERE ot.draft_id = ${draftId}
     ORDER BY NOT ${lineageHasLiveMember(sql`ot.id`)}, ot.created_at, ot.id LIMIT 1)`;
@@ -112,7 +139,7 @@ export function draftOwnerSql(): {
   rootThreadId: SQL<string | null>;
   handle: SQL<string | null>;
 } {
-  const draftId = sql`${drafts}.${sql.identifier("id")}`;
+  const draftId = draftsIdColumn;
   const workId = sql`${drafts}.${sql.identifier("work_id")}`;
   const lineageRoot = sql`(CASE WHEN ${workId} IS NULL THEN ${lineageRootOf(draftId)} END)`;
   return {

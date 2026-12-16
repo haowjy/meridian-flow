@@ -40,6 +40,7 @@ export function createDrizzleLineageScratchLifecycle(
           const [root] = await currentDrizzleDb(db)
             .select({
               live: lineageHasLiveMember(rootThreadId),
+              draftId: threads.draftId,
               draftLive: draftHasLiveRoot(threads.draftId),
             })
             .from(threads)
@@ -53,12 +54,15 @@ export function createDrizzleLineageScratchLifecycle(
               .where(eq(treeLists.rootThreadId, rootThreadId));
             await arrivals.settleArrivals(content.map(({ id }) => id as DocumentId));
           }
-          // Draft rooms are keyed by the root that owned the draft; another live root naming it
-          // keeps it writable, so those rooms rejoin instead of closing.
           await liveness?.fileAccessChanges.publish({
             rootThreadId,
-            closed: root?.live || root?.draftLive ? undefined : "chat_frozen",
+            closed: root?.live ? undefined : "chat_frozen",
           });
+          if (root?.draftId)
+            await liveness?.fileAccessChanges.publish({
+              draftId: root.draftId,
+              closed: root.draftLive ? undefined : "chat_frozen",
+            });
         }
         const named = await currentDrizzleDb(db)
           .select({ draft: threads.draftId, projectId: threads.projectId })

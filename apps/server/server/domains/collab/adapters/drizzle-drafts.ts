@@ -2,7 +2,13 @@ import type { DraftOwner } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { drafts, threads } from "@meridian/database/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { draftOfOwnerSql, draftOwnerSql, ownerOfColumns } from "../../../shared/draft-owner.js";
+import {
+  draftAudienceSql,
+  draftOfOwnerSql,
+  draftOwnerSql,
+  draftsIdColumn,
+  ownerOfColumns,
+} from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, requireWriteKeys } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
@@ -37,11 +43,12 @@ export function createDrizzleDraftStore(db: Database): DraftStore {
           ownerWorkId: owner.workId,
           ownerRootThreadId: owner.rootThreadId,
           handle: owner.handle,
+          audience: draftAudienceSql(draftsIdColumn),
         })
         .from(drafts)
         .where(eq(drafts.id, draftId));
       if (!found) return null;
-      const { handle, ownerWorkId, ownerRootThreadId, ...draft } = found;
+      const { handle, audience, ownerWorkId, ownerRootThreadId, ...draft } = found;
       return {
         draft,
         owner: ownerOfColumns({
@@ -50,6 +57,7 @@ export function createDrizzleDraftStore(db: Database): DraftStore {
           rootThreadId: ownerRootThreadId,
         }),
         handle,
+        audience: draft.workId ? null : audience,
       };
     },
     async readForWrite(draftId) {
