@@ -294,12 +294,12 @@ function isPipeTableCell(cell: PMNode): boolean {
   ) {
     return false;
   }
-  // GFM trims leading tabs around pipe cell content, whereas prose preserves leading `\t` as `&#x9;`.
+  // GFM trims a pipe cell's leading whitespace, which prose keeps as indentation.
   if (block.childCount > 0) {
     const first = block.firstChild;
     if (
       first?.isText &&
-      /^ *\t/.test(first.text ?? "") &&
+      /^\s/.test(first.text ?? "") &&
       !first.marks.some((mark) => mark.type.name === "code")
     ) {
       return false;

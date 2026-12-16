@@ -286,9 +286,7 @@ function isLineBreakInline(node: MdastInline): boolean {
 
 function trimInternalNewlineWhitespace(node: MdastInline): void {
   if (node.type === "text" && typeof node.value === "string") {
-    if (node.value.includes("\n")) {
-      node.value = node.value.replace(/[ \t]+(?=\r?\n)/g, "").replace(/(\r?\n) +/g, "$1");
-    }
+    if (node.value.includes("\n")) node.value = node.value.replace(/[ \t]+(?=\r?\n)/g, "");
     return;
   }
   if (
@@ -303,13 +301,14 @@ function trimInternalNewlineWhitespace(node: MdastInline): void {
 }
 
 /**
- * CommonMark treats leading ASCII spaces and trailing spaces/tabs on a line as
- * insignificant; without trimming them here, `mdast-util-to-markdown` encodes
- * them as `&#x20;` / `&#x9;`. Leading tabs stay so prose tab indentation round-trips.
+ * Trailing spaces and tabs on a line are invisible to the writer and CommonMark
+ * drops them, so `mdast-util-to-markdown` would otherwise spell them `&#x20;`.
+ * Leading whitespace is visible indentation (verse, spaced dialogue) and stays,
+ * spelled as a character reference: dropping it here would let any model edit
+ * of the block delete it.
  */
 function trimInsignificantLineWhitespace(nodes: MdastInline[]): MdastInline[] {
   const out: MdastInline[] = [];
-  let atLineStart = true;
 
   const trimTrailing = () => {
     while (out.length > 0) {
@@ -326,24 +325,13 @@ function trimInsignificantLineWhitespace(nodes: MdastInline[]): MdastInline[] {
 
   for (const node of nodes) {
     trimInternalNewlineWhitespace(node);
-    if (isLineBreakInline(node)) {
+    if (
+      isLineBreakInline(node) ||
+      (node.type === "text" && typeof node.value === "string" && /^\r?\n/.test(node.value))
+    ) {
       trimTrailing();
-      out.push(node);
-      atLineStart = true;
-      continue;
-    }
-    if (node.type === "text" && typeof node.value === "string") {
-      let value = node.value;
-      if (atLineStart) value = value.replace(/^ +/, "");
-      if (value.startsWith("\n") || value.startsWith("\r\n")) trimTrailing();
-      if (value.length === 0) continue;
-      node.value = value;
-      out.push(node);
-      atLineStart = value.endsWith("\n");
-      continue;
     }
     out.push(node);
-    atLineStart = false;
   }
 
   trimTrailing();
