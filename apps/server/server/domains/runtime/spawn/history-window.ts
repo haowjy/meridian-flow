@@ -24,23 +24,24 @@ export type HistoryWindowMode =
 
 export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): HistoryEntryHeader[] {
   const entries: HistoryEntryHeader[] = [];
-  let pendingInfo: TurnId[] = [];
+  let leadingInfo: TurnId[] = [];
 
   for (const header of headers) {
     if (!isHistoryEntryTurn(header)) {
       if (isInformationalSystemTurn(header)) {
-        pendingInfo.push(header.id as TurnId);
+        const prev = entries.at(-1);
+        if (prev) {
+          prev.turnIds.push(header.id as TurnId);
+        } else {
+          leadingInfo.push(header.id as TurnId);
+        }
       }
       continue;
     }
 
     if (header.role === "compaction") {
-      if (pendingInfo.length > 0 && entries.length > 0) {
-        entries.at(-1)?.turnIds.push(...pendingInfo);
-        pendingInfo = [];
-      }
-      const leading = entries.length === 0 ? pendingInfo : [];
-      if (leading.length > 0) pendingInfo = [];
+      const leading = leadingInfo;
+      if (leading.length > 0) leadingInfo = [];
       entries.push({
         ordinal: entries.length + 1,
         kind: "compaction",
@@ -55,10 +56,6 @@ export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): Hist
 
     const prev = entries.at(-1);
     if (header.role === "assistant" && prev?.kind === "assistant") {
-      if (pendingInfo.length > 0) {
-        prev.turnIds.push(...pendingInfo);
-        pendingInfo = [];
-      }
       prev.turnIds.push(header.id as TurnId);
       prev.tail = header;
       prev.settled = prev.settled && isTerminalTurnStatus(header.status);
@@ -67,12 +64,8 @@ export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): Hist
 
     const kind =
       header.role === "assistant" ? "assistant" : header.role === "user" ? "user" : "system";
-    if (pendingInfo.length > 0 && entries.length > 0 && kind !== "assistant") {
-      prev?.turnIds.push(...pendingInfo);
-      pendingInfo = [];
-    }
-    const leading = pendingInfo.length > 0 ? pendingInfo : [];
-    if (leading.length > 0) pendingInfo = [];
+    const leading = leadingInfo;
+    if (leading.length > 0) leadingInfo = [];
     entries.push({
       ordinal: entries.length + 1,
       kind,
@@ -84,9 +77,6 @@ export function buildHistoryEntries(headers: readonly LineageTurnHeader[]): Hist
     });
   }
 
-  if (pendingInfo.length > 0 && entries.length > 0) {
-    entries.at(-1)?.turnIds.push(...pendingInfo);
-  }
   return entries;
 }
 
@@ -189,11 +179,11 @@ export function selectHistoryWindow(
 export interface BudgetedEntry {
   ordinal: number;
   usedTokens: number;
+  settled: boolean;
 }
 
-export function shrinkWindowToBudget<S extends BudgetedEntry, L extends BudgetedEntry>(input: {
-  settled: readonly S[];
-  live: readonly L[];
+export function shrinkWindowToBudget<E extends BudgetedEntry>(input: {
+  entries: readonly E[];
   mode: HistoryWindowMode;
   clamped: boolean;
   budgetTokens: number;
@@ -201,17 +191,17 @@ export function shrinkWindowToBudget<S extends BudgetedEntry, L extends Budgeted
   windowHasLater: boolean;
   windowFirstLaterOrdinal?: number;
 }): {
-  keptSettled: S[];
-  keptLive: L[];
+  keptSettled: E[];
+  keptLive: E[];
   hasEarlier: boolean;
   hasLater: boolean;
   firstLaterOrdinal?: number;
 } {
-  const { settled, live, mode, clamped, budgetTokens } = input;
-  if (settled.length === 0) {
+  const { entries, mode, clamped, budgetTokens } = input;
+  if (entries.length === 0) {
     return {
       keptSettled: [],
-      keptLive: [...live],
+      keptLive: [],
       hasEarlier: input.windowHasEarlier,
       hasLater: input.windowHasLater,
       ...(input.windowFirstLaterOrdinal !== undefined
@@ -220,46 +210,45 @@ export function shrinkWindowToBudget<S extends BudgetedEntry, L extends Budgeted
     };
   }
 
-  const liveTokens = live.reduce((sum, item) => sum + item.usedTokens, 0);
   let lo = 0;
-  let hi = settled.length - 1;
+  let hi = entries.length - 1;
 
   if (mode.kind === "from" && !clamped) {
     lo = 0;
     hi = 0;
-    let used = settled[0]?.usedTokens ?? 0;
-    for (let i = 1; i < settled.length; i += 1) {
-      const cost = settled[i]?.usedTokens ?? 0;
+    let used = entries[0]?.usedTokens ?? 0;
+    for (let i = 1; i < entries.length; i += 1) {
+      const cost = entries[i]?.usedTokens ?? 0;
       if (used + cost > budgetTokens) break;
       used += cost;
       hi = i;
     }
   } else if (mode.kind === "around" && !clamped) {
     let focusIdx = 0;
-    for (let i = 1; i < settled.length; i += 1) {
+    for (let i = 1; i < entries.length; i += 1) {
       if (
-        Math.abs((settled[i]?.ordinal ?? 0) - mode.around) <
-        Math.abs((settled[focusIdx]?.ordinal ?? 0) - mode.around)
+        Math.abs((entries[i]?.ordinal ?? 0) - mode.around) <
+        Math.abs((entries[focusIdx]?.ordinal ?? 0) - mode.around)
       ) {
         focusIdx = i;
       }
     }
     lo = focusIdx;
     hi = focusIdx;
-    let used = settled[focusIdx]?.usedTokens ?? 0;
+    let used = entries[focusIdx]?.usedTokens ?? 0;
     let leftBlocked = false;
     let rightBlocked = false;
-    while ((!leftBlocked && lo > 0) || (!rightBlocked && hi < settled.length - 1)) {
+    while ((!leftBlocked && lo > 0) || (!rightBlocked && hi < entries.length - 1)) {
       const canLeft = !leftBlocked && lo > 0;
-      const canRight = !rightBlocked && hi < settled.length - 1;
+      const canRight = !rightBlocked && hi < entries.length - 1;
       const leftDist = canLeft
-        ? Math.abs((settled[lo - 1]?.ordinal ?? 0) - mode.around)
+        ? Math.abs((entries[lo - 1]?.ordinal ?? 0) - mode.around)
         : Number.POSITIVE_INFINITY;
       const rightDist = canRight
-        ? Math.abs((settled[hi + 1]?.ordinal ?? 0) - mode.around)
+        ? Math.abs((entries[hi + 1]?.ordinal ?? 0) - mode.around)
         : Number.POSITIVE_INFINITY;
       if (leftDist <= rightDist) {
-        const cost = settled[lo - 1]?.usedTokens ?? 0;
+        const cost = entries[lo - 1]?.usedTokens ?? 0;
         if (used + cost <= budgetTokens) {
           used += cost;
           lo -= 1;
@@ -267,7 +256,7 @@ export function shrinkWindowToBudget<S extends BudgetedEntry, L extends Budgeted
           leftBlocked = true;
         }
       } else {
-        const cost = settled[hi + 1]?.usedTokens ?? 0;
+        const cost = entries[hi + 1]?.usedTokens ?? 0;
         if (used + cost <= budgetTokens) {
           used += cost;
           hi += 1;
@@ -277,12 +266,12 @@ export function shrinkWindowToBudget<S extends BudgetedEntry, L extends Budgeted
       }
     }
   } else {
-    // tail, before, or clamped: anchor at newest settled entry (contiguous with live) and drop oldest first.
-    hi = settled.length - 1;
+    // tail, before, or clamped: anchor at newest entry and drop oldest first.
+    hi = entries.length - 1;
     lo = hi;
-    let used = liveTokens + (settled[hi]?.usedTokens ?? 0);
+    let used = entries[hi]?.usedTokens ?? 0;
     for (let i = hi - 1; i >= 0; i -= 1) {
-      const cost = settled[i]?.usedTokens ?? 0;
+      const cost = entries[i]?.usedTokens ?? 0;
       if (used + cost > budgetTokens) break;
       used += cost;
       lo = i;
@@ -290,13 +279,13 @@ export function shrinkWindowToBudget<S extends BudgetedEntry, L extends Budgeted
   }
 
   const droppedEarlier = lo > 0;
-  const droppedLater = hi < settled.length - 1;
-  const keptSettled = settled.slice(lo, hi + 1);
-  // In-progress entries are shown only when contiguous with the shown settled ones.
-  const keptLive = droppedLater ? [] : [...live];
+  const droppedLater = hi < entries.length - 1;
+  const kept = entries.slice(lo, hi + 1);
+  const keptSettled = kept.filter((entry) => entry.settled);
+  const keptLive = kept.filter((entry) => !entry.settled);
   const hasEarlier = input.windowHasEarlier || droppedEarlier;
   const hasLater = input.windowHasLater || droppedLater;
-  const firstLaterOrdinal = droppedLater ? settled[hi + 1]?.ordinal : input.windowFirstLaterOrdinal;
+  const firstLaterOrdinal = droppedLater ? entries[hi + 1]?.ordinal : input.windowFirstLaterOrdinal;
 
   return {
     keptSettled,

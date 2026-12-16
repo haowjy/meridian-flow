@@ -15,7 +15,7 @@ import type { ThreadRepositories, TranscriptOwner } from "../../threads/index.js
 import { bakeAt, resolveTranscriptSpans } from "../../threads/index.js";
 import { withoutDocumentBody } from "../tools/document-text.js";
 import type { ToolRegistry } from "../tools/types.js";
-import { callLine, shortenCallArgs } from "./history-call-line.js";
+import { shortenCallArgs } from "./history-call-line.js";
 import {
   type DescribedBlock,
   describeBlock,
@@ -27,6 +27,7 @@ import {
   toolPairMap,
 } from "./history-item.js";
 import {
+  formatToolCallSummary,
   type HiddenTurnCounts,
   type HistoryItem,
   type HistoryResult,
@@ -71,7 +72,7 @@ export const ThreadHistoryInputSchema = z
       .string()
       .min(1)
       .describe(
-        'Case-insensitive search across the conversation. Searches messages, compaction summaries, and system notifications by default; pass include: ["tools"] or tools: [...] to search tool calls and earlier assistant messages. Combines with from/before/user_only.',
+        'Case-insensitive search across the conversation. Searches messages, compaction summaries, and system notifications by default; pass include: ["tools"] to also search tool calls and earlier assistant messages, or tools: [...] to search matching tool calls only. Combines with from/before/user_only.',
       )
       .optional(),
     expand: z
@@ -232,18 +233,13 @@ const toolState = (
 ): Extract<HistoryItem, { kind: "tool" }>["state"] =>
   described.isError ? "error" : described.open ? (live ? "running" : "cancelled") : "done";
 
-const callItem = (described: Tool, live: boolean) => ({
-  kind: "tool" as const,
-  tool: described.tool,
-  args: described.withheld
-    ? null
-    : shortenCallArgs(
-        described.tool,
-        described.write ? withoutDocumentBody(described.args) : described.args,
-      ),
-  state: toolState(described, live),
-  ...(described.summary ? { summary: described.summary } : {}),
-});
+function safeShortArgs(described: Tool): JsonObject | null {
+  if (described.withheld) return null;
+  return shortenCallArgs(
+    described.tool,
+    described.write ? withoutDocumentBody(described.args) : described.args,
+  );
+}
 
 const lineEvidence = (described: Tool) =>
   described.write && !described.withheld ? editEvidence(described) : [];
@@ -261,12 +257,11 @@ const TOOL_TARGET_KEYS = [
   "handle",
 ] as const;
 
-function shortToolTarget(described: Tool): string | undefined {
-  if (!described.withheld) {
-    const safeArgs = shortenCallArgs(
-      described.tool,
-      described.write ? withoutDocumentBody(described.args) : described.args,
-    );
+function shortToolTarget(
+  described: Tool,
+  safeArgs: JsonObject | null = safeShortArgs(described),
+): string | undefined {
+  if (safeArgs) {
     for (const key of TOOL_TARGET_KEYS) {
       const value = safeArgs[key];
       if (typeof value === "string" && value.trim().length > 0) {
@@ -283,6 +278,19 @@ function shortToolTarget(described: Tool): string | undefined {
   const docUri = described.documents[0]?.uri;
   return docUri ? docUri.trim() : undefined;
 }
+
+const callItem = (described: Tool, live: boolean) => {
+  const args = safeShortArgs(described);
+  const target = shortToolTarget(described, args);
+  return {
+    kind: "tool" as const,
+    tool: described.tool,
+    ...(target ? { target } : {}),
+    args,
+    state: toolState(described, live),
+    ...(described.summary ? { summary: described.summary } : {}),
+  };
+};
 
 function summarizeToolCalls(calls: readonly Tool[]): string {
   const counts = new Map<string, number>();
@@ -481,7 +489,7 @@ function buildPageTurn(input: {
   include: ReadonlySet<HistoryInclude>;
   reports: ReadonlyMap<string, SavedExecutionReport>;
   measure: TurnMeasure;
-}): { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] } {
+}): { historyTurn: HistoryTurn; usedTokens: number } {
   const { entry, target, owners, registry, include, reports, measure } = input;
   const { header, turn, segments } = entry;
   const heading = describeTurn(turn);
@@ -489,10 +497,9 @@ function buildPageTurn(input: {
   const { described } = projectEntryBlocks({ segments, registry });
   const lastMsgPos = lastAssistantMessagePosition(heading.role, described);
 
-  const docs: DocumentRevisionEvidence[] = [];
   const toolCalls: Tool[] = [];
   const items: HistoryItem[] = [];
-  let usedTokens = measure === UNBOUNDED_MEASURE ? 0 : 10;
+  let usedTokens = 10;
   let hiddenEarlierMessages = 0;
   let hiddenToolCalls = 0;
   let hiddenThinking = 0;
@@ -506,6 +513,10 @@ function buildPageTurn(input: {
 
     if (item.kind === "thinking") {
       hiddenThinking += 1;
+      continue;
+    }
+
+    if (item.kind === "card") {
       continue;
     }
 
@@ -542,7 +553,7 @@ function buildPageTurn(input: {
       hiddenToolCalls += 1;
       continue;
     }
-    usedTokens += measure === UNBOUNDED_MEASURE ? 0 : 6;
+    usedTokens += 6;
     items.push({
       ...callItem(item, live),
       index,
@@ -552,8 +563,7 @@ function buildPageTurn(input: {
 
   const saved = reportForSegments(segments, reports);
   const report = saved ? reportView(saved, REPORT_LINES) : undefined;
-  if (report)
-    usedTokens += measure.tokens(report.content) + (measure === UNBOUNDED_MEASURE ? 0 : 20);
+  if (report) usedTokens += measure.tokens(report.content) + 20;
 
   const hasVisibleContent = items.some(
     (item) => item.kind !== "message" || Boolean(item.text?.trim()),
@@ -562,8 +572,7 @@ function buildPageTurn(input: {
     !showTools && !hasVisibleContent && !report && toolCalls.length > 0
       ? summarizeToolCalls(toolCalls)
       : undefined;
-  if (toolsSummary)
-    usedTokens += measure.tokens(toolsSummary) + (measure === UNBOUNDED_MEASURE ? 0 : 12);
+  if (toolsSummary) usedTokens += measure.tokens(toolsSummary) + 12;
 
   const hidden: HiddenTurnCounts = {
     ...(hiddenEarlierMessages > 0 ? { earlierMessages: hiddenEarlierMessages } : {}),
@@ -573,7 +582,7 @@ function buildPageTurn(input: {
   };
   const hasHidden =
     hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0 || hiddenSystem > 0;
-  if (hasHidden && toolsSummary === undefined && measure !== UNBOUNDED_MEASURE) usedTokens += 12;
+  if (hasHidden && toolsSummary === undefined) usedTokens += 12;
 
   const from = ownerRefFor(turn, target, owners);
   return {
@@ -590,7 +599,6 @@ function buildPageTurn(input: {
       ...(heading.cancelled ? { cancelled: true as const } : {}),
     },
     usedTokens,
-    docs,
   };
 }
 
@@ -835,10 +843,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     ? await loadSystemPrompt(repos, target, systemPromptFocusTurn, measure.cap)
     : undefined;
 
-  const settledHydrated = hydrated.filter((entry) => entry.header.settled);
-  const liveHydrated = hydrated.filter((entry) => !entry.header.settled);
-
-  const builtSettled = settledHydrated.map((entry) => {
+  const builtEntries = hydrated.map((entry) => {
     const built = buildPageTurn({
       entry,
       target,
@@ -848,25 +853,16 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
       reports,
       measure,
     });
-    return { ordinal: entry.header.ordinal, usedTokens: built.usedTokens, built };
-  });
-
-  const builtLive = liveHydrated.map((entry) => {
-    const built = buildPageTurn({
-      entry,
-      target,
-      owners,
-      registry: p.registry,
-      include,
-      reports,
-      measure,
-    });
-    return { ordinal: entry.header.ordinal, usedTokens: built.usedTokens, built };
+    return {
+      ordinal: entry.header.ordinal,
+      usedTokens: built.usedTokens,
+      settled: entry.header.settled,
+      built,
+    };
   });
 
   const shrunk = shrinkWindowToBudget({
-    settled: builtSettled,
-    live: builtLive,
+    entries: builtEntries,
     mode,
     clamped: window.clamped,
     budgetTokens: PAGE_TOKENS - (systemPrompt ? measure.tokens(systemPrompt) : 0),
@@ -879,17 +875,8 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   const shownFirst = keptAll[0];
   const shownLast = keptAll.at(-1);
 
-  const documents: DocumentRevisionEvidence[] = [];
-  const settled: HistoryTurn[] = [];
-  for (const item of shrunk.keptSettled) {
-    documents.push(...item.built.docs);
-    settled.push(item.built.historyTurn);
-  }
-  const inProgress: HistoryTurn[] = [];
-  for (const item of shrunk.keptLive) {
-    documents.push(...item.built.docs);
-    inProgress.push(item.built.historyTurn);
-  }
+  const settled: HistoryTurn[] = shrunk.keptSettled.map((item) => item.built.historyTurn);
+  const inProgress: HistoryTurn[] = shrunk.keptLive.map((item) => item.built.historyTurn);
 
   const ref = target.ref as string;
   const navBase: Pick<ThreadHistoryInput, "ref" | "user_only" | "include"> = {
@@ -928,7 +915,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
       ? { later: { ...navBase, from: shrunk.firstLaterOrdinal } }
       : {}),
   };
-  return { output: result, metadata: { documentRevisions: uniqueDocuments(documents) } };
+  return { output: result, metadata: { documentRevisions: [] } };
 }
 
 function extractSnippet(text: string, queryLower: string): string | null {
@@ -947,16 +934,17 @@ function matchSearchEntry(
   historyTurn: HistoryTurn,
   queryLower: string,
   toolFilter: { all: boolean; names: ReadonlySet<string> } | null,
-): { snippet: string; itemIndex?: number } | null {
+): Array<{ snippet: string; itemIndex?: number }> {
+  const hits: Array<{ snippet: string; itemIndex?: number }> = [];
   if (toolFilter) {
     for (const item of historyTurn.items) {
       if (item.kind !== "tool" || !matchesToolFilter(toolFilter, item.tool)) continue;
-      const snippet = extractSnippet(callLine(item), queryLower);
+      const snippet = extractSnippet(formatToolCallSummary(item), queryLower);
       if (snippet !== null) {
-        return { snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) };
+        hits.push({ snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) });
       }
     }
-    return null;
+    return hits;
   }
 
   let lastAssistantMsgIdx = -1;
@@ -980,21 +968,27 @@ function matchSearchEntry(
   if (historyTurn.toolsSummary) turnParts.push(historyTurn.toolsSummary);
   if (historyTurn.report?.content) turnParts.push(historyTurn.report.content);
   const turnSnippet = extractSnippet(turnParts.join("\n"), queryLower);
-  if (turnSnippet !== null) return { snippet: turnSnippet };
+  if (turnSnippet !== null) hits.push({ snippet: turnSnippet });
 
   for (let i = 0; i < historyTurn.items.length; i += 1) {
     const item = historyTurn.items[i];
     if (!item) continue;
     let text: string | null = null;
-    if (item.kind === "tool") text = callLine(item);
-    else if (item.kind === "message" && item.text && i !== lastAssistantMsgIdx) text = item.text;
+    if (item.kind === "tool") text = formatToolCallSummary(item);
+    else if (
+      historyTurn.role === "assistant" &&
+      item.kind === "message" &&
+      item.text &&
+      i !== lastAssistantMsgIdx
+    )
+      text = item.text;
     if (!text) continue;
     const snippet = extractSnippet(text, queryLower);
     if (snippet !== null) {
-      return { snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) };
+      hits.push({ snippet, ...(item.index !== undefined ? { itemIndex: item.index } : {}) });
     }
   }
-  return null;
+  return hits;
 }
 
 async function searchHistory(p: Projection, input: ThreadHistoryInput) {
@@ -1054,7 +1048,6 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
     : include;
 
   const matches: HistorySearchMatch[] = [];
-  const documents: DocumentRevisionEvidence[] = [];
   let hasMore = false;
 
   for (let i = 0; i < candidateEntries.length; i += HYDRATE_BATCH_SIZE) {
@@ -1070,22 +1063,22 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         reports,
         measure: UNBOUNDED_MEASURE,
       });
-      const matched = matchSearchEntry(built.historyTurn, queryLower, toolFilter);
-      if (matched === null) continue;
-
-      if (matches.length >= limit) {
-        hasMore = true;
-        break;
+      const entryHits = matchSearchEntry(built.historyTurn, queryLower, toolFilter);
+      for (const matched of entryHits) {
+        if (matches.length >= limit) {
+          hasMore = true;
+          break;
+        }
+        matches.push({
+          number: entry.header.ordinal,
+          ...(matched.itemIndex !== undefined ? { itemIndex: matched.itemIndex } : {}),
+          label: built.historyTurn.label,
+          ...(built.historyTurn.from ? { from: built.historyTurn.from } : {}),
+          ...(built.historyTurn.at ? { at: built.historyTurn.at } : {}),
+          snippet: matched.snippet,
+        });
       }
-      matches.push({
-        number: entry.header.ordinal,
-        ...(matched.itemIndex !== undefined ? { itemIndex: matched.itemIndex } : {}),
-        label: built.historyTurn.label,
-        ...(built.historyTurn.from ? { from: built.historyTurn.from } : {}),
-        ...(built.historyTurn.at ? { at: built.historyTurn.at } : {}),
-        snippet: matched.snippet,
-      });
-      documents.push(...built.docs);
+      if (hasMore) break;
     }
     if (hasMore) break;
   }
@@ -1097,7 +1090,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
     matches,
     hasMore,
   };
-  return { output: result, metadata: { documentRevisions: uniqueDocuments(documents) } };
+  return { output: result, metadata: { documentRevisions: [] } };
 }
 
 async function expandHistory(p: Projection, expand: number | string) {
@@ -1169,7 +1162,9 @@ async function expandHistory(p: Projection, expand: number | string) {
     } else {
       const capped = cap(item.text, budget);
       full = {
-        ...(item.kind === "system" ? { kind: "system", label: item.label } : { kind: item.kind }),
+        ...(item.kind === "system" || item.kind === "card"
+          ? { kind: item.kind, label: item.label }
+          : { kind: item.kind }),
         index: k,
         text: capped.text,
         tokens: capped.totalTokens,
@@ -1204,7 +1199,9 @@ async function expandHistory(p: Projection, expand: number | string) {
     if (item.kind === "thinking" || budget < Math.min(size, ITEM_TOKENS)) {
       budget -= 20;
       return {
-        ...(item.kind === "system" ? { kind: "system", label: item.label } : { kind: item.kind }),
+        ...(item.kind === "system" || item.kind === "card"
+          ? { kind: item.kind, label: item.label }
+          : { kind: item.kind }),
         index,
         tokens: size,
       } as HistoryItem;
@@ -1212,7 +1209,9 @@ async function expandHistory(p: Projection, expand: number | string) {
     const capped = cap(item.text, ITEM_TOKENS);
     budget -= capped.shownTokens + 10;
     return {
-      ...(item.kind === "system" ? { kind: "system", label: item.label } : { kind: item.kind }),
+      ...(item.kind === "system" || item.kind === "card"
+        ? { kind: item.kind, label: item.label }
+        : { kind: item.kind }),
       index,
       text: capped.text,
       tokens: size,

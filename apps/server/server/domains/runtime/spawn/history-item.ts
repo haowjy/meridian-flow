@@ -89,6 +89,7 @@ export type DescribedBlock =
   | { kind: "message"; text: string }
   | { kind: "thinking"; text: string }
   | { kind: "system"; label: string; text: string }
+  | { kind: "card"; label: string; text: string }
   | {
       kind: "tool";
       tool: string;
@@ -201,7 +202,7 @@ export function describeBlock(input: {
   const metadata = turn.metadata as JsonObject | null;
   if (classifyHistoryItem(turn).kind === "compaction" && typeof metadata?.instructions === "string")
     text = `instructions: ${metadata.instructions}${text ? `\n${text}` : ""}`;
-  if (cardKind) return { kind: "system", label: `system: ${cardKind}`, text };
+  if (cardKind) return { kind: "card", label: cardKind, text };
   if (!isHistoryEntryTurn(turn)) return { kind: "system", label: describeTurn(turn).label, text };
   return { kind: "message", text };
 }

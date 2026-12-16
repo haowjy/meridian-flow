@@ -41,9 +41,19 @@ export type HistoryItem =
       truncatedTokens?: number;
     }
   | {
+      kind: "card";
+      index?: number;
+      label: string;
+      text?: string;
+      tokens: number;
+      truncated?: true;
+      truncatedTokens?: number;
+    }
+  | {
       kind: "tool";
       index?: number;
       tool: string;
+      target?: string;
       args: JsonObject | null;
       state: "done" | "error" | "cancelled" | "running";
       compact?: true;
@@ -157,7 +167,11 @@ function sized(line: string, tokens: number | undefined) {
 }
 
 function itemLabel(item: HistoryItem) {
-  return item.kind === "system" ? item.label : item.kind === "thinking" ? "thinking" : "message";
+  return item.kind === "system" || item.kind === "card"
+    ? item.label
+    : item.kind === "thinking"
+      ? "thinking"
+      : "message";
 }
 
 function compactToolBadge(turn: HistoryTurn, item: Extract<HistoryItem, { kind: "tool" }>): string {
@@ -181,6 +195,7 @@ function pageItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem)
     case "thinking":
       return `Thinking:\n${item.text ?? ""}${truncated}`;
     case "system":
+    case "card":
       return `${item.label}${item.text ? `\n${item.text}` : ""}${truncated}`;
     case "tool":
       if (item.compact) return compactToolBadge(turn, item);
@@ -389,6 +404,24 @@ function renderPageHeader(result: Extract<HistoryResult, { view: "page" }>): str
   return header;
 }
 
+export function formatToolCallSummary(item: {
+  tool: string;
+  target?: string;
+  state: "done" | "error" | "cancelled" | "running";
+  summary?: string;
+}): string {
+  const base = `${item.tool}${item.target ? ` ${item.target}` : ""}`;
+  const detail =
+    item.state === "error"
+      ? item.summary
+        ? `failed: ${item.summary}`
+        : "failed"
+      : item.state === "running" || item.state === "cancelled"
+        ? item.state
+        : item.summary;
+  return detail ? `${base} (${detail})` : base;
+}
+
 function renderToolsResult(result: Extract<HistoryResult, { view: "tools" }>): string {
   const range =
     result.windowStart !== undefined && result.windowEnd !== undefined
@@ -400,18 +433,7 @@ function renderToolsResult(result: Extract<HistoryResult, { view: "tools" }>): s
   const lines =
     result.calls.length === 0
       ? ["No matching tool calls in this window."]
-      : result.calls.map((item) => {
-          const base = `${item.turn}.${item.index} ${item.tool}${item.target ? ` ${item.target}` : ""}`;
-          const detail =
-            item.state === "error"
-              ? item.summary
-                ? `failed: ${item.summary}`
-                : "failed"
-              : item.state === "running" || item.state === "cancelled"
-                ? item.state
-                : item.summary;
-          return detail ? `${base} (${detail})` : base;
-        });
+      : result.calls.map((item) => `${item.turn}.${item.index} ${formatToolCallSummary(item)}`);
   const footer: string[] = [];
   if (result.earlier) footer.push(`Earlier: ${call(result.earlier)}`);
   if (result.later) footer.push(`Later: ${call(result.later)}`);
