@@ -51,10 +51,11 @@ export function useSideExplorer({
     isDisabled: (node) => editableOnly && !node.folder && node.editable === false,
     rowSelector: "[data-list-item]:not(:disabled)",
   });
-  const controlled = folderId !== undefined;
+  const shownId = folder?.id ?? null;
+  // Skip when the drill already shows it: jump clears the highlight on the folder just backed out of.
   useEffect(() => {
-    if (controlled) jump(folderId);
-  }, [controlled, folderId, jump]);
+    if (folderId !== undefined && folderId !== shownId) jump(folderId);
+  }, [folderId, shownId, jump]);
   const enterAndRecord = (node: DrillNode) => {
     enter(node);
     onNavigateFolder?.(node.id);

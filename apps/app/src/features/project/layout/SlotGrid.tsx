@@ -50,20 +50,9 @@ export function SlotGrid({
   children,
 }: SlotGridProps) {
   const slotsById = useMemo(() => new Map(slots.map((slot) => [slot.id, slot])), [slots]);
-  const prevSlotIds = useRef<Set<DesktopProjectSlotId> | null>(null);
-  const enteringSlotIds = useMemo(() => {
-    const prev = prevSlotIds.current;
-    if (!prev) return new Set<DesktopProjectSlotId>();
-    const entering = new Set<DesktopProjectSlotId>();
-    for (const slot of slots) {
-      if (!prev.has(slot.id)) entering.add(slot.id);
-    }
-    return entering;
-  }, [slots]);
-  useLayoutEffect(() => {
-    prevSlotIds.current = new Set(slots.map((slot) => slot.id));
-  }, [slots]);
-  const sizes = useGlide(gridRef, hosts.map((host) => `${host.key}:${host.slot}`).join());
+  const placement = hosts.map((host) => `${host.key}:${host.slot}`).join();
+  const entering = useEnteringHosts(hosts, placement);
+  const sizes = useGlide(gridRef, placement);
 
   return (
     // Hosts are in key order, not place order (see DesktopProject), so Tab would follow ids.
@@ -87,7 +76,7 @@ export function SlotGrid({
             key={host.key}
             hostKey={host.key}
             slot={slot}
-            entering={slot !== undefined && enteringSlotIds.has(slot.id)}
+            entering={entering.has(host.key)}
             parkedSize={sizes.current.get(host.key)}
           >
             {host.children}
@@ -97,6 +86,27 @@ export function SlotGrid({
       {children}
     </div>
   );
+}
+
+// A host is entering when it fills a slot that held no host before: the panel opened. A host
+// swapped into an already filled slot is in-panel navigation and must not replay the slide.
+function useEnteringHosts(hosts: readonly SlotGridHost[], placement: string): ReadonlySet<string> {
+  const last = useRef<{ placement: string; filled: ReadonlySet<string>; entering: Set<string> }>(
+    null,
+  );
+  if (last.current?.placement !== placement) {
+    const before = last.current?.filled;
+    const entering = new Set<string>();
+    for (const host of hosts) {
+      if (before && host.slot && !before.has(host.slot)) entering.add(host.key);
+    }
+    last.current = {
+      placement,
+      filled: new Set(hosts.flatMap((host) => (host.slot ? [host.slot] : []))),
+      entering,
+    };
+  }
+  return last.current.entering;
 }
 
 function HostWrapper({
