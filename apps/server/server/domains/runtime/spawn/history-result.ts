@@ -80,7 +80,6 @@ export interface HistoryTurn {
   hidden?: HiddenTurnCounts;
   report?: SavedReportView;
   compactionsBefore?: CompactionSummaryView[];
-  truncatedTokens?: number;
   cancelled?: true;
 }
 
@@ -340,17 +339,12 @@ export function renderPageTurnBody(turn: HistoryTurn, ref?: string): string[] {
         ]
       : [];
   const cancelled = turn.cancelled ? ["cancelled"] : [];
-  const turnTruncated =
-    turn.truncatedTokens !== undefined && ref !== undefined && turn.number !== undefined
-      ? [`[+${formatNumber(turn.truncatedTokens)} tokens: ${call({ ref, around: turn.number })}]`]
-      : [];
   return [
     ...items,
     ...toolsSummary,
     ...hiddenLine,
     ...cancelled,
     ...(turn.report ? [reportBlock({ ref: ref ?? "" }, turn, turn.report)] : []),
-    ...turnTruncated,
   ];
 }
 

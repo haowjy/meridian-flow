@@ -1251,5 +1251,115 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         [4, "assistant", "OLD_BRANCH_REPLY"],
       ]);
     });
+
+    it("prints long messages whole and shrinks the page window to fit PAGE_TOKENS with accurate Earlier/Later pointers", async () => {
+      // Each message is ~3,000 tokens so only 2 fit in PAGE_TOKENS (8,000), while all 4 stay well under EXPAND_TOKENS (16,000).
+      const makeLongMessage = (marker: string) =>
+        `${"north south east west harbor lantern salt dock ".repeat(200)}${marker}`;
+
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: makeLongMessage("END_MSG_1"),
+            content: { text: makeLongMessage("END_MSG_1") },
+          },
+        ],
+      });
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: makeLongMessage("END_MSG_2"),
+            content: { text: makeLongMessage("END_MSG_2") },
+          },
+        ],
+      });
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: makeLongMessage("END_MSG_3"),
+            content: { text: makeLongMessage("END_MSG_3") },
+          },
+        ],
+      });
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: makeLongMessage("END_MSG_4"),
+            content: { text: makeLongMessage("END_MSG_4") },
+          },
+        ],
+      });
+
+      const caller = await requireThread(OWNER_THREAD_ID);
+
+      // Default tail (limit 8): shrinks to turns 3–4, prints both whole (no truncation), Earlier points at before: 3
+      const tailRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: {},
+        tokenizer: "o200k",
+      });
+      expect("output" in tailRes && tailRes.output.view === "page").toBe(true);
+      if ("output" in tailRes && tailRes.output.view === "page") {
+        expect(tailRes.output.turns.map((t) => t.number)).toEqual([3, 4]);
+        expect(tailRes.output.windowStart).toBe(3);
+        expect(tailRes.output.windowEnd).toBe(4);
+        const text = renderHistoryResult(tailRes.output);
+        expect(text).toContain("Conversation c1 · 4 turns · showing 3–4");
+        expect(text).toContain("END_MSG_3");
+        expect(text).toContain("END_MSG_4");
+        expect(text).not.toContain("END_MSG_1");
+        expect(text).not.toContain("END_MSG_2");
+        expect(text).not.toMatch(/\[\+[\d,]+ tokens/);
+        expect(text).toContain('Earlier: thread_history({"ref":"c1","before":3})');
+        expect(text).not.toContain("Later:");
+      }
+
+      // from: 1 anchors at start and drops newest entries, Later points at from: 3
+      const fromRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { from: 1 },
+        tokenizer: "o200k",
+      });
+      expect("output" in fromRes && fromRes.output.view === "page").toBe(true);
+      if ("output" in fromRes && fromRes.output.view === "page") {
+        expect(fromRes.output.turns.map((t) => t.number)).toEqual([1, 2]);
+        const text = renderHistoryResult(fromRes.output);
+        expect(text).toContain("Conversation c1 · 4 turns · showing 1–2");
+        expect(text).toContain("END_MSG_1");
+        expect(text).toContain("END_MSG_2");
+        expect(text).not.toMatch(/\[\+[\d,]+ tokens/);
+        expect(text).not.toContain("Earlier:");
+        expect(text).toContain('Later: thread_history({"ref":"c1","from":3})');
+      }
+
+      // around: 2 keeps 2 and its closest fitting neighbor, dropping farthest entries with accurate Earlier/Later
+      const aroundRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { around: 2 },
+        tokenizer: "o200k",
+      });
+      expect("output" in aroundRes && aroundRes.output.view === "page").toBe(true);
+      if ("output" in aroundRes && aroundRes.output.view === "page") {
+        expect(aroundRes.output.turns.map((t) => t.number)).toEqual([1, 2]);
+        const text = renderHistoryResult(aroundRes.output);
+        expect(text).toContain("END_MSG_1");
+        expect(text).toContain("END_MSG_2");
+        expect(text).toContain('Later: thread_history({"ref":"c1","from":3})');
+      }
+    });
   });
 }

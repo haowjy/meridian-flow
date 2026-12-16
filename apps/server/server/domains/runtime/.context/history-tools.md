@@ -31,10 +31,14 @@ only an AI entry with no message at all shows a `Tools: …` line with short cal
 (tool + target from `shortenCallArgs`, never document bodies). `expand: N` lists all
 items across the merged turns in order with continuous `N.K` numbers, `expand: "N.K"`
 opens one item in full, and `include: ["tools"]` / `["tool_results"]` adds tool calls and
-earlier messages inline (`include: ["thinking"]` adds thinking). Inline compaction
-summaries cap at 600 tokens with a `from: N` hint unless the window opens at that
-compaction's opening ordinal (`from: N`), which renders the summary in full against the
-page budget. Parameter combinations never refuse (`expand` > `query` > `tools` > `around` >
+earlier messages inline (`include: ["thinking"]` adds thinking). Messages on a page print
+whole (never cut to preview budgets); `thread_history` fits `PAGE_TOKENS` by dropping
+entries farthest from the window anchor (`tail`/`before`: drop oldest; `from`: drop
+newest; `around`: drop farthest neighbors first) and updates `Earlier:`/`Later:` to
+reflect the entries actually shown. At least the focus entry is always shown; only if a
+single message exceeds `EXPAND_TOKENS` is it cut with its `expand: "N.K"` hint. Inline
+compaction summaries cap at 600 tokens with a `from: N` hint unless the window opens at
+that compaction's opening ordinal (`from: N`), which renders the summary in full. Parameter combinations never refuse (`expand` > `query` > `tools` > `around` >
 `from`/`before` > tail), and out-of-range ordinals clamp to the last page. Passing
 `tools: ["read", ...]` (or `["*"]`) renders a compact list of only matching tool calls
 within the chosen window (`user_only` ignored) with real `N.K` numbers, short targets

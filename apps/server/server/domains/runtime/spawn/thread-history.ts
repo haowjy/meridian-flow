@@ -133,10 +133,6 @@ export const ThreadHistoryInputSchema = z
 export type ThreadHistoryInput = z.input<typeof ThreadHistoryInputSchema>;
 
 const PAGE_TOKENS = 8000;
-const PREVIEW_TOKENS = 500;
-const PREVIEW_SHARE = 5000;
-const PREVIEW_FLOOR = 120;
-const FOCUS_FLOOR = 2500;
 const ITEM_TOKENS = 2000;
 const EXPAND_TOKENS = 16000;
 const COMPACTION_SUMMARY_TOKENS = 600;
@@ -442,9 +438,7 @@ function lastAssistantMessagePosition(
 const EMPTY_INCLUDE: ReadonlySet<HistoryInclude> = new Set();
 const EMPTY_REPORTS: ReadonlyMap<string, SavedExecutionReport> = new Map();
 
-type TurnBudget = {
-  limit: number;
-  isFocus: boolean;
+type TurnMeasure = {
   cap: ReturnType<typeof capper>["cap"];
   tokens: ReturnType<typeof capper>["tokens"];
 };
@@ -456,9 +450,9 @@ function buildPageTurn(input: {
   registry: ToolRegistry;
   include: ReadonlySet<HistoryInclude>;
   reports: ReadonlyMap<string, SavedExecutionReport>;
-  budget?: TurnBudget;
+  measure?: TurnMeasure;
 }): { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] } {
-  const { entry, target, owners, registry, include, reports, budget } = input;
+  const { entry, target, owners, registry, include, reports, measure } = input;
   const { turn, segments, ordinal } = entry;
   const heading = describeTurn(turn);
   const showTools = include.has("tools") || include.has("tool_results");
@@ -469,9 +463,7 @@ function buildPageTurn(input: {
   const docs: DocumentRevisionEvidence[] = [];
   const toolCalls: Tool[] = [];
   const items: HistoryItem[] = [];
-  let remaining = budget?.limit ?? Number.POSITIVE_INFINITY;
-  let usedTokens = budget ? 10 : 0;
-  let turnTruncatedTokens = 0;
+  let usedTokens = measure ? 10 : 0;
   let hiddenEarlierMessages = 0;
   let hiddenToolCalls = 0;
   let hiddenThinking = 0;
@@ -488,38 +480,24 @@ function buildPageTurn(input: {
         hiddenThinking += 1;
         continue;
       }
-      if (!budget) {
+      if (!measure) {
         items.push({ kind: "thinking", index, text: item.text, tokens: 0 });
         continue;
       }
-      const fullTokens = budget.tokens(item.text);
-      if (budget.isFocus) {
-        const capped = budget.cap(item.text, Math.min(remaining, ITEM_TOKENS));
-        remaining -= capped.shownTokens;
-        usedTokens += capped.shownTokens;
-        items.push({
-          kind: "thinking",
-          index,
-          text: capped.text,
-          tokens: fullTokens,
-          ...(capped.truncated
-            ? {
-                truncated: true as const,
-                truncatedTokens: Math.max(1, fullTokens - capped.shownTokens),
-              }
-            : {}),
-        });
-      } else {
-        if (remaining <= 0) {
-          turnTruncatedTokens += fullTokens;
-          continue;
-        }
-        const capped = budget.cap(item.text, remaining);
-        remaining -= capped.shownTokens;
-        usedTokens += capped.shownTokens;
-        if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
-        items.push({ kind: "thinking", index, text: capped.text, tokens: fullTokens });
-      }
+      const capped = measure.cap(item.text, ITEM_TOKENS);
+      usedTokens += capped.shownTokens;
+      items.push({
+        kind: "thinking",
+        index,
+        text: capped.text,
+        tokens: capped.totalTokens,
+        ...(capped.truncated
+          ? {
+              truncated: true as const,
+              truncatedTokens: Math.max(1, capped.totalTokens - capped.shownTokens),
+            }
+          : {}),
+      });
       continue;
     }
 
@@ -528,45 +506,25 @@ function buildPageTurn(input: {
         hiddenSystem += 1;
         continue;
       }
-      if (!budget) {
+      if (!measure) {
         items.push({ kind: "system", index, label: item.label, text: item.text, tokens: 0 });
         continue;
       }
-      const fullTokens = budget.tokens(item.text);
-      if (budget.isFocus) {
-        const capped = budget.cap(item.text, Math.min(remaining, ITEM_TOKENS));
-        remaining -= capped.shownTokens;
-        usedTokens += capped.shownTokens;
-        items.push({
-          kind: "system",
-          index,
-          label: item.label,
-          text: capped.text,
-          tokens: fullTokens,
-          ...(capped.truncated
-            ? {
-                truncated: true as const,
-                truncatedTokens: Math.max(1, fullTokens - capped.shownTokens),
-              }
-            : {}),
-        });
-      } else {
-        if (remaining <= 0) {
-          turnTruncatedTokens += fullTokens;
-          continue;
-        }
-        const capped = budget.cap(item.text, remaining);
-        remaining -= capped.shownTokens;
-        usedTokens += capped.shownTokens;
-        if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
-        items.push({
-          kind: "system",
-          index,
-          label: item.label,
-          text: capped.text,
-          tokens: fullTokens,
-        });
-      }
+      const capped = measure.cap(item.text, ITEM_TOKENS);
+      usedTokens += capped.shownTokens;
+      items.push({
+        kind: "system",
+        index,
+        label: item.label,
+        text: capped.text,
+        tokens: capped.totalTokens,
+        ...(capped.truncated
+          ? {
+              truncated: true as const,
+              truncatedTokens: Math.max(1, capped.totalTokens - capped.shownTokens),
+            }
+          : {}),
+      });
       continue;
     }
 
@@ -575,38 +533,24 @@ function buildPageTurn(input: {
         if (item.text.trim().length > 0) hiddenEarlierMessages += 1;
         continue;
       }
-      if (!budget) {
+      if (!measure) {
         items.push({ kind: "message", index, text: item.text, tokens: 0 });
         continue;
       }
-      const fullTokens = budget.tokens(item.text);
-      if (budget.isFocus) {
-        const capped = budget.cap(item.text, remaining);
-        remaining -= capped.shownTokens;
-        usedTokens += capped.shownTokens;
-        items.push({
-          kind: "message",
-          index,
-          text: capped.text,
-          tokens: fullTokens,
-          ...(capped.truncated
-            ? {
-                truncated: true as const,
-                truncatedTokens: Math.max(1, fullTokens - capped.shownTokens),
-              }
-            : {}),
-        });
-      } else {
-        if (remaining <= 0) {
-          turnTruncatedTokens += fullTokens;
-          continue;
-        }
-        const capped = budget.cap(item.text, remaining);
-        remaining -= capped.shownTokens;
-        usedTokens += capped.shownTokens;
-        if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
-        items.push({ kind: "message", index, text: capped.text, tokens: fullTokens });
-      }
+      const capped = measure.cap(item.text, EXPAND_TOKENS);
+      usedTokens += capped.shownTokens;
+      items.push({
+        kind: "message",
+        index,
+        text: capped.text,
+        tokens: capped.totalTokens,
+        ...(capped.truncated
+          ? {
+              truncated: true as const,
+              truncatedTokens: Math.max(1, capped.totalTokens - capped.shownTokens),
+            }
+          : {}),
+      });
       continue;
     }
 
@@ -617,7 +561,7 @@ function buildPageTurn(input: {
       continue;
     }
     if (!showToolResults) {
-      if (budget) usedTokens += 6;
+      if (measure) usedTokens += 6;
       items.push({
         ...callItem(item, live),
         index,
@@ -627,7 +571,7 @@ function buildPageTurn(input: {
     }
     docs.push(...lineEvidence(item));
     const call = callItem(item, live);
-    if (!budget) {
+    if (!measure) {
       items.push({
         ...call,
         index,
@@ -635,28 +579,18 @@ function buildPageTurn(input: {
       });
       continue;
     }
-    const callTokens = budget.tokens(callLine(call));
-    remaining -= callTokens;
-    usedTokens += callTokens;
+    usedTokens += measure.tokens(callLine(call));
     if (item.result !== undefined) {
-      const fullResultTokens = budget.tokens(item.result);
-      const resultBudget = budget.isFocus
-        ? Math.min(Math.max(remaining, 0), ITEM_TOKENS)
-        : Math.max(remaining, 0);
-      const capped = budget.cap(item.result, resultBudget);
-      remaining -= capped.shownTokens;
+      const capped = measure.cap(item.result, ITEM_TOKENS);
       usedTokens += capped.shownTokens;
-      if (!budget.isFocus && capped.truncated) {
-        turnTruncatedTokens += Math.max(1, fullResultTokens - capped.shownTokens);
-      }
       items.push({
         ...call,
         index,
         result: capped.text,
-        ...(budget.isFocus && capped.truncated
+        ...(capped.truncated
           ? {
               truncated: true as const,
-              truncatedTokens: Math.max(1, fullResultTokens - capped.shownTokens),
+              truncatedTokens: Math.max(1, capped.totalTokens - capped.shownTokens),
             }
           : {}),
       });
@@ -670,7 +604,7 @@ function buildPageTurn(input: {
     .filter((item): item is SavedExecutionReport => item !== undefined)
     .at(-1);
   const report = saved ? reportView(saved, REPORT_LINES) : undefined;
-  if (report && budget) usedTokens += budget.tokens(report.content) + 20;
+  if (report && measure) usedTokens += measure.tokens(report.content) + 20;
 
   const hasVisibleContent = items.some(
     (item) => item.kind !== "message" || Boolean(item.text?.trim()),
@@ -679,7 +613,7 @@ function buildPageTurn(input: {
     !showTools && !hasVisibleContent && !report && toolCalls.length > 0
       ? summarizeToolCalls(toolCalls)
       : undefined;
-  if (toolsSummary && budget) usedTokens += budget.tokens(toolsSummary) + 12;
+  if (toolsSummary && measure) usedTokens += measure.tokens(toolsSummary) + 12;
 
   const hidden: HiddenTurnCounts = {
     ...(hiddenEarlierMessages > 0 ? { earlierMessages: hiddenEarlierMessages } : {}),
@@ -689,7 +623,7 @@ function buildPageTurn(input: {
   };
   const hasHidden =
     hiddenEarlierMessages > 0 || hiddenToolCalls > 0 || hiddenThinking > 0 || hiddenSystem > 0;
-  if (hasHidden && toolsSummary === undefined && budget) usedTokens += 12;
+  if (hasHidden && toolsSummary === undefined && measure) usedTokens += 12;
 
   const from = ownerRefFor(turn, target, owners);
   return {
@@ -703,7 +637,6 @@ function buildPageTurn(input: {
       ...(toolsSummary !== undefined ? { toolsSummary } : {}),
       ...(hasHidden ? { hidden } : {}),
       ...(report ? { report } : {}),
-      ...(turnTruncatedTokens > 0 ? { truncatedTokens: turnTruncatedTokens } : {}),
       ...(heading.cancelled ? { cancelled: true as const } : {}),
     },
     usedTokens,
@@ -860,14 +793,9 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
 
   const settledEntries = window.entries.filter(isEntrySettled);
   const liveEntries = window.entries.filter((entry) => !isEntrySettled(entry));
+  const measure: TurnMeasure = { cap, tokens };
 
-  const windowSize = settledEntries.length;
-  const previewBudget =
-    windowSize > 11
-      ? Math.max(PREVIEW_FLOOR, Math.floor(PREVIEW_SHARE / (windowSize - 1)))
-      : PREVIEW_TOKENS;
-
-  const pendingCompactions = window.windowCompactions.map((c) => {
+  const allPendingCompactions = window.windowCompactions.map((c) => {
     const projected = projectCompactionSummary({
       turn: c.turn,
       blocks: c.blocks,
@@ -884,52 +812,131 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     };
   });
 
-  const builtByTurnId = new Map<
-    string,
-    { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] }
-  >();
-  let previewsUsed =
+  const builtLive = liveEntries.map((entry) =>
+    buildPageTurn({
+      entry,
+      target,
+      owners: window.owners,
+      registry: p.registry,
+      include,
+      reports,
+      measure,
+    }),
+  );
+
+  const builtSettled = settledEntries.map((entry) => ({
+    entry,
+    built: buildPageTurn({
+      entry,
+      target,
+      owners: window.owners,
+      registry: p.registry,
+      include,
+      reports,
+      measure,
+    }),
+  }));
+
+  // Fit PAGE_TOKENS by dropping entries farthest from the anchor rather than cutting messages.
+  // Always keep at least the focus entry.
+  const fixedTokens =
     (systemPrompt ? tokens(systemPrompt) : 0) +
-    pendingCompactions.reduce((sum, c) => sum + c.usedTokens, 0);
+    builtLive.reduce((sum, item) => sum + item.usedTokens, 0);
 
-  // Project non-focus settled turns first so the focus turn receives the remaining page budget.
-  for (const entry of settledEntries) {
-    if (entry.ordinal !== undefined && entry.ordinal === focusOrdinal) continue;
-    const built = buildPageTurn({
-      entry,
-      target,
-      owners: window.owners,
-      registry: p.registry,
-      include,
-      reports,
-      budget: { limit: previewBudget, isFocus: false, cap, tokens },
-    });
-    builtByTurnId.set(entry.turn.id, built);
-    previewsUsed += built.usedTokens;
+  let lo = 0;
+  let hi = builtSettled.length - 1;
+  if (builtSettled.length > 0) {
+    if (mode.kind === "from" && !window.clamped) {
+      let used = fixedTokens + (builtSettled[0]?.built.usedTokens ?? 0);
+      lo = 0;
+      hi = 0;
+      for (let i = 1; i < builtSettled.length; i += 1) {
+        const cost = builtSettled[i]?.built.usedTokens ?? 0;
+        if (used + cost > PAGE_TOKENS) break;
+        used += cost;
+        hi = i;
+      }
+    } else if (mode.kind === "around" && !window.clamped) {
+      let focusIdx = builtSettled.findIndex((item) => item.entry.ordinal === focusOrdinal);
+      if (focusIdx < 0) focusIdx = builtSettled.length - 1;
+      lo = focusIdx;
+      hi = focusIdx;
+      let used = fixedTokens + (builtSettled[focusIdx]?.built.usedTokens ?? 0);
+      let leftBlocked = false;
+      let rightBlocked = false;
+      while ((!leftBlocked && lo > 0) || (!rightBlocked && hi < builtSettled.length - 1)) {
+        const canLeft = !leftBlocked && lo > 0;
+        const canRight = !rightBlocked && hi < builtSettled.length - 1;
+        const leftDist = canLeft
+          ? Math.abs((builtSettled[lo - 1]?.entry.ordinal ?? 0) - mode.around)
+          : Number.POSITIVE_INFINITY;
+        const rightDist = canRight
+          ? Math.abs((builtSettled[hi + 1]?.entry.ordinal ?? 0) - mode.around)
+          : Number.POSITIVE_INFINITY;
+        if (leftDist <= rightDist) {
+          const cost = builtSettled[lo - 1]?.built.usedTokens ?? 0;
+          if (used + cost <= PAGE_TOKENS) {
+            used += cost;
+            lo -= 1;
+          } else {
+            leftBlocked = true;
+          }
+        } else {
+          const cost = builtSettled[hi + 1]?.built.usedTokens ?? 0;
+          if (used + cost <= PAGE_TOKENS) {
+            used += cost;
+            hi += 1;
+          } else {
+            rightBlocked = true;
+          }
+        }
+      }
+    } else {
+      // Default tail, before, or clamped: anchor at newest entry and drop oldest first.
+      hi = builtSettled.length - 1;
+      lo = hi;
+      let used = fixedTokens + (builtSettled[hi]?.built.usedTokens ?? 0);
+      for (let i = hi - 1; i >= 0; i -= 1) {
+        const cost = builtSettled[i]?.built.usedTokens ?? 0;
+        if (used + cost > PAGE_TOKENS) break;
+        used += cost;
+        lo = i;
+      }
+    }
   }
 
-  const focusBudget = Math.min(PAGE_TOKENS, Math.max(PAGE_TOKENS - previewsUsed, FOCUS_FLOOR));
-  for (const entry of settledEntries) {
-    if (entry.ordinal === undefined || entry.ordinal !== focusOrdinal) continue;
-    const built = buildPageTurn({
-      entry,
-      target,
-      owners: window.owners,
-      registry: p.registry,
-      include,
-      reports,
-      budget: { limit: focusBudget, isFocus: true, cap, tokens },
-    });
-    builtByTurnId.set(entry.turn.id, built);
-  }
+  const keptSettled = builtSettled.length > 0 ? builtSettled.slice(lo, hi + 1) : [];
+  const droppedEarlier =
+    builtSettled.length > 0 &&
+    builtSettled.slice(0, lo).some((item) => item.entry.ordinal !== undefined);
+  const droppedLater =
+    builtSettled.length > 0 &&
+    builtSettled.slice(hi + 1).some((item) => item.entry.ordinal !== undefined);
+
+  const keptConvEntries = [...keptSettled.map((item) => item.entry), ...liveEntries].filter(
+    (entry) => entry.ordinal !== undefined,
+  );
+  const shownFirst = keptConvEntries[0];
+  const shownLast = keptConvEntries.at(-1);
+
+  const shownStart = shownFirst?.ordinal;
+  const shownEnd = shownLast?.ordinal;
+
+  const pendingCompactions =
+    shownStart !== undefined && shownEnd !== undefined
+      ? allPendingCompactions.filter(
+          (c) =>
+            c.startOrdinal >= shownStart &&
+            (c.startOrdinal <= shownEnd ||
+              (shownEnd === window.totalTurns && c.startOrdinal === window.totalTurns + 1)),
+        )
+      : allPendingCompactions;
 
   const documents: DocumentRevisionEvidence[] = [];
   const settled: HistoryTurn[] = [];
   let compactionIdx = 0;
 
-  for (const entry of settledEntries) {
-    const built = builtByTurnId.get(entry.turn.id);
-    if (!built) continue;
+  for (const { entry, built } of keptSettled) {
     documents.push(...built.docs);
     const compactionsBefore: CompactionSummaryView[] = [];
     const entryStartPos = entry.segments[0]?.turn.position ?? entry.turn.position;
@@ -949,16 +956,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   const trailingCompactions = pendingCompactions.slice(compactionIdx).map((c) => c.view);
 
   const inProgress: HistoryTurn[] = [];
-  for (const entry of liveEntries) {
-    const built = buildPageTurn({
-      entry,
-      target,
-      owners: window.owners,
-      registry: p.registry,
-      include,
-      reports,
-      budget: { limit: focusBudget, isFocus: true, cap, tokens },
-    });
+  for (const built of builtLive) {
     documents.push(...built.docs);
     inProgress.push(built.historyTurn);
   }
@@ -976,12 +974,15 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     note = `requested turn ${requested} > ${window.totalTurns}; showing last turns`;
   }
 
+  const hasEarlier = window.hasEarlier || droppedEarlier;
+  const hasLater = window.hasLater || droppedLater;
+
   const result: HistoryResult = {
     ref,
     view: "page",
     totalTurns: window.totalTurns,
-    ...(firstConv?.ordinal !== undefined ? { windowStart: firstConv.ordinal } : {}),
-    ...(lastConv?.ordinal !== undefined ? { windowEnd: lastConv.ordinal } : {}),
+    ...(shownFirst?.ordinal !== undefined ? { windowStart: shownFirst.ordinal } : {}),
+    ...(shownLast?.ordinal !== undefined ? { windowEnd: shownLast.ordinal } : {}),
     compactions: window.compactions.map((c) => c.startOrdinal),
     ...(userOnly ? { userOnly: true as const } : {}),
     ...(note ? { note } : {}),
@@ -989,11 +990,11 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
     turns: settled,
     ...(trailingCompactions.length > 0 ? { trailingCompactions } : {}),
     inProgress,
-    ...(window.hasEarlier && firstConv?.ordinal !== undefined
-      ? { earlier: { ...navBase, before: firstConv.ordinal } }
+    ...(hasEarlier && shownFirst?.ordinal !== undefined
+      ? { earlier: { ...navBase, before: shownFirst.ordinal } }
       : {}),
-    ...(window.hasLater && lastConv?.ordinal !== undefined
-      ? { later: { ...navBase, from: lastConv.ordinal + 1 } }
+    ...(hasLater && shownLast?.ordinal !== undefined
+      ? { later: { ...navBase, from: shownLast.ordinal + 1 } }
       : {}),
   };
   return { output: result, metadata: { documentRevisions: uniqueDocuments(documents) } };
