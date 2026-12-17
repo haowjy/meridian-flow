@@ -368,7 +368,7 @@ export function PropertiesForm({
             editable={editable}
             held={held}
             allowRename={allowRename}
-            open={openFieldKey === key}
+            open={editable && openFieldKey === key}
             onToggle={() => setOpenFieldKey((current) => (current === key ? null : key))}
             onClose={(opts) => closeField(key, opts)}
             isLast={isLast}
@@ -528,6 +528,7 @@ function PropertyRow({
       <PropertyInlineRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
+        interactive={editable}
         footer={duplicateFooter}
         dataExitDown={isLast}
       >
@@ -548,6 +549,7 @@ function PropertyRow({
       <PropertyInlineRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
+        interactive={false}
         footer={duplicateFooter}
         dataExitDown={isLast}
       >
@@ -585,6 +587,7 @@ function PropertyRow({
         summary={summaryNode}
         mutedSummary={value.length === 0}
         open={open}
+        interactive={editable}
         onToggle={() => {
           if (editable) onToggle();
         }}
@@ -615,6 +618,7 @@ function PropertyRow({
         labelSlot={labelSlot}
         summary={<span className="tabular-nums">{formatted}</span>}
         open={open}
+        interactive={editable}
         onToggle={() => {
           if (editable) onToggle();
         }}
@@ -643,6 +647,7 @@ function PropertyRow({
         labelSlot={labelSlot}
         summary={<span className="tabular-nums">{String(value)}</span>}
         open={open}
+        interactive={editable}
         onToggle={() => {
           if (editable) onToggle();
         }}
@@ -675,6 +680,7 @@ function PropertyRow({
       summary={stringValue.trim() || t`Empty`}
       mutedSummary={!stringValue.trim()}
       open={open}
+      interactive={editable}
       onToggle={() => {
         if (editable) onToggle();
       }}

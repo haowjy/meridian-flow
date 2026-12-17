@@ -65,6 +65,7 @@ export function PropertyFieldRow({
   mutedSummary = false,
   fieldId,
   open,
+  interactive = true,
   onToggle,
   statusMark,
   trailingBadge,
@@ -85,6 +86,7 @@ export function PropertyFieldRow({
   mutedSummary?: boolean;
   fieldId: string;
   open: boolean;
+  interactive?: boolean;
   onToggle: () => void;
   statusMark?: ReactNode;
   trailingBadge?: ReactNode;
@@ -98,23 +100,24 @@ export function PropertyFieldRow({
   dataExitDown?: boolean;
   children: ReactNode;
 }) {
+  const expanded = interactive && open;
   if (labelSlot) {
     return (
       <div
         ref={rowRef}
         data-definition-field={fieldId}
         data-property-row={fieldId}
-        data-field-open={open || undefined}
+        data-field-open={expanded || undefined}
         data-exit-down={dataExitDown ? "" : undefined}
         style={style}
         className={cn("rounded-sm", indent && "pl-3", className)}
       >
         <div
-          data-definition-field-editor={open ? fieldId : undefined}
+          data-definition-field-editor={expanded ? fieldId : undefined}
           className={cn(
             "flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors",
-            !open && "hover:bg-ink-fill/70",
-            open &&
+            interactive && !expanded && "hover:bg-ink-fill/70",
+            expanded &&
               "@max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1",
           )}
         >
@@ -122,13 +125,13 @@ export function PropertyFieldRow({
             {labelSlot}
           </div>
           <div className="min-w-0 flex-1">
-            {open ? (
+            {expanded ? (
               <>
                 {children}
                 {statusMark ? <div className="mt-1 px-2">{statusMark}</div> : null}
                 {footer}
               </>
-            ) : (
+            ) : interactive ? (
               <button
                 ref={valueButtonRef}
                 type="button"
@@ -142,10 +145,19 @@ export function PropertyFieldRow({
               >
                 {summary}
               </button>
+            ) : (
+              <div
+                className={cn(
+                  "block w-full break-words rounded-md border border-transparent px-2 py-1 text-left leading-4",
+                  mutedSummary ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                {summary}
+              </div>
             )}
           </div>
-          {!open ? statusMark : null}
-          {!open ? trailingBadge : null}
+          {!expanded ? statusMark : null}
+          {!expanded ? trailingBadge : null}
         </div>
       </div>
     );
@@ -156,12 +168,12 @@ export function PropertyFieldRow({
       ref={rowRef}
       data-definition-field={fieldId}
       data-property-row={fieldId}
-      data-field-open={open || undefined}
+      data-field-open={expanded || undefined}
       data-exit-down={dataExitDown ? "" : undefined}
       style={style}
       className={cn("rounded-sm", indent && "pl-3", className)}
     >
-      {open ? (
+      {expanded ? (
         <div
           data-definition-field-editor={fieldId}
           className="flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1"
@@ -181,7 +193,7 @@ export function PropertyFieldRow({
             {footer}
           </div>
         </div>
-      ) : (
+      ) : interactive ? (
         <button
           ref={valueButtonRef}
           type="button"
@@ -204,6 +216,23 @@ export function PropertyFieldRow({
           {statusMark}
           {trailingBadge}
         </button>
+      ) : (
+        <div className="flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-left text-xs">
+          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
+            {icon}
+            <span className="min-w-0 truncate">{label}</span>
+          </span>
+          <span
+            className={cn(
+              "min-w-0 flex-1 break-words rounded-md border border-transparent px-2 py-1 leading-4",
+              mutedSummary ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
+            {summary}
+          </span>
+          {statusMark}
+          {trailingBadge}
+        </div>
       )}
     </div>
   );
@@ -218,6 +247,7 @@ export function PropertyInlineRow({
   labelHtmlFor,
   labelSlot,
   fieldId,
+  interactive = true,
   statusMark,
   trailing,
   footer,
@@ -233,6 +263,7 @@ export function PropertyInlineRow({
   labelHtmlFor?: string;
   labelSlot?: ReactNode;
   fieldId: string;
+  interactive?: boolean;
   statusMark?: ReactNode;
   trailing?: ReactNode;
   footer?: ReactNode;
@@ -252,12 +283,17 @@ export function PropertyInlineRow({
       style={style}
       className={cn("group rounded-sm", indent && "pl-3", className)}
     >
-      <div className="flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-ink-fill/70 max-md:min-h-10 coarse:min-h-10">
+      <div
+        className={cn(
+          "flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors max-md:min-h-10 coarse:min-h-10",
+          interactive && "hover:bg-ink-fill/70",
+        )}
+      >
         {labelSlot ? (
           <div className="flex w-36 shrink-0 items-center gap-1.5 py-0.5 @max-sm/frontmatter:w-28">
             {labelSlot}
           </div>
-        ) : labelHtmlFor ? (
+        ) : labelHtmlFor && interactive ? (
           <label
             htmlFor={labelHtmlFor}
             className="flex w-36 shrink-0 cursor-pointer items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28"

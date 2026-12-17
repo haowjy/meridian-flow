@@ -161,6 +161,7 @@ export function SkillFields({
         label={<Trans>Agents can load it</Trans>}
         labelHtmlFor={modelId}
         fieldId="model-invocable"
+        interactive={editable}
         findings={findings.get("field:model-invocable")}
         flashed={flashedFields.has("model-invocable")}
       >
@@ -182,6 +183,7 @@ export function SkillFields({
         label={<Trans>In the / menu</Trans>}
         labelHtmlFor={userId}
         fieldId="user-invocable"
+        interactive={editable}
         findings={findings.get("field:user-invocable")}
         flashed={flashedFields.has("user-invocable")}
       >

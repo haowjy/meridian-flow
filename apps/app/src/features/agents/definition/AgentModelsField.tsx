@@ -592,21 +592,22 @@ export function AgentModelsField({
                     </SelectContent>
                   </Select>
 
-                  <ResponsiveActionMenu
-                    title={entry.model}
-                    disabled={!editable || held}
-                    items={menuItems}
-                    trigger={
-                      <button
-                        type="button"
-                        disabled={!editable}
-                        aria-label={t`${entry.model}: more`}
-                        className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-11 coarse:size-11"
-                      >
-                        <ChevronDown aria-hidden className="size-3.5" />
-                      </button>
-                    }
-                  />
+                  {editable ? (
+                    <ResponsiveActionMenu
+                      title={entry.model}
+                      disabled={held}
+                      items={menuItems}
+                      trigger={
+                        <button
+                          type="button"
+                          aria-label={t`${entry.model}: more`}
+                          className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-11 coarse:size-11"
+                        >
+                          <ChevronDown aria-hidden className="size-3.5" />
+                        </button>
+                      }
+                    />
+                  ) : null}
                 </div>
 
                 {"when" in entry ? (
@@ -654,80 +655,82 @@ export function AgentModelsField({
           })}
         </div>
 
-        <div className="mt-1 flex flex-wrap items-center gap-1">
-          <ResponsivePicker
-            title={t`Add model`}
-            open={pickerOpen}
-            onOpenChange={setPickerOpen}
-            trigger={
-              <button
-                type="button"
-                disabled={!editable || held}
-                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-              >
-                <Plus aria-hidden className="size-3" />
-                <span>
-                  <Trans>Add model</Trans>
-                </span>
-              </button>
-            }
-          >
-            {modelQuery.isError ? (
-              <InlineErrorRow
-                message={t`Couldn't load models.`}
-                onRetry={() => void modelQuery.refetch()}
-              />
-            ) : !modelList ? (
-              <ListLine density="menu" status>
-                <Trans>Loading models…</Trans>
-              </ListLine>
-            ) : primaryModels.length === 0 && experimentalModels.length === 0 ? (
-              <ListLine density="menu">
-                <Trans>Everything offered is already listed.</Trans>
-              </ListLine>
-            ) : (
-              <>
-                <ul className="flex flex-col">{primaryModels.map(renderPickerOption)}</ul>
-                {experimentalModels.length > 0 ? (
-                  <>
-                    <div className="pt-1">
-                      <ListRow
-                        density="menu"
-                        leading={<DisclosureMark open={experimentalOpen} />}
-                        title={
-                          <span className="text-muted-foreground">
-                            <Trans>Experimental</Trans>
-                          </span>
-                        }
-                        trailing={
-                          experimentalOpen ? (
-                            <span
-                              id={experimentalNoteId}
-                              className="flex shrink-0 items-center gap-1 rounded bg-warning-tint px-1.5 py-0.5 text-[11px] text-warning-ink"
-                            >
-                              <AlertTriangle aria-hidden className="size-3 shrink-0" />
-                              <span>
-                                <Trans>Less tested, less reliable</Trans>
-                              </span>
+        {editable ? (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            <ResponsivePicker
+              title={t`Add model`}
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+              trigger={
+                <button
+                  type="button"
+                  disabled={held}
+                  className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
+                >
+                  <Plus aria-hidden className="size-3" />
+                  <span>
+                    <Trans>Add model</Trans>
+                  </span>
+                </button>
+              }
+            >
+              {modelQuery.isError ? (
+                <InlineErrorRow
+                  message={t`Couldn't load models.`}
+                  onRetry={() => void modelQuery.refetch()}
+                />
+              ) : !modelList ? (
+                <ListLine density="menu" status>
+                  <Trans>Loading models…</Trans>
+                </ListLine>
+              ) : primaryModels.length === 0 && experimentalModels.length === 0 ? (
+                <ListLine density="menu">
+                  <Trans>Everything offered is already listed.</Trans>
+                </ListLine>
+              ) : (
+                <>
+                  <ul className="flex flex-col">{primaryModels.map(renderPickerOption)}</ul>
+                  {experimentalModels.length > 0 ? (
+                    <>
+                      <div className="pt-1">
+                        <ListRow
+                          density="menu"
+                          leading={<DisclosureMark open={experimentalOpen} />}
+                          title={
+                            <span className="text-muted-foreground">
+                              <Trans>Experimental</Trans>
                             </span>
-                          ) : undefined
-                        }
-                        controlProps={{ "aria-expanded": experimentalOpen }}
-                        describedBy={experimentalOpen ? experimentalNoteId : undefined}
-                        onOpen={() => setExperimentalOpen((open) => !open)}
-                      />
-                    </div>
-                    {experimentalOpen ? (
-                      <ul className="flex flex-col">
-                        {experimentalModels.map(renderPickerOption)}
-                      </ul>
-                    ) : null}
-                  </>
-                ) : null}
-              </>
-            )}
-          </ResponsivePicker>
-        </div>
+                          }
+                          trailing={
+                            experimentalOpen ? (
+                              <span
+                                id={experimentalNoteId}
+                                className="flex shrink-0 items-center gap-1 rounded bg-warning-tint px-1.5 py-0.5 text-[11px] text-warning-ink"
+                              >
+                                <AlertTriangle aria-hidden className="size-3 shrink-0" />
+                                <span>
+                                  <Trans>Less tested, less reliable</Trans>
+                                </span>
+                              </span>
+                            ) : undefined
+                          }
+                          controlProps={{ "aria-expanded": experimentalOpen }}
+                          describedBy={experimentalOpen ? experimentalNoteId : undefined}
+                          onOpen={() => setExperimentalOpen((open) => !open)}
+                        />
+                      </div>
+                      {experimentalOpen ? (
+                        <ul className="flex flex-col">
+                          {experimentalModels.map(renderPickerOption)}
+                        </ul>
+                      ) : null}
+                    </>
+                  ) : null}
+                </>
+              )}
+            </ResponsivePicker>
+          </div>
+        ) : null}
 
         {modelsUnaddressable ? <UnaddressableRowNotice /> : null}
       </PropertyFieldRow>
