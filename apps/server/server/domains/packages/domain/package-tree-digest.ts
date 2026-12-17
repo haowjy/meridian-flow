@@ -27,7 +27,7 @@ export function compareUtf8Bytes(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 
-function sha256Hex(data: Uint8Array | string): string {
+export function sha256Hex(data: Uint8Array | string): string {
   return createHash("sha256").update(data).digest("hex");
 }
 

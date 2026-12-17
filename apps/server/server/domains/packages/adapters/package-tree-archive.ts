@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { createGunzip, gzip } from "node:zlib";
-import { compareUtf8Bytes } from "../domain/package-tree-digest.js";
+import { compareUtf8Bytes, sha256Hex } from "../domain/package-tree-digest.js";
 import {
   type FetchBudget,
   MAX_PACKAGE_FILE_BYTES,
@@ -191,6 +191,13 @@ export async function decodePackageTreeArchive(
         throw new PackageFetchError(
           "upstream",
           `Stored archive file size mismatch for ${expected.path}: expected ${expected.size}, got ${actual.byteLength}`,
+        );
+      }
+      const actualSha256 = sha256Hex(actual);
+      if (actualSha256 !== expected.sha256) {
+        throw new PackageFetchError(
+          "upstream",
+          `Stored archive file digest mismatch for ${expected.path}: expected ${expected.sha256}, got ${actualSha256}`,
         );
       }
     }
