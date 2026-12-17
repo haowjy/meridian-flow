@@ -48,6 +48,43 @@ function selectNewestSemverTag(
   return match ? { ...match, version: stripLeadingV(match.tag) } : undefined;
 }
 
+/** Mirrors Mars `canonicalize_git_url` (mars-schema/src/git_url.rs): lowercases host only and preserves path case. */
+function marsCanonicalGitUrl(url: string): string {
+  let s = url;
+  for (const prefix of ["https://", "http://", "ssh://", "git://"]) {
+    if (s.startsWith(prefix)) {
+      s = s.slice(prefix.length);
+      break;
+    }
+  }
+  const atPos = s.indexOf("@");
+  if (atPos !== -1) {
+    const slashPos = s.indexOf("/");
+    if (atPos < (slashPos === -1 ? s.length : slashPos)) {
+      s = s.slice(atPos + 1);
+    }
+  }
+  const colonPos = s.indexOf(":");
+  if (colonPos !== -1) {
+    const beforeColon = s.slice(0, colonPos);
+    const afterColon = s.slice(colonPos + 1);
+    if (!beforeColon.includes("/") && !afterColon.startsWith("//")) {
+      const portCandidate = afterColon.split("/", 1)[0] ?? "";
+      const isPort = portCandidate.length > 0 && /^\d+$/.test(portCandidate);
+      if (!isPort) {
+        s = `${beforeColon}/${afterColon}`;
+      }
+    }
+  }
+  if (s.endsWith(".git")) s = s.slice(0, -4);
+  if (s.endsWith("/")) s = s.slice(0, -1);
+  const slashPos = s.indexOf("/");
+  if (slashPos !== -1) {
+    return `${s.slice(0, slashPos).toLowerCase()}${s.slice(slashPos)}`;
+  }
+  return s.toLowerCase();
+}
+
 async function checkManifestDependencies(
   files: Record<string, Uint8Array>,
   marketplaceStore: MarketplaceStore,
@@ -62,21 +99,17 @@ async function checkManifestDependencies(
     if (!entry.url) continue;
     const rawUrl = entry.url.trim();
     const canonicalId = canonicalPackageId(rawUrl);
-    const marketplaceSlug = canonicalId?.startsWith(`${MARKETPLACE_HOST}/`)
-      ? canonicalId.slice(MARKETPLACE_HOST.length + 1)
+
+    const existing = canonicalId
+      ? await marketplaceStore.findByCanonicalId(canonicalId)
       : undefined;
 
-    const existing =
-      (canonicalId ? await marketplaceStore.findByCanonicalId(canonicalId) : undefined) ??
-      (marketplaceSlug ? await marketplaceStore.findBySlug(marketplaceSlug) : undefined) ??
-      (await marketplaceStore.findBySlug(depName.toLowerCase()));
-
     if (existing) {
-      const expectedUrl = `https://${existing.canonicalId}`;
-      if (rawUrl !== expectedUrl) {
+      if (marsCanonicalGitUrl(rawUrl) !== existing.canonicalId) {
+        const expectedUrl = `https://${existing.canonicalId}`;
         return {
           ok: false,
-          message: `Dependency "${depName}" names curated package "${existing.slug}" as "${rawUrl}"; use its canonical URL "${expectedUrl}".`,
+          message: `Dependency "${depName}" names curated package "${existing.slug}" as "${rawUrl}", which Mars treats as a different source than "${expectedUrl}".`,
         };
       }
       continue;
