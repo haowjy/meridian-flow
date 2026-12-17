@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { APP_BOOT_ROUTES } from "./lib/app-boot-contract";
 import { reserveEphemeralPort, runAppBootSmoke } from "./lib/app-boot-smoke";
+import { checkAppSsrBundles } from "./lib/app-ssr-bundles";
 import { dropDatabaseForUrl, ensureDatabaseForUrl } from "./lib/dev-db";
 import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
 
@@ -98,12 +99,36 @@ function waitForSuccess(child: ChildProcess, description: string): Promise<void>
 
 async function main(): Promise<void> {
   const repoRoot = resolveCurrentRepoRoot();
+  const ssrOnlyIdx = process.argv.indexOf("--ssr-bundles-only");
+  if (ssrOnlyIdx !== -1) {
+    const targetArg = process.argv[ssrOnlyIdx + 1];
+    const outputDir = path.resolve(
+      targetArg && !targetArg.startsWith("-") ? targetArg : path.join(repoRoot, "apps/app/.output"),
+    );
+    const result = await checkAppSsrBundles({
+      outputDir,
+      env: { ...inheritedEnv(), ...PROD_BOOT_ENV },
+    });
+    console.log(
+      `App SSR bundle import smoke passed (${result.chunkCount} chunks in ${result.durationMs}ms).`,
+    );
+    return;
+  }
+
   const build = spawn("pnpm", ["--filter", "@meridian/app", "build"], {
     cwd: repoRoot,
     env: { ...process.env, NO_COLOR: "1" },
     stdio: "inherit",
   });
   await waitForSuccess(build, "@meridian/app production build");
+
+  const ssrResult = await checkAppSsrBundles({
+    outputDir: path.join(repoRoot, "apps/app/.output"),
+    env: { ...inheritedEnv(), ...PROD_BOOT_ENV },
+  });
+  console.log(
+    `App SSR bundle import smoke passed (${ssrResult.chunkCount} chunks in ${ssrResult.durationMs}ms).`,
+  );
 
   await runAppBootSmoke({
     command: "pnpm",
