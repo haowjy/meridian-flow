@@ -17,3 +17,7 @@ Keep setup fixtures in [`./mf seed`](../mf/fixtures), not in prose. Browser chec
 are indexed in [QA checks](../../docs/qa/README.md). Use scratch databases for
 headless probes and this checkout's stack record for stack probes; never target
 another checkout's database or use a live model.
+
+For timing distributions add an empty `bench` marker alongside `stack`. Only a named run
+selects a benchmark (not even `--all`); its default timeout is 30 minutes. Use the shared
+[measurement helper](probes/bench.mts) and document the timing boundary in the [index](probes/README.md).

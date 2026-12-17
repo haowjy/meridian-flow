@@ -16,7 +16,7 @@ import {
   type StreamEvent,
 } from "@meridian-flow/runtime/gateway";
 import { gatewayProviderForByo, isModelUsableForWriter } from "../../shared/model-availability.js";
-import type { ModelUsageOwner } from "../../shared/usage-owner.js";
+import type { ThreadUsageOwner } from "../../shared/usage-owner.js";
 import {
   classifyByoError,
   type ProviderCredentialsService,
@@ -47,7 +47,7 @@ export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
 
 export interface ModelCallCredits {
   reserve(
-    owner: ModelUsageOwner & { usageEventId: string },
+    owner: ThreadUsageOwner & { usageEventId: string },
     estimate: bigint,
     signal?: AbortSignal,
   ): Promise<((millicredits: string) => Promise<void>) | null>;
@@ -113,7 +113,7 @@ export type ModelCallOutcome<F extends ModelCallFunding = ModelCallFunding> =
   | ([Extract<F, ModelCallByoFunding>] extends [never] ? never : ModelCallByoFailure);
 
 export interface ModelCallInput<F extends ModelCallFunding = ModelCallFunding> {
-  owner: ModelUsageOwner;
+  owner: ThreadUsageOwner;
   request: GenerateRequest;
   responseId: string;
   funding: F;

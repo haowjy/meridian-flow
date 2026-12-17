@@ -35,3 +35,9 @@ transcript re-lays out on every chunk.
 - Never publish one store update per streamed token, and never let another event
   overtake buffered text.
 - Auto-follow pins from cached heights, not a layout read per revision.
+
+## Review benchmarks
+
+Only the probe's browser init script sets `window.__flowBench`. Under that flag Review
+Changes marks the update path (`review:paragraph`, `review:incremental` or `review:rebuild`).
+Keep those marks gated: the performance timeline lives as long as the writer's tab.

@@ -1,14 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { OutputAccess, OutputKind } from "@meridian/contracts/outputs";
 
-export const OUTPUT_KINDS: readonly OutputKind[] = [
-  "review",
-  "serial",
-  "blog",
-  "web-game",
-  "roleplay",
-  "video-export",
-];
+export const OUTPUT_KINDS: readonly OutputKind[] = ["review", "serial", "blog", "video-export"];
 
 export function supportsComments(kind: OutputKind): boolean {
   return kind === "review" || kind === "serial" || kind === "blog";
@@ -26,10 +19,6 @@ export function outputKindLabel(kind: OutputKind): string {
       return t`Web serial`;
     case "blog":
       return t`Blog`;
-    case "web-game":
-      return t`Web game`;
-    case "roleplay":
-      return t`Roleplay`;
     case "video-export":
       return t`Video export`;
   }
@@ -43,10 +32,6 @@ export function outputKindShortLabel(kind: OutputKind): string {
       return t`Serial`;
     case "blog":
       return t`Blog`;
-    case "web-game":
-      return t`Web game`;
-    case "roleplay":
-      return t`Roleplay`;
     case "video-export":
       return t`Video export`;
   }
@@ -60,10 +45,6 @@ export function outputKindDescription(kind: OutputKind): string {
       return t`Chaptered reading site with RSS`;
     case "blog":
       return t`Posts site with RSS`;
-    case "web-game":
-      return t`Playable sandboxed bundle`;
-    case "roleplay":
-      return t`AI-guided play over published canon`;
     case "video-export":
       return t`Downloadable script, storyboard, and asset ZIP`;
   }

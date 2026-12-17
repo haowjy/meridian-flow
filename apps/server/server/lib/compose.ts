@@ -1138,7 +1138,6 @@ export async function createProductionApp(input: {
     objects: objectStore,
   });
   const outputs = createOutputs({
-    modelCall,
     db,
     projects: projectRepo,
     tree: treeLists,

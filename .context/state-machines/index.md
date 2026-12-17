@@ -25,7 +25,6 @@ have it:
 | Agent loop step | One run's generate, settle and tool cycle on `@meridian-flow/runtime/loop` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#agent-loop-step) |
 | Runner session | Whether a branch starts fresh, resumes its runner session, or must project history | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#runner-session) |
 | Model-call hold | One model request waiting, holding credits or settling usage | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#model-call-hold) |
-| Roleplay turn | One player request to append a turn to a Play Session | [outputs](../../apps/server/server/domains/outputs/.context/state-machines.md) |
 | Ask | One set of questions from the model to the writer | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | User-turn admission | One writer submission, admitted exactly once | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Media inclusion | Whether one picture or tool-result media part is in the model request | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |

@@ -13,17 +13,14 @@ export function buildOutputConfig({
   kind,
   allowComments,
   description,
-  entryPath,
 }: {
   kind: OutputKind;
   allowComments: boolean;
   description: string;
-  entryPath: string;
 }): OutputConfig {
   const config: OutputConfig = {};
   if (supportsComments(kind)) config.allowComments = allowComments;
   if (description.trim()) config.description = description.trim();
-  if (kind === "web-game" && entryPath.trim()) config.entryPath = entryPath.trim();
   return config;
 }
 
@@ -38,8 +35,6 @@ export function OutputSettingsFields({
   slugInvalid,
   allowComments,
   onAllowCommentsChange,
-  entryPath,
-  onEntryPathChange,
   description,
   onDescriptionChange,
   autoFocusTitle = false,
@@ -58,8 +53,6 @@ export function OutputSettingsFields({
   slugInvalid: boolean;
   allowComments: boolean;
   onAllowCommentsChange: (value: boolean) => void;
-  entryPath: string;
-  onEntryPathChange: (value: string) => void;
   description: string;
   onDescriptionChange: (value: string) => void;
   autoFocusTitle?: boolean;
@@ -70,7 +63,6 @@ export function OutputSettingsFields({
 }) {
   const titleId = useId();
   const slugId = useId();
-  const entryPathId = useId();
   const descriptionId = useId();
   const normalizedSlug = slug.trim().toLowerCase();
 
@@ -142,21 +134,6 @@ export function OutputSettingsFields({
             checked={allowComments}
             onCheckedChange={onAllowCommentsChange}
             aria-label={t`Allow reader comments`}
-          />
-        </div>
-      ) : null}
-
-      {kind === "web-game" ? (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={entryPathId} className={role.subgroupLabel}>
-            <Trans>Entry file path</Trans>
-          </label>
-          <Input
-            id={entryPathId}
-            value={entryPath}
-            onChange={(event) => onEntryPathChange(event.target.value)}
-            placeholder="app/index.html"
-            maxLength={1024}
           />
         </div>
       ) : null}
