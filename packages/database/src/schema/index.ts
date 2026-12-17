@@ -7,8 +7,10 @@ export * from "./content";
 export * from "./drafts";
 export * from "./imports";
 export * from "./loro";
+export * from "./marketplace";
 export * from "./mcp";
 export * from "./model-evidence";
+export * from "./package-store";
 export * from "./provider-credentials";
 export * from "./recent-documents";
 export * from "./results";
@@ -27,8 +29,10 @@ import * as documentEdits from "./document-edits";
 import * as drafts from "./drafts";
 import * as imports from "./imports";
 import * as loro from "./loro";
+import * as marketplace from "./marketplace";
 import * as mcp from "./mcp";
 import * as modelEvidence from "./model-evidence";
+import * as packageStore from "./package-store";
 import * as providerCredentials from "./provider-credentials";
 import * as recentDocuments from "./recent-documents";
 import * as results from "./results";
@@ -58,6 +62,8 @@ export const schema = {
   ...loro,
   ...documentEdits,
   ...modelEvidence,
+  ...packageStore,
+  ...marketplace,
 };
 
 export * from "./document-edits";
