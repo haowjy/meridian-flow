@@ -2,7 +2,7 @@
  * Every plan id the server's billing config may list. The app keys each plan's display copy by
  * these, so a plan without copy fails the app's typecheck, and a config id missing here fails boot.
  */
-export const BILLING_PLAN_IDS = ["plan_standard", "plan_premium"] as const;
+export const BILLING_PLAN_IDS = ["plan_standard"] as const;
 export type BillingPlanId = (typeof BILLING_PLAN_IDS)[number];
 
 export interface BillingPlanEntry {

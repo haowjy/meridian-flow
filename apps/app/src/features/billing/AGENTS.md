@@ -24,8 +24,7 @@ paid, beside the credits they buy: a plan's price and the extra-credits amounts.
   one way into Stripe's portal, Manage or cancel plan. The terms and `/support` name
   that control. Any subscription Stripe still holds open (past due, unpaid,
   incomplete, paused included) gets that control and no card offers Subscribe, so
-  a writer never starts a second subscription. Plan switching is off in the portal
-  (issue #2000), so a subscriber can't change plan yet.
+  a writer never starts a second subscription.
 - Plan checkout for a subscriber still returns a portal session, for a page
   loaded before the subscription. That return reuses the cancel URL and is neither
   a cancellation nor proof nothing was charged, so the handoff records whether it
