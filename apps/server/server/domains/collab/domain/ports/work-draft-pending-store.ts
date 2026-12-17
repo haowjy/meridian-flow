@@ -5,9 +5,10 @@ import type { WorkDraftPendingCounts } from "../../../projects/index.js";
 /** An active draft with changes to one document, oldest first, and the owner it came from. */
 export type DocumentDraftOrigin = {
   draftId: DraftId;
-  originWorkId: WorkId | null;
-  /** The owner's label: a named Work's name, the draft's earliest live primary chat title; null when it has none to show. */
-  originLabel: string | null;
+  originWorkId: WorkId;
+  originLabel: string;
+  /** `workDraftName`: the draft's own name within its Work. */
+  draftName: string;
 };
 
 export type WorkDraftTextChanges = {

@@ -13,13 +13,14 @@ export default defineEventHandler(async (event) => {
   return runDraftCommand(
     app,
     { workId: getRouterParam(event, "workId"), userId: user.userId, kind: "draft_create", rawBody },
-    (work, body) =>
-      app.documentSync.workDrafts.create({
+    async (work, body) => ({
+      draft: await app.documentSync.workDrafts.create({
         projectId: work.projectId,
         workId: work.id,
         ...(draftId !== undefined ? { draftId } : {}),
         name: draftName(body.name),
         userId: user.userId,
       }),
+    }),
   );
 });

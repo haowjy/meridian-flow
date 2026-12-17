@@ -20,7 +20,7 @@
     {
       "title": "Draft writer",
       "work": "QA Draft",
-      "writeMode": "draft",
+      "draft": true,
       "messages": [
         {
           "text": "Revise the paragraph.",
@@ -61,7 +61,7 @@
     {
       "title": "Draft observer",
       "work": "QA Draft",
-      "writeMode": "draft"
+      "draft": true
     },
     {
       "title": "Other Work",

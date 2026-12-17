@@ -23,7 +23,7 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
-Reveal commits the tree and moves the import to `finishing` while holding the lease; Stop loses once `revealedAt` is set. `finishing` runs idempotently outside the reveal transaction (refreshing projections, attaching imported comments, creating Flow comments from `.docx`, and writing `.docx` tracked changes to the active Work's default draft) and is retried by the organize queue on failure before transitioning to `finished`. Failed is retryable, not terminal. Acknowledgement is not a state. Recheck the token and state under the lock on every organizer write so a replaced lease cannot write over its successor. See [job under a lease](../../../../../../.context/state-machines/job-under-a-lease.md).
+Reveal commits the tree and moves the import to `finishing` while holding the lease; Stop loses once `revealedAt` is set. `finishing` runs idempotently outside the reveal transaction (refreshing projections, attaching imported comments, creating Flow comments from `.docx`, and writing `.docx` tracked changes to the active Work's lowest-numbered draft, creating Draft 1 when it has none) and is retried by the organize queue on failure before transitioning to `finished`. Failed is retryable, not terminal. Acknowledgement is not a state. Recheck the token and state under the lock on every organizer write so a replaced lease cannot write over its successor. See [job under a lease](../../../../../../.context/state-machines/job-under-a-lease.md).
 
 ## Import entry
 

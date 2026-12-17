@@ -1,11 +1,10 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ThreadId, TurnBlockId, TurnId, WorkId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnBlockId, TurnId } from "@meridian/contracts/runtime";
 import {
   type Block,
   isPendingPlaceholder,
   type JsonValue,
   type OrchestratorEvent,
-  readMcpChangeLog,
   type Thread,
   type Turn,
 } from "@meridian/contracts/threads";
@@ -16,25 +15,24 @@ import {
   isOnActiveLineage,
   nextTurnPosition,
   toIsoString,
+  writeTargetSwitchMetadata,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { contentForBlockInput } from "../block-helpers.js";
 import { createLocalTurn, currentTurnKind, reservationTurn } from "../controls/local-turn.js";
 import { createThreadControls } from "../controls/thread-controls.js";
 import { LOOP_RUNNER } from "../controls/thread-setup.js";
-import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../controls/write-mode-switch.js";
 import { finalizeExecution } from "../execution/execution-finalizer.js";
 import type { HostedHarness } from "../execution/hosted-harness.js";
 import { handBackFingerprint } from "../execution/stop-rule.js";
 import { latestRowAt } from "../latest-row.js";
 import {
+  type BoundaryOptions,
   branchBoundCallerTurnId,
   type InboxWorkSelection,
   isAskResolved,
   next,
   prefixRows,
-  queuedWriteModeSwitch,
-  type WriteModeSwitchMessage,
 } from "../lifecycle/next-inbox-work.js";
 import { preparationFailureError } from "../lifecycle/preparation-failure.js";
 import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../lifecycle/runner-selection.js";
@@ -87,7 +85,6 @@ export function createRuntimeDelivery(
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
     onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
-    writeModeSwitch: WriteModeSwitchPort;
     hostedHarness?: Pick<HostedHarness, "resolveRunner">;
   },
 ) {
@@ -108,30 +105,36 @@ export function createRuntimeDelivery(
   async function selectForPreparation(
     threadId: ThreadId,
     at: "run_start",
-    retry?: boolean,
   ): Promise<SelectedDelivery<DeliverySelection>>;
   async function selectForPreparation(
     threadId: ThreadId,
     at: "boundary" | "prefix",
-    retry?: boolean,
+    boundary?: { currentTurn?: Pick<Turn, "workId" | "draftId">; completing?: boolean },
   ): Promise<SelectedDelivery<DeliveryBoundarySelection>>;
   async function selectForPreparation(
     threadId: ThreadId,
     at: "run_start" | "boundary" | "prefix",
-    retry = false,
+    boundary?: { currentTurn?: Pick<Turn, "workId" | "draftId">; completing?: boolean },
   ): Promise<SelectedDelivery<DeliverySelection | DeliveryBoundarySelection>> {
-    const { pendingBatch, boundIds, eligible, offPathIds, eligibilityKey } =
-      await eligiblePending(threadId);
+    const [{ pendingBatch, boundIds, eligible, offPathIds, eligibilityKey }, notices, thread] =
+      await Promise.all([
+        eligiblePending(threadId),
+        deps.notices.peek(threadId),
+        deps.repos.threads.findById(threadId),
+      ]);
+    if (!thread) throw new Error(`Thread not found: ${threadId}`);
+    const targetChanged = Boolean(
+      boundary?.currentTurn &&
+        (thread.workId !== boundary.currentTurn.workId ||
+          thread.draftId !== boundary.currentTurn.draftId),
+    );
+    const boundaryOpts: BoundaryOptions | undefined =
+      at === "boundary" ? { targetChanged, completing: boundary?.completing } : undefined;
     const nextWork: InboxWorkSelection =
-      at === "prefix" ? prefixRows(eligible) : next(eligible, at, retry);
+      at === "prefix" ? prefixRows(eligible) : next(eligible, at, boundaryOpts);
     const control = at === "run_start" && nextWork.kind === "control" ? nextWork.control : null;
     const rows = nextWork.kind === "batch" || nextWork.kind === "control" ? nextWork.rows : [];
     const selectedIds = new Set([...rows.map((row) => row.id), ...(control ? [control.id] : [])]);
-    const [notices, thread] = await Promise.all([
-      deps.notices.peek(threadId),
-      deps.repos.threads.findById(threadId),
-    ]);
-    if (!thread) throw new Error(`Thread not found: ${threadId}`);
     const selectionFields = {
       batch: rows,
       deferred: pendingBatch.filter(
@@ -325,60 +328,15 @@ export function createRuntimeDelivery(
       }));
     }
   }
-  async function selectRunStart(
-    threadId: ThreadId,
-    retryOf: TurnId | undefined,
-    lockHeld: boolean,
-  ) {
-    for (;;) {
-      const selected = await selectForPreparation(threadId, "run_start", !!retryOf);
-      const due = selected.selection.next;
-      if (due.kind !== "switch") {
-        await assertRetryLeaf(threadId, selected.selection.activeLeafTurnId, retryOf);
-        return selected;
-      }
-      if (!lockHeld) return { ...selected, requiresLock: true };
-      await applyDueSwitch(threadId, due.control, retryOf);
-    }
+  async function selectRunStart(threadId: ThreadId, retryOf: TurnId | undefined) {
+    const selected = await selectForPreparation(threadId, "run_start");
+    await assertRetryLeaf(threadId, selected.selection.activeLeafTurnId, retryOf);
+    return selected;
   }
   async function assertRetryLeaf(threadId: ThreadId, leaf: TurnId | null, retryOf?: TurnId) {
     if (!retryOf) return;
     const { latest } = await latestRowAt(deps.repos.turns, leaf);
     if (latest?.id !== retryOf) throw new ReplyRetryUnavailableError(threadId);
-  }
-  async function applyDueSwitch(
-    threadId: ThreadId,
-    control: WriteModeSwitchMessage,
-    retryOf?: TurnId,
-  ) {
-    const thread = await deps.repos.threads.findById(threadId);
-    if (!thread) throw new Error(`Thread not found: ${threadId}`);
-    const mode = control.body.mode;
-    const leaf = thread.activeLeafTurnId as TurnId | null;
-    await assertRetryLeaf(threadId, leaf, retryOf);
-    const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
-    if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
-    const { workArchived } = await deps.workContext.readBinding(threadId);
-    const { turn, block } = writeModeSwitchTurn({
-      threadId,
-      prevTurnId: leaf,
-      position: nextTurnPosition(leafTurn),
-      mode,
-      archived: Boolean(workArchived),
-      controlMessageId: control.id,
-    });
-    await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => {
-      await deps.repos.threads.setAiWriteMode(threadId, mode);
-      inbox.markRunStateChanged(threadId);
-      return {
-        result: undefined,
-        events: [
-          { type: "turn.created" as const, turn },
-          { type: "block.upserted" as const, block },
-        ],
-      };
-    });
-    await ack(threadId, [control.id]);
   }
   type PreparedAdoption<TCurrent> = {
     kind: "adopt";
@@ -476,6 +434,7 @@ export function createRuntimeDelivery(
       prepared,
       runnerKind,
       split:
+        input.retarget ||
         input.current.kind === "placeholder" ||
         prepared.compaction?.kind === "compact" ||
         !!preparationFailure ||
@@ -630,7 +589,8 @@ export function createRuntimeDelivery(
             ),
             prevTurnId: leaf,
             runnerKind: adoption.runnerKind,
-            writeMode: currentTurn.writeMode,
+            workId: (input.retarget ? adoption.selection.thread : currentTurn).workId,
+            draftId: (input.retarget ? adoption.selection.thread : currentTurn).draftId,
             identity: {
               executionId: lease.executionId,
               reservedForUserTurnIds: [
@@ -768,7 +728,11 @@ export function createRuntimeDelivery(
   ): Promise<AdoptedBatch<TCurrent>> {
     return prepareAndCommit({
       lease: input.lease,
-      select: () => selectForPreparation(input.lease.threadId, "boundary"),
+      select: () =>
+        selectForPreparation(input.lease.threadId, "boundary", {
+          ...(input.retarget ? {} : { currentTurn: input.currentTurn }),
+          completing: input.completing,
+        }),
       signal: input.signal,
       prepare: (selection): Promise<PreparedAdoption<TCurrent> | PreparedYield<TCurrent>> =>
         selection.yieldReply ? prepareYield(input) : prepareAdoption(input, selection),
@@ -785,7 +749,7 @@ export function createRuntimeDelivery(
     const { lease } = input;
     const result = await prepareAndCommit({
       lease,
-      select: (lockHeld) => selectRunStart(lease.threadId, input.retryOf, lockHeld),
+      select: () => selectRunStart(lease.threadId, input.retryOf),
       signal: input.signal,
       prepare: input.prepare,
       preparedStillCurrent: async (prepared, currentThread) =>
@@ -868,14 +832,16 @@ export function createRuntimeDelivery(
     }
   }
 
-  async function drainQueuedControls(threadId: ThreadId) {
-    for (;;) {
-      await materializePrefix(threadId);
-      const { eligible } = await eligiblePending(threadId);
-      const dueSwitch = queuedWriteModeSwitch(eligible);
-      if (!dueSwitch) break;
-      await applyDueSwitch(threadId, dueSwitch);
+  async function findLatestAssistantTurn(leaf: TurnId | null): Promise<Turn | null> {
+    const graph = turnGraph(deps.repos.turns);
+    const seen = new Set<string>();
+    let current = leaf ? await graph.findById(leaf) : null;
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      if (current.role === "assistant" && current.forgottenBy == null) return current;
+      current = current.prevTurnId ? await graph.findById(current.prevTurnId as TurnId) : null;
     }
+    return null;
   }
 
   async function runExternalTurn<TResult extends ExternalTurnToolResult>(
@@ -884,38 +850,79 @@ export function createRuntimeDelivery(
     const { threadId } = input;
     const claim = await acquireRunClaim(threadId, input.signal);
     try {
-      const { thread, createdTurn } = await threadLock.withThreadLock(threadId, async () => {
-        await drainQueuedControls(threadId);
-        const liveThread = await deps.repos.threads.findById(threadId);
-        if (!liveThread) throw new Error(`Thread not found: ${threadId}`);
-        const leaf = liveThread.activeLeafTurnId as TurnId | null;
-        const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
-        if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
-        const pendingTurn = createLocalTurn({
-          threadId,
-          position: nextTurnPosition(leafTurn),
-          prevTurnId: leaf,
-          role: "assistant",
-          origin: "assistant",
-          runnerKind: "mcp",
-          writeMode: liveThread.aiWriteMode,
-          status: "pending",
-          metadata: input.metadata ?? null,
-        });
-        const inserted = await deps.repos.turns.create({
-          id: pendingTurn.id,
-          threadId: pendingTurn.threadId,
-          createdAt: pendingTurn.createdAt,
-          prevTurnId: pendingTurn.prevTurnId,
-          role: pendingTurn.role,
-          origin: pendingTurn.origin,
-          runnerKind: pendingTurn.runnerKind,
-          writeMode: pendingTurn.writeMode,
-          status: pendingTurn.status,
-          metadata: pendingTurn.metadata,
-        });
-        return { thread: liveThread, createdTurn: inserted };
-      });
+      const { thread, createdTurn, dividerTurn } = await threadLock.withThreadLock(
+        threadId,
+        async () => {
+          const liveThread = await deps.repos.threads.findById(threadId);
+          if (!liveThread) throw new Error(`Thread not found: ${threadId}`);
+          const leaf = liveThread.activeLeafTurnId as TurnId | null;
+          const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
+          if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
+          const lastAssistant = await findLatestAssistantTurn(leaf);
+          let createdDivider: Turn | null = null;
+          let prevTurn: Turn | null = leafTurn;
+          if (lastAssistant && lastAssistant.draftId !== liveThread.draftId) {
+            const binding = liveThread.draftId
+              ? await deps.workContext.readBinding(
+                  threadId,
+                  liveThread.workId
+                    ? { workId: liveThread.workId, draftId: liveThread.draftId }
+                    : undefined,
+                )
+              : null;
+            const localDivider = createLocalTurn({
+              threadId,
+              position: nextTurnPosition(prevTurn),
+              prevTurnId: prevTurn?.id ?? null,
+              role: "system",
+              origin: "system",
+              status: "complete",
+              metadata: writeTargetSwitchMetadata({
+                draftId: liveThread.draftId,
+                draftLabel: binding?.draftLabel ?? null,
+              }),
+            });
+            createdDivider = await deps.repos.turns.create({
+              id: localDivider.id,
+              threadId: localDivider.threadId,
+              createdAt: localDivider.createdAt,
+              prevTurnId: localDivider.prevTurnId,
+              role: localDivider.role,
+              origin: localDivider.origin,
+              status: localDivider.status,
+              completedAt: localDivider.createdAt,
+              metadata: localDivider.metadata,
+            });
+            prevTurn = createdDivider;
+          }
+          const pendingTurn = createLocalTurn({
+            threadId,
+            position: nextTurnPosition(prevTurn),
+            prevTurnId: prevTurn?.id ?? null,
+            role: "assistant",
+            origin: "assistant",
+            runnerKind: "mcp",
+            workId: liveThread.workId,
+            draftId: liveThread.draftId,
+            status: "pending",
+            metadata: input.metadata ?? null,
+          });
+          const inserted = await deps.repos.turns.create({
+            id: pendingTurn.id,
+            threadId: pendingTurn.threadId,
+            createdAt: pendingTurn.createdAt,
+            prevTurnId: pendingTurn.prevTurnId,
+            role: pendingTurn.role,
+            origin: pendingTurn.origin,
+            runnerKind: pendingTurn.runnerKind,
+            workId: pendingTurn.workId,
+            draftId: pendingTurn.draftId,
+            status: pendingTurn.status,
+            metadata: pendingTurn.metadata,
+          });
+          return { thread: liveThread, createdTurn: inserted, dividerTurn: createdDivider };
+        },
+      );
 
       let toolResult: TResult | undefined;
       let toolResultBlockId: TurnBlockId | undefined;
@@ -972,6 +979,7 @@ export function createRuntimeDelivery(
           : null;
         toolResultBlockId = toolResultBlock?.id as TurnBlockId | undefined;
         const events: OrchestratorEvent[] = [
+          ...(dividerTurn ? [{ type: "turn.created" as const, turn: dividerTurn }] : []),
           { type: "turn.created", turn: { ...createdTurn, blocks: [] } },
           { type: "block.upserted", block: toolUseBlock },
           ...(toolResultBlock ? [{ type: "block.upserted" as const, block: toolResultBlock }] : []),
@@ -990,7 +998,6 @@ export function createRuntimeDelivery(
           await deps.repos.threads.updateCost(threadId, "0", 1);
           return { result: completedTurn, events };
         });
-        await threadLock.withThreadLock(threadId, () => drainQueuedControls(threadId));
       }
 
       if (hasError) throw executionError;
@@ -1009,26 +1016,6 @@ export function createRuntimeDelivery(
       withThreadLock: threadLock.withThreadLock,
       findMessage: inbox.findMessage,
       enqueue,
-      enqueueWithoutWake: inbox.enqueue,
-      async enqueueSettled(draft, cancelledIds) {
-        const message = await inbox.enqueue(draft);
-        await ack(draft.threadId, [...cancelledIds, message.id]);
-      },
-      selectPending: inbox.selectPending,
-      async threadWriteMode(threadId) {
-        const thread = await deps.repos.threads.findById(threadId);
-        if (!thread) throw new Error(`Thread not found: ${threadId}`);
-        return thread.aiWriteMode;
-      },
-      async setWorkDefault(threadId, mode) {
-        const thread = await deps.repos.threads.findById(threadId);
-        if (thread?.workId)
-          await deps.writeModeSwitch.setWorkDefault(
-            thread.workId as WorkId,
-            mode,
-            thread.projectId,
-          );
-      },
       findControlTurn: (id, controlId) => deps.repos.turns.findByControlId(id, controlId),
       findTurn: (turnId) => deps.repos.turns.findById(turnId),
       async createAnchoredCompaction({ threadId, controlId, targetTurn, instructions }) {
@@ -1082,24 +1069,7 @@ export function createRuntimeDelivery(
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
-      // Only an external MCP log applies a writer's switch at once: it has no reply to wait for,
-      // and its pure reads never drain the queue. A held claim means an external turn is running;
-      // its own drain picks the switch up.
-      async applyWriteModeIfIdle(threadId) {
-        const thread = await deps.repos.threads.findById(threadId);
-        if (!thread || readMcpChangeLog(thread.metadata) === null) return;
-        const claim = await deps.runClaim.hold(threadId);
-        if (!claim) return;
-        try {
-          await drainQueuedControls(threadId);
-        } finally {
-          await claim.release();
-        }
-      },
     }),
-    async yieldsAtBoundary(threadId: ThreadId) {
-      return next((await eligiblePending(threadId)).eligible, "boundary").kind === "yield";
-    },
     retireOrphanedReply: settlement.retireOrphanedReply,
     clearOrphanedTurn: settlement.clearOrphanedTurn,
     settleStaleExecution: settlement.settleStaleExecution,
@@ -1155,7 +1125,10 @@ export function createRuntimeDelivery(
         const receipt = await leaseStore.lockReceipt(input.lease);
         const cause = settlement.closeCause(input, receipt);
         if (input.continueOnPending && cause.kind === "success") {
-          const { selection } = await selectForPreparation(threadId, "boundary");
+          const { selection } = await selectForPreparation(threadId, "boundary", {
+            currentTurn: input.currentTurn,
+            completing: true,
+          });
           if (selection.batch.some((message) => message.intent === "message")) {
             return { kind: "continue" as const };
           }

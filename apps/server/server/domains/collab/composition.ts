@@ -156,10 +156,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     }),
     onForkPendingChanged: async (projectId, draftId, inOriginList) => {
       if (inOriginList)
-        deps.workProjectionMutation.recountAtCommit(
-          projectId,
-          await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
-        );
+        deps.workProjectionMutation.recountAtCommit(projectId, { drafts: [draftId] });
       else deps.workProjectionMutation.liveChangedUnder([draftId]);
     },
     onForkDeleted: (room) => modelEvidence.forgetFrontiers({ room: loroRoomName(room) }),

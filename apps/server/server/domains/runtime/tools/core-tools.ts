@@ -26,7 +26,6 @@ import {
   type ToolContentPart,
 } from "@meridian/contracts/threads";
 import {
-  aiWriteModeSchema,
   INVALID_WORK_NAME,
   normalizeWorkGoal,
   normalizeWorkName,
@@ -86,6 +85,11 @@ const WorkGoalSchema = z.string().nullable().transform(normalizeWorkGoal);
 
 const WorkStatusSchema = z.string().nullable().transform(normalizeWorkStatus);
 
+export const DraftRefSchema = z.preprocess(
+  (value) => (typeof value === "number" ? String(value) : value),
+  z.string().trim().min(1),
+);
+
 const WORK_FIELDS = {
   list: { optional: ["archived", "verbose"] },
   show: { required: ["work"], optional: ["verbose"] },
@@ -94,8 +98,12 @@ const WORK_FIELDS = {
   archive: { required: ["work"], note: "chats continue; blocks switching to it" },
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files" },
-  switch: { optional: ["work"], note: "omit, null or none for no current Work" },
-  write_mode: { required: ["mode"], note: "draft or direct (auto-apply)" },
+  switch: { optional: ["work"], note: 'omit or "none" for No Work; lands on Auto-apply' },
+  write_into: {
+    required: ["target"],
+    note: '"auto" (Auto-apply), "new" (new draft), or a draft number/name',
+  },
+  drafts: { optional: [], note: "list drafts in the current Work" },
 } as const;
 
 const workCommands = Object.entries(WORK_FIELDS);
@@ -103,7 +111,8 @@ const workCommandDescription = workCommands
   .map(([command, fields]) => {
     const required =
       "required" in fields ? fields.required.filter((field) => field !== "work") : [];
-    const optional = "optional" in fields ? [`[${fields.optional.join(", ")}]`] : [];
+    const optional =
+      "optional" in fields && fields.optional.length > 0 ? [`[${fields.optional.join(", ")}]`] : [];
     const note = "note" in fields ? [`(${fields.note})`] : [];
     return [command, ...required, ...optional, ...note].join(" ");
   })
@@ -124,7 +133,9 @@ const WorkInputSchema = z.strictObject({
   status: WorkStatusSchema.optional().describe(
     "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
   ),
-  mode: aiWriteModeSchema.optional().describe("AI write mode (direct = auto-apply)."),
+  target: DraftRefSchema.optional().describe(
+    'Write target for this chat: "auto" (Auto-apply), "new" (new draft), draft number (e.g. "2" or "Draft 2"), or unique draft name. Required for write_into.',
+  ),
   archived: z.boolean().optional().describe("List archived instead of active."),
   verbose: z.boolean().optional().describe("Add dates."),
 });
@@ -483,14 +494,16 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "work",
-        description: "Manage the project's Works and set this chat's current Work.",
+        description:
+          "Manage this Space's Works, drafts, and this chat's write target. In a chat, switch and write_into change where this chat writes; the result says when that applies.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
       historySummary: workHistorySummary,
       sequential: true,
-      timeoutMs: 30_000,
+      // No timeout: a timed-out call returns before its placement settles, and the loop would
+      // run the rest of the batch on the old target. The handler is short DB work only.
       renderResult: renderAsText(renderWorkResult),
     },
     {

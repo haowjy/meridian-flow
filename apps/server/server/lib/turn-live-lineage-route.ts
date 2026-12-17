@@ -44,8 +44,10 @@ export async function handleTurnLiveLineageRequest(
 ): Promise<ListTurnLiveLineageResponse> {
   const threadId = requireRequestId(input.threadId, "threadId") as ThreadId;
   const turnId = requireRequestId(input.turnId, "turnId") as TurnId;
-  await requireThreadOwner({ threads: deps.threads }, threadId, input.userId);
-  const [visibleDocuments, receipt] = await Promise.all([
+  const thread = await requireThreadOwner({ threads: deps.threads }, threadId, input.userId, {
+    read: true,
+  });
+  const [visibleDocuments, rawReceipt] = await Promise.all([
     deps.documentSync.listEditedDocumentsForTurn(threadId, turnId).then((documents) =>
       filterAccessibleLiveLineageDocuments(deps, {
         documents,
@@ -54,6 +56,15 @@ export async function handleTurnLiveLineageRequest(
     ),
     getTurnReceiptChip(deps, { threadId, turnId }),
   ]);
+  const receipt =
+    rawReceipt && thread.userId !== input.userId
+      ? {
+          ...(rawReceipt.drafts ? { drafts: rawReceipt.drafts } : {}),
+          control: "view_change" as const,
+          ...(rawReceipt.undone ? { undone: rawReceipt.undone } : {}),
+          ...(rawReceipt.compacted ? { compacted: rawReceipt.compacted } : {}),
+        }
+      : rawReceipt;
   return {
     documents: visibleDocuments.length
       ? inTreeOrder(visibleDocuments).map(serializeLineageRow)

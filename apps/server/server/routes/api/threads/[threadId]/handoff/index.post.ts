@@ -31,7 +31,6 @@ export default defineEventHandler(async (event) => {
         agentCatalog: app.agentCatalog,
         agentRevisions: app.agentRevisions,
         eventWriter: app.journalWriter,
-        effectiveWriteMode: (id) => app.delivery.effectiveWriteMode(id),
       },
       {
         id: body.id,

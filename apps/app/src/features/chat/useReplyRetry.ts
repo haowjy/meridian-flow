@@ -21,7 +21,7 @@ export function optimisticRetryReply(input: { id: string; failed: Turn; createdA
     prevTurnId: failed.id,
     role: "assistant",
     origin: "assistant",
-    writeMode: failed.writeMode,
+    draftId: failed.draftId,
     status: "pending",
     promptBakeId: null,
     finishReason: null,

@@ -1,7 +1,7 @@
 import type { CommandId, DraftId, ProjectId, UserId, WorkId } from "@meridian/contracts";
 import { isDraftId } from "@meridian/contracts";
 import type { CommandKind } from "@meridian/contracts/commands";
-import type { DraftCommandResult, WorkDraft, WorkDraftsResponse } from "@meridian/contracts/drafts";
+import type { DraftCommandResult, WorkDraftsResponse } from "@meridian/contracts/drafts";
 import { createError } from "nitro/h3";
 import { requireWorkOwner } from "../domains/projects/index.js";
 import type { AppServices } from "./app.js";
@@ -53,10 +53,11 @@ export async function runDraftCommand(
   effect: (
     work: { id: WorkId; projectId: ProjectId },
     body: Record<string, unknown>,
-  ) => Promise<WorkDraft | null>,
+  ) => Promise<Omit<DraftCommandResult, "status"> & { reversal?: unknown }>,
 ): Promise<DraftCommandResult> {
   const work = await ownedWork(app, input.workId, input.userId, "edit");
   const { commandId, body } = splitCommandBody(input.rawBody);
+  let reversal: unknown;
   return runRouteCommand<DraftCommandResult>(
     app.commands,
     {
@@ -67,11 +68,16 @@ export async function runDraftCommand(
       selectors: { workId: work.id, draftId: input.draftId ?? null },
       body,
     },
-    async () => ({
-      status: "done",
-      draft: await effect({ id: work.id as WorkId, projectId: work.projectId as ProjectId }, body),
-    }),
+    async () => {
+      const { reversal: stored, ...publicResult } = await effect(
+        { id: work.id as WorkId, projectId: work.projectId as ProjectId },
+        body,
+      );
+      reversal = stored;
+      return { status: "done", ...publicResult };
+    },
     () => undefined,
+    () => reversal,
   );
 }
 

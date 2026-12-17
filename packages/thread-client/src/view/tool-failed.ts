@@ -1,5 +1,5 @@
 import { isToolNotRunResult, isToolStoppedResult } from "@meridian/contracts/protocol";
-import { isNotesStepHeldResult } from "@meridian/contracts/threads";
+import { heldCallReason } from "@meridian/contracts/threads";
 import type { ToolView } from "./group-delivery-segments";
 import { threadMessageRow } from "./thread-message-result";
 import {
@@ -15,7 +15,7 @@ import {
 export function toolFailed(tool: ToolView): boolean {
   if (tool.status !== "complete") return false;
   if (
-    isNotesStepHeldResult(tool.result) ||
+    heldCallReason(tool.result) !== null ||
     isToolNotRunResult(tool.result) ||
     isToolStoppedResult(tool.result)
   ) {

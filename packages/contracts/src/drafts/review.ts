@@ -72,7 +72,10 @@ export interface DraftItem {
 export interface DocumentDraftHint {
   draftId: DraftId;
   itemKey: DraftItemKey;
-  label: string | null;
+  workId: string;
+  /** The Work's name; a Work holds several drafts, so `draftName` says which one. */
+  workName: string;
+  draftName: string;
   tree: { movedTo: { scheme: ProjectContextTreeScheme; path: string } } | { deleted: true } | null;
 }
 

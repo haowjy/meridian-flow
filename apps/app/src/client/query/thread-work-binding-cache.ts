@@ -9,7 +9,7 @@ type ThreadWorkBinding = {
   threadId: string;
   workId: string | null;
   title?: string;
-  draftId?: DraftId;
+  draftId?: DraftId | null;
 };
 
 export function patchThreadWorkBinding(
@@ -23,12 +23,24 @@ export function patchThreadWorkBinding(
   notifyManager.batch(() => {
     patchChatRow(client, projectId, threadId, {
       workId,
-      threadListItem: (row) => ({ ...row, workId, work: workOf(row.work) }),
+      threadListItem: (row) => ({
+        ...row,
+        workId,
+        work: workOf(row.work),
+        ...(draftId !== undefined ? { draftId } : {}),
+      }),
       projectChatItem: (row) => ({ ...row, work: workOf(row.work) }),
     });
     client.setQueryData<ThreadSnapshotResponse>(threadQueryKeys.snapshot(threadId), (current) =>
       current
-        ? { ...current, thread: { ...current.thread, workId, ...(draftId ? { draftId } : {}) } }
+        ? {
+            ...current,
+            thread: {
+              ...current.thread,
+              workId,
+              ...(draftId !== undefined ? { draftId } : {}),
+            },
+          }
         : current,
     );
   });

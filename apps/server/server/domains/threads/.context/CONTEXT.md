@@ -14,8 +14,7 @@ Exactly one primary Work membership is active; No Work is a real Work.
 
 ## Chat visibility
 
-Sharing covers the entire lineage because it shares Scratch. Each chat can
-also share access to the No Work draft it names. Only the creator can send (Space edit access still applies) and a fork of
+Every read of a chat, draft, or named Work goes through [Space visibility](../../../shared/space-visibility.ts) (`canViewChat`, `canViewDraft`, `canViewWork`, and their SQL equivalents); never check `threads.visibility` or `created_by_user_id` inline in a route or query. Sharing covers the entire lineage because it shares Scratch. Only the creator can send (Space edit access still applies) and a fork of
 a shared chat is always private, keeping who pays, whose `~/` is accessed, and
 whose MCP sign-ins run tied to one account ([Space Sharing][kb-sharing]). A
 collaborator's fork takes only the settled prefix and a fresh bake (never the
@@ -35,34 +34,23 @@ forks re-root; spawns and private forks copy the source root. Don't guess a
 missing root. It governs lineage visibility, message grants, restoration
 and purge, and the cascade FK could delete the chat with a different root.
 
-Every chat names its own draft. Forks, Handoffs and subagents inherit the
-source chat’s draft unless their creator chooses another.
-For a Handoff that is the chat the writer acted on, not the cutoff owner. A
-collaborator's fork of a shared chat gets a fresh draft in No Work and uses the
-Work's default draft in a named Work. In No Work the fork leaves the source's
-draft behind, just as it leaves Scratch and edit targets behind. The client picks the draft and sends it, so the
-optimistic chat and the server agree from the first frame.
+`threads.draft_id` is nullable everywhere: `NULL` means Auto-apply (edits land
+directly in Live) and a non-null `DraftId` names a live draft of the chat's Work.
+New Works start with zero drafts, and new chats start on Auto-apply via
+`initialWriteTargetForWork` (drafts are opt-in and Draft 1 is created lazily on
+first need). Forks (including collaborator forks), Handoffs, and subagents keep
+the source chat's Work and draft via `inheritedPlacement` when the source is in a named
+Work, the draft is still living, and the caller can write it (`edit`/`owner`),
+falling back to Auto-apply otherwise (for a Handoff the source is the chat the
+writer acted on, not the cutoff owner; for a spawn an explicit `draft` arg
+overrides). Moving a chat to another Work or to No
+Work resets `draft_id` to `NULL` (`writeTargetAfterWorkMove`) while leaving
+pending edits in the source Work's draft.
 
-In No Work several chats can name one draft, and three separate rules
-read them:
-
-- **Audience** (`DraftAudience` in `shared/draft-owner.ts`): an account sees the
-  draft when some chat naming it is shared with the Space or was created by that
-  account, and writes it only as such a creator. Every check of who may see or
-  write a No Work draft (grants, review routes, trash holds, wake hints, pending
-  counts, tree connections) uses this rule, never only the label chat’s visibility, so
-  sharing any chat on the draft shares its pending edits. Draft rooms are keyed
-  by the draft, not the label. The `threads` trigger notifies both the old and
-  new draft keys when a chat changes which draft it names. Do not publish
-  lineage or draft changes from application writes. Nothing ensures every chat
-  naming a draft has one creator; the rule doesn't rely on it.
-- **Label** (`draftLabelSql`): the earliest live primary chat naming the draft,
-  or the earliest naming chat if none qualifies. Trash and restore can change this label.
-- **Liveness**: a No Work draft stays editable while any live chat names it.
-  Scratch still follows the lineage. No Work chats cannot pick another No Work
-  draft: changing the only namer would otherwise hide pending edits.
-
-The draft stays writable until every chat naming it is in Trash.
+The Work binding stored in prompt bakes, workspace-update turns, and pinned on
+each assistant turn (`turns.{work_id,draft_id}`) carries `workId` and `draftId`
+(`ThreadWorkBinding`), so a running reply stays consistent with what the model
+was shown even if the chat's Work or write target changes mid-reply.
 
 ## Prompt lifetime
 
@@ -71,7 +59,7 @@ Agent. The declared tool array can't reconstruct held access: deferred
 definitions and connection grants are separate. Tool updates replace held
 access, not the bake; failed and stopped replies don't carry announcements
 forward. Setup sync compares the active branch's effective bake and later
-update turns against current Work and write mode so switching branches stays in
+update turns against current Work and write target so switching branches stays in
 sync without rebaking; older rows written before context hashes exist fall back
 to Work and draft identity. Keep requested
 and resolved model setup separate so previews can describe the request

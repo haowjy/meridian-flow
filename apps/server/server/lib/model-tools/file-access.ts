@@ -32,17 +32,28 @@ export async function agentPrincipal(
   context: ResolvedModelContextPort,
   execution: ThreadExecutionContext,
 ): Promise<Principal> {
-  const thread = context.resolution.thread;
+  const { thread, primaryWork } = context.resolution;
   return {
     accountId: thread.userId as Principal["accountId"],
     agent: {
       projectId: thread.projectId as ProjectId,
       chain: await deps.readAgentChain(thread.id as ThreadId),
-      draftOwner: {
-        draftId: execution.draftId,
-        handle: execution.scope.workHandle,
-      },
-      writeMode: execution.aiWriteMode,
+      writeTarget: execution.draftId
+        ? {
+            draftId: execution.draftId,
+            handle: execution.scope.workHandle,
+          }
+        : null,
+      askDraft: primaryWork?.draftId
+        ? {
+            draftId: primaryWork.draftId,
+            handle: execution.scope.workHandle,
+          }
+        : null,
+      askWork:
+        primaryWork && !primaryWork.isNoWork
+          ? { workId: primaryWork.id, handle: execution.scope.workHandle }
+          : null,
     },
   };
 }
@@ -53,7 +64,7 @@ export async function keptDraft(
   documentId: string,
   execution: ThreadExecutionContext,
 ): Promise<FileDestination | null> {
-  if (grant.facts.mount.mode !== "draftable") return null;
+  if (grant.facts.mount.mode !== "draftable" || !execution.draftId) return null;
   const draft = execution.draftId;
   const drafts = await deps.drafts.draftReview.list({ draft });
   return drafts.some((row) => row.documentId === documentId)
@@ -195,9 +206,16 @@ export async function containerReadonly(
 ): Promise<boolean | undefined> {
   const target = await threadContainerTarget(context.resolution, path);
   if (!target) return undefined;
-  const grant = at
-    ? await deps.fileAccess.authorizeAt(principal, target, at, "edit")
-    : await deps.fileAccess.authorize(principal, target, "edit");
+  const destination: FileDestination =
+    at ??
+    (principal.agent?.writeTarget
+      ? {
+          kind: "draft",
+          draftId: principal.agent.writeTarget.draftId,
+          ownerHandle: principal.agent.writeTarget.handle,
+        }
+      : { kind: "live" });
+  const grant = await deps.fileAccess.authorizeAt(principal, target, destination, "edit");
   return isFileAccessDenied(grant);
 }
 

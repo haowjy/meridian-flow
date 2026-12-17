@@ -1,5 +1,5 @@
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
-import type { OwnerFate } from "../../../shared/draft-owner.js";
+import type { OwnerFate } from "../../../shared/chat-drafts.js";
 import type { Result } from "../../../shared/result.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {

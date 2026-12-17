@@ -7,8 +7,7 @@
   admission lookup or retirement can confirm rejection of the submission ID.
   An attempt's HTTP error, including a 429 before admission, says nothing about
   an earlier request. The next pass looks up the same ID and posts only on
-  `not-seen`. Creation and write-mode switches replay their idempotent POST;
-  a switch only releases later messages after a decoded answer for its ID.
+  `not-seen`. Creation replays its idempotent POST.
 - An unanswered attempt releases the lock and shows “Waiting to send.” The
   mounted pane backs off from 2 seconds to 1 minute. Reconnect, focus and
   coming online can wake it early, but never before `Retry-After`. New sends
@@ -37,7 +36,5 @@
 - Storage events that change only occurrence metadata rebuild the view and don't
   wake another replay; another tab starting an attempt isn't evidence that it
   failed. Command additions, removals or state changes can wake it.
-- Unsaved switches keep their mode, order and occurrence in the owner until
-  retried or withdrawn, because those facts can't survive refused browser storage.
 - Pane disposal fences only that pane's recovery session. Account disposal
   invalidates admissions.

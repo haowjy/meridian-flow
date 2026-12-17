@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { reasoningLevelSchema } from "../agents/execution-knobs.js";
-import { aiWriteModeSchema } from "../works/ai-write-mode.js";
 
 export const threadOverridesSchema = z.strictObject({
   model: z.string().min(1).nullable(),
@@ -17,8 +16,6 @@ export const threadSchema = z.object({
   visibility: threadVisibilitySchema.optional(),
   projectId: z.string().min(1),
   workId: z.string().nullable(),
-  aiWriteMode: aiWriteModeSchema,
-  effectiveAiWriteMode: aiWriteModeSchema,
   userId: z.string().min(1),
   kind: z.enum(["primary", "subagent"]),
   title: z.string().nullable(),
@@ -36,7 +33,7 @@ export const threadSchema = z.object({
   originType: z.enum(["spawn", "handoff", "fork"]).nullable().optional(),
   originTurnId: z.string().nullable().optional(),
   rootThreadId: z.string().min(1),
-  draftId: z.string().min(1),
+  draftId: z.string().min(1).nullable(),
   spawnDepth: z.number().int().nonnegative(),
   spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable(),
   totalCostUsd: z.string(),

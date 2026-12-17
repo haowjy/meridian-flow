@@ -1,6 +1,6 @@
 import { parseToolAddress } from "@meridian/contracts/address";
 import { isToolNotRunResult, isToolStoppedResult } from "@meridian/contracts/protocol";
-import { isNotesStepHeldResult } from "@meridian/contracts/threads";
+import { heldCallReason } from "@meridian/contracts/threads";
 import type { ToolView } from "./group-delivery-segments";
 import {
   documentTarget,
@@ -49,7 +49,7 @@ export function countFoldTools(tools: readonly ToolView[]): FoldToolCounts {
 
   for (const tool of tools) {
     if (
-      isNotesStepHeldResult(tool.result) ||
+      heldCallReason(tool.result) !== null ||
       isToolNotRunResult(tool.result) ||
       isToolStoppedResult(tool.result)
     ) {

@@ -8,18 +8,12 @@ export function createInMemoryDraftStore(
   return {
     async ownerOf(draftId) {
       const entry = rows.get(draftId);
-      return entry ? { draft: entry.draft, handle: null, audience: null } : null;
+      return entry ? { draft: entry.draft, handle: null } : null;
     },
     readForWrite: async (draftId) => rows.get(draftId)?.draft ?? null,
     byIds: async (draftIds) => draftIds.flatMap((id) => rows.get(id)?.draft ?? []),
-    async namedBy({ workId, threadIds }) {
-      const purged = new Set(threadIds);
-      return entries.flatMap(({ draft, threadIds: naming }) =>
-        draft.workId === workId ||
-        (draft.workId === null && naming?.length && naming.every((id) => purged.has(id)))
-          ? [draft.id as DraftId]
-          : [],
-      );
+    async namedBy({ workId }) {
+      return entries.flatMap(({ draft }) => (draft.workId === workId ? [draft.id as DraftId] : []));
     },
   };
 }

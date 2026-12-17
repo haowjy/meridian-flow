@@ -135,7 +135,6 @@ const createResponse = await fetch(new URL("/api/threads", serverUrl), {
     projectId,
     workId,
     title: "Smoke thread",
-    aiWriteMode: "direct",
     agentSelection,
     overrides: NO_OVERRIDES,
   } satisfies CreateThreadRequest),
@@ -232,7 +231,10 @@ const [project] = await db.select().from(projects).where(eq(projects.id, project
 if (!thread) throw new Error("thread missing after POST");
 if (thread.activeLeafTurnId !== assistantTurn.id) throw new Error("active leaf did not advance");
 if (thread.turnCount !== 1) throw new Error(`turn_count=${thread.turnCount}, expected 1`);
-if (createdTurns.length !== 2) throw new Error(`turn rows=${createdTurns.length}, expected 2`);
+const conversationalTurns = createdTurns.filter((turn) => turn.role !== "system");
+if (conversationalTurns.length !== 2) {
+  throw new Error(`conversational turn rows=${conversationalTurns.length}, expected 2`);
+}
 const userBlock = createdBlocks.find((block) => block.turnId === postBody.userTurnId);
 const assistantTextBlock = createdBlocks.find(
   (block) => block.turnId === assistantTurn.id && block.blockType === "text",

@@ -1,12 +1,14 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import type { ProjectId, UserId } from "@meridian/contracts";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 
 export interface FlowMcpScope {
   userId: UserId;
   projectId: ProjectId;
   threadId: ThreadId;
   turnId: TurnId;
+  workBinding?: ThreadWorkBinding;
 }
 
 export interface FlowMcpTokens {

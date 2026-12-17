@@ -34,7 +34,6 @@ have it:
 | Connection tool pin | Whether the current address still needs a listing, has a pin, or has no pin | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#tool-selection-and-pin) |
 | Provider credential status | Last known acceptance state of a writer's saved API key, version-pinned | [providers](../../apps/server/server/domains/providers/.context/state-machines.md) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
-| No Work draft | Whether a No Work draft is live or frozen | [threads](../../apps/server/server/domains/threads/.context/state-machines.md#no-work-draft) |
 | Work archive, Work delete | Whether a Work is available | [projects](../../apps/server/server/domains/projects/.context/state-machines.md) |
 | Stripe refund | The furthest status the ledger has seen for one refund | [billing](../../apps/server/server/domains/billing/.context/state-machines.md) |
 | Import, import entry | An import job and each file in it | [import](../../apps/server/server/domains/import/.context/state-machines.md) |
@@ -74,7 +73,7 @@ have it:
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
 | Composer toolbar | Which toolbar surface is open, and whether it is locked | [composer-toolbar](../../apps/app/src/features/chat/composer/toolbar/.context/state-machines.md) |
 | Composer Work binding | One chat’s optimistic Work change while its request runs | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding) |
-| Queued control | One compaction or write-mode switch waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
+| Queued control | One compaction waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Fork and handoff creation | A chat created from another, before the server has it | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Message edit | Whether the composer is editing an earlier writer message or compaction divider (`idle`, `editing`, `submitting`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#message-edit) |
 | Branch switch | One version switch request (`idle`, `switching`, `uncertain`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#branch-switch) |

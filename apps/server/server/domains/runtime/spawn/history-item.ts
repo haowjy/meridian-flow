@@ -9,8 +9,9 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import {
+  type HeldCallReason,
+  heldCallReason,
   isConversationTurn,
-  isNotesStepHeldResult,
   toolContentText,
 } from "@meridian/contracts/threads";
 import { classifyHistoryItem } from "../../threads/index.js";
@@ -20,6 +21,11 @@ import { orderLikeSchema } from "./history-call-line.js";
 import type { HistoryTurn } from "./history-result.js";
 
 export type HistoryInclude = "tools" | "system_prompt" | "timestamps";
+
+const HELD_SUMMARY: Record<HeldCallReason, string> = {
+  notes_step: "not run before compaction",
+  write_target_changed: "not run: the write target changed",
+};
 
 const stringify = (value: JsonValue | undefined) =>
   typeof value === "string" ? value : JSON.stringify(value ?? null);
@@ -125,11 +131,11 @@ export function describeBlock(input: {
     const isError = result?.isError === true;
     const modelContent = (result?.content ?? []) as unknown as ToolContentPart[];
     const typed = result?.result as JsonValue | undefined;
-    const held = isNotesStepHeldResult(typed);
+    const held = heldCallReason(typed);
     const summary = !result
       ? undefined
       : held
-        ? "not run before compaction"
+        ? HELD_SUMMARY[held]
         : isError
           ? failureCode(typed)
           : registration?.historySummary?.(args, typed ?? null);

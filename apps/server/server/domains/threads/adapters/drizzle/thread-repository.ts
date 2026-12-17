@@ -8,21 +8,13 @@ import type {
   ThreadKind,
 } from "@meridian/contracts/threads";
 import { formatThreadRef, NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
-  and,
-  asc,
-  desc,
-  eq,
-  getTableColumns,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
-import { type ChatDraftIntent, resolveChatDraft } from "../../../../shared/draft-owner.js";
+  type ChatDraftIntent,
+  type DraftCreationNotifier,
+  resolveChatDraft,
+} from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -30,7 +22,8 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
-import { memberRoleSql, spaceAccessFor } from "../../../../shared/space-membership.js";
+import { memberRoleSql } from "../../../../shared/space-membership.js";
+import { chatVisibleToSql } from "../../../../shared/space-visibility.js";
 import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import { normalizeThreadCreate } from "../../domain/thread-create.js";
@@ -78,22 +71,10 @@ const agentName = sql<string | null>`(
   WHERE ${schema.threadAgentBindings.threadId} = ${schema.threads}.${sql.identifier("id")}
 )`;
 
-const pendingWriteMode = sql<AiWriteMode | null>`(
-  SELECT ${schema.threadInboxMessages.body}->>'mode'
-  FROM ${schema.threadInboxMessages}
-  WHERE ${schema.threadInboxMessages.threadId} = ${schema.threads}.${sql.identifier("id")}
-    AND ${schema.threadInboxMessages.deliveredAt} IS NULL
-    AND ${schema.threadInboxMessages.intent} = 'control'
-    AND ${schema.threadInboxMessages.body}->>'kind' = 'write_mode'
-  ORDER BY ${schema.threadInboxMessages.seq}
-  LIMIT 1
-)`;
-
 const threadColumns = {
   ...getTableColumns(schema.threads),
   agentDefinitionRevisionId,
   agentName,
-  pendingWriteMode,
 };
 
 type ThreadListRow = typeof schema.threads.$inferSelect & {
@@ -164,14 +145,14 @@ export async function writeThreadCostRecompute(db: DrizzleDb, id: ThreadId) {
 
 async function insertThreadRow(
   db: DrizzleDatabase,
-  values: Omit<typeof schema.threads.$inferInsert, "ref" | "kind" | "aiWriteMode" | "draftId"> & {
+  values: Omit<typeof schema.threads.$inferInsert, "ref" | "kind" | "draftId"> & {
     kind: ThreadKind;
-    aiWriteMode: AiWriteMode;
   },
   options: {
     ignoreIdConflict?: boolean;
     workId?: string | null;
     draftIntent: ChatDraftIntent;
+    workProjection?: DraftCreationNotifier;
   },
 ) {
   return runInDrizzleTransaction(
@@ -193,13 +174,19 @@ async function insertThreadRow(
         projectId: values.projectId,
         userId: values.createdByUserId,
         intent: options.draftIntent,
+        notify: options.workProjection,
       });
       const { threads } = schema;
       const visibility =
         values.rootThreadId && values.rootThreadId !== values.id
           ? sql`(select ${threads.visibility} from ${threads} where ${threads.id} = ${values.rootThreadId})`
           : "private";
-      const insert = activeDb.insert(threads).values({ ...values, draftId, ref, visibility });
+      const insert = activeDb.insert(threads).values({
+        ...values,
+        draftId,
+        ref,
+        visibility,
+      });
       const [created] = options.ignoreIdConflict
         ? await insert.onConflictDoNothing({ target: schema.threads.id }).returning(threadColumns)
         : await insert.returning(threadColumns);
@@ -214,11 +201,13 @@ export function createDrizzleThreadRepository(
     chatStateReader?: ChatStateReader;
     lineageScratch: LineageScratchLifecycle;
     chatHints?: ChatHintPublisher;
+    workProjection?: DraftCreationNotifier;
   },
 ): ThreadRepository & SubagentThreadFactory & DerivedPrimaryThreadFactory {
   const chatStateReader = options.chatStateReader ?? createDrizzleChatStateReader(db);
   const lineageScratch = options.lineageScratch;
   const chatHints = options.chatHints ?? NOOP_CHAT_HINT_PUBLISHER;
+  const workProjection = options.workProjection;
   return {
     async create(input: CreateThreadInput) {
       const normalized = normalizeThreadCreate(input);
@@ -230,7 +219,6 @@ export function createDrizzleThreadRepository(
           projectId: input.projectId as ProjectId,
           createdByUserId: input.userId as string,
           kind: normalized.kind,
-          aiWriteMode: input.aiWriteMode,
           modelOverride: input.overrides?.model ?? null,
           effortOverride: input.overrides?.effort ?? null,
           title: normalized.title,
@@ -242,9 +230,8 @@ export function createDrizzleThreadRepository(
         },
         {
           workId: input.workId,
-          draftIntent: input.draftId
-            ? { kind: "pick", draftId: input.draftId }
-            : { kind: "workDefault" },
+          draftIntent: input.draftId ?? null,
+          workProjection,
         },
       );
       if (!row) throw new Error("Failed to create thread");
@@ -260,7 +247,6 @@ export function createDrizzleThreadRepository(
           projectId: thread.projectId as ProjectId,
           createdByUserId: thread.userId,
           kind: thread.kind,
-          aiWriteMode: thread.aiWriteMode,
           title: thread.title ?? "",
           initialPromptBakeId: thread.initialPromptBakeId ?? null,
           parentThreadId: thread.parentThreadId,
@@ -270,7 +256,7 @@ export function createDrizzleThreadRepository(
           spawnStatus: thread.spawnStatus,
           spawnDepth: thread.spawnDepth,
         },
-        { workId: thread.workId, draftIntent: input.draftIntent },
+        { workId: thread.workId, draftIntent: input.draftIntent, workProjection },
       );
       if (!row) throw new Error("Failed to create subagent thread");
       chatHints.publishChatRow(row.id as ThreadId);
@@ -285,7 +271,6 @@ export function createDrizzleThreadRepository(
           projectId: thread.projectId as ProjectId,
           createdByUserId: thread.userId,
           kind: "primary",
-          aiWriteMode: thread.aiWriteMode,
           title: thread.title ?? "",
           initialPromptBakeId: thread.initialPromptBakeId ?? null,
           parentThreadId: thread.parentThreadId,
@@ -300,6 +285,7 @@ export function createDrizzleThreadRepository(
           ignoreIdConflict: true,
           workId: thread.workId,
           draftIntent: input.draftIntent,
+          workProjection,
         },
       );
       if (row) {
@@ -425,11 +411,15 @@ export function createDrizzleThreadRepository(
           and(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
+            isNull(schema.projects.deletedAt),
             visibleMcpChangeLogSql({
               turnCount: schema.threads.turnCount,
               metadata: schema.threads.metadata,
             }),
-            spaceAccessFor(userId),
+            chatVisibleToSql(schema.projects.id, userId, {
+              visibility: schema.threads.visibility,
+              createdByUserId: schema.threads.createdByUserId,
+            }),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
@@ -451,11 +441,11 @@ export function createDrizzleThreadRepository(
               turnCount: schema.threads.turnCount,
               metadata: schema.threads.metadata,
             }),
-            spaceAccessFor(actorUserId),
-            or(
-              eq(schema.threads.visibility, "space"),
-              eq(schema.threads.createdByUserId, actorUserId),
-            ),
+            isNull(schema.projects.deletedAt),
+            chatVisibleToSql(schema.projects.id, actorUserId, {
+              visibility: schema.threads.visibility,
+              createdByUserId: schema.threads.createdByUserId,
+            }),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
@@ -641,14 +631,6 @@ export function createDrizzleThreadRepository(
         audience: { visibility: row.visibility, userId: row.createdByUserId },
       });
       return mapThread(row);
-    },
-    async setAiWriteMode(id, mode) {
-      const rows = await currentDrizzleDb(db)
-        .update(schema.threads)
-        .set({ aiWriteMode: mode, updatedAt: new Date() })
-        .where(eq(schema.threads.id, id))
-        .returning({ id: schema.threads.id });
-      if (rows.length === 0) throw new Error(`Thread not found: ${id}`);
     },
     async setMcpWorkspaceFingerprint(id, fingerprint) {
       await currentDrizzleDb(db)

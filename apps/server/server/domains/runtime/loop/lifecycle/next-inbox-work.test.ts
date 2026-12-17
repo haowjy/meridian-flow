@@ -21,7 +21,6 @@ function row(id: string, intent: InboxMessage["intent"], body: InboxMessage["bod
 const message = (id: string) => row(id, "message", { kind: "text", text: id });
 const notice = (id: string) => row(id, "notice", { kind: "text", text: id });
 const control = (id: string, body: ControlBody) => row(id, "control", body);
-const S = () => control("S", { kind: "write_mode", mode: "draft" });
 const C = () => control("C", { kind: "compact" });
 const A = () => row("A", "control", { kind: "ask_resolved", askId: "ask" });
 
@@ -30,7 +29,6 @@ function describeSelection(selection: ReturnType<typeof next>) {
     case "batch":
       return `batch ${selection.rows.map((entry) => entry.id).join(",")}`;
     case "control":
-    case "switch":
       return `${selection.kind} ${selection.control.id}`;
     default:
       return selection.kind;
@@ -39,51 +37,55 @@ function describeSelection(selection: ReturnType<typeof next>) {
 
 describe("next", () => {
   it.each([
-    { name: "S, M2", pending: () => [S(), message("M2")], boundary: "yield", runStart: "switch S" },
     {
-      name: "M1, S",
-      pending: () => [message("M1"), S()],
+      name: "M1",
+      pending: () => [message("M1")],
       boundary: "batch M1",
+      boundaryChanged: "yield",
       runStart: "batch M1",
     },
-    {
-      name: "M1, S, M2",
-      pending: () => [message("M1"), S(), message("M2")],
-      boundary: "yield",
-      runStart: "switch S",
-    },
-    { name: "S", pending: () => [S()], boundary: "none", runStart: "none" },
-    { name: "S, C", pending: () => [S(), C()], boundary: "none", runStart: "switch S" },
-    { name: "S, N", pending: () => [S(), notice("N")], boundary: "batch N", runStart: "none" },
-    {
-      name: "C, S, M2",
-      pending: () => [C(), S(), message("M2")],
-      boundary: "yield",
-      runStart: "switch S",
-    },
-    { name: "C, S", pending: () => [C(), S()], boundary: "none", runStart: "control C" },
     {
       name: "C, M2",
       pending: () => [C(), message("M2")],
       boundary: "batch M2",
+      boundaryChanged: "yield",
       runStart: "batch M2",
     },
-    { name: "N", pending: () => [notice("N")], boundary: "batch N", runStart: "none" },
-  ])("$name → boundary $boundary, run start $runStart", ({ name, pending, boundary, runStart }) => {
-    const rows = pending();
-    expect(describeSelection(next(rows, "boundary"))).toBe(boundary);
-    expect(describeSelection(next(rows, "run_start"))).toBe(runStart);
-    if (name === "M1, S, M2") {
-      const continuation = A();
-      expect(next([...rows, continuation], "run_start")).toMatchObject({
-        kind: "control",
-        control: { id: "A" },
-        rows: [{ id: "M1" }],
-      });
-      expect(prefixRows([...rows, continuation])).toMatchObject({
-        kind: "batch",
-        rows: [{ id: "M1" }],
-      });
-    }
-  });
+    {
+      name: "C",
+      pending: () => [C()],
+      boundary: "none",
+      boundaryChanged: "none",
+      runStart: "control C",
+    },
+    {
+      name: "N",
+      pending: () => [notice("N")],
+      boundary: "batch N",
+      boundaryChanged: "batch N",
+      runStart: "none",
+    },
+  ])(
+    "$name → boundary $boundary (changed: $boundaryChanged), run start $runStart",
+    ({ name, pending, boundary, boundaryChanged, runStart }) => {
+      const rows = pending();
+      expect(describeSelection(next(rows, "boundary"))).toBe(boundary);
+      expect(describeSelection(next(rows, "boundary", { targetChanged: true }))).toBe(
+        boundaryChanged,
+      );
+      expect(describeSelection(next(rows, "run_start"))).toBe(runStart);
+      if (name === "M1") {
+        const continuation = A();
+        expect(next([...rows, continuation], "run_start")).toMatchObject({
+          kind: "control",
+          control: { id: "A" },
+          rows: [{ id: "M1" }],
+        });
+        expect(prefixRows([...rows, continuation])).toMatchObject({
+          kind: "batch",
+          rows: [{ id: "M1" }],
+        });
+      }
+    },
+  );
 });

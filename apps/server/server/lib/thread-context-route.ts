@@ -7,7 +7,11 @@ import {
 import type { UnifiedContextPortFactory } from "../domains/context/unified-context-port-factory.js";
 import type { FileAccess, FileDestination } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../domains/projects/index.js";
-import type { ThreadRepository, ThreadWorksRepository } from "../domains/threads/index.js";
+import {
+  requireThreadOwner,
+  type ThreadRepository,
+  type ThreadWorksRepository,
+} from "../domains/threads/index.js";
 import { contextErrorToHttp } from "./context-error-http.js";
 import { requireFileGrant, withEditGrants } from "./file-access-http.js";
 import { documentTarget } from "./file-targets.js";
@@ -26,8 +30,9 @@ async function resolveThreadContextPort(
   deps: ThreadContextRouteDeps,
   threadId: ThreadId,
   userId: UserId,
-  options: { destination?: FileDestination } = {},
+  options: { destination?: FileDestination; read?: boolean } = {},
 ) {
+  await requireThreadOwner({ threads: deps.threads }, threadId, userId, { read: options.read });
   const resolution = await resolveRetainedThreadContext(
     {
       ...deps,
@@ -37,7 +42,7 @@ async function resolveThreadContextPort(
     },
     threadId,
   );
-  if (!resolution?.primaryWorkAuthority || resolution.thread.userId !== userId) {
+  if (!resolution?.primaryWorkAuthority) {
     throw createError({ statusCode: 404, message: "Thread not found" });
   }
   return { resolution, port: contextPortForThread(deps.contextPorts, resolution, options) };
@@ -48,7 +53,7 @@ export async function readThreadContextDocument(
   input: { threadId: ThreadId; userId: UserId; uri: string },
 ) {
   const threadId = requireRequestId(input.threadId, "threadId") as ThreadId;
-  const context = await resolveThreadContextPort(deps, threadId, input.userId);
+  const context = await resolveThreadContextPort(deps, threadId, input.userId, { read: true });
   const ref = await context.port.stat(input.uri);
   if (!ref.ok) contextErrorToHttp(ref.error);
   if (ref.value.documentId) {

@@ -1,6 +1,5 @@
 import type { AGUIEvent, Turn } from "@meridian/contracts/protocol";
 import { EventType } from "@meridian/contracts/protocol";
-import { answeredControlIds, readWriteModeSwitch } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SYNCED_THREAD, type SyncedThread, syncedTurnStore } from "../sync/synced-thread";
 import {
@@ -10,7 +9,7 @@ import {
   TURN_FIXTURE_THREAD_ID,
 } from "../test-support/turn-events";
 import { createTurnReducer } from "./reduce-turn-event";
-import { applySnapshotTo, dividersAwaitingAnchorIn } from "./turn-ops";
+import { applySnapshotTo } from "./turn-ops";
 
 const THREAD = TURN_FIXTURE_THREAD_ID;
 
@@ -28,8 +27,6 @@ function instance(now = () => TURN_FIXTURE_NOW) {
       synced = { ...synced, ...applied, serverTurns: applied.turns, floor: nextSeq };
       return true;
     },
-    dividersAwaitingAnchor: (_threadId: string) =>
-      dividersAwaitingAnchorIn({ turns: synced.serverTurns, dividers: synced.dividers }),
   };
   return { store, reducer: createTurnReducer({ store, now }) };
 }
@@ -135,54 +132,5 @@ describe("turn reducer", () => {
       "7100",
     );
     expect(stamps()?.[2]).toEqual(["f1", "next"]);
-  });
-  it("places a switch's divider by the anchor its frame names, and a stale snapshot keeps it there", () => {
-    const { store, reducer } = instance();
-    const ids = (of: TestStore) => of.turns(THREAD)?.map((turn) => turn.id);
-    const t = (id: string, prevTurnId: string | null) =>
-      ({ id, role: "assistant", prevTurnId, blocks: [] }) as unknown as Turn;
-    const replies = [t("r1", null), t("r2a", "r1"), t("r2b", "r2a"), t("r3", "r2b")];
-    store.hydrate(THREAD, replies, "5000");
-    const frame = (turnId: string, prevTurnId: string | null, position: number) =>
-      ({
-        type: EventType.CUSTOM,
-        name: "meridian.write_mode.switched",
-        value: {
-          threadId: THREAD,
-          mode: "draft",
-          controlId: `c-${turnId}`,
-          turnId,
-          prevTurnId,
-          position,
-        },
-      }) as unknown as AGUIEvent;
-    reducer.applyEvent(THREAD, frame("d1", "r1", 1), "7000");
-    reducer.applyEvent(THREAD, frame("d1", "r1", 1), "7000");
-    reducer.applyEvent(THREAD, frame("d2", "r2b", 4), "7100");
-    expect(ids(store)).toEqual(["r1", "d1", "r2a", "r2b", "d2", "r3"]);
-    const turns = store.turns(THREAD) ?? [];
-    expect(readWriteModeSwitch(turns[1] as Turn)).toEqual({ mode: "draft", controlId: "c-d1" });
-    expect([...answeredControlIds(turns)]).toEqual(["c-d1", "c-d2"]);
-    store.hydrate(THREAD, replies, "6000");
-    expect(ids(store)).toEqual(["r1", "d1", "r2a", "r2b", "d2", "r3"]);
-    reducer.applyEvent(THREAD, frame("d3", "m9", 9), "7200");
-    expect(ids(store)).toEqual(["r1", "d1", "r2a", "r2b", "d2", "r3"]);
-    expect(store.dividersAwaitingAnchor(THREAD)).toEqual([{ turnId: "d3", seq: "7200" }]);
-    expect(answeredControlIds(store.turns(THREAD) ?? []).has("c-d3")).toBe(false);
-    store.hydrate(THREAD, [...replies, t("m9", "r3")], "6500");
-    expect(ids(store)).toEqual(["r1", "d1", "r2a", "r2b", "d2", "r3", "m9", "d3"]);
-    expect(answeredControlIds(store.turns(THREAD) ?? []).has("c-d3")).toBe(true);
-    expect(store.dividersAwaitingAnchor(THREAD)).toEqual([]);
-    const stored = { ...turns[1], position: 3 } as Turn;
-    store.hydrate(THREAD, [turns[0] as Turn, stored, ...replies.slice(1)], "7001");
-    expect(store.turns(THREAD)?.[1]).toBe(stored);
-    reducer.applyEvent(THREAD, frame("d4", "m10", 10), "7300");
-    expect(store.dividersAwaitingAnchor(THREAD)).toEqual([
-      { turnId: "d3", seq: "7200" },
-      { turnId: "d4", seq: "7300" },
-    ]);
-    store.hydrate(THREAD, replies, "8000");
-    expect(ids(store)).toEqual(["r1", "r2a", "r2b", "r3"]);
-    expect(store.dividersAwaitingAnchor(THREAD)).toEqual([]);
   });
 });

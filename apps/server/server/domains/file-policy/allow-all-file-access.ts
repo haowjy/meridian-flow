@@ -27,7 +27,6 @@ function openFacts(request: FileFactsRequest): FileFacts {
             archived: false,
             deleted: false,
             purged: false,
-            frozen: false,
           },
         }
       : {}),

@@ -1,6 +1,5 @@
 import { type Work, type WorkLifecycleState, workLifecycleState } from "@meridian/contracts/works";
 import { LIVE, pendingRecords } from "@meridian/project-tree";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
@@ -10,7 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useAccountId, useDraftCommandOwner } from "@/client/account/account-context";
-import { enterScope, followSidebarVersion } from "@/client/project-shell/document-views";
+import { followSidebarVersion } from "@/client/project-shell/document-views";
 import {
   useTreeVersionChoice,
   writeShownWorkDraft,
@@ -34,7 +33,7 @@ import {
   workTreeChanges,
 } from "@/features/draft-review/tree-groups";
 import { fileChangeLine, folderChangeTooltip } from "@/features/draft-review/tree-line";
-import { useScopeDraftOwner } from "./use-work-scope";
+import { useScopeDraftOwner, useShowWorkDraft } from "./use-work-scope";
 
 export type TreeChangeMarks = {
   changed: ReadonlySet<string> | null;
@@ -168,7 +167,6 @@ export function TreeVersionProvider({
 }) {
   const accountId = useAccountId();
   const { draftId, work, workDrafts } = useScopeDraftOwner(projectId);
-  const queryClient = useQueryClient();
   const pickedId = work?.id ?? null;
   const drafts = useOwnerDrafts(projectId, draftId);
   const { draftId: listedDraft, fileForDocument } = drafts;
@@ -220,18 +218,12 @@ export function TreeVersionProvider({
     },
     [accountId, projectId, draftId],
   );
+  const showWorkDraft = useShowWorkDraft(projectId);
   const pick = useCallback(
     (next: string) => {
-      if (!pickedId) return;
-      if (next === draftId) {
-        show("draft");
-        return;
-      }
-      enterScope(queryClient, accountId, projectId, next);
-      writeShownWorkDraft(accountId, projectId, { workId: pickedId, draftId: next });
-      writeTreeVersionChoice(accountId, projectId, "draft");
+      if (pickedId) showWorkDraft({ workId: pickedId, draftId: next });
     },
-    [accountId, projectId, pickedId, queryClient, draftId, show],
+    [pickedId, showWorkDraft],
   );
   const leave = useCallback(() => {
     writeShownWorkDraft(accountId, projectId, null);

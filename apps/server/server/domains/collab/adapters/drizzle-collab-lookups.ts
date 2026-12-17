@@ -1,9 +1,10 @@
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { threads } from "@meridian/database/schema";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { chatVisibleToSql } from "../../../shared/space-visibility.js";
 import { loadChatUploadRows, loadDocumentPlacement } from "../../tree/index.js";
 
 export function createDrizzleCollabLookups(db: Database) {
@@ -21,7 +22,10 @@ export function createDrizzleCollabLookups(db: Database) {
             inArray(threads.id, threadIds as ThreadId[]),
             accountId === undefined
               ? undefined
-              : or(eq(threads.visibility, "space"), eq(threads.createdByUserId, accountId)),
+              : chatVisibleToSql(threads.projectId, accountId, {
+                  visibility: threads.visibility,
+                  createdByUserId: threads.createdByUserId,
+                }),
           ),
         );
       return new Map(rows.map((row) => [row.id, row.title]));

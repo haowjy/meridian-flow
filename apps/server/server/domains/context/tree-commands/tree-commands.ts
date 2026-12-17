@@ -26,7 +26,7 @@ import {
   takeBackAll,
   type UndoAnswer,
 } from "@meridian/project-tree";
-import type { OwnerFate } from "../../../shared/draft-owner.js";
+import type { OwnerFate } from "../../../shared/chat-drafts.js";
 import type { ClosedSource } from "../../tree/index.js";
 import { joinPath } from "../context/paths.js";
 import type { TreeScope } from "../ports/context-adapter.js";

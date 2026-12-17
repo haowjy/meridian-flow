@@ -145,7 +145,7 @@ function useMissingChatFallback(accountId: string, threadId: string | null, onMi
     if (
       notFound &&
       errorUpdatedAt > pendingAt.current &&
-      !readChatSubmissions(accountId).some((entry) => entry.threadId === threadId && !entry.control)
+      !readChatSubmissions(accountId).some((entry) => entry.threadId === threadId)
     )
       latest.current();
   }, [accountId, threadId, pending, notFound, errorUpdatedAt]);

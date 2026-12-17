@@ -54,10 +54,6 @@ export { threadControlRequestSchema } from "./loop/controls/thread-control-reque
 export type { ThreadControls } from "./loop/controls/thread-controls.js";
 export { ThreadControlError } from "./loop/controls/thread-controls.js";
 export {
-  createWriteModeSwitchPort,
-  type WriteModeSwitchPort,
-} from "./loop/controls/write-mode-switch.js";
-export {
   type ExternalTurnDelivery,
   HandBackConflictError,
   InvalidBranchTargetError,

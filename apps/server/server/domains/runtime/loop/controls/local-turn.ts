@@ -13,7 +13,8 @@ export function createLocalTurn(input: {
   origin: Turn["origin"];
   runnerKind?: Turn["runnerKind"];
   status: Turn["status"];
-  writeMode?: Turn["writeMode"];
+  workId?: Turn["workId"];
+  draftId?: Turn["draftId"];
   metadata?: Turn["metadata"];
   executionId?: string | null;
   reservedForUserTurnIds?: readonly string[];
@@ -27,7 +28,8 @@ export function createLocalTurn(input: {
     origin: input.origin,
     runnerKind: input.runnerKind ?? "loop",
     externalSessionRef: null,
-    writeMode: input.writeMode ?? null,
+    workId: input.workId ?? null,
+    draftId: input.draftId ?? null,
     status: input.status,
     executionId: input.executionId ?? null,
     reservedForUserTurnIds: [...(input.reservedForUserTurnIds ?? [])],

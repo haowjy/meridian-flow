@@ -42,21 +42,15 @@ export type * from "./socket/thread-transport";
 export type { Timers } from "./timers";
 export { baseTurnFields } from "./turns/state-helpers";
 export {
-  type AwaitingDivider,
   applySnapshotTo,
   createAssistantTurn,
-  dividersAwaitingAnchorIn,
   type EnsureAssistantTurnOptions,
   ensureAssistantTurnIn,
-  ensureDividerTurnIn,
   type ForgottenStamp,
   type ForgottenStamps,
-  type HeldDividers,
   markForgottenIn,
   patchTurnStatusIn,
   removeTurnsIn,
-  type SwitchTurnFacts,
-  switchDividerTurn,
   type Tombstones,
   type TurnStatusPatch,
   type TurnsWithForgotten,

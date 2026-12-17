@@ -6,7 +6,6 @@ import {
   serializeRemovalIdentity,
 } from "@meridian/contracts";
 import { parseToolAddress, sameMount } from "@meridian/contracts/address";
-import { UNNAMED_DRAFT_LABEL } from "@meridian/contracts/drafts";
 import {
   type DocumentTrashEntry,
   sourcePathOf,
@@ -51,10 +50,11 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
-import { draftLabelSql, draftReachesSql, lineageHasLiveMember } from "../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../shared/chat-drafts.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";
+import { chatVisibleToSql, spaceMemberSql } from "../../shared/space-visibility.js";
 import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
@@ -157,10 +157,19 @@ export function createDrizzleDocumentTrash(deps: {
             isNull(treeLists.rootThreadId),
             and(
               lineageHasLiveMember(treeLists.rootThreadId),
-              or(eq(threads.visibility, "space"), eq(threads.createdByUserId, userId)),
+              chatVisibleToSql(treeListProjectId, userId, {
+                visibility: threads.visibility,
+                createdByUserId: threads.createdByUserId,
+              }),
             ),
           ),
-          isNull(works.deletedAt),
+          or(
+            isNull(works.id),
+            and(
+              isNull(works.deletedAt),
+              or(eq(works.isNoWork, true), spaceMemberSql(treeListProjectId, userId)),
+            ),
+          ),
           isNull(sourceProjects.deletedAt),
           isNull(requestProjects.deletedAt),
           trashMember(
@@ -198,9 +207,12 @@ export function createDrizzleDocumentTrash(deps: {
         JOIN ${projects} rp ON rp.id = ${projectId}::uuid
       WHERE t.trash_record IS NOT NULL AND t.trashed_at IS NOT NULL
         AND (t.kind IN ('folder', 'mount') OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
-        AND w.deleted_at IS NULL AND p.deleted_at IS NULL
+        AND (w.id IS NULL OR (w.deleted_at IS NULL AND (w.is_no_work OR ${spaceMemberSql(sql`p.id`, userId)}))) AND p.deleted_at IS NULL
         AND (tl.root_thread_id IS NULL OR (${lineageHasLiveMember(sql`tl.root_thread_id`)}
-          AND (root.visibility = 'space' OR root.created_by_user_id = ${userId}::uuid))) AND rp.deleted_at IS NULL
+          AND ${chatVisibleToSql(sql`p.id`, userId, {
+            visibility: sql`root.visibility`,
+            createdByUserId: sql`root.created_by_user_id`,
+          })})) AND rp.deleted_at IS NULL
         AND EXISTS (select 1 from space_members where space_id = rp.id and user_id = ${userId}::uuid)
         AND ${trashMember({ projectId: sql`p.id`, userId: sql`tl.user_id` }, sql`rp.id`, userId, personal?.id)}
         ${nodeIds ? sql`AND ${inArray(sql`t.id`, nodeIds)}` : sql``}
@@ -238,12 +250,10 @@ export function createDrizzleDocumentTrash(deps: {
       FROM (${retentionHolds(ids)}) p
       JOIN drafts d ON d.id = p.draft_id
       LEFT JOIN LATERAL (
-        SELECT coalesce(w.id::text, readable.id) AS id,
-               coalesce(w.name, nullif(btrim(${draftLabelSql(sql`readable.id`, "title")}), ''), ${UNNAMED_DRAFT_LABEL}) AS name
+        SELECT w.id::text AS id, w.name AS name
         FROM drafts readable
-        LEFT JOIN ${works} w ON w.id = readable.work_id
-        WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL
-          AND (w.id IS NOT NULL OR ${draftReachesSql(sql`readable.id`, userId, "read")})
+        JOIN ${works} w ON w.id = readable.work_id
+        WHERE readable.id = d.id AND ${spaceMemberSql(sql`readable.project_id`, userId)}
       ) visible ON true
       ORDER BY p.document_id::text, 3, 2
     `);

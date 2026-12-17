@@ -1,4 +1,3 @@
-import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { compactionPolicyFor } from "../../../../lib/gateway/model-catalog.js";
@@ -126,7 +125,6 @@ export function createRuntimeHarness(
         workId: "00000000-0000-0000-0000-000000000002",
         workHandle: testWorkHandle("w1"),
       },
-      aiWriteMode: "direct" as const,
       draftId: "workdraft001",
     },
   };
@@ -141,7 +139,6 @@ export function createRuntimeHarness(
             workId: thread.workId ?? defaultBinding.execution.scope.workId,
             workHandle: defaultBinding.execution.scope.workHandle,
           },
-          aiWriteMode: thread.aiWriteMode,
           draftId: thread.draftId ?? defaultBinding.execution.draftId,
         },
       };
@@ -323,7 +320,6 @@ export async function runtimeScenario(
   const { userId } = project;
   const repos = createDrizzleRepositoriesForTest(db);
   const thread = await repos.threads.create({
-    aiWriteMode: "direct",
     userId,
     projectId: project.id,
   });

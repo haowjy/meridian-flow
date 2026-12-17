@@ -429,7 +429,8 @@ export function createRunSessions(deps: {
             role: "assistant",
             origin: "assistant",
             status: "pending",
-            writeMode: thread?.aiWriteMode,
+            workId: firstTurn?.workId ?? thread?.workId ?? null,
+            draftId: firstTurn?.draftId ?? thread?.draftId ?? null,
             executionId: prepared.executionId,
           })
         );

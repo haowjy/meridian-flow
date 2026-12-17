@@ -29,7 +29,6 @@ const ownerFacts = (facts: FileWorkFacts): FileDraftOwnerFacts => ({
   archived: facts.archived,
   deleted: facts.deleted,
   purged: false,
-  frozen: false,
 });
 
 function file(
@@ -61,8 +60,9 @@ const agent = (...chain: AgentLink[]): Principal => ({
   agent: {
     projectId: PROJECT,
     chain,
-    draftOwner: { draftId: draftOf("a"), handle: null },
-    writeMode: "direct",
+    writeTarget: null,
+    askDraft: { draftId: draftOf("a"), handle: null },
+    askWork: { workId: "a", handle: null },
   },
 });
 
@@ -110,11 +110,11 @@ describe("file policy", () => {
         agent: {
           projectId: PROJECT,
           chain: [link("edit", draftWork.id)],
-          draftOwner: {
+          writeTarget: {
             draftId: draftOf(draftWork.id),
             handle: draftWork.handle,
           },
-          writeMode: "draft",
+          askWork: { workId: draftWork.id, handle: draftWork.handle },
         },
       },
       file("space", null, { draftOwner: ownerFacts(draftWork) }),

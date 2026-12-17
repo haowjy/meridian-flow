@@ -10,7 +10,7 @@ import {
 } from "@meridian/database";
 import { drafts } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { draftHandleSql } from "../../../shared/draft-owner.js";
+import { draftHandleSql } from "../../../shared/chat-drafts.js";
 import { livingDocumentSql } from "../../tree/index.js";
 import type { TurnInverseReadQuery } from "../domain/turn-inverse-service.js";
 import type { TurnEditedDocumentId, TurnFolderTarget } from "../domain/turn-live-lineage.js";

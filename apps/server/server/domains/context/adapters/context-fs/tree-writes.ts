@@ -32,7 +32,7 @@ import {
 } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
-import type { OwnerFate } from "../../../../shared/draft-owner.js";
+import type { OwnerFate } from "../../../../shared/chat-drafts.js";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { DocumentCreationMetadata } from "../../../tree/index.js";

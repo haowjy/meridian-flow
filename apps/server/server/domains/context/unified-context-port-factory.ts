@@ -8,7 +8,7 @@ import {
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { readOwnerFate } from "../../shared/draft-owner.js";
+import { readOwnerFate } from "../../shared/chat-drafts.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
@@ -99,14 +99,15 @@ function placementFor(
   const { thread } = assembly;
   if (!thread || mountedMode === "read") return { kind: "live" };
   const destination =
-    thread.destination ??
-    sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
-  const draft = {
-    draftId: thread.draftOwner.draftId,
-    threadId: thread.threadId as ThreadId,
-    userId: assembly.owner.userId as UserId,
-  };
-  if (destination.kind === "draft") return { kind: "draft", ...draft };
+    thread.destination ?? sourceDestination(mountMode(sourceMount(scheme)), thread.writeTarget);
+  if (destination.kind === "draft") {
+    return {
+      kind: "draft",
+      draftId: destination.draftId,
+      threadId: thread.threadId as ThreadId,
+      userId: assembly.owner.userId as UserId,
+    };
+  }
   return { kind: "live" };
 }
 

@@ -33,10 +33,10 @@ export function useDraftDock({
     active && owned?.surface.kind === "strip" && owned.surface.threadId === threadId ? owned : null;
   const draftIds = useMemo(() => (draftId ? [draftId] : []), [draftId]);
   const draftLists = useDraftLists(projectId, draftIds);
-  const ownerDrafts = draftLists.get(draftId);
+  const ownerDrafts = draftId ? draftLists.get(draftId) : undefined;
+  const changeGroups = useDraftChangeGroups({ projectId, lists: draftLists });
   const { groups, files, folders, faults } =
-    useDraftChangeGroups({ projectId, lists: draftLists }).get(draftId) ??
-    EMPTY_DRAFT_CHANGE_GROUPS;
+    (draftId ? changeGroups.get(draftId) : undefined) ?? EMPTY_DRAFT_CHANGE_GROUPS;
 
   const queryClient = useQueryClient();
   const waiting = (ownerDrafts?.files ?? []).map((file) => file.item.itemKey).join();

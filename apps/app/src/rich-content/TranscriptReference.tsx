@@ -43,7 +43,7 @@ import {
 } from "@/core/uploads/attachments";
 
 export type TranscriptLinkNavigation = {
-  follow(target: LinkTarget, options?: { background?: boolean }): void;
+  follow(target: LinkTarget, options?: { background?: boolean; draftId?: string | null }): void;
   openFolder?: (folderId: string) => void;
   canFollow(target: LinkTarget): boolean;
   resolution: LinkAnswerCache | null;

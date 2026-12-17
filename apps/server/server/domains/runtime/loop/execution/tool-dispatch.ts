@@ -59,6 +59,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 export interface ToolDispatchContext extends Pick<ToolExecutionContext, "modelRoute"> {
   held: NonNullable<ToolExecutionContext["held"]>;
   workBinding?: ThreadWorkBinding;
+  continuesInRun?: boolean;
   thread: Thread;
   lease: Lease;
   agentSlug: string | null;
@@ -248,6 +249,7 @@ export async function dispatchToolCall(
             kind: "spawn",
             parentThread: ctx.thread,
             parentWorkId: ctx.workBinding?.workId,
+            workBinding: ctx.workBinding,
             parentTurnId: ctx.currentTurn.id,
             parentExecutionId: ctx.lease.executionId,
             agentSlug: spawnInput.agent,
@@ -365,6 +367,7 @@ export async function dispatchToolCall(
       held: ctx.held,
       modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,
+      ...(ctx.continuesInRun ? { continuesInRun: true } : {}),
       commandOwner: {
         accountId: ctx.thread.userId as UserId,
         projectId: ctx.thread.projectId as ProjectId,

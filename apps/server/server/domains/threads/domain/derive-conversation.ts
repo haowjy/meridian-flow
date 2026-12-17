@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
 import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { HandoffSeedProps } from "@meridian/contracts/components";
@@ -6,7 +5,8 @@ import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { NO_OVERRIDES, readMcpChangeLog } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import { inheritedPlacement } from "@meridian/contracts/works";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import type {
   AgentRevisionBinding,
   AgentRevisionStore,
@@ -41,7 +41,6 @@ export interface ThreadAgentSwapDeps {
   agentCatalog: BoundAgentCatalog;
   agentRevisions: AgentRevisionStore;
   eventWriter: EventJournalWriter;
-  effectiveWriteMode(threadId: ThreadId): Promise<AiWriteMode>;
 }
 
 export class SubagentDerivationError extends Error {
@@ -105,7 +104,7 @@ export async function handoffThreadAgent(
 ): Promise<{ thread: Thread; created: boolean }> {
   const existing = await findExistingDerivationBeforeSourceLoad(deps, input, "handoff");
   if (existing) return { thread: existing, created: false };
-  const source = await requireSourceThread(
+  const { thread: source } = await requireSourceThread(
     deps,
     await deps.threads.findById(input.threadId),
     input.userId,
@@ -115,7 +114,7 @@ export async function handoffThreadAgent(
   return deps.transaction(
     async () => {
       const lockedSource = await deps.threads.lockByIdIncludingDeleted(source.id as ThreadId);
-      await requireSourceThread(deps, lockedSource, input.userId, "handoff");
+      const { role } = await requireSourceThread(deps, lockedSource, input.userId, "handoff");
       if (!lockedSource) throw new DerivedSourceNotFoundError();
       const existing = await findIdempotentDerivation(
         deps,
@@ -132,7 +131,19 @@ export async function handoffThreadAgent(
       );
       const owner = await deps.threads.findByIdIncludingDeleted(cutoff.turn.threadId);
       if (!owner) throw new DerivedSourceNotFoundError();
-      const workId = await requirePrimaryWorkId(deps, lockedSource.id, lockedSource.projectId);
+      const { workId, inNamedWork } = await requirePrimaryWork(
+        deps,
+        lockedSource.id,
+        lockedSource.projectId,
+      );
+      const placement = inheritedPlacement({
+        source: { workId, draftId: lockedSource.draftId, inNamedWork },
+        actor: {
+          isOwner: lockedSource.userId === input.userId,
+          canWriteDraft: role === "edit" || role === "owner",
+        },
+        kind: "handoff",
+      });
       const binding = await resolveDerivedBinding(
         deps,
         lockedSource,
@@ -146,12 +157,11 @@ export async function handoffThreadAgent(
         id: input.id as ThreadId,
         userId: lockedSource.userId,
         projectId: lockedSource.projectId,
-        workId,
-        aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
+        workId: placement.workId,
         source: owner,
         initialPromptBakeId: inheritedBake?.id ?? null,
         originType: "handoff",
-        draftIntent: { kind: "inherit", draftId: lockedSource.draftId as DraftId },
+        draftIntent: placement.draftId,
         overrides: input.overrides,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Handoff from ${lockedSource.title ?? "thread"}`,
@@ -228,7 +238,6 @@ export async function forkThreadAgent(
   deps: ThreadAgentSwapDeps,
   input: {
     id: string;
-    draftId?: DraftId;
     threadId: string;
     userId: string;
     originTurnId: string;
@@ -238,7 +247,7 @@ export async function forkThreadAgent(
   const existing = await findExistingDerivationBeforeSourceLoad(deps, input);
   if (existing) return { thread: existing, created: false };
 
-  const source = await requireSourceThread(
+  const { thread: source } = await requireSourceThread(
     deps,
     await deps.threads.findById(input.threadId),
     input.userId,
@@ -248,7 +257,7 @@ export async function forkThreadAgent(
   return deps.transaction(
     async () => {
       const lockedSource = await deps.threads.lockByIdIncludingDeleted(source.id as ThreadId);
-      await requireSourceThread(deps, lockedSource, input.userId, "fork");
+      const { role } = await requireSourceThread(deps, lockedSource, input.userId, "fork");
       if (!lockedSource) throw new DerivedSourceNotFoundError();
       const own = lockedSource.userId === input.userId;
 
@@ -258,11 +267,16 @@ export async function forkThreadAgent(
       const cutoff = await requireDerivationCutoff(deps, lockedSource, input.originTurnId, "fork");
       const isMcpLog = readMcpChangeLog(lockedSource.metadata) !== null;
       const inheritedBake = own && !isMcpLog ? await bakeAt(deps, cutoff.turn) : null;
-      const sourceWorkId = await requirePrimaryWorkId(
+      const { workId: sourceWorkId, inNamedWork } = await requirePrimaryWork(
         deps,
         lockedSource.id,
         lockedSource.projectId,
       );
+      const placement = inheritedPlacement({
+        source: { workId: sourceWorkId, draftId: lockedSource.draftId, inNamedWork },
+        actor: { isOwner: own, canWriteDraft: role === "edit" || role === "owner" },
+        kind: "fork",
+      });
       const binding =
         own && !isMcpLog
           ? await resolveDerivedBinding(deps, lockedSource, input.userId)
@@ -276,14 +290,11 @@ export async function forkThreadAgent(
         id: input.id as ThreadId,
         userId: input.userId,
         projectId: lockedSource.projectId,
-        workId: sourceWorkId,
-        aiWriteMode: own ? await deps.effectiveWriteMode(lockedSource.id as ThreadId) : "draft",
+        workId: placement.workId,
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        draftIntent: own
-          ? { kind: "inherit", draftId: lockedSource.draftId as DraftId }
-          : { kind: "workDefault", freshId: input.draftId },
+        draftIntent: placement.draftId,
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,
@@ -483,16 +494,23 @@ async function bindDerivedPrimary(
   return target;
 }
 
-async function requirePrimaryWorkId(
+async function requirePrimaryWork(
   deps: Pick<ThreadAgentSwapDeps, "threadWorks" | "works">,
   threadId: string,
   projectId: string,
-): Promise<WorkId> {
-  const membership = await deps.threadWorks.findPrimary(threadId as ThreadId);
-  if (membership) return membership.workId;
-  const noWork = await deps.works.findNoWork(projectId);
+): Promise<{ workId: WorkId; inNamedWork: boolean }> {
+  const [membership, noWork] = await Promise.all([
+    deps.threadWorks.findPrimary(threadId as ThreadId),
+    deps.works.findNoWork(projectId),
+  ]);
+  if (membership) {
+    return {
+      workId: membership.workId,
+      inNamedWork: noWork ? membership.workId !== noWork.id : true,
+    };
+  }
   if (!noWork) throw new Error("No Work is missing for this project");
-  return noWork.id;
+  return { workId: noWork.id, inNamedWork: false };
 }
 
 async function requireSourceThread(
@@ -500,15 +518,17 @@ async function requireSourceThread(
   thread: Thread | null,
   userId: string,
   derivation: "fork" | "handoff",
-): Promise<Thread> {
-  if (
-    !thread ||
-    thread.deletedAt ||
-    (thread.userId !== userId && (derivation !== "fork" || thread.visibility !== "space"))
-  )
+): Promise<{ thread: Thread; role: "read" | "comment" | "edit" | "owner" | undefined }> {
+  if (!thread || thread.deletedAt) throw new DerivedSourceNotFoundError();
+  const project = await deps.projects.findForMember(thread.projectId, userId);
+  const visible = canViewChat(
+    { role: project?.role, userId },
+    { visibility: thread.visibility, createdByUserId: thread.userId },
+  );
+  if (!visible || (derivation !== "fork" && thread.userId !== userId))
     throw new DerivedSourceNotFoundError();
   await requireSpaceRole(deps, thread.projectId, userId, "edit");
-  return thread;
+  return { thread, role: project?.role };
 }
 
 async function resolveCollaboratorBinding(

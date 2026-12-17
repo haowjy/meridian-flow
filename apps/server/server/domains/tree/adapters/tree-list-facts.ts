@@ -5,10 +5,11 @@ import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { projects, treeLists } from "@meridian/database/schema";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
-import { draftReachesSql, lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isPersonalSpaceFor } from "../../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { listOwnerJoins, listProjectIdSql, ownerFrom } from "../source-owner.js";
@@ -119,7 +120,16 @@ export async function listAccess(
     FROM (${owner}) o JOIN projects ON projects.id = o.project_id
   `);
   if (!row) return "unknown";
-  if (!row.live || !row.role || (row.visibility === "private" && row.creator !== accountId))
+  if (!row.live || !row.role) return "denied";
+  if (
+    ref.kind === "lineage-scratch" &&
+    (!row.creator ||
+      !row.visibility ||
+      !canViewChat(
+        { role: row.role, userId: accountId },
+        { visibility: row.visibility, createdByUserId: row.creator },
+      ))
+  )
     return "denied";
   const canWrite =
     hasSpaceRole(row.role, "edit") && (row.creator === null || row.creator === accountId);
@@ -140,7 +150,6 @@ export async function readConnection(
     SELECT d.id FROM drafts d JOIN projects p ON p.id = d.project_id
     WHERE p.deleted_at IS NULL
       AND ${memberRoleSql(sql`d.project_id`, accountId)} IN ('edit', 'owner')
-      AND (d.work_id IS NOT NULL OR ${draftReachesSql(sql`d.id`, accountId, "write")})
       AND (d.project_id = ${list.projectId}::uuid
         OR ${isPersonalSpaceFor(sql`${list.projectId}::uuid`, accountId)}
         OR EXISTS (

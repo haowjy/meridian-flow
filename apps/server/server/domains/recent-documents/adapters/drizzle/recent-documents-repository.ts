@@ -9,12 +9,13 @@ import {
   works,
 } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNull, lt, not, or, type SQL, sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { spaceAccessFor } from "../../../../shared/space-membership.js";
+import { chatVisibleToSql, spaceMemberSql } from "../../../../shared/space-visibility.js";
 import { classifyAuthoritativeIdentity } from "../../../context/index.js";
 import {
   LIVE_TREE,
@@ -41,10 +42,20 @@ function visibleIdentity(userId: UserId): SQL {
       isNull(treeLists.rootThreadId),
       and(
         lineageHasLiveMember(treeLists.rootThreadId),
-        or(eq(threads.visibility, "space"), eq(threads.createdByUserId, userId)),
+        chatVisibleToSql(projects.id, userId, {
+          visibility: threads.visibility,
+          createdByUserId: threads.createdByUserId,
+        }),
       ),
     ),
-    or(isNull(works.id), and(isNull(works.deletedAt), isNull(works.archivedAt))),
+    or(
+      isNull(works.id),
+      and(
+        isNull(works.deletedAt),
+        isNull(works.archivedAt),
+        or(eq(works.isNoWork, true), spaceMemberSql(projects.id, userId)),
+      ),
+    ),
   );
   if (!predicate) throw new Error("Recent document visibility predicate is empty");
   return predicate;

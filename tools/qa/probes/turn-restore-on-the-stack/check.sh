@@ -42,10 +42,12 @@ pending() { sql "select coalesce((select pending::text from document_forks where
 run=$(date +%s)
 P=$(./mf project default --json | field "d['projectId']")
 work=$(./mf api POST "/api/projects/$P/works" --data "{\"commandId\":\"$(uuid)\",\"name\":\"Restore probe $run\"}" --json)
+W=$(echo "$work" | field "d['id']")
 handle=$(echo "$work" | field "d['handle']")
-D=$(echo "$work" | field "d['draftId']")
-chat=$(./mf thread create --work "$handle" --write-mode draft --title "Draft chat" --json | field "d['threadId']")
-direct=$(./mf thread create --work "$handle" --write-mode direct --title "Live chat" --json | field "d['threadId']")
+D=$(./mf api POST "/api/works/$W/drafts" --data "{\"commandId\":\"$(uuid)\"}" --json | field "d['draft']['id']")
+chat=$(./mf thread create --work "$handle" --title "Draft chat" --json | field "d['threadId']")
+./mf api PUT "/api/threads/$chat/draft" --data "{\"commandId\":\"$(uuid)\",\"draftId\":\"$D\"}" --json >/dev/null
+direct=$(./mf thread create --work "$handle" --title "Live chat" --json | field "d['threadId']")
 
 one="Restore $run one"
 CH1=$(put "$one" $'# One\n\nThe bell rang at noon.\n\nThe square was empty.')
@@ -109,7 +111,8 @@ check "$(words "$(live "$four")" "burned low was lit")" True "D: the writer's wo
 
 five="Restore $run five"
 put "$five" $'# Five\n\nKade ran. The bell rang.' >/dev/null
-switcher=$(./mf thread create --work "$handle" --write-mode draft --title "Switching chat" --json | field "d['threadId']")
+switcher=$(./mf thread create --work "$handle" --title "Switching chat" --json | field "d['threadId']")
+./mf api PUT "/api/threads/$switcher/draft" --data "{\"commandId\":\"$(uuid)\",\"draftId\":\"$D\"}" --json >/dev/null
 python3 - "$tmp/e-read.json" "manuscript/$five" <<'PY'
 import json, sys
 json.dump({"steps": [{"text": "Reading.", "toolCalls": [{"name": "read", "args": {"path": sys.argv[2]}}]},
@@ -117,7 +120,7 @@ json.dump({"steps": [{"text": "Reading.", "toolCalls": [{"name": "read", "args":
 PY
 send "$switcher" "$tmp/e-read.json"
 ./mf doc edit "manuscript/$five" --find "ran." --replace "ran fast." >/dev/null
-./mf api POST "/api/threads/$switcher/controls" --data "{\"id\":\"$(uuid)\",\"control\":{\"kind\":\"write_mode\",\"mode\":\"direct\"}}" --json >/dev/null
+./mf api PUT "/api/threads/$switcher/draft" --data "{\"commandId\":\"$(uuid)\",\"draftId\":null}" --json >/dev/null
 tool "$tmp/e-write.json" "{\"path\":\"manuscript/$five\",\"edits\":[{\"oldText\":\"Kade ran. The bell rang.\",\"newText\":\"Kade ran. The bell tolled.\"}]}"
 send "$switcher" "$tmp/e-write.json"
 check "$(live "$five")" "Kade ran fast. The bell tolled.|" "E: the write lands on the Draft read and keeps the writer's Live typing"

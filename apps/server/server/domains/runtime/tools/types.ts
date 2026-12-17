@@ -80,7 +80,10 @@ export interface ToolExecutionContext {
   request?: RequestToolHandlerContext["request"];
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeModeApplies?: "immediate" | "next_reply";
+  writeTargetApplies?: "immediate" | "next_reply";
+  // Set by the in-run loop: a write-target change ends this turn and the run carries on in a
+  // successor turn on the new target, so tool text must not say "from the next reply".
+  continuesInRun?: boolean;
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   held?: ResolvedToolSurface;
@@ -122,7 +125,10 @@ export interface ToolHandlerContext {
   }) => void;
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeModeApplies?: "immediate" | "next_reply";
+  writeTargetApplies?: "immediate" | "next_reply";
+  // Set by the in-run loop: a write-target change ends this turn and the run carries on in a
+  // successor turn on the new target, so tool text must not say "from the next reply".
+  continuesInRun?: boolean;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
   held?: ResolvedToolSurface;

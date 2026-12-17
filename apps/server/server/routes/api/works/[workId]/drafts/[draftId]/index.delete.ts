@@ -15,17 +15,13 @@ export default defineEventHandler(async (event) => {
       draftId,
     },
     async (work) => {
-      await app.documentSync.workDrafts.remove({
+      const moved = await app.documentSync.workDrafts.remove({
         projectId: work.projectId,
         workId: work.id,
         draftId,
         userId: user.userId,
       });
-      await app.projectWakeHub.publish({
-        type: "project-chats-hint",
-        projectId: work.projectId,
-      });
-      return null;
+      return moved ? { draft: null, reversal: moved } : { draft: null };
     },
   );
 });

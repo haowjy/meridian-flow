@@ -1,4 +1,4 @@
-import type { DraftOwner } from "@meridian/contracts";
+import type { ScratchOwnerId } from "@meridian/contracts";
 import {
   type Address,
   formatAddress,
@@ -54,7 +54,7 @@ import { invalidAddress, ownerPathHint } from "./uri.js";
 export interface ContextSourceBinding {
   adapter: ContextSchemeAdapter;
   authority: SourceOwnerHandle;
-  scratchOwner?: DraftOwner;
+  scratchOwner?: ScratchOwnerId;
 }
 
 export interface ContextPortRouterDeps {
@@ -90,7 +90,7 @@ interface Dispatch {
   scheme: ContextScheme;
   authority: SourceOwnerHandle;
   workScopeId: string | null;
-  scratchOwner?: DraftOwner;
+  scratchOwner?: ScratchOwnerId;
   path: string;
   canonical: string;
 }

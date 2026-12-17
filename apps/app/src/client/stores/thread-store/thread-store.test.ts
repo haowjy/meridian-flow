@@ -19,7 +19,7 @@ it("keeps a failed optimistic writer row local instead of invalidating server tr
   expect(client.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
-it("a thread upsert inserts a new list row with its mode but never rewrites an existing row's mode", async () => {
+it("a thread upsert inserts a new list row with its placement but never rewrites an existing row's placement", async () => {
   const { QueryClient } = await import("@tanstack/react-query");
   const { createThreadCache } = await import("./thread-cache");
   const client = new QueryClient();
@@ -27,20 +27,20 @@ it("a thread upsert inserts a new list row with its mode but never rewrites an e
   const thread = {
     id: "thread-1",
     projectId: "project-1",
-    aiWriteMode: "direct",
-    effectiveAiWriteMode: "direct",
+    workId: "work-1",
+    draftId: "draft-1",
   } as never;
   const cache = createThreadCache(client);
-  type Row = { aiWriteMode: string; effectiveAiWriteMode: string };
+  type Row = { workId: string | null; draftId: string | null };
   const row = () => client.getQueryData<Row[]>(key)?.[0];
   cache.upsertThread(thread);
-  expect([row()?.aiWriteMode, row()?.effectiveAiWriteMode]).toEqual(["direct", "direct"]);
+  expect([row()?.workId, row()?.draftId]).toEqual(["work-1", "draft-1"]);
   cache.upsertThread({
     ...(thread as object),
-    aiWriteMode: "draft",
-    effectiveAiWriteMode: "draft",
+    workId: "work-2",
+    draftId: null,
   } as never);
-  expect([row()?.aiWriteMode, row()?.effectiveAiWriteMode]).toEqual(["direct", "direct"]);
+  expect([row()?.workId, row()?.draftId]).toEqual(["work-1", "draft-1"]);
 });
 
 it("a warm switch joins from the cached snapshot without rewinding the list row", async () => {
@@ -55,7 +55,6 @@ it("a warm switch joins from the cached snapshot without rewinding the list row"
     items: [],
     sentThrough: 0,
     execution: null,
-    mode: "direct",
     blocked: null,
   };
   const read = (title: string) =>

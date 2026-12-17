@@ -6,6 +6,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [access rules](../domain/policy.ts)
 - [policy facts](../adapters/drizzle-file-facts.ts)
+- [Space visibility](../../../shared/space-visibility.ts)
 - [write admission](../edit-admission.ts)
 - [bound edit grants](../edit-confirmation.ts)
 
@@ -23,9 +24,8 @@ arrived draft write cannot silently land in Live; Scratch remains writable
 for admitted model commands.
 
 Scratch tree and text rooms listen by lineage; every draft room listens by
-draft, including before and after a move between No Work and a named Work.
-The `works`, `threads`, and `drafts` triggers notify after commit even if
-the write bypasses the application. A chat's arrival or departure can freeze or thaw the No Work draft it names. Notifications carry keys, not
+draft and its Work. The `works`, `threads`, and `drafts` triggers notify after commit even if
+the write bypasses the application. Notifications carry keys, not
 reasons: the gateway rechecks current admission, re-registers the room's keys
 when its dependency set changes without changing permission or read-only reason,
 and leaves an unchanged room open. Rejoin reads the current read-only reason.
@@ -35,11 +35,20 @@ and leaves an unchanged room open. Rejoin reads the current read-only reason.
 Read folder AI settings from Live: otherwise a draft move could escape a
 denied folder. Production doesn't supply per-folder settings. Before adding
 them, teach create placement to ask per path and resolve a setting change
-between authorization and confirmation. `ask` on a mount that cannot
-support a draft must not land in Live.
+between authorization and confirmation. `Principal.agent` carries `writeTarget`
+(from the turn's pinned `draftId`, or `null` for Auto-apply), `askDraft` (the
+pinned Work's lowest living draft, if any), and `askWork` (the pinned named
+Work, or `null` in No Work). On `allow`,
+writes go to `writeTarget` (Live when `null`). On `ask`, reads use
+`writeTarget ?? askDraft ?? Live` (never creating a draft on read), and writes
+use `writeTarget ?? askDraft` — `fileAccess.authorize` lazily creates Draft 1
+under the project write key via `ensureAskDraft` when `askWork` is set and no
+draft exists yet, so every write path (document tools, tree commands, mini-bash,
+`inContainer`) lands in the draft rather than Live; in No Work or on a
+mount that cannot hold a draft, `ask` denies rather than landing in Live.
 
 A document operation gets its destination from the decision or grant, never
-from the chat's write mode. Once the destination is a draft, no fallback to
+by reading live `threads.draft_id`. Once the destination is a draft, no fallback to
 Live: absence in that draft matters. A proposed move between Scratch and
 Space changes folder ancestry but not the content's source and owner until
 Apply. A reader of a fork needs grants to the draft's origin and its document.
@@ -50,10 +59,6 @@ read-only mount, but detaching hides them. Confirm under both Space keys
 against the same mount identity, not just the same alias.
 
 ## Write seams
-
-Who reaches a No Work draft comes from every chat naming it
-(`DraftAudience`, [threads](../../threads/.context/CONTEXT.md#creation-and-derivation)),
-never from the chat that labels it.
 
 Take the owner keys before confirming facts and the Agent chain for the
 bound destination. Do not reuse a preflight grant across a switch or move.

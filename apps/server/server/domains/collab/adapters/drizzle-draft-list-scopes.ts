@@ -4,6 +4,7 @@ import type { Database } from "@meridian/database";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, readSpaceRole } from "../../../shared/space-membership.js";
+import { canViewDraft } from "../../../shared/space-visibility.js";
 import { contextSpaceMounts, pendingDocuments, pendingFolders } from "../../tree/index.js";
 
 type ScopeAccess = Pick<DraftListScope, "scope" | "canApply" | "canDiscard">;
@@ -14,7 +15,7 @@ export async function scopeAccess(db: Database, origin: ProjectId, actor: UserId
     contextSpaceMounts(db, origin, actor),
   ]);
   const access = new Map<ProjectId, ScopeAccess>();
-  if (!role) return access;
+  if (!canViewDraft(role)) return access;
   const canDiscard = hasSpaceRole(role, "edit");
   for (const { targetSpaceId, writable } of mounts) {
     access.set(targetSpaceId, {

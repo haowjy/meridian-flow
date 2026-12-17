@@ -10,7 +10,7 @@ export function useDraftStanding(
   draftId: string | null,
 ): "exists" | "gone" | null {
   const asked = useMemo(() => (draftId ? Date.now() : 0), [draftId]);
-  const { works, deleted, creations } = useWorks(projectId, { enabled: !!draftId });
+  const { works, deleted } = useWorks(projectId, { enabled: !!draftId });
   const { list: worksList } = useWorksSnapshot(projectId, !!draftId);
   const threadsList = useQuery({
     ...projectThreadsQueryOptions(projectId),
@@ -19,7 +19,6 @@ export function useDraftStanding(
   const namedCheaply =
     !!draftId &&
     ([...(works ?? []), ...deleted].some((work) => work.draftId === draftId) ||
-      [...creations.values()].some(({ work }) => work.draftId === draftId) ||
       (threadsList.data ?? []).some((thread) => thread.draftId === draftId));
   const workDrafts = useQueries({
     queries: (works ?? []).map((work) => ({

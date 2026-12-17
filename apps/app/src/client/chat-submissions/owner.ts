@@ -1,25 +1,18 @@
 import { type FailureEnd, type FailureLog, noFailureLog } from "@meridian/contracts/failures";
 import type { HandBackResult } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import {
   type CommandFailure,
-  type JournalSwitch,
   logCommandFailure,
-  nextOccurrence,
-  type Occurrence,
   occurrenceKey,
   writerTurnPreview,
 } from "@meridian/thread-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
 import { createProjectThread } from "@/client/api/projects-api";
-import { enqueueThreadControl, getThreadSnapshot } from "@/client/api/threads-api";
+import { getThreadSnapshot } from "@/client/api/threads-api";
 import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
-import {
-  invalidateProjectThreadData,
-  invalidateWriteModeReads,
-} from "@/client/query/project-invalidation";
+import { invalidateProjectThreadData } from "@/client/query/project-invalidation";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import type { ThreadStoreActions } from "@/client/stores";
 import { whenDerived } from "@/features/chat/derivation/derive-conversation";
@@ -68,9 +61,6 @@ type ThreadModel = {
   presentation: Map<string, RecoveryState>;
   delivery?: SubmissionDelivery;
   bindings: Set<ChatSubmissionOwner>;
-  failedSwitches: Map<string, CommandFailure>;
-  switches: readonly JournalSwitch[];
-  unsavedSwitches: Map<string, { mode: AiWriteMode; seq: number; occurrence: Occurrence }>;
 };
 const models = new Map<string, ThreadModel>();
 function threadModel(accountId: string, threadId: string): ThreadModel {
@@ -82,9 +72,6 @@ function threadModel(accountId: string, threadId: string): ThreadModel {
       rows: new Map(),
       presentation: new Map(),
       bindings: new Set(),
-      failedSwitches: new Map(),
-      switches: [],
-      unsavedSwitches: new Map(),
     };
     models.set(id, model);
   }
@@ -130,7 +117,6 @@ export function recordAndProjectSubmission(
           title: entry.creation.title,
           timestamp: entry.createdAt,
           workId: entry.creation.workId,
-          aiWriteMode: entry.creation.aiWriteMode ?? entry.creation.workAiWriteMode,
           overrides: entry.creation.overrides,
           agent: {
             name: entry.creation.agentName,
@@ -151,12 +137,10 @@ export function rerecordSubmissions(
   actions: ThreadStoreActions,
 ): boolean {
   return [...entries].sort(compareSubmissions).every((entry) =>
-    entry.control
-      ? recordChatSubmission(accountId, entry)
-      : recordAndProjectSubmission(accountId, entry, actions, {
-          kind: "chat",
-          id: entry.threadId,
-        }),
+    recordAndProjectSubmission(accountId, entry, actions, {
+      kind: "chat",
+      id: entry.threadId,
+    }),
   );
 }
 
@@ -283,26 +267,11 @@ export class ChatSubmissionOwner {
             draftId: entry.creation.draftId,
             title: entry.creation.title,
             workId: entry.creation.workId,
-            ...(entry.creation.aiWriteMode ? { aiWriteMode: entry.creation.aiWriteMode } : {}),
             overrides: entry.creation.overrides,
             agentSelection: entry.creation.agentSelection,
           },
           { signal: requestSignal },
         );
-      },
-      postControl: (entry, requestSignal) => {
-        if (!entry.control) throw new Error("Control missing");
-        return enqueueThreadControl(
-          threadId,
-          {
-            id: entry.submissionId,
-            control: { kind: entry.control.kind, mode: entry.control.mode },
-          },
-          { signal: requestSignal },
-        ).then((response) => {
-          void invalidateWriteModeReads(queryClient, projectId);
-          return response;
-        });
       },
       created: (thread) => {
         this.destination = "created";
@@ -317,16 +286,6 @@ export class ChatSubmissionOwner {
                 localFailure ?? (entry.state === "rejected" ? "refused" : "lost"),
               )
             : undefined;
-        if (entry.control) {
-          const previous = this.model.failedSwitches.get(entry.recordId);
-          if (previous && (!failure || occurrenceKey(previous) !== occurrenceKey(failure)))
-            this.log(previous, "retried");
-          if (failure) this.log(failure);
-          if (failure) this.model.failedSwitches.set(entry.recordId, failure);
-          else this.model.failedSwitches.delete(entry.recordId);
-          this.rebuild();
-          return;
-        }
         const row = projectRow(accountId, entry, actions);
         if (row.failure && (!failure || occurrenceKey(row.failure) !== occurrenceKey(failure)))
           this.log(row.failure, "retried", row.turnId);
@@ -352,7 +311,6 @@ export class ChatSubmissionOwner {
         this.rebuild();
       },
       finished: (entry) => {
-        if (entry.control) return this.rebuild();
         const row = rows.get(key(accountId, entry.recordId));
         if (row?.attempt?.session === this.session) row.attempt = undefined;
         this.rebuild();
@@ -364,7 +322,6 @@ export class ChatSubmissionOwner {
           for (const record of cohort) {
             const row = rows.get(key(accountId, record.recordId));
             this.log(row?.failure, "dismissed", row?.turnId);
-            this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
           }
         };
         if (entry.editOfTurnId) {
@@ -383,7 +340,7 @@ export class ChatSubmissionOwner {
           dismissCohort();
           return true;
         }
-        const messages = cohort.filter((record) => !record.control);
+        const messages = cohort;
         const snapshots = messages.flatMap((record) => (record.draft ? [record.draft] : []));
         if (snapshots.length !== messages.length) return false;
         const source = composerSessionDraft(accountId, { kind: "chat", id: threadId });
@@ -429,69 +386,6 @@ export class ChatSubmissionOwner {
     });
   }
 
-  get switches(): readonly JournalSwitch[] {
-    return this.model.switches;
-  }
-
-  submitSwitch = (id: string, mode: AiWriteMode): boolean => {
-    const { accountId, threadId, projectId, current } = this.options;
-    if (!current()) return false;
-    const previous = this.model.unsavedSwitches.get(id);
-    if (previous) this.log({ ...previous.occurrence, kind: "unsaved" }, "retried");
-    const occurrence = nextOccurrence(previous?.occurrence.attempt ?? 0, crypto.randomUUID());
-    const entry: NewChatSubmission = {
-      occurrence,
-      recordId: id,
-      submissionId: id,
-      threadId,
-      projectId,
-      createdAt: new Date().toISOString(),
-      text: "",
-      blocks: [],
-      references: [],
-      activatedSkillSlugs: [],
-      control: { kind: "write_mode", mode },
-      creation: this.entries().find((record) => record.creation)?.creation,
-    };
-    if (!recordChatSubmission(accountId, entry)) {
-      const seq =
-        this.model.unsavedSwitches.get(id)?.seq ??
-        Math.max(0, ...this.model.switches.map((row) => row.seq)) + 1;
-      this.log({ ...occurrence, kind: "unsaved" });
-      this.model.unsavedSwitches.set(id, { mode, seq, occurrence });
-      this.publishSwitches();
-      return false;
-    }
-    this.model.unsavedSwitches.delete(id);
-    this.publishSwitches();
-    void this.driver.drive(threadId);
-    return true;
-  };
-
-  retrySwitch = (id: string) => {
-    if (!this.options.current()) return;
-    const unsaved = this.model.unsavedSwitches.get(id);
-    if (unsaved) this.submitSwitch(id, unsaved.mode);
-    else void this.driver.retry(id);
-  };
-
-  withdrawSwitch = (id: string) => {
-    const unsaved = this.model.unsavedSwitches.get(id);
-    if (this.options.current() && unsaved && this.model.unsavedSwitches.delete(id)) {
-      this.log({ ...unsaved.occurrence, kind: "unsaved" }, "dismissed");
-      this.publishSwitches();
-      return Promise.resolve("removed" as const);
-    }
-    this.log(this.model.failedSwitches.get(id), "dismissed");
-    return this.driver.withdrawControl(id, this.options.threadId);
-  };
-
-  private publishSwitches() {
-    this.rebuildSwitches(this.entries());
-    for (const binding of this.model.bindings)
-      if (binding.options.current()) binding.publishPresentation();
-  }
-
   private entries() {
     return this.options.current()
       ? readChatSubmissions(this.options.accountId).filter(
@@ -528,9 +422,7 @@ export class ChatSubmissionOwner {
       rows.delete(id);
       if (removedOptimistic) retired = true;
     }
-    this.rebuildSwitches(records);
     for (const entry of records) {
-      if (entry.control) continue;
       const row = projectRow(accountId, entry, actions);
       const pending =
         row.attempt &&
@@ -583,76 +475,6 @@ export class ChatSubmissionOwner {
     for (const binding of this.model.bindings)
       if (binding.options.current()) binding.publishPresentation();
   };
-
-  private rebuildSwitches(records: readonly ChatSubmission[]) {
-    const found = records.filter((entry) => entry.control).sort(compareSubmissions);
-    const failed = this.model.failedSwitches;
-    for (const id of failed.keys()) {
-      if (found.some((entry) => entry.recordId === id && !entry.answer)) continue;
-      this.log(failed.get(id), "resolved");
-      failed.delete(id);
-    }
-    for (const entry of found)
-      if (!entry.answer && entry.state === "rejected") {
-        const previous = failed.get(entry.recordId);
-        const next = latestFailure(entry, previous);
-        if (previous && occurrenceKey(previous) !== occurrenceKey(next))
-          this.log(previous, "retried");
-        failed.set(entry.recordId, next);
-        this.log(next);
-      }
-    const next: JournalSwitch[] = found.map((entry) => ({
-      id: entry.recordId,
-      mode: entry.control?.mode ?? "direct",
-      seq: entry.seq,
-      posted: !!entry.posted,
-      refused: entry.state === "rejected",
-      answer: entry.answer ?? null,
-      ...(!entry.answer && (entry.state === "rejected" || failed.has(entry.recordId))
-        ? {
-            failed: true,
-            failure: latestFailure(entry, failed.get(entry.recordId)),
-          }
-        : { failed: false }),
-    }));
-    for (const [id, { mode, seq, occurrence }] of this.model.unsavedSwitches) {
-      if (found.some((record) => record.recordId === id)) {
-        this.log({ ...occurrence, kind: "unsaved" }, "resolved");
-        this.model.unsavedSwitches.delete(id);
-        continue;
-      }
-      next.push({
-        id,
-        mode,
-        seq,
-        posted: false,
-        refused: false,
-        failed: true,
-        answer: null,
-        failure: { ...occurrence, kind: "unsaved" },
-      });
-    }
-    const previous = this.model.switches;
-    const same =
-      previous.length === next.length &&
-      previous.every((entry, index) => {
-        const other = next[index];
-        return (
-          other !== undefined &&
-          entry.id === other.id &&
-          entry.mode === other.mode &&
-          entry.seq === other.seq &&
-          entry.posted === other.posted &&
-          entry.refused === other.refused &&
-          entry.failed === other.failed &&
-          entry.failure?.requestId === other.failure?.requestId &&
-          entry.failure?.attempt === other.failure?.attempt &&
-          entry.failure?.kind === other.failure?.kind &&
-          entry.answer?.runState.version === other.answer?.runState.version
-        );
-      });
-    if (!same) this.model.switches = next;
-  }
 
   private async reconcileDestination() {
     if (this.reconciling) return;
@@ -746,9 +568,6 @@ export class ChatSubmissionOwner {
 
   private endAccountFailures() {
     for (const row of this.model.rows.values()) this.log(row.failure, "moot", row.turnId);
-    for (const failure of this.model.failedSwitches.values()) this.log(failure, "moot");
-    for (const { occurrence } of this.model.unsavedSwitches.values())
-      this.log({ ...occurrence, kind: "unsaved" }, "moot");
   }
 
   dispose() {

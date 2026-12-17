@@ -11,7 +11,7 @@ import type { Database } from "@meridian/database";
 import { documentSuccessions } from "@meridian/database/schema";
 import { LIVE, userActor } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
-import { readOwnerFate } from "../../shared/draft-owner.js";
+import { readOwnerFate } from "../../shared/chat-drafts.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../shared/result.js";
 import type { CollabDomain } from "../collab/index.js";

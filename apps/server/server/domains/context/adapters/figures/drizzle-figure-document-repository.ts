@@ -2,7 +2,7 @@ import { readSegment } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { threads, treeLists, works } from "@meridian/database/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../../shared/chat-drafts.js";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import {
   createTreeReader,

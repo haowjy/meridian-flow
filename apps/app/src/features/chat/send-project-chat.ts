@@ -1,7 +1,6 @@
-import { newDraftId } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { NewChatSubmission } from "@/client/chat-submissions";
 import type { ComposerDraftSnapshot } from "@/client/chat-submissions/composer-document";
 import type { ComposerDraftScope } from "@/client/chat-submissions/composer-drafts";
@@ -22,9 +21,7 @@ export type SendProjectChatArgs = {
   agent: CreationAgent;
   overrides: ThreadOverrides;
   workId: string;
-  workAiWriteMode: AiWriteMode;
-  workDraftId: string | null;
-  aiWriteMode?: AiWriteMode;
+  draftId: DraftId | null;
   threadId?: string;
   draftScope: ComposerDraftScope;
   threadActions: ThreadStoreActions;
@@ -48,9 +45,7 @@ export function sendProjectChat({
   agent,
   overrides,
   workId,
-  workAiWriteMode,
-  workDraftId,
-  aiWriteMode,
+  draftId,
   threadId: mintedThreadId,
   draftScope,
   threadActions,
@@ -76,10 +71,8 @@ export function sendProjectChat({
       draft,
       creation: {
         title,
-        draftId: workDraftId ?? newDraftId(),
+        draftId,
         workId,
-        workAiWriteMode,
-        ...(aiWriteMode ? { aiWriteMode } : {}),
         overrides,
         agentSelection: agent.selection,
         agentName: agent.name,

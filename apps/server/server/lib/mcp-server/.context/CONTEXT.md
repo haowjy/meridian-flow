@@ -41,7 +41,9 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
 ## Space addressing and external change log
 
 - **Hosted turns** keep the pinned chat's flat core tools (`resolveAgentThreadTurnContext`, minus
-  `ask_user`), with no `space` tool and no `chat` argument.
+  `ask_user`), with no `space` tool and no `chat` argument. Each hosted turn token carries the
+  turn's pinned `workBinding` (`workId`, `draftId`), so mid-reply composer changes never redirect
+  a running hosted turn's tool calls.
 - **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) and server `instructions`
   telling the model to call `space(command: "open")` once at the start of a conversation: one
   `space` tool (`command: "list" | "open"`) plus the flat core tools with a single required `chat`
@@ -65,15 +67,15 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   gets its handle back. Threads with `turn_count = 0` stay out of chat listings until their first
   mutation (`visibleMcpChangeLogSql`), so read-only sessions leave no trace in the sidebar.
 - **Writer changes reach the client on its next call.** Remote MCP can't push to an idle client,
-  so a Write mode, Work, Draft or attached-Space change, or an Undo, rides on the next tool
+  so a write-target, Work, Draft or attached-Space change, or an Undo, rides on the next tool
   response as a `<system_update>`. `mcpChangeLog.lastWorkspaceFingerprint` is the state the client
   last saw; it stays server-private, out of the shared thread contract. `work` calls never get the
   workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
   it. A thread opened before the fingerprint existed sets its baseline silently on its next call.
   A tool that throws persists nothing, so the update comes with the next call.
-- **A writer's Write-mode switch applies at once on an idle change log.** Pure reads never drain
-  the control queue, so a queued switch would leave `read` on the old room. When an external turn
-  holds the run claim the switch stays queued and that turn drains it as it settles.
+- **Write-target changes apply immediately on the thread.** Both UI target picks (`PUT /threads/:id/draft`)
+  and `work write_into` update `threads.draft_id` directly, so subsequent MCP reads and writes see
+  the new target immediately without draining a control queue.
 - **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
   `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64
   rows per room) and `forDocument` queries `thread_shown_links` directly by `(thread_id,
@@ -83,11 +85,10 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
 - Pure reads (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run through
   `toolExecutor.executeTool` with a synthetic UUID `turnId` without creating a turn row.
 - Mutating calls run through `delivery.runExternalTurn`, which holds `meridian:thread-run:<threadId>`
-  (serializing parallel writes and keeping orphan repair off live calls), drains queued notices
-  and write-mode switches under `withThreadLock` both pre-turn and post-turn (so `work write_mode`
-  takes effect immediately before returning), inserts a `pending` assistant turn
-  (`runnerKind: "mcp"`), executes the tool, and settles `turn.created`, `tool_use` + `tool_result`
-  (`responseId: null`), and `turn.completed` in an abort-independent `finally`.
+  (serializing parallel writes and keeping orphan repair off live calls), pins `(workId, draftId)`
+  on the `pending` assistant turn (`runnerKind: "mcp"`), executes the tool, and settles
+  `turn.created`, `tool_use` + `tool_result` (`responseId: null`), and `turn.completed` in an
+  abort-independent `finally`.
 - When a writer Forks an assistant-first change log, `context-builder.ts` prepends a minimal
   synthetic user frame (`[Earlier edits made via external MCP.]`) before the first non-system
   message so Anthropic accepts the conversation.

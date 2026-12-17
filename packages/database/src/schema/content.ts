@@ -7,7 +7,6 @@ import type {
   UserId,
   WorkId,
 } from "@meridian/contracts";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { COLLAB_SCHEMA_VERSION, packCollabSchemaVersion } from "@meridian/prosemirror-schema";
 import { sql } from "drizzle-orm";
 import {
@@ -107,13 +106,10 @@ export const works = pgTable(
     goal: text("goal"),
     status: text("status"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
-    defaultAiWriteMode: text("default_ai_write_mode")
-      .$type<AiWriteMode>()
-      .notNull()
-      .default("direct"),
     entityRevision: bigint("entity_revision", { mode: "bigint" }).notNull().default(sql`1`),
     pendingDocumentCount: integer("pending_document_count").notNull().default(0),
     pendingFolderCount: integer("pending_folder_count").notNull().default(0),
+    nextDraftNumber: integer("next_draft_number").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: softDeleteAt(),
@@ -135,10 +131,6 @@ export const works = pgTable(
     ),
     check("works_no_work_not_archived", sql`NOT ${table.isNoWork} OR ${table.archivedAt} IS NULL`),
     check("works_handle_valid", sql`${table.handle} IS NULL OR ${table.handle} ~ '^w[1-9][0-9]*$'`),
-    check(
-      "works_default_ai_write_mode_valid",
-      sql`${table.defaultAiWriteMode} IN ('direct', 'draft')`,
-    ),
     unique("works_project_id_unique").on(table.projectId, table.id),
   ],
 );

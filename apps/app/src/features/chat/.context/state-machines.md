@@ -35,7 +35,7 @@ message sent before the move lands can still use the old Work.
 
 ## Queued control
 
-One compaction request or write-mode switch the writer made while a reply was running, so
+One compaction request the writer made while a reply was running, so
 it waits in the queue
 (`controlsReducer` in [`thread-controls/thread-controls.ts`](../thread-controls/thread-controls.ts)). An entry has two independent
 parts: sending it, and withdrawing it.

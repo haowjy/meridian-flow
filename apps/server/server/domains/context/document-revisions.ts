@@ -35,11 +35,14 @@ export function createDocumentRevisions(deps: {
             agent: {
               projectId: thread.projectId as ProjectId,
               chain: await deps.readAgentChain(threadId),
-              draftOwner: {
-                draftId: thread.draftId,
-                handle: work.handle,
-              },
-              writeMode: thread.aiWriteMode,
+              writeTarget: thread.draftId
+                ? {
+                    draftId: thread.draftId,
+                    handle: work.handle,
+                  }
+                : null,
+              askDraft: work.draftId ? { draftId: work.draftId, handle: work.handle } : null,
+              askWork: !work.isNoWork ? { workId: work.id, handle: work.handle } : null,
             },
           },
           [...new Set(documentIds)] as DocumentId[],

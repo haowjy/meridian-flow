@@ -4,7 +4,7 @@ import {
   type QuestionAnswer,
   readCompactionFacts,
   readHandoffSeed,
-  readWriteModeSwitch,
+  readWriteTargetSwitch,
   replyProviderError,
   type ThreadAsk,
   type Turn,
@@ -26,7 +26,6 @@ import {
   openAsk,
   type RowIdentity,
   receiveAsks,
-  switchState,
   type TranscriptView,
   type TurnStats,
   toolFailed,
@@ -132,7 +131,7 @@ export type ChatRow = {
   workReceipts?: WorkReceipt[];
   response?: { parts: string[]; stats: TurnStats };
   compaction?: ReturnType<typeof readCompactionFacts>;
-  writeMode?: string;
+  writeTarget?: string;
   handoff?: NonNullable<ReturnType<typeof readHandoffSeed>>;
   ask?: AskReceipt;
   references?: Array<{ threadId: string; title: string | null }>;
@@ -154,8 +153,7 @@ export type ChatViewEnvelope = {
     status: string;
     runningTurnId: string | null;
     pending: number;
-    mode: string;
-    switchQueued: string | null;
+    draftId: string | null;
     actionRequired: boolean;
     chatState: ThreadSnapshotResponse["chatState"];
   };
@@ -207,11 +205,6 @@ export function selectRows(
   return { rows: matched.slice(-last), total: matched.length };
 }
 
-function switchLine(live: ThreadSnapshotResponse["liveState"]) {
-  const queued = switchState(viewOfLive(live))?.rows.find((row) => row.status === "queued");
-  return { mode: live.runState.mode, switchQueued: queued?.mode ?? null };
-}
-
 export function projectChatView(
   snapshot: ThreadSnapshotResponse,
   { view, cards }: { view: TranscriptView; cards: ChatCards },
@@ -236,7 +229,7 @@ export function projectChatView(
       status: liveStatusLabel(snapshot),
       runningTurnId: snapshot.liveState.runState.execution?.currentTurnId ?? null,
       pending: snapshot.liveState.runState.items.length,
-      ...switchLine(snapshot.liveState),
+      draftId: thread.draftId,
       actionRequired: snapshot.chatState.state === "needs_you",
       chatState: snapshot.chatState,
     },
@@ -335,9 +328,11 @@ function chatRow(
   if (row.response)
     out.response = { parts: row.response.parts.map((part) => part.id), stats: row.response.stats };
   if (row.kind === "compaction") out.compaction = readCompactionFacts(turn);
-  if (row.kind === "write-mode") {
-    const mode = readWriteModeSwitch(turn)?.mode;
-    if (mode) out.writeMode = mode;
+  if (row.kind === "write-target") {
+    const switched = readWriteTargetSwitch(turn);
+    if (switched) {
+      out.writeTarget = switched.draftLabel ?? (switched.draftId === null ? "Auto-apply" : "Draft");
+    }
   }
   if (row.kind === "handoff-seed") {
     const seed = readHandoffSeed(turn);
@@ -492,8 +487,8 @@ function rowLines(row: ChatRow): string[] {
       if (facts?.instructions) lines.push(...indent(`instructions: ${facts.instructions}`));
       break;
     }
-    case "write-mode":
-      lines.push(`write mode: ${row.writeMode ?? "?"}${tag} ${id}`);
+    case "write-target":
+      lines.push(`write target: ${row.writeTarget ?? "?"}${tag} ${id}`);
       break;
     case "handoff-seed":
       lines.push(`handoff: from ${row.handoff?.sourceThreadId ?? "?"}${tag} ${id}`);
@@ -641,7 +636,7 @@ export function renderChatView(view: ChatViewEnvelope): string {
   const lines = [
     `thread ${thread.id}${thread.ref ? ` (${thread.ref})` : ""}: ${thread.title ?? "(untitled)"}`,
     `  project ${thread.projectId}  work ${thread.workId ?? "(none)"}  agent ${thread.agentName ?? "?"}`,
-    `  live ${live.status}${live.runningTurnId ? ` running ${live.runningTurnId}` : ""}  pending ${live.pending}  mode ${live.mode}${live.switchQueued ? ` (switching to ${live.switchQueued})` : ""}${live.actionRequired ? "  ACTION REQUIRED" : ""}  cost $${thread.totalCostUsd}`,
+    `  live ${live.status}${live.runningTurnId ? ` running ${live.runningTurnId}` : ""}  pending ${live.pending}  target ${live.draftId ?? "auto-apply"}${live.actionRequired ? "  ACTION REQUIRED" : ""}  cost $${thread.totalCostUsd}`,
     `  chatView ${view.chatView}  rows: showing ${view.showing} of ${view.total}${view.showing < view.total ? " (--full or --turn for more)" : ""}`,
     `  inputs: turns from ${inputs.turns}; inherited history ${inputs.inherited}; local records ${inputs.localRecords}, cards from ${inputs.cards}, stand-ins ${inputs.standIns}, live activity ${inputs.liveActivity}; queued from ${inputs.queued}; background reports ${inputs.backgroundReports}`,
   ];

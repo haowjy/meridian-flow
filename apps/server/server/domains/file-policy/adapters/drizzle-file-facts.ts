@@ -13,13 +13,7 @@ import type {
 import type { Database } from "@meridian/database";
 import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import {
-  draftAudienceSql,
-  draftHandleSql,
-  draftHasLiveChat,
-  draftsIdColumn,
-  lineageHasLiveMember,
-} from "../../../shared/draft-owner.js";
+import { draftHandleSql, lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
@@ -209,7 +203,11 @@ async function sourceRows(
     .select({
       sourceId: treeLists.id,
       rootThreadId: treeLists.rootThreadId,
-      thread: { visibility: threads.visibility, createdByUserId: threads.createdByUserId },
+      thread: {
+        visibility: threads.visibility,
+        createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
+      },
       scheme: sql<string>`CASE WHEN ${treeLists.userId} IS NOT NULL THEN 'home'
         WHEN ${treeLists.projectId} IS NOT NULL THEN 'space' ELSE 'scratch' END`,
       sourceHidden: sql<boolean>`${treeLists.rootThreadId} IS NOT NULL AND NOT ${lineageHasLiveMember(treeLists.rootThreadId)}`,
@@ -289,7 +287,11 @@ async function loadDocuments(
         owner,
         projectDeleted: upload.projectDeletedAt !== null,
         ownerChatThreadId: upload.chatId,
-        ownerThread: { visibility: upload.visibility, createdByUserId: upload.createdByUserId },
+        ownerThread: {
+          visibility: upload.visibility,
+          createdByUserId: upload.createdByUserId,
+          draftId: upload.draftId,
+        },
         ownerWork: null,
         ownerRootThreadId: null,
         sourceHidden: upload.hidden,
@@ -333,6 +335,7 @@ async function loadContainer(
       .select({
         visibility: threads.visibility,
         createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
         deletedAt: threads.deletedAt,
       })
       .from(threads)
@@ -346,6 +349,7 @@ async function loadContainer(
       .select({
         visibility: threads.visibility,
         createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
         live: lineageHasLiveMember(owner.rootThreadId),
       })
       .from(threads)
@@ -359,7 +363,11 @@ async function loadContainer(
       .limit(1);
     if (!root || mount.kind !== "scratch") return null;
     ownerLive = root.live;
-    ownerThread = { visibility: root.visibility, createdByUserId: root.createdByUserId };
+    ownerThread = {
+      visibility: root.visibility,
+      createdByUserId: root.createdByUserId,
+      draftId: root.draftId,
+    };
   }
   const projectId = work ? work.projectId : (owner as { projectId: ProjectId }).projectId;
   const [project] = await currentDrizzleDb(db)
@@ -466,16 +474,14 @@ async function readDraftOwner(
       projectId: drafts.projectId,
       deletedAt: drafts.deletedAt,
       workId: drafts.workId,
-      live: draftHasLiveChat(draftsIdColumn),
       handle: draftHandleSql(),
-      audience: draftAudienceSql(draftsIdColumn),
     })
     .from(drafts)
     .where(eq(drafts.id, draftId))
     .limit(1);
   if (!draft) return null;
   const { projectId, workId } = draft;
-  const work = workId ? await readWork(db, workId) : null;
+  const work = await readWork(db, workId);
   return {
     projectId,
     facts: {
@@ -486,8 +492,6 @@ async function readDraftOwner(
       archived: work?.archivedAt != null,
       deleted: draft.deletedAt !== null || work?.deletedAt != null,
       purged: false,
-      frozen: !workId && !draft.live,
-      ...(!workId && draft.audience && { audience: draft.audience }),
     },
   };
 }
@@ -500,6 +504,5 @@ function missingOwner(draftId: DraftId): FileDraftOwnerFacts {
     archived: false,
     deleted: true,
     purged: true,
-    frozen: false,
   };
 }

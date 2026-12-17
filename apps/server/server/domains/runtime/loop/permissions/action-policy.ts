@@ -17,7 +17,8 @@ const ACTIONS: Readonly<Record<AgentAction, PolicyRow>> = {
   "work.unarchive": WORK_CHANGE,
   "work.delete": WORK_CHANGE,
   "work.switch": WORK_CHANGE,
-  "work.write_mode": WORK_CHANGE,
+  "work.write_into": WORK_CHANGE,
+  "work.drafts": ALWAYS,
   "work.list": ALWAYS,
   "work.show": ALWAYS,
 };
