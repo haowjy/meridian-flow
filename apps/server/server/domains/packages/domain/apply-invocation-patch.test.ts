@@ -1,9 +1,10 @@
 import type {
+  InvocationPatch,
   ResolvedAgentConfiguration,
   RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { describe, expect, it } from "vitest";
-import { applyInvocationPatch } from "./apply-invocation-patch.js";
+import { resolveInvocationConfiguration } from "./apply-invocation-patch.js";
 
 function config(input: Partial<ResolvedAgentConfiguration> = {}): ResolvedAgentConfiguration {
   return {
@@ -28,16 +29,29 @@ function dummyRef(slug: string): RetainedSkillReference {
   };
 }
 
-describe("applyInvocationPatch", () => {
+function invoke(
+  caller: ResolvedAgentConfiguration,
+  patch: InvocationPatch,
+  resolveSkills: Parameters<typeof resolveInvocationConfiguration>[0]["resolveSkills"] = noSkills,
+) {
+  return resolveInvocationConfiguration({
+    revision: null,
+    names: {},
+    caller,
+    patch,
+    resolveSkills,
+    models: { modelFor: () => caller.model, modelUnavailable: () => [] },
+  });
+}
+
+describe("resolveInvocationConfiguration", () => {
   it("adds disallowed tools to the child's own denials and never lifts one", async () => {
-    const { configuration: result } = await applyInvocationPatch({
-      baseline: config({ "disallowed-tools": ["spawn"], namedTargets: [critic] }),
-      patch: { "disallowed-tools": ["write", "spawn"], subagents: [] },
-      caller: config(),
-      resolveSkills: noSkills,
+    const result = await invoke(config({ "disallowed-tools": ["spawn"], namedTargets: [critic] }), {
+      "disallowed-tools": ["write", "spawn"],
+      subagents: [],
     });
-    expect(result["disallowed-tools"]).toEqual(["spawn", "edit_documents"]);
-    expect(result.namedTargets).toEqual([]);
+    expect(result?.configuration["disallowed-tools"]).toEqual(["spawn", "edit_documents"]);
+    expect(result?.configuration.namedTargets).toEqual([]);
   });
 
   it("patches each skills list independently without disturbing the other", async () => {
@@ -46,26 +60,17 @@ describe("applyInvocationPatch", () => {
     const baseline = config({
       skills: { load: [dummyRef("load-a")], available: [dummyRef("avail-a")] },
     });
-    const caller = config();
 
-    const { configuration: added } = await applyInvocationPatch({
-      baseline,
-      patch: { skills: { load: ["proofread"] } },
-      caller,
-      resolveSkills,
-    });
-    expect(added.skills.available).toEqual(baseline.skills.available);
-    expect(added.skills.load).toHaveLength(1);
-    expect(added.skills.load[0]?.path).toBe("skills/proofread/SKILL.md");
-    expect(added.skills.load[0]?.packageRevisionId).toBe(proofread.packageRevisionId);
+    const added = await invoke(baseline, { skills: { load: ["proofread"] } }, resolveSkills);
+    expect(added?.configuration.skills.available).toEqual(baseline.skills.available);
+    expect(added?.configuration.skills.load).toHaveLength(1);
+    expect(added?.configuration.skills.load[0]?.path).toBe("skills/proofread/SKILL.md");
+    expect(added?.configuration.skills.load[0]?.packageRevisionId).toBe(
+      proofread.packageRevisionId,
+    );
 
-    const { configuration: cleared } = await applyInvocationPatch({
-      baseline,
-      patch: { skills: { load: [] } },
-      caller,
-      resolveSkills,
-    });
-    expect(cleared.skills.load).toEqual([]);
-    expect(cleared.skills.available).toEqual(baseline.skills.available);
+    const cleared = await invoke(baseline, { skills: { load: [] } }, resolveSkills);
+    expect(cleared?.configuration.skills.load).toEqual([]);
+    expect(cleared?.configuration.skills.available).toEqual(baseline.skills.available);
   });
 });
