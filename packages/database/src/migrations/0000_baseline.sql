@@ -1234,6 +1234,7 @@ CREATE INDEX "space_mounts_space" ON "space_mounts" USING btree ("space_id");-->
 CREATE INDEX "space_mounts_target_space" ON "space_mounts" USING btree ("target_space_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "upload_intakes_chat_path" ON "upload_intakes" USING btree ("project_id","owner_thread_id","final_path") WHERE "upload_intakes"."owner_thread_id" IS NOT NULL AND "upload_intakes"."state" = 'finalized';--> statement-breakpoint
 CREATE INDEX "upload_intakes_open_updated" ON "upload_intakes" USING btree ("updated_at") WHERE "upload_intakes"."state" IN ('reserved', 'object_stored');--> statement-breakpoint
+CREATE INDEX "works_created_by_user_idx" ON "works" USING btree ("created_by_user_id");--> statement-breakpoint
 CREATE INDEX "works_project_updated_active" ON "works" USING btree ("project_id","updated_at" DESC NULLS FIRST) WHERE "works"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "works_project_handle" ON "works" USING btree ("project_id","handle") WHERE "works"."handle" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "works_project_no_work_active" ON "works" USING btree ("project_id") WHERE "works"."is_no_work" = true AND "works"."deleted_at" IS NULL;--> statement-breakpoint
@@ -1242,6 +1243,7 @@ CREATE INDEX "document_edits_document_idx" ON "document_edits" USING btree ("doc
 CREATE INDEX "document_edits_thread_idx" ON "document_edits" USING btree ("thread_id") WHERE "document_edits"."thread_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_edits_turn_idx" ON "document_edits" USING btree ("turn_id") WHERE "document_edits"."turn_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_edits_command_idx" ON "document_edits" USING btree ("command_id") WHERE "document_edits"."command_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_edits_actor_user_idx" ON "document_edits" USING btree ("actor_user_id") WHERE "document_edits"."actor_user_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "tree_edit_receipt_nodes_node_idx" ON "tree_edit_receipt_nodes" USING btree ("thread_id","node_id","w_id");--> statement-breakpoint
 CREATE INDEX "tree_edit_receipts_thread_idx" ON "tree_edit_receipts" USING btree ("thread_id","shown_at");--> statement-breakpoint
 CREATE INDEX "tree_edit_receipts_turn_idx" ON "tree_edit_receipts" USING btree ("turn_id") WHERE "tree_edit_receipts"."turn_id" IS NOT NULL;--> statement-breakpoint
@@ -1249,6 +1251,7 @@ CREATE INDEX "tree_edit_receipts_command_idx" ON "tree_edit_receipts" USING btre
 CREATE INDEX "tree_edit_receipts_reverses_idx" ON "tree_edit_receipts" USING btree ("reverses") WHERE "tree_edit_receipts"."reverses" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "drafts_project" ON "drafts" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "drafts_work" ON "drafts" USING btree ("work_id");--> statement-breakpoint
+CREATE INDEX "drafts_created_by" ON "drafts" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "import_entries_import_order" ON "import_entries" USING btree ("import_id","ordinal");--> statement-breakpoint
 CREATE INDEX "import_entries_import_state" ON "import_entries" USING btree ("import_id","state");--> statement-breakpoint
 CREATE INDEX "imports_project_created" ON "imports" USING btree ("project_id","created_at");--> statement-breakpoint

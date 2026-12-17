@@ -58,6 +58,9 @@ export const documentEdits = pgTable(
     index("document_edits_thread_idx").on(t.threadId).where(sql`${t.threadId} IS NOT NULL`),
     index("document_edits_turn_idx").on(t.turnId).where(sql`${t.turnId} IS NOT NULL`),
     index("document_edits_command_idx").on(t.commandId).where(sql`${t.commandId} IS NOT NULL`),
+    index("document_edits_actor_user_idx")
+      .on(t.actorUserId)
+      .where(sql`${t.actorUserId} IS NOT NULL`),
     check("document_edits_actor_valid", sql`${t.actor} IN ('agent','human','system')`),
     check(
       "document_edits_kind_valid",

@@ -16,8 +16,8 @@ a copied name would silently share writer data. Ports can be configured
 because a port clash fails to bind. Keep database credentials out of argv and
 the stack record. Do not run the env loader at build time.
 
-Migration installs a missing baseline; a changed hash takes an explicit
-reset, except in [opted-in staging deployment](../../../docs/deploy/runbook.md#3-service-variables).
+Migration applies pending entries in journal order when the installed ledger
+matches a prefix of the chain; a divergent hash takes an explicit local reset.
 Admin tools use checkout resolution and protect main. Schema reset is not
 an infrastructure wipe.
 
