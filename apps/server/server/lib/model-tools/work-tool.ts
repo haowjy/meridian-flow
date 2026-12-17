@@ -377,7 +377,6 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
         };
       }
-      deps.publishDraftHint?.(thread.projectId, placed.draftId);
       const created =
         placed.draft ??
         (thread.workId

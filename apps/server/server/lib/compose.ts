@@ -1,5 +1,5 @@
 import { numberedView } from "@meridian/agent-edit";
-import type { DraftId, UserId } from "@meridian/contracts";
+import type { UserId } from "@meridian/contracts";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -1176,8 +1176,6 @@ export async function createProductionApp(input: {
         },
         () => resolveOrCreateWorkDraft(db, input),
       ),
-    publishDraftHint: (projectId: string, draft: DraftId) =>
-      projectHints.publishDraftHints([{ type: "draft-hint", projectId, draft }]),
     controls: delivery,
     transaction: threadRepos.transaction,
     stopThreads,

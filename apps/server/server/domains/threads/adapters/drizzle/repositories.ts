@@ -28,7 +28,7 @@ import { createDrizzleTurnRepository, lockThreadForTurnTransition } from "./turn
 
 export function createDrizzleRepositories(
   db: DrizzleDatabase,
-  workActivity: Pick<WorkProjectionMutation, "touchWorks">,
+  workActivity: Pick<WorkProjectionMutation, "touchWorks" | "liveChangedUnder">,
   lineageScratch: LineageScratchLifecycle,
   chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
   chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
@@ -39,7 +39,7 @@ export function createDrizzleRepositories(
     threads: createDrizzleThreadRepository(db, { chatStateReader, lineageScratch, chatHints }),
     chatFeed: createDrizzleProjectChatFeedRepository(db, chatStateReader),
     threadUserState: createDrizzleThreadUserStateRepository(db, chatHints),
-    threadWorks: createDrizzleThreadWorksRepository(db, chatHints),
+    threadWorks: createDrizzleThreadWorksRepository(db, workActivity, chatHints),
     turns: createDrizzleTurnRepository(db, workActivity),
     promptBakes: createDrizzlePromptBakeRepository(db),
     blocks: createDrizzleBlockRepository(db),

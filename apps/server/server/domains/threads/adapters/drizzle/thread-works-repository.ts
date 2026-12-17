@@ -15,6 +15,7 @@ import {
   readWorkLifecycles,
   WorkLifecycleUnavailableError,
 } from "../../../../shared/work-lifecycle.js";
+import type { WorkProjectionMutation } from "../../../projects/index.js";
 import {
   type ChatHintPublisher,
   ThreadMembershipUnavailableError,
@@ -25,6 +26,7 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
+  workProjection: Pick<WorkProjectionMutation, "liveChangedUnder">,
   chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): ThreadWorksRepository {
   async function promote(threadId: ThreadId, workId: WorkId, projectId: ProjectId) {
@@ -189,6 +191,7 @@ export function createDrizzleThreadWorksRepository(
                   ),
                 );
               if (!draftRow) return unchanged;
+              workProjection.liveChangedUnder([draftRow.id]);
               if (before.draftId !== draftRow.id) {
                 await tx
                   .update(schema.threads)

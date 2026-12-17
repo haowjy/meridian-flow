@@ -222,11 +222,6 @@ export function useSetChatWriteTarget(projectId: string, workId: string | null) 
   };
 }
 
-export function useSetChatDraft(projectId: string, workId: string) {
-  const setTarget = useSetChatWriteTarget(projectId, workId);
-  return (thread: { id: string }, draftId: DraftId | null) => setTarget(thread, { draftId });
-}
-
 /**
  * Moves a chat to another Work (or No Work) through the durable `PUT /threads/:id/draft` command.
  * Shares the target Work's lane so a move into an unsettled optimistic Work waits for creation.

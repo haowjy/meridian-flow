@@ -81,7 +81,6 @@ export interface ToolWiringDeps {
     projectId: string;
     userId: string;
   }): Promise<DraftId | null>;
-  publishDraftHint?: (projectId: string, draftId: DraftId) => void;
   agentCatalog: Pick<BoundAgentCatalog, "savePackages">;
   eventSink: EventSink;
   objectStore: ObjectStorePort;
