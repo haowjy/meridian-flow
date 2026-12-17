@@ -1,12 +1,12 @@
 import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
-import { newDraftId } from "@meridian/contracts";
 import type { DraftCounts, WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
-import { documentForks, drafts, threads, works } from "@meridian/database/schema";
+import { documentForks, drafts, threads } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
 import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { insertWorkDraft } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -143,29 +143,16 @@ export function createDrizzleWorkDrafts(
     },
 
     create: ({ projectId, workId, draftId, name, userId }) =>
-      withWork(projectId, workId, async () => {
-        const [work] = await tx()
-          .select({ projectId: works.projectId, isNoWork: works.isNoWork })
-          .from(works)
-          .where(eq(works.id, workId));
-        if (!work || work.isNoWork) return null;
-        const id = draftId ?? newDraftId();
-        const existing = await living(workId, id);
-        if (existing) return existing;
-        await tx()
-          .insert(drafts)
-          .values({
-            id,
-            projectId: work.projectId,
-            workId,
-            name: name ?? null,
-            createdBy: userId as never,
-          })
-          .onConflictDoNothing();
-        const created = await living(workId, id);
-        if (created) deps.workProjection.liveChangedUnder([id]);
-        return created;
-      }),
+      withWork(projectId, workId, () =>
+        insertWorkDraft(db, {
+          projectId,
+          workId,
+          draftId,
+          name,
+          userId,
+          notify: deps.workProjection,
+        }),
+      ),
 
     rename: ({ projectId, workId, draftId, name }) =>
       withWork(projectId, workId, async () => {

@@ -36,7 +36,12 @@ export function createDrizzleRepositories(
   return {
     asks: createDrizzleAskRepository(db),
     chatStates: chatStateReader,
-    threads: createDrizzleThreadRepository(db, { chatStateReader, lineageScratch, chatHints }),
+    threads: createDrizzleThreadRepository(db, {
+      chatStateReader,
+      lineageScratch,
+      chatHints,
+      workProjection: workActivity,
+    }),
     chatFeed: createDrizzleProjectChatFeedRepository(db, chatStateReader),
     threadUserState: createDrizzleThreadUserStateRepository(db, chatHints),
     threadWorks: createDrizzleThreadWorksRepository(db, workActivity, chatHints),

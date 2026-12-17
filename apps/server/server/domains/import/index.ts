@@ -39,7 +39,7 @@ export function createProductionImportOrganizer(deps: {
   attachImportedComments?(commentIds: readonly DocumentId[]): Promise<void>;
   docxFinishing?: DocxImportFinishingPort;
   comments?: Pick<Comments, "importDocxComments" | "anchorCommentsInDraft">;
-  pendingDraft?: Pick<WorkProjectionMutation, "mutate">;
+  pendingDraft?: Pick<WorkProjectionMutation, "mutate" | "liveChangedUnder">;
 }): ImportOrganizer {
   const docxFinishing =
     deps.docxFinishing ??

@@ -12,7 +12,7 @@ import type { DocxImportFinishingPort } from "../domain/organize/organizer.js";
 export function createDrizzleDocxImportFinishing(deps: {
   db: Database;
   documents: CollabDomain;
-  pendingDraft: Pick<WorkProjectionMutation, "mutate">;
+  pendingDraft: Pick<WorkProjectionMutation, "mutate" | "liveChangedUnder">;
   comments: Pick<Comments, "importDocxComments" | "anchorCommentsInDraft">;
 }): DocxImportFinishingPort {
   const { db } = deps;
@@ -45,6 +45,7 @@ export function createDrizzleDocxImportFinishing(deps: {
             workId: work.id,
             projectId,
             userId: work.createdByUserId,
+            notify: deps.pendingDraft,
           });
           return draftId ? { workId: work.id, draftId } : null;
         },

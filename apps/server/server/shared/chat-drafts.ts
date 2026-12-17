@@ -186,6 +186,77 @@ export async function resolveDraftReference(
   };
 }
 
+export type DraftCreationNotifier = {
+  liveChangedUnder(draftIds: readonly string[]): void;
+};
+
+const workDraftColumns = {
+  id: drafts.id,
+  workId: drafts.workId,
+  number: drafts.number,
+  name: drafts.name,
+  pendingDocumentCount: drafts.pendingDocumentCount,
+  pendingFolderCount: drafts.pendingFolderCount,
+  createdAt: drafts.createdAt,
+};
+
+function formatWorkDraft(row: Omit<WorkDraft, "createdAt"> & { createdAt: Date }): WorkDraft {
+  return { ...row, createdAt: row.createdAt.toISOString() };
+}
+
+/**
+ * Single owner for inserting a draft row and notifying clients via `workProjection.liveChangedUnder`.
+ * Every draft-creation path (`workDrafts.create`, `setPlacement`, `resolveChatDraft`,
+ * `resolveOrCreateWorkDraft`) routes through this function.
+ */
+export async function insertWorkDraft(
+  db: DrizzleDb,
+  input: {
+    projectId: ProjectId | string;
+    workId: WorkId;
+    userId: UserId | string;
+    draftId?: DraftId;
+    name?: string | null;
+    notify?: DraftCreationNotifier;
+  },
+): Promise<WorkDraft | null> {
+  requireWriteKeys({ projects: [input.projectId] });
+  const tx = currentDrizzleDb(db);
+  const [work] = await tx
+    .select({ projectId: works.projectId, isNoWork: works.isNoWork })
+    .from(works)
+    .where(and(eq(works.id, input.workId), eq(works.projectId, input.projectId as ProjectId)));
+  if (!work || work.isNoWork) return null;
+  const id = input.draftId ?? newDraftId();
+  const [existing] = await tx
+    .select(workDraftColumns)
+    .from(drafts)
+    .where(and(eq(drafts.id, id), eq(drafts.workId, input.workId), isNull(drafts.deletedAt)));
+  if (existing) return formatWorkDraft(existing);
+  const inserted = await tx
+    .insert(drafts)
+    .values({
+      id,
+      projectId: work.projectId,
+      workId: input.workId,
+      name: input.name ?? null,
+      createdBy: input.userId as UserId,
+    })
+    .onConflictDoNothing()
+    .returning(workDraftColumns);
+  const row =
+    inserted[0] ??
+    (
+      await tx
+        .select(workDraftColumns)
+        .from(drafts)
+        .where(and(eq(drafts.id, id), eq(drafts.workId, input.workId), isNull(drafts.deletedAt)))
+    )[0];
+  if (!row) return null;
+  if (inserted.length > 0) input.notify?.liveChangedUnder([row.id]);
+  return formatWorkDraft(row);
+}
+
 export async function resolveChatDraft(
   db: DrizzleDb,
   input: {
@@ -193,6 +264,7 @@ export async function resolveChatDraft(
     projectId: ProjectId;
     userId: UserId;
     intent: ChatDraftIntent;
+    notify?: DraftCreationNotifier;
   },
 ): Promise<DraftId | null> {
   const { intent } = input;
@@ -210,14 +282,13 @@ export async function resolveChatDraft(
       .where(eq(drafts.id, intent));
     return existing && existing.workId === work.id && !existing.deletedAt ? existing.id : null;
   }
-  const id = newDraftId();
-  await tx.insert(drafts).values({
-    id,
+  const created = await insertWorkDraft(db, {
     projectId: input.projectId,
     workId: work.id,
-    createdBy: input.userId,
+    userId: input.userId,
+    notify: input.notify,
   });
-  return id;
+  return created?.id ?? null;
 }
 
 /**
@@ -230,6 +301,7 @@ export async function resolveOrCreateWorkDraft(
     workId: WorkId;
     projectId: ProjectId;
     userId: UserId;
+    notify?: DraftCreationNotifier;
   },
 ): Promise<DraftId | null> {
   requireWriteKeys({ projects: [input.projectId] });
@@ -246,12 +318,11 @@ export async function resolveOrCreateWorkDraft(
     .orderBy(asc(drafts.number))
     .limit(1);
   if (existing) return existing.id;
-  const id = newDraftId();
-  await tx.insert(drafts).values({
-    id,
+  const created = await insertWorkDraft(db, {
     projectId: input.projectId,
     workId: work.id,
-    createdBy: input.userId,
+    userId: input.userId,
+    notify: input.notify,
   });
-  return id;
+  return created?.id ?? null;
 }

@@ -1,9 +1,9 @@
-import { type DraftId, newDraftId } from "@meridian/contracts";
-import type { WorkDraft } from "@meridian/contracts/drafts";
+import type { DraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
 import { writeTargetAfterWorkMove } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { insertWorkDraft } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -162,49 +162,23 @@ export function createDrizzleThreadWorksRepository(
               if (selection.workId && selection.workId !== before.workId) {
                 return unchanged;
               }
-              const newId = (selection.draftId ?? newDraftId()) as DraftId;
-              await tx
-                .insert(schema.drafts)
-                .values({
-                  id: newId,
-                  projectId,
-                  workId: before.workId,
-                  createdBy: (selection.userId ?? before.createdByUserId) as never,
-                })
-                .onConflictDoNothing();
-              const [draftRow] = await tx
-                .select({
-                  id: schema.drafts.id,
-                  workId: schema.drafts.workId,
-                  number: schema.drafts.number,
-                  name: schema.drafts.name,
-                  pendingDocumentCount: schema.drafts.pendingDocumentCount,
-                  pendingFolderCount: schema.drafts.pendingFolderCount,
-                  createdAt: schema.drafts.createdAt,
-                })
-                .from(schema.drafts)
-                .where(
-                  and(
-                    eq(schema.drafts.id, newId),
-                    eq(schema.drafts.workId, before.workId),
-                    isNull(schema.drafts.deletedAt),
-                  ),
-                );
-              if (!draftRow) return unchanged;
-              workProjection.liveChangedUnder([draftRow.id]);
-              if (before.draftId !== draftRow.id) {
+              const draft = await insertWorkDraft(db, {
+                projectId,
+                workId: before.workId,
+                draftId: (selection.draftId ?? undefined) as DraftId | undefined,
+                userId: selection.userId ?? before.createdByUserId,
+                notify: workProjection,
+              });
+              if (!draft) return unchanged;
+              if (before.draftId !== draft.id) {
                 await tx
                   .update(schema.threads)
-                  .set({ draftId: draftRow.id })
+                  .set({ draftId: draft.id })
                   .where(eq(schema.threads.id, threadId));
                 chatHints.publishChatRow(threadId);
               }
-              const draft: WorkDraft = {
-                ...draftRow,
-                createdAt: draftRow.createdAt.toISOString(),
-              };
               return {
-                draftId: draftRow.id,
+                draftId: draft.id,
                 workId: previousWorkId,
                 previousWorkId,
                 draft,
@@ -212,8 +186,7 @@ export function createDrizzleThreadWorksRepository(
             }
 
             let settled: DraftId | null = null;
-            if (selection.draftId !== null) {
-              if (before.noWork || !before.workId) return unchanged;
+            if (selection.draftId !== null && !before.noWork && before.workId) {
               const [living] = await tx
                 .select({ id: schema.drafts.id })
                 .from(schema.drafts)
@@ -225,8 +198,7 @@ export function createDrizzleThreadWorksRepository(
                     isNull(schema.drafts.deletedAt),
                   ),
                 );
-              if (!living) return unchanged;
-              settled = living.id;
+              settled = living?.id ?? null;
             }
             if (settled !== before.draftId) {
               await tx

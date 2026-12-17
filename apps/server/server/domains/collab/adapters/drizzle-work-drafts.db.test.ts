@@ -3,6 +3,7 @@ import { conformanceUserValues } from "@meridian/database/__test-support__/db-fi
 import { drafts, projects, threads, users } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import { createDrizzleWorkDrafts } from "./drizzle-work-drafts.js";
@@ -35,7 +36,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     function createStore() {
       return createDrizzleWorkDrafts(database.current, {
         workProjection: {
-          mutate: async (_set, run) => run(),
+          mutate: (set, run) =>
+            runInDrizzleTransaction(
+              database.current,
+              { label: "test.work.mutate", writeKeys: { projects: set.projects } },
+              run,
+            ),
           recountAtCommit: () => undefined,
           liveChangedUnder: () => undefined,
         },

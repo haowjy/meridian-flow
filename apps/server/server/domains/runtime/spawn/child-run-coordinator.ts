@@ -93,7 +93,6 @@ export interface ChildRunCoordinatorDeps
     currentDraftId: DraftId | null;
     reference: string | number;
   }): Promise<DraftReferenceResolution>;
-  publishDraftHint?: (projectId: ProjectId, draftId: DraftId) => void;
   repos: {
     threads: Pick<
       ThreadRepository,
@@ -191,7 +190,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       resolution;
 
     let draftWarning: string | null = null;
-    let createdFreshDraft = false;
     const child = await deps.repos.transaction(
       async () => {
         const lockedParent = await deps.repos.threads.lockByIdIncludingDeleted(
@@ -240,7 +238,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               draftWarning = noWorkDraftsMessage("the subagent");
             } else if (resolved.kind === "fresh") {
               explicitDraft = resolved.intent;
-              createdFreshDraft = true;
             } else if (resolved.kind === "matched") {
               explicitDraft = resolved.intent;
             } else if (resolved.kind === "ambiguous") {
@@ -323,9 +320,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         parentThreadId: input.parentThread.id as ThreadId,
         childThreadId: child.id,
       });
-      if (createdFreshDraft && child.draftId) {
-        deps.publishDraftHint?.(input.parentThread.projectId as ProjectId, child.draftId);
-      }
       const spawnWarnings = draftWarning ? [...warnings, draftWarning] : warnings;
       return {
         ...prepared,

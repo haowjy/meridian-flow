@@ -10,7 +10,11 @@ import type {
 import { formatThreadRef, NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { type ChatDraftIntent, resolveChatDraft } from "../../../../shared/chat-drafts.js";
+import {
+  type ChatDraftIntent,
+  type DraftCreationNotifier,
+  resolveChatDraft,
+} from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -148,6 +152,7 @@ async function insertThreadRow(
     ignoreIdConflict?: boolean;
     workId?: string | null;
     draftIntent: ChatDraftIntent;
+    workProjection?: DraftCreationNotifier;
   },
 ) {
   return runInDrizzleTransaction(
@@ -169,6 +174,7 @@ async function insertThreadRow(
         projectId: values.projectId,
         userId: values.createdByUserId,
         intent: options.draftIntent,
+        notify: options.workProjection,
       });
       const { threads } = schema;
       const visibility =
@@ -195,11 +201,13 @@ export function createDrizzleThreadRepository(
     chatStateReader?: ChatStateReader;
     lineageScratch: LineageScratchLifecycle;
     chatHints?: ChatHintPublisher;
+    workProjection?: DraftCreationNotifier;
   },
 ): ThreadRepository & SubagentThreadFactory & DerivedPrimaryThreadFactory {
   const chatStateReader = options.chatStateReader ?? createDrizzleChatStateReader(db);
   const lineageScratch = options.lineageScratch;
   const chatHints = options.chatHints ?? NOOP_CHAT_HINT_PUBLISHER;
+  const workProjection = options.workProjection;
   return {
     async create(input: CreateThreadInput) {
       const normalized = normalizeThreadCreate(input);
@@ -223,6 +231,7 @@ export function createDrizzleThreadRepository(
         {
           workId: input.workId,
           draftIntent: input.draftId ?? null,
+          workProjection,
         },
       );
       if (!row) throw new Error("Failed to create thread");
@@ -247,7 +256,7 @@ export function createDrizzleThreadRepository(
           spawnStatus: thread.spawnStatus,
           spawnDepth: thread.spawnDepth,
         },
-        { workId: thread.workId, draftIntent: input.draftIntent },
+        { workId: thread.workId, draftIntent: input.draftIntent, workProjection },
       );
       if (!row) throw new Error("Failed to create subagent thread");
       chatHints.publishChatRow(row.id as ThreadId);
@@ -276,6 +285,7 @@ export function createDrizzleThreadRepository(
           ignoreIdConflict: true,
           workId: thread.workId,
           draftIntent: input.draftIntent,
+          workProjection,
         },
       );
       if (row) {

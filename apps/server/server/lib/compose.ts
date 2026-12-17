@@ -1173,7 +1173,7 @@ export async function createProductionApp(input: {
           writeKeys: { projects: [input.projectId] },
           retryMissingWriteKeys: true,
         },
-        () => resolveOrCreateWorkDraft(db, input),
+        () => resolveOrCreateWorkDraft(db, { ...input, notify: workProjectionMutation }),
       ),
     controls: delivery,
     transaction: threadRepos.transaction,
@@ -1422,8 +1422,6 @@ export async function createProductionApp(input: {
   const childRunCoordinator = createChildRunCoordinator({
     readDraftLabel: (draftId) => readDraftLabel(db, draftId),
     resolveDraftReference: (input) => resolveDraftReference(db, input),
-    publishDraftHint: (projectId, draft) =>
-      projectHints.publishDraftHints([{ type: "draft-hint", projectId, draft }]),
     driver: childRunDriver,
     delivery,
     wakes: runClaim,
