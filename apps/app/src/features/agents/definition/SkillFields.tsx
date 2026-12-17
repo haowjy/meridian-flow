@@ -86,21 +86,23 @@ export function SkillFields({
   };
 
   const primaryAddOptions: AddFieldOption[] = [];
-  const ignoredAddOptions: AddFieldOption[] = [];
   for (const def of catalog) {
-    if (SKILL_OWNED_KEYS.has(def.key) || existingKeys.has(def.key) || def.status !== "current") {
+    if (
+      SKILL_OWNED_KEYS.has(def.key) ||
+      existingKeys.has(def.key) ||
+      def.status !== "current" ||
+      flowUseOf("skill", def.key) === "ignores"
+    ) {
       continue;
     }
-    const option: AddFieldOption = {
+    primaryAddOptions.push({
       id: def.key,
       icon: fieldIconComponentForShape(def.shape),
       label: def.key,
       searchText: def.key,
       summary: def.summary,
       onSelect: () => addCatalogField(def),
-    };
-    if (flowUseOf("skill", def.key) === "ignores") ignoredAddOptions.push(option);
-    else primaryAddOptions.push(option);
+    });
   }
 
   const addCustomKey = (trimmed: string): boolean => {
@@ -215,25 +217,26 @@ export function SkillFields({
         </div>
       </DefinitionPropertyRow>
 
-      {catalogRows.map(({ def, value }) => (
-        <GenericFieldRow
-          key={def.key}
-          editor={editor}
-          path={[def.key]}
-          value={value}
-          shape={def.shape}
-          helpSummary={def.summary}
-          flowUse={flowUseOf("skill", def.key)}
-          open={openFieldId === def.key}
-          onToggle={() => onToggleField(def.key)}
-          onClose={(opts) => onCloseField(def.key, opts)}
-          findings={findings.get(`field:${def.key}`)}
-          editable={editable}
-          held={held}
-          flashed={flashedFields.has(def.key)}
-          write={write}
-        />
-      ))}
+      {catalogRows
+        .filter(({ def }) => flowUseOf("skill", def.key) !== "ignores")
+        .map(({ def, value }) => (
+          <GenericFieldRow
+            key={def.key}
+            editor={editor}
+            path={[def.key]}
+            value={value}
+            shape={def.shape}
+            helpSummary={def.summary}
+            open={openFieldId === def.key}
+            onToggle={() => onToggleField(def.key)}
+            onClose={(opts) => onCloseField(def.key, opts)}
+            findings={findings.get(`field:${def.key}`)}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(def.key)}
+            write={write}
+          />
+        ))}
 
       {unknownRows.map(([key, value]) => {
         const { unknownDiagnostic, retiredDiagnostic } = liveKeyDiagnostics(reading, key);
@@ -248,7 +251,6 @@ export function SkillFields({
             editor={editor}
             path={[key]}
             value={value}
-            unknownMark={unknownDiagnostic?.message}
             open={openFieldId === key}
             onToggle={() => onToggleField(key)}
             onClose={(opts) => onCloseField(key, opts)}
@@ -263,10 +265,13 @@ export function SkillFields({
 
       <AddFieldControl
         primaryOptions={primaryAddOptions}
-        ignoredOptions={ignoredAddOptions}
         editable={editable}
         held={held}
-        canAddCustomKey={(key) => !SKILL_OWNED_KEYS.has(key) && !existingKeys.has(key)}
+        canAddCustomKey={(key) =>
+          !SKILL_OWNED_KEYS.has(key) &&
+          !existingKeys.has(key) &&
+          flowUseOf("skill", key) !== "ignores"
+        }
         onAddCustomKey={addCustomKey}
       />
     </div>

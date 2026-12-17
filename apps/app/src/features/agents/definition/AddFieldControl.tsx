@@ -1,4 +1,3 @@
-import { Trans } from "@lingui/react/macro";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AddPropertyMenu, type AddPropertyOption } from "@/components/properties/AddPropertyMenu";
@@ -14,14 +13,12 @@ export interface AddFieldOption {
 
 export function AddFieldControl({
   primaryOptions,
-  ignoredOptions,
   editable,
   held,
   canAddCustomKey,
   onAddCustomKey,
 }: {
   primaryOptions: readonly AddFieldOption[];
-  ignoredOptions: readonly AddFieldOption[];
   editable: boolean;
   held: boolean;
   canAddCustomKey: (key: string) => boolean;
@@ -31,17 +28,10 @@ export function AddFieldControl({
     ...item,
     onSelect: () => item.onSelect(),
   }));
-  const secondary: AddPropertyOption[] = ignoredOptions.map((item) => ({
-    ...item,
-    dimmed: true,
-    onSelect: () => item.onSelect(),
-  }));
 
   return (
     <AddPropertyMenu
       primaryOptions={primary}
-      secondarySectionLabel={<Trans>Meridian Flow does not currently support this property</Trans>}
-      secondaryOptions={secondary}
       editable={editable}
       held={held}
       dataDefinitionAddField

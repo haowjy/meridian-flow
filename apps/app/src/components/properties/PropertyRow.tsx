@@ -72,7 +72,6 @@ export function PropertyRow({
   open = false,
   interactive = true,
   onToggle,
-  statusMark,
   trailingBadge,
   onRemove,
   removeLabel,
@@ -99,7 +98,6 @@ export function PropertyRow({
   open?: boolean;
   interactive?: boolean;
   onToggle?: () => void;
-  statusMark?: ReactNode;
   trailingBadge?: ReactNode;
   onRemove?: () => void;
   removeLabel?: string;
@@ -117,7 +115,7 @@ export function PropertyRow({
 }) {
   const expandable = Boolean(onToggle);
   const expanded = expandable && interactive && open;
-  const hasTrailing = Boolean(statusMark || trailingBadge || onRemove || reserveRemoveSlot);
+  const hasTrailing = Boolean(trailingBadge || onRemove || reserveRemoveSlot);
 
   let labelElement: ReactNode;
   if (labelSlot) {
@@ -246,7 +244,6 @@ export function PropertyRow({
               expanded && "@max-sm/frontmatter:col-start-2 @max-sm/frontmatter:row-start-1",
             )}
           >
-            {statusMark}
             {trailingBadge}
             {onRemove ? (
               <IconButton

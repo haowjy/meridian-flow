@@ -33,7 +33,6 @@ import {
 } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { initialValueForShape } from "./field-catalog";
-import type { FlowUse } from "./flow-use";
 import { isPlainObject, summarizeGenericValue } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
@@ -94,8 +93,6 @@ export function GenericFieldRow({
   value,
   shape,
   helpSummary,
-  flowUse,
-  unknownMark,
   open,
   onToggle,
   onClose,
@@ -112,8 +109,6 @@ export function GenericFieldRow({
   value: JsonValue;
   shape?: FieldShape;
   helpSummary?: string;
-  flowUse?: FlowUse;
-  unknownMark?: string;
   open: boolean;
   onToggle: () => void;
   onClose?: CloseField;
@@ -182,8 +177,6 @@ export function GenericFieldRow({
         fieldId={fieldId}
         interactive={editable}
         findings={findings}
-        flowUse={flowUse}
-        unknownMark={unknownMark}
         flashed={flashed}
         indent={indent}
         {...removeProps}
@@ -213,8 +206,6 @@ export function GenericFieldRow({
         fieldId={fieldId}
         interactive={editable}
         findings={findings}
-        flowUse={flowUse}
-        unknownMark={unknownMark}
         flashed={flashed}
         indent={indent}
         {...removeProps}
@@ -245,8 +236,6 @@ export function GenericFieldRow({
         fieldId={fieldId}
         interactive={editable}
         findings={findings}
-        flowUse={flowUse}
-        unknownMark={unknownMark}
         flashed={flashed}
         indent={indent}
         {...removeProps}
@@ -283,8 +272,6 @@ export function GenericFieldRow({
         fieldId={fieldId}
         interactive={editable}
         findings={findings}
-        flowUse={flowUse}
-        unknownMark={unknownMark}
         flashed={flashed}
         indent={indent}
         {...removeProps}
@@ -342,8 +329,6 @@ export function GenericFieldRow({
       interactive={editable}
       onToggle={onToggle}
       findings={findings}
-      flowUse={flowUse}
-      unknownMark={unknownMark}
       flashed={flashed}
       indent={indent}
       {...removeProps}
@@ -702,7 +687,7 @@ export function NestedObjectFieldsEditor({
   objectValue,
   fields,
   ownedKeys,
-  flowUseForKey,
+  hideKey,
   showUnsetButtons = true,
   openChild: controlledOpenChild,
   onOpenChildChange,
@@ -716,7 +701,7 @@ export function NestedObjectFieldsEditor({
   objectValue: Record<string, JsonValue>;
   fields: readonly FieldDef[];
   ownedKeys?: ReadonlySet<string>;
-  flowUseForKey?: (key: string) => FlowUse | undefined;
+  hideKey?: (key: string) => boolean;
   showUnsetButtons?: boolean;
   openChild?: string | null;
   onOpenChildChange?: (key: string | null) => void;
@@ -730,10 +715,16 @@ export function NestedObjectFieldsEditor({
   const setOpenChild = onOpenChildChange ?? setInternalOpenChild;
 
   const fieldByKey = new Map(fields.map((def) => [def.key, def]));
-  const presentKeys = Object.keys(objectValue).filter((key) => !ownedKeys?.has(key));
+  const presentKeys = Object.keys(objectValue).filter(
+    (key) => !ownedKeys?.has(key) && !hideKey?.(key),
+  );
   const unsetFields = showUnsetButtons
     ? fields.filter(
-        (def) => def.status === "current" && !ownedKeys?.has(def.key) && !(def.key in objectValue),
+        (def) =>
+          def.status === "current" &&
+          !ownedKeys?.has(def.key) &&
+          !hideKey?.(def.key) &&
+          !(def.key in objectValue),
       )
     : [];
 
@@ -762,7 +753,6 @@ export function NestedObjectFieldsEditor({
             value={objectValue[childKey]}
             shape={def?.shape}
             helpSummary={def?.summary}
-            flowUse={flowUseForKey?.(childKey)}
             open={openChild === childKey}
             onToggle={() => setOpenChild(openChild === childKey ? null : childKey)}
             editable={editable}

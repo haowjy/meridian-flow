@@ -238,21 +238,23 @@ export function AgentFields({
       : []),
   ];
 
-  const ignoredAddOptions: AddFieldOption[] = [];
   for (const def of catalog) {
-    if (AGENT_OWNED_KEYS.has(def.key) || existingKeys.has(def.key) || def.status !== "current") {
+    if (
+      AGENT_OWNED_KEYS.has(def.key) ||
+      existingKeys.has(def.key) ||
+      def.status !== "current" ||
+      flowUseOf("agent", def.key) === "ignores"
+    ) {
       continue;
     }
-    const option: AddFieldOption = {
+    primaryAddOptions.push({
       id: def.key,
       icon: fieldIconComponentForShape(def.shape),
       label: def.key,
       searchText: def.key,
       summary: def.summary,
       onSelect: () => addCatalogField(def),
-    };
-    if (flowUseOf("agent", def.key) === "ignores") ignoredAddOptions.push(option);
-    else primaryAddOptions.push(option);
+    });
   }
 
   const addCustomKey = (trimmed: string): boolean => {
@@ -431,25 +433,26 @@ export function AgentFields({
         />
       ) : null}
 
-      {catalogRows.map(({ def, value }) => (
-        <GenericFieldRow
-          key={def.key}
-          editor={editor}
-          path={[def.key]}
-          value={value}
-          shape={def.shape}
-          helpSummary={def.summary}
-          flowUse={flowUseOf("agent", def.key)}
-          open={openFieldId === def.key}
-          onToggle={() => onToggleField(def.key)}
-          onClose={(opts) => onCloseField(def.key, opts)}
-          findings={findings.get(`field:${def.key}`)}
-          editable={editable}
-          held={held}
-          flashed={flashedFields.has(def.key)}
-          write={write}
-        />
-      ))}
+      {catalogRows
+        .filter(({ def }) => flowUseOf("agent", def.key) !== "ignores")
+        .map(({ def, value }) => (
+          <GenericFieldRow
+            key={def.key}
+            editor={editor}
+            path={[def.key]}
+            value={value}
+            shape={def.shape}
+            helpSummary={def.summary}
+            open={openFieldId === def.key}
+            onToggle={() => onToggleField(def.key)}
+            onClose={(opts) => onCloseField(def.key, opts)}
+            findings={findings.get(`field:${def.key}`)}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(def.key)}
+            write={write}
+          />
+        ))}
 
       {unknownRows.map(([key, value]) => {
         const { unknownDiagnostic, retiredDiagnostic } = liveKeyDiagnostics(reading, key);
@@ -464,7 +467,6 @@ export function AgentFields({
             editor={editor}
             path={[key]}
             value={value}
-            unknownMark={unknownDiagnostic?.message}
             open={openFieldId === key}
             onToggle={() => onToggleField(key)}
             onClose={(opts) => onCloseField(key, opts)}
@@ -479,10 +481,13 @@ export function AgentFields({
 
       <AddFieldControl
         primaryOptions={primaryAddOptions}
-        ignoredOptions={ignoredAddOptions}
         editable={editable}
         held={held}
-        canAddCustomKey={(key) => !AGENT_OWNED_KEYS.has(key) && !existingKeys.has(key)}
+        canAddCustomKey={(key) =>
+          !AGENT_OWNED_KEYS.has(key) &&
+          !existingKeys.has(key) &&
+          flowUseOf("agent", key) !== "ignores"
+        }
         onAddCustomKey={addCustomKey}
       />
     </div>

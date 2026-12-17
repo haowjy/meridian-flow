@@ -8,6 +8,7 @@ import type {
 } from "@meridian-flow/mars-schema";
 import { reasoningName } from "../AgentPicker";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { flowUseOf } from "./flow-use";
 
 export type ToolAction = "allow" | "deny" | "ask";
 
@@ -230,7 +231,11 @@ export function summarizeSkillCard(reading: ReadableDefinitionReading): string {
     .map(([k]) => k)
     .filter(
       (k) =>
-        k !== "name" && k !== "description" && k !== "model-invocable" && k !== "user-invocable",
+        k !== "name" &&
+        k !== "description" &&
+        k !== "model-invocable" &&
+        k !== "user-invocable" &&
+        flowUseOf("skill", k) !== "ignores",
     );
   if (extraKeys.length > 0) {
     parts.push(

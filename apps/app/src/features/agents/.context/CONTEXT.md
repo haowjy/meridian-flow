@@ -48,8 +48,8 @@ read Mars's `toolCatalog("meridian-flow")` and `effortOptions("meridian-flow")`
 rather than local lists. Unknown and retired keys take their marks from Mars's
 live diagnostics (`field.unknown` is Info, so it comes from
 `reading.diagnostics` rather than `shownFindings`). `flow-use.ts` classifies
-every Mars field (and `ModelEntry` field) as `uses`, `ignores` (shown muted and
-editable with "Meridian Flow does not currently support this property") or `describes`, typed against Mars's
+every Mars field (and `ModelEntry` field) as `uses`, `ignores` (hidden from
+Properties and `+ Add`, left untouched in the file and visible in Raw) or `describes`, typed against Mars's
 field interfaces so a Mars bump with a new field fails typecheck until
 classified. `PropertyPath` accepts numeric sequence indices so edits to nested
 keys and sequence items splice only the changed range at any depth without

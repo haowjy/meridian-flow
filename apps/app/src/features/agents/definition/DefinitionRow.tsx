@@ -23,7 +23,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
-import type { FlowUse } from "./flow-use";
 
 export { PROPERTY_ICON_CLASS, PropertyCheckbox };
 
@@ -69,25 +68,6 @@ export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode
   return <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />;
 }
 
-function buildStatusMark(flowUse?: FlowUse, unknownMark?: string): ReactNode {
-  if (flowUse === "ignores" || unknownMark) {
-    const full = t`Meridian Flow does not currently support this property`;
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="shrink-0 whitespace-nowrap py-1 text-[0.6875rem] leading-4 text-muted-foreground">
-            <Trans>Not supported</Trans>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-64">
-          {full}
-        </TooltipContent>
-      </Tooltip>
-    );
-  }
-  return null;
-}
-
 export function DefinitionPropertyRow({
   icon,
   label,
@@ -101,8 +81,6 @@ export function DefinitionPropertyRow({
   onToggle,
   findings,
   badgeFindings,
-  flowUse,
-  unknownMark,
   flashed = false,
   onRemove,
   removeLabel,
@@ -124,8 +102,6 @@ export function DefinitionPropertyRow({
   onToggle?: () => void;
   findings?: readonly AgentFinding[];
   badgeFindings?: readonly AgentFinding[];
-  flowUse?: FlowUse;
-  unknownMark?: string;
   flashed?: boolean;
   onRemove?: () => void;
   removeLabel?: string;
@@ -135,7 +111,6 @@ export function DefinitionPropertyRow({
   indent?: boolean;
   children: ReactNode;
 }) {
-  const ignored = flowUse === "ignores";
   const indicator = badgeFindings ?? findings;
   const hasError = indicator?.some((f) => f.severity === "error") ?? false;
   const hasWarning = !hasError && (indicator?.some((f) => f.severity === "warning") ?? false);
@@ -180,12 +155,11 @@ export function DefinitionPropertyRow({
       labelHtmlFor={labelHtmlFor}
       labelDescription={labelDescription}
       summary={summary}
-      mutedSummary={mutedSummary || ignored || Boolean(unknownMark)}
+      mutedSummary={mutedSummary}
       fieldId={fieldId}
       open={open}
       interactive={interactive}
       onToggle={onToggle}
-      statusMark={buildStatusMark(flowUse, unknownMark)}
       trailingBadge={trailingBadge}
       onRemove={onRemove}
       removeLabel={removeLabel}

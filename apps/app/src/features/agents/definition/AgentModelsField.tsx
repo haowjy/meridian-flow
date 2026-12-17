@@ -243,7 +243,10 @@ export function AgentModelsField({
   const modelsDef = definitionFieldCatalog("agent").find((def) => def.key === "models");
   const extraModelFields =
     modelsDef?.shape.type === "list" && modelsDef.shape.of.type === "object"
-      ? modelsDef.shape.of.fields.filter((def) => !OWNED_MODEL_ENTRY_KEYS.has(def.key))
+      ? modelsDef.shape.of.fields.filter(
+          (def) =>
+            !OWNED_MODEL_ENTRY_KEYS.has(def.key) && modelEntryFlowUseOf(def.key) !== "ignores",
+        )
       : [];
 
   const agentEffort = fields.effort;
@@ -629,7 +632,10 @@ export function AgentModelsField({
                   />
                 ) : null}
 
-                {Object.keys(entry).some((key) => !OWNED_MODEL_ENTRY_KEYS.has(key)) ? (
+                {Object.keys(entry).some(
+                  (key) =>
+                    !OWNED_MODEL_ENTRY_KEYS.has(key) && modelEntryFlowUseOf(key) !== "ignores",
+                ) ? (
                   <div className="mb-1 pl-6">
                     <NestedObjectFieldsEditor
                       editor={editor}
@@ -641,7 +647,7 @@ export function AgentModelsField({
                       )}
                       fields={extraModelFields}
                       ownedKeys={OWNED_MODEL_ENTRY_KEYS}
-                      flowUseForKey={modelEntryFlowUseOf}
+                      hideKey={(key) => modelEntryFlowUseOf(key) === "ignores"}
                       showUnsetButtons={false}
                       openChild={openExtra?.rowKey === rowKey ? openExtra.key : null}
                       onOpenChildChange={(key) => setOpenExtra(key ? { rowKey, key } : null)}
