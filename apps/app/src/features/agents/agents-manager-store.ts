@@ -157,19 +157,19 @@ export function importFetchErrorMessage(code: string): string {
 export function leftOutReason(reason: string): string {
   switch (reason) {
     case "command-not-run":
-      return t`A slash command for other apps. Flow doesn't run it.`;
+      return t`Meridian Flow does not currently support commands`;
     case "hooks-not-run":
-      return t`Runs automatically in other apps. Flow doesn't run it; the Agents and skills still work.`;
+      return t`Meridian Flow does not currently support hooks`;
     case "mcp-not-run":
-      return t`Connects to an outside service. Add services in Settings → Connections.`;
+      return t`Meridian Flow does not currently support MCP servers in packages. Add them in Settings → Connections.`;
     case "non-text":
       return t`Not a text file`;
     case "too-large":
       return t`Over 2 MB`;
     case "link":
-      return t`A shortcut to another file, not a file`;
+      return t`Meridian Flow does not currently support symbolic links`;
     case "unstable-path":
-      return t`Its name has characters Flow can't use`;
+      return t`Meridian Flow does not support this file name`;
     case "plugin-not-in-tree":
       return t`Not in this repository`;
     case "unowned":

@@ -72,7 +72,10 @@ function restrictionReason(finding: AgentFinding): { key: string; label: string 
     first === "tools" &&
     (second === "bash" || second === "bash_task" || second.startsWith("bash("))
   ) {
-    return { key: "restriction:bash", label: t`Its limit on shell commands won't apply in Flow` };
+    return {
+      key: "restriction:bash",
+      label: t`Meridian Flow does not currently support allowing only some shell commands`,
+    };
   }
   if (
     first === "tools" &&
@@ -80,20 +83,26 @@ function restrictionReason(finding: AgentFinding): { key: string; label: string 
   ) {
     return {
       key: "restriction:mcp",
-      label: t`Its limit on connected services won't apply in Flow`,
+      label: t`Meridian Flow does not currently support limits on connected services`,
     };
   }
   if (first === "tools") {
-    return { key: "restriction:tools", label: t`Its tool limits won't apply in Flow` };
+    return {
+      key: "restriction:tools",
+      label: t`Meridian Flow does not currently support these tool limits`,
+    };
   }
   if (first === "disallowed-tools") {
     return {
       key: "restriction:disallowed-tools",
-      label: t`Its blocked-tool list won't apply in Flow`,
+      label: t`Meridian Flow does not currently support disallowed-tools`,
     };
   }
   if (first === "permission") {
-    return { key: "restriction:permission", label: t`Its permission limits won't apply in Flow` };
+    return {
+      key: "restriction:permission",
+      label: t`Meridian Flow does not currently support permission settings`,
+    };
   }
   if (
     first === "network" ||
@@ -101,15 +110,27 @@ function restrictionReason(finding: AgentFinding): { key: string; label: string 
     first === "network-allow" ||
     finding.path.includes("network")
   ) {
-    return { key: "restriction:network", label: t`Its network limit won't apply in Flow` };
+    return {
+      key: "restriction:network",
+      label: t`Meridian Flow does not currently support network limits`,
+    };
   }
   if (first === "sandbox" || finding.path.includes("sandbox")) {
-    return { key: "restriction:sandbox", label: t`Its workspace limit won't apply in Flow` };
+    return {
+      key: "restriction:sandbox",
+      label: t`Meridian Flow does not currently support sandbox settings`,
+    };
   }
   if (first === "approval" || finding.path.includes("approval")) {
-    return { key: "restriction:approval", label: t`Its approval limit won't apply in Flow` };
+    return {
+      key: "restriction:approval",
+      label: t`Meridian Flow does not currently support approval settings`,
+    };
   }
-  return { key: "restriction:other", label: t`One of its limits won't apply in Flow` };
+  return {
+    key: "restriction:other",
+    label: t`Meridian Flow does not currently support one of its limits`,
+  };
 }
 
 export function PackageImportPane({
@@ -513,6 +534,7 @@ function ImportReviewPage({
           key={`${review.title}:${review.revision.commit}`}
           leftOut={review.leftOut}
           restrictions={restrictions}
+          items={review.items}
         />
       ) : null}
     </>
@@ -520,6 +542,15 @@ function ImportReviewPage({
 }
 
 const LEFT_OUT_PREVIEW_COUNT = 10;
+
+function AgentLabel({ name }: { name: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-foreground">
+      <Bot aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
 
 function LeftOutFileChip({ path }: { path: string }) {
   return (
@@ -536,10 +567,19 @@ function LeftOutFileChip({ path }: { path: string }) {
 function NotImportedSection({
   leftOut,
   restrictions,
+  items,
 }: {
   leftOut: InspectSuccess["leftOut"];
   restrictions: readonly AgentFinding[];
+  items: InspectSuccess["items"];
 }) {
+  // A limit that won't apply belongs to an Agent that is imported: name the Agent,
+  // not its file, so the row doesn't read as if the file was left behind.
+  const agentNames = new Map(items.map((item) => [item.sourcePath, item.name]));
+  const labelOf = (path: string) => {
+    const agent = agentNames.get(path);
+    return agent ? <AgentLabel name={agent} /> : <LeftOutFileChip path={path} />;
+  };
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const byReason = new Map<string, { label: string; paths: string[] }>();
   const add = (key: string, label: string, path: string) => {
@@ -577,7 +617,7 @@ function NotImportedSection({
                 key={`${reason}:${path}`}
                 className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3.5 py-2 text-xs"
               >
-                <LeftOutFileChip path={path} />
+                {labelOf(path)}
                 <span className="text-muted-foreground">{label}</span>
               </li>
             );
@@ -594,7 +634,7 @@ function NotImportedSection({
               <ul className="flex flex-col gap-1">
                 {visible.map((path) => (
                   <li key={path} className="flex min-w-0">
-                    <LeftOutFileChip path={path} />
+                    {labelOf(path)}
                   </li>
                 ))}
               </ul>

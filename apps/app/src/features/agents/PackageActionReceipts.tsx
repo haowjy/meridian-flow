@@ -43,7 +43,7 @@ function saveResult(record: AgentCommand) {
 function undoSentence(record: AgentCommand, fallbackAction?: AgentUndoneAction) {
   const { changed, kept } = undoAgentPackageResponseSchema.parse(record.outcome?.result);
   if (!changed) {
-    return kept ? t`Nothing undone. Edits you made after it are kept.` : t`Nothing to undo`;
+    return t`Nothing to undo`;
   }
   const action = record.body.undoes ?? fallbackAction;
   if (kept) {

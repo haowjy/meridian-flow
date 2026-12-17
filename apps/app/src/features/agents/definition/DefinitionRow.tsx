@@ -71,7 +71,7 @@ export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode
 
 function buildStatusMark(flowUse?: FlowUse, unknownMark?: string, expanded = false): ReactNode {
   if (flowUse === "ignores" || unknownMark) {
-    const full = t`Flow ignores this. Other apps that read this file may use it.`;
+    const full = t`Meridian Flow does not currently support this property`;
     return (
       <span
         title={expanded ? undefined : full}
@@ -80,7 +80,7 @@ function buildStatusMark(flowUse?: FlowUse, unknownMark?: string, expanded = fal
           expanded ? "block" : "shrink-0",
         )}
       >
-        {expanded ? full : t`Flow ignores this`}
+        {expanded ? full : t`Not supported`}
       </span>
     );
   }
