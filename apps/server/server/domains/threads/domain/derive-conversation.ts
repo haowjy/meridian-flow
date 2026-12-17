@@ -6,7 +6,7 @@ import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { NO_OVERRIDES, readMcpChangeLog } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import { initialWriteTargetForWork } from "@meridian/contracts/works";
 import { canViewChat } from "../../../shared/space-visibility.js";
 import type {
   AgentRevisionBinding,
@@ -42,7 +42,6 @@ export interface ThreadAgentSwapDeps {
   agentCatalog: BoundAgentCatalog;
   agentRevisions: AgentRevisionStore;
   eventWriter: EventJournalWriter;
-  effectiveWriteMode(threadId: ThreadId): Promise<AiWriteMode>;
 }
 
 export class SubagentDerivationError extends Error {
@@ -148,13 +147,10 @@ export async function handoffThreadAgent(
         userId: lockedSource.userId,
         projectId: lockedSource.projectId,
         workId,
-        aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
         source: owner,
         initialPromptBakeId: inheritedBake?.id ?? null,
         originType: "handoff",
-        draftIntent: lockedSource.draftId
-          ? { kind: "use", draftId: lockedSource.draftId }
-          : { kind: "workDefault" },
+        draftIntent: lockedSource.draftId,
         overrides: input.overrides,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Handoff from ${lockedSource.title ?? "thread"}`,
@@ -280,14 +276,10 @@ export async function forkThreadAgent(
         userId: input.userId,
         projectId: lockedSource.projectId,
         workId: sourceWorkId,
-        aiWriteMode: own ? await deps.effectiveWriteMode(lockedSource.id as ThreadId) : "draft",
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        draftIntent:
-          own && lockedSource.draftId
-            ? { kind: "use", draftId: lockedSource.draftId }
-            : { kind: "workDefault" },
+        draftIntent: own ? lockedSource.draftId : initialWriteTargetForWork(null),
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,

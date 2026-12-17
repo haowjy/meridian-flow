@@ -33,7 +33,7 @@ type ChatHintSqlRow = {
   last_activity_at_exact: string;
   updated_at_exact: string;
   work_id: string | null;
-  draft_id: DraftId;
+  draft_id: DraftId | null;
   work_title: string | null;
   kind: ThreadKind;
   parent_thread_id: string | null;

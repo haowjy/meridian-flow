@@ -59,7 +59,6 @@ export async function resolveRetainedThreadContext(
               ...thread,
               workId: workBinding.workId,
               draftId: workBinding.draftId,
-              aiWriteMode: workBinding.aiWriteMode,
             }
           : thread,
       )
@@ -95,7 +94,7 @@ export function contextPortForThread(
   resolution: ThreadContextResolution,
   options: {
     version?: DocumentVersion;
-    writeMode?: Thread["aiWriteMode"];
+    draftId?: Thread["draftId"];
     destination?: FileDestination;
   } = {},
 ): ContextPort {
@@ -104,9 +103,7 @@ export function contextPortForThread(
   const owner = { id: authority.workId, isNoWork: authority.workHandle === null };
   const execution = threadExecutionContext(
     { id: authority.workId, handle: authority.workHandle },
-    options.writeMode
-      ? { draftId: resolution.thread.draftId, aiWriteMode: options.writeMode }
-      : resolution.thread,
+    options.draftId !== undefined ? { draftId: options.draftId } : resolution.thread,
   );
   return contextPorts.forWork(
     authority,
@@ -117,13 +114,12 @@ export function contextPortForThread(
       scratchOwner: scratchOwnerFor(resolution.thread, owner),
       ...(resolution.uploadsOwner ? { uploadsOwner: resolution.uploadsOwner } : {}),
       threadId: resolution.thread.id,
-      draftOwner: execution.draftId
+      writeTarget: execution.draftId
         ? {
             draftId: execution.draftId,
             handle: authority.workHandle,
           }
         : null,
-      writeMode: execution.aiWriteMode,
       ...(options.destination ? { destination: options.destination } : {}),
       ...(options.version ? { version: options.version } : {}),
     },

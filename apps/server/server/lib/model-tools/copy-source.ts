@@ -40,7 +40,7 @@ export async function readCopySource(
           resolution,
           port: contextPortForThread(deps.contextPorts, resolution, {
             version: source.version,
-            writeMode: call.execution.aiWriteMode,
+            draftId: call.execution.draftId,
           }),
         },
       }

@@ -1,16 +1,10 @@
 import type { DraftId } from "@meridian/contracts";
-import { newDraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId, WorkId } from "@meridian/contracts/runtime";
-import {
-  type AiWriteMode,
-  decodeWorkHandle,
-  formatWorkHandle,
-  type Work,
-} from "@meridian/contracts/works";
+import { decodeWorkHandle, formatWorkHandle, type Work } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { drafts, projects, treeLists, treeNodes, works } from "@meridian/database/schema";
-import { and, desc, eq, getTableColumns, isNull, ne, sql } from "drizzle-orm";
-import { workDefaultDraftSql } from "../../../../shared/chat-drafts.js";
+import { projects, treeLists, treeNodes, works } from "@meridian/database/schema";
+import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
+import { workLowestDraftSql } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -37,7 +31,7 @@ import type { WorkProjectionMutation } from "../work-projection-mutation.js";
 
 const workColumns = {
   ...getTableColumns(works),
-  draftId: workDefaultDraftSql(),
+  draftId: workLowestDraftSql(),
 };
 type WorkRow = typeof works.$inferSelect & { draftId: DraftId | null };
 function mapWork(row: WorkRow): Work {
@@ -54,7 +48,6 @@ function mapWork(row: WorkRow): Work {
     goal: row.goal,
     status: row.status,
     archivedAt: row.archivedAt?.toISOString() ?? null,
-    defaultAiWriteMode: row.defaultAiWriteMode,
     entityRevision: String(row.entityRevision),
     pendingDocumentCount: row.pendingDocumentCount,
     pendingFolderCount: row.pendingFolderCount,
@@ -184,15 +177,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           );
           const createdBy =
             input.createdByUserId ?? project?.userId ?? "00000000-0000-4000-8000-000000000000";
-          // Insert the default draft before the Work row for the mint_work_default_draft trigger
-          const draftId = (input.draftId ?? newDraftId()) as DraftId;
-          await activeDb.insert(drafts).values({
-            id: draftId,
-            projectId: input.projectId,
-            workId: id,
-            isDefault: true,
-            createdBy,
-          });
           const [row] = await activeDb
             .insert(works)
             .values({
@@ -206,7 +190,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             .returning();
           if (!row) throw new Error("Failed to create work");
           deps.hints.publishProjectWorksHint(row.projectId);
-          return mapWork({ ...row, draftId });
+          return mapWork({ ...row, draftId: null });
         },
       );
     },
@@ -362,28 +346,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         lifecycleChanged(existing);
         deps.hints.publishProjectWorksHint(existing.projectId);
         return { before: existing, after: mapWork(row), changed: true };
-      });
-    },
-    async setDefaultAiWriteMode(
-      id: WorkId,
-      mode: AiWriteMode,
-      projectId: ProjectId,
-    ): Promise<void> {
-      await workTransaction("work.set_default_write_mode", projectId, async () => {
-        const [updated] = await currentDrizzleDb(db)
-          .update(works)
-          .set({
-            defaultAiWriteMode: mode,
-            entityRevision: sql`${works.entityRevision} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(eq(works.id, id), eq(works.isNoWork, false), ne(works.defaultAiWriteMode, mode)),
-          )
-          .returning({ projectId: works.projectId });
-        if (!updated) return;
-        requireWriteKeys({ projects: [updated.projectId] });
-        deps.hints.publishProjectWorksHint(updated.projectId);
       });
     },
     async touch(id, projectId) {

@@ -1,7 +1,8 @@
 import type { ProjectId, UserId, WorkId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
-import { documentForks, drafts, works } from "@meridian/database/schema";
+import { documentForks, works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { resolveOrCreateWorkDraft } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { Comments } from "../../comments/index.js";
@@ -17,23 +18,37 @@ export function createDrizzleDocxImportFinishing(deps: {
   const { db } = deps;
   return {
     async resolveActiveWorkDraft(projectId: string, workId: WorkId) {
-      const [row] = await db
-        .select({ workId: works.id, draftId: drafts.id })
-        .from(works)
-        .innerJoin(
-          drafts,
-          and(eq(drafts.workId, works.id), eq(drafts.isDefault, true), isNull(drafts.deletedAt)),
-        )
-        .where(
-          and(
-            eq(works.id, workId),
-            eq(works.projectId, projectId as ProjectId),
-            eq(works.isNoWork, false),
-            isNull(works.archivedAt),
-          ),
-        )
-        .limit(1);
-      return row ? { workId: row.workId, draftId: row.draftId } : null;
+      return runInDrizzleTransaction(
+        db,
+        {
+          label: "import.resolve_work_draft",
+          writeKeys: { projects: [projectId] },
+          retryMissingWriteKeys: true,
+        },
+        async () => {
+          const tx = currentDrizzleDb(db);
+          const [work] = await tx
+            .select({ id: works.id, createdByUserId: works.createdByUserId })
+            .from(works)
+            .where(
+              and(
+                eq(works.id, workId),
+                eq(works.projectId, projectId as ProjectId),
+                eq(works.isNoWork, false),
+                isNull(works.archivedAt),
+                isNull(works.deletedAt),
+              ),
+            )
+            .limit(1);
+          if (!work) return null;
+          const draftId = await resolveOrCreateWorkDraft(db, {
+            workId: work.id,
+            projectId,
+            userId: work.createdByUserId,
+          });
+          return draftId ? { workId: work.id, draftId } : null;
+        },
+      );
     },
 
     importDocxComments: (input) => deps.comments.importDocxComments(input),

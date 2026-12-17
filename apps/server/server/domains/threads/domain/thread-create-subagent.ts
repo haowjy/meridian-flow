@@ -1,6 +1,5 @@
 import type { ProjectId, ThreadId, TurnId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { NO_OVERRIDES, type SpawnStatus, type Thread } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { ChatDraftIntent } from "../../../shared/chat-drafts.js";
 import { toIsoString } from "./contract-serialization.js";
 
@@ -10,7 +9,6 @@ export interface CreateSubagentThreadInput {
   projectId: ProjectId;
   draftIntent: ChatDraftIntent;
   workId?: WorkId | null;
-  aiWriteMode: AiWriteMode;
   parentThreadId: ThreadId;
   rootThreadId: ThreadId;
   originTurnId: TurnId;
@@ -26,8 +24,6 @@ export function buildSubagentThreadRow(input: CreateSubagentThreadInput): Omit<T
     id,
     projectId: input.projectId,
     workId: input.workId ?? null,
-    aiWriteMode: input.aiWriteMode,
-    effectiveAiWriteMode: input.aiWriteMode,
     userId: input.userId,
     kind: "subagent",
     title: input.title ?? null,

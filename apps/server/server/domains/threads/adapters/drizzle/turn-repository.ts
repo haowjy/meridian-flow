@@ -202,7 +202,8 @@ export function createDrizzleTurnRepository(
             role: input.role,
             origin: input.origin,
             runnerKind: input.runnerKind,
-            aiWriteMode: input.writeMode ?? null,
+            workId: input.workId ?? null,
+            draftId: input.draftId ?? null,
             status: input.status ?? "pending",
             executionId: input.executionId ?? null,
             reservedForUserTurnIds: input.reservedForUserTurnIds
@@ -522,7 +523,8 @@ export function createDrizzleTurnRepository(
         .set({
           executionId: input.executionId,
           ...(input.runnerKind ? { runnerKind: input.runnerKind } : {}),
-          ...(input.writeMode !== undefined ? { aiWriteMode: input.writeMode } : {}),
+          ...(input.workId !== undefined ? { workId: input.workId } : {}),
+          ...(input.draftId !== undefined ? { draftId: input.draftId } : {}),
           ...(input.metadata !== undefined ? { metadata: input.metadata } : {}),
         })
         .where(

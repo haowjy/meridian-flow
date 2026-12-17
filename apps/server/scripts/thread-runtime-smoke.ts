@@ -135,7 +135,6 @@ const createResponse = await fetch(new URL("/api/threads", serverUrl), {
     projectId,
     workId,
     title: "Smoke thread",
-    aiWriteMode: "direct",
     agentSelection,
     overrides: NO_OVERRIDES,
   } satisfies CreateThreadRequest),

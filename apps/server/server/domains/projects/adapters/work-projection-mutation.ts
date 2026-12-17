@@ -4,7 +4,7 @@ import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
 import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
-import { workDefaultDraftSql } from "../../../shared/chat-drafts.js";
+import { workLowestDraftSql } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleTransactionParticipant,
@@ -166,7 +166,7 @@ export function createWorkProjectionMutation(input: {
             or(ne(works.pendingDocumentCount, documents), ne(works.pendingFolderCount, folders)),
           ),
         )
-        .returning({ projectId: works.projectId, draftId: workDefaultDraftSql() });
+        .returning({ projectId: works.projectId, draftId: workLowestDraftSql() });
       for (const work of movedWorks) {
         if (work.draftId && !hints.has(work.draftId)) {
           const row = byDraft.get(work.draftId);

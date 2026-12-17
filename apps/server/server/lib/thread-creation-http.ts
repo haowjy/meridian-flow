@@ -5,7 +5,6 @@ import {
   type ThreadOverrides,
   threadOverridesSchema,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { createError } from "nitro/h3";
 import { AgentSelectionError } from "../domains/packages/index.js";
 import { throwHttpInterrupt } from "../shared/interrupt-boundary.js";
@@ -22,16 +21,10 @@ export function parseCreationTitle(value: unknown): string | null {
   return value || null;
 }
 
-export function parseCreationDraftId(value: unknown): DraftId | undefined {
-  if (value === undefined) return undefined;
+export function parseCreationDraftId(value: unknown): DraftId | null | undefined {
+  if (value === undefined || value === null) return value;
   if (isDraftId(value)) return value;
-  throw createError({ statusCode: 400, message: "draftId must be a draft id" });
-}
-
-export function parseCreationAiWriteMode(value: unknown): AiWriteMode | undefined {
-  if (value === undefined) return undefined;
-  if (value === "direct" || value === "draft") return value;
-  throw createError({ statusCode: 400, message: "aiWriteMode must be 'direct' or 'draft'" });
+  throw createError({ statusCode: 400, message: "draftId must be a draft id or null" });
 }
 
 export function parseCreationOverrides(value: unknown): ThreadOverrides {

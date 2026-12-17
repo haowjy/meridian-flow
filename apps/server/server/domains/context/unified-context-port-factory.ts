@@ -99,8 +99,7 @@ function placementFor(
   const { thread } = assembly;
   if (!thread || mountedMode === "read") return { kind: "live" };
   const destination =
-    thread.destination ??
-    sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
+    thread.destination ?? sourceDestination(mountMode(sourceMount(scheme)), thread.writeTarget);
   if (destination.kind === "draft") {
     return {
       kind: "draft",

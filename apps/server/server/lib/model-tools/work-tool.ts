@@ -2,12 +2,7 @@ import { modelDraftLabel } from "@meridian/contracts/drafts";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
-import {
-  settledWriteMode,
-  type Work,
-  type WorkReceipt,
-  type WorkReceiptState,
-} from "@meridian/contracts/works";
+import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/works";
 import {
   createWork,
   setWorkArchived,
@@ -124,10 +119,9 @@ async function resolveWorkCommand(
   switch (command.command) {
     case "list":
     case "create":
-    case "write_mode":
+    case "write_into":
     case "switch":
     case "drafts":
-    case "draft":
       return { ok: true, command };
 
     default: {
@@ -140,10 +134,7 @@ async function resolveWorkCommand(
 }
 
 type ResolvedWorkCommand =
-  | Extract<
-      WorkCommand,
-      { command: "list" | "create" | "write_mode" | "switch" | "drafts" | "draft" }
-    >
+  | Extract<WorkCommand, { command: "list" | "create" | "write_into" | "switch" | "drafts" }>
   | (Omit<Extract<WorkCommand, { command: "show" }>, "work"> & { work: Work })
   | (Omit<Extract<WorkCommand, { command: "update" }>, "work"> & { work: Work })
   | { [C in "archive" | "unarchive" | "delete"]: { command: C; work: Work } }[
@@ -192,16 +183,16 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const currentWork =
       works.find((work) => work.id === thread.workId) ??
       (thread.workId ? await deps.works.findById(thread.workId) : null);
-    const currentDraftLabels =
-      currentWork && !currentWork.isNoWork
-        ? (await deps.drafts.workDrafts.list(currentWork.id)).map(modelDraftLabel)
-        : [];
+    const currentDrafts =
+      currentWork && !currentWork.isNoWork ? await deps.drafts.workDrafts.list(currentWork.id) : [];
+    const currentDraft = thread.draftId
+      ? (currentDrafts.find((draft) => draft.id === thread.draftId) ?? null)
+      : null;
     return {
       works: works.map(modelWork),
-      currentDraftLabels,
+      currentDraftLabels: currentDrafts.map(modelDraftLabel),
       currentWorkHandle: currentWork?.handle ?? null,
-      writeMode: thread.aiWriteMode,
-      effectiveWriteMode: thread.effectiveAiWriteMode,
+      targetLabel: currentDraft ? modelDraftLabel(currentDraft) : null,
     };
   },
   async create(deps, thread, command) {
@@ -284,7 +275,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async switch(deps, thread, { work }) {
     const selection = work && work !== "none" ? { workHandle: work } : { workId: null };
-    const { workId, aiWriteMode, previousWorkId } = await deps.threadWorks.setPlacement(
+    const { workId, draftId, previousWorkId } = await deps.threadWorks.setPlacement(
       thread.id,
       thread.projectId,
       selection,
@@ -292,11 +283,12 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const [current, drafts] = workId
       ? await Promise.all([deps.works.findById(workId), deps.drafts.workDrafts.list(workId)])
       : [null, []];
+    const activeDraft = draftId ? (drafts.find((draft) => draft.id === draftId) ?? null) : null;
     return {
       handle: current?.handle ?? null,
       name: current?.name ?? "No Work",
       changed: workId !== previousWorkId,
-      writeMode: aiWriteMode,
+      targetLabel: activeDraft ? modelDraftLabel(activeDraft) : null,
       draftLabels: drafts.map(modelDraftLabel),
     };
   },
@@ -307,16 +299,19 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         noWork: true,
         drafts: [],
         currentDraftId: null,
-        writeMode: thread.effectiveAiWriteMode,
+        targetLabel: null,
       };
     }
     const drafts = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
+    const currentDraft = thread.draftId
+      ? (drafts.find((draft) => draft.id === thread.draftId) ?? null)
+      : null;
     return {
       noWork: false,
       workHandle: currentWork.handle,
       workName: currentWork.name,
       currentDraftId: thread.draftId,
-      writeMode: thread.effectiveAiWriteMode,
+      targetLabel: currentDraft ? modelDraftLabel(currentDraft) : null,
       drafts: drafts.map((draft) => ({
         id: draft.id,
         number: draft.number,
@@ -328,38 +323,66 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       })),
     };
   },
-  async draft(deps, thread, { draft: reference }) {
+  async write_into(deps, thread, { target }, ctx) {
+    const applies = ctx.writeTargetApplies ?? "next_reply";
+    const normalized = String(target).trim().toLowerCase();
+    if (
+      normalized === "auto" ||
+      normalized === "auto-apply" ||
+      normalized === "live" ||
+      normalized === "direct"
+    ) {
+      if (thread.draftId === null) {
+        return {
+          outcome: "unchanged",
+          draftId: null,
+          targetLabel: "Auto-apply",
+          applies,
+        };
+      }
+      await deps.threadWorks.setPlacement(thread.id, thread.projectId, { draftId: null });
+      return {
+        outcome: "switched",
+        draftId: null,
+        targetLabel: "Auto-apply",
+        applies,
+      };
+    }
     const resolved = await deps.resolveDraftReference({
       workId: thread.workId,
       currentDraftId: thread.draftId,
-      reference,
+      reference: target,
     });
     if (resolved.kind === "no_work") {
-      return { outcome: "no_work", writeMode: thread.aiWriteMode };
+      return { outcome: "no_work" };
     }
     if (resolved.kind === "fresh") {
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
         workId: thread.workId,
-        draftIntent: resolved.intent,
+        draftId: null,
+        create: true,
+        userId: thread.userId,
       });
       if (!placed.draftId || placed.draftId === thread.draftId) {
         return {
           outcome: "archived",
-          currentDraftLabel: resolved.currentLabel,
-          writeMode: placed.aiWriteMode,
+          currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
         };
       }
       deps.publishDraftHint?.(thread.projectId, placed.draftId);
-      const updated = thread.workId
-        ? await deps.drafts.workDrafts.list(thread.workId, thread.userId)
-        : [];
-      const created = updated.find((draft) => draft.id === placed.draftId);
+      const created =
+        placed.draft ??
+        (thread.workId
+          ? (await deps.drafts.workDrafts.list(thread.workId, thread.userId)).find(
+              (draft) => draft.id === placed.draftId,
+            )
+          : undefined);
       return {
         outcome: "created",
         draftId: placed.draftId,
         draftNumber: created?.number ?? null,
-        draftLabel: created ? modelDraftLabel(created) : null,
-        writeMode: placed.aiWriteMode,
+        targetLabel: created ? modelDraftLabel(created) : null,
+        applies,
       };
     }
     if (resolved.kind === "matched") {
@@ -368,8 +391,8 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           outcome: "unchanged",
           draftId: resolved.draft.id,
           draftNumber: resolved.draft.number,
-          draftLabel: resolved.draftLabel,
-          writeMode: thread.effectiveAiWriteMode,
+          targetLabel: resolved.draftLabel,
+          applies,
         };
       }
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
@@ -378,16 +401,15 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       if (placed.draftId !== resolved.draft.id) {
         return {
           outcome: "archived",
-          currentDraftLabel: resolved.currentLabel,
-          writeMode: placed.aiWriteMode,
+          currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
         };
       }
       return {
         outcome: "switched",
         draftId: resolved.draft.id,
         draftNumber: resolved.draft.number,
-        draftLabel: resolved.draftLabel,
-        writeMode: placed.aiWriteMode,
+        targetLabel: resolved.draftLabel,
+        applies,
       };
     }
     if (resolved.kind === "ambiguous") {
@@ -395,33 +417,15 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         outcome: "ambiguous",
         requested: resolved.requested,
         matches: resolved.matches,
-        currentDraftLabel: resolved.currentLabel,
+        currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
       };
     }
     return {
       outcome: "not_found",
       requested: resolved.requested,
-      currentDraftLabel: resolved.currentLabel,
+      currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
       draftLabels: resolved.draftLabels,
     };
-  },
-  async write_mode(deps, thread, { mode }, ctx) {
-    const settled = settledWriteMode(mode, thread.draftId);
-    await deps.controls.enqueueControl({
-      projectId: thread.projectId,
-      threadId: thread.id as ThreadId,
-      id: crypto.randomUUID(),
-      provenance: { kind: "agent", threadId: thread.id },
-      control: { kind: "write_mode", mode: settled },
-    });
-    if (settled !== mode) {
-      return {
-        mode: settled,
-        applies: ctx.writeModeApplies ?? "next_reply",
-        note: "This chat has no Work, so it writes in auto-apply. Move it into a Work (`work switch`) to hold edits for review.",
-      };
-    }
-    return { mode: settled, applies: ctx.writeModeApplies ?? "next_reply" };
   },
 };
 

@@ -17,7 +17,7 @@ import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import { PROJECT_CONTEXT_TREE_SCHEMES, sourceAddress } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue, ThreadWorkBinding } from "@meridian/contracts/threads";
-import type { AiWriteMode, ThreadExecutionContext } from "@meridian/contracts/works";
+import type { ThreadExecutionContext } from "@meridian/contracts/works";
 import type {
   AgentEditAccess,
   CollabDrafts,
@@ -76,6 +76,11 @@ export interface ToolWiringDeps {
     currentDraftId: DraftId | null;
     reference: string | number;
   }): Promise<DraftReferenceResolution>;
+  resolveOrCreateWorkDraft?(input: {
+    workId: WorkId;
+    projectId: string;
+    userId: string;
+  }): Promise<DraftId | null>;
   publishDraftHint?: (projectId: string, draftId: DraftId) => void;
   agentCatalog: Pick<BoundAgentCatalog, "savePackages">;
   eventSink: EventSink;
@@ -151,7 +156,7 @@ export async function resolveToolCall(
   operation: string,
   ctx: { threadId: string; responseIdentity?: ResponseAuthorship; workBinding?: ThreadWorkBinding },
   version?: DocumentVersion,
-  writeMode?: AiWriteMode,
+  draftIdOverride?: DraftId | null,
 ): Promise<ToolCall | ToolErrorOutput> {
   const resolution = await resolveRetainedThreadContext(
     {
@@ -174,13 +179,13 @@ export async function resolveToolCall(
 
   const execution = threadExecutionContext(
     primaryWork,
-    writeMode ? { draftId: thread.draftId, aiWriteMode: writeMode } : thread,
+    draftIdOverride !== undefined ? { draftId: draftIdOverride } : thread,
   );
   const context = {
     resolution,
     port: contextPortForThread(deps.contextPorts, resolution, {
       ...(version ? { version } : {}),
-      writeMode: execution.aiWriteMode,
+      draftId: execution.draftId,
     }),
   };
   return { execution, context, principal: await agentPrincipal(deps, context, execution) };

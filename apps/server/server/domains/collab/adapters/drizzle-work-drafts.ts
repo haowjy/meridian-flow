@@ -1,4 +1,4 @@
-import type { DraftId, ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts";
+import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
 import type { DraftCounts, WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
@@ -6,8 +6,7 @@ import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
-import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
-import { resolveChatDraft } from "../../../shared/chat-drafts.js";
+import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -29,7 +28,7 @@ const DRAFT_PURGE_BATCH = 100;
 export type DraftDeleteMoved = {
   draftId: DraftId;
   deletedAt: string;
-  fallback: DraftId;
+  fallback: DraftId | null;
   chats: ThreadId[];
 };
 
@@ -82,7 +81,6 @@ export function createDrizzleWorkDrafts(
     workId: drafts.workId,
     number: drafts.number,
     name: drafts.name,
-    isDefault: drafts.isDefault,
     pendingDocumentCount: drafts.pendingDocumentCount,
     pendingFolderCount: drafts.pendingFolderCount,
     createdAt: drafts.createdAt,
@@ -180,35 +178,21 @@ export function createDrizzleWorkDrafts(
         return renamed;
       }),
 
-    remove: ({ projectId, workId, draftId, userId }) =>
+    remove: ({ projectId, workId, draftId }) =>
       withWork(projectId, workId, async () => {
         const [deleted] = await tx()
           .update(drafts)
-          .set({ deletedAt: sql`now()`, isDefault: false })
+          .set({ deletedAt: sql`now()` })
           .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNull(drafts.deletedAt)))
           .returning({ deletedAt: sql<string>`${drafts.deletedAt}::text` });
         if (!deleted) return null;
-        const [kept] = await tx()
+        const [nextDraft] = await tx()
           .select({ id: drafts.id })
           .from(drafts)
-          .where(and(eq(drafts.workId, workId), eq(drafts.isDefault, true)));
-        if (!kept) {
-          const [oldest] = await tx()
-            .select({ id: drafts.id })
-            .from(drafts)
-            .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-            .orderBy(asc(drafts.createdAt), asc(drafts.id))
-            .limit(1);
-          if (oldest)
-            await tx().update(drafts).set({ isDefault: true }).where(eq(drafts.id, oldest.id));
-        }
-        const fallback = await resolveChatDraft(db, {
-          workId,
-          projectId: projectId as ProjectId,
-          userId: userId as UserId,
-          intent: { kind: "workDefault" },
-        });
-        if (!fallback) throw new Error(`Work ${workId} could not resolve a fallback draft`);
+          .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+          .orderBy(asc(drafts.number))
+          .limit(1);
+        const fallback: DraftId | null = nextDraft?.id ?? null;
         const repointed = await tx()
           .update(threads)
           .set({ draftId: fallback })
@@ -237,11 +221,20 @@ export function createDrizzleWorkDrafts(
           .returning(columns);
         if (!restored) return null;
         if (undo && undo.chats.length > 0) {
-          const movedBack = await tx()
-            .update(threads)
-            .set({ draftId })
-            .where(and(inArray(threads.id, undo.chats), eq(threads.draftId, undo.fallback)))
-            .returning({ id: threads.id });
+          const movedBack = await tx().execute<{ id: ThreadId }>(sql`
+            UPDATE threads t
+            SET draft_id = ${draftId}
+            FROM thread_works tw
+            WHERE t.id = tw.thread_id
+              AND tw.is_primary = true
+              AND tw.work_id = ${workId}::uuid
+              AND t.id IN (${sql.join(
+                undo.chats.map((id) => sql`${id}::uuid`),
+                sql`, `,
+              )})
+              AND t.draft_id IS NOT DISTINCT FROM ${undo.fallback}
+            RETURNING t.id
+          `);
           for (const { id } of movedBack) deps.publishChatRow?.(id);
         }
         deps.workProjection.recountAtCommit(projectId, { works: [workId] });
@@ -270,13 +263,7 @@ export function createDrizzleWorkDrafts(
               const [locked] = await tx()
                 .select({ id: drafts.id })
                 .from(drafts)
-                .where(
-                  and(
-                    eq(drafts.id, id),
-                    lte(drafts.deletedAt, deletionPurgeCutoff(now)),
-                    ne(drafts.isDefault, true),
-                  ),
-                );
+                .where(and(eq(drafts.id, id), lte(drafts.deletedAt, deletionPurgeCutoff(now))));
               if (!locked) return null;
               await lockDraftForPurge(db, id);
               const lists = await listsHoldingDrafts(db, [id]);

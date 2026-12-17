@@ -33,6 +33,7 @@ import {
   type FileGrant,
   isFileAccessDenied,
   type Principal,
+  placeAccess,
 } from "../../domains/file-policy/index.js";
 import {
   isSkillsUri,
@@ -260,7 +261,7 @@ async function removedAnswer(
 
 async function writeUnderGrant(
   deps: ToolWiringDeps,
-  principal: Principal,
+  call: ToolCall,
   parsed: EngineWriteInput,
   address: ResolvedDocumentAddress,
   editCopies: WriteContext["editCopies"],
@@ -271,22 +272,46 @@ async function writeUnderGrant(
   | (WriteOutcome & { isError: false; evidence: ResultEvidence })
   | (WriteToolErrorOutput & { evidence?: ResultEvidence })
 > {
+  const { principal } = call;
   let grant = given;
   if (!grant) {
-    const authorized = await deps.fileAccess.authorize(
-      principal,
-      documentTarget(
-        address.documentId,
-        principal.agent && {
-          spaceId: principal.agent.projectId,
-          uri: address.filePath,
-        },
-      ),
-      "edit",
+    const target = documentTarget(
+      address.documentId,
+      principal.agent && {
+        spaceId: principal.agent.projectId,
+        uri: address.filePath,
+      },
     );
+    const authorized = await deps.fileAccess.authorize(principal, target, "edit");
     if (isFileAccessDenied(authorized))
       return deniedWrite(deps, principal, parsed, address, ctx, authorized);
     grant = authorized;
+    // An `ask` rule on a Work with no drafts yet lazily creates Draft 1 on first write
+    if (
+      grant.destination.kind === "live" &&
+      placeAccess(grant.facts, true) === "ask" &&
+      principal.agent?.workCanHoldDraft &&
+      call.context.resolution.primaryWork &&
+      deps.resolveOrCreateWorkDraft
+    ) {
+      const work = call.context.resolution.primaryWork;
+      const lazyDraftId = await deps.resolveOrCreateWorkDraft({
+        workId: work.id,
+        projectId: call.context.resolution.thread.projectId,
+        userId: call.context.resolution.thread.userId,
+      });
+      if (lazyDraftId) {
+        const atDraft = await deps.fileAccess.authorizeAt(
+          principal,
+          target,
+          { kind: "draft", draftId: lazyDraftId, ownerHandle: work.handle },
+          "edit",
+        );
+        if (isFileAccessDenied(atDraft))
+          return deniedWrite(deps, principal, parsed, address, ctx, atDraft);
+        grant = atDraft;
+      }
+    }
   }
   let written: WriteOutcome;
   try {
@@ -493,14 +518,33 @@ export function createWriteHandler(deps: ToolWiringDeps) {
   ) => {
     if (planned === "purged")
       return effectSettler(deps, ctx, edit, written.command, planned)(async () => ({}));
-    const call = await resolveToolCall(
-      deps,
-      written.command,
-      ctx,
-      undefined,
-      planned ? "draft" : undefined,
-    );
+    let call = await resolveToolCall(deps, written.command, ctx);
     if (isToolError(call)) return writeToolError(written.command, call.output.message);
+    if (
+      (planned === "work_archived" || planned === "work_deleted") &&
+      call.execution.draftId === null &&
+      call.context.resolution.primaryWork &&
+      !call.context.resolution.primaryWork.isNoWork &&
+      deps.resolveOrCreateWorkDraft
+    ) {
+      const lazyDraftId = await deps.resolveOrCreateWorkDraft({
+        workId: call.context.resolution.primaryWork.id,
+        projectId: call.context.resolution.thread.projectId,
+        userId: call.context.resolution.thread.userId,
+      });
+      if (lazyDraftId) {
+        const retargeted = await resolveToolCall(
+          deps,
+          written.command,
+          ctx,
+          undefined,
+          lazyDraftId,
+        );
+        if (isToolError(retargeted))
+          return writeToolError(written.command, retargeted.output.message);
+        call = retargeted;
+      }
+    }
     const scratch =
       parseToolAddress(written.path)?.mount.kind === "scratch"
         ? await threadContainerTarget(call.context.resolution, written.path)
@@ -633,7 +677,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
 
       let outcome = await writeUnderGrant(
         deps,
-        principal,
+        call,
         engine,
         address,
         editCopies,

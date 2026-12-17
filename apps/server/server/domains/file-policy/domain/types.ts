@@ -12,7 +12,6 @@ import type {
   WorkId,
 } from "@meridian/contracts/runtime";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { TreeOwner } from "../../tree/index.js";
 
 export type FileAccessLevel = "none" | "read" | "edit";
@@ -48,8 +47,9 @@ export interface Principal {
   agent?: {
     projectId: ProjectId;
     chain: AgentChain;
-    draftOwner: DraftOwnerRef | null;
-    writeMode: AiWriteMode;
+    writeTarget: DraftOwnerRef | null;
+    askDraft?: DraftOwnerRef | null;
+    workCanHoldDraft?: boolean;
   };
 }
 

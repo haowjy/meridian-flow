@@ -6,7 +6,7 @@ export {
 } from "./adapters/file-access-changes.js";
 export { createSpaceMemberGrants } from "./adapters/space-member-grants.js";
 export { createAllowAllFileAccess } from "./allow-all-file-access.js";
-export { skillLevel, sourceDestination } from "./domain/policy.js";
+export { placeAccess, skillLevel, sourceDestination } from "./domain/policy.js";
 export {
   type AgentChain,
   type AgentLink,

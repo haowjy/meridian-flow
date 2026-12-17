@@ -32,19 +32,25 @@ export async function agentPrincipal(
   context: ResolvedModelContextPort,
   execution: ThreadExecutionContext,
 ): Promise<Principal> {
-  const thread = context.resolution.thread;
+  const { thread, primaryWork } = context.resolution;
   return {
     accountId: thread.userId as Principal["accountId"],
     agent: {
       projectId: thread.projectId as ProjectId,
       chain: await deps.readAgentChain(thread.id as ThreadId),
-      draftOwner: execution.draftId
+      writeTarget: execution.draftId
         ? {
             draftId: execution.draftId,
             handle: execution.scope.workHandle,
           }
         : null,
-      writeMode: execution.aiWriteMode,
+      askDraft: primaryWork?.draftId
+        ? {
+            draftId: primaryWork.draftId,
+            handle: execution.scope.workHandle,
+          }
+        : null,
+      workCanHoldDraft: primaryWork ? !primaryWork.isNoWork : false,
     },
   };
 }

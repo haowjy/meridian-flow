@@ -11,7 +11,6 @@ import type {
   TrackedSchemaType,
 } from "@meridian/contracts/protocol";
 import type { ImageDimensions } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { Result } from "../../../shared/result.js";
 import type { DraftOwnerRef, FileDestination } from "../../file-policy/index.js";
@@ -33,11 +32,10 @@ export interface ThreadContextView {
   scratchOwner?: import("../../tree/index.js").ScratchOwner;
   uploadsOwner?: UploadsOwner;
   threadId: string;
-  draftOwner: DraftOwnerRef | null;
-  writeMode: AiWriteMode;
+  writeTarget: DraftOwnerRef | null;
   /**
    * Where every write of this port lands, when its caller already knows: a person's write, an
-   * Undo, a tool call holding its grants. Absent, the chat's write mode and each place's AI
+   * Undo, a tool call holding its grants. Absent, the chat's write target and each place's AI
    * access decide.
    */
   destination?: FileDestination;

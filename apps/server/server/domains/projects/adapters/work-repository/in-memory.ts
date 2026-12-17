@@ -1,11 +1,5 @@
-import { newDraftId } from "@meridian/contracts";
 import type { ProjectId, WorkId } from "@meridian/contracts/runtime";
-import {
-  type AiWriteMode,
-  formatWorkHandle,
-  type Work,
-  type WorkHandle,
-} from "@meridian/contracts/works";
+import { formatWorkHandle, type Work, type WorkHandle } from "@meridian/contracts/works";
 import { NO_WORK_NAME } from "../../../../shared/insert-no-work.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
@@ -57,13 +51,12 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
       projectId: input.projectId,
       createdByUserId: input.createdByUserId ?? "00000000-0000-4000-8000-000000000000",
       name: input.name,
-      draftId: input.draftId ?? newDraftId(),
+      draftId: null,
       handle: nextHandle(input.projectId),
       isNoWork: false,
       goal: input.goal ?? null,
       status: null,
       archivedAt: null,
-      defaultAiWriteMode: "direct",
       pendingDocumentCount: 0,
       pendingFolderCount: 0,
       entityRevision: "1",
@@ -139,7 +132,6 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
         goal: null,
         status: null,
         archivedAt: null,
-        defaultAiWriteMode: "direct",
         pendingDocumentCount: 0,
         pendingFolderCount: 0,
         entityRevision: "1",
@@ -254,14 +246,6 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
         advance(row);
         return { before, after: { ...row }, changed: true };
       }, projectId);
-    },
-
-    async setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode): Promise<void> {
-      const row = rows.get(id);
-      if (!row || row.isNoWork || row.defaultAiWriteMode === mode) return;
-      row.defaultAiWriteMode = mode;
-      row.updatedAt = now();
-      advance(row);
     },
 
     async touch(id: WorkId): Promise<void> {
