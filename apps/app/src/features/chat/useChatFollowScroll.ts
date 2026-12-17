@@ -3,7 +3,6 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 export type FollowMode = "follow" | "free";
 
 const BOTTOM_THRESHOLD_PX = 32;
-const AUTOSCROLL_GUARD_MS = 180;
 
 type Options = {
   scrollRef: RefObject<HTMLElement | null>;
@@ -15,24 +14,31 @@ function maxScrollTopFrom(contentHeight: number, viewportHeight: number): number
   return Math.max(contentHeight - viewportHeight, 0);
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") {
+    return true;
+  }
+  return target.closest('[contenteditable="true"], [role="textbox"]') !== null;
+}
+
 export function useChatFollowScroll({
   scrollRef,
   contentHeight,
   initialMode = "follow",
 }: Options): {
   mode: FollowMode;
+  showJumpToLatest: boolean;
   currentMode: () => FollowMode;
   enterFollow: () => void;
   releaseFollow: () => void;
 } {
   const [mode, setMode] = useState<FollowMode>(initialMode);
-  // CommitMode is the only writer of modeRef; adding render-time sync would let a stale render clobber a transition committed between renders, so callbacks read the ref before React commits.
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  // commitMode is the only writer of modeRef; render-time sync would clobber transitions committed between renders.
   const modeRef = useRef<FollowMode>(initialMode);
-
-  const programmaticGuardRef = useRef(false);
-  const guardTimeoutRef = useRef<number | null>(null);
   const lastScrollTopRef = useRef(0);
-  const lastScrollHeightRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
   const contentHeightRef = useRef(contentHeight);
   const viewportHeightRef = useRef(0);
@@ -49,49 +55,97 @@ export function useChatFollowScroll({
     setMode((current) => (current === next ? current : next));
   }, []);
 
-  const beginProgrammaticScroll = useCallback(() => {
-    programmaticGuardRef.current = true;
-    if (guardTimeoutRef.current !== null) clearTimeout(guardTimeoutRef.current);
-    guardTimeoutRef.current = window.setTimeout(() => {
-      programmaticGuardRef.current = false;
-      guardTimeoutRef.current = null;
-    }, AUTOSCROLL_GUARD_MS);
+  const commitJumpVisible = useCallback((visible: boolean) => {
+    setShowJumpToLatest((current) => (current === visible ? current : visible));
   }, []);
+
+  const pin = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const target = maxScrollTop();
+    if (el.scrollTop !== target) {
+      el.scrollTop = target;
+    }
+    lastScrollTopRef.current = el.scrollTop;
+    commitJumpVisible(false);
+  }, [commitJumpVisible, maxScrollTop, scrollRef]);
+
+  const reconcileGeometry = useCallback(
+    (fromScroll: boolean) => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const max = maxScrollTop();
+      const top = el.scrollTop;
+      const prevTop = lastScrollTopRef.current;
+      lastScrollTopRef.current = top;
+
+      if (max <= 0) {
+        commitMode("follow");
+        commitJumpVisible(false);
+        return;
+      }
+
+      const distance = max - top;
+      if (modeRef.current === "follow") {
+        if (fromScroll && distance > BOTTOM_THRESHOLD_PX) {
+          commitMode("free");
+          commitJumpVisible(true);
+        } else {
+          commitJumpVisible(false);
+        }
+        return;
+      }
+
+      if (fromScroll && distance <= BOTTOM_THRESHOLD_PX && top >= prevTop - 1) {
+        commitMode("follow");
+        commitJumpVisible(false);
+        return;
+      }
+
+      commitJumpVisible(distance > BOTTOM_THRESHOLD_PX);
+    },
+    [commitJumpVisible, commitMode, maxScrollTop, scrollRef],
+  );
+
+  const enterFollow = useCallback(() => {
+    commitMode("follow");
+    pin();
+  }, [commitMode, pin]);
+
+  const releaseFollow = useCallback(() => {
+    if (maxScrollTop() <= 0) return;
+    commitMode("free");
+  }, [commitMode, maxScrollTop]);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = () => {
       viewportHeightRef.current = el.clientHeight;
+      if (modeRef.current === "follow") pin();
+      else reconcileGeometry(false);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [scrollRef]);
-
-  const enterFollow = useCallback(() => {
-    commitMode("follow");
-    const el = scrollRef.current;
-    if (!el) return;
-    beginProgrammaticScroll();
-    el.scrollTop = maxScrollTop();
-    lastScrollTopRef.current = el.scrollTop;
-  }, [beginProgrammaticScroll, commitMode, maxScrollTop, scrollRef]);
-
-  const releaseFollow = useCallback(() => commitMode("free"), [commitMode]);
+  }, [pin, reconcileGeometry, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
 
+    const releaseOnUpwardIntent = () => {
+      if (maxScrollTop() > 0 && el.scrollTop > 0) commitMode("free");
+    };
     const onWheel = (event: WheelEvent) => {
-      if (event.deltaY < 0) commitMode("free");
+      if (event.deltaY < 0) releaseOnUpwardIntent();
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
       if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") {
-        commitMode("free");
+        releaseOnUpwardIntent();
       }
     };
     const onTouchStart = (event: TouchEvent) => {
@@ -101,84 +155,31 @@ export function useChatFollowScroll({
       const startY = touchStartYRef.current;
       const currentY = event.touches[0]?.clientY;
       if (startY == null || currentY == null) return;
-      if (currentY > startY + 2) commitMode("free");
+      if (currentY > startY + 2) releaseOnUpwardIntent();
     };
+    const onScroll = () => reconcileGeometry(true);
 
+    lastScrollTopRef.current = el.scrollTop;
     el.addEventListener("wheel", onWheel, { passive: true });
     el.addEventListener("keydown", onKeyDown);
     el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchmove", onTouchMove, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("keydown", onKeyDown);
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
-    };
-  }, [commitMode, scrollRef]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    let reconcileTimer: number | null = null;
-
-    const onScroll = () => {
-      if (reconcileTimer !== null) return;
-      reconcileTimer = window.setTimeout(() => {
-        reconcileTimer = null;
-        const currentTop = el.scrollTop;
-        const prevTop = lastScrollTopRef.current;
-        const max = maxScrollTop();
-        const scrollHeight = el.scrollHeight;
-        const shrunk = lastScrollHeightRef.current - scrollHeight;
-        lastScrollHeightRef.current = scrollHeight;
-        const movedUp = currentTop < prevTop - 1 && prevTop - currentTop > shrunk + 1;
-        lastScrollTopRef.current = currentTop;
-
-        if (programmaticGuardRef.current) {
-          const farAboveBottom = max - currentTop > 2 * BOTTOM_THRESHOLD_PX;
-          if (farAboveBottom && movedUp) commitMode("free");
-          return;
-        }
-
-        if (movedUp) {
-          commitMode("free");
-          return;
-        }
-
-        if (max - currentTop <= BOTTOM_THRESHOLD_PX) {
-          commitMode("follow");
-        }
-      }, 1);
-    };
-
-    lastScrollTopRef.current = el.scrollTop;
-    lastScrollHeightRef.current = el.scrollHeight;
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
       el.removeEventListener("scroll", onScroll);
-      if (reconcileTimer !== null) clearTimeout(reconcileTimer);
     };
-  }, [commitMode, maxScrollTop, scrollRef]);
+  }, [commitMode, maxScrollTop, reconcileGeometry, scrollRef]);
 
   useLayoutEffect(() => {
-    if (mode !== "follow") return;
-    const el = scrollRef.current;
-    if (!el) return;
-    const top = maxScrollTop();
-    if (el.scrollTop !== top) {
-      beginProgrammaticScroll();
-      el.scrollTop = top;
-    }
-    lastScrollTopRef.current = el.scrollTop;
-  }, [contentHeight, mode, beginProgrammaticScroll, maxScrollTop, scrollRef]);
-
-  useEffect(() => {
-    return () => {
-      if (guardTimeoutRef.current !== null) clearTimeout(guardTimeoutRef.current);
-    };
-  }, []);
+    if (mode === "follow") pin();
+    else reconcileGeometry(false);
+  }, [contentHeight, mode, pin, reconcileGeometry]);
 
   const currentMode = useCallback(() => modeRef.current, []);
 
-  return { mode, currentMode, enterFollow, releaseFollow };
+  return { mode, showJumpToLatest, currentMode, enterFollow, releaseFollow };
 }

@@ -48,12 +48,13 @@ export function ListSectionHeader({
           <FoldToggle
             open={fold.open}
             onToggle={() => fold.onToggle(!fold.open)}
+            trailing
             aria-label={title}
             onKeyDown={(event) => {
               if (event.key === "ArrowLeft") fold.onToggle(false);
               if (event.key === "ArrowRight") fold.onToggle(true);
             }}
-            className={cn("flex-1 self-stretch pr-1.5 pl-1", look)}
+            className={cn("flex-1 self-stretch px-1.5", look)}
           >
             {name}
             {fold.open ? null : foldedMark}

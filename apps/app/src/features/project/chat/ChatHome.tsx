@@ -1,7 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
-import { MessageSquare, Pin, Search } from "lucide-react";
+import { Lightbulb, ListTree, MessageSquare, PenLine, Pin, Search, Users } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { effectiveChatState, usePendingSendThreadIds } from "@/client/query/chat-state";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
@@ -82,29 +82,42 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
       {...paneDrop.dropProps}
     >
       <ChatColumn className="flex min-h-0 flex-1 flex-col pt-6">
-        <h1 className="sr-only">
-          <Trans>Chat home</Trans>
-        </h1>
-
         {/* The shelf's 16rem basis is the five-row Recent list: tall panes centre composer and
             list, and short ones give up this space before the list. */}
         <div aria-hidden className="min-h-0 flex-1" />
 
         {canEditSpace ? (
-          <div className="shrink-0">
-            <CreationComposer
-              ref={composerRef}
-              projectId={projectId}
-              newChatFocusRequestId={chat.newChatFocusRequestId}
-              onNewChatFocusHandled={chat.consumeNewChatFocusRequest}
-            />
-          </div>
-        ) : null}
+          <>
+            <h1 className="mb-5 shrink-0 truncate px-(--chat-card-pad-x) text-center text-2xl font-medium tracking-tight text-foreground">
+              <Trans>Ready to help you write</Trans>
+            </h1>
+            <div className="shrink-0">
+              <CreationComposer
+                ref={composerRef}
+                projectId={projectId}
+                newChatFocusRequestId={chat.newChatFocusRequestId}
+                onNewChatFocusHandled={chat.consumeNewChatFocusRequest}
+              />
+              <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 px-4 sm:px-6">
+                <StarterPromptPills
+                  onSelect={(prompt) => {
+                    composerRef.current?.appendText(prompt);
+                    composerRef.current?.focus("end");
+                  }}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <h1 className="sr-only">
+            <Trans>Chat home</Trans>
+          </h1>
+        )}
 
         {showShelf ? (
           <div
             className={cn(
-              "mx-auto flex min-h-0 w-full max-w-xl flex-[1_1_16rem] flex-col",
+              "flex min-h-0 w-full flex-[1_1_16rem] flex-col px-4 sm:px-6",
               canEditSpace && "mt-7",
             )}
           >
@@ -183,6 +196,50 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
         )}
       </ChatColumn>
     </section>
+  );
+}
+
+function StarterPromptPills({ onSelect }: { onSelect: (prompt: string) => void }) {
+  const starters = [
+    {
+      id: "brainstorm",
+      icon: Lightbulb,
+      label: t`Brainstorm a scene`,
+      prompt: t`Help me brainstorm a scene where `,
+    },
+    {
+      id: "outline",
+      icon: ListTree,
+      label: t`Outline a chapter`,
+      prompt: t`Let's outline the next chapter: `,
+    },
+    {
+      id: "character",
+      icon: Users,
+      label: t`Flesh out a character`,
+      prompt: t`Help me develop a character: `,
+    },
+    {
+      id: "critique",
+      icon: PenLine,
+      label: t`Critique a draft`,
+      prompt: t`Read my latest chapter and tell me what's working and what's dragging.`,
+    },
+  ];
+  return (
+    <>
+      {starters.map(({ id, icon: Icon, label, prompt }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onSelect(prompt)}
+          className="focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-subtle bg-card/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-ink-fill hover:text-foreground"
+        >
+          <Icon aria-hidden className="size-3.5 shrink-0" />
+          <span>{label}</span>
+        </button>
+      ))}
+    </>
   );
 }
 

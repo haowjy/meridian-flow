@@ -8,7 +8,7 @@
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
-  scroll-margin: 64px 0 var(--editor-dock-clearance, 8rem);
+  scroll-margin: 64px 0 var(--editor-dock-clearance, 6rem);
   margin-left: -0.75rem;
   padding-left: 0.625rem;
   border-left: 2px solid var(--color-border);
@@ -40,7 +40,7 @@
 
 .meridian-editor .ProseMirror .meridian-review-draft {
   position: relative;
-  scroll-margin: 64px 0 var(--editor-dock-clearance, 8rem);
+  scroll-margin: 64px 0 var(--editor-dock-clearance, 6rem);
   margin-left: -0.75rem;
   padding-left: 0.625rem;
   border-left: 2px solid var(--color-border);
