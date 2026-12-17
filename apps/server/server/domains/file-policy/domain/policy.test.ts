@@ -62,7 +62,7 @@ const agent = (...chain: AgentLink[]): Principal => ({
     chain,
     writeTarget: null,
     askDraft: { draftId: draftOf("a"), handle: null },
-    workCanHoldDraft: true,
+    askWork: { workId: "a", handle: null },
   },
 });
 
@@ -114,7 +114,7 @@ describe("file policy", () => {
             draftId: draftOf(draftWork.id),
             handle: draftWork.handle,
           },
-          workCanHoldDraft: true,
+          askWork: { workId: draftWork.id, handle: draftWork.handle },
         },
       },
       file("space", null, { draftOwner: ownerFacts(draftWork) }),

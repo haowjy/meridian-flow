@@ -33,7 +33,6 @@ import {
   type FileGrant,
   isFileAccessDenied,
   type Principal,
-  placeAccess,
 } from "../../domains/file-policy/index.js";
 import {
   isSkillsUri,
@@ -286,32 +285,6 @@ async function writeUnderGrant(
     if (isFileAccessDenied(authorized))
       return deniedWrite(deps, principal, parsed, address, ctx, authorized);
     grant = authorized;
-    // An `ask` rule on a Work with no drafts yet lazily creates Draft 1 on first write
-    if (
-      grant.destination.kind === "live" &&
-      placeAccess(grant.facts, true) === "ask" &&
-      principal.agent?.workCanHoldDraft &&
-      call.context.resolution.primaryWork &&
-      deps.resolveOrCreateWorkDraft
-    ) {
-      const work = call.context.resolution.primaryWork;
-      const lazyDraftId = await deps.resolveOrCreateWorkDraft({
-        workId: work.id,
-        projectId: call.context.resolution.thread.projectId,
-        userId: call.context.resolution.thread.userId,
-      });
-      if (lazyDraftId) {
-        const atDraft = await deps.fileAccess.authorizeAt(
-          principal,
-          target,
-          { kind: "draft", draftId: lazyDraftId, ownerHandle: work.handle },
-          "edit",
-        );
-        if (isFileAccessDenied(atDraft))
-          return deniedWrite(deps, principal, parsed, address, ctx, atDraft);
-        grant = atDraft;
-      }
-    }
   }
   let written: WriteOutcome;
   try {

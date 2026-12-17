@@ -1,8 +1,17 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { requireWriteKeys } from "../../shared/drizzle-transaction.js";
 import type { TreeView } from "../tree/index.js";
-import { agentDraftForAsk, decide, destinationFor, levelAt, personLevel } from "./domain/policy.js";
+import {
+  agentCanDraft,
+  agentDraftForAsk,
+  decide,
+  destinationFor,
+  levelAt,
+  personLevel,
+  placeAccess,
+} from "./domain/policy.js";
 import {
   type AgentChain,
   atLeast,
@@ -22,6 +31,11 @@ interface FileAccessDeps {
   facts: FileFactsPort;
   grants: FileGrantsPort;
   readAgentChain(threadId: ThreadId): Promise<AgentChain>;
+  ensureAskDraft?(input: {
+    projectId: ProjectId;
+    workId: WorkId;
+    userId: UserId;
+  }): Promise<DraftId | null>;
 }
 
 export interface FileAccess {
@@ -77,6 +91,36 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       if (!facts) return notFound(target);
       const result = await decision(principal, facts);
       if (!allows(result, need)) return denied(facts, result);
+      if (
+        need !== "read" &&
+        result.destination.kind === "live" &&
+        principal.agent?.askWork &&
+        placeAccess(facts, agentCanDraft(principal.agent)) === "ask"
+      ) {
+        const lazyDraftId = await deps.ensureAskDraft?.({
+          projectId: principal.agent.projectId,
+          workId: principal.agent.askWork.workId,
+          userId: principal.accountId,
+        });
+        if (!lazyDraftId) {
+          return denied(facts, { ...result, level: "read", limitedBy: "ai_access_denied" });
+        }
+        const destination: FileDestination = {
+          kind: "draft",
+          draftId: lazyDraftId,
+          ownerHandle: principal.agent.askWork.handle,
+        };
+        const draftFacts = await deps.facts.load({
+          target,
+          accountId: principal.accountId,
+          draftOwner: lazyDraftId,
+        });
+        if (!draftFacts || !atDestination(draftFacts, destination)) return notFound(target);
+        const draftGrants = await deps.grants.forPerson(principal.accountId)(draftFacts);
+        const draftResult = levelAt(principal, draftFacts, draftGrants, destination);
+        if (!allows(draftResult, need)) return denied(draftFacts, draftResult);
+        return mint(principal, draftFacts, draftResult, need);
+      }
       return mint(principal, facts, result, need);
     },
 

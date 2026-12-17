@@ -37,11 +37,14 @@ denied folder. Production doesn't supply per-folder settings. Before adding
 them, teach create placement to ask per path and resolve a setting change
 between authorization and confirmation. `Principal.agent` carries `writeTarget`
 (from the turn's pinned `draftId`, or `null` for Auto-apply), `askDraft` (the
-pinned Work's lowest living draft, if any), and `workCanHoldDraft`. On `allow`,
+pinned Work's lowest living draft, if any), and `askWork` (the pinned named
+Work, or `null` in No Work). On `allow`,
 writes go to `writeTarget` (Live when `null`). On `ask`, reads use
 `writeTarget ?? askDraft ?? Live` (never creating a draft on read), and writes
-use `writeTarget ?? askDraft` — lazily creating Draft 1 under the project write
-key when `workCanHoldDraft` is true and no draft exists yet; in No Work or on a
+use `writeTarget ?? askDraft` — `fileAccess.authorize` lazily creates Draft 1
+under the project write key via `ensureAskDraft` when `askWork` is set and no
+draft exists yet, so every write path (document tools, tree commands, mini-bash,
+`inContainer`) lands in the draft rather than Live; in No Work or on a
 mount that cannot hold a draft, `ask` denies rather than landing in Live.
 
 A document operation gets its destination from the decision or grant, never

@@ -49,7 +49,7 @@ export interface Principal {
     chain: AgentChain;
     writeTarget: DraftOwnerRef | null;
     askDraft?: DraftOwnerRef | null;
-    workCanHoldDraft?: boolean;
+    askWork?: { workId: WorkId; handle: string | null } | null;
   };
 }
 

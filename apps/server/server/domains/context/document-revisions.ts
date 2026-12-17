@@ -42,7 +42,7 @@ export function createDocumentRevisions(deps: {
                   }
                 : null,
               askDraft: work.draftId ? { draftId: work.draftId, handle: work.handle } : null,
-              workCanHoldDraft: !work.isNoWork,
+              askWork: !work.isNoWork ? { workId: work.id, handle: work.handle } : null,
             },
           },
           [...new Set(documentIds)] as DocumentId[],

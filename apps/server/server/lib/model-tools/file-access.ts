@@ -50,7 +50,10 @@ export async function agentPrincipal(
             handle: execution.scope.workHandle,
           }
         : null,
-      workCanHoldDraft: primaryWork ? !primaryWork.isNoWork : false,
+      askWork:
+        primaryWork && !primaryWork.isNoWork
+          ? { workId: primaryWork.id, handle: execution.scope.workHandle }
+          : null,
     },
   };
 }
@@ -203,9 +206,16 @@ export async function containerReadonly(
 ): Promise<boolean | undefined> {
   const target = await threadContainerTarget(context.resolution, path);
   if (!target) return undefined;
-  const grant = at
-    ? await deps.fileAccess.authorizeAt(principal, target, at, "edit")
-    : await deps.fileAccess.authorize(principal, target, "edit");
+  const destination: FileDestination =
+    at ??
+    (principal.agent?.writeTarget
+      ? {
+          kind: "draft",
+          draftId: principal.agent.writeTarget.draftId,
+          ownerHandle: principal.agent.writeTarget.handle,
+        }
+      : { kind: "live" });
+  const grant = await deps.fileAccess.authorizeAt(principal, target, destination, "edit");
   return isFileAccessDenied(grant);
 }
 

@@ -22,7 +22,7 @@ export function placeAccess(facts: FileFacts, canDraft = true): AiAccess {
 }
 
 export function agentCanDraft(agent: NonNullable<Principal["agent"]>): boolean {
-  return agent.writeTarget !== null || agent.askDraft != null || agent.workCanHoldDraft === true;
+  return agent.writeTarget !== null || agent.askDraft != null || agent.askWork != null;
 }
 
 export function agentDraftForAsk(agent: NonNullable<Principal["agent"]>): DraftOwnerRef | null {

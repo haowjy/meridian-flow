@@ -697,10 +697,21 @@ export async function createProductionApp(input: {
   };
   const readChain = (threadId: ThreadId) => readAgentChain(chainDeps, threadId);
   const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);
+  const ensureWorkDraft = (input: Omit<Parameters<typeof resolveOrCreateWorkDraft>[1], "notify">) =>
+    runInDrizzleTransaction(
+      db,
+      {
+        label: "work.resolve_or_create_draft",
+        writeKeys: { projects: [input.projectId] },
+        retryMissingWriteKeys: true,
+      },
+      () => resolveOrCreateWorkDraft(db, { ...input, notify: workProjectionMutation }),
+    );
   const fileAccess = createFileAccess({
     facts: createDrizzleFileFacts(db),
     grants: createSpaceMemberGrants(db),
     readAgentChain: readChain,
+    ensureAskDraft: ensureWorkDraft,
   });
   const objectRelease = createObjectRelease({
     objectStore,
@@ -1165,16 +1176,7 @@ export async function createProductionApp(input: {
     drafts: documentSync,
     resolveDraftReference: (input: Parameters<typeof resolveDraftReference>[1]) =>
       resolveDraftReference(db, input),
-    resolveOrCreateWorkDraft: (input: Parameters<typeof resolveOrCreateWorkDraft>[1]) =>
-      runInDrizzleTransaction(
-        db,
-        {
-          label: "work.resolve_or_create_draft",
-          writeKeys: { projects: [input.projectId] },
-          retryMissingWriteKeys: true,
-        },
-        () => resolveOrCreateWorkDraft(db, { ...input, notify: workProjectionMutation }),
-      ),
+    resolveOrCreateWorkDraft: ensureWorkDraft,
     controls: delivery,
     transaction: threadRepos.transaction,
     stopThreads,
