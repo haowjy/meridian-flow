@@ -35,7 +35,7 @@ export default {
       // Keep an environment out until its Postgres instance has WALG_S3_PREFIX configured.
       ENABLED_ENVIRONMENTS: {
         type: "text",
-        value: "",
+        value: "staging",
       },
       ALERT_TO_EMAIL: {
         type: "secret",
