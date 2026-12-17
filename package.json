@@ -32,7 +32,7 @@
     "test": "vitest run --passWithNoTests",
     "check": "node tools/ci/run-check.mjs",
     "prepare": "sh .githooks/install.sh",
-    "marketplace:sync": "node --import tsx tools/marketplace/sync.ts",
+    "marketplace:sync": "./mf marketplace sync --all",
     "models:refresh": "node --import tsx apps/server/scripts/models-refresh.ts",
     "atlas": "node tools/atlas/serve.mjs .context/system-architecture/atlas.config.mjs",
     "check:atlas": "node tools/atlas/check.mjs .context/system-architecture/atlas.config.mjs",
