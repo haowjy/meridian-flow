@@ -6,17 +6,9 @@ import type {
   MarketplacePackageDetail,
 } from "@meridian/contracts/agents";
 import type { MarketplaceStore, MarketplaceVersion } from "../ports/marketplace-store.js";
+import { canonicalPackageId } from "./import/package-source.js";
 import { isNewerRelease } from "./import/package-updates.js";
 import { pickLatestMarketplaceVersion } from "./package-source-router.js";
-
-function normalizeCanonicalId(rawUrl: string): string {
-  return rawUrl
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\.git$/i, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
-}
 
 function matchInstalled(
   canonicalId: string,
@@ -26,7 +18,7 @@ function matchInstalled(
   const matches: MarketplaceInstalledEntry[] = [];
   for (const pkg of packages) {
     if (pkg.state === "removed" || !pkg.import?.url) continue;
-    if (normalizeCanonicalId(pkg.import.url) !== canonicalId) continue;
+    if (canonicalPackageId(pkg.import.url) !== canonicalId) continue;
     matches.push({
       level: pkg.level,
       folder: pkg.folder,

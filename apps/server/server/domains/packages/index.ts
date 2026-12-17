@@ -47,6 +47,7 @@ export {
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
 export {
   canonicalHttpsUrl,
+  canonicalPackageId,
   MARKETPLACE_HOST,
   MARKETPLACE_SLUG,
   type PackageSource,

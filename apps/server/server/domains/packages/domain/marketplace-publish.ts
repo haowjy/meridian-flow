@@ -14,7 +14,12 @@ import {
 import type { PackageStore } from "../ports/package-store.js";
 import { createFetchBudget } from "./fetch-budget.js";
 import { importSource } from "./import/import-source.js";
-import { MARKETPLACE_HOST, MARKETPLACE_SLUG, parsePackageSource } from "./import/package-source.js";
+import {
+  canonicalPackageId,
+  MARKETPLACE_HOST,
+  MARKETPLACE_SLUG,
+  parsePackageSource,
+} from "./import/package-source.js";
 import { inspectTree, MANIFEST_PATH, readManifest, selectVersion } from "./mars.js";
 
 const STRICT_SEMVER_RE =
@@ -43,45 +48,6 @@ function selectNewestSemverTag(
   return match ? { ...match, version: stripLeadingV(match.tag) } : undefined;
 }
 
-function normalizeDependencyTarget(rawUrl: string): {
-  host: string;
-  canonicalCandidate: string;
-  marketplaceSlug?: string;
-} | null {
-  try {
-    const source = parsePackageSource(rawUrl);
-    return source.kind === "marketplace"
-      ? { host: source.host, canonicalCandidate: source.canonical, marketplaceSlug: source.slug }
-      : { host: source.host, canonicalCandidate: source.canonical };
-  } catch {
-    // Fall back to generic URL parsing for non-https or unsupported hosts so non-canonical refs are still detected.
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl.trim());
-  } catch {
-    return null;
-  }
-  const host = parsed.hostname.toLowerCase();
-  const segments = parsed.pathname
-    .split("/")
-    .filter(Boolean)
-    .map((part) => part.toLowerCase());
-  if (host === "github.com" && segments.length >= 2) {
-    const repo = (segments[1] as string).replace(/\.git$/, "");
-    return { host, canonicalCandidate: `github.com/${segments[0]}/${repo}` };
-  }
-  if (host === MARKETPLACE_HOST && segments.length === 1) {
-    const slug = segments[0] as string;
-    return { host, canonicalCandidate: `${MARKETPLACE_HOST}/${slug}`, marketplaceSlug: slug };
-  }
-  const normalizedPath = parsed.pathname
-    .replace(/\.git$/i, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
-  return { host, canonicalCandidate: `${host}${normalizedPath}` };
-}
-
 async function checkManifestDependencies(
   files: Record<string, Uint8Array>,
   marketplaceStore: MarketplaceStore,
@@ -95,13 +61,14 @@ async function checkManifestDependencies(
   for (const [depName, entry] of Object.entries(deps)) {
     if (!entry.url) continue;
     const rawUrl = entry.url.trim();
-    const target = normalizeDependencyTarget(rawUrl);
+    const canonicalId = canonicalPackageId(rawUrl);
+    const marketplaceSlug = canonicalId?.startsWith(`${MARKETPLACE_HOST}/`)
+      ? canonicalId.slice(MARKETPLACE_HOST.length + 1)
+      : undefined;
 
     const existing =
-      (target ? await marketplaceStore.findByCanonicalId(target.canonicalCandidate) : undefined) ??
-      (target?.marketplaceSlug
-        ? await marketplaceStore.findBySlug(target.marketplaceSlug)
-        : undefined) ??
+      (canonicalId ? await marketplaceStore.findByCanonicalId(canonicalId) : undefined) ??
+      (marketplaceSlug ? await marketplaceStore.findBySlug(marketplaceSlug) : undefined) ??
       (await marketplaceStore.findBySlug(depName.toLowerCase()));
 
     if (existing) {
@@ -115,7 +82,7 @@ async function checkManifestDependencies(
       continue;
     }
 
-    if (target?.host === "github.com") {
+    if (canonicalId?.startsWith("github.com/")) {
       warnings.push(
         `Dependency "${depName}" (${rawUrl}) points to a GitHub repository that is not curated yet.`,
       );

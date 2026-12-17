@@ -25,6 +25,42 @@ export type PackageSource =
 export const canonicalHttpsUrl = (url: string): string =>
   url.startsWith("https://") ? url : `https://${url}`;
 
+const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
+
+export function canonicalPackageId(rawUrl: string): string | undefined {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  const hasScheme = URL_SCHEME_RE.test(trimmed);
+  if (!hasScheme && !trimmed.includes("/")) return undefined;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(hasScheme ? trimmed : `https://${trimmed}`);
+  } catch {
+    return undefined;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host) return undefined;
+  const segments = parsed.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((part) => part.toLowerCase());
+
+  if (host === "github.com" && segments.length >= 2) {
+    const repo = (segments[1] as string).replace(/\.git$/, "");
+    return `github.com/${segments[0]}/${repo}`;
+  }
+  if (host === MARKETPLACE_HOST && segments.length === 1) {
+    return `${MARKETPLACE_HOST}/${segments[0]}`;
+  }
+  const normalizedPath = parsed.pathname
+    .replace(/\.git$/i, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  return `${host}${normalizedPath}`;
+}
+
 export function parsePackageSource(raw: string): PackageSource {
   let url: URL;
   try {
