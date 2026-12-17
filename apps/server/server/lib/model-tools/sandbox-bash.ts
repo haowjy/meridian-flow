@@ -5,6 +5,7 @@ import { isReservedCommentPath } from "@meridian/contracts/address";
 import { AGENTS_ROOT, LEGACY_AGENTS_ROOT } from "@meridian/contracts/agents";
 import { documentFileTypeFor, splitExtension } from "@meridian/contracts/protocol";
 import type { BashFileChange } from "@meridian/contracts/threads";
+import { SandboxEndedError } from "@meridian-flow/runtime/sandbox";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
 import { isFileAccessDenied, runWithEditGrants } from "../../domains/file-policy/index.js";
 import type {
@@ -22,6 +23,7 @@ import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js"
 import { documentGrant } from "./file-access.js";
 import type { FlowPlan } from "./mini-bash-fs.js";
 import { readDocument } from "./read-document.js";
+import { packTarGz, type TarEntry } from "./tar-gz.js";
 import {
   isToolError,
   resolveToolCall,
@@ -37,6 +39,7 @@ const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
 const MAX_CHAT_WORKSPACES = 10;
 const NUL_SNIFF_BYTES = 8 * 1024;
 const INLINE_PAYLOAD_LIMIT = 32 * 1024;
+const PULL_READ_CONCURRENCY = 16;
 
 const encoder = new TextEncoder();
 const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
@@ -624,6 +627,7 @@ async function pullSpaceIntoSandbox(
     );
   }
 
+  const toPull: PullCandidate[] = [];
   for (const candidate of candidates) {
     const { relPath, prev } = candidate;
     if (prev) {
@@ -645,57 +649,125 @@ async function pullSpaceIntoSandbox(
         continue;
       }
     }
+    toPull.push(candidate);
+  }
 
-    const sandboxPath = `${lease.workspaceSandboxPath}/${relPath}`;
-    if (candidate.editable) {
-      const resolved = await resolveDocumentAddress(call.context, "read", relPath);
-      if (isToolError(resolved)) continue;
-      const grant = await documentGrant(deps, principal, "read", resolved, "read");
-      if (isToolError(grant)) continue;
-      const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
-      if (outcome.isError || outcome.text === undefined) continue;
+  interface FetchedFile {
+    relPath: string;
+    bytes: Uint8Array;
+    base?: { documentId: DocumentId; base: Base };
+    manifestEntry: ManifestEntry;
+  }
 
-      const bytes = encoder.encode(outcome.text);
-      await lease.sandbox.writeFile(sandboxPath, bytes, ctx.signal);
-      const base: Base = {
-        ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
-        ...(outcome.showing ? { showing: outcome.showing } : {}),
-      };
-      if (base.frontier || base.showing) {
-        bases.set(resolved.documentId, base);
+  const fetched = new Array<FetchedFile | null>(toPull.length).fill(null);
+  let nextIndex = 0;
+  const workerCount = Math.min(PULL_READ_CONCURRENCY, toPull.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= toPull.length) return;
+        ctx.signal.throwIfAborted();
+
+        const candidate = toPull[index];
+        if (!candidate) return;
+        const { relPath } = candidate;
+
+        if (candidate.editable) {
+          const resolved = await resolveDocumentAddress(call.context, "read", relPath);
+          if (isToolError(resolved)) continue;
+          const grant = await documentGrant(deps, principal, "read", resolved, "read");
+          if (isToolError(grant)) continue;
+          const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
+          if (outcome.isError || outcome.text === undefined) continue;
+
+          const bytes = encoder.encode(outcome.text);
+          const base: Base = {
+            ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
+            ...(outcome.showing ? { showing: outcome.showing } : {}),
+          };
+          fetched[index] = {
+            relPath,
+            bytes,
+            ...(base.frontier || base.showing
+              ? { base: { documentId: resolved.documentId, base } }
+              : {}),
+            manifestEntry: {
+              documentId: resolved.documentId,
+              kind: "text",
+              ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
+              ...(outcome.showing ? { showing: outcome.showing } : {}),
+              ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
+              size: bytes.byteLength,
+              mtimeNs: "0",
+              ino: "0",
+            },
+          };
+        } else {
+          const ref = await port.stat(relPath);
+          if (!ref.ok || ref.value.kind !== "binary") continue;
+          const storageUrl = ref.value.storageUrl;
+
+          const key = objectStoreKeyFromStorageUrl(storageUrl);
+          if (!key) continue;
+          const stored = await deps.objectStore.get(key);
+          if (!stored.ok) continue;
+
+          fetched[index] = {
+            relPath,
+            bytes: stored.value.bytes,
+            manifestEntry: {
+              documentId: candidate.documentId,
+              kind: "binary",
+              storageUrl,
+              ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
+              size: stored.value.bytes.byteLength,
+              mtimeNs: "0",
+              ino: "0",
+            },
+          };
+        }
       }
-      manifest.entries[relPath] = {
-        documentId: resolved.documentId,
-        kind: "text",
-        ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
-        ...(outcome.showing ? { showing: outcome.showing } : {}),
-        ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
-        size: bytes.byteLength,
-        mtimeNs: "0",
-        ino: "0",
-      };
-      writtenPaths.push(relPath);
-    } else {
-      const ref = await port.stat(relPath);
-      if (!ref.ok || ref.value.kind !== "binary") continue;
-      const storageUrl = ref.value.storageUrl;
+    }),
+  );
 
-      const key = objectStoreKeyFromStorageUrl(storageUrl);
-      if (!key) continue;
-      const stored = await deps.objectStore.get(key);
-      if (!stored.ok) continue;
+  const tarEntries: TarEntry[] = [];
+  const landedFiles: FetchedFile[] = [];
+  for (const item of fetched) {
+    if (!item) continue;
+    tarEntries.push({ path: item.relPath, bytes: item.bytes });
+    landedFiles.push(item);
+  }
 
-      await lease.sandbox.writeFile(sandboxPath, stored.value.bytes, ctx.signal);
-      manifest.entries[relPath] = {
-        documentId: candidate.documentId,
-        kind: "binary",
-        storageUrl,
-        ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
-        size: stored.value.bytes.byteLength,
-        mtimeNs: "0",
-        ino: "0",
-      };
-      writtenPaths.push(relPath);
+  if (tarEntries.length > 0) {
+    const archive = await packTarGz(tarEntries);
+    let stderr = "";
+    let exitCode = 1;
+    for await (const chunk of lease.sandbox.exec(
+      {
+        command: `tar -xzf - -C ${shellQuote(lease.paths.cwd)}`,
+        stdin: archive,
+        timeoutSeconds: 60,
+      },
+      ctx.signal,
+    )) {
+      if (chunk.type === "stderr") stderr += chunk.data;
+      else if (chunk.type === "exit") exitCode = chunk.code;
+    }
+    if (exitCode !== 0) {
+      throw new Error(
+        `Failed to unpack Space archive in sandbox (exit ${exitCode}): ${stderr.trim()}`,
+      );
+    }
+
+    for (const item of landedFiles) {
+      if (item.base) {
+        bases.set(item.base.documentId, item.base.base);
+      }
+      manifest.entries[item.relPath] = item.manifestEntry;
+      writtenPaths.push(item.relPath);
     }
   }
 
@@ -1072,45 +1144,67 @@ export async function runSandboxBash(
   const chatId = thread.id as ThreadId;
   const projectId = thread.projectId;
 
-  const lease = await sandboxHost.openChat(writerId, chatId, ctx.signal);
-  const bases = new Map<string, Base>();
-  try {
-    // 1. Sync-In: serialized per chat so concurrent bash calls never race on .flow-sync.json.
-    await taskManager.withChatSyncLock(chatId, async () => {
-      const manifest = await loadManifest(lease, ctx.signal);
-      await pullSpaceIntoSandbox(deps, call, ctx, lease, chatId, manifest, bases);
-    });
-  } catch (error) {
-    await lease.release();
-    throw error;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let lease: ChatLease | null = null;
+    let leaseOwnedByTaskManager = false;
+    let commandRan = false;
+    try {
+      lease = await sandboxHost.openChat(writerId, chatId, ctx.signal);
+      const activeLease = lease;
+      const bases = new Map<string, Base>();
+
+      // 1. Sync-In: serialized per chat so concurrent bash calls never race on .flow-sync.json.
+      await taskManager.withChatSyncLock(chatId, async () => {
+        const manifest = await loadManifest(activeLease, ctx.signal);
+        await pullSpaceIntoSandbox(deps, call, ctx, activeLease, chatId, manifest, bases);
+      });
+
+      // 2. Run via SandboxTaskManager (takes ownership of releasing lease).
+      leaseOwnedByTaskManager = true;
+      const started = await taskManager.start({
+        writerId,
+        threadId: chatId,
+        turnId: ctx.turnId as TurnId,
+        toolCallId: ctx.toolCallId ?? randomUUID(),
+        command: input.command,
+        execCommand: `cd ${shellQuote(activeLease.paths.cwd)} && ${input.command}`,
+        lease: activeLease,
+        syncOut: (signal) => {
+          commandRan = true;
+          return pushSandboxToSpace(deps, call, ctx, activeLease, projectId, bases, signal);
+        },
+        ...(input.background !== undefined ? { background: input.background } : {}),
+        ...(input.monitor !== undefined ? { monitor: input.monitor } : {}),
+        ...(input.timeoutMs !== undefined ? { syncWaitMs: input.timeoutMs } : {}),
+        signal: ctx.signal,
+      });
+
+      if (!started.ok) {
+        return toolError({ message: started.message });
+      }
+      if (started.detached) {
+        return { output: started.output };
+      }
+      return {
+        output: started.output,
+        ...(started.evidence ? { evidence: started.evidence } : {}),
+      };
+    } catch (error) {
+      const canRetry =
+        attempt === 0 && !commandRan && error instanceof SandboxEndedError && !ctx.signal.aborted;
+      if (canRetry) {
+        if (lease) {
+          await lease.invalidate();
+          if (!leaseOwnedByTaskManager) await lease.release();
+        }
+        continue;
+      }
+      if (lease && !leaseOwnedByTaskManager) await lease.release();
+      throw error;
+    }
   }
 
-  // 2. Run via SandboxTaskManager (takes ownership of releasing lease).
-  const started = await taskManager.start({
-    writerId,
-    threadId: chatId,
-    turnId: ctx.turnId as TurnId,
-    toolCallId: ctx.toolCallId ?? randomUUID(),
-    command: input.command,
-    execCommand: `cd ${shellQuote(lease.paths.cwd)} && ${input.command}`,
-    lease,
-    syncOut: (signal) => pushSandboxToSpace(deps, call, ctx, lease, projectId, bases, signal),
-    ...(input.background !== undefined ? { background: input.background } : {}),
-    ...(input.monitor !== undefined ? { monitor: input.monitor } : {}),
-    ...(input.timeoutMs !== undefined ? { syncWaitMs: input.timeoutMs } : {}),
-    signal: ctx.signal,
-  });
-
-  if (!started.ok) {
-    return toolError({ message: started.message });
-  }
-  if (started.detached) {
-    return { output: started.output };
-  }
-  return {
-    output: started.output,
-    ...(started.evidence ? { evidence: started.evidence } : {}),
-  };
+  throw new Error("Unreachable: sandbox bash retry loop exhausted");
 }
 
 interface BashTaskInput {

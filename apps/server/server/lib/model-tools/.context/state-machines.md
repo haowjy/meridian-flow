@@ -52,8 +52,8 @@ stateDiagram-v2
 
 ## Sandbox-bash call
 
-One `bash` tool call routed to a subscribed writer's persistent Linux sandbox,
-from lease acquisition and pull through fast sync completion or auto-detach to
+One `bash` tool call routed to a subscribed writer's disposable Linux sandbox,
+from lease acquisition and one-archive pull through fast sync completion or auto-detach to
 background (`SandboxTaskManager`), throttled live streaming, KV-cache-aware
 check-ins, manifest-based diff, unified flush, and selective `.flow-sync.json`
 persistence.
@@ -62,7 +62,9 @@ persistence.
 stateDiagram-v2
   [*] --> leasing: subscribed writer with sandbox backend
   leasing --> pulling: chat lease acquired (per-chat sync lock), load .flow-sync.json
-  pulling --> executing: Space docs synced, LRU pruned, manifest saved
+  pulling --> leasing: SandboxEndedError on first attempt (invalidate lease, retry once)
+  pulling --> executing: Space docs read concurrently, unpacked via one tar.gz, LRU pruned, manifest saved
+  executing --> leasing: SandboxEndedError before any output on first attempt (invalidate lease, retry once)
   executing --> aborted: Stop before detach (manifest untouched, nothing flushed)
   executing --> detached: background=true or sync wait (detachAfterMs..maxSyncWaitMs) elapses
   executing --> scanning: fast command exits before detach

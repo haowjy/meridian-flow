@@ -59,5 +59,7 @@ if [ -z "$typst_bin" ]; then
 fi
 install -m 0755 "$typst_bin" /usr/local/bin/typst
 
+version_file="$(dirname "$0")/version.json"
+distro_version="$(jq -r .version "$version_file")"
 mkdir -p /usr/local/share
-printf '%s\n' '1' > /usr/local/share/meridian-writer-distro.version
+printf '%s\n' "$distro_version" > /usr/local/share/meridian-writer-distro.version

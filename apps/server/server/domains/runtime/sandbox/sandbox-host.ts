@@ -1,5 +1,10 @@
 import type { ThreadId, UserId } from "@meridian/contracts";
-import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtime/sandbox";
+import {
+  type Sandbox,
+  type SandboxBackend,
+  SandboxEndedError,
+  type SandboxSpec,
+} from "@meridian-flow/runtime/sandbox";
 
 const EMPTY_BYTES = new Uint8Array(0);
 const CLI_CONFIG_DIR = "/cli-config";
@@ -48,6 +53,10 @@ export interface CreateSandboxHostOptions {
   onSandboxReady?: (sandbox: Sandbox, signal?: AbortSignal) => Promise<void>;
   /** Fired when a writer's active lease count transitions 0 -> 1 (true) or 1 -> 0 (false). */
   onActiveChange?: (writerId: UserId, active: boolean) => void;
+  /** When set, lists sandboxes matching these labels on startup and destroys any not held by this host. */
+  reapOnStartupLabels?: Record<string, string>;
+  /** Fired once the startup orphan reaper finishes (or fails). */
+  onReapComplete?: (result: { deleted: number; failed: number; error?: unknown }) => void;
   resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
 }
 
@@ -85,13 +94,63 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     specForWriter,
     onSandboxReady,
     onActiveChange,
+    reapOnStartupLabels,
+    onReapComplete,
     resolveExecPath = (_, path) => path,
   } = options;
 
   const entries = new Map<UserId, WriterEntry>();
   const pendingDestroys = new Set<Promise<void>>();
+  const reaperAbort = new AbortController();
   let closed = false;
   let closing: Promise<void> | null = null;
+
+  async function isHeldByHost(id: string): Promise<boolean> {
+    for (const entry of entries.values()) {
+      if (entry.sandbox?.id === id) return true;
+    }
+    const inFlight = [...entries.values()]
+      .map((entry) => entry.creating)
+      .filter((pending): pending is Promise<Sandbox> => pending !== null);
+    if (inFlight.length > 0) {
+      await Promise.allSettled(inFlight);
+      for (const entry of entries.values()) {
+        if (entry.sandbox?.id === id) return true;
+      }
+    }
+    return false;
+  }
+
+  if (reapOnStartupLabels) {
+    const labels = reapOnStartupLabels;
+    void (async () => {
+      let deleted = 0;
+      let failed = 0;
+      try {
+        const orphans: { id: string; destroy: Sandbox["destroy"] }[] = [];
+        for await (const ref of backend.list(labels, reaperAbort.signal)) {
+          if (closed) return;
+          if (!(await isHeldByHost(ref.id))) {
+            orphans.push(ref);
+          }
+        }
+        await Promise.all(
+          orphans.map(async (ref) => {
+            if (closed || (await isHeldByHost(ref.id))) return;
+            try {
+              await ref.destroy({ wait: true, signal: reaperAbort.signal });
+              deleted += 1;
+            } catch {
+              failed += 1;
+            }
+          }),
+        );
+        if (!closed) onReapComplete?.({ deleted, failed });
+      } catch (error) {
+        if (!closed) onReapComplete?.({ deleted, failed, error });
+      }
+    })();
+  }
 
   function notifyActiveChange(writerId: UserId, active: boolean): void {
     if (!onActiveChange) return;
@@ -228,16 +287,18 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       entry.activeChats.set(chatId, (entry.activeChats.get(chatId) ?? 0) + 1);
       if (!wasActive) notifyActiveChange(writerId, true);
 
+      let activeSandbox: Sandbox | null = null;
       try {
-        const activeSandbox = await ensureSandbox(entry, signal);
+        activeSandbox = await ensureSandbox(entry, signal);
+        const leasedSandbox = activeSandbox;
         const cwdSandbox = `/workspaces/${chatId}/space`;
         const mountHomeSandbox = `/workspaces/${chatId}/home`;
         const mcpConfigSandboxPath = `/workspaces/${chatId}/mcp-config.json`;
 
         if (!entry.preparedChats.has(chatId)) {
           await Promise.all([
-            activeSandbox.writeFile(`${cwdSandbox}/.keep`, EMPTY_BYTES, signal),
-            activeSandbox.writeFile(`${mountHomeSandbox}/.keep`, EMPTY_BYTES, signal),
+            leasedSandbox.writeFile(`${cwdSandbox}/.keep`, EMPTY_BYTES, signal),
+            leasedSandbox.writeFile(`${mountHomeSandbox}/.keep`, EMPTY_BYTES, signal),
           ]);
           entry.preparedChats.add(chatId);
         }
@@ -246,12 +307,12 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
         let released = false;
 
         return {
-          sandbox: activeSandbox,
+          sandbox: leasedSandbox,
           paths: {
-            cwd: resolveExecPath(activeSandbox, cwdSandbox),
-            cliConfigDir: resolveExecPath(activeSandbox, CLI_CONFIG_DIR),
-            mountHomeDir: resolveExecPath(activeSandbox, mountHomeSandbox),
-            mcpConfigPath: resolveExecPath(activeSandbox, mcpConfigSandboxPath),
+            cwd: resolveExecPath(leasedSandbox, cwdSandbox),
+            cliConfigDir: resolveExecPath(leasedSandbox, CLI_CONFIG_DIR),
+            mountHomeDir: resolveExecPath(leasedSandbox, mountHomeSandbox),
+            mcpConfigPath: resolveExecPath(leasedSandbox, mcpConfigSandboxPath),
           },
           workspaceSandboxPath: cwdSandbox,
           mcpConfigSandboxPath,
@@ -260,22 +321,22 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
           },
           hasSession(sessionId: string) {
             return (
-              !invalidated && entry.sandbox === activeSandbox && entry.knownSessions.has(sessionId)
+              !invalidated && entry.sandbox === leasedSandbox && entry.knownSessions.has(sessionId)
             );
           },
           recordSession(sessionId: string) {
-            if (invalidated || entry.sandbox !== activeSandbox) return;
+            if (invalidated || entry.sandbox !== leasedSandbox) return;
             entry.knownSessions.add(sessionId);
           },
           async invalidate() {
             if (invalidated) return;
             invalidated = true;
-            if (entry.sandbox === activeSandbox) {
+            if (entry.sandbox === leasedSandbox) {
               entry.sandbox = null;
               entry.knownSessions.clear();
               entry.preparedChats.clear();
             }
-            await destroyBestEffort(activeSandbox);
+            await destroyBestEffort(leasedSandbox);
           },
           async release() {
             if (released) return;
@@ -285,6 +346,16 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
           },
         };
       } catch (error) {
+        if (
+          error instanceof SandboxEndedError &&
+          activeSandbox &&
+          entry.sandbox === activeSandbox
+        ) {
+          entry.sandbox = null;
+          entry.knownSessions.clear();
+          entry.preparedChats.clear();
+          void trackDestroy(activeSandbox);
+        }
         decrementLease(entry, chatId);
         armIdleTimerIfUnused(entry);
         throw error;
@@ -301,6 +372,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     async close() {
       if (closing) return closing;
       closed = true;
+      reaperAbort.abort();
       closing = (async () => {
         const snapshot = [...entries.values()];
         entries.clear();
