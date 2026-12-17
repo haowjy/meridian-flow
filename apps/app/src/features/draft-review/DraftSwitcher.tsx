@@ -76,7 +76,9 @@ export function DraftSwitcher({
           >
             <span className="sr-only">
               {label}
-              {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
+              {showing === "draft" && currentDraftName && !chipName
+                ? `: ${currentDraftName}, `
+                : ": "}
             </span>
             <span className="min-w-0 truncate">
               {chipName ?? (showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>)}

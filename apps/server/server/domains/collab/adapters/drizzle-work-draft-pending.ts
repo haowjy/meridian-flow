@@ -1,4 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
+import { workDraftName } from "@meridian/contracts/drafts";
 import type { DocumentId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
@@ -61,6 +62,8 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
           draftId: drafts.id,
           originWorkId: works.id,
           workName: works.name,
+          draftNumber: drafts.number,
+          draftLabel: drafts.name,
         })
         .from(drafts)
         .innerJoin(works, eq(works.id, drafts.workId))
@@ -77,6 +80,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         draftId: row.draftId,
         originWorkId: row.originWorkId,
         originLabel: row.workName,
+        draftName: workDraftName({ name: row.draftLabel, number: row.draftNumber }),
       }));
     },
     async listDraftTextChanges(draftId, documentIds, lists) {

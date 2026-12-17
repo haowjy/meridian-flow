@@ -155,7 +155,9 @@ export async function handleDocumentDraftHintsRequest(
       drafts.map(async (draft) => ({
         draftId: draft.draftId,
         itemKey: draftItemKey(draft.draftId, input.documentId),
-        label: draft.originLabel,
+        workId: draft.originWorkId,
+        workName: draft.originLabel,
+        draftName: draft.draftName,
         tree: await pendingTreeChange(deps, draft, input.documentId),
       })),
     ),
