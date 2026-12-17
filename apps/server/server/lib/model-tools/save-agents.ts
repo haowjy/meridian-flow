@@ -3,6 +3,7 @@ import type { CommandId } from "@meridian/contracts";
 import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   type AgentsLevel,
+  agentPackageOf,
   agentsLocationOf,
   type SaveOutcome,
   shownFindings,
@@ -33,9 +34,8 @@ function saveTarget(input: string): { level: AgentsLevel; folder: string; path?:
   const parsed = parseToolAddress(flowAddress(input.trim()) ?? input);
   const at = parsed ? agentsLocationOf(parsed) : null;
   if (!at) return null;
-  const [dir, name] = at.path.split("/");
   if (at.path === "packages") return null;
-  const folder = dir === "packages" && name ? `packages/${name}/` : "";
+  const folder = agentPackageOf(at.path)?.folder ?? "";
   const whole = at.path === "" || at.path === folder.slice(0, -1);
   return { level: at.level, folder, path: whole ? undefined : at.path };
 }

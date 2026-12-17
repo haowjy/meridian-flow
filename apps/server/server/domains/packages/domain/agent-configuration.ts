@@ -8,7 +8,7 @@ import {
 } from "@meridian/contracts/agents";
 import type { AgentRevision } from "../ports/agent-revision-store.js";
 import { matchToolPattern } from "./mars.js";
-import type { ToolMetadata } from "./tool-rules.js";
+import type { ToolLimit, ToolMetadata } from "./tool-rules.js";
 
 export function resolveAgentConfiguration(input: {
   revision: AgentRevision;
@@ -37,16 +37,28 @@ export function resolveAgentConfiguration(input: {
 export function limitChildConfiguration(
   configuration: ResolvedAgentConfiguration,
   baseline: ResolvedAgentConfiguration,
-  ...limits: ResolvedAgentConfiguration[]
+  spawn: ToolLimit,
+  ...inherited: ToolLimit[]
 ): void {
-  const denied = new Set(limits.flatMap((limit) => toolsBeyond(limit, configuration)));
-  if (denied.size) {
-    configuration["disallowed-tools"] = [...(configuration["disallowed-tools"] ?? []), ...denied];
+  const explicit = spawn["disallowed-tools"];
+  const patchedTools = explicit
+    ? [...new Set([...(configuration["disallowed-tools"] ?? []), ...explicit])]
+    : configuration["disallowed-tools"];
+  // Spawn names explicit denials; inherited policies only remove tools the child would still have.
+  const patched = { ...configuration, "disallowed-tools": patchedTools };
+  const denied = new Set(inherited.flatMap((limit) => toolsBeyond(limit, patched)));
+  if (explicit || denied.size) {
+    configuration["disallowed-tools"] = [...(patchedTools ?? []), ...denied];
   }
-  narrowBashPolicy(
-    configuration,
-    limits.flatMap((limit) => limit["bash-policy"]?.deny ?? []),
-  );
+  const limits = [spawn, ...inherited];
+  const bashDenies = limits.flatMap((limit) => limit["bash-policy"]?.deny ?? []);
+  if (!projectToolPolicy(configuration, "subagent").has("bash")) {
+    delete configuration["bash-policy"];
+  } else if (bashDenies.length) {
+    configuration["bash-policy"] = {
+      deny: [...new Set([...(configuration["bash-policy"]?.deny ?? []), ...bashDenies])],
+    };
+  }
   const skillDenies = [
     ...(configuration["skill-deny"] ?? []),
     ...limits.flatMap((limit) => limit["skill-deny"] ?? []),
@@ -59,19 +71,6 @@ export function limitChildConfiguration(
   if (profileLimits.length) configuration["skill-profile-only"] = true;
   configuration.skills = skillsForPolicy(configuration.skills, configuration, ...profileLimits);
   configuration.permission = permissionForTools(configuration);
-}
-
-export function narrowBashPolicy(
-  configuration: ResolvedAgentConfiguration,
-  patterns: string[],
-): void {
-  if (!projectToolPolicy(configuration, "subagent").has("bash")) {
-    delete configuration["bash-policy"];
-  } else if (patterns.length) {
-    configuration["bash-policy"] = {
-      deny: [...new Set([...(configuration["bash-policy"]?.deny ?? []), ...patterns])],
-    };
-  }
 }
 
 export function skillsForPolicy(

@@ -11,6 +11,7 @@ import { BookOpen, Bot, ChevronRight, GitBranch } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
+import { type AgentKind, AgentKindToggle } from "./AgentKindToggle";
 import { scopeLabelOf } from "./agents-flat-list";
 import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
@@ -18,7 +19,12 @@ import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
 import { PackageUpdate } from "./PackageUpdate";
-import { type PackageRef, packageImportOf, packageTitleOf } from "./package-reference";
+import {
+  type PackageRef,
+  packageImportOf,
+  packageTitleOf,
+  requiringPackageTitles,
+} from "./package-reference";
 import { ErrorGroups, NoteGroups } from "./ResultLists";
 
 export type DiffTarget = {
@@ -57,6 +63,7 @@ export function PackageOverviewPane({
   projectId,
   pkg,
   status,
+  packages,
   files,
   writable,
   updateVersion,
@@ -67,6 +74,7 @@ export function PackageOverviewPane({
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus | undefined;
+  packages: readonly AgentPackageStatus[];
   files: PackageFiles;
   writable: boolean;
   updateVersion?: string | null;
@@ -79,6 +87,7 @@ export function PackageOverviewPane({
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
   const importInfo = packageImportOf(status);
+  const requiredBy = requiringPackageTitles(status, packages);
   const canUpdate = writable && status?.state !== "removed" && importInfo?.chosen && importInfo.url;
   const deletedUpstream = importInfo?.deleted ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
@@ -106,9 +115,7 @@ export function PackageOverviewPane({
               </span>
             ) : null}
             <span>{scopeLabel}</span>
-            {importInfo && importInfo.requiredBy.length > 0 ? (
-              <span>{t`Required by ${importInfo.requiredBy.join(", ")}`}</span>
-            ) : null}
+            {requiredBy.length > 0 ? <span>{t`Required by ${requiredBy.join(", ")}`}</span> : null}
           </div>
         </div>
 
@@ -276,60 +283,46 @@ function PackageItemsList({
   skillMetaBySlug: ItemMetaMap;
   onSelect: (file: AgentFileStatus) => void;
 }) {
+  const [kind, setKind] = useState<AgentKind>("agent");
+  const both = agents.length > 0 && skills.length > 0;
+  const shownKind: AgentKind = agents.length === 0 ? "skill" : skills.length === 0 ? "agent" : kind;
+  const items = shownKind === "agent" ? agents : skills;
+  if (items.length === 0) return null;
   return (
-    <div className="flex flex-col gap-6">
-      {agents.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
-            <span>
-              <Trans>Agents</Trans>
-            </span>
-            <span className="tabular-nums">{agents.length}</span>
-          </h3>
-          <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
-            {agents.map((item) => {
-              const meta =
-                agentMetaByKey.get(`${item.level}:${item.path}`) ??
-                agentMetaByKey.get(`${item.level}:slug:${item.slug}`);
-              return (
-                <PackageItemRow
-                  key={`${item.level}:${item.path}`}
-                  item={item}
-                  displayName={meta?.name || item.slug}
-                  description={meta?.description || ""}
-                  onSelect={() => onSelect(item)}
-                />
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      {skills.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
-            <span>
-              <Trans>Skills</Trans>
-            </span>
-            <span className="tabular-nums">{skills.length}</span>
-          </h3>
-          <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
-            {skills.map((item) => {
-              const meta = skillMetaBySlug.get(item.slug);
-              return (
-                <PackageItemRow
-                  key={`${item.level}:${item.path}`}
-                  item={item}
-                  displayName={meta?.name || item.slug}
-                  description={meta?.description || ""}
-                  onSelect={() => onSelect(item)}
-                />
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-    </div>
+    <section className="flex flex-col gap-3">
+      {both ? (
+        <AgentKindToggle
+          value={kind}
+          onChange={setKind}
+          agentCount={agents.length}
+          skillCount={skills.length}
+          className="max-w-xs"
+        />
+      ) : (
+        <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+          <span>{shownKind === "agent" ? <Trans>Agents</Trans> : <Trans>Skills</Trans>}</span>
+          <span className="tabular-nums">{items.length}</span>
+        </h3>
+      )}
+      <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
+        {items.map((item) => {
+          const meta =
+            item.kind === "agent"
+              ? (agentMetaByKey.get(`${item.level}:${item.path}`) ??
+                agentMetaByKey.get(`${item.level}:slug:${item.slug}`))
+              : skillMetaBySlug.get(item.slug);
+          return (
+            <PackageItemRow
+              key={`${item.level}:${item.path}`}
+              item={item}
+              displayName={meta?.name || item.slug}
+              description={meta?.description || ""}
+              onSelect={() => onSelect(item)}
+            />
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

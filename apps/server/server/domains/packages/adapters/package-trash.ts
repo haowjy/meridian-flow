@@ -1,5 +1,5 @@
 import type { DocumentId } from "@meridian/contracts";
-import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
+import { type AgentsLevel, agentPackageOf, agentsRootOf } from "@meridian/contracts/agents";
 import {
   childrenOf,
   descendantsOf,
@@ -19,7 +19,6 @@ import {
   reachableDependencies,
   unrequiredImports,
 } from "../domain/import/level-imports.js";
-import { PACKAGES_DIR } from "../domain/level-packages.js";
 import { MANIFEST_PATH } from "../domain/mars.js";
 
 export type PackageTrash = {
@@ -41,13 +40,13 @@ export async function reconcilePackageTrash(
 
   const view = writer.view(LIVE);
   const root = `/${agentsRootOf(level).path}`;
-  const prefix = `${root}/${PACKAGES_DIR}`;
   const folderOf = (projection: TreeProjection, node?: TreeNode) => {
     if (node?.kind !== "folder") return;
     const location = pathOf(projection, node);
     if (location === root) return "";
-    if (location.startsWith(prefix) && !location.slice(prefix.length).includes("/"))
-      return `${location.slice(root.length + 1)}/`;
+    if (!location.startsWith(`${root}/`)) return;
+    const pkg = agentPackageOf(location.slice(root.length + 1));
+    if (pkg?.file === "") return pkg.folder;
   };
   const entries = (entry: TrashEntry) => new Set([entry.node, ...entry.cascade]);
   const current = new Set(view.trash.map(({ id }) => id));
@@ -131,7 +130,7 @@ export async function reconcilePackageTrash(
     for (const { folder, node } of folders) {
       const cause = removedFolders.get(node.id);
       if (!cause) continue;
-      const deleted = byFolder.get(folder.slice(PACKAGES_DIR.length, -1));
+      const deleted = byFolder.get(folder);
       if (!deleted) continue;
       for (const dep of reachableDependencies(deleted.name, (name) =>
         name === deleted.name ? Object.keys(dependenciesOf(deleted.files)) : edges(held, name),
@@ -142,7 +141,8 @@ export async function reconcilePackageTrash(
     const byName = new Map(folders.map(({ folder, node }) => [folder, node]));
     writer.transact(() => {
       for (const name of unrequiredImports(live, (name) => edges(live, name))) {
-        const folder = `${PACKAGES_DIR}${live.get(name)?.folderName}/`;
+        const folder = live.get(name)?.folder;
+        if (!folder) continue;
         const node = byName.get(folder);
         if (!node || view.nodes.get(node.id)?.trashed) continue;
         const cause = causes.get(name) ?? orphanCause;

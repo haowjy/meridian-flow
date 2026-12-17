@@ -1,8 +1,10 @@
 import {
   type BashPolicy,
   DOCUMENT_EDIT_CAPABILITY,
+  type InvocationPatch,
   isAgentTool,
   isDocumentEditCapability,
+  type ResolvedAgentConfiguration,
   TOOL_CATALOG,
 } from "@meridian/contracts/agents";
 import { projectRules } from "./mars.js";
@@ -15,6 +17,7 @@ export type ToolMetadata = {
   "skill-deny"?: string[];
   "skill-profile-only"?: true;
 };
+export type ToolLimit = ToolMetadata & Pick<ResolvedAgentConfiguration, "skills">;
 type ToolWarning = (code: string, message: string, index?: number) => void;
 
 function flowCapability(name: string): string {
@@ -135,17 +138,15 @@ export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
   };
 }
 
-export function projectSpawnDenials(names: string[]): {
-  tools: string[];
-  bashDeny: string[];
-  skillDeny: string[];
-  skillProfileOnly: boolean;
-} {
+export function projectSpawnDenials(
+  patch: InvocationPatch | undefined,
+  skills: ToolLimit["skills"],
+): ToolLimit {
   const tools = new Set<string>();
   const bashPatterns = new Set<string>();
   const skillPatterns = new Set<string>();
   let skillProfileOnly = false;
-  for (const capability of names) {
+  for (const capability of patch?.["disallowed-tools"] ?? []) {
     try {
       const projected = lowerRules([{ capability, action: "deny" }]);
       const { denies, bashDeny, skillDeny, defaultAction } = projected;
@@ -161,10 +162,12 @@ export function projectSpawnDenials(names: string[]): {
       throw error;
     }
   }
+  if (patch?.permission === "read") tools.add("write");
   return {
-    tools: [...tools],
-    bashDeny: [...bashPatterns],
-    skillDeny: [...skillPatterns],
-    skillProfileOnly,
+    skills,
+    ...(tools.size ? { "disallowed-tools": [...tools] } : {}),
+    ...(bashPatterns.size ? { "bash-policy": { deny: [...bashPatterns] } } : {}),
+    ...(skillPatterns.size ? { "skill-deny": [...skillPatterns] } : {}),
+    ...(skillProfileOnly ? { "skill-profile-only": true } : {}),
   };
 }

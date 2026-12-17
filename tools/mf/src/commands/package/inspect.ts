@@ -94,7 +94,10 @@ export const packageInspectCommand: CommandSpec = {
         `${title}: ${items.length} importable items`,
         ...items.map((item) => `  ${item.kind}  ${item.name}  ${item.description}`),
         ...leftOut.map(({ path, reason }) => `  left out (${reason}): ${path}`),
-        ...findings.map(({ file, severity, message }) => `  ${severity}: ${file}: ${message}`),
+        ...findings.map(
+          ({ file, severity, message, restrictionLost }) =>
+            `  ${restrictionLost ? "restriction lost" : severity}: ${file}: ${message}`,
+        ),
       ].join("\n"),
     );
   },
