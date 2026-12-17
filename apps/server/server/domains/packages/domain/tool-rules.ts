@@ -40,7 +40,7 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
       if (action !== "deny") {
         warn?.(
           "tools-unscopable",
-          `Tool rule bash(${pattern}) is ignored; Flow only supports scoped bash denies`,
+          `Meridian Flow does not currently support allowing only some shell commands (bash(${pattern}))`,
           index,
         );
       }
@@ -63,16 +63,20 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
         else broadened.push({ ...rule, pattern: null });
         warn?.(
           "tools-unscopable",
-          `Tool rule ${named} denies all uses of ${capability} in Flow`,
+          `Meridian Flow does not currently support scoped ${named} rules; all uses of ${capability} are denied`,
           index,
         );
       } else if (isDocumentEditCapability(capability)) {
         scopedWrites.push({ name: named, index });
       } else {
-        warn?.("tools-unscopable", `Tool rule ${named} is ignored; Flow can't scope it`, index);
+        warn?.(
+          "tools-unscopable",
+          `Meridian Flow does not currently support scoped ${named} rules`,
+          index,
+        );
       }
     } else if (status === "unknown") {
-      warn?.("tools-unknown", `Tool rule ${named} is ignored: ${note ?? "unknown tool"}`, index);
+      warn?.("tools-unknown", `Meridian Flow does not support tool ${named}`, index);
     }
   });
   const broadDenies = broadened.length ? projectRules(broadened, "meridian-flow").deny : [];
@@ -103,7 +107,7 @@ export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
       : "This Agent can still write outside those paths";
     warn(
       "tools-unscopable",
-      `Tool rule ${name} is ignored; Flow can't limit writes to those paths. ${access}`,
+      `Meridian Flow does not currently support path-scoped write rules (${name}). ${access}.`,
       index,
     );
   }

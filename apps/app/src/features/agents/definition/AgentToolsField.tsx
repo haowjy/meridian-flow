@@ -132,7 +132,7 @@ export function AgentToolsField({
     if (held || !editable) return;
     const projected = projectRule(draftRule.trim(), action);
     if (!projected || !isFlowToolKey(draftRule.trim(), action, nativeTools)) {
-      setRuleError(t`Enter a Flow tool or a rule like bash(git push *).`);
+      setRuleError(t`Enter a Meridian Flow tool or a rule like bash(git push *).`);
       return;
     }
     const { capability, pattern } = projected.rule;
@@ -207,7 +207,7 @@ export function AgentToolsField({
                   </span>
                   {!isFlow ? (
                     <span className="truncate text-xs text-muted-foreground">
-                      <Trans>Not a Flow tool</Trans>
+                      <Trans>Not supported in Meridian Flow</Trans>
                     </span>
                   ) : plainLabel && key !== "*" ? (
                     <span className="truncate font-mono text-xs text-muted-foreground">{key}</span>
