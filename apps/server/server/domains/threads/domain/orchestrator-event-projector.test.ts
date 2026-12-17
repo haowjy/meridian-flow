@@ -17,7 +17,6 @@ describe("tool results", () => {
       threadId: "thread-1",
       role: "assistant",
       blocks: [],
-      writeMode: "direct",
     } as never;
     projector.project({ type: "turn.created", turn });
     const result = { schema: "meridian.agent-edit.v1", command: "read", status: "success" };
@@ -53,7 +52,6 @@ describe("historical card replacement", () => {
         threadId: "thread-1",
         role: "assistant",
         blocks: [],
-        writeMode: "direct",
       } as never,
     });
     expect(started.some((event) => event.type === EventType.RUN_STARTED)).toBe(true);

@@ -29,9 +29,11 @@ reset path when data must be retained.
   and history; it does not erase reference identity. A restored source wins
   over succession; previous locations track the same identity, not the
   successor created by Extract to Space.
-- A Work's default draft is minted with it. Each named-Work chat names a draft directly;
-  the FK does not depend on chat lineage. No Work has no drafts, so a No Work chat has
-  `draft_id IS NULL` and stays in `direct` mode. Work counts sum their drafts' own counts. Soft-deleting a Work leaves drafts for
+- A Work starts with no drafts; Draft 1 is created on first need. `threads.draft_id` is a
+  chat's write target: `NULL` is Auto-apply, a draft id names one of its Work's drafts; the FK
+  does not depend on chat lineage. No Work has no drafts, so a No Work chat always has
+  `draft_id IS NULL`. `turns.work_id` and `turns.draft_id` carry no FK so purging a draft or
+  Work never touches history. Work counts sum their drafts' own counts. Soft-deleting a Work leaves drafts for
   restoration; only purge disposes of them. Restore other rows by the
   `deleted_by_work_id` marker, not by guessing from timestamps.
 - Commit the command ledger row with the effect. It outlives the chat and

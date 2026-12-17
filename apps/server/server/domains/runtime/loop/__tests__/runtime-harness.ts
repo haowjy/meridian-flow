@@ -1,4 +1,3 @@
-import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { compactionPolicyFor } from "../../../../lib/gateway/model-catalog.js";
@@ -126,7 +125,6 @@ export function createRuntimeHarness(
         workId: "00000000-0000-0000-0000-000000000002",
         workHandle: testWorkHandle("w1"),
       },
-      aiWriteMode: "direct" as const,
       draftId: "workdraft001",
     },
   };

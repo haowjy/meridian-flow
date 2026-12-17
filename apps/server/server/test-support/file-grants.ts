@@ -33,12 +33,10 @@ export function testFileGrant(
             agent: {
               projectId: "test-project" as ProjectId,
               chain: [],
-              draftOwner: {
-                workId: given.owner?.kind === "work" ? given.owner.workId : null,
+              writeTarget: {
                 draftId: given.draftId,
                 handle: given.ownerHandle,
               },
-              writeMode: "draft" as const,
             },
           }
         : {}),

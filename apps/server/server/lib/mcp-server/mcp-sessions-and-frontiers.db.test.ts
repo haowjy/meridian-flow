@@ -478,7 +478,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     });
     expect(fullUuidRes.isError).toBe(false);
 
-    // Mutate Session A: switch Work and write_mode to draft
+    // Mutate Session A: switch Work and write into a draft
     expect(
       (
         await callMcpTool(app, userId, "work", {
@@ -977,7 +977,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     }
   });
 
-  it("7. applies work write_mode immediately over MCP and reports current Work + write mode in work list (active and archived)", async () => {
+  it("7. applies work write_into immediately over MCP and reports current Work + write target in work list (active and archived)", async () => {
     const { userId, projectId } = await seedUserAndSpace();
     const work = await createWork(
       { works: app.workRepo },
@@ -988,7 +988,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
 
-    // Switch to work and set write_mode to draft
+    // Switch to work and write into a draft
     expect(
       (await callMcpTool(app, userId, "work", { chat, command: "switch", work: work.handle }))
         .isError,
