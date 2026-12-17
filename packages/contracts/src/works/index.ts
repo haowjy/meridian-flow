@@ -1,4 +1,5 @@
 export {
+  inheritedWriteTarget,
   initialWriteTargetForWork,
   type WriteTarget,
   writeTargetAfterWorkMove,
