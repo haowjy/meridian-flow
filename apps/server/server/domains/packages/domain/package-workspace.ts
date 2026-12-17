@@ -71,7 +71,7 @@ export function createPackageWorkspace(input: {
       if (!("deleteId" in inverse)) return saver.undoPackage(userId, scope, inverse);
       return (await levelFiles.restoreFolder({ ...scope, userId, deleteId: inverse.deleteId }))
         ? { changed: 1, kept: 0 }
-        : { changed: 0, kept: 1 };
+        : { changed: 0, kept: 0 };
     },
 
     ...createPackageUpdater(versionActions),

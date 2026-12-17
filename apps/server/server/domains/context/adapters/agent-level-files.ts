@@ -86,6 +86,7 @@ export function createAgentLevelFiles(
             : { kind: "account", userId },
         ],
         make: ([{ writer }]) =>
+          writer.view(LIVE).trash.some(({ id }) => id === deleteId) &&
           writer.restoreEntry(LIVE, userActor(userId), deleteId) !== "unknown",
       });
       return result;
