@@ -83,17 +83,24 @@ export function createPackageUpdater({
     }: Args<PackageAction<UpdateImportResponse>> & { fetcher: PackageFetcher }): Promise<
       PackageAction<UpdateImportResponse>
     > {
-      const { folder, ...scope } = { ...request, userId };
+      const { folder, dependenciesOnly, ...scope } = { ...request, userId };
       const budget = createFetchBudget();
       return runVersionAction({
         fetcher,
         budget,
         scope,
         runWrite,
+        refreshDependencies: !dependenciesOnly,
         focusOf: async (here) => {
           const target = here.byFolder.get(folder);
           if (target?.text !== undefined && !target.record)
             return failImport("import_unreadable", "Couldn't read import.toml.");
+          if (dependenciesOnly) {
+            if (!target?.record)
+              return failImport("import_not_found", "There is no import at that folder.");
+            const files = (await load(target.record.taken.baseline)) ?? target.files;
+            return { ok: true, focus: { record: target.record, files }, target };
+          }
           if (!target?.record || !chosenImport(target.record))
             return failImport("import_not_found", "There is no chosen import at that folder.");
           const selected = await updateFocus(fetcher, budget, here, target.record, load);

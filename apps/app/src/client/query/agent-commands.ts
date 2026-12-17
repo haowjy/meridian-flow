@@ -44,7 +44,7 @@ type Request = {
   agent_save: Ref & { path?: string };
   agent_delete: Pick<Ref, "folder">;
   agent_revert: Pick<RevertPackageRequest, "to" | "paths">;
-  agent_update: Ref;
+  agent_update: Ref & { dependenciesOnly?: boolean };
   agent_import: Omit<ImportCommandRequest, "level" | "projectId">;
   agent_undo: { commandId: string };
 };

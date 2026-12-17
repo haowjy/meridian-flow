@@ -273,7 +273,7 @@ export function manifestFindings(pkg: CompiledPackage, held: ReadonlySet<string>
       ...flow(
         MANIFEST_PATH,
         "dependency-missing",
-        `Dependency "${name}" isn't imported at this level`,
+        `Needs ${name}, which isn't installed here.`,
         "warning",
         ["dependencies", name],
       ),

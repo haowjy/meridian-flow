@@ -1,8 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentsLevel, SaveOutcome } from "@meridian/contracts/agents";
+import {
+  sameAgentPackage,
+  useAgentCommandRecords,
+  useAgentCommands,
+} from "@/client/query/agent-commands";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useOpenAgentFile } from "./agent-file-document";
-import { openAgentImport } from "./agents-manager-store";
 import { SentenceList } from "./FindingsChip";
 import { groupedFindings } from "./findings";
 import { packageLabel } from "./package-reference";
@@ -74,6 +79,18 @@ export function SaveResult({
   onOpen?: () => void;
 }) {
   const openFile = useOpenAgentFile(projectId ?? "");
+  const { canEditSpace } = useSpaceRole(projectId ?? "");
+  const managerCommands = useAgentCommands(projectId ?? "", "manager");
+  const commands = useAgentCommandRecords(projectId ?? "");
+  const pkg = { level: outcome.level, folder: outcome.folder };
+  const writable = outcome.level === "user" || canEditSpace;
+  const reinstallingDependencies = commands.some(
+    (record) =>
+      !record.projectionOnly &&
+      record.kind === "agent_update" &&
+      record.state === "sending" &&
+      sameAgentPackage(pkg, record.body.ref),
+  );
   const { errors, missingDependencies, warnings } = groupedFindings(outcome.findings);
   const openLevelPath = projectId
     ? (levelPath: string) => {
@@ -126,11 +143,18 @@ export function SaveResult({
             level={outcome.level}
             label={(file) => file}
             open={open}
-            importDependency={
-              projectId
-                ? (url) => {
-                    onOpen?.();
-                    openAgentImport(projectId, outcome.level, url);
+            reinstallDependencies={
+              projectId && outcome.folder && writable
+                ? {
+                    pending: reinstallingDependencies,
+                    onClick: () => {
+                      void managerCommands.submit(
+                        "agent_update",
+                        pkg,
+                        { ...pkg, dependenciesOnly: true },
+                        packageLabel(pkg),
+                      );
+                    },
                   }
                 : undefined
             }

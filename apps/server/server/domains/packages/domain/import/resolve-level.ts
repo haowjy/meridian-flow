@@ -120,12 +120,14 @@ export async function resolveLevel({
   baseline,
   held,
   focus,
+  refreshDependencies = true,
 }: {
   fetcher: PackageFetcher;
   budget: FetchBudget;
   baseline: (record: ImportRecord) => Promise<Files | undefined>;
   held: ReadonlyMap<string, LevelImport>;
   focus: SelectedRoot;
+  refreshDependencies?: boolean;
 }): Promise<LevelResolution> {
   const { record } = focus;
   const updating = Boolean(held.get(record.name)?.record);
@@ -138,13 +140,14 @@ export async function resolveLevel({
     packages: [own({ ...record.taken, unresolved })],
   });
 
-  const refresh = updating
-    ? reachableDependencies(record.name, (name) =>
-        Object.keys(
-          dependenciesOf(name === record.name ? focus.files : (held.get(name)?.files ?? {})),
-        ),
-      )
-    : new Set<string>();
+  const refresh =
+    updating && refreshDependencies
+      ? reachableDependencies(record.name, (name) =>
+          Object.keys(
+            dependenciesOf(name === record.name ? focus.files : (held.get(name)?.files ?? {})),
+          ),
+        )
+      : new Set<string>();
   if (!record.plugin && Object.keys(dependenciesOf(focus.files)).length === 0 && held.size === 0)
     return fallback();
 
@@ -281,8 +284,11 @@ export async function resolveLevel({
   }
 
   const rootEntry = ({ record, files }: SelectedRoot): DependencyEntry => ({
-    url: record.url ?? uploadUrl(record),
-    subpath: record.subpath,
+    url:
+      record.url ??
+      (record.taken.url ? githubUrl(record.taken.url) : undefined) ??
+      uploadUrl(record),
+    subpath: record.subpath ?? record.taken.subpath,
     dialect: record.dialect,
     plugin: record.upload ? undefined : record.plugin,
     ...(record.items !== undefined && {
@@ -312,7 +318,7 @@ export async function resolveLevel({
           return {
             unresolved: `The level's dependencies require a different version of "${record.name}" than the one reviewed.`,
           };
-        if (updating) {
+        if (updating && refreshDependencies) {
           const edges = dependencyEdges(result.resolved.dependencies);
           const fresh = [
             ...reachableDependencies(record.name, (name) => edges.get(name) ?? []),
