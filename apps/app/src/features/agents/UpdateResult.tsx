@@ -109,8 +109,8 @@ export function UpdateResult({
               <div className="flex flex-col gap-1">
                 <p className="font-medium text-warning-ink">
                   {plural(entry.keptUpstreamRemoved.length, {
-                    one: "# file kept because you edited it (removed upstream)",
-                    other: "# files kept because you edited them (removed upstream)",
+                    one: "# file kept because you edited it (removed from original)",
+                    other: "# files kept because you edited them (removed from original)",
                   })}
                 </p>
                 <ul className="space-y-1">

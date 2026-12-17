@@ -69,28 +69,18 @@ export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode
   return <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />;
 }
 
-function buildStatusMark(
-  flowUse?: FlowUse,
-  ignoredTooltip?: string,
-  unknownMark?: string,
-): ReactNode {
-  if (flowUse === "ignores") {
+function buildStatusMark(flowUse?: FlowUse, unknownMark?: string, expanded = false): ReactNode {
+  if (flowUse === "ignores" || unknownMark) {
+    const full = t`Flow ignores this. Other apps that read this file may use it.`;
     return (
       <span
-        title={ignoredTooltip ?? t`It applies when this Agent runs in another tool.`}
-        className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
+        title={expanded ? undefined : full}
+        className={cn(
+          "py-1 text-[0.6875rem] leading-4 text-muted-foreground",
+          expanded ? "block" : "shrink-0",
+        )}
       >
-        <Trans>Flow doesn't use this</Trans>
-      </span>
-    );
-  }
-  if (unknownMark) {
-    return (
-      <span
-        title={unknownMark}
-        className="shrink-0 py-1 text-[0.6875rem] leading-4 text-muted-foreground"
-      >
-        <Trans>Mars doesn't read this</Trans>
+        {expanded ? full : t`Flow ignores this`}
       </span>
     );
   }
@@ -108,7 +98,6 @@ export function PropertyFieldRow({
   findings,
   badgeFindings,
   flowUse,
-  ignoredTooltip,
   unknownMark,
   flashed = false,
   rowRef,
@@ -125,7 +114,6 @@ export function PropertyFieldRow({
   findings?: readonly AgentFinding[];
   badgeFindings?: readonly AgentFinding[];
   flowUse?: FlowUse;
-  ignoredTooltip?: string;
   unknownMark?: string;
   flashed?: boolean;
   rowRef?: Ref<HTMLDivElement>;
@@ -168,7 +156,7 @@ export function PropertyFieldRow({
       fieldId={fieldId}
       open={open}
       onToggle={onToggle}
-      statusMark={buildStatusMark(flowUse, ignoredTooltip, unknownMark)}
+      statusMark={buildStatusMark(flowUse, unknownMark, open)}
       trailingBadge={trailingBadge}
       footer={<FieldFindings findings={findings} className="px-2" />}
       indent={indent}
@@ -185,9 +173,9 @@ export function PropertyInlineRow({
   label,
   labelHtmlFor,
   fieldId,
+  interactive = true,
   findings,
   flowUse,
-  ignoredTooltip,
   unknownMark,
   flashed = false,
   rowRef,
@@ -199,9 +187,9 @@ export function PropertyInlineRow({
   label: ReactNode;
   labelHtmlFor?: string;
   fieldId: string;
+  interactive?: boolean;
   findings?: readonly AgentFinding[];
   flowUse?: FlowUse;
-  ignoredTooltip?: string;
   unknownMark?: string;
   flashed?: boolean;
   rowRef?: Ref<HTMLDivElement>;
@@ -216,7 +204,8 @@ export function PropertyInlineRow({
       label={label}
       labelHtmlFor={labelHtmlFor}
       fieldId={fieldId}
-      statusMark={buildStatusMark(flowUse, ignoredTooltip, unknownMark)}
+      interactive={interactive}
+      statusMark={buildStatusMark(flowUse, unknownMark, false)}
       trailing={trailing}
       footer={<FieldFindings findings={findings} className="px-1.5 pb-1" />}
       indent={indent}

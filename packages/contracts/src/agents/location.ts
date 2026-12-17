@@ -39,6 +39,18 @@ export function agentsLocationOf({ mount, path }: AddressParts): AgentsLocation 
     : null;
 }
 
+/** Package files are retained for action Undo, not offered in document Trash. */
+export function isAgentPackagePath(scheme: string | undefined, path: string): boolean {
+  if (scheme !== "space" && scheme !== "home") return false;
+  const [root, directory] = path.replace(/^\//, "").split("/", 2);
+  return (
+    root !== undefined &&
+    canonicalAgentsPath(readSegment(root).name) === AGENTS_ROOT &&
+    directory !== undefined &&
+    readSegment(directory).name === "packages"
+  );
+}
+
 const AGENT_FILE = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/;
 const SKILL_FILE = /^(?:packages\/[^/]+\/)?skills\/([^/]+)\/SKILL\.md$/;
 

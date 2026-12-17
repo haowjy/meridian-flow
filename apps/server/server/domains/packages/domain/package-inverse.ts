@@ -25,7 +25,6 @@ export function packageInverse(
 export type PackageAction<Response> = {
   response: Response;
   inverse?: PackageInverse;
-  affectedFolders?: readonly string[];
 };
 
 export function fileInverse(changes: FileChanges, keepFolders?: true): FileInverse | undefined {

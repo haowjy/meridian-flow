@@ -58,7 +58,6 @@ export type CommandKind<Body = unknown> = {
   ready?(record: CommandRecord<Body>, signal: AbortSignal): Promise<boolean> | Promise<void>;
   onSettled?(record: CommandRecord<Body>): void;
   retireEarlier?(settled: CommandRecord<Body>, earlier: CommandRecord): boolean;
-  retain?(record: CommandRecord<Body>): boolean;
 };
 
 export type JournalState = { records: readonly CommandRecord[]; nextSeq: number };

@@ -44,13 +44,13 @@ export function toolLabel(toolKey: string): string | null {
     case "return_result":
       return t`Return a result`;
     case "mcp":
-      return t`Use connections`;
+      return t`Use your connected services`;
     case "mcp_describe":
-      return t`Inspect connections`;
+      return t`Inspect connected services`;
     case "mcp_call":
-      return t`Call a connection`;
+      return t`Call a connected service`;
     case "mcp_run":
-      return t`Run a connection script`;
+      return t`Run a connected service script`;
     case "web":
       return t`Search and fetch the web`;
     case "web_search":
@@ -59,7 +59,7 @@ export function toolLabel(toolKey: string): string | null {
       return t`Fetch a web page`;
     case "bash":
     case "bash_task":
-      return t`Run shell commands`;
+      return t`Run commands on Flow's server workspace`;
     default:
       return null;
   }

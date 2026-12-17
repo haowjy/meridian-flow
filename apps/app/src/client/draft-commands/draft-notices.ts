@@ -7,7 +7,6 @@ export type NoticeSurface =
   | { kind: "strip"; threadId: string | null }
   | { kind: "page"; documentId: string; draftId: string | null }
   | { kind: "landing" }
-  | { kind: "packages" }
   | { kind: "sidebar"; section: SidebarSection }
   | { kind: "reply"; verdict: "undo" | "redo" };
 

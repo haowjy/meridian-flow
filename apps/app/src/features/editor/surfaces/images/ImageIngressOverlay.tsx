@@ -24,6 +24,7 @@ export function useImageIngressStatus(editor: Editor | null): ImageIngressStatus
 }
 
 export function ImageIngressOverlay({ editor }: { editor: Editor }) {
+  const store = ingressStatusStore(editor);
   const status = useImageIngressStatus(editor);
   const showDropHint = status.dropActive && editor.isEditable;
   const pane = showDropHint || status.notice ? editorPane(editor) : null;
@@ -36,7 +37,11 @@ export function ImageIngressOverlay({ editor }: { editor: Editor }) {
       ) : null}
       {status.notice ? (
         <div className="meridian-image-refusal">
-          <EditorNoticePill notice={{ tone: "failed", message: status.notice.message }} />
+          <EditorNoticePill
+            notice={{ tone: "failed", message: status.notice.message }}
+            noticeKey={status.notice.token}
+            onDismiss={() => store?.dismiss()}
+          />
         </div>
       ) : null}
     </>,

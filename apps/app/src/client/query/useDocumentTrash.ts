@@ -1,8 +1,10 @@
+import { isAgentPackagePath } from "@meridian/contracts/agents";
 import type {
   ProjectContextTreeScheme,
   TrashEntryFacts,
   TreeListRef,
 } from "@meridian/contracts/protocol";
+import { pathOf } from "@meridian/project-tree";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -54,6 +56,7 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
         const node = projection.nodes.get(entry.node);
         const scheme = list.kind === "account" ? "home" : "space";
         if (!node || node.purged || seen.has(node.id)) return [];
+        if (isAgentPackagePath(scheme, pathOf(projection, node))) return [];
         seen.add(node.id);
         return [
           {

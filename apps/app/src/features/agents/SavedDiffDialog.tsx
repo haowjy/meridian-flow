@@ -62,10 +62,10 @@ export function SavedDiffDialog({
     upstream.data?.version ?? (upstream.data?.commit ? upstream.data.commit.slice(0, 7) : null);
   const leftLabel = isUpstream
     ? upstreamRef
-      ? t`Upstream (${upstreamRef})`
-      : t`Upstream`
+      ? t`Original (${upstreamRef})`
+      : t`Original`
     : t`Saved`;
-  const leftNarrowLabel = isUpstream ? t`Upstream` : t`Saved`;
+  const leftNarrowLabel = isUpstream ? t`Original` : t`Saved`;
   const rightLabel = isUpstream ? t`Current` : t`Now`;
 
   return (
@@ -76,12 +76,12 @@ export function SavedDiffDialog({
       titleExtra={shown ? <ChangeChip change={shown.change} /> : null}
       description={
         isUpstream
-          ? t`What changed in this file compared with upstream, read-only`
+          ? t`What changed in this file compared with the original, read-only`
           : t`What changed in this file since it was last saved, read-only`
       }
     >
       {missingUpstream ? (
-        <InlineErrorRow message={t`Upstream version isn't available.`} className="px-4 py-3" />
+        <InlineErrorRow message={t`Original version isn't available.`} className="px-4 py-3" />
       ) : failed ? (
         <InlineErrorRow message={t`Couldn't load this file.`} className="px-4 py-3" />
       ) : savedSide === undefined || nowSide === undefined ? (
@@ -96,7 +96,9 @@ export function SavedDiffDialog({
           leftNarrowLabel={leftNarrowLabel}
           rightLabel={rightLabel}
           sameMessage={
-            isUpstream ? t`No differences from upstream` : t`No differences from the saved version`
+            isUpstream
+              ? t`No differences from the original`
+              : t`No differences from the saved version`
           }
         />
       )}

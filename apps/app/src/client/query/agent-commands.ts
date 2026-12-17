@@ -1,16 +1,19 @@
 import { t } from "@lingui/core/macro";
 import type { CommandKind, CommandRecord } from "@meridian/command-driver";
-import type {
-  AgentFiles,
-  AgentPackageStatus,
-  AgentsLevel,
-  ImportCommandRequest,
-  RevertPackageRequest,
+import {
+  type AgentFiles,
+  type AgentPackageStatus,
+  type AgentsLevel,
+  type ImportCommandRequest,
+  importPackageResponseSchema,
+  type RevertPackageRequest,
 } from "@meridian/contracts/agents";
+import type { CommandLookupResponse } from "@meridian/contracts/commands";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { useAccountId, useDocumentSessionRegistry } from "@/client/account/account-context";
+import { getJson } from "@/client/api/http-client";
 import {
   type CommandDomain,
   useCommandDriver,
@@ -21,6 +24,7 @@ import type {
   DocumentSessionRegistryPort,
   RoomAcknowledgement,
 } from "@/core/editor/document-session-registry";
+import type { TreeDeletion } from "@/core/project-tree/tree-undo";
 import { agentFilesKey, invalidateAgentReads } from "./agent-files-cache";
 import { whenRead } from "./when-read";
 
@@ -33,6 +37,7 @@ const PATHS = {
 } as const;
 
 export type AgentCommandKind = keyof typeof PATHS;
+export type AgentUndoneAction = "save" | "import" | "update" | "discard" | "restore";
 type Ref = { level: AgentsLevel; folder: string };
 type Request = {
   agent_save: Ref & { path?: string };
@@ -50,12 +55,39 @@ export type AgentActionSurface =
   | `file:${string}`
   | `changes:${string}`;
 
+export type ImportPreviewItem = {
+  kind: "agent" | "skill";
+  slug: string;
+  name: string;
+  description: string;
+  path: string;
+};
+
+export type ImportPreviewPackage = {
+  folder: string;
+  title: string;
+  url: string | null;
+  version: string | null;
+  commit: string;
+  chosen: boolean;
+  uploadName?: string;
+  requiredBy: string[];
+  items: ImportPreviewItem[];
+};
+
+export type ImportPreview = {
+  packages: ImportPreviewPackage[];
+};
+
 type AgentCommandBody<K extends AgentCommandKind> = {
   ref: Ref;
   projectId: string;
   surface: AgentActionSurface;
+  sessionId?: string;
   request: Request[K];
   title?: string;
+  preview?: ImportPreview;
+  undoes?: AgentUndoneAction;
   rooms?: readonly RoomAcknowledgement[];
 };
 
@@ -65,6 +97,84 @@ export type AgentCommand<K extends AgentCommandKind = AgentCommandKind> = Comman
 
 function isAgentCommand(record: CommandRecord): record is AgentCommand {
   return Object.hasOwn(PATHS, record.kind);
+}
+
+let sessionId: string | undefined;
+const isLocal = (record: AgentCommand) =>
+  sessionId !== undefined && record.body.sessionId === sessionId;
+type TreeOffer = {
+  kind: "tree";
+  since: number;
+  ref: Ref;
+  projectId: string;
+  title: string;
+  receiptDismissed?: boolean;
+  undo(): void;
+  dismissReceipt(): void;
+};
+type UndoOffer =
+  | TreeOffer
+  | { kind: "command"; since: number; record: AgentCommand; receiptDismissed?: boolean };
+type Offers = Readonly<Record<string, UndoOffer>>;
+const NO_OFFERS: Offers = {};
+const offersKey = (accountId: string) => ["agent-undo-offers", accountId] as const;
+const chatUndoKey = (accountId: string, commandId?: string) =>
+  ["agent-chat-undo", accountId, commandId] as const;
+
+function updateOffer(
+  client: QueryClient,
+  accountId: string,
+  lane: string,
+  update: (previous: UndoOffer | undefined) => UndoOffer | undefined,
+) {
+  client.setQueryData<Offers>(offersKey(accountId), (offers = NO_OFFERS) => {
+    const next = update(offers[lane]);
+    if (next === offers[lane]) return offers;
+    if (next) return { ...offers, [lane]: next };
+    const { [lane]: _, ...rest } = offers;
+    return rest;
+  });
+}
+
+function clearTreeOffersFor(
+  client: QueryClient,
+  accountId: string,
+  projectId: string,
+  ref: Ref,
+  preview?: ImportPreview,
+) {
+  const lanes = new Set<string>([packageLane(ref, projectId)]);
+  if (preview) {
+    for (const pkg of preview.packages) {
+      lanes.add(packageLane({ level: ref.level, folder: pkg.folder }, projectId));
+    }
+  }
+  client.setQueryData<Offers>(offersKey(accountId), (offers = NO_OFFERS) => {
+    let next: Record<string, UndoOffer> | null = null;
+    for (const lane of lanes) {
+      if (offers[lane]?.kind === "tree") {
+        next ??= { ...offers };
+        delete next[lane];
+      }
+    }
+    return next ?? offers;
+  });
+}
+
+export function useChatSaveUndo(commandId: string | undefined, enabled: boolean) {
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: chatUndoKey(accountId, commandId),
+    enabled: Boolean(commandId) && enabled,
+    queryFn: async ({ signal }) => {
+      const result = await getJson<CommandLookupResponse>(`/api/commands/${commandId}`, { signal });
+      return (
+        result.status === "stored" &&
+        result.outcome.status === "done" &&
+        canUndo(result.outcome.result)
+      );
+    },
+  }).data;
 }
 
 export function agentCommandDomain(
@@ -98,9 +208,9 @@ export function agentCommandDomain(
       },
       onSettled: (record) => onSettled?.(record),
       retireEarlier: (record, earlier) =>
-        isAgentCommand(earlier) && earlier.lanes[0] === record.lanes[0],
-      retain: (record) =>
-        record.body.surface !== "chat" && (record.state === "never" || canUndo(record)),
+        isAgentCommand(earlier) &&
+        earlier.body.sessionId === record.body.sessionId &&
+        earlier.lanes[0] === record.lanes[0],
     };
   }
   return {
@@ -109,6 +219,29 @@ export function agentCommandDomain(
       const pending = new Map<string | null, AgentCommand[]>();
       const settled = (record: CommandRecord) => {
         if (!isAgentCommand(record)) return;
+        if (isLocal(record) && record.state === "done") {
+          clearTreeOffersFor(
+            client,
+            accountId,
+            record.body.projectId,
+            record.body.ref,
+            record.body.preview,
+          );
+          if (record.body.surface !== "chat")
+            updateOffer(client, accountId, record.lanes[0], (previous) => {
+              if (previous && previous.since > record.since) return previous;
+              return canUndo(record.outcome?.result)
+                ? { kind: "command", since: record.since, record }
+                : undefined;
+            });
+          else if (record.kind === "agent_undo")
+            void client.invalidateQueries({
+              queryKey: chatUndoKey(
+                accountId,
+                (record as AgentCommand<"agent_undo">).body.request.commandId,
+              ),
+            });
+        }
         const needsFlush = pending.size === 0;
         const scope = record.body.ref.level === "user" ? null : record.body.projectId;
         const batch = pending.get(scope);
@@ -164,6 +297,9 @@ export function useAgentCommandRecords(projectId: string) {
 
 export const sameAgentPackage = (a: Ref, b: Ref) => a.level === b.level && a.folder === b.folder;
 
+const packageLane = (ref: Ref, projectId: string) =>
+  `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
+
 export function useAgentCommands(
   projectId: string,
   surface: AgentActionSurface,
@@ -172,18 +308,58 @@ export function useAgentCommands(
   const registry = useDocumentSessionRegistry();
   const driver = useCommandDriver();
   const commands = useAgentCommandRecords(projectId);
-  const records = useMemo(
-    () => commands.filter(({ projectionOnly }) => !projectionOnly),
-    [commands],
-  );
+  const client = useQueryClient();
+  const accountId = useAccountId();
+  const { data: offers } = useQuery({
+    queryKey: offersKey(accountId),
+    queryFn: () => client.getQueryData<Offers>(offersKey(accountId)) ?? NO_OFFERS,
+    initialData: NO_OFFERS,
+    enabled: false,
+    gcTime: Number.POSITIVE_INFINITY,
+  });
+  const { records, latest, receipts } = useMemo(() => {
+    const records = commands.filter((record) => !record.projectionOnly && isLocal(record));
+    const ids = new Set(records.map(({ id }) => id));
+    for (const offer of Object.values(offers))
+      if (offer.kind === "command") {
+        const { record } = offer;
+        if (
+          !ids.has(record.id) &&
+          (record.body.ref.level === "user" || record.body.projectId === projectId)
+        )
+          records.push(record);
+      }
+    records.sort((a, b) => a.seq - b.seq);
+    const latest = new Map(records.map((record) => [record.lanes[0], record]));
+    const unfinished = new Map<string, AgentCommand>();
+    for (const record of commands)
+      if (!record.projectionOnly && record.state !== "done" && !latest.has(record.lanes[0]))
+        unfinished.set(record.lanes[0], record);
+    return {
+      records,
+      latest,
+      receipts: [
+        ...unfinished.values(),
+        ...[...latest.values()].filter((record) => {
+          const offer = offers[record.lanes[0]];
+          return !(
+            offer?.kind === "command" &&
+            offer.record.id === record.id &&
+            offer.receiptDismissed
+          );
+        }),
+      ],
+    };
+  }, [commands, offers, projectId]);
   function input<K extends AgentCommandKind>(
     kind: K,
     ref: Ref,
     request: Request[K],
     title?: string,
     source = surface,
+    options?: { preview?: ImportPreview; undoes?: AgentUndoneAction },
   ) {
-    const lane = `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
+    sessionId ??= crypto.randomUUID();
     const rooms =
       documentId && (kind === "agent_save" || kind === "agent_revert")
         ? registry.unacknowledgedRooms(
@@ -193,30 +369,113 @@ export function useAgentCommands(
         : undefined;
     return {
       kind,
-      lanes: [lane],
-      body: { ref, request, projectId, surface: source, title, rooms },
+      lanes: [packageLane(ref, projectId)],
+      body: {
+        ref,
+        request,
+        projectId,
+        surface: source,
+        title,
+        preview: options?.preview,
+        undoes: options?.undoes,
+        rooms,
+        sessionId,
+      },
     };
   }
   const report = (detail: unknown) =>
     notifyFailure({ key: "agent-command-journal", title: t`Couldn't save to this device`, detail });
+  function offerOn(lane: string) {
+    const record = latest.get(lane);
+    const offer = offers[lane];
+    if (offer?.kind === "tree") return !record || record.since <= offer.since ? offer : undefined;
+    return offer?.record.id === record?.id ? offer : undefined;
+  }
   return {
     records,
+    receipts,
+    undoOffer: (ref: Ref) => offerOn(packageLane(ref, projectId)),
+    treeOffers: Object.entries(offers).flatMap(([lane, offer]) =>
+      offer.kind === "tree" &&
+      !offer.receiptDismissed &&
+      (offer.ref.level === "user" || offer.projectId === projectId) &&
+      offerOn(lane)
+        ? [{ lane, offer }]
+        : [],
+    ),
+    rememberDelete(ref: Ref, title: string, deletion: TreeDeletion) {
+      const lane = packageLane(ref, projectId);
+      for (const r of records) {
+        if (r.lanes[0] === lane && r.state !== "sending") {
+          void driver?.dismiss(r.id).catch(report);
+        }
+      }
+      const close = () =>
+        updateOffer(client, accountId, lane, (previous) =>
+          previous?.kind === "tree" && previous.dismissReceipt === dismissReceipt
+            ? undefined
+            : previous,
+        );
+      const dismissReceipt = () =>
+        updateOffer(client, accountId, lane, (previous) =>
+          previous?.kind === "tree" && previous.dismissReceipt === dismissReceipt
+            ? { ...previous, receiptDismissed: true }
+            : previous,
+        );
+      const offer: TreeOffer = {
+        kind: "tree",
+        since: Date.now(),
+        ref,
+        projectId,
+        title,
+        undo: () => {
+          close();
+          deletion.undo();
+        },
+        dismissReceipt,
+      };
+      updateOffer(client, accountId, lane, () => offer);
+      deletion.onEnd(close);
+    },
     record<K extends AgentCommandKind>(kind: K, ref: Ref, match?: (body: Request[K]) => boolean) {
-      return records.findLast(
+      return commands.findLast(
         (r) =>
+          !r.projectionOnly &&
           r.kind === kind &&
           r.body.surface === surface &&
           sameAgentPackage(ref, r.body.ref) &&
           (!match || match(r.body.request as Request[K])),
       ) as AgentCommand<K> | undefined;
     },
-    submit<K extends AgentCommandKind>(kind: K, ref: Ref, request: Request[K], title?: string) {
-      return driver?.submit(input(kind, ref, request, title)).catch((error) => {
-        report(error);
-        return undefined;
-      });
+    submit<K extends AgentCommandKind>(
+      kind: K,
+      ref: Ref,
+      request: Request[K],
+      title?: string,
+      preview?: ImportPreview,
+    ) {
+      clearTreeOffersFor(client, accountId, projectId, ref, preview);
+      return driver
+        ?.submit(input(kind, ref, request, title, surface, { preview }))
+        .catch((error) => {
+          report(error);
+          return undefined;
+        });
     },
     undo(record: AgentCommand) {
+      clearTreeOffersFor(client, accountId, projectId, record.body.ref);
+      const undoes: AgentUndoneAction | undefined =
+        record.kind === "agent_save"
+          ? "save"
+          : record.kind === "agent_import"
+            ? "import"
+            : record.kind === "agent_update"
+              ? "update"
+              : record.kind === "agent_revert"
+                ? (record as AgentCommand<"agent_revert">).body.request.to === "saved"
+                  ? "discard"
+                  : "restore"
+                : undefined;
       void driver
         ?.submit(
           input(
@@ -225,11 +484,13 @@ export function useAgentCommands(
             { commandId: record.sendId },
             record.body.title,
             record.body.surface,
+            { undoes },
           ),
         )
         .catch(report);
     },
     saveAll(refs: readonly Ref[]) {
+      for (const ref of refs) clearTreeOffersFor(client, accountId, projectId, ref);
       void driver
         ?.submitMany(
           refs.map(({ level, folder }) => {
@@ -240,8 +501,104 @@ export function useAgentCommands(
         .catch(report);
     },
     retry: (id: string) => void driver?.retry(id).catch(report),
-    dismiss: (id: string) => void driver?.dismiss(id).catch(report),
+    dismiss(record: AgentCommand) {
+      updateOffer(client, accountId, record.lanes[0], (previous) =>
+        previous?.kind === "command" && previous.record.id === record.id
+          ? { ...previous, receiptDismissed: true }
+          : previous,
+      );
+      void driver?.dismiss(record.id).catch(report);
+    },
   };
+}
+
+function settledImportFolder(record: Pick<CommandRecord, "state" | "outcome">): string | null {
+  if (record.state !== "done") return null;
+  const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
+  return parsed.success && parsed.data.ok ? parsed.data.folder : null;
+}
+
+function isActiveImportOverlay(
+  record: AgentCommand,
+  readStartedAt: number,
+): record is AgentCommand<"agent_import"> {
+  if (record.kind !== "agent_import" || !record.body.preview) return false;
+  if (record.state === "sending") return true;
+  if (record.state !== "done" || record.observed || readStartedAt > (record.settledAt ?? 0)) {
+    return false;
+  }
+  return settledImportFolder(record) !== null;
+}
+
+function projectImports(
+  base: AgentFiles,
+  imports: readonly AgentCommand<"agent_import">[],
+): AgentFiles {
+  const packages = [...base.packages];
+  const files = [...base.files];
+  for (const record of imports) {
+    const preview = record.body.preview;
+    if (!preview) continue;
+    const level = record.body.ref.level;
+    const settledFolder = settledImportFolder(record);
+    for (const [index, entry] of preview.packages.entries()) {
+      const folder = index === 0 && settledFolder ? settledFolder : entry.folder;
+      const existingIdx = packages.findIndex((pkg) => pkg.level === level && pkg.folder === folder);
+      const existing = existingIdx >= 0 ? packages[existingIdx] : undefined;
+      const requiredBy = existing?.import?.requiredBy.length
+        ? [...new Set([...existing.import.requiredBy, ...entry.requiredBy])]
+        : [...entry.requiredBy];
+      const projectedPkg: AgentPackageStatus = {
+        level,
+        folder,
+        state: "saved",
+        import: {
+          title: entry.title,
+          url: entry.url,
+          version: entry.version,
+          commit: entry.commit,
+          chosen: Boolean(existing?.import?.chosen) || entry.chosen,
+          ...(entry.uploadName ? { uploadName: entry.uploadName } : {}),
+          requiredBy,
+          deleted: [],
+        },
+        savedAt: existing?.savedAt ?? null,
+        saveId: existing?.saveId ?? null,
+        changes: [],
+        findings: [],
+      };
+      if (existingIdx >= 0) packages[existingIdx] = projectedPkg;
+      else packages.push(projectedPkg);
+
+      for (let i = files.length - 1; i >= 0; i--) {
+        const file = files[i];
+        if (file && file.level === level && file.path.startsWith(folder)) {
+          files.splice(i, 1);
+        }
+      }
+      for (const item of entry.items) {
+        const path =
+          index === 0 && settledFolder && item.path.startsWith(entry.folder)
+            ? `${settledFolder}${item.path.slice(entry.folder.length)}`
+            : item.path;
+        files.push({
+          kind: item.kind,
+          slug: item.slug,
+          level,
+          path,
+          unavailableReasons: [],
+          nameWarnings: [],
+          savedNameWarnings: [],
+          saved: true,
+          pickable: true,
+          shadows: [],
+          hiddenBy: null,
+          change: null,
+        });
+      }
+    }
+  }
+  return { ...base, packages, files };
 }
 
 export function projectAgentFiles(
@@ -250,7 +607,9 @@ export function projectAgentFiles(
   readStartedAt: number,
   edit?: Ref & { path: string; since: number },
 ) {
-  if (!files) return null;
+  const importOverlays = records.filter((r) => isActiveImportOverlay(r, readStartedAt));
+  if (!files && !importOverlays.length) return null;
+  const base: AgentFiles = files ?? { files: [], packages: [] };
   const overlays = records.filter(
     (r) =>
       (r.state === "sending" ||
@@ -258,10 +617,12 @@ export function projectAgentFiles(
       (r.kind === "agent_save" ||
         (r.kind === "agent_revert" && (r.body.request as Request["agent_revert"]).to === "saved")),
   );
-  if (!overlays.length && !edit) return files;
+  if (!importOverlays.length && !overlays.length && !edit) return base;
+  const withImports = importOverlays.length ? projectImports(base, importOverlays) : base;
+  if (!overlays.length && !edit) return withImports;
   return {
-    ...files,
-    packages: files.packages.map((pkg) => {
+    ...withImports,
+    packages: withImports.packages.map((pkg) => {
       if (!edit || !sameAgentPackage(pkg, edit)) return overlays.reduce(projectPackage, pkg);
       let status = pkg;
       let editApplied = false;
@@ -298,6 +659,6 @@ function projectPackage(pkg: AgentPackageStatus, command: AgentCommand): AgentPa
   return { ...pkg, changes, state: changes.length || errors.length ? "unsaved" : "saved" };
 }
 
-export function canUndo(record: Pick<CommandRecord, "outcome">) {
-  return (record.outcome?.result as { undoable?: boolean } | undefined)?.undoable === true;
+function canUndo(result: unknown) {
+  return (result as { undoable?: boolean } | undefined)?.undoable === true;
 }

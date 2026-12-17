@@ -1,9 +1,8 @@
 import type { UserId } from "@meridian/contracts";
-import type { AgentPackageActionHead } from "@meridian/contracts/agents";
 import type { StoredResult } from "@meridian/contracts/commands";
 import type { Database } from "@meridian/database";
-import { agentPackageActionHeads, commands } from "@meridian/database/schema";
-import { and, eq, or } from "drizzle-orm";
+import { commands } from "@meridian/database/schema";
+import { and, eq } from "drizzle-orm";
 import { createCommandStore } from "../../../shared/commands/drizzle-commands.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { PackageAction } from "../domain/package-inverse.js";
@@ -38,20 +37,6 @@ export function createAgentCommandHistory(db: Database, saver: Pick<PackageSaver
   }
 
   return {
-    async heads(accountId: UserId, projectId?: string): Promise<AgentPackageActionHead[]> {
-      const table = agentPackageActionHeads;
-      const rows = await db
-        .select({ projectId: table.projectId, folder: table.folder, commandId: table.commandId })
-        .from(table)
-        .where(
-          or(eq(table.userId, accountId), projectId ? eq(table.projectId, projectId) : undefined),
-        );
-      return rows.map((row) => ({
-        level: row.projectId ? "project" : "user",
-        folder: row.folder,
-        commandId: row.commandId,
-      }));
-    },
     async scope(accountId: UserId, commandId: string) {
       return (await read(accountId, commandId))?.scope;
     },
@@ -59,7 +44,7 @@ export function createAgentCommandHistory(db: Database, saver: Pick<PackageSaver
       // The undo command already holds this scope's owner key. Consume the inverse
       // with the edit, so a second command naming it cannot undo twice.
       const original = await read(accountId, commandId);
-      if (!original?.result.inverse) return { changed: 0, kept: 0, affectedFolders: [] };
+      if (!original?.result.inverse) return { changed: 0, kept: 0 };
       const { inverse, ...consumed } = original.result;
       const result = await saver.undoPackage(accountId, original.scope, inverse);
       await currentDrizzleDb(db)
@@ -71,7 +56,7 @@ export function createAgentCommandHistory(db: Database, saver: Pick<PackageSaver
           },
         })
         .where(and(eq(commands.id, commandId), eq(commands.accountId, accountId)));
-      return { ...result, affectedFolders: result.changed ? original.folders : [] };
+      return result;
     },
   };
 }

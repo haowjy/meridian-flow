@@ -5,6 +5,7 @@ import {
   useOptionalContextRemovalCoordinator,
 } from "@/client/account/account-context";
 import { useSidebarSection } from "@/client/project-shell/store";
+import type { TreeDeletion } from "@/core/project-tree/tree-undo";
 import type { TreeVersion } from "@/core/project-tree/tree-version";
 import { useShellTreeVersion } from "../tree-version";
 import type { DragEntry } from "./entry-drag/entry";
@@ -13,7 +14,7 @@ import { runDelete } from "./entry-drag/entry-failure";
 
 export function useDeleteContextEntries(
   projectId: string,
-  at: "sidebar" | "tree" | "main" | "packages" = "tree",
+  at: "sidebar" | "tree" | "main" = "tree",
   version?: TreeVersion,
   targetProjectId: string = projectId,
 ) {
@@ -26,9 +27,9 @@ export function useDeleteContextEntries(
   const removal = useOptionalContextRemovalCoordinator();
   const { notices } = useDraftCommandOwner();
   return useCallback(
-    (entries: readonly DragEntry[]) =>
+    (entries: readonly DragEntry[], onDeleted?: (deletion: TreeDeletion) => void) =>
       runDelete(
-        { projectId, removal, notice: { notices, at: surface } },
+        { projectId, removal, notice: surface ? { notices, at: surface } : null },
         entries.map(({ ref, name, view }) => ({
           kind: ref.kind,
           id: ref.id,
@@ -38,6 +39,7 @@ export function useDeleteContextEntries(
               ? drafted
               : listed,
         })),
+        onDeleted,
       ),
     [removal, projectId, listed, drafted, shell, notices, surface],
   );

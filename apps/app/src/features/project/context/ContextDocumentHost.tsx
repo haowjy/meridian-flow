@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { scratchListOf } from "@/client/query/useProjectTree";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
@@ -8,7 +8,6 @@ import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton"
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture } from "@/components/app/PaintHold";
-import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import { AgentFileState } from "@/features/agents/AgentFileState";
@@ -19,23 +18,10 @@ import {
 } from "@/features/editor/document-state-slot";
 import type { EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
-import { loadMars } from "@/lib/mars-schema";
-
-const editorViewLazy = retryableLazy(() =>
-  import("@/features/editor/EditorView").then((m) => ({ default: m.EditorView })),
-);
-const definitionEditorViewLazy = retryableLazy(() => {
-  void loadMars();
-  return import("@/features/agents/definition/DefinitionDocumentHost").then((m) => ({
-    default: m.DefinitionEditorView,
-  }));
-});
-const LazyEditorView = editorViewLazy.Component;
-const LazyDefinitionEditorView = definitionEditorViewLazy.Component;
-
 import { useHostDocumentPaint } from "../DocumentReview";
 import { DESKTOP_DOCUMENT_PRESENTATION, type DocumentPresentation } from "./document-presentation";
 import { OpenDocumentSessionBoundary } from "./open-document-session";
+import { TrackedDocumentSurface } from "./TrackedDocumentSurface";
 import type { LiveDocumentBindingState } from "./use-live-document-binding";
 
 export type EditableOpenDocument = Extract<OpenDocument, { kind: "tracked" | "new" }>;
@@ -162,33 +148,11 @@ export function ContextDocumentHost({
                   />
                 </DocumentSubheaderPortal>
               ) : null}
-              <SurfaceErrorBoundary
-                onReset={() => {
-                  editorViewLazy.reset();
-                  definitionEditorViewLazy.reset();
-                }}
-                fallback={(retryChunk) => (
-                  <MainSurface joined={inMain && active} className="h-full">
-                    <SurfaceLoadFailure
-                      title={<Trans>Couldn’t open this document</Trans>}
-                      onRetry={retryChunk}
-                    />
-                  </MainSurface>
-                )}
-              >
-                <Suspense fallback={<DelayedContentSkeleton className="absolute inset-0" />}>
-                  {definition ? (
-                    <LazyDefinitionEditorView
-                      key={document.documentId}
-                      projectId={projectId}
-                      target={definition}
-                      editorProps={editorViewProps}
-                    />
-                  ) : (
-                    <LazyEditorView {...editorViewProps} />
-                  )}
-                </Suspense>
-              </SurfaceErrorBoundary>
+              <TrackedDocumentSurface
+                projectId={projectId}
+                definition={definition}
+                editorProps={editorViewProps}
+              />
             </>
           )}
         </div>

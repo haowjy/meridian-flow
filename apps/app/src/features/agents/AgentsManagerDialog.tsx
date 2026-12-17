@@ -8,8 +8,11 @@ import {
 import { ArrowLeft, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
-import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
+import {
+  type AgentCommand,
+  useAgentCommandRecords,
+  useAgentCommands,
+} from "@/client/query/agent-commands";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useAgentFiles, useAgentPackageUpdates } from "@/client/query/useAgentFiles";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -23,7 +26,6 @@ import { usePortalContainer } from "@/components/ui/portal-container";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/CommandNotice";
 import { dragEntry } from "@/features/project/context/entry-drag/entry";
 import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
@@ -141,8 +143,6 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
   );
 }
 
-const FLOATING_RECEIPT_PILL = "surface-float pointer-events-auto max-w-full rounded-full pr-1 pl-3";
-
 function ManagerFloatingReceipts({
   projectId,
   overDialog,
@@ -154,7 +154,6 @@ function ManagerFloatingReceipts({
   onCompareFile: (pkg: PackageRef, path: string) => void;
   onOpenFile: (level: PackageRef["level"], path: string) => void;
 }) {
-  const deleteNotice = useDraftNotice(deleteNoticeKey(projectId));
   const portalContainer = usePortalContainer();
   if (typeof document === "undefined") return null;
   return createPortal(
@@ -167,22 +166,15 @@ function ManagerFloatingReceipts({
         overDialog ? "z-[60]" : "z-40",
       )}
     >
-      {deleteNotice?.surface.kind === "packages" ? (
-        <DraftNoticeLine notice={deleteNotice} className={FLOATING_RECEIPT_PILL} />
-      ) : null}
       <PackageActionReceipts
         projectId={projectId}
-        surface="manager"
+        surface={["manager", "package"]}
+        look="pill"
+        latestOnly
+        autoDismiss
         className="flex max-w-full flex-col items-center gap-2"
-        itemClassName={FLOATING_RECEIPT_PILL}
         onCompareFile={onCompareFile}
         onOpenFile={onOpenFile}
-      />
-      <PackageActionReceipts
-        projectId={projectId}
-        surface="package"
-        className="flex max-w-full flex-col items-center gap-2"
-        itemClassName={FLOATING_RECEIPT_PILL}
       />
     </div>,
     portalContainer ?? document.body,
@@ -219,11 +211,14 @@ function ManagerDiffDialogHost({
 function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const state = useAgentsManagerState(projectId);
   const commands = useAgentCommandRecords(projectId);
+  const managerCommands = useAgentCommands(projectId, "manager");
   const jobs = useMemo(
     () =>
       commands.filter(
         (record): record is AgentCommand<"agent_import"> =>
-          !record.projectionOnly && record.kind === "agent_import" && record.state !== "done",
+          !record.projectionOnly &&
+          record.kind === "agent_import" &&
+          (record.state === "never" || (record.state === "sending" && !record.body.preview)),
       ),
     [commands],
   );
@@ -237,7 +232,8 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const userTree = trees.home.tree;
   const catalog = useAgentCatalog(true, projectId);
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
-  const deleteEntries = useDeleteContextEntries(projectId, "packages", LIVE_VERSION);
+  const deleteEntries = useDeleteContextEntries(projectId, "tree", LIVE_VERSION);
+  const documentOf = useAgentFileDocument(projectId);
   const openFile = useOpenAgentFile(projectId);
 
   const visiblePackages = useMemo(
@@ -271,6 +267,18 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   const agentMetaByKey = useMemo(() => {
     const map = new Map<string, { name: string; description: string }>();
+    for (const command of commands) {
+      if (command.kind !== "agent_import" || !command.body.preview) continue;
+      const level = command.body.ref.level;
+      for (const pkg of command.body.preview.packages) {
+        for (const item of pkg.items) {
+          if (item.kind !== "agent") continue;
+          const meta = { name: item.name, description: item.description };
+          map.set(`${level}:${item.path}`, meta);
+          map.set(`${level}:slug:${item.slug}`, meta);
+        }
+      }
+    }
     for (const item of catalog.agents ?? []) {
       if (item.path) {
         map.set(`${item.level}:${item.path}`, { name: item.name, description: item.description });
@@ -281,38 +289,88 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       });
     }
     return map;
-  }, [catalog.agents]);
+  }, [catalog.agents, commands]);
 
   const skillMetaBySlug = useMemo(() => {
     const map = new Map<string, { name: string; description: string }>();
+    for (const command of commands) {
+      if (command.kind !== "agent_import" || !command.body.preview) continue;
+      for (const pkg of command.body.preview.packages) {
+        for (const item of pkg.items) {
+          if (item.kind !== "skill") continue;
+          map.set(item.slug, { name: item.name, description: item.description });
+        }
+      }
+    }
     for (const item of skillsQuery.skills ?? []) {
       map.set(item.slug, { name: item.name, description: item.description });
     }
     return map;
-  }, [skillsQuery.skills]);
+  }, [commands, skillsQuery.skills]);
 
   const activeSelection: AgentsManagerSelection | null = useMemo(() => {
     const selection = state.selection;
-    if (selection && selection.kind !== "pending") return selection;
+    if (selection?.kind === "import") return selection;
     if (selection?.kind === "pending") {
       if (jobs.some((job) => job.id === selection.id)) return selection;
       const record = commands.find((command) => command.id === selection.id);
-      if (record?.state === "done") {
-        const result = importPackageResponseSchema.parse(record.outcome?.result);
-        if (result.ok)
-          return { kind: "package", pkg: { level: record.body.ref.level, folder: result.folder } };
+      if (record?.kind === "agent_import") {
+        if (record.state === "sending" && record.body.preview) {
+          return { kind: "package", pkg: record.body.ref };
+        }
+        if (record.state === "done") {
+          const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
+          if (parsed.success && parsed.data.ok) {
+            return {
+              kind: "package",
+              pkg: { level: record.body.ref.level, folder: parsed.data.folder },
+            };
+          }
+        }
       }
+    }
+    if (selection?.kind === "package") {
+      if (statusOf(visiblePackages, selection.pkg)) return selection;
+      const failed = jobs.findLast(
+        (job) =>
+          job.state === "never" &&
+          job.body.ref.level === selection.pkg.level &&
+          job.body.ref.folder === selection.pkg.folder,
+      );
+      if (failed) return { kind: "pending", id: failed.id };
+      const renamed = commands.findLast((command) => {
+        if (
+          command.kind !== "agent_import" ||
+          command.state !== "done" ||
+          command.body.ref.level !== selection.pkg.level ||
+          command.body.ref.folder !== selection.pkg.folder
+        )
+          return false;
+        const parsed = importPackageResponseSchema.safeParse(command.outcome?.result);
+        return parsed.success && parsed.data.ok && parsed.data.folder !== selection.pkg.folder;
+      });
+      if (renamed) {
+        const parsed = importPackageResponseSchema.safeParse(renamed.outcome?.result);
+        if (parsed.success && parsed.data.ok) {
+          return {
+            kind: "package",
+            pkg: { level: selection.pkg.level, folder: parsed.data.folder },
+          };
+        }
+      }
+      return selection;
     }
     const first = projectPackages[0] ?? userPackages[0];
     if (first) {
       return { kind: "package", pkg: { level: first.level, folder: first.folder } };
     }
     return null;
-  }, [jobs, commands, state.selection, projectPackages, userPackages]);
+  }, [jobs, commands, state.selection, visiblePackages, projectPackages, userPackages]);
 
   const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
 
   const openManagerFile = (level: PackageRef["level"], path: string) => {
+    if (!documentOf(level, path)) return;
     close();
     openFile(level, path);
   };
@@ -426,14 +484,25 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   function deleteMenu(selection: AgentsManagerSelection): RowMenu | undefined {
     if (selection.kind !== "package" || !selection.pkg.folder) return;
-    const { level, folder } = selection.pkg;
+    const pkg = selection.pkg;
+    const { level, folder } = pkg;
     const tree = level === "project" ? projectTree : userTree;
     if (level === "project" && !canEditSpace) return;
     const entry = tree?.findFolder(`/${agentsRootOf(level).path}/${folder.slice(0, -1)}`);
     if (!entry) return;
+    const name = railPackageTitle(pkg, statusOf(visiblePackages, pkg));
     return {
       groups: [[{ id: "delete", label: <Trans>Delete</Trans>, icon: Trash2, destructive: true }]],
-      onSelect: () => deleteEntries([dragEntry(entry)]),
+      onSelect: () =>
+        deleteEntries([dragEntry(entry)], (deletion) => {
+          if (
+            !state.selection &&
+            activeSelection &&
+            sameManagerSelection(activeSelection, selection)
+          )
+            select(selection);
+          managerCommands.rememberDelete(pkg, name, deletion);
+        }),
     };
   }
 

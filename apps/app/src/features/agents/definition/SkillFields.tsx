@@ -158,15 +158,16 @@ export function SkillFields({
 
       <PropertyInlineRow
         icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Agents can load it</Trans>}
+        label={<Trans>Automatic</Trans>}
         labelHtmlFor={modelId}
         fieldId="model-invocable"
+        interactive={editable}
         findings={findings.get("field:model-invocable")}
         flashed={flashedFields.has("model-invocable")}
       >
         <PropertyCheckbox
           id={modelId}
-          ariaLabel={t`Agents can load it`}
+          ariaLabel={t`Agents use it when it fits`}
           checked={fields["model-invocable"]}
           disabled={!editable}
           readOnly={held}
@@ -174,20 +175,24 @@ export function SkillFields({
             toggleSwitch("model-invocable", checked, setModelUnaddressable)
           }
         />
+        <label htmlFor={modelId} className="cursor-pointer leading-4 text-foreground select-none">
+          <Trans>Agents use it when it fits</Trans>
+        </label>
         {modelUnaddressable ? <UnaddressableRowNotice /> : null}
       </PropertyInlineRow>
 
       <PropertyInlineRow
         icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>In the / menu</Trans>}
+        label={<Trans>Slash menu</Trans>}
         labelHtmlFor={userId}
         fieldId="user-invocable"
+        interactive={editable}
         findings={findings.get("field:user-invocable")}
         flashed={flashedFields.has("user-invocable")}
       >
         <PropertyCheckbox
           id={userId}
-          ariaLabel={t`In the / menu`}
+          ariaLabel={t`You can start it with /`}
           checked={fields["user-invocable"]}
           disabled={!editable}
           readOnly={held}
@@ -195,6 +200,9 @@ export function SkillFields({
             toggleSwitch("user-invocable", checked, setUserUnaddressable)
           }
         />
+        <label htmlFor={userId} className="cursor-pointer leading-4 text-foreground select-none">
+          <Trans>You can start it with /</Trans>
+        </label>
         {userUnaddressable ? <UnaddressableRowNotice /> : null}
       </PropertyInlineRow>
 
@@ -207,7 +215,6 @@ export function SkillFields({
           shape={def.shape}
           helpSummary={def.summary}
           flowUse={flowUseOf("skill", def.key)}
-          ignoredTooltip={t`It applies when this skill runs in another tool.`}
           open={openFieldId === def.key}
           onToggle={() => onToggleField(def.key)}
           onClose={(opts) => onCloseField(def.key, opts)}

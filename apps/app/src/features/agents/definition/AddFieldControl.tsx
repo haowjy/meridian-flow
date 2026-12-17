@@ -40,7 +40,9 @@ export function AddFieldControl({
   return (
     <AddPropertyMenu
       primaryOptions={primary}
-      secondarySectionLabel={<Trans>Not used by Flow</Trans>}
+      secondarySectionLabel={
+        <Trans>Flow ignores this. Other apps that read this file may use it.</Trans>
+      }
       secondaryOptions={secondary}
       editable={editable}
       held={held}

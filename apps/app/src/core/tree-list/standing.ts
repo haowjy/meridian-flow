@@ -1,4 +1,11 @@
-import { deleteCovering, ROOT, type TreeNode, type TreeProjection } from "@meridian/project-tree";
+import { isAgentPackagePath } from "@meridian/contracts/agents";
+import {
+  deleteCovering,
+  pathOf,
+  ROOT,
+  type TreeNode,
+  type TreeProjection,
+} from "@meridian/project-tree";
 import type { TreeListSnapshot } from "./tree-list-session";
 
 export type DocumentStanding =
@@ -11,6 +18,7 @@ export type DocumentStanding =
       folders: readonly string[];
       entry: string;
     }
+  | { kind: "deleted"; node: TreeNode }
   | { kind: "purged" }
   | { kind: "not-in-list" }
   | { kind: "in-draft"; draftId: string; node: TreeNode };
@@ -34,6 +42,7 @@ export function standingIn(
   { snapshot, projection, replayDraft }: ListStanding,
   documentId: string,
   draftId?: string,
+  scheme?: "space" | "home",
 ): DocumentStanding {
   const node = projection.nodes.get(documentId);
   if (!node) {
@@ -48,6 +57,8 @@ export function standingIn(
   }
   if (node.purged) return { kind: "purged" };
   if (!node.trashed) return { kind: "in-tree", node };
+  if (scheme && isAgentPackagePath(scheme, pathOf(projection, node)))
+    return { kind: "deleted", node };
   const entry = deleteCovering(projection, documentId);
   return {
     kind: "in-trash",
@@ -63,10 +74,10 @@ export function standingAcross(
   documentId: string,
   draftId?: string,
 ): DocumentStanding {
-  const answer = standingIn(project, documentId, draftId);
+  const answer = standingIn(project, documentId, draftId, "space");
   if (answer.kind !== "not-in-list")
     return answer.kind === "in-trash" ? { ...answer, mount: "space" } : answer;
-  const there = standingIn(account, documentId, draftId);
+  const there = standingIn(account, documentId, draftId, "home");
   if (there.kind === "waiting") return there;
   return there.kind === "not-in-list"
     ? answer

@@ -64,6 +64,7 @@ export function observeListRemovals(input: {
       const standing = standings.standing(projectId, documentId);
       if (
         standing.kind === "in-trash" ||
+        standing.kind === "deleted" ||
         standing.kind === "purged" ||
         (status === "denied" && standings.inProjectList(projectId, documentId))
       )

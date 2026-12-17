@@ -1,8 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
+import { type AgentFinding, type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
 import {
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Bot,
@@ -53,23 +52,57 @@ import {
   setImportUrl,
   toggleImportItem,
 } from "./agents-manager-store";
-import { findingSentence } from "./findings";
 import { PaneScrollBody } from "./PackageOverviewPane";
+import { importName } from "./package-reference";
 import { droppedFolder, ImportUploadError, pickedFolder, zipUpload } from "./package-upload";
 
 const WRITING_PACK_URL = "https://github.com/haowjy/creative-writing-skills";
 
-function notCarriedOverLabel(reason: string): string | null {
-  switch (reason) {
-    case "mcp-not-run":
-      return t`MCP servers aren't imported`;
-    case "hooks-not-run":
-      return t`Hooks aren't run in Flow`;
-    case "command-not-run":
-      return t`Commands aren't run in Flow`;
-    default:
-      return null;
+function restrictionReason(finding: AgentFinding): { key: string; label: string } {
+  const first = String(finding.path[0] ?? "");
+  const second = String(finding.path[1] ?? "");
+  if (
+    first === "tools" &&
+    (second === "bash" || second === "bash_task" || second.startsWith("bash("))
+  ) {
+    return { key: "restriction:bash", label: t`Its limit on shell commands won't apply in Flow` };
   }
+  if (
+    first === "tools" &&
+    (second === "mcp" || second.startsWith("mcp(") || second.startsWith("mcp_"))
+  ) {
+    return {
+      key: "restriction:mcp",
+      label: t`Its limit on connected services won't apply in Flow`,
+    };
+  }
+  if (first === "tools") {
+    return { key: "restriction:tools", label: t`Its tool limits won't apply in Flow` };
+  }
+  if (first === "disallowed-tools") {
+    return {
+      key: "restriction:disallowed-tools",
+      label: t`Its blocked-tool list won't apply in Flow`,
+    };
+  }
+  if (first === "permission") {
+    return { key: "restriction:permission", label: t`Its permission limits won't apply in Flow` };
+  }
+  if (
+    first === "network" ||
+    first === "network-deny" ||
+    first === "network-allow" ||
+    finding.path.includes("network")
+  ) {
+    return { key: "restriction:network", label: t`Its network limit won't apply in Flow` };
+  }
+  if (first === "sandbox" || finding.path.includes("sandbox")) {
+    return { key: "restriction:sandbox", label: t`Its workspace limit won't apply in Flow` };
+  }
+  if (first === "approval" || finding.path.includes("approval")) {
+    return { key: "restriction:approval", label: t`Its approval limit won't apply in Flow` };
+  }
+  return { key: "restriction:other", label: t`One of its limits won't apply in Flow` };
 }
 
 export function PackageImportPane({
@@ -190,8 +223,8 @@ export function PackageImportPane({
             <Button
               disabled={checking || (phase.review.items.length > 0 && phase.selected.size === 0)}
               onClick={() =>
-                void runAgentImport(projectId, (ref, request, title) =>
-                  commands.submit("agent_import", ref, request, title),
+                void runAgentImport(projectId, (ref, request, title, preview) =>
+                  commands.submit("agent_import", ref, request, title, preview),
                 )
               }
             >
@@ -337,13 +370,8 @@ function ImportReviewPage({
   const { review, selected, source } = phase;
   const dependencies = review.levels[phase.level]?.dependencies ?? review.dependencies;
   const restrictions = shownFindings(review.findings).filter((finding) => finding.restrictionLost);
-  const notCarriedOver = [
-    ...new Set(
-      review.leftOut
-        .map(({ reason }) => notCarriedOverLabel(reason))
-        .filter((label): label is string => label !== null),
-    ),
-  ];
+  const folderName =
+    importName(review.levels[phase.level]?.folder ?? review.folder) || review.title;
   const agents = review.items.filter((item) => item.kind === "agent");
   const skills = review.items.filter((item) => item.kind === "skill");
   const showSource = !("upload" in source) || source.upload !== review.title;
@@ -410,7 +438,7 @@ function ImportReviewPage({
       {review.plugins.length > 1 ? (
         <div className="flex max-w-xs flex-col gap-1 text-xs">
           <label htmlFor={pluginId} className="font-medium text-muted-foreground">
-            <Trans>Plugin</Trans>
+            <Trans>Which set</Trans>
           </label>
           <Select value={review.plugin ?? ""} disabled={phase.checking} onValueChange={onPlugin}>
             <SelectTrigger id={pluginId}>
@@ -424,28 +452,6 @@ function ImportReviewPage({
               ))}
             </SelectContent>
           </Select>
-        </div>
-      ) : null}
-
-      {notCarriedOver.length > 0 || restrictions.length > 0 ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-warning/40 bg-warning-tint px-3 py-2 text-xs text-warning-ink"
-        >
-          <p className="flex items-center gap-1.5 font-medium">
-            <AlertTriangle aria-hidden className="size-3.5 shrink-0" />{" "}
-            <Trans>Won't carry over</Trans>
-          </p>
-          <ul className="mt-1 list-disc space-y-1 pl-5">
-            {notCarriedOver.map((label) => (
-              <li key={label}>{label}</li>
-            ))}
-            {restrictions.map((finding, index) => (
-              <li key={`${finding.file}-${index}`} className="wrap-anywhere">
-                {finding.file}: {findingSentence(finding)}
-              </li>
-            ))}
-          </ul>
         </div>
       ) : null}
 
@@ -472,7 +478,7 @@ function ImportReviewPage({
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          <Trans>No Agents or skills found. The files will import as text.</Trans>
+          {t`No Agents or skills found. The files will be added as documents in ${folderName}.`}
         </p>
       )}
 
@@ -480,10 +486,11 @@ function ImportReviewPage({
         <AlsoInstallsSection packageTitle={review.title} dependencies={dependencies} />
       ) : null}
 
-      {review.leftOut.length > 0 ? (
-        <LeftOutSection
+      {review.leftOut.length > 0 || restrictions.length > 0 ? (
+        <NotImportedSection
           key={`${review.title}:${review.revision.commit}`}
           leftOut={review.leftOut}
+          restrictions={restrictions}
         />
       ) : null}
     </>
@@ -504,27 +511,43 @@ function LeftOutFileChip({ path }: { path: string }) {
   );
 }
 
-function LeftOutSection({ leftOut }: { leftOut: InspectSuccess["leftOut"] }) {
+function NotImportedSection({
+  leftOut,
+  restrictions,
+}: {
+  leftOut: InspectSuccess["leftOut"];
+  restrictions: readonly AgentFinding[];
+}) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const byReason = new Map<string, string[]>();
+  const byReason = new Map<string, { label: string; paths: string[] }>();
+  const add = (key: string, label: string, path: string) => {
+    const group = byReason.get(key);
+    if (group) {
+      if (!group.paths.includes(path)) group.paths.push(path);
+    } else {
+      byReason.set(key, { label, paths: [path] });
+    }
+  };
+  for (const finding of restrictions) {
+    const { key, label } = restrictionReason(finding);
+    add(key, label, finding.file);
+  }
   for (const entry of leftOut) {
-    const group = byReason.get(entry.reason);
-    if (group) group.push(entry.path);
-    else byReason.set(entry.reason, [entry.path]);
+    add(entry.reason, leftOutReason(entry.reason), entry.path);
   }
   const groups = [...byReason.entries()];
+  const totalCount = groups.reduce((sum, [, { paths }]) => sum + paths.length, 0);
 
   return (
     <section className="flex flex-col gap-2">
       <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
         <span>
-          <Trans>Left out</Trans>
+          <Trans>Not imported</Trans>
         </span>
-        <span className="tabular-nums">{leftOut.length}</span>
+        <span className="tabular-nums">{totalCount}</span>
       </h3>
       <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
-        {groups.map(([reason, paths]) => {
-          const label = leftOutReason(reason);
+        {groups.map(([reason, { label, paths }]) => {
           if (paths.length === 1) {
             const [path] = paths;
             return (

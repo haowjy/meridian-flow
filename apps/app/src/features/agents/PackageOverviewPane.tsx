@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
 import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
+import { PackageUndo } from "./PackageActionReceipts";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
@@ -133,6 +134,7 @@ export function PackageOverviewPane({
               version={updateVersion}
             />
           ) : null}
+          {writable ? <PackageUndo projectId={projectId} pkg={pkg} /> : null}
         </div>
       </header>
 
@@ -140,7 +142,7 @@ export function PackageOverviewPane({
         {deletedUpstream.length > 0 ? (
           <section className="flex flex-col gap-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">
-              <Trans>Deleted from this import</Trans>
+              <Trans>Deleted from your copy</Trans>
             </h3>
             <ul className="flex max-h-40 flex-col overflow-y-auto rounded-lg border border-border-subtle bg-chrome p-1">
               {deletedUpstream.map((file) => {

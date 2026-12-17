@@ -7,7 +7,7 @@ import {
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
 import type { SidebarSection } from "@/client/project-shell/store";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
-import type { DeleteStep } from "@/core/project-tree/tree-undo";
+import type { DeleteStep, TreeDeletion } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
 import type { EntryActions } from "./entry-actions";
@@ -19,7 +19,7 @@ export type EntryContext = {
   projectId: string;
   actions: EntryActions;
   removal?: Pick<ContextRemovalCoordinator, "beginOwnRemoval"> | null;
-  notice?: { notices: DraftNotices; at: "tree" | "main" | "packages" | SidebarSection } | null;
+  notice?: { notices: DraftNotices; at: "tree" | "main" | SidebarSection } | null;
 };
 
 export function runMove(
@@ -41,6 +41,7 @@ export function ownRemovals(projection: TreeProjection | null, entry: EntryRef):
 export function runDelete(
   context: Omit<EntryContext, "actions">,
   requested: readonly (EntryRef & { name: string; actions: EntryActions })[],
+  onDeleted?: (deletion: TreeDeletion) => void,
 ): void {
   const { projectId, removal } = context;
   const held = requested.map((entry) => ({ entry, ...entry.actions.holding(entry.id) }));
@@ -76,11 +77,27 @@ export function runDelete(
     const mine = entries.filter((item) => item.list === list);
     steps.push({ list, step: list.remove(mine.map(({ entry }) => entry.id)) });
   }
-  if (context.notice && entries.length > 0 && (leaving || context.notice.at !== "tree"))
+  if (!steps.some(({ step }) => step.records.length)) return;
+  const deletion: TreeDeletion = {
+    undo() {
+      for (const { list, step } of steps) list.undoDelete(step);
+    },
+    onEnd(listener) {
+      const standing = new Set(
+        steps.filter(({ step }) => step.records.length).map(({ step }) => step),
+      );
+      for (const step of standing)
+        step.onEnd = () => {
+          if (standing.delete(step) && standing.size === 0) listener();
+        };
+    },
+  };
+  if (onDeleted) onDeleted(deletion);
+  else if (context.notice && (leaving || context.notice.at !== "tree"))
     shown = showDeleteNotice(
       context.notice,
       projectId,
-      steps,
+      deletion,
       entries.map(({ entry }) => entry.name),
       leaving,
       covered.flat()[0] ?? "",
@@ -90,37 +107,26 @@ export function runDelete(
 function showDeleteNotice(
   { notices, at }: NonNullable<EntryContext["notice"]>,
   projectId: string,
-  steps: readonly { list: TreeActions; step: DeleteStep }[],
+  deletion: TreeDeletion,
   names: readonly string[],
   leaving: string | null,
   documentId: string,
 ): number | null {
   const surface: NoticeSurface =
-    at === "packages"
-      ? { kind: "packages" }
-      : at === "tree" || at === "main"
-        ? leaving
-          ? { kind: "page", documentId: leaving, draftId: null }
-          : { kind: "landing" }
-        : { kind: "sidebar", section: at };
-  let id: number | null = null;
-  const standing = new Set(steps.map(({ step }) => step));
-  for (const { step } of steps) {
-    step.onEnd = () => {
-      if (!standing.delete(step) || standing.size > 0 || id === null) return;
-      notices.end(id);
-    };
-  }
-  id = notices.showDelete({
+    at === "tree" || at === "main"
+      ? leaving
+        ? { kind: "page", documentId: leaving, draftId: null }
+        : { kind: "landing" }
+      : { kind: "sidebar", section: at };
+  const id = notices.showDelete({
     projectId,
     draftId: deleteNoticeKey(projectId),
     surface,
     name: names[0] ?? "",
     count: names.length,
-    undo: () => {
-      for (const { list, step } of steps) list.undoDelete(step);
-    },
+    undo: deletion.undo,
     documentIds: [leaving ?? documentId],
   });
+  if (id !== null) deletion.onEnd(() => notices.end(id));
   return id;
 }

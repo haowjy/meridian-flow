@@ -4,12 +4,12 @@ import { Trans } from "@lingui/react/macro";
 import {
   classifyFiletype,
   type DocumentRemovalRecord,
+  type Filetype,
   type ProjectContextTreeScheme,
   type TrashRetention,
 } from "@meridian/contracts/protocol";
-import { readCodeBlock } from "@meridian/loro-prosemirror";
 import { ArchiveRestore } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useCachedChatTitles } from "@/client/query/project-thread-cache";
 import { useDocumentTrash, useTrashedDocument } from "@/client/query/useDocumentTrash";
@@ -20,9 +20,8 @@ import { FileCard } from "@/components/app/FileCard";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
-import type { DocumentSession } from "@/core/editor/document-session";
-import { roomContent, roomSchema } from "@/core/editor/room-content";
 import type { TreeView } from "@/core/project-tree/tree-view";
+import { definitionTargetOf } from "@/features/agents/definition/definition-target";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { cn } from "@/lib/utils";
 import { daysUntilPurge } from "../deletion-retention";
@@ -30,11 +29,10 @@ import { useChatNavigation } from "../routing/chat-navigation";
 import { schemeLocation } from "./context-schemes";
 import { useDocumentTrashRestore } from "./DocumentTrashRestoreProvider";
 import { useOpenInEditor } from "./open-project-document";
+import { TrackedDocumentSurface } from "./TrackedDocumentSurface";
 import { revealFolderInSidebar } from "./tree-reveal";
 import { useDocumentStanding } from "./use-document-standing";
 import { useLiveDocumentBinding } from "./use-live-document-binding";
-import { ReadOnlyViewerFrame } from "./viewers/ReadOnlyViewerFrame";
-import { TextViewer } from "./viewers/TextViewer";
 
 export function TrashedDocument({
   projectId,
@@ -67,15 +65,15 @@ export function TrashedDocument({
   const originTree = details?.isPersonal ? personalTree.tree : localOriginTree.tree;
   const folderId = details ? resolveOriginFolderId(originTree, details.folders) : null;
   const { openChat } = useChatNavigation();
+  const bindingKeys = useRef(new WeakMap<object, string>());
   const binding = useLiveDocumentBinding({
     projectId: ownerSpaceId,
     documentId: trashed && !file ? documentId : null,
     owner: "trash-view",
     trashed: true,
   });
-  const format = classifyFiletype(trashed ? standing.node.filetype : null);
-  const code = format.kind === "tracked" && format.schemaType === "code";
-  const text = useSessionText(binding.state.kind === "opened" ? binding.state.session : null, code);
+  const rawFiletype = trashed ? standing.node.filetype : null;
+  const format = classifyFiletype(rawFiletype);
   const { restore } = useDocumentTrashRestore();
   useOpenOnceLiving(projectId, documentId, place === "main" && standing.kind === "in-tree");
 
@@ -111,70 +109,84 @@ export function TrashedDocument({
     );
   }
   const name = standing.kind === "in-trash" ? standing.node.name : "";
+  const session = binding.state.kind === "opened" ? binding.state.session : null;
+  let bindingKey: string | undefined;
+  if (session) {
+    bindingKey = bindingKeys.current.get(session);
+    if (!bindingKey) {
+      bindingKey = `trash-editor:${crypto.randomUUID()}`;
+      bindingKeys.current.set(session, bindingKey);
+    }
+  }
+  const schemaType = format.kind === "tracked" ? format.schemaType : "document";
+  const filetype = format.kind === "tracked" ? (rawFiletype as Filetype) : undefined;
+  const path = details ? [...details.folders, name].filter(Boolean).join("/") : null;
+  const definition =
+    details && path && filetype === "markdown" ? definitionTargetOf(details.scheme, path) : null;
+
   return (
-    <MainSurface joined className="flex h-full min-h-0 flex-col">
-      <ReadOnlyViewerFrame className="bg-transparent">
-        <div className="flex h-full min-h-0 flex-col">
-          <div className="shrink-0 px-4 pt-3">
-            <DocumentNotice
-              icon={<ArchiveRestore className="size-4" aria-hidden />}
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    standing.kind === "in-trash" &&
-                    restore([{ ref: { kind: "file", id: documentId }, name, list: listed?.list }])
-                  }
-                >
-                  <Trans>Restore</Trans>
-                </Button>
+    <MainSurface
+      joined={place === "main" && Boolean(file)}
+      className="flex h-full min-h-0 flex-col"
+    >
+      <div className="shrink-0 px-4 pt-3">
+        <DocumentNotice
+          icon={<ArchiveRestore className="size-4" aria-hidden />}
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                standing.kind === "in-trash" &&
+                restore([{ ref: { kind: "file", id: documentId }, name, list: listed?.list }])
               }
             >
-              {details
-                ? trashSentence(details, i18n.locale, accountId, chats, {
-                    folderId,
-                    onOpenFolder: revealFolderInSidebar,
-                    onOpenChat: (chatId) => void openChat(chatId),
-                  })
-                : null}
-            </DocumentNotice>
-          </div>
-          {file ? (
-            <div className="grid min-h-0 flex-1 place-items-center px-6 py-10">
-              <FileCard
-                name={name}
-                mimeType={file.blob?.mime ?? ""}
-                sizeBytes={file.blob?.size ?? null}
-              />
-            </div>
-          ) : (
-            <div className="min-h-0 flex-1">
-              <TextViewer source={{ content: text }} name={name} markdown />
-            </div>
-          )}
+              <Trans>Restore</Trans>
+            </Button>
+          }
+        >
+          {details
+            ? trashSentence(details, i18n.locale, accountId, chats, {
+                folderId,
+                onOpenFolder: revealFolderInSidebar,
+                onOpenChat: (chatId) => void openChat(chatId),
+              })
+            : null}
+        </DocumentNotice>
+      </div>
+      {file ? (
+        <div className="grid min-h-0 flex-1 place-items-center px-6 py-10">
+          <FileCard
+            name={name}
+            mimeType={file.blob?.mime ?? ""}
+            sizeBytes={file.blob?.size ?? null}
+          />
         </div>
-      </ReadOnlyViewerFrame>
+      ) : session ? (
+        <div className="relative min-h-0 flex-1">
+          <TrackedDocumentSurface
+            projectId={projectId}
+            definition={definition}
+            editorProps={{
+              projectId: ownerSpaceId,
+              documentId,
+              inMain: place === "main",
+              session,
+              bindingKey,
+              active: true,
+              editable: false,
+              showToolbar: false,
+              showCommentsBar: false,
+              showWordCount: false,
+              schemaType,
+              filetype,
+              showCollaborationDecorations: false,
+            }}
+          />
+        </div>
+      ) : null}
     </MainSurface>
   );
-}
-
-function useSessionText(session: DocumentSession | null, code: boolean): string {
-  const [text, setText] = useState("");
-  useEffect(() => {
-    if (!session) return;
-    const read = () => {
-      if (code) {
-        setText(readCodeBlock(session.docs, roomSchema())?.textContent ?? "");
-        return;
-      }
-      const doc = roomContent(session.docs);
-      setText(doc.textBetween(0, doc.content.size, "\n\n"));
-    };
-    read();
-    return session.subscribeContent(read);
-  }, [session, code]);
-  return text;
 }
 
 function useOpenOnceLiving(projectId: string, documentId: string, living: boolean): void {
