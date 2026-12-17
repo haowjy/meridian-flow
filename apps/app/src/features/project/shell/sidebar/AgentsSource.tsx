@@ -10,14 +10,12 @@ import {
   ChevronsUpDown,
   CircleX,
   Download,
-  FileDiff,
   FileText,
   FolderOpen,
   Info,
   Package,
   Pencil,
   Plus,
-  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -43,14 +41,12 @@ import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { AgentKindToggle } from "@/features/agents/AgentKindToggle";
-import { useShowAgentFile } from "@/features/agents/agent-compare";
 import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
 import { levelFileAt, makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import { buildFlatAgentRows, type FlatAgentRow } from "@/features/agents/agents-flat-list";
 import { openAgentImport, openAgentsManager } from "@/features/agents/agents-manager-store";
 import { PackageActionReceipts } from "@/features/agents/PackageActionReceipts";
-import { usePackageReverts } from "@/features/agents/PackageRevertAction";
 import { PackageSave } from "@/features/agents/PackageSave";
 import { PackageUpdate } from "@/features/agents/PackageUpdate";
 import { packageTitleOf, requiringPackageTitles } from "@/features/agents/package-reference";
@@ -99,8 +95,6 @@ export function AgentsSource({
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId, "sidebar");
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
-  const takeUpstream = usePackageReverts(projectId, "sidebar");
-  const showAgentFile = useShowAgentFile(projectId);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("agent");
@@ -214,27 +208,6 @@ export function AgentsSource({
       });
 
       const groups: RowMenuEntry[][] = [primary];
-      if (row.pkgStatus?.import && row.fileStatus?.upstream === "edited") {
-        const upstreamGroup: RowMenuEntry[] = [
-          {
-            id: "compare-upstream",
-            label: <Trans>Compare with original</Trans>,
-            icon: FileDiff,
-          },
-        ];
-        if (writable) {
-          const action = takeUpstream({ level: row.level, folder: row.folder }, "upstream", [
-            row.path,
-          ]);
-          upstreamGroup.push({
-            id: "take-upstream",
-            label: action.label,
-            icon: RotateCcw,
-            disabled: action.pending,
-          });
-        }
-        groups.push(upstreamGroup);
-      }
       if (writable && row.treeFile) {
         groups.push([
           { id: "rename", label: <Trans>Rename</Trans>, icon: Pencil },
@@ -249,10 +222,6 @@ export function AgentsSource({
             openRow(row);
           } else if (id === "open-folder" && row.treeFile) {
             revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
-          } else if (id === "compare-upstream") {
-            showAgentFile(row.level, row.path, "original");
-          } else if (id === "take-upstream") {
-            takeUpstream({ level: row.level, folder: row.folder }, "upstream", [row.path]).apply();
           } else if (id === "package-details") {
             openAgentsManager(projectId, {
               kind: "package",
@@ -266,7 +235,7 @@ export function AgentsSource({
         },
       };
     },
-    [writable, openRow, deleteRow, takeUpstream, projectId],
+    [writable, openRow, deleteRow, projectId],
   );
 
   const startCreating = (kind: NewKind) => {
