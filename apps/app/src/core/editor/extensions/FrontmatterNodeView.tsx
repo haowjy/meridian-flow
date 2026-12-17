@@ -68,9 +68,7 @@ export function FrontmatterDisclosure({
         <Trans>Properties</Trans>
       </span>
       {!open && summary ? (
-        <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden font-normal text-muted-foreground">
-          {summary}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">{summary}</span>
       ) : null}
     </button>
   );

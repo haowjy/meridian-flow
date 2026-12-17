@@ -3,7 +3,6 @@ import { useLingui } from "@lingui/react";
 import {
   type AgentFileStatus,
   type AgentsLevel,
-  agentsFileOf,
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
@@ -17,7 +16,6 @@ import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageSave } from "./PackageSave";
 import { packageFolderOf, statusOf } from "./package-reference";
-import { UpstreamFileActions } from "./UpstreamFileActions";
 
 export function agentFileAt(
   files: readonly AgentFileStatus[] | null,
@@ -43,13 +41,11 @@ export function AgentFileState({
   projectId,
   document,
   session,
-  touch = false,
   writable,
 }: {
   projectId: string;
   document: OpenDocument;
   session: DocumentSession;
-  touch?: boolean;
   writable: boolean;
 }) {
   if (document.kind !== "tracked") return null;
@@ -60,7 +56,6 @@ export function AgentFileState({
       session={session}
       scheme={document.scheme}
       path={document.path}
-      touch={touch}
       writable={writable}
     />
   ) : null;
@@ -71,14 +66,12 @@ function LevelFileState({
   session,
   scheme,
   path,
-  touch,
   writable,
 }: {
   projectId: string;
   session: DocumentSession;
   scheme: ProjectContextTreeScheme;
   path: string;
-  touch: boolean;
   writable: boolean;
 }) {
   useLingui();
@@ -99,24 +92,13 @@ function LevelFileState({
   return (
     <>
       <div
-        className="flex min-w-0 flex-wrap items-center gap-1 px-2 empty:hidden"
+        className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1 empty:hidden"
         data-agent-file-state
       >
         {trouble ? (
           <TroubleChip
             name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
             trouble={trouble}
-          />
-        ) : null}
-        {status?.import && file?.upstream === "edited" && !agentsFileOf(at.path) ? (
-          <UpstreamFileActions
-            projectId={projectId}
-            pkg={pkg}
-            path={at.path}
-            status={status}
-            documentId={session.documentId}
-            writable={writable}
-            touch={touch}
           />
         ) : null}
         {writable ? (
@@ -128,7 +110,7 @@ function LevelFileState({
             filePath={at.path}
             documentId={session.documentId}
             surface={`file:${at.path}`}
-            wrap
+            inToolbar
           />
         ) : null}
       </div>

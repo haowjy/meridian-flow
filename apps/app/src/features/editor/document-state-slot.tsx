@@ -56,7 +56,12 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
 }
 
 export function DocumentStateSlotHost() {
-  return <SlotHost which="element" className="flex min-w-0 items-center empty:hidden" />;
+  return (
+    <SlotHost
+      which="element"
+      className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1 empty:hidden"
+    />
+  );
 }
 
 export function DocumentLeadingSlotHost() {

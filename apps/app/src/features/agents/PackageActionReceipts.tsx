@@ -39,6 +39,10 @@ import { UpdateResult } from "./UpdateResult";
 type OpenFile = (level: AgentsLevel, path: string) => void;
 type CompareFile = (pkg: PackageRef, path: string) => void;
 
+function isSave(record: AgentCommand): record is AgentCommand<"agent_save"> {
+  return record.kind === "agent_save";
+}
+
 function saveResult(record: AgentCommand) {
   return saveOutcomeSchema
     .optional()
@@ -185,7 +189,12 @@ export function PackageActionReceipts({
       {shown.map((record) => {
         const { ref } = record.body;
         const packageName = record.body.title ?? packageLabel(ref);
-        const target = !pkg ? packageName : null;
+        // A floating file Save names its file, so it reads as one notice away from the toolbar.
+        const savedFile =
+          look === "pill" && isSave(record)
+            ? record.body.request.path?.split("/").at(-1)
+            : undefined;
+        const target = savedFile ?? (!pkg ? packageName : null);
         const saved =
           record.kind === "agent_save" && record.state === "done" ? saveResult(record) : undefined;
         const update =
