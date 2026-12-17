@@ -15,7 +15,6 @@ import { type AgentKind, AgentKindToggle } from "./AgentKindToggle";
 import { scopeLabelOf } from "./agents-flat-list";
 import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
-import { PackageUndo } from "./PackageActionReceipts";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
@@ -141,7 +140,6 @@ export function PackageOverviewPane({
               version={updateVersion}
             />
           ) : null}
-          {writable ? <PackageUndo projectId={projectId} pkg={pkg} /> : null}
         </div>
       </header>
 

@@ -34,13 +34,12 @@ stateDiagram-v2
 
 The delivery journal is shared by tabs; the Undo offer is not. A tab tags
 the commands it submits and remembers its latest undoable result per package
-in the tab's query cache. A newer settled action replaces it, and dismissing
-it never uncovers an older one. A receipt stays on its source surface; the
-package page offers the same Undo even when the action came from elsewhere.
-Closing the manager keeps the offer; reloading or opening another tab does not.
+in the tab's query cache while its receipt is showing. A newer settled action replaces it, and dismissing
+the receipt ends the offer without uncovering an older one. A receipt stays on its source surface;
+closing the manager keeps the receipt and offer; reloading or opening another tab does not.
 
 Package deletion delivers a tree write, not an Agent command. Its tree Undo
-takes the same offer slot; restoring by another route ends it. The AI's chat
+takes the same receipt offer slot; dismissing the receipt or restoring by another route ends it. The AI's chat
 card instead keeps the original command identity on the turn and reads whether
 that inverse remains available. Undo consumes the inverse and preserves later
 changes that obstruct it.
@@ -76,7 +75,7 @@ stateDiagram-v2
 
 ## Package navigation
 
-At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back returns to the source page from Import review, and to the installed list from there, without closing the manager. On desktop, Import review also drills in from the source page with Back. Leaving Import cancels only the read-only check. File actions use the editor subheader, separate from the formatting toolbar. The result uses the editor's floating action notice dock: typing can bring back Save and Discard without moving the prose or hiding the latest Undo.
+At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back returns to the source page from Import review, and to the installed list from there, without closing the manager. On desktop, Import review also drills in from the source page with Back. Leaving Import cancels only the read-only check. When the selected package stops existing (Undo of an import or dependency add, delete, or any other removal), the manager derives its fallback from the optimistic package list at once: Import on desktop, the installed list on phone. File actions use the editor subheader, separate from the formatting toolbar. The result uses the editor's floating action notice dock: typing can bring back Save and Discard without moving the prose or hiding the latest Undo.
 
 ## Agent import review
 

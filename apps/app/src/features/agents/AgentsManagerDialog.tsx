@@ -223,7 +223,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     [commands],
   );
   const isPhone = usePhoneSheet();
-  const phoneDetail = isPhone && state.selection !== null;
   const files = useAgentFiles(projectId);
   const updateVersionOf = useAgentPackageUpdates(projectId, files);
   const { canEditSpace } = useSpaceRole(projectId);
@@ -309,6 +308,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   }, [commands, skillsQuery.skills]);
 
   const activeSelection: AgentsManagerSelection | null = useMemo(() => {
+    const fallback: AgentsManagerSelection | null = isPhone ? null : { kind: "import" };
     const selection = state.selection;
     if (selection?.kind === "import") return selection;
     if (selection?.kind === "pending") {
@@ -321,16 +321,15 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         if (record.state === "done") {
           const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
           if (parsed.success && parsed.data.ok) {
-            return {
-              kind: "package",
-              pkg: { level: record.body.ref.level, folder: parsed.data.folder },
-            };
+            const pkg = { level: record.body.ref.level, folder: parsed.data.folder };
+            return !files || statusOf(visiblePackages, pkg) ? { kind: "package", pkg } : fallback;
           }
         }
       }
+      return fallback;
     }
     if (selection?.kind === "package") {
-      if (statusOf(visiblePackages, selection.pkg)) return selection;
+      if (!files || statusOf(visiblePackages, selection.pkg)) return selection;
       const failed = jobs.findLast(
         (job) =>
           job.state === "never" &&
@@ -352,20 +351,29 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       if (renamed) {
         const parsed = importPackageResponseSchema.safeParse(renamed.outcome?.result);
         if (parsed.success && parsed.data.ok) {
-          return {
-            kind: "package",
-            pkg: { level: selection.pkg.level, folder: parsed.data.folder },
-          };
+          const pkg = { level: selection.pkg.level, folder: parsed.data.folder };
+          if (statusOf(visiblePackages, pkg)) return { kind: "package", pkg };
         }
       }
-      return selection;
+      return fallback;
     }
+    if (isPhone) return null;
     const first = projectPackages[0] ?? userPackages[0];
     if (first) {
       return { kind: "package", pkg: { level: first.level, folder: first.folder } };
     }
-    return null;
-  }, [jobs, commands, state.selection, visiblePackages, projectPackages, userPackages]);
+    return files ? fallback : null;
+  }, [
+    isPhone,
+    jobs,
+    commands,
+    state.selection,
+    files,
+    visiblePackages,
+    projectPackages,
+    userPackages,
+  ]);
+  const phoneDetail = Boolean(isPhone && activeSelection !== null);
 
   const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
 
