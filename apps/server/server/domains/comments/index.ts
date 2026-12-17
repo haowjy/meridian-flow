@@ -6,7 +6,6 @@ import type {
   AddCommentResult,
   CommentListInput,
   CommentListResult,
-  CommentReadResult,
   CommentViewInput,
   RemoveCommentResult,
   ReplyCommentInput,
@@ -203,7 +202,7 @@ export function createComments(deps: {
 
     async read(
       input: CommentActor & CommentViewInput & { target: string },
-    ): Promise<CommentReadResult> {
+    ): Promise<WritingCommentResult> {
       const scope = await access.open(input);
       const doc = await access.find(scope, input.target);
       if (doc && isWritingComment(doc) && (await access.check(scope, doc.id, false)))
@@ -319,7 +318,7 @@ export function createComments(deps: {
 
     async setStatus(
       input: CommentActor & SetCommentStatusInput & { target: string },
-    ): Promise<CommentReadResult> {
+    ): Promise<WritingCommentResult> {
       const { scope, doc } = await write(input, "status", async () => {
         const scope = await access.open(input);
         const doc = await access.find(scope, input.target);

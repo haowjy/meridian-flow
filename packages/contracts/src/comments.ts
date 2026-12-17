@@ -62,7 +62,6 @@ export type CommentRange = NonNullable<AddCommentInput["range"]>;
 type CommentAuthor = { author: string; authorUserId?: string; authorThreadId?: string };
 
 export type WritingCommentThread = CommentAuthor & {
-  source: "writing";
   commentDocumentId: string;
   ownerDocumentId: string | null;
   path: string;
@@ -84,7 +83,6 @@ export type WritingCommentThread = CommentAuthor & {
 };
 
 export type CommentListResult = { comments: WritingCommentThread[] };
-export type CommentReadResult = { comment: WritingCommentThread };
 export type WritingCommentResult = { comment: WritingCommentThread };
 
 export type AddCommentResult = {
