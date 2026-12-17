@@ -6,7 +6,11 @@ set -euo pipefail
 # shellcheck source=/usr/local/lib/meridian-pg/env.sh
 source /usr/local/lib/meridian-pg/env.sh
 ensure_postgres_user "$@"
-require_backup_env
+if ! env_err="$(check_backup_env 2>&1)"; then
+  echo "[pg-backup] FAIL: $env_err" >&2
+  write_heartbeat backup fail "$env_err"
+  exit 1
+fi
 
 RETAIN_FULL="${WALG_RETAIN_FULL:-7}"
 LOCK_FILE="/tmp/meridian-pg-backup.lock"
@@ -30,10 +34,10 @@ run_backup() {
 }
 
 if run_backup 2>&1 | tee "$log_file"; then
-  ping_healthcheck "${HEALTHCHECK_BACKUP_URL:-}" ok "backup-push and retain FULL ${RETAIN_FULL} succeeded"
+  write_heartbeat backup ok "backup-push and retain FULL ${RETAIN_FULL} succeeded"
   echo "[pg-backup] complete"
 else
-  ping_healthcheck "${HEALTHCHECK_BACKUP_URL:-}" fail "pg-backup failed: $(tail -n 20 "$log_file")"
+  write_heartbeat backup fail "pg-backup failed: $(tail -n 20 "$log_file")"
   echo "[pg-backup] failed" >&2
   exit 1
 fi

@@ -96,7 +96,7 @@ fly ips list --app "meridian-flow-server<suffix>"
 address (no public IPv4 or IPv6). CI always deploys `server` with `--no-public-ips` so flyctl
 never allocates public IPs for its `[http_service]`.
 
-## 2. R2 buckets and Healthchecks.io
+## 2. R2 buckets and backup alert Worker
 
 Create two separate R2 buckets per environment so a leaked upload credential cannot read database
 backups and a staging key cannot touch production:
@@ -127,10 +127,24 @@ backups and a staging key cannot touch production:
    - Create a **separate** R2 API token scoped to this backups bucket only with **Object Read &
      Write**. Never reuse the uploads token.
 
-3. **Healthchecks.io checks** (3 checks per environment, free tier holds up to 20):
-   - `meridian-flow-<env>-wal-archive`: period 5 min, grace 15 min (`HEALTHCHECK_ARCHIVE_URL`)
-   - `meridian-flow-<env>-base-backup`: period 24 h, grace 2 h (`HEALTHCHECK_BACKUP_URL`)
-   - `meridian-flow-<env>-restore-drill`: period 7 d, grace 6 h (`HEALTHCHECK_DRILL_URL`)
+3. **Backup alert Worker (`meridian-flow-backup-monitor`):**
+   Postgres backup jobs write JSON heartbeats (`heartbeats/{archive,backup,drill}.json`) to the
+   backups bucket instead of calling an external monitoring vendor. One Cloudflare Worker
+   ([`tools/backup-monitor/`](../../tools/backup-monitor/README.md)) runs on a 5-minute cron, checks
+   heartbeats against their thresholds (`archive` 15 min, `backup` 26 h, `drill` 7 d + 6 h), and
+   emails on failure, staleness, or recovery via Email Routing's `send_email` binding. A second
+   cron runs every Monday at 13:00 UTC to email a weekly summary of each enabled environment and
+   each job's last `ok` time (noting any failure in the past 7 days; silent while no environment is
+   enabled); once enabled, a missing Monday email means check the Worker.
+   - Confirm Email Routing is enabled on `meridian-flow.com` and your alert address is a verified
+     destination (`cf email-routing addresses list`).
+   - Deploy once from `tools/backup-monitor/` (`pnpm install`, then `cf deploy --no-provision --secrets-file ...`
+     with `ALERT_TO_EMAIL=<verified-email>` and a random `MONITOR_TOKEN`; the README has the commands).
+   - Enable `<env>` in `ENABLED_ENVIRONMENTS` in `tools/backup-monitor/cloudflare.config.ts` (and
+     uncomment `BACKUPS_PRODUCTION` once `meridian-flow-backups-production` exists) **after** the
+     database has backups configured and has written its initial heartbeats, then redeploy with
+     `cf deploy --no-provision`. See [`tools/backup-monitor/README.md`](../../tools/backup-monitor/README.md)
+     for how to test an alert and recovery email.
 
 ## 3. Secrets per Fly app
 
@@ -147,15 +161,13 @@ fly secrets set --stage --app "meridian-flow-db<suffix>" \
   WALG_S3_PREFIX="s3://meridian-flow-backups-<env>/pg" \
   AWS_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com" \
   AWS_ACCESS_KEY_ID="<backups-r2-access-key>" \
-  AWS_SECRET_ACCESS_KEY="<backups-r2-secret-key>" \
-  HEALTHCHECK_ARCHIVE_URL="https://hc-ping.com/<archive-uuid>" \
-  HEALTHCHECK_BACKUP_URL="https://hc-ping.com/<backup-uuid>" \
-  HEALTHCHECK_DRILL_URL="https://hc-ping.com/<drill-uuid>"
+  AWS_SECRET_ACCESS_KEY="<backups-r2-secret-key>"
 ```
 
-Record `POSTGRES_PASSWORD` for the server's `DATABASE_URL` below. Non-secret WAL-G/R2 settings
-(`AWS_REGION=auto`, `AWS_S3_FORCE_PATH_STYLE=true`, `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`,
-`AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED`) are already in `fly/<env>/db.toml`.
+Record `POSTGRES_PASSWORD` for the server's `DATABASE_URL` below. Non-secret settings
+(`APP_ENV`, `POSTGRES_DB`, `AWS_REGION=auto`, `AWS_S3_FORCE_PATH_STYLE=true`,
+`AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`, `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED`)
+are already in `fly/<env>/db.toml`.
 
 ### `meridian-flow-server<suffix>`
 
@@ -200,7 +212,8 @@ their keys and reconnect MCP.
 ## 4. Cloudflare
 
 Set up the origin lock and (on staging) Access **before** pointing DNS at Fly so the hostname is
-never exposed unlocked.
+never exposed unlocked. Rulesets, zone settings, DNS, and Zero Trust Access applications can all be
+managed through the `cf` CLI (`cf cli search "<task>"`) or the Cloudflare dashboard.
 
 1. **Origin lock (staging and production).** Rules → Transform Rules → Modify Request Header: for
    hostname `<host>`, set the static header `X-Meridian-Origin-Auth` to `INGRESS_ORIGIN_SECRET`.
@@ -361,9 +374,11 @@ deploy:
    - Run a second turn on the same saved key and confirm it decrypts and succeeds (proves
      `SECRETS_SEALING_KEY` persists across restarts and decrypts sealed rows).
 4. **Backups and restore drill:**
-   - Trigger a manual base backup and restore drill inside `meridian-flow-db<suffix>` (see
-     [`tools/postgres/README.md`](../../tools/postgres/README.md)) and confirm all three
-     Healthchecks.io checks turn green.
+   - Trigger a manual base backup, archive check, and restore drill inside
+     `meridian-flow-db<suffix>` (see [`tools/postgres/README.md`](../../tools/postgres/README.md)),
+     confirm all three `heartbeats/{archive,backup,drill}.json` objects appear in
+     `meridian-flow-backups-<env>` with `"status":"ok"`, and enable `<env>` in
+     [`tools/backup-monitor/`](../../tools/backup-monitor/README.md).
 
 ## 9. Cost
 
@@ -378,6 +393,6 @@ Fly.io `iad` list prices (read 2026-12-17):
 | **Total** | **~$5/mo idle, ~$17/mo busy** | **~$33.50/mo + volume (~$35/mo)** |
 
 Cloudflare R2 (first 10 GB-mo storage, 1M writes, 10M reads free; zero egress), Cloudflare Pages
-(Free plan), and Healthchecks.io (Free plan, up to 20 checks) add $0 at launch scale. Shared
+(Free plan), and Cloudflare Workers + Email Routing (Free plan) add $0 at launch scale. Shared
 CPUs cap Fly volume IO at 16 MiB/s; move `db` to `performance-1x` ($33/mo) if checkpoints or
 base backups hit that cap.

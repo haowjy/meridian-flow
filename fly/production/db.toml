@@ -9,6 +9,7 @@ kill_timeout = "120s"
 # Do not override CMD or entrypoint: tools/postgres/Dockerfile sets shared_preload_libraries=pg_bigm
 # and runs the WAL-G backup scheduler alongside Postgres.
 [env]
+  APP_ENV = "production"
   POSTGRES_DB = "meridian"
   AWS_REGION = "auto"
   AWS_S3_FORCE_PATH_STYLE = "true"
