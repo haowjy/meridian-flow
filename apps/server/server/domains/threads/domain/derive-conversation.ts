@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
 import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { HandoffSeedProps } from "@meridian/contracts/components";
@@ -239,7 +238,6 @@ export async function forkThreadAgent(
   deps: ThreadAgentSwapDeps,
   input: {
     id: string;
-    draftId?: DraftId;
     threadId: string;
     userId: string;
     originTurnId: string;

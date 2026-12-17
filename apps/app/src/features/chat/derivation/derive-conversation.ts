@@ -145,14 +145,12 @@ function request(intent: DerivationIntent): Promise<Thread> {
   if (intent.kind === "fork")
     return forkThread(intent.sourceThreadId, {
       id: intent.threadId,
-      ...(intent.draftId ? { draftId: intent.draftId } : {}),
       originTurnId: intent.originTurnId,
       ...(intent.agent ? { agentSelection: intent.agent.selection } : {}),
     });
   if (!intent.agent) return Promise.reject(new Error("A handoff needs an Agent"));
   return handoffThread(intent.sourceThreadId, {
     id: intent.threadId,
-    ...(intent.draftId ? { draftId: intent.draftId } : {}),
     originTurnId: intent.originTurnId,
     agentSelection: intent.agent.selection,
     overrides: intent.overrides,
