@@ -2,24 +2,15 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentPackageStatus } from "@meridian/contracts/agents";
 import { openAgentsManager } from "../agents-manager-store";
 import type { PackageRef } from "../package-reference";
-import { UpstreamFileActions } from "../UpstreamFileActions";
 
 export function ImportedFileHeader({
   projectId,
   status,
-  documentId,
-  upstreamPath,
-  editedFromUpstream,
   pkg,
-  editable,
 }: {
   projectId: string;
   status: AgentPackageStatus | undefined;
-  documentId: string;
-  upstreamPath: string;
-  editedFromUpstream: boolean;
   pkg: PackageRef;
-  editable: boolean;
 }) {
   const summary = status?.import;
   if (!status?.folder || !summary) return null;
@@ -42,16 +33,6 @@ export function ImportedFileHeader({
           {summary.version ? ` ${summary.version}` : ""}
         </Trans>
       </span>
-      {editedFromUpstream ? (
-        <UpstreamFileActions
-          projectId={projectId}
-          pkg={pkg}
-          path={upstreamPath}
-          status={status}
-          documentId={documentId}
-          writable={editable}
-        />
-      ) : null}
     </div>
   );
 }

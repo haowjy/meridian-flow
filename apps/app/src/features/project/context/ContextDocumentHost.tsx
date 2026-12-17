@@ -48,7 +48,6 @@ export function ContextDocumentHost({
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
   const hasToolbarSlot = useHasDocumentStateSlot();
-  const touch = presentation.bindingOwner === "mobile-project-document-host";
   const shownDraftId = paint?.draft?.draftId ?? null;
   const editable = presentation.editable && !readOnly;
   const renderEditor = (
@@ -144,7 +143,6 @@ export function ContextDocumentHost({
                     document={document}
                     session={session}
                     writable={editable}
-                    touch={touch}
                   />
                 </DocumentStatePortal>
               ) : null}

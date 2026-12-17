@@ -118,21 +118,28 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
     },
     [openFile, projectId],
   );
+  const compareFile = useCallback(
+    (pkg: PackageRef, path: string) =>
+      setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" }),
+    [],
+  );
   const portalContainer = usePortalContainer();
   const receipts = (placement: ReceiptsPlacement) => (
     <ManagerFloatingReceipts
       projectId={projectId}
       placement={placement}
-      onCompareFile={(pkg, path) =>
-        setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
-      }
+      onCompareFile={compareFile}
       onOpenFile={openManagerFile}
     />
   );
   return (
     <>
       {state.open ? (
-        <AgentsManagerDialog projectId={projectId} receipts={receipts("manager")} />
+        <AgentsManagerDialog
+          projectId={projectId}
+          receipts={receipts("manager")}
+          onCompareFile={compareFile}
+        />
       ) : (
         typeof document !== "undefined" &&
         createPortal(receipts("page"), portalContainer ?? document.body)
@@ -216,7 +223,15 @@ function ManagerDiffDialogHost({
   );
 }
 
-function AgentsManagerDialog({ projectId, receipts }: { projectId: string; receipts: ReactNode }) {
+function AgentsManagerDialog({
+  projectId,
+  receipts,
+  onCompareFile,
+}: {
+  projectId: string;
+  receipts: ReactNode;
+  onCompareFile: (pkg: PackageRef, path: string) => void;
+}) {
   const state = useAgentsManagerState(projectId);
   const commands = useAgentCommandRecords(projectId);
   const managerCommands = useAgentCommands(projectId, "manager");
@@ -494,6 +509,7 @@ function AgentsManagerDialog({ projectId, receipts }: { projectId: string; recei
         agentMetaByKey={agentMetaByKey}
         skillMetaBySlug={skillMetaBySlug}
         onOpenFile={openManagerFile}
+        onCompareFile={onCompareFile}
       />
     ) : null;
 

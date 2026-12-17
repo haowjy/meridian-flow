@@ -49,10 +49,6 @@ export function DefinitionEditorView({
     [target.level, target.levelPath],
   );
   const status = statusOf(filesQuery?.packages, pkg);
-  const file = filesQuery?.files.find(
-    ({ level, path }) => level === target.level && path === target.levelPath,
-  );
-  const editedFromUpstream = file?.upstream === "edited";
   const fileFindings = useMemo(
     () => findingsOfFile(status?.findings ?? [], target.levelPath.slice(pkg.folder.length)),
     [pkg.folder.length, status?.findings, target.levelPath],
@@ -63,19 +59,11 @@ export function DefinitionEditorView({
   );
 
   const lead = useCallback(
-    (_editor: Editor, editable: boolean) =>
+    () =>
       status?.import ? (
-        <ImportedFileHeader
-          projectId={projectId}
-          status={status}
-          documentId={editorProps.documentId}
-          upstreamPath={target.levelPath}
-          editedFromUpstream={editedFromUpstream}
-          pkg={pkg}
-          editable={editable}
-        />
+        <ImportedFileHeader projectId={projectId} status={status} pkg={pkg} />
       ) : null,
-    [projectId, status, editorProps.documentId, target.levelPath, editedFromUpstream, pkg],
+    [projectId, status, pkg],
   );
 
   if (failure) throw failure.error;
