@@ -6,7 +6,7 @@ import type {
   MarketplacePackageDetail,
 } from "@meridian/contracts/agents";
 import type { MarketplaceStore, MarketplaceVersion } from "../ports/marketplace-store.js";
-import { selectVersion } from "./mars.js";
+import { isNewerRelease } from "./import/package-updates.js";
 import { pickLatestMarketplaceVersion } from "./package-source-router.js";
 
 function normalizeCanonicalId(rawUrl: string): string {
@@ -16,21 +16,6 @@ function normalizeCanonicalId(rawUrl: string): string {
     .replace(/\.git$/i, "")
     .replace(/\/+$/, "")
     .toLowerCase();
-}
-
-function isUpdateAvailable(
-  installed: NonNullable<AgentPackageStatus["import"]>,
-  latest: MarketplaceVersion | undefined,
-): boolean {
-  if (!latest) return false;
-  if (installed.commit === latest.revision) return false;
-  if (!installed.version) return true;
-  if (installed.version.replace(/^v/, "") === latest.version) return false;
-  const choice = selectVersion({
-    available: [latest.version, installed.version],
-    constraints: [],
-  });
-  return "tag" in choice && choice.tag === latest.version;
 }
 
 function matchInstalled(
@@ -46,7 +31,9 @@ function matchInstalled(
       level: pkg.level,
       folder: pkg.folder,
       version: pkg.import.version,
-      updateAvailable: isUpdateAvailable(pkg.import, latest),
+      updateAvailable:
+        latest !== undefined &&
+        isNewerRelease(pkg.import, { commit: latest.revision, version: latest.version }),
       ...(pkg.import.chosen ? {} : { asDependency: true }),
     });
   }
