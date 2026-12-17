@@ -81,17 +81,17 @@ export {
   computeTreeDigest,
 } from "./domain/package-tree-digest.js";
 export { createPackageWorkspace, type PackageWorkspace } from "./domain/package-workspace.js";
-export {
-  type CuratedSeedEntry,
-  type SeedCuratedResult,
-  seedCuratedPackages,
-} from "./domain/seed-curated-packages.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export {
   cacheReleases,
   createStoredPackageFetcher,
   type PackageStoreEvent,
 } from "./domain/stored-package-fetcher.js";
+export {
+  type CuratedPackageEntry,
+  type SyncCuratedResult,
+  syncCuratedPackages,
+} from "./domain/sync-curated-packages.js";
 export type { SkillFiles } from "./domain/types.js";
 export {
   type AgentLevelFiles,

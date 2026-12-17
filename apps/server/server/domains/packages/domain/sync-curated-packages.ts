@@ -1,7 +1,7 @@
 import type { MarketplaceStore } from "../ports/marketplace-store.js";
 import type { MarketplacePublisher } from "./marketplace-publish.js";
 
-export type CuratedSeedEntry = {
+export type CuratedPackageEntry = {
   slug: string;
   githubUrl: string;
   ref?: string;
@@ -15,28 +15,31 @@ export type CuratedSeedEntry = {
   sortOrder?: number;
 };
 
-export type SeedCuratedResult = {
-  seeded: string[];
+export type SyncCuratedResult = {
+  published: string[];
+  upToDate: string[];
   skipped: string[];
   failed: string[];
 };
 
-/** Syncs every curated entry that has no version yet, logging failures without throwing. */
-export async function seedCuratedPackages(input: {
-  entries: readonly CuratedSeedEntry[];
+/** Syncs missing curated entries always, and refreshes existing ones when a GitHub token is set. */
+export async function syncCuratedPackages(input: {
+  entries: readonly CuratedPackageEntry[];
   marketplaceStore: MarketplaceStore;
   publisher: MarketplacePublisher;
+  hasGithubToken: boolean;
   onError: (slug: string, error: unknown) => void;
-}): Promise<SeedCuratedResult> {
-  const { entries, marketplaceStore, publisher, onError } = input;
-  const seeded: string[] = [];
+}): Promise<SyncCuratedResult> {
+  const { entries, marketplaceStore, publisher, hasGithubToken, onError } = input;
+  const published: string[] = [];
+  const upToDate: string[] = [];
   const skipped: string[] = [];
   const failed: string[] = [];
 
   for (const entry of entries) {
     try {
       const existing = await marketplaceStore.findBySlug(entry.slug);
-      if (existing && existing.versions.length > 0) {
+      if (existing && existing.versions.length > 0 && !hasGithubToken) {
         skipped.push(entry.slug);
         continue;
       }
@@ -58,7 +61,8 @@ export async function seedCuratedPackages(input: {
       });
 
       if (result.status === "published") {
-        seeded.push(entry.slug);
+        if (result.created) published.push(entry.slug);
+        else upToDate.push(entry.slug);
       } else {
         failed.push(entry.slug);
         onError(entry.slug, new Error(`${result.code}: ${result.message}`));
@@ -69,5 +73,5 @@ export async function seedCuratedPackages(input: {
     }
   }
 
-  return { seeded, skipped, failed };
+  return { published, upToDate, skipped, failed };
 }

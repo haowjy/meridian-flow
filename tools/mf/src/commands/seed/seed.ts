@@ -148,18 +148,20 @@ export const seedCommand: CommandSpec = {
     if (fixturePath === "branched-chat") return runBranchedChatSeed(ctx);
     if (fixturePath === "marketplace") {
       const session = await ctx.session();
-      const result = await session.request("POST", "/api/debug/marketplace/seed", undefined, {
+      const result = await session.request("POST", "/api/debug/marketplace/sync", undefined, {
         timeoutMs: 120_000,
         decode: (body, request) =>
           unknownJsonResponse(body, request) as {
-            seeded: string[];
+            published: string[];
+            upToDate: string[];
             skipped: string[];
             failed: string[];
           },
       });
       ctx.out.result(result, (value) =>
         [
-          ...value.seeded.map((slug) => `seeded ${slug}`),
+          ...value.published.map((slug) => `published ${slug}`),
+          ...value.upToDate.map((slug) => `up-to-date ${slug}`),
           ...value.skipped.map((slug) => `skipped ${slug}`),
           ...value.failed.map((slug) => `failed ${slug}`),
         ].join("\n"),

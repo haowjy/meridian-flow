@@ -8,5 +8,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: "Not found" });
   }
   const { app } = await requireAppUser(event);
-  return serializeTransport(await app.marketplace.seedCurated());
+  return serializeTransport(await app.marketplace.syncCurated());
 });

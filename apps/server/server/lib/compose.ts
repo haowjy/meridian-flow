@@ -115,7 +115,7 @@ import curatedMarketplaceEntries from "../domains/packages/curated.json" with { 
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
-  type CuratedSeedEntry,
+  type CuratedPackageEntry,
   cacheReleases,
   checkPackageUpdates,
   createAgentCommandHistory,
@@ -141,8 +141,8 @@ import {
   type PackageWorkspace,
   readUploadedPackage,
   reconcilePackageTrash,
-  type SeedCuratedResult,
-  seedCuratedPackages,
+  type SyncCuratedResult,
+  syncCuratedPackages,
 } from "../domains/packages/index.js";
 import {
   type AccountSettingsRepository,
@@ -423,7 +423,7 @@ export type AppServices = {
     publishTree: MarketplacePublisher["publishTree"];
     syncFromGithub: MarketplacePublisher["syncFromGithub"];
     updatePackage: MarketplaceStore["updatePackage"];
-    seedCurated(): Promise<SeedCuratedResult>;
+    syncCurated(): Promise<SyncCuratedResult>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -928,16 +928,17 @@ export async function createProductionApp(input: {
     publishTree: marketplacePublisher.publishTree,
     syncFromGithub: marketplacePublisher.syncFromGithub,
     updatePackage: (slug, patch) => marketplaceStore.updatePackage(slug, patch),
-    seedCurated: () =>
-      seedCuratedPackages({
-        entries: curatedMarketplaceEntries as readonly CuratedSeedEntry[],
+    syncCurated: () =>
+      syncCuratedPackages({
+        entries: curatedMarketplaceEntries as readonly CuratedPackageEntry[],
         marketplaceStore,
         publisher: marketplacePublisher,
+        hasGithubToken: Boolean(environment.FLOW_GITHUB_TOKEN?.trim()),
         onError: (slug, error) =>
           emitEvent(eventSink, {
             level: "error",
             source: "agent.marketplace",
-            name: "seed.failed",
+            name: "curated_sync.failed",
             payload: { slug, ...unknownToEventPayload(error) },
           }),
       }),

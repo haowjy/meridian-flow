@@ -14,6 +14,7 @@ import { startRecoveryScheduler } from "./recovery-scheduler.js";
 
 const RETENTION_PURGE_INTERVAL_MS = 60 * 60 * 1_000;
 const DOCUMENT_DERIVATION_RECONCILE_MS = 5 * 60 * 1_000;
+const CURATED_SYNC_INTERVAL_MS = 30 * 60 * 1_000;
 const WAKE_SWEEP_INTERVAL_MS = resolveWakeSweepIntervalMs(process.env.WAKE_SWEEP_INTERVAL_MS);
 
 let initPromise: Promise<AppServices> | undefined;
@@ -107,6 +108,11 @@ async function createAppServices(): Promise<AppServices> {
         name: "document-derivations",
         delayMs: DOCUMENT_DERIVATION_RECONCILE_MS,
         run: app.documentSync.documentDerivations.sweep,
+      },
+      {
+        name: "curated-sync",
+        delayMs: CURATED_SYNC_INTERVAL_MS,
+        run: async () => (await app.marketplace.syncCurated()).published.length,
       },
     ],
     eventSink,
