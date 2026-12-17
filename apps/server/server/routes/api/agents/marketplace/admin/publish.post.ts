@@ -8,7 +8,7 @@ import type { MarketplacePublishResult } from "../../../../../domains/packages/i
 import { getApp } from "../../../../../lib/app.js";
 import { requireMarketplaceAdmin } from "../../../../../lib/marketplace-admin-auth.js";
 
-const MAX_METADATA_BYTES = 2 * 1024 * 1024;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 function catalogFieldsFrom(input: {
   title?: string;
@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
   const app = await getApp();
   requireMarketplaceAdmin(event, app.marketplace.adminToken);
 
-  await assertBodySize(event, MAX_METADATA_BYTES);
+  await assertBodySize(event, MAX_BODY_BYTES);
   const body = await readBody(event);
   const parsed = adminSyncGithubRequestSchema.safeParse(body);
   if (!parsed.success) {

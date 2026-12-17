@@ -144,6 +144,7 @@ export type MarketplacePublishRefusalCode =
   | "catalog-incomplete"
   | "dependency-non-canonical"
   | "version-not-found"
+  | "bad-url"
   | "fetch-failed";
 
 export type MarketplacePublishResult =
@@ -192,14 +193,14 @@ export function createMarketplacePublisher(input: {
         if (parsed.kind !== "github") {
           return {
             status: "refused",
-            code: "fetch-failed",
+            code: "bad-url",
             message: `Expected a GitHub URL, got "${request.githubUrl}".`,
           };
         }
         if (parsed.segments.length > 0) {
           return {
             status: "refused",
-            code: "fetch-failed",
+            code: "bad-url",
             message: `Subpath URLs are not supported for marketplace sync; pass the repository root https://github.com/${parsed.owner}/${parsed.repo}.`,
           };
         }

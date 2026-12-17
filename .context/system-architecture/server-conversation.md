@@ -88,7 +88,7 @@ Keep delivered notice bytes stable to preserve the cached prefix.
 
 Agent definitions and skills, loaded from Space and account packages. Without an Agent revision, a primary chat uses Flow’s base prompt, model defaults, and tools.
 
-An invalid Agent or skill keeps its last saved version. Inspect does not write; Update and re-import advance the Live copy without publishing. Undo reads the original command outcome, not the package folder. Public package trees are kept forever in the object store, so a commit is downloaded from GitHub once. Curated packs, the starter grant and release notices read Flow's own marketplace copy once it is seeded, with no GitHub calls; release notices never install anything. Keep the GitHub API credential out of archive requests.
+An invalid Agent or skill keeps its last saved version. Inspect does not write; Update and re-import advance the Live copy without publishing. Undo reads the original command outcome, not the package folder. Public package trees are kept forever in the object store, so a commit is downloaded from GitHub once. Curated packs, the starter grant and release notices read Flow's own marketplace copy, filled by the `curated-sync` lane, with no GitHub calls; release notices never install anything. Keep the GitHub API credential out of archive requests.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`

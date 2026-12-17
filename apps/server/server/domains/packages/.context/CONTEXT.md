@@ -201,15 +201,17 @@ Import, dependency, baseline and Update behavior lives in
   `published_at`) and root trees from the store with zero GitHub calls; archived packages and
   yanked versions are hidden from new lookups but stay fetchable so retained installs keep
   resolving. Non-empty subpaths on `packages.meridian-flow.com/<slug>` fail with
-  `path-not-found`; unmirrored commits or subpaths on mirrored GitHub repos fall through to
-  GitHub. `checkUpdates` covers only Flow-served packages (zero GitHub calls; skips unmirrored
+  `path-not-found`. Every `github.com` tree, mirrored or not, is read through the stored
+  fetcher; a mirror costs no GitHub download only because the curated sync fetched its commit
+  through that same fetcher, which recorded the commit's tree. Wiring the publisher to the bare
+  GitHub fetcher would make every mirror install download from GitHub. `checkUpdates` covers only Flow-served packages (zero GitHub calls; skips unmirrored
   GitHub imports). Explicit Import and Update use the same version planner; when the graph
   cannot settle, apply only the chosen import's own translated files and keep the installed
   dependencies. Update with `dependenciesOnly` keeps the package and installed dependencies at
   their current versions and installs only missing dependencies as non-chosen dependencies.
 
 
-### Curated marketplace publishing and seeding
+### Curated marketplace publishing
 
 - Every published marketplace version's tree must install with no hint: refuse multi-package
   marketplace trees at publish/sync time rather than letting installs guess.
