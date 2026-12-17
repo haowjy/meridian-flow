@@ -11,6 +11,7 @@ export function ReviewStepper({
   onStep,
   touch = false,
   crosses = false,
+  label,
 }: {
   count: number;
   focusedIndex: number;
@@ -18,6 +19,7 @@ export function ReviewStepper({
   onStep: (direction: 1 | -1) => void;
   touch?: boolean;
   crosses?: boolean;
+  label?: string;
 }) {
   const stepDisabled = disabled || (count <= 1 && !crosses);
   const position = focusedIndex + 1;
@@ -26,7 +28,7 @@ export function ReviewStepper({
   return (
     <fieldset
       data-review-stepper
-      aria-label={crosses ? t`Changes in this draft` : t`Changes in this chapter`}
+      aria-label={label ?? (crosses ? t`Changes in this draft` : t`Changes in this chapter`)}
       tabIndex={-1}
       className="focus-ring m-0 flex min-w-0 items-center gap-0.5 rounded-md border-0 p-0"
     >

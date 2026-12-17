@@ -1,7 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type {
-  AgentFileChange,
   AgentFileStatus,
   AgentFinding,
   AgentPackageStatus,
@@ -28,12 +27,6 @@ import {
   requiringPackageTitles,
 } from "./package-reference";
 import { ErrorGroups, NoteGroups } from "./ResultLists";
-
-export type DiffTarget = {
-  pkg: PackageRef;
-  change: AgentFileChange;
-  compareWith: "saved" | "upstream";
-};
 
 export type PackageFiles = {
   agents: AgentFileStatus[];

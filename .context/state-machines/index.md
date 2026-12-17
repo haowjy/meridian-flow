@@ -83,6 +83,7 @@ have it:
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
 | Writing comment attachment | Whether chapter text in the selected view links to the comment | [comments](../../apps/server/server/domains/comments/.context/CONTEXT.md) |
+| Compare with a text | Whether an Agent file in the main pane is compared with its original or last Save, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#compare-with-a-text) |
 | A press's Undo | One Apply or Discard, shared between its result notice and the editor | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
 | A reply’s Undo and Redo | The card names one Undo across Live and drafts; the stored command ID lets reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-replys-undo-and-redo) |
 | Package commands, Agent import review | One ordered package action, or a reviewed source before Import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#package-commands) |

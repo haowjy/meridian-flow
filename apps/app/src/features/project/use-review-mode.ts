@@ -11,6 +11,7 @@ import { navigateDocument, useLastShownDocument } from "@/client/project-shell/s
 import type { ReviewMode, ReviewSurface } from "@/features/draft-review/review-mode";
 import { useOptionalPanePlace } from "./pane-place";
 import type { MainReviewControls } from "./routing/main-review";
+import type { CompareBase } from "./routing/project-address";
 import { type DocumentPaint, useOwnerDraftRows } from "./views";
 
 export type DraftAddressAdmission = "pending" | "admitted" | "followed" | "unavailable" | "failed";
@@ -19,6 +20,7 @@ export type MainReviewAddress = {
   documentId: string | undefined;
   itemKey: string | undefined;
   review: boolean | undefined;
+  compare: CompareBase | undefined;
   changeId: string | undefined;
   controls: MainReviewControls | undefined;
 };

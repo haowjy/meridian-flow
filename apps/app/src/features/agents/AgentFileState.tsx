@@ -11,6 +11,7 @@ import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
 import type { DocumentSession } from "@/core/editor/document-session";
 import { DocumentBottomNoticePortal } from "@/features/editor/document-state-slot";
+import { CompareBar } from "./CompareBar";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageActionReceipts } from "./PackageActionReceipts";
@@ -81,7 +82,17 @@ function LevelFileState({
     projectId,
     writable && at && pkg ? { ...pkg, path: at.path, session } : undefined,
   );
-  if (!at || !files || !pkg) return null;
+  if (!at || !pkg) return null;
+  const compareBar = (
+    <CompareBar
+      projectId={projectId}
+      documentId={session.documentId}
+      file={at}
+      surface={`file:${at.path}`}
+      writable={writable}
+    />
+  );
+  if (!files) return compareBar;
   const file = agentFileAt(files.files, scheme, path);
   const status = statusOf(files.packages, pkg);
   const trouble = fileTrouble(
@@ -91,6 +102,7 @@ function LevelFileState({
 
   return (
     <>
+      {compareBar}
       <div
         className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1 empty:hidden"
         data-agent-file-state

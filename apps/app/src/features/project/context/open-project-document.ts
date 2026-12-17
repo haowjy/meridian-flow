@@ -64,6 +64,7 @@ import {
   useOpenContextRoute,
   useTrashNavigation,
 } from "../routing/ProjectNavigationContext";
+import type { CompareBase } from "../routing/project-address";
 import { openDocumentFromDraftGroup } from "./open-document-from-draft";
 import { UploadViewerDialog } from "./UploadViewerDialog";
 
@@ -117,6 +118,8 @@ export type OpenInEditorRequest = {
   draft?: DraftItemRef;
   workId?: string;
   focus?: true;
+  /** Opens the file in the main pane compared with this base; see `features/agents/compare`. */
+  compare?: CompareBase;
   to?: "main" | "editor";
   clearPageVersion?: true;
   fromDocumentId?: string;
@@ -215,6 +218,7 @@ export class ProjectDocumentNavigationAdapter {
       draft: explicitDraft,
       workId,
       focus,
+      compare,
       to,
       clearPageVersion,
       fromDocumentId,
@@ -404,6 +408,7 @@ export class ProjectDocumentNavigationAdapter {
             workId: effectiveWorkId,
             rootThreadId: identity.rootThreadId,
             focus,
+            compare,
             clearPageVersion,
             replace,
             background,
@@ -739,6 +744,7 @@ export class ProjectDocumentNavigationAdapter {
     workId: string | undefined;
     rootThreadId?: string;
     focus?: true;
+    compare?: CompareBase;
     clearPageVersion?: true;
     replace?: true;
     background?: true;
@@ -774,6 +780,7 @@ export class ProjectDocumentNavigationAdapter {
             }
           : {}),
         ...(input.focus ? { focus: true as const } : {}),
+        ...(input.compare ? { compare: input.compare } : {}),
         ...(input.replace ? { replace: true } : {}),
         ...(input.background ? { background: true as const } : {}),
         ...(input.opener ? { opener: input.opener } : {}),

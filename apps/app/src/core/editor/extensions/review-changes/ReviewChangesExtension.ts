@@ -18,12 +18,20 @@ import {
   reviewRows,
   sameRowList,
   textHash,
+  textReviewRows,
   updateReviewRows,
 } from "./review-rows";
+import { matchBase } from "./text-base";
 
 export type ReviewVerdict = "apply" | "discard";
 
+/** What the document is compared with: its room's Live copy (a draft review), or a text with no
+ * shared history, parsed by `parseBase`. */
+export type ReviewBase = { kind: "live" } | { kind: "text"; blocks: readonly ShapeBlock[] };
+export const LIVE_BASE: ReviewBase = { kind: "live" };
+
 export type ReviewChangesConfig = {
+  base: ReviewBase;
   layout: "inline" | "side" | "count";
   focus: string | null;
   hidden: ReadonlySet<string>;
@@ -750,12 +758,24 @@ function rebuild(
   editor: Editor,
   state: EditorState,
   config: ReviewChangesConfig,
-  reference: Reference | null,
+  live: Reference | null,
 ): ReviewState {
   if ("__flowBench" in globalThis) performance.mark("review:rebuild");
-  const docs = loroSyncKey.getState(state)?.docs;
-  if (!docs?.live || !reference) return { ...inactive, config };
-  const { rows, index } = reviewRows(docs, reference.byId, blocksOf(state.doc));
+  const current = blocksOf(state.doc);
+  let reference: Reference;
+  let built: ReturnType<typeof reviewRows>;
+  if (config.base.kind === "text") {
+    // Typing can split, join or retype blocks; pairing again keeps an edit from reading as a removal.
+    const blocks = matchBase(config.base.blocks, current);
+    reference = { blocks, byId: allBlocks(blocks), nesting: nestingOf(blocks) };
+    built = textReviewRows(blocks, current);
+  } else {
+    const docs = loroSyncKey.getState(state)?.docs;
+    if (!docs?.live || !live) return { ...inactive, config };
+    reference = live;
+    built = reviewRows(docs, reference.byId, current);
+  }
+  const { rows, index } = built;
   const decorations = isVisibleReview(config)
     ? DecorationSet.create(state.doc, buildDecorations(editor, state, config, rows, reference))
     : DecorationSet.empty;
@@ -793,8 +813,14 @@ function updateReview(
   const config = meta && "config" in meta ? meta.config : prior.config;
   if (!config) return inactive;
   const { reference, index } = prior;
-  if (!reference || !index || reference === imported || (meta && "refresh" in meta)) {
-    const docs = liveOf(next);
+  if (
+    !reference ||
+    !index ||
+    reference === imported ||
+    (meta && "refresh" in meta) ||
+    config.base !== prior.config?.base
+  ) {
+    const docs = config.base.kind === "live" ? liveOf(next) : null;
     return rebuild(editor, next, config, docs && readReference(docs));
   }
   if (!tr.docChanged) {
@@ -910,7 +936,7 @@ export const ReviewChangesExtension = Extension.create({
               const state = reviewChangesKey.getState(view.state);
               if (state?.reference !== imported) imported = null;
               const config = state?.config;
-              const reference = config ? liveOf(view.state) : null;
+              const reference = config?.base.kind === "live" ? liveOf(view.state) : null;
               if (reference !== watched) {
                 unwatch();
                 watched = reference;

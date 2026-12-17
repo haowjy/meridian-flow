@@ -3,16 +3,20 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import {
   caretReviewRow,
+  LIVE_BASE,
+  type ReviewBase,
   type ReviewChangesConfig,
   type ReviewVerdict,
   reviewChangesKey,
   setReviewChanges,
 } from "@/core/editor/extensions/review-changes/ReviewChangesExtension";
 import type { ReviewRow } from "@/core/editor/extensions/review-changes/review-rows";
+import { parseBase } from "@/core/editor/extensions/review-changes/text-base";
 import { useOptionalDraftReview } from "@/features/draft-review/DraftReviewProvider";
 import {
   landed,
   landingOf,
+  useCompareMode,
   useDraftPage,
   useReviewLayout,
   useReviewMode,
@@ -48,7 +52,17 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   );
   const latest = useRef({ mode, review, hidden });
   latest.current = { mode, review, hidden };
-  const active = page !== null;
+  const compare = useCompareMode();
+  const latestCompare = useRef(compare);
+  latestCompare.current = compare;
+  const compareText = compare?.reference.status === "ready" ? compare.reference.text : null;
+  const compareBase = useMemo<ReviewBase | null>(
+    () =>
+      compareText === null ? null : { kind: "text", blocks: parseBase(editor.schema, compareText) },
+    [compareText, editor],
+  );
+  const compareChange = compare?.changeId ?? null;
+  const active = page !== null || compareBase !== null;
   const reviewing = mode !== null;
 
   const currentRows = () => {
@@ -65,7 +79,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   useEffect(closeIfEmpty, [mode?.listed]);
 
   useEffect(() => {
-    if (!active || !documentId || !draftId || editor.isDestroyed) return;
+    if (!active || !documentId || !draftId || compareBase || editor.isDestroyed) return;
     const visible = (all: readonly ReviewRow[]) => all.filter((row) => !hidden.has(row.id));
     const nextAfter = (row: ReviewRow) => {
       const before = visible(currentRows() ?? []);
@@ -103,6 +117,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
       if (landing) mode.focus(landing.id);
     };
     const config: ReviewChangesConfig = {
+      base: LIVE_BASE,
       layout: reviewing ? layout : "count",
       focus: changeId,
       hidden,
@@ -138,7 +153,47 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     currentListId,
     surface,
     pane,
+    compareBase,
   ]);
+
+  useEffect(() => {
+    if (!compareBase || editor.isDestroyed) return;
+    const settle = (all: readonly ReviewRow[], caretRow?: string) => {
+      const compare = latestCompare.current;
+      if (!compare) return;
+      if (all.length === 0) return compare.close();
+      if (caretRow && caretRow !== compare.changeId) return compare.focus(caretRow);
+      if (!all.some((row) => row.id === compare.changeId)) compare.focus(all[0].id);
+    };
+    let published = false;
+    setReviewChanges(editor.view, {
+      base: compareBase,
+      layout,
+      focus: compareChange,
+      hidden: NO_ROWS,
+      canApply: false,
+      canDiscard: false,
+      press: () => {},
+      focusRow: (id) => latestCompare.current?.focus(id),
+      onRows: (all, caretRow) => {
+        published = true;
+        surface?.publishRows(all);
+        settle(all, caretRow);
+      },
+    });
+    if (!published) {
+      const all = currentRows();
+      if (all) {
+        surface?.publishRows(all);
+        settle(all);
+      }
+    }
+  }, [compareBase, editor, layout, compareChange, surface]);
+
+  useEffect(() => {
+    if (!compareBase) return;
+    return () => surface?.publishRows(null);
+  }, [compareBase, surface]);
 
   useEffect(() => {
     if (!active || editor.isDestroyed) return;
@@ -164,7 +219,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     return () => resize.disconnect();
   }, [editor, surface]);
 
-  const focus = reviewing ? changeId : null;
+  const focus = reviewing ? changeId : compareBase ? compareChange : null;
   useEffect(() => {
     if (!focus || editor.isDestroyed) return;
     const frame = requestAnimationFrame(() => {
@@ -179,4 +234,5 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
 }
 
 const noSubscription = () => () => {};
+const NO_ROWS: ReadonlySet<string> = new Set();
 const zeroSnapshot = () => 0;

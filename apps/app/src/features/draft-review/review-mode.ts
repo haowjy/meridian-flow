@@ -2,6 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { browserStorage } from "@/client/storage/browser-record";
 import type { ReviewRow } from "@/core/editor/extensions/review-changes/review-rows";
 import type { PanePlace } from "@/features/project/pane-place";
+import type { CompareBase } from "@/features/project/routing/project-address";
 import { createPreferenceSubscribers } from "@/lib/preference-subscribers";
 
 export type ReviewMode = {
@@ -14,6 +15,31 @@ export type ReviewMode = {
   close: () => void;
   focus: (changeId: string) => void;
 };
+
+/** A document compared with a text it shares no history with: read-only marks, no presses. */
+export type CompareMode = {
+  projectId: string;
+  documentId: string;
+  base: CompareBase;
+  /** The base column's name, such as "Original (v1.2)". */
+  label: string;
+  reference: CompareReference;
+  changeId: string | null;
+  close: () => void;
+  focus: (changeId: string) => void;
+};
+
+export type CompareReference =
+  | { status: "loading" }
+  | { status: "failed"; missing: boolean }
+  | { status: "ready"; text: string };
+
+const CompareModeContext = createContext<CompareMode | null>(null);
+export const CompareModeProvider = CompareModeContext.Provider;
+
+export function useCompareMode(): CompareMode | null {
+  return useContext(CompareModeContext);
+}
 
 export type DraftPage = { projectId: string; documentId: string; draftId: string; itemKey: string };
 const DraftPageContext = createContext<DraftPage | null>(null);
