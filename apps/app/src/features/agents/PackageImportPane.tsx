@@ -651,10 +651,12 @@ function AlsoInstallsRow({
   const [open, setOpen] = useState(false);
   const name = dependency.title || dependency.name;
   const summary = dependencyCountSummary(dependency.items);
-  const orderedItems = [
-    ...dependency.items.filter((item) => item.kind === "agent"),
-    ...dependency.items.filter((item) => item.kind === "skill"),
-  ];
+  const orderedItems = dependency.items;
+  const agents = dependency.items.filter((item) => item.kind === "agent");
+  const skills = dependency.items.filter((item) => item.kind === "skill");
+  const [kind, setKind] = useState<AgentKind>("agent");
+  const shownKind: AgentKind = agents.length === 0 ? "skill" : skills.length === 0 ? "agent" : kind;
+  const shownItems = shownKind === "agent" ? agents : skills;
   const headerContent = (
     <>
       {orderedItems.length > 0 ? (
@@ -700,24 +702,35 @@ function AlsoInstallsRow({
         </div>
       )}
       {open && orderedItems.length > 0 ? (
-        <ul className="-mt-0.5 flex flex-col gap-2 pr-3.5 pb-2.5 pl-[4.125rem]">
-          {orderedItems.map((item) => {
-            const Icon = item.kind === "agent" ? Bot : BookOpen;
-            return (
-              <li key={`${item.kind}:${item.name}`} className="flex min-w-0 items-start gap-2">
-                <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block wrap-anywhere text-sm text-foreground">{item.name}</span>
-                  {item.description ? (
-                    <span className="mt-0.5 block wrap-anywhere text-xs text-muted-foreground">
-                      {item.description}
-                    </span>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="-mt-0.5 flex flex-col gap-2 pr-3.5 pb-2.5 pl-[4.125rem]">
+          {agents.length > 0 && skills.length > 0 ? (
+            <AgentKindToggle
+              value={kind}
+              onChange={setKind}
+              agentCount={agents.length}
+              skillCount={skills.length}
+              className="max-w-xs"
+            />
+          ) : null}
+          <ul className="flex flex-col gap-2">
+            {shownItems.map((item) => {
+              const Icon = item.kind === "agent" ? Bot : BookOpen;
+              return (
+                <li key={`${item.kind}:${item.name}`} className="flex min-w-0 items-start gap-2">
+                  <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block wrap-anywhere text-sm text-foreground">{item.name}</span>
+                    {item.description ? (
+                      <span className="mt-0.5 block wrap-anywhere text-xs text-muted-foreground">
+                        {item.description}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : null}
     </li>
   );
