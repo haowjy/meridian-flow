@@ -49,7 +49,11 @@ import { openAgentImport, openAgentsManager } from "@/features/agents/agents-man
 import { PackageActionReceipts } from "@/features/agents/PackageActionReceipts";
 import { PackageSave } from "@/features/agents/PackageSave";
 import { PackageUpdate } from "@/features/agents/PackageUpdate";
-import { packageTitleOf, requiringPackageTitles } from "@/features/agents/package-reference";
+import {
+  packageFolderOf,
+  packageTitleOf,
+  requiringPackageTitles,
+} from "@/features/agents/package-reference";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
@@ -246,6 +250,24 @@ export function AgentsSource({
 
   const isLoading = files === null && projectTree === null && userTree === null;
 
+  const activePackage = useMemo(() => {
+    if (!activeDocumentId) return null;
+    const row = allRows.find((entry) => entry.treeFile?.documentId === activeDocumentId);
+    if (row) return { level: row.level, folder: row.folder };
+    for (const [level, tree] of [
+      ["project", projectTree],
+      ["user", userTree],
+    ] as const) {
+      const entry = tree?.findDocument(activeDocumentId);
+      if (!entry) continue;
+      const prefix = `/${agentsRootOf(level).path}/`;
+      if (entry.path.startsWith(prefix)) {
+        return { level, folder: packageFolderOf(entry.path.slice(prefix.length)) };
+      }
+    }
+    return null;
+  }, [activeDocumentId, allRows, projectTree, userTree]);
+
   const headerActions = (
     <>
       {writable && dirtyPackages.length > 1 ? (
@@ -295,7 +317,16 @@ export function AgentsSource({
         </span>
       ) : null}
 
-      <IconButton size="sm" label={t`Manage packages`} onClick={() => openAgentsManager(projectId)}>
+      <IconButton
+        size="sm"
+        label={t`Manage packages`}
+        onClick={() =>
+          openAgentsManager(
+            projectId,
+            activePackage ? { kind: "package", pkg: activePackage } : undefined,
+          )
+        }
+      >
         <Package aria-hidden />
       </IconButton>
 

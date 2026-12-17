@@ -281,90 +281,6 @@ function AgentsManagerDialog({
     return map;
   }, [commands, skillsQuery.skills]);
 
-  const activeSelection: AgentsManagerSelection | null = useMemo(() => {
-    const fallback: AgentsManagerSelection | null = isPhone ? null : { kind: "import" };
-    const selection = state.selection;
-    if (selection?.kind === "import") return selection;
-    if (selection?.kind === "pending") {
-      if (jobs.some((job) => job.id === selection.id)) return selection;
-      const record = commands.find((command) => command.id === selection.id);
-      if (record?.kind === "agent_import") {
-        if (record.state === "sending" && record.body.preview) {
-          return { kind: "package", pkg: record.body.ref };
-        }
-        if (record.state === "done") {
-          const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
-          if (parsed.success && parsed.data.ok) {
-            const pkg = { level: record.body.ref.level, folder: parsed.data.folder };
-            return !files || statusOf(visiblePackages, pkg) ? { kind: "package", pkg } : fallback;
-          }
-        }
-      }
-      return fallback;
-    }
-    if (selection?.kind === "package") {
-      if (!files || statusOf(visiblePackages, selection.pkg)) return selection;
-      const failed = jobs.findLast(
-        (job) =>
-          job.state === "never" &&
-          job.body.ref.level === selection.pkg.level &&
-          job.body.ref.folder === selection.pkg.folder,
-      );
-      if (failed) return { kind: "pending", id: failed.id };
-      const renamed = commands.findLast((command) => {
-        if (
-          command.kind !== "agent_import" ||
-          command.state !== "done" ||
-          command.body.ref.level !== selection.pkg.level ||
-          command.body.ref.folder !== selection.pkg.folder
-        )
-          return false;
-        const parsed = importPackageResponseSchema.safeParse(command.outcome?.result);
-        return parsed.success && parsed.data.ok && parsed.data.folder !== selection.pkg.folder;
-      });
-      if (renamed) {
-        const parsed = importPackageResponseSchema.safeParse(renamed.outcome?.result);
-        if (parsed.success && parsed.data.ok) {
-          const pkg = { level: selection.pkg.level, folder: parsed.data.folder };
-          if (statusOf(visiblePackages, pkg)) return { kind: "package", pkg };
-        }
-      }
-      return fallback;
-    }
-    if (isPhone) return null;
-    const first = projectPackages[0] ?? userPackages[0];
-    if (first) {
-      return { kind: "package", pkg: { level: first.level, folder: first.folder } };
-    }
-    return files ? fallback : null;
-  }, [
-    isPhone,
-    jobs,
-    commands,
-    state.selection,
-    files,
-    visiblePackages,
-    projectPackages,
-    userPackages,
-  ]);
-  const phoneDetail = Boolean(isPhone && activeSelection !== null);
-
-  const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
-
-  const openManagerFile = useShowAgentFile(projectId);
-
-  const select = useCallback(
-    (next: AgentsManagerSelection) => {
-      if (state.selection && sameManagerSelection(state.selection, next)) return;
-      const level =
-        next.kind === "import" && activeSelection?.kind === "package"
-          ? activeSelection.pkg.level
-          : undefined;
-      selectAgentsManagerItem(projectId, next, level);
-    },
-    [activeSelection, projectId, state.selection],
-  );
-
   const railGroups = useMemo<RailGroupData[]>(() => {
     const groups: RailGroupData[] = [];
     for (const [level, packages] of [
@@ -423,6 +339,81 @@ function AgentsManagerDialog({
     }
     return groups;
   }, [jobs, projectPackages, userPackages, filesByPackageKey]);
+
+  const activeSelection: AgentsManagerSelection | null = useMemo(() => {
+    const fallback: AgentsManagerSelection | null = isPhone ? null : { kind: "import" };
+    const selection = state.selection;
+    if (selection?.kind === "import") return selection;
+    if (selection?.kind === "pending") {
+      if (jobs.some((job) => job.id === selection.id)) return selection;
+      const record = commands.find((command) => command.id === selection.id);
+      if (record?.kind === "agent_import") {
+        if (record.state === "sending" && record.body.preview) {
+          return { kind: "package", pkg: record.body.ref };
+        }
+        if (record.state === "done") {
+          const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
+          if (parsed.success && parsed.data.ok) {
+            const pkg = { level: record.body.ref.level, folder: parsed.data.folder };
+            return !files || statusOf(visiblePackages, pkg) ? { kind: "package", pkg } : fallback;
+          }
+        }
+      }
+      return fallback;
+    }
+    if (selection?.kind === "package") {
+      if (!files || statusOf(visiblePackages, selection.pkg)) return selection;
+      const failed = jobs.findLast(
+        (job) =>
+          job.state === "never" &&
+          job.body.ref.level === selection.pkg.level &&
+          job.body.ref.folder === selection.pkg.folder,
+      );
+      if (failed) return { kind: "pending", id: failed.id };
+      const renamed = commands.findLast((command) => {
+        if (
+          command.kind !== "agent_import" ||
+          command.state !== "done" ||
+          command.body.ref.level !== selection.pkg.level ||
+          command.body.ref.folder !== selection.pkg.folder
+        )
+          return false;
+        const parsed = importPackageResponseSchema.safeParse(command.outcome?.result);
+        return parsed.success && parsed.data.ok && parsed.data.folder !== selection.pkg.folder;
+      });
+      if (renamed) {
+        const parsed = importPackageResponseSchema.safeParse(renamed.outcome?.result);
+        if (parsed.success && parsed.data.ok) {
+          const pkg = { level: selection.pkg.level, folder: parsed.data.folder };
+          if (statusOf(visiblePackages, pkg)) return { kind: "package", pkg };
+        }
+      }
+      return fallback;
+    }
+    if (isPhone) return null;
+    const firstTopLevel = railGroups
+      .flatMap((group) => group.items)
+      .find((item) => !item.depth && item.selection.kind === "package");
+    if (firstTopLevel) return firstTopLevel.selection;
+    return files ? fallback : null;
+  }, [isPhone, jobs, commands, state.selection, files, visiblePackages, railGroups]);
+  const phoneDetail = Boolean(isPhone && activeSelection !== null);
+
+  const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
+
+  const openManagerFile = useShowAgentFile(projectId);
+
+  const select = useCallback(
+    (next: AgentsManagerSelection) => {
+      if (state.selection && sameManagerSelection(state.selection, next)) return;
+      const level =
+        next.kind === "import" && activeSelection?.kind === "package"
+          ? activeSelection.pkg.level
+          : undefined;
+      selectAgentsManagerItem(projectId, next, level);
+    },
+    [activeSelection, projectId, state.selection],
+  );
 
   const activePackageStatus =
     activeSelection?.kind === "package"

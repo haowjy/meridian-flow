@@ -220,16 +220,19 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   }, [editor, surface]);
 
   const focus = reviewing ? changeId : compareBase ? compareChange : null;
+  const lastLayout = useRef(layout);
   useEffect(() => {
+    const layoutChanged = lastLayout.current !== layout;
+    lastLayout.current = layout;
     if (!focus || editor.isDestroyed) return;
     const frame = requestAnimationFrame(() => {
       const { view } = editor;
-      if (caretReviewRow(view) === focus) return;
+      if (!layoutChanged && caretReviewRow(view) === focus) return;
       const element = view.dom.querySelector(`[data-review-row="${CSS.escape(focus)}"]`);
       element?.scrollIntoView({ block: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [editor, focus]);
+  }, [editor, focus, layout]);
   return null;
 }
 
