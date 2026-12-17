@@ -940,7 +940,7 @@ export function SourcesBody({
                 key={key}
                 source={key}
                 current={key === source}
-                onSelect={() => follow(key)}
+                onSelect={() => pickSection(key)}
               />
             ))}
           </div>

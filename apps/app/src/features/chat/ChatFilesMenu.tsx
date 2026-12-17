@@ -80,7 +80,11 @@ function FilesDropdown({
   const contentRef = useRef<HTMLDivElement>(null);
   const focusHandoff = useRef(false);
 
-  if (!continuesFrom && !showScratch && !showUploads) return null;
+  if (!continuesFrom && !showScratch && !showUploads) {
+    // Hidden while open (last file deleted): stay closed so the next file doesn't pop it open.
+    if (open) setOpen(false);
+    return null;
+  }
 
   const close = (returnFocusToComposer: boolean) => {
     focusHandoff.current = returnFocusToComposer;
@@ -141,7 +145,6 @@ function FilesDropdown({
           {showScratch ? (
             <MenuScratchSection
               projectId={projectId}
-              threadId={threadId}
               scratch={scratch}
               onPicked={() => close(false)}
             />
