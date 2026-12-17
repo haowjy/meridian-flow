@@ -495,7 +495,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "work",
         description:
-          "Manage this Space's Works, drafts, and this chat's write target. In a chat, changing the Work or write target ends this reply and starts a new reply on the new target to carry on.",
+          "Manage this Space's Works, drafts, and this chat's write target. In a chat, switch and write_into change where this chat writes; the result says when that applies.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
       input: WorkCommandSchema,

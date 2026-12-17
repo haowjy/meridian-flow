@@ -80,13 +80,14 @@ export interface ToolExecutionContext {
   request?: RequestToolHandlerContext["request"];
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeTargetApplies?: WriteTargetApplies;
+  writeTargetApplies?: "immediate" | "next_reply";
+  // Set by the in-run loop: a write-target change ends this turn and the run carries on in a
+  // successor turn on the new target, so tool text must not say "from the next reply".
+  continuesInRun?: boolean;
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   held?: ResolvedToolSurface;
 }
-
-export type WriteTargetApplies = "immediate" | "retarget_reply" | "next_reply";
 
 export interface ToolExecutionResult {
   toolCallId: string;
@@ -124,7 +125,10 @@ export interface ToolHandlerContext {
   }) => void;
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeTargetApplies?: WriteTargetApplies;
+  writeTargetApplies?: "immediate" | "next_reply";
+  // Set by the in-run loop: a write-target change ends this turn and the run carries on in a
+  // successor turn on the new target, so tool text must not say "from the next reply".
+  continuesInRun?: boolean;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
   held?: ResolvedToolSurface;

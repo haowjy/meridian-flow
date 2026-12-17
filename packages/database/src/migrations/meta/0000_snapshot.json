@@ -1725,7 +1725,7 @@
         },
         "thread_inbox_messages_body_valid": {
           "name": "thread_inbox_messages_body_valid",
-          "value": "(CASE WHEN \"thread_inbox_messages\".\"intent\" = 'control' THEN (\"thread_inbox_messages\".\"body\"->>'kind' IN ('compact','ask_resolved','target_changed')) ELSE \"thread_inbox_messages\".\"body\"->>'kind' IN ('text','context') END) IS TRUE"
+          "value": "(CASE WHEN \"thread_inbox_messages\".\"intent\" = 'control' THEN (\"thread_inbox_messages\".\"body\"->>'kind' IN ('compact','ask_resolved')) ELSE \"thread_inbox_messages\".\"body\"->>'kind' IN ('text','context') END) IS TRUE"
         }
       },
       "isRLSEnabled": false

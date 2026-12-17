@@ -435,6 +435,7 @@ export function createToolExecutor(
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),
         writeTargetApplies: ctx.writeTargetApplies ?? "next_reply",
+        ...(ctx.continuesInRun ? { continuesInRun: true } : {}),
         ...(ctx.model ? { model: ctx.model } : {}),
         emitOutputDelta: ctx.emitOutputDelta
           ? (chunk) => ctx.emitOutputDelta?.(call.id, chunk)

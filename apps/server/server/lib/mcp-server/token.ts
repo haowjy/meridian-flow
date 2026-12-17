@@ -2,7 +2,6 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import type { ProjectId, UserId } from "@meridian/contracts";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
-import type { WriteTargetApplies } from "../../domains/runtime/tools/types.js";
 
 export interface FlowMcpScope {
   userId: UserId;
@@ -10,7 +9,6 @@ export interface FlowMcpScope {
   threadId: ThreadId;
   turnId: TurnId;
   workBinding?: ThreadWorkBinding;
-  writeTargetApplies?: WriteTargetApplies;
 }
 
 export interface FlowMcpTokens {

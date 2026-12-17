@@ -101,7 +101,6 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   }
   if (command === "write_into" && isObject(value) && typeof value.outcome === "string") {
     const immediate = value.applies === "immediate";
-    const retarget = value.applies === "retarget_reply";
     const pinnedTarget =
       !immediate && typeof value.pinnedTarget === "string" ? value.pinnedTarget : null;
     const timing = immediate
@@ -109,20 +108,28 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       : pinnedTarget
         ? `Applies from the next reply; this reply still writes to ${pinnedTarget}.`
         : "Applies from the next reply.";
+    if (value.continuesInRun === true) {
+      const label =
+        value.outcome === "work_moved"
+          ? `${workDestination(value)}, ${typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply"}`
+          : typeof value.targetLabel === "string"
+            ? value.targetLabel
+            : "Auto-apply";
+      const created = value.outcome === "created" ? `Created ${label}. ` : "";
+      return [`${created}${carryOn(label)}`, draftLabelLine(value.draftLabels)]
+        .filter(Boolean)
+        .join("\n");
+    }
     if (value.outcome === "no_work") {
       return pinnedTarget
         ? `${noWorkDraftsMessage("this chat")} This reply still writes to ${pinnedTarget}.`
         : noWorkDraftsMessage("this chat");
     }
     if (value.outcome === "created" && typeof value.targetLabel === "string") {
-      return retarget
-        ? `Created ${value.targetLabel} and set this chat's write target to ${value.targetLabel}. This reply is ending; a new reply is starting on ${value.targetLabel} so you can carry on there. Stop here and leave the rest of the task for that reply.`
-        : `Created ${value.targetLabel} and set this chat's write target to ${value.targetLabel}. ${timing}`;
+      return `Created ${value.targetLabel} and set this chat's write target to ${value.targetLabel}. ${timing}`;
     }
     if (value.outcome === "switched" && typeof value.targetLabel === "string") {
-      return retarget
-        ? `This chat's write target is now ${value.targetLabel}. This reply is ending; a new reply is starting on ${value.targetLabel} so you can carry on there. Stop here and leave the rest of the task for that reply.`
-        : `This chat's write target is now ${value.targetLabel}. ${timing}`;
+      return `This chat's write target is now ${value.targetLabel}. ${timing}`;
     }
     if (value.outcome === "unchanged" && typeof value.targetLabel === "string") {
       return pinnedTarget
@@ -137,12 +144,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       return `This Work is archived, so this chat stays on ${current}${diverted}.`;
     }
     if (value.outcome === "work_moved") {
-      const destination =
-        typeof value.workHandle === "string" && typeof value.workName === "string"
-          ? `${JSON.stringify(value.workName)} (${value.workHandle})`
-          : typeof value.workName === "string"
-            ? JSON.stringify(value.workName)
-            : "another Work";
+      const destination = workDestination(value);
       const current =
         typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
       const targetPart = immediate
@@ -201,6 +203,11 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
     const destTarget = targetLabel ?? "Auto-apply";
     const archived = value.archived === true;
+    if (value.continuesInRun === true) {
+      return [carryOn(`${destination}, ${destTarget}`), draftLabelLine(value.draftLabels)]
+        .filter(Boolean)
+        .join("\n");
+    }
     if (!immediate) {
       if (value.changed === false) {
         if (pinnedTarget) {
@@ -214,14 +221,6 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         return [
           `This chat's current Work is still ${current}.`,
           writeTargetLine(targetLabel, archived),
-          draftLabelLine(value.draftLabels),
-        ]
-          .filter(Boolean)
-          .join("\n");
-      }
-      if (value.applies === "retarget_reply") {
-        return [
-          `Switched this chat to ${destination} on ${destTarget}. This reply is ending; a new reply is starting there so you can carry on. Stop here and leave the rest of the task for that reply.`,
           draftLabelLine(value.draftLabels),
         ]
           .filter(Boolean)
@@ -254,6 +253,18 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   }
   if (isObject(value) && typeof value.message === "string") return value.message;
   return JSON.stringify(value);
+}
+
+function carryOn(target: string): string {
+  return `This chat now writes to ${target}. Calls after this one in the batch were skipped; carry on with the task, and your edits go to ${target}.`;
+}
+
+function workDestination(value: JsonObject): string {
+  return typeof value.workHandle === "string" && typeof value.workName === "string"
+    ? `${JSON.stringify(value.workName)} (${value.workHandle})`
+    : typeof value.workName === "string"
+      ? JSON.stringify(value.workName)
+      : "another Work";
 }
 
 function draftLabelLine(labels: JsonValue | undefined): string | undefined {

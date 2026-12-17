@@ -6,7 +6,7 @@ import type {
 } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
-import { isAskResolved, isTargetChanged } from "../loop/lifecycle/next-inbox-work.js";
+import { isAskResolved } from "../loop/lifecycle/next-inbox-work.js";
 import type {
   LineageCancellation,
   LineageCancelled,
@@ -71,8 +71,7 @@ export function createLineageCancellation(deps: {
             (row.provenance.kind === "agent" ||
               (reach.kind === "deleted" && row.provenance.kind === "child"))) ||
           (row.provenance.kind === "child" && targetSet.has(row.provenance.threadId)) ||
-          (isAskResolved(row) && claimedIds.has(row.body.askId)) ||
-          (isTargetChanged(row) && (reach.kind === "deleted" || fenced.has(id)));
+          (isAskResolved(row) && claimedIds.has(row.body.askId));
         for (const id of locked)
           await deps.delivery.withThreadLock(id, async (scope) => {
             const pending = await deps.delivery.selectPending(id);

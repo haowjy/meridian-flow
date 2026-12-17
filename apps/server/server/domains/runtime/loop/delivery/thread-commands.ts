@@ -84,13 +84,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
   }
   async function cancelUnclaimedQueuedCompactions(
     threadId: ThreadId,
-    options?: {
-      maxSeq?: number;
-      ackAskResolved?: boolean;
-      ackTargetChanged?: boolean;
-      seenExecutionId?: string | null;
-      hasLaterWriterRows?: boolean;
-    },
+    options?: { maxSeq?: number; ackAskResolved?: boolean },
   ) {
     const pending = await inbox.selectPending(threadId);
     const compactControls = pending.filter(
@@ -105,21 +99,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
           .filter((row) => row.intent === "control" && row.body.kind === "ask_resolved")
           .map((row) => row.id)
       : [];
-    const targetChangedIds = options?.ackTargetChanged
-      ? pending
-          .filter(
-            (row) =>
-              row.intent === "control" &&
-              row.body.kind === "target_changed" &&
-              (options.maxSeq === undefined ||
-                row.seq <= options.maxSeq ||
-                (options.seenExecutionId != null &&
-                  row.body.fromExecutionId === options.seenExecutionId) ||
-                !options.hasLaterWriterRows),
-          )
-          .map((row) => row.id)
-      : [];
-    const controlIdsToAck = [...compactControlIds, ...askResolvedIds, ...targetChangedIds];
+    const controlIdsToAck = [...compactControlIds, ...askResolvedIds];
     if (controlIdsToAck.length > 0) {
       await ports.ack(threadId, controlIdsToAck, null);
     }
@@ -230,10 +210,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       await store.cancelExecution(threadId, decision.cancelExecutionId);
       ports.onExecutionCancelled?.(threadId, decision.cancelExecutionId);
     }
-    await cancelUnclaimedQueuedCompactions(threadId, {
-      ackAskResolved: true,
-      ackTargetChanged: true,
-    });
+    await cancelUnclaimedQueuedCompactions(threadId, { ackAskResolved: true });
     const claimedAsks = await repos.asks.cancelLiveAndOwedForThread(threadId);
     if (claimedAsks.length > 0) {
       const now = toIsoString(new Date());
@@ -272,7 +249,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       scope: HandBackScopeFacts;
       decide(facts: StopFacts): StopDecision;
       cancelQueuedCompactsThrough?: number;
-      seenExecutionId?: string | null;
     },
   ) {
     return threadLock.withThreadLock(threadId, async () => {
@@ -304,20 +280,8 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       }
       await stripFromReceipt(threadId, [...decision.handBack, ...decision.suspend], facts.receipt);
       if (input.cancelQueuedCompactsThrough !== undefined) {
-        const seenScope = input.scope.kind === "seen" ? input.scope : null;
-        const hasLaterWriterRows =
-          seenScope !== null &&
-          facts.rows.some(
-            (row) =>
-              row.seq > seenScope.seenThrough &&
-              !seenScope.mine.includes(row.id) &&
-              row.handedBackBy === null,
-          );
         await cancelUnclaimedQueuedCompactions(threadId, {
           maxSeq: input.cancelQueuedCompactsThrough,
-          ackTargetChanged: true,
-          seenExecutionId: input.seenExecutionId,
-          hasLaterWriterRows,
         });
       }
       if (decision.cancelExecutionId)
@@ -459,7 +423,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
             mine: request.mine,
           }),
         cancelQueuedCompactsThrough: request.seenThrough,
-        seenExecutionId: request.seenExecutionId,
       });
       return { applied, response: { threadId, ...result } };
     },

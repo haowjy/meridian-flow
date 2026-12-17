@@ -118,6 +118,7 @@ export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<s
 export type ChatDraftIntent = DraftId | null | { kind: "fresh" };
 
 export type DraftReferenceResolution =
+  | { kind: "auto" }
   | { kind: "no_work" }
   | { kind: "fresh"; intent: { kind: "fresh" }; currentLabel: string | null }
   | {
@@ -148,16 +149,19 @@ export async function resolveDraftReference(
     reference: string | number;
   },
 ): Promise<DraftReferenceResolution> {
-  if (!input.workId) return { kind: "no_work" };
-  const [work] = await currentDrizzleDb(db)
-    .select({ isNoWork: works.isNoWork })
-    .from(works)
-    .where(eq(works.id, input.workId));
-  if (!work || work.isNoWork) return { kind: "no_work" };
-  const workDrafts = await workDraftSummaries(db, input.workId);
+  const workId = input.workId;
+  const [work] = workId
+    ? await currentDrizzleDb(db)
+        .select({ isNoWork: works.isNoWork })
+        .from(works)
+        .where(eq(works.id, workId))
+    : [];
+  const workDrafts = workId && work && !work.isNoWork ? await workDraftSummaries(db, workId) : null;
+  const match = matchDraftReference(input.reference, workDrafts ?? []);
+  if (match.kind === "auto") return { kind: "auto" };
+  if (workDrafts === null) return { kind: "no_work" };
   const current = workDrafts.find((draft) => draft.id === input.currentDraftId) ?? null;
   const currentLabel = current ? modelDraftLabel(current) : null;
-  const match = matchDraftReference(input.reference, workDrafts);
   if (match.kind === "fresh") {
     return { kind: "fresh", intent: { kind: "fresh" }, currentLabel };
   }

@@ -10,7 +10,12 @@ import {
   runAgentLoop,
 } from "@meridian-flow/runtime/loop";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
-import { readThreadActivity, ThreadConversationContextError } from "../../../threads/index.js";
+import {
+  nextTurnPosition,
+  readThreadActivity,
+  ThreadConversationContextError,
+  writeTargetSwitchMetadata,
+} from "../../../threads/index.js";
 import type { ComputedModelCost } from "../../costing/pricing.js";
 import {
   creditsExhaustedError,
@@ -31,11 +36,7 @@ import {
 import { failCompactionSuccessor } from "../compaction/compaction-successor.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import { hasUncompactedCompactionNotes } from "../compaction/notes-step.js";
-import {
-  currentTurnKind,
-  readCompactionTrigger,
-  readTargetChangeHops,
-} from "../controls/local-turn.js";
+import { createLocalTurn, currentTurnKind, readCompactionTrigger } from "../controls/local-turn.js";
 import {
   byoCachePartition,
   FLOW_CACHE_PARTITION,
@@ -63,7 +64,7 @@ import {
 } from "../lifecycle/runner-selection.js";
 import { settleSummaryResponses } from "../lifecycle/settle-summary-responses.js";
 import { toolPolicyDenial } from "../permissions/index.js";
-import { MAX_TARGET_CHANGE_CONTINUATIONS, type ThreadPhase } from "../ports.js";
+import type { ThreadPhase } from "../ports.js";
 import {
   createPrefixCacheStateService,
   linkWindowSeconds,
@@ -232,10 +233,11 @@ export async function executeLoop({
   let runnerHandoff: Extract<ExecuteLoopResult, { kind: "handoff" }> | undefined;
   let yieldRequested = false;
   let continuingTask = false;
+  // A tool call moved this chat's write target: the next boundary completes this turn and
+  // starts a successor turn pinned to the chat's live target.
+  let retargetPending = false;
   let iteration = 0;
-  let pendingCompletion:
-    | { cause: TerminalCause; compactIfWarned: boolean; continueOnTarget?: boolean }
-    | undefined;
+  let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
   let compactionOverflow = false;
   let retriedContextOverflow = false;
 
@@ -243,11 +245,13 @@ export async function executeLoop({
     overflow = false,
     inRunContinuation = false,
     completingReply = false,
+    retarget = false,
   ): DeliveryBoundary {
     return {
       lease: input.lease,
       currentTurn: currentTurn,
       completing: completingReply,
+      ...(retarget ? { retarget: true } : {}),
       ...(preferredSuccessorTurnId ? { preferredSuccessorTurnId } : {}),
       ...(carriedReservedFor.length > 0
         ? { carriedReservedForUserTurnIds: carriedReservedFor }
@@ -296,7 +300,13 @@ export async function executeLoop({
         }),
       prepareNextContext: async (drain, _current, selection) => {
         const payer = activePayer();
-        if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
+        if (
+          !overflow &&
+          !retarget &&
+          preparedContext &&
+          drain.turns.length === 0 &&
+          drain.blocks.length === 0
+        ) {
           const modelId =
             preparedContext.resolvedModel?.id ?? preparedContext.generateRequest.model;
           return {
@@ -312,8 +322,9 @@ export async function executeLoop({
         const latestUserTurn =
           [...drain.turns].reverse().find((turn) => turn.role === "user") ??
           [...allTurns].reverse().find((turn) => turn.role === "user");
-        const replyBinding: ThreadWorkBinding | undefined = currentTurn.workId
-          ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
+        const pinned = retarget ? selection.thread : currentTurn;
+        const replyBinding: ThreadWorkBinding | undefined = pinned.workId
+          ? { workId: pinned.workId, draftId: pinned.draftId }
           : undefined;
         const prepared = await prepareBoundaryRequest({
           deps,
@@ -340,6 +351,27 @@ export async function executeLoop({
         });
         const nextModelId =
           prepared.assembled.resolvedModel?.id ?? prepared.assembled.generateRequest.model;
+        if (retarget && pinned.draftId !== currentTurn.draftId) {
+          const prev = prepared.turns.at(-1) ?? drain.turns.at(-1) ?? allTurns.at(-1) ?? null;
+          const divider = createLocalTurn({
+            threadId: input.threadId,
+            position: nextTurnPosition(prev),
+            prevTurnId: (prev?.id as TurnId | undefined) ?? null,
+            role: "system",
+            origin: "system",
+            status: "complete",
+            metadata: writeTargetSwitchMetadata({
+              draftId: pinned.draftId,
+              draftLabel: pinned.draftId
+                ? ((await deps.workContext.readBinding(input.threadId, replyBinding)).draftLabel ??
+                  null)
+                : null,
+            }),
+          });
+          divider.completedAt = divider.createdAt;
+          prepared.turns.push(divider);
+          prepared.events.push({ type: "turn.created", turn: divider });
+        }
         return {
           events: prepared.events,
           turns: prepared.turns,
@@ -553,7 +585,6 @@ export async function executeLoop({
         thread.kind !== "subagent" &&
         hasUncompactedCompactionNotes(allTurns);
       if (completion && !postReplyCompaction) {
-        const targetChangeHops = readTargetChangeHops(currentTurn.metadata);
         const closed = await deps.delivery.close({
           lease: input.lease,
           turnId: currentTurn.id,
@@ -561,23 +592,7 @@ export async function executeLoop({
           cause: completion.cause,
           localCancellation: () => (isCancelled() ? abortTerminal(input.signal) : null),
           settleSummaryResponses: () => settlePendingSummary(),
-          continueOnPending: !completion.continueOnTarget,
-          ...(completion.continueOnTarget
-            ? {
-                enqueueOnSuccess: {
-                  intent: "control" as const,
-                  provenance: { kind: "system" as const, source: "target_changed" },
-                  body: {
-                    kind: "target_changed" as const,
-                    fromTurnId: currentTurn.id,
-                    fromExecutionId: input.lease.executionId,
-                    hops: targetChangeHops + 1,
-                    payer: activePayer(),
-                  },
-                  idempotencyKey: `target-changed:${currentTurn.id}`,
-                },
-              }
-            : {}),
+          continueOnPending: true,
         });
         if (closed.kind === "completed") {
           currentTurn = closed.completion.turn;
@@ -598,10 +613,17 @@ export async function executeLoop({
       }
       let drain = queuedDrain;
       if (!drain) {
+        const retarget = retargetPending;
         const adopted = await deps.delivery.advanceBoundary(
-          boundaryInput(compactionOverflow, iteration > 0 && !completion, postReplyCompaction),
+          boundaryInput(
+            compactionOverflow,
+            iteration > 0 && !completion && !retarget,
+            postReplyCompaction,
+            retarget,
+          ),
         );
         compactionOverflow = false;
+        retargetPending = false;
         if (completion && !adopted.split) {
           await closeRun(completion.cause);
           return stop;
@@ -964,16 +986,13 @@ export async function executeLoop({
         if (isCancelled()) return cancelled();
 
         const modelRoute = { model: result.model, provider: result.provider };
-        const canRetargetReply =
-          thread.kind !== "subagent" &&
-          readTargetChangeHops(currentTurn.metadata) < MAX_TARGET_CHANGE_CONTINUATIONS;
-        let targetChangedTriggered = false;
         const batchOutcomes: ToolDispatchOutcome[] = [];
+        let retargetedTo: string | null = null;
         for (const { response: _, ...call } of calls) {
           if (isCancelled()) return cancelled();
 
-          if (targetChangedTriggered) {
-            const persistedSkip = await persistToolResult({
+          if (retargetedTo !== null) {
+            const skipped = await persistToolResult({
               deps,
               delivery: deps.delivery,
               lease: input.lease,
@@ -984,14 +1003,14 @@ export async function executeLoop({
               content: [
                 {
                   type: "text",
-                  text: "Skipped because the write target just changed; this reply is ending and a new reply is starting on the new target so you can carry on there.",
+                  text: `Skipped: the write target changed to ${retargetedTo} before this call ran. Run it again if you still need it.`,
                 },
               ],
-              result: { skipped: true, reason: "target_changed" },
+              result: { skipped: true, reason: "write_target_changed" },
               isError: false,
             });
-            blockSeq = persistedSkip.nextSequence;
-            allBlocks.push(persistedSkip.block);
+            blockSeq = skipped.nextSequence;
+            allBlocks.push(skipped.block);
             await ctx.emit({
               type: "tool.start",
               callId: call.id,
@@ -1066,7 +1085,7 @@ export async function executeLoop({
               workBinding: currentTurn.workId
                 ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
                 : built.workBinding,
-              writeTargetApplies: canRetargetReply ? "retarget_reply" : "next_reply",
+              continuesInRun: thread.kind !== "subagent",
               responseId,
               threadId: input.threadId,
               currentTurn,
@@ -1093,27 +1112,22 @@ export async function executeLoop({
             isError: dispatched.kind === "completed" && isErrorResult(dispatched.block),
           });
           batchOutcomes.push(dispatched);
-          if (dispatched.kind === "completed" && dispatched.end?.cause === "target_changed") {
-            targetChangedTriggered = true;
-          }
+          const changedTo =
+            dispatched.kind === "completed" ? dispatched.metadata?.targetChangedTo : undefined;
+          if (typeof changedTo === "string") retargetedTo = changedTo;
         }
         const batchDisposition = reduceToolBatch(batchOutcomes);
         if (isCancelled()) return cancelled();
 
         if (batchDisposition.kind === "end") {
+          // An ask ends the run; its answer resumes through run start, which pins the live target.
           if (batchDisposition.cause === "asked") {
             await closeRun({ kind: "asked", askId: batchDisposition.askId });
             return { kind: "suspend", outcome: undefined };
           }
-          if (batchDisposition.cause === "target_changed") {
-            pendingCompletion = {
-              cause: { kind: "success", finishReason: "end_turn" },
-              compactIfWarned: false,
-              continueOnTarget: true,
-            };
-          } else {
-            pendingCompletion = { cause: completeTerminal(result), compactIfWarned: false };
-          }
+          pendingCompletion = { cause: completeTerminal(result), compactIfWarned: false };
+        } else if (retargetedTo !== null) {
+          retargetPending = true;
         }
         return { kind: "continue" };
       } finally {

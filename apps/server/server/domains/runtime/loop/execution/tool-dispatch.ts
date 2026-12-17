@@ -28,7 +28,6 @@ import type {
   ToolCallInput,
   ToolExecutionContext,
   ToolExecutor,
-  WriteTargetApplies,
 } from "../../tools/index.js";
 import type { RunLoopDelivery } from "../delivery/runtime-delivery.js";
 import {
@@ -60,7 +59,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 export interface ToolDispatchContext extends Pick<ToolExecutionContext, "modelRoute"> {
   held: NonNullable<ToolExecutionContext["held"]>;
   workBinding?: ThreadWorkBinding;
-  writeTargetApplies?: WriteTargetApplies;
+  continuesInRun?: boolean;
   thread: Thread;
   lease: Lease;
   agentSlug: string | null;
@@ -81,7 +80,7 @@ export type CompletedToolOutcome = {
   kind: "completed";
   block: Block;
   metadata?: Record<string, unknown>;
-  end?: { cause: "success" | "target_changed" };
+  end?: { cause: "success" };
 };
 
 export type ToolDispatchOutcome = CompletedToolOutcome | { kind: "deferred"; askId: string };
@@ -90,7 +89,7 @@ export type ToolDispatchResult = ToolDispatchOutcome | { kind: "cancelled" };
 
 export type BatchDisposition =
   | { kind: "continue" }
-  | { kind: "end"; cause: "success" | "target_changed" }
+  | { kind: "end"; cause: "success" }
   | { kind: "end"; cause: "asked"; askId: string };
 
 export function reduceToolBatch(outcomes: readonly ToolDispatchOutcome[]): BatchDisposition {
@@ -368,7 +367,7 @@ export async function dispatchToolCall(
       held: ctx.held,
       modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,
-      ...(ctx.writeTargetApplies ? { writeTargetApplies: ctx.writeTargetApplies } : {}),
+      ...(ctx.continuesInRun ? { continuesInRun: true } : {}),
       commandOwner: {
         accountId: ctx.thread.userId as UserId,
         projectId: ctx.thread.projectId as ProjectId,
@@ -462,11 +461,9 @@ export async function dispatchToolCall(
 
   const resultBlock = persistedToolResult.block;
   const resultMetadata = execResult.metadata;
-  const targetChanged = resultMetadata?.targetChanged === true;
   return {
     kind: "completed",
     block: resultBlock,
-    ...(targetChanged ? { end: { cause: "target_changed" as const } } : {}),
     ...(resultMetadata
       ? {
           metadata: {

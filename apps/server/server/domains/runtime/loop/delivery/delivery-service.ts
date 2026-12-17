@@ -434,6 +434,7 @@ export function createRuntimeDelivery(
       prepared,
       runnerKind,
       split:
+        input.retarget ||
         input.current.kind === "placeholder" ||
         prepared.compaction?.kind === "compact" ||
         !!preparationFailure ||
@@ -588,8 +589,8 @@ export function createRuntimeDelivery(
             ),
             prevTurnId: leaf,
             runnerKind: adoption.runnerKind,
-            workId: currentTurn.workId,
-            draftId: currentTurn.draftId,
+            workId: (input.retarget ? adoption.selection.thread : currentTurn).workId,
+            draftId: (input.retarget ? adoption.selection.thread : currentTurn).draftId,
             identity: {
               executionId: lease.executionId,
               reservedForUserTurnIds: [
@@ -729,7 +730,7 @@ export function createRuntimeDelivery(
       lease: input.lease,
       select: () =>
         selectForPreparation(input.lease.threadId, "boundary", {
-          currentTurn: input.currentTurn,
+          ...(input.retarget ? {} : { currentTurn: input.currentTurn }),
           completing: input.completing,
         }),
       signal: input.signal,
@@ -1139,9 +1140,6 @@ export function createRuntimeDelivery(
           cause,
           receipt,
         );
-        if (input.enqueueOnSuccess && cause.kind === "success") {
-          await inbox.enqueue({ threadId, ...input.enqueueOnSuccess });
-        }
         return { kind: "completed" as const, completion };
       });
     },

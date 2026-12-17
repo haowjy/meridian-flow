@@ -46,18 +46,21 @@ export function modelDraftLabel(draft: Pick<WorkDraft, "name" | "number">): stri
 }
 
 export type DraftReferenceMatch<D extends Pick<WorkDraft, "id" | "number" | "name">> =
+  | { kind: "auto" }
   | { kind: "fresh" }
   | { kind: "matched"; draft: D }
   | { kind: "ambiguous"; matches: D[] }
   | { kind: "not_found" };
 
 const DRAFT_NUMBER_PATTERN = /^(?:draft\s*)?#?(\d+)$/i;
+const AUTO_APPLY_ALIASES = new Set(["auto", "auto-apply", "live", "direct"]);
 
 export function matchDraftReference<D extends Pick<WorkDraft, "id" | "number" | "name">>(
   reference: string | number,
   drafts: readonly D[],
 ): DraftReferenceMatch<D> {
   const raw = String(reference).trim();
+  if (AUTO_APPLY_ALIASES.has(raw.toLowerCase())) return { kind: "auto" };
   if (raw.toLowerCase() === "new") return { kind: "fresh" };
   const numberMatch = DRAFT_NUMBER_PATTERN.exec(raw);
   if (numberMatch) {

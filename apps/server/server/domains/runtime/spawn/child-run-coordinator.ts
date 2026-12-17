@@ -218,35 +218,27 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         let explicitDraft: ChatDraftIntent | undefined;
         let parentMayHaveDrafts = parentWorkId !== undefined;
         if (input.draft !== undefined) {
-          const rawDraft = String(input.draft).trim().toLowerCase();
-          if (
-            rawDraft === "auto" ||
-            rawDraft === "auto-apply" ||
-            rawDraft === "live" ||
-            rawDraft === "direct"
-          ) {
+          const resolved = await deps.resolveDraftReference({
+            workId: parentWorkId,
+            currentDraftId: parentDraftId,
+            reference: input.draft,
+          });
+          if (resolved.kind === "auto") {
             explicitDraft = null;
+          } else if (resolved.kind === "no_work") {
+            parentMayHaveDrafts = false;
+            explicitDraft = null;
+            draftWarning = noWorkDraftsMessage("the subagent");
+          } else if (resolved.kind === "fresh") {
+            explicitDraft = resolved.intent;
+          } else if (resolved.kind === "matched") {
+            explicitDraft = resolved.intent;
+          } else if (resolved.kind === "ambiguous") {
+            const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
+            draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
           } else {
-            const resolved = await deps.resolveDraftReference({
-              workId: parentWorkId,
-              currentDraftId: parentDraftId,
-              reference: input.draft,
-            });
-            if (resolved.kind === "no_work") {
-              parentMayHaveDrafts = false;
-              explicitDraft = null;
-              draftWarning = noWorkDraftsMessage("the subagent");
-            } else if (resolved.kind === "fresh") {
-              explicitDraft = resolved.intent;
-            } else if (resolved.kind === "matched") {
-              explicitDraft = resolved.intent;
-            } else if (resolved.kind === "ambiguous") {
-              const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
-              draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
-            } else {
-              const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
-              draftWarning = draftNotFoundMessage(resolved.requested, stay);
-            }
+            const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
+            draftWarning = draftNotFoundMessage(resolved.requested, stay);
           }
         }
         const placement = inheritedPlacement({
