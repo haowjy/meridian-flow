@@ -11,9 +11,10 @@ import {
   createFetchBudget,
   createGithubPackageFetcher,
   createInMemoryAgentRevisionStore,
-  createPackageFetchCache,
+  createInMemoryPackageStore,
   createPackageLevels,
   createPackageWorkspace,
+  createStoredPackageFetcher,
   FETCH_LIMITS,
   FetchBudgetError,
   type FetchLimits,
@@ -229,8 +230,8 @@ const workspace = createPackageWorkspace({
   models,
   modelsForUser: async () => models,
 });
-const cache = createPackageFetchCache();
-const cached = cache(fetcher, "writer-one");
+const packageStore = createInMemoryPackageStore();
+const cached = createStoredPackageFetcher({ store: packageStore, upstream: fetcher });
 const userId = "writer";
 const projectId = "project";
 const source = (repo: string) => `https://github.com/example/${repo}`;
@@ -378,13 +379,13 @@ assert.deepEqual(
   ),
 );
 assert.equal(taggedDownloads, 1);
-await cache(fetcher, "writer-two").fetchTree(
+await createStoredPackageFetcher({ store: packageStore, upstream: fetcher }).fetchTree(
   { url: source("tagged"), revision: tagged.revision },
   createFetchBudget(),
 );
-assert.equal(taggedDownloads, 2);
+assert.equal(taggedDownloads, 1);
 console.log(
-  "inspect selected v2.10.0 without writes; reviewed Import reused the credential's cached tree",
+  "inspect selected v2.10.0 without writes; reviewed Import and second fetcher reused the stored tree",
 );
 console.log(
   "project Import kept a hand-made folder, converged on one package, and added the second skill",

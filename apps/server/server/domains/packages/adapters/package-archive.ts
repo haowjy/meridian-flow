@@ -2,6 +2,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { SKIPPED_DIRECTORIES } from "@meridian/contracts/agents";
+import { normalizeSegments } from "../domain/package-tree-digest.js";
 import {
   type DroppedEntry,
   type FetchBudget,
@@ -10,21 +11,9 @@ import {
 } from "../ports/package-fetcher.js";
 import { readTar } from "./tar-reader.js";
 
-const ARCHIVE_NAME = /\.(zip|tar(\.[a-z0-9]+)?|tgz)$/i;
+export { normalizeSegments };
 
-export function normalizeSegments(raw: string, what: string): string[] {
-  if (raw.startsWith("/") || raw.includes("\0")) {
-    throw new PackageFetchError("path-refused", `${what} is not a relative path: ${raw}`);
-  }
-  const segments: string[] = [];
-  for (const segment of raw.split("/")) {
-    if (segment === "..") {
-      throw new PackageFetchError("path-refused", `${what} leaves its root: ${raw}`);
-    }
-    if (segment !== "" && segment !== ".") segments.push(segment);
-  }
-  return segments;
-}
+const ARCHIVE_NAME = /\.(zip|tar(\.[a-z0-9]+)?|tgz)$/i;
 
 export const isSkippedPackagePath = (segments: readonly string[]) =>
   segments.slice(0, -1).some((segment) => SKIPPED_DIRECTORIES.has(segment)) ||

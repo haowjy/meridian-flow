@@ -13,6 +13,7 @@ export type RequestOptions = {
   maxResponseBytes?: number;
   signal?: AbortSignal;
   rawBody?: { bytes: Uint8Array; contentType: string };
+  headers?: Record<string, string>;
 };
 
 export type ResponseDecoder<T> = (body: string, request: string) => T;
@@ -202,6 +203,7 @@ export function createSession(input: {
       headers: {
         ...(input.cookie ? { cookie: input.cookie } : {}),
         ...(options.rawBody ? { "content-type": options.rawBody.contentType } : {}),
+        ...options.headers,
       },
       ...(options.rawBody
         ? { body: options.rawBody.bytes }

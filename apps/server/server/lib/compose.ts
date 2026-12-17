@@ -111,24 +111,34 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import curatedMarketplaceEntries from "../domains/packages/curated.json" with { type: "json" };
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  type CuratedPackageEntry,
+  checkPackageUpdates,
   createAgentCommandHistory,
   createAgentCommands,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
+  createDrizzleMarketplaceStore,
+  createDrizzlePackageStore,
   createGithubPackageFetcher,
-  createPackageFetchCache,
+  createMarketplacePublisher,
   createPackageLevels,
-  createPackageUpdateCheck,
+  createPackageSourceRouter,
   createPackageWorkspace,
+  createStoredPackageFetcher,
   createWritingPackInstaller,
+  type MarketplacePublisher,
   type PackageAction,
+  type PackageStoreEvent,
   type PackageUpload,
   type PackageWorkspace,
   readUploadedPackage,
   reconcilePackageTrash,
+  type SyncCuratedResult,
+  syncCuratedPackages,
 } from "../domains/packages/index.js";
 import {
   type AccountSettingsRepository,
@@ -405,6 +415,11 @@ export type AppServices = {
       request: UpdateImportRequest,
       runWrite: ImportWrite<PackageAction<UpdateImportResponse>>,
     ): Promise<PackageAction<UpdateImportResponse>>;
+  };
+  marketplace: {
+    adminToken: string | undefined;
+    syncFromGithub: MarketplacePublisher["syncFromGithub"];
+    syncCurated(stop: AbortSignal): Promise<SyncCuratedResult>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -877,15 +892,53 @@ export async function createProductionApp(input: {
     levelFiles,
     store: agentRevisions,
   });
-  const cachePackageFetches = createPackageFetchCache();
-  const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
-  const githubCredentialFor = (_userId: string) => ({
-    key: "flow",
-    token: environment.FLOW_GITHUB_TOKEN,
+  const packageStore = createDrizzlePackageStore(db, objectStore);
+  const githubPackageFetcher = createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN });
+  const emitPackageStoreEvent = (event: PackageStoreEvent) =>
+    emitEvent(eventSink, {
+      level: "warn",
+      source: "agent.package-store",
+      name: event.name,
+      payload: {
+        sourceKind: event.locator.sourceKind,
+        sourceKey: event.locator.sourceKey,
+        revision: event.locator.revision,
+        subpath: event.locator.subpath,
+        ...unknownToEventPayload(event.error),
+      },
+    });
+  const storedPackageFetcher = createStoredPackageFetcher({
+    store: packageStore,
+    upstream: githubPackageFetcher,
+    onEvent: emitPackageStoreEvent,
   });
-  const packageFetcherFor = (userId: string) => {
-    const { key, token } = githubCredentialFor(userId);
-    return cachePackageFetches(createGithubPackageFetcher({ token }), key);
+  const marketplaceStore = createDrizzleMarketplaceStore(db);
+  const packageSourceRouter = createPackageSourceRouter({
+    marketplace: marketplaceStore,
+    store: packageStore,
+    github: storedPackageFetcher,
+  });
+  const marketplacePublisher = createMarketplacePublisher({
+    packageStore,
+    marketplaceStore,
+    githubFetcher: storedPackageFetcher,
+  });
+  const marketplace: AppServices["marketplace"] = {
+    adminToken: environment.FLOW_MARKETPLACE_ADMIN_TOKEN,
+    syncFromGithub: marketplacePublisher.syncFromGithub,
+    syncCurated: (stop) =>
+      syncCuratedPackages({
+        stop,
+        entries: curatedMarketplaceEntries as readonly CuratedPackageEntry[],
+        publisher: marketplacePublisher,
+        onError: (slug, error) =>
+          emitEvent(eventSink, {
+            level: "error",
+            source: "agent.marketplace",
+            name: "curated_sync.failed",
+            payload: { slug, ...unknownToEventPayload(error) },
+          }),
+      }),
   };
   const agentFilesWrite =
     (label: string, userId: string, request: Pick<UpdateImportRequest, "level" | "projectId">) =>
@@ -914,10 +967,9 @@ export async function createProductionApp(input: {
       userId,
       request,
     ),
-    fetcher = packageFetcherFor(userId),
   ) =>
     packageWorkspace.importPackage({
-      fetcher,
+      fetcher: packageSourceRouter,
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -926,16 +978,12 @@ export async function createProductionApp(input: {
   const agentImports: AppServices["agentImports"] = {
     async checkUpdates(userId, projectId) {
       const { packages } = await packageWorkspace.files(userId, { projectId });
-      return checkPackageUpdates(
-        packageFetcherFor(userId),
-        githubCredentialFor(userId).key,
-        packages,
-      );
+      return checkPackageUpdates(packageSourceRouter, packages);
     },
     inspect: (userId, request, upload, canEditSpace) =>
       packageWorkspace.inspectImport({
         canEditSpace,
-        fetcher: packageFetcherFor(userId),
+        fetcher: packageSourceRouter,
         userId,
         request,
         ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -946,20 +994,14 @@ export async function createProductionApp(input: {
       packageWorkspace.updateImport({
         userId,
         request,
-        fetcher: packageFetcherFor(userId),
+        fetcher: packageSourceRouter,
         runWrite,
       }),
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,
     importPackage: async (userId, request) => {
-      const { response, inverse } = await importAgentPackage(
-        userId,
-        request,
-        undefined,
-        undefined,
-        withCachedRelease(packageFetcherFor(userId), githubCredentialFor(userId).key),
-      );
+      const { response, inverse } = await importAgentPackage(userId, request);
       if (inverse && "publication" in inverse && inverse.publication)
         agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
@@ -1714,6 +1756,7 @@ export async function createProductionApp(input: {
       );
     },
     agentImports,
+    marketplace,
     eventSink,
     eventQuery: input.eventQuery,
     accountSettings,

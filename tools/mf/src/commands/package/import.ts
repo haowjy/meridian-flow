@@ -7,7 +7,8 @@ import { inspect, packageLevelOptions, packageScope } from "./inspect";
 
 export const packageImportCommand: CommandSpec = {
   path: ["package", "import"],
-  summary: "Import a GitHub package into the project's or account's live Agent files and save it",
+  summary:
+    "Import a package from a URL into the project's or account's live Agent files and save it",
   args: "<url>",
   route: "POST /api/agents/imports",
   options: packageLevelOptions,
@@ -24,7 +25,7 @@ export const packageImportCommand: CommandSpec = {
     const result = await session.request(
       "POST",
       "/api/agents/imports",
-      { commandId, source: { kind: "github", url, revision }, ...scope, level },
+      { commandId, source: { kind: "url", url, revision }, ...scope, level },
       {
         timeoutMs: 120_000,
         decode: jsonResponse(importPackageResponseSchema),

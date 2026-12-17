@@ -21,13 +21,14 @@ const hintSchema = z.union([
   z.strictObject({ plugin: z.string().min(1) }),
 ]);
 const gitCommit = z.string().regex(/^[0-9a-f]{40}$/);
-const uploadDigest = z.string().regex(/^[0-9a-f]{64}$/);
-const githubRevision = z.strictObject({
-  commit: gitCommit,
+const treeDigest = z.string().regex(/^[0-9a-f]{64}$/);
+const uploadDigest = treeDigest;
+const urlRevision = z.strictObject({
+  commit: z.union([gitCommit, treeDigest]),
   path: z.string(),
   version: z.string().min(1).optional(),
 });
-const githubSource = { url: z.string().min(1) };
+const urlSource = { url: z.string().min(1) };
 const localSource = { upload: z.string().min(1).max(255) };
 const importTargetFields = {
   hint: hintSchema.optional(),
@@ -50,13 +51,13 @@ const importFields = {
 };
 export const inspectImportRequestSchema = z
   .union([
-    z.strictObject({ ...inspectFields, ...githubSource, revision: githubRevision.optional() }),
+    z.strictObject({ ...inspectFields, ...urlSource, revision: urlRevision.optional() }),
     z.strictObject({ ...inspectFields, ...localSource, digest: uploadDigest.optional() }),
   ])
   .refine(projectLevelCheck, projectLevelError);
 export const importPackageRequestSchema = z
   .union([
-    z.strictObject({ ...importFields, ...githubSource, revision: githubRevision.optional() }),
+    z.strictObject({ ...importFields, ...urlSource, revision: urlRevision.optional() }),
     z.strictObject({ ...importFields, ...localSource, digest: uploadDigest }),
   ])
   .refine(projectLevelCheck, projectLevelError);
@@ -67,9 +68,9 @@ export const importCommandRequestSchema = z
     selection: importFields.selection,
     source: z.discriminatedUnion("kind", [
       z.strictObject({
-        kind: z.literal("github"),
-        url: githubSource.url,
-        revision: githubRevision,
+        kind: z.literal("url"),
+        url: urlSource.url,
+        revision: urlRevision,
       }),
       z.strictObject({ kind: z.literal("upload"), digest: uploadDigest }),
     ]),
@@ -117,7 +118,7 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
   importFetchFailureSchema,
   z.object({
     ok: z.literal(true),
-    revision: githubRevision.extend({ commit: z.union([gitCommit, uploadDigest]) }),
+    revision: urlRevision,
     title: z.string(),
     level: agentsLevelSchema,
     existing: z.array(z.object({ level: agentsLevelSchema, version: z.string().nullable() })),

@@ -32,6 +32,7 @@ const PROD_BOOT_ENV: NodeJS.ProcessEnv = {
   WORKOS_REDIRECT_URI: "https://app.prod-boot.invalid/api/auth/callback",
   MCP_TOKEN_KEY: Buffer.alloc(32, "prod-boot-smoke-mcp-token-key").toString("base64"),
   FLOW_DEEPINFRA_API_KEY: "prod-boot-smoke-deepinfra-key-not-real",
+  FLOW_GITHUB_TOKEN: "prod-boot-smoke-github-token-not-real",
   NO_COLOR: "1",
   LIVE_TEST_MODEL: undefined,
 };
