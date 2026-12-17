@@ -80,7 +80,7 @@ export interface ToolExecutionContext {
   request?: RequestToolHandlerContext["request"];
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeModeApplies?: "immediate" | "next_reply";
+  writeTargetApplies?: "immediate" | "next_reply";
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   held?: ResolvedToolSurface;
@@ -122,7 +122,7 @@ export interface ToolHandlerContext {
   }) => void;
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeModeApplies?: "immediate" | "next_reply";
+  writeTargetApplies?: "immediate" | "next_reply";
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
   held?: ResolvedToolSurface;

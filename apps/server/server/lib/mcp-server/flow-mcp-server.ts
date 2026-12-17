@@ -557,6 +557,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         {
           threadId: scope.threadId,
           turnId: scope.turnId,
+          ...(scope.workBinding ? { workBinding: scope.workBinding } : {}),
           responseIdentity: { modelResponseId: flowMcpResponseId(scope.turnId) },
           commandOwner: { accountId: scope.userId, projectId: scope.projectId },
           agentSlug,
@@ -740,7 +741,10 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           ? claudeToolUseId
           : randomUUID();
 
-      const executeWithTurn = (turnId: TurnId) => {
+      const executeWithTurn = (
+        turnId: TurnId,
+        workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding,
+      ) => {
         const { frontiers, shownNames } = createMcpFrontierLookups(
           {
             documentEvidence: deps.documentEvidence,
@@ -755,13 +759,14 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           {
             threadId: thread.id,
             turnId,
+            ...(workBinding ? { workBinding } : {}),
             responseIdentity: { modelResponseId: flowMcpResponseId(turnId) },
             commandOwner: { accountId: auth.userId, projectId },
             agentSlug: null,
             authorLabel: auth.clientLabel,
             frontiers,
             shownNames,
-            writeModeApplies: "immediate",
+            writeTargetApplies: "immediate",
             signal: ctx.mcpReq.signal,
           },
         );
@@ -785,7 +790,11 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           toolCall: { id: callId, name, arguments: toolArgs },
           metadata: { mcpClientLabel: auth.clientLabel },
           signal: ctx.mcpReq.signal,
-          execute: ({ turn }) => executeWithTurn(turn.id),
+          execute: ({ turn }) =>
+            executeWithTurn(
+              turn.id,
+              turn.workId ? { workId: turn.workId, draftId: turn.draftId } : undefined,
+            ),
         });
         result = external.result;
         if (result.evidence) {

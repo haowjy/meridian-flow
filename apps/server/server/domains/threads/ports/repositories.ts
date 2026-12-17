@@ -50,7 +50,6 @@ import type {
   TurnStatus,
   UpdateThreadUserStateResponse,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { ChatDraftIntent } from "../../../shared/chat-drafts.js";
 import type { CreateDerivedPrimaryThreadInput } from "../domain/thread-create-derived-primary.js";
 import type { CreateSubagentThreadInput } from "../domain/thread-create-subagent.js";
@@ -228,11 +227,10 @@ export type LatestChildExecution = Pick<
 
 export interface CreateThreadInput {
   id?: ThreadId;
-  draftId?: DraftId;
+  draftId?: DraftId | null;
   userId: UserId;
   projectId: ProjectId;
   workId?: WorkId | null;
-  aiWriteMode: AiWriteMode;
   overrides?: ThreadOverrides;
   kind?: ThreadKind;
   title?: string | null;
@@ -307,7 +305,6 @@ export interface ThreadRepository {
   ): Promise<WorkThreadSummary[]>;
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;
-  setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<AiWriteMode>;
   setMcpWorkspaceFingerprint(id: ThreadId, fingerprint: string): Promise<void>;
   setActiveLeaf(id: ThreadId, leafTurnId: TurnId | null): Promise<void>;
   bakeInitialPrompt(
@@ -407,7 +404,8 @@ export interface CreateTurnInput {
   role: TurnRole;
   origin: TurnOrigin;
   runnerKind?: string;
-  writeMode?: AiWriteMode | null;
+  workId?: WorkId | null;
+  draftId?: DraftId | null;
   status?: TurnStatus;
   completedAt?: string | null;
   executionId?: string | null;
@@ -518,7 +516,8 @@ export interface TurnRepository {
     input: {
       executionId: string;
       runnerKind?: Turn["runnerKind"];
-      writeMode?: Turn["writeMode"];
+      workId?: WorkId | null;
+      draftId?: DraftId | null;
       metadata?: Turn["metadata"];
     },
   ): Promise<Turn | null>;
@@ -556,14 +555,14 @@ export interface ThreadWorksRepository {
     threadId: ThreadId,
     projectId: ProjectId,
     selection:
-      | { draftId: DraftId }
-      | { workId: WorkId | null; draftIntent?: ChatDraftIntent }
+      | { workId: WorkId | null }
+      | { draftId: DraftId | null; create?: true; workId?: WorkId; userId?: UserId }
       | { workHandle: string },
   ): Promise<{
     workId: WorkId | null;
     draftId: DraftId | null;
-    aiWriteMode: AiWriteMode;
     previousWorkId: WorkId | null;
+    draft?: import("@meridian/contracts/drafts").WorkDraft;
   }>;
   rebindPrimaryForRestore(threadId: ThreadId, workId: WorkId): Promise<void>;
   listByThread(threadId: ThreadId): Promise<Array<{ workId: WorkId; isPrimary: boolean }>>;

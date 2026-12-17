@@ -65,6 +65,7 @@ export interface ClaudeHarnessDeps {
       projectId: ProjectId;
       threadId: ThreadId;
       turnId: TurnId;
+      workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
     },
     ttlMs: number,
   ) => string;
@@ -229,12 +230,18 @@ export async function executeClaudeHarness(
           useResume && startDecision.mode === "resume" ? startDecision.throughTurnId : undefined,
       });
 
+      const replyBinding = currentTurn.workId
+        ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
+        : thread.workId
+          ? { workId: thread.workId, draftId: thread.draftId }
+          : undefined;
       const mcpToken = claudeDeps.mintMcpToken(
         {
           userId: thread.userId,
           projectId: thread.projectId as ProjectId,
           threadId: input.threadId,
           turnId: currentTurn.id,
+          ...(replyBinding ? { workBinding: replyBinding } : {}),
         },
         timeoutSeconds * 1000 + 60_000,
       );

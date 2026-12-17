@@ -141,7 +141,6 @@ export function createRuntimeHarness(
             workId: thread.workId ?? defaultBinding.execution.scope.workId,
             workHandle: defaultBinding.execution.scope.workHandle,
           },
-          aiWriteMode: thread.aiWriteMode,
           draftId: thread.draftId ?? defaultBinding.execution.draftId,
         },
       };
@@ -323,7 +322,6 @@ export async function runtimeScenario(
   const { userId } = project;
   const repos = createDrizzleRepositoriesForTest(db);
   const thread = await repos.threads.create({
-    aiWriteMode: "direct",
     userId,
     projectId: project.id,
   });

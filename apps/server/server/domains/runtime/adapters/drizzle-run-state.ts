@@ -84,7 +84,6 @@ export function markRunStateChanged(threadId: ThreadId) {
 }
 
 type RunStateQueryRow = {
-  mode: string;
   blocked_reason: string | null;
   next_seq: string;
   execution_id: string | null;
@@ -103,7 +102,6 @@ async function readRunStateWithHead(
   const conn = currentDrizzleDb(db);
   const [row] = await conn.execute<RunStateQueryRow>(sql`
     SELECT
-      t.ai_write_mode AS mode,
       t.inbox_blocked_reason AS blocked_reason,
       t.next_seq::text AS next_seq,
       l.execution_id,
@@ -152,7 +150,6 @@ async function readRunStateWithHead(
       lease,
       executionOpen: Boolean(row.execution_open),
       sentThrough: Number(row.sent_through ?? 0),
-      mode: row.mode as (typeof schema.threads.$inferSelect)["aiWriteMode"],
       blockedReason: row.blocked_reason as "credits_exhausted" | null,
     }),
     nextSeq: BigInt(row.next_seq),

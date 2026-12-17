@@ -9,7 +9,6 @@ import {
 import type { AskService } from "../asks/ask-service.js";
 import { persistWriterTurn } from "../loop/controls/writer-enqueue.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
-import { queuedWriteModeSwitch } from "../loop/lifecycle/next-inbox-work.js";
 import type { RunningTurnView } from "../loop/lifecycle/run-session.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
 import type { InboxMessage, InboxReader } from "../loop/ports.js";
@@ -103,8 +102,19 @@ export function createWriterTurnProducer(deps: {
                         createdAfter: live.startedAt,
                       })))
                     : null;
-                const joined =
-                  replyId && !queuedWriteModeSwitch(await deps.inbox.selectPending(threadId));
+                const [activeTurn, liveThread] = replyId
+                  ? await Promise.all([
+                      deps.persistence.repos.turns.findById(replyId),
+                      deps.persistence.repos.threads.findById(threadId),
+                    ])
+                  : [null, null];
+                const targetChanged = Boolean(
+                  activeTurn &&
+                    liveThread &&
+                    (activeTurn.workId !== liveThread.workId ||
+                      activeTurn.draftId !== liveThread.draftId),
+                );
+                const joined = Boolean(replyId && !targetChanged);
                 sendKind = joined ? "steer" : "send";
               }
 

@@ -16,19 +16,31 @@ const SAMPLE_WORK: ModelWork = {
 };
 
 describe("renderWorkResult", () => {
-  it("renders immediate and next-reply write_mode copy with draft/auto-apply vocabulary", () => {
+  it("renders write_into copy with draft/auto-apply vocabulary", () => {
     expect(
-      renderWorkResult({ mode: "draft", applies: "immediate" }, { command: "write_mode" }),
-    ).toBe("AI write mode is now draft. Your next edit will use it.");
-    expect(
-      renderWorkResult({ mode: "direct", applies: "immediate" }, { command: "write_mode" }),
-    ).toBe("AI write mode is now auto-apply. Your next edit will use it.");
-    expect(
-      renderWorkResult({ mode: "draft", applies: "next_reply" }, { command: "write_mode" }),
-    ).toBe("AI write mode will change to draft from the next reply.");
-    expect(renderWorkResult({ mode: "direct" }, { command: "write_mode" })).toBe(
-      "AI write mode will change to auto-apply from the next reply.",
+      renderWorkResult(
+        {
+          outcome: "created",
+          targetLabel: "Draft 1",
+          applies: "next_reply",
+        },
+        { command: "write_into" },
+      ),
+    ).toBe(
+      "Created Draft 1 and set this chat's write target to Draft 1. Applies from the next reply.",
     );
+    expect(
+      renderWorkResult(
+        { outcome: "switched", targetLabel: "auto-apply", applies: "next_reply" },
+        { command: "write_into" },
+      ),
+    ).toBe("This chat's write target is now auto-apply. Applies from the next reply.");
+    expect(
+      renderWorkResult(
+        { outcome: "unchanged", targetLabel: "auto-apply" },
+        { command: "write_into" },
+      ),
+    ).toBe("This chat is already writing to auto-apply.");
   });
 
   it("renders work list for both legacy arrays and new object results", () => {
@@ -40,28 +52,23 @@ describe("renderWorkResult", () => {
       {
         works: [SAMPLE_WORK as never],
         currentWorkHandle: "w1",
-        writeMode: "draft",
-        effectiveWriteMode: "draft",
+        targetLabel: "Draft 1",
       },
       { command: "list" },
     );
     expect(current).toContain("w1  Act 2 rewrite (Drafting)");
-    expect(current).toContain("Current Work: w1 · Write mode: draft");
-    expect(current).not.toContain("takes effect next reply");
+    expect(current).toContain("Current Work: w1 · Write target: Draft 1");
 
-    const pendingSwitch = renderWorkResult(
+    const autoApply = renderWorkResult(
       {
         works: [],
         currentWorkHandle: null,
-        writeMode: "direct",
-        effectiveWriteMode: "draft",
+        targetLabel: null,
       },
       { command: "list", archived: true },
     );
-    expect(pendingSwitch).toContain("No archived Works.");
-    expect(pendingSwitch).toContain(
-      "Current Work: None · Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live) (takes effect next reply)",
-    );
+    expect(autoApply).toContain("No archived Works.");
+    expect(autoApply).toContain("Current Work: None · Write target: auto-apply (edits land live)");
   });
 });
 
@@ -75,8 +82,8 @@ describe("workHistorySummary", () => {
         {
           works: [SAMPLE_WORK as never, { ...SAMPLE_WORK, handle: "w2" } as never],
           currentWorkHandle: "w1",
-          writeMode: "direct",
-          effectiveWriteMode: "direct",
+          writeTarget: "auto-apply",
+          nextWriteTarget: "auto-apply",
         },
       ),
     ).toBe("2 Works");

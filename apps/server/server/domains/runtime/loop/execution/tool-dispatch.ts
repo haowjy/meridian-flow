@@ -248,6 +248,7 @@ export async function dispatchToolCall(
             kind: "spawn",
             parentThread: ctx.thread,
             parentWorkId: ctx.workBinding?.workId,
+            workBinding: ctx.workBinding,
             parentTurnId: ctx.currentTurn.id,
             parentExecutionId: ctx.lease.executionId,
             agentSlug: spawnInput.agent,

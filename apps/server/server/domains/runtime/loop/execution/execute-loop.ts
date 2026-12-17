@@ -240,6 +240,7 @@ export async function executeLoop({
     return {
       lease: input.lease,
       currentTurn: currentTurn,
+      completing: completingReply,
       ...(preferredSuccessorTurnId ? { preferredSuccessorTurnId } : {}),
       ...(carriedReservedFor.length > 0
         ? { carriedReservedForUserTurnIds: carriedReservedFor }
@@ -304,12 +305,18 @@ export async function executeLoop({
         const latestUserTurn =
           [...drain.turns].reverse().find((turn) => turn.role === "user") ??
           [...allTurns].reverse().find((turn) => turn.role === "user");
+        const replyBinding: ThreadWorkBinding | undefined = currentTurn.workId
+          ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
+          : thread.workId
+            ? { workId: thread.workId, draftId: thread.draftId }
+            : undefined;
         const prepared = await prepareBoundaryRequest({
           deps,
           thread,
           threadId: input.threadId,
           referenceTurnId: latestUserTurn?.id ?? currentTurn.id,
           currentTurnId: currentTurn.id,
+          ...(replyBinding ? { workBinding: replyBinding } : {}),
           turns: completingReply
             ? allTurns.map((turn) =>
                 turn.id === currentTurn.id ? { ...turn, status: "complete" as const } : turn,
@@ -523,12 +530,7 @@ export async function executeLoop({
     ...(input.signal ? { signal: input.signal } : {}),
 
     async nextStep() {
-      if (
-        yieldRequested ||
-        (!queuedDrain &&
-          currentTurn.role === "assistant" &&
-          (await deps.delivery.yieldsAtBoundary(input.threadId)))
-      ) {
+      if (yieldRequested) {
         await yieldExit();
         return stop;
       }
@@ -549,6 +551,7 @@ export async function executeLoop({
         const closed = await deps.delivery.close({
           lease: input.lease,
           turnId: currentTurn.id,
+          currentTurn,
           cause: completion.cause,
           localCancellation: () => (isCancelled() ? abortTerminal(input.signal) : null),
           settleSummaryResponses: () => settlePendingSummary(),
@@ -1004,7 +1007,9 @@ export async function executeLoop({
               thread,
               lease: input.lease,
               agentSlug: built.agentSlug,
-              workBinding: built.workBinding,
+              workBinding: currentTurn.workId
+                ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
+                : built.workBinding,
               responseId,
               threadId: input.threadId,
               currentTurn,

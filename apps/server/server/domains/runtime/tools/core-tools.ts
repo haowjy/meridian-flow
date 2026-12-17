@@ -26,7 +26,6 @@ import {
   type ToolContentPart,
 } from "@meridian/contracts/threads";
 import {
-  aiWriteModeSchema,
   INVALID_WORK_NAME,
   normalizeWorkGoal,
   normalizeWorkName,
@@ -100,9 +99,11 @@ const WORK_FIELDS = {
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files" },
   switch: { optional: ["work"], note: "omit, null or none for no current Work" },
-  write_mode: { required: ["mode"], note: "draft or direct (auto-apply)" },
+  write_into: {
+    required: ["target"],
+    note: '"auto" (auto-apply), "new" (new draft), or a draft number/name',
+  },
   drafts: { optional: [], note: "list drafts in the current Work" },
-  draft: { required: ["draft"], note: 'switch to a draft (number, unique name) or "new"' },
 } as const;
 
 const workCommands = Object.entries(WORK_FIELDS);
@@ -132,9 +133,8 @@ const WorkInputSchema = z.strictObject({
   status: WorkStatusSchema.optional().describe(
     "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
   ),
-  mode: aiWriteModeSchema.optional().describe("AI write mode (direct = auto-apply)."),
-  draft: DraftRefSchema.optional().describe(
-    'Draft in the current Work: number (e.g. "2" or "Draft 2"), unique draft name, or "new". Required for draft.',
+  target: DraftRefSchema.optional().describe(
+    'Write target for this chat: "auto" (auto-apply), "new" (new draft), draft number (e.g. "2" or "Draft 2"), or unique draft name. Required for write_into.',
   ),
   archived: z.boolean().optional().describe("List archived instead of active."),
   verbose: z.boolean().optional().describe("Add dates."),

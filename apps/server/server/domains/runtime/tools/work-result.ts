@@ -6,10 +6,8 @@ import {
 } from "@meridian/contracts/drafts";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
-import { writeModeLine } from "../loop/prompt/work-context.js";
+import { writeTargetLine } from "../loop/prompt/work-context.js";
 import { formatUtc } from "./ls-result.js";
-
-type WriteMode = Parameters<typeof writeModeLine>[0];
 
 export interface ModelWork {
   handle: string | null;
@@ -45,14 +43,6 @@ const DONE: Record<string, (ref: string) => string> = {
   delete: (ref) => `Deleted ${ref}.`,
 };
 
-function isAiWriteMode(value: JsonValue | undefined): value is WriteMode {
-  return value === "direct" || value === "draft";
-}
-
-function writeModeLabel(mode: WriteMode): string {
-  return mode === "draft" ? "draft" : "auto-apply";
-}
-
 function renderWorkList(works: ModelWork[], archived: boolean, verbose: boolean): string {
   if (works.length === 0) return archived ? "No archived Works." : "No Works.";
   return works.map((work) => workLines(work, verbose, LIST_GOAL_LENGTH)).join("\n");
@@ -73,14 +63,9 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       );
       const currentWorkHandle =
         typeof value.currentWorkHandle === "string" ? value.currentWorkHandle : null;
-      const writeMode = isAiWriteMode(value.writeMode) ? value.writeMode : null;
-      const effectiveWriteMode = isAiWriteMode(value.effectiveWriteMode)
-        ? value.effectiveWriteMode
-        : writeMode;
-      if (!effectiveWriteMode) return body;
-      const pendingSuffix =
-        writeMode && effectiveWriteMode !== writeMode ? " (takes effect next reply)" : "";
-      const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeModeLine(effectiveWriteMode)}${pendingSuffix}`;
+      const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
+      if (targetLabel === null && value.currentWorkHandle === undefined) return body;
+      const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeTargetLine(targetLabel)}`;
       return [
         body,
         [footer, draftLabelLine(value.currentDraftLabels)].filter(Boolean).join("\n"),
@@ -89,14 +74,6 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   }
   if (command === "show" && isObject(value) && isObject(value.work)) {
     return renderShow(value as unknown as WorkShowResult, verbose);
-  }
-  if (command === "write_mode" && isObject(value) && isAiWriteMode(value.mode)) {
-    if (typeof value.note === "string") return value.note;
-    const label = writeModeLabel(value.mode);
-    if (value.applies === "immediate") {
-      return `AI write mode is now ${label}. Your next edit will use it.`;
-    }
-    return `AI write mode will change to ${label} from the next reply.`;
   }
   if (command === "drafts" && isObject(value)) {
     if (value.noWork === true) {
@@ -112,32 +89,29 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         return `${item.label}${item.current === true ? " (current)" : ""} — ${status}`;
       })
       .filter(Boolean);
-    return [
-      lines.length > 0 ? lines.join("\n") : "No drafts.",
-      isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined,
-    ]
+    const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
+    return [lines.length > 0 ? lines.join("\n") : "No drafts.", writeTargetLine(targetLabel)]
       .filter(Boolean)
       .join("\n");
   }
-  if (command === "draft" && isObject(value) && typeof value.outcome === "string") {
-    const modeLine = isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined;
+  if (command === "write_into" && isObject(value) && typeof value.outcome === "string") {
+    const immediate = value.applies === "immediate";
+    const timing = immediate ? "Your next edit will use it." : "Applies from the next reply.";
     if (value.outcome === "no_work") {
       return noWorkDraftsMessage("this chat");
     }
-    if (value.outcome === "created" && typeof value.draftLabel === "string") {
-      return [`Created and switched this chat to ${value.draftLabel}.`, modeLine]
-        .filter(Boolean)
-        .join("\n");
+    if (value.outcome === "created" && typeof value.targetLabel === "string") {
+      return `Created ${value.targetLabel} and set this chat's write target to ${value.targetLabel}. ${timing}`;
     }
-    if (value.outcome === "switched" && typeof value.draftLabel === "string") {
-      return [`This chat is now on ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
+    if (value.outcome === "switched" && typeof value.targetLabel === "string") {
+      return `This chat's write target is now ${value.targetLabel}. ${timing}`;
     }
-    if (value.outcome === "unchanged" && typeof value.draftLabel === "string") {
-      return [`This chat is already on ${value.draftLabel}.`, modeLine].filter(Boolean).join("\n");
+    if (value.outcome === "unchanged" && typeof value.targetLabel === "string") {
+      return `This chat is already writing to ${value.targetLabel}.`;
     }
     if (value.outcome === "archived") {
       const current =
-        typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
       return `This Work is archived, so this chat stays on ${current}.`;
     }
     if (value.outcome === "ambiguous" && typeof value.requested === "string") {
@@ -145,12 +119,12 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         ? value.matches.filter((entry): entry is string => typeof entry === "string")
         : [];
       const current =
-        typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
       return ambiguousDraftMessage(value.requested, matches, `this chat stays on ${current}`);
     }
     if (value.outcome === "not_found" && typeof value.requested === "string") {
       const current =
-        typeof value.currentDraftLabel === "string" ? value.currentDraftLabel : "its current draft";
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
       return [
         draftNotFoundMessage(value.requested, `this chat stays on ${current}`),
         draftLabelLine(value.draftLabels),
@@ -167,9 +141,10 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   ) {
     const current =
       value.handle === null ? "None" : `${JSON.stringify(value.name)} (${value.handle})`;
+    const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
     return [
       `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.`,
-      isAiWriteMode(value.writeMode) ? writeModeLine(value.writeMode) : undefined,
+      writeTargetLine(targetLabel),
       draftLabelLine(value.draftLabels),
     ]
       .filter(Boolean)

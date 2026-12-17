@@ -4,7 +4,6 @@ import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 import {
-  type AiWriteMode,
   isWorkArchived,
   type ThreadExecutionContext,
   type Work,
@@ -24,6 +23,7 @@ export interface CurrentWorkBinding {
   execution: ThreadExecutionContext;
   workArchived?: boolean;
   workspaceFingerprint?: string;
+  draftLabel?: string | null;
 }
 
 export interface RenderWorkspaceInput {
@@ -33,7 +33,7 @@ export interface RenderWorkspaceInput {
 }
 
 export interface WorkContextReader {
-  readBinding(threadId: ThreadId): Promise<CurrentWorkBinding>;
+  readBinding(threadId: ThreadId, workBinding?: ThreadWorkBinding): Promise<CurrentWorkBinding>;
   renderWorkspace(input: RenderWorkspaceInput): Promise<string>;
 }
 
@@ -47,7 +47,6 @@ export function workspaceFingerprintFor(input: {
   draftId: string | null;
   workDrafts?: readonly ContextWorkDraft[];
   work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
-  aiWriteMode: AiWriteMode;
   attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
 }): string {
   const payload = {
@@ -63,7 +62,6 @@ export function workspaceFingerprintFor(input: {
       status: input.work.status,
       archived: isWorkArchived(input.work),
     },
-    aiWriteMode: input.aiWriteMode,
     attachedSpaces: [...input.attachedSpaces]
       .map(({ alias, mode }) => ({ alias, mode }))
       .sort((a, b) => a.alias.localeCompare(b.alias)),
@@ -97,14 +95,20 @@ function currentWorkLines(work: ContextWork): string[] {
   return lines;
 }
 
-export function writeModeLine(mode: AiWriteMode, archived = false): string {
-  const label = mode === "direct" ? "auto-apply" : "draft";
+export function formatDividerDraftLabel(
+  draft: Pick<WorkDraft, "number" | "name"> | undefined,
+): string | null {
+  if (!draft) return null;
+  return draft.name ? `Draft ${draft.number} — ${draft.name}` : `Draft ${draft.number}`;
+}
+
+export function writeTargetLine(draftLabel: string | null, archived = false): string {
   if (archived) {
-    return `Write mode: ${label} (this Work is archived: edits wait for review in its draft and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)`;
+    return `Write target: ${draftLabel ?? "auto-apply"} (this Work is archived: edits wait for review in its draft and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)`;
   }
-  return mode === "direct"
-    ? "Write mode: auto-apply (edits land live)"
-    : "Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)";
+  return draftLabel
+    ? `Write target: ${draftLabel} (edits wait in this draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)`
+    : "Write target: auto-apply (edits land live)";
 }
 
 function dirAddress(address: string): string {
@@ -115,7 +119,6 @@ export function renderWorkspaceText(input: {
   current: ContextWork;
   workDrafts?: readonly ContextWorkDraft[];
   draftId?: DraftId | null;
-  aiWriteMode: AiWriteMode;
   rootThreadRef?: string;
   chatRef?: string;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
@@ -154,7 +157,15 @@ export function renderWorkspaceText(input: {
             .join(", ")}`,
         ]
       : []),
-    writeModeLine(input.aiWriteMode, isWorkArchived(input.current)),
+    writeTargetLine(
+      input.draftId
+        ? (() => {
+            const matched = input.workDrafts?.find((draft) => draft.id === input.draftId);
+            return matched ? modelDraftLabel(matched) : "Draft";
+          })()
+        : null,
+      isWorkArchived(input.current),
+    ),
     ...(workScratch
       ? [`Scratch pad: ${workScratch} (current Work)`]
       : lineage
@@ -199,21 +210,24 @@ export function createWorkContextReader(deps: {
   }
 
   return {
-    async readBinding(threadId) {
-      const { thread, work, current } = await loadThreadAndWork(threadId);
+    async readBinding(threadId, workBinding) {
+      const { thread, work, current } = await loadThreadAndWork(threadId, workBinding);
       const [attachedSpaces, workDrafts] = await Promise.all([
         deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId }) ?? [],
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
+      const matchedDraft = current.execution.draftId
+        ? workDrafts?.find((draft) => draft.id === current.execution.draftId)
+        : undefined;
       return {
         ...current,
         workArchived: isWorkArchived(work),
+        draftLabel: formatDividerDraftLabel(matchedDraft),
         workspaceFingerprint: workspaceFingerprintFor({
           workId: current.execution.scope.workId,
           draftId: current.execution.draftId,
           work,
           workDrafts,
-          aiWriteMode: current.execution.aiWriteMode,
           attachedSpaces,
         }),
       };
@@ -236,7 +250,6 @@ export function createWorkContextReader(deps: {
         current: work,
         workDrafts,
         draftId: current.execution.draftId,
-        aiWriteMode: current.execution.aiWriteMode,
         rootThreadRef: root?.ref ?? undefined,
         chatRef: chat?.chatRef,
         attachedSpaces,

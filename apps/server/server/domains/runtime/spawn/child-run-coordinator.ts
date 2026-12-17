@@ -52,6 +52,7 @@ type ChildRunResult = SpawnResult | InvalidArgumentsResult;
 
 export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
+  workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
   agentSlug?: string;
   name?: string;
   draft?: string;
@@ -201,33 +202,48 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         });
         if (refusal) throw new WakeRefusedError(refusal, null);
         const parent = lockedParent ?? input.parentThread;
-        const parentWorkId = (parent.workId ?? input.parentWorkId) as WorkId | undefined;
-        let draftIntent: ChatDraftIntent = parent.draftId
-          ? { kind: "use", draftId: parent.draftId }
-          : { kind: "workDefault" };
-        let childWriteMode = parent.aiWriteMode;
+        const parentWorkId = (input.workBinding?.workId ??
+          parentTurn?.workId ??
+          parent.workId ??
+          input.parentWorkId) as WorkId | undefined;
+        const parentDraftId = (
+          input.workBinding !== undefined
+            ? input.workBinding.draftId
+            : parentTurn !== null && parentTurn !== undefined
+              ? parentTurn.draftId
+              : parent.draftId
+        ) as DraftId | null;
+        let draftIntent: ChatDraftIntent = parentDraftId;
         if (input.draft !== undefined) {
-          const resolved = await deps.resolveDraftReference({
-            workId: parentWorkId,
-            currentDraftId: parent.draftId,
-            reference: input.draft,
-          });
-          if (resolved.kind === "no_work") {
-            draftIntent = { kind: "workDefault" };
-            draftWarning = noWorkDraftsMessage("the subagent");
-          } else if (resolved.kind === "fresh") {
-            draftIntent = resolved.intent;
-            childWriteMode = "draft";
-            createdFreshDraft = true;
-          } else if (resolved.kind === "matched") {
-            draftIntent = resolved.intent;
-            childWriteMode = "draft";
-          } else if (resolved.kind === "ambiguous") {
-            const stay = `the subagent started on ${resolved.currentLabel ?? "the current draft"}`;
-            draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
+          const rawDraft = String(input.draft).trim().toLowerCase();
+          if (
+            rawDraft === "auto" ||
+            rawDraft === "auto-apply" ||
+            rawDraft === "live" ||
+            rawDraft === "direct"
+          ) {
+            draftIntent = null;
           } else {
-            const stay = `the subagent started on ${resolved.currentLabel ?? "the current draft"}`;
-            draftWarning = draftNotFoundMessage(resolved.requested, stay);
+            const resolved = await deps.resolveDraftReference({
+              workId: parentWorkId,
+              currentDraftId: parentDraftId,
+              reference: input.draft,
+            });
+            if (resolved.kind === "no_work") {
+              draftIntent = null;
+              draftWarning = noWorkDraftsMessage("the subagent");
+            } else if (resolved.kind === "fresh") {
+              draftIntent = resolved.intent;
+              createdFreshDraft = true;
+            } else if (resolved.kind === "matched") {
+              draftIntent = resolved.intent;
+            } else if (resolved.kind === "ambiguous") {
+              const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
+              draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
+            } else {
+              const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
+              draftWarning = draftNotFoundMessage(resolved.requested, stay);
+            }
           }
         }
         const created = await createBoundConversation({
@@ -241,7 +257,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               id: crypto.randomUUID() as ThreadId,
               userId: input.parentThread.userId,
               projectId: input.parentThread.projectId,
-              aiWriteMode: childWriteMode,
               workId: parentWorkId,
               draftIntent,
               parentThreadId: input.parentThread.id as ThreadId,

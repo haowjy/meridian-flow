@@ -187,7 +187,6 @@ import {
   createUserTurnAdmission,
   createWebToolRegistrations,
   createWorkContextReader,
-  createWriteModeSwitchPort,
   createWriterTurnProducer,
   findModelTokenRate,
   keepOpenInstructions,
@@ -267,6 +266,7 @@ import {
 import {
   readDraftLabel,
   resolveDraftReference,
+  resolveOrCreateWorkDraft,
   workDraftSummaries,
 } from "../shared/chat-drafts.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
@@ -1053,9 +1053,6 @@ export async function createProductionApp(input: {
     },
     workContext,
     publishStatus: publishThreadStatus,
-    writeModeSwitch: createWriteModeSwitchPort({
-      works: workRepo,
-    }),
     async publishFinalizedReports(reports) {
       if (!publishReport) throw new Error("Report publisher is not initialized");
       for (const report of reports)
@@ -1169,6 +1166,16 @@ export async function createProductionApp(input: {
     drafts: documentSync,
     resolveDraftReference: (input: Parameters<typeof resolveDraftReference>[1]) =>
       resolveDraftReference(db, input),
+    resolveOrCreateWorkDraft: (input: Parameters<typeof resolveOrCreateWorkDraft>[1]) =>
+      runInDrizzleTransaction(
+        db,
+        {
+          label: "work.resolve_or_create_draft",
+          writeKeys: { projects: [input.projectId] },
+          retryMissingWriteKeys: true,
+        },
+        () => resolveOrCreateWorkDraft(db, input),
+      ),
     publishDraftHint: (projectId: string, draft: DraftId) =>
       projectHints.publishDraftHints([{ type: "draft-hint", projectId, draft }]),
     controls: delivery,

@@ -59,6 +59,7 @@ export type PrepareRequestInput = {
   controlMessageId?: string;
   instructions?: string;
   control?: ControlMessage | null;
+  workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
   pinnedRequestTurnIds?: ReadonlySet<string>;
   promptBakes?: OrchestratorRepositories["promptBakes"];
   signal?: AbortSignal;
@@ -118,6 +119,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     promptHintsFor: input.deps.promptHintsFor,
     compactionPolicyFor: input.deps.compactionPolicyFor,
     mediaResolver: input.deps.mediaResolver,
+    ...(input.workBinding ? { workBinding: input.workBinding } : {}),
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
     mediaProjectionMode: input.mediaProjectionMode,

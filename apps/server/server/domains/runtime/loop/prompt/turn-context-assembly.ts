@@ -107,6 +107,7 @@ export interface AssembleNextTurnContextInput {
     input: PromptBakeContent,
   ) => Promise<{ thread: Thread; bake: PromptBake }>;
   workContext: WorkContextReader;
+  workBinding?: ThreadWorkBinding;
   connections?: ConnectionsPort;
   eventSink?: EventSink;
 }
@@ -147,7 +148,7 @@ export interface AssembledNextTurnContext {
 export async function composeLivePromptBake(
   input: Pick<
     AssembleNextTurnContextInput,
-    "thread" | "agentRevisions" | "workContext" | "connections"
+    "thread" | "agentRevisions" | "workContext" | "connections" | "workBinding"
   >,
   agentContext: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>,
 ) {
@@ -164,7 +165,7 @@ export async function composeLivePromptBake(
     thread,
     agentRevisions: input.agentRevisions,
   });
-  const current = await input.workContext.readBinding(thread.id as ThreadId);
+  const current = await input.workContext.readBinding(thread.id as ThreadId, input.workBinding);
   const { connectionGrant } = agentContext;
   const connections: ConnectionBake =
     (connectionGrant.call || connectionGrant.describe) && input.connections
@@ -312,7 +313,7 @@ export async function prepareNextTurnContext(
         input.connections
           ? input.connections.current(thread)
           : Promise.resolve([]),
-        input.workContext.readBinding(thread.id as ThreadId),
+        input.workContext.readBinding(thread.id as ThreadId, input.workBinding),
       ]);
       liveWorkBinding = bindingFromCurrent(currentWork);
       if (input.allowPromptRebake) {
@@ -437,7 +438,12 @@ export async function prepareNextTurnContext(
     agentSlug: agentContext.agentSlug,
     ...rendered,
     declaredTools: tools,
-    workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
+    workBinding: workBindingForRequest(
+      thread,
+      bakedWorkBinding,
+      refreshedWorkBinding,
+      input.workBinding,
+    ),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, held, modelHistory),
     promptCacheKey: cacheKeyOwner,
     eventSink: input.eventSink,
@@ -480,9 +486,7 @@ function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {
   const { execution, workspaceFingerprint } = current;
   return {
     workId: execution.scope.workId,
-    ...(execution.draftId
-      ? { draftId: execution.draftId, aiWriteMode: execution.aiWriteMode }
-      : { draftId: null, aiWriteMode: "direct" as const }),
+    draftId: execution.draftId,
     ...(workspaceFingerprint ? { workspaceFingerprint } : {}),
   };
 }
@@ -495,28 +499,24 @@ function workspaceChanged(
   if (lastSeen.workspaceFingerprint && current.workspaceFingerprint) {
     return lastSeen.workspaceFingerprint !== current.workspaceFingerprint;
   }
-  return (
-    lastSeen.workId !== current.workId ||
-    lastSeen.draftId !== current.draftId ||
-    lastSeen.aiWriteMode !== current.aiWriteMode
-  );
+  return lastSeen.workId !== current.workId || lastSeen.draftId !== current.draftId;
 }
 
 function toToolWorkBinding(
   binding: ThreadWorkBinding | null | undefined,
 ): ThreadWorkBinding | undefined {
   if (!binding) return undefined;
-  return binding.draftId
-    ? { workId: binding.workId, draftId: binding.draftId, aiWriteMode: binding.aiWriteMode }
-    : { workId: binding.workId, draftId: null, aiWriteMode: "direct" };
+  return { workId: binding.workId, draftId: binding.draftId };
 }
 
 function workBindingForRequest(
   thread: Thread,
   baked: ThreadWorkBinding | null | undefined,
   refresh: ThreadWorkBinding | undefined,
+  pinned: ThreadWorkBinding | undefined,
 ): ThreadWorkBinding | undefined {
   return (
+    toToolWorkBinding(pinned) ??
     toToolWorkBinding(refresh) ??
     toToolWorkBinding(baked) ??
     (thread.workId ? { workId: thread.workId, ...chatWrite(thread) } : undefined)

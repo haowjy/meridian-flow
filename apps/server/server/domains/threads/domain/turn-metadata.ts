@@ -11,7 +11,6 @@ import {
   type Turn,
   threadWorkBindingSchema,
 } from "@meridian/contracts/threads";
-import { aiWriteModeSchema } from "@meridian/contracts/works";
 import { z } from "zod";
 
 export const SystemUpdateMetadataCodec = z
@@ -197,12 +196,12 @@ export const PromptEpochMetadataCodec = z.union([
 
 export const SteerMetadataCodec = z.object({ delivery: z.literal("steer") }).passthrough();
 
-export const WriteModeSwitchMetadataCodec = z.object({
-  kind: z.literal("write_mode_switch"),
-  mode: aiWriteModeSchema,
-  controlMessageId: z.string().min(1).optional(),
+export const WriteTargetSwitchMetadataCodec = z.object({
+  kind: z.literal("write_target_switch"),
+  draftId: z.string().min(1).nullable(),
+  draftLabel: z.string().min(1).nullable(),
 });
-export type WriteModeSwitchMetadata = z.infer<typeof WriteModeSwitchMetadataCodec>;
+export type WriteTargetSwitchMetadata = z.infer<typeof WriteTargetSwitchMetadataCodec>;
 
 export type MediaContextBreak = z.infer<typeof MediaContextBreakCodec>;
 export type MediaInclusionMetadata = z.infer<typeof MediaInclusionMetadataCodec>;
@@ -293,11 +292,13 @@ export function workUpdateMetadata(binding: ThreadWorkBinding): JsonObject {
   };
 }
 
-export function writeModeSwitchMetadata(input: Omit<WriteModeSwitchMetadata, "kind">): JsonObject {
+export function writeTargetSwitchMetadata(
+  input: Omit<WriteTargetSwitchMetadata, "kind">,
+): JsonObject {
   return {
-    kind: "write_mode_switch",
-    mode: input.mode,
-    ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
+    kind: "write_target_switch",
+    draftId: input.draftId,
+    draftLabel: input.draftLabel,
   };
 }
 
