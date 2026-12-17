@@ -35,7 +35,7 @@ import type { ContextError, ContextPort } from "../../domains/context/ports/cont
 import type { UnifiedContextPortFactory } from "../../domains/context/unified-context-port-factory.js";
 import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
-import type { BoundAgentCatalog, createAgentCommands } from "../../domains/packages/index.js";
+import type { createAgentCommands, PackageWorkspace } from "../../domains/packages/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../../domains/projects/index.js";
 import {
   type SandboxHost,
@@ -70,7 +70,7 @@ export interface ToolWiringDeps {
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   drafts: Pick<CollabDrafts, "draftReview" | "workDrafts">;
-  agentCatalog: Pick<BoundAgentCatalog, "savePackage">;
+  packageWorkspace: Pick<PackageWorkspace, "savePackage">;
   agentCommands: ReturnType<typeof createAgentCommands>;
   eventSink: EventSink;
   objectStore: ObjectStorePort;

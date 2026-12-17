@@ -294,9 +294,9 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     const commandId = randomUUID() as CommandId;
     const body = { ...scope, folder: undoFolder };
     const action = await app.agentCommands<
-      PackageAction<Awaited<ReturnType<AppServices["agentCatalog"]["savePackage"]>>["response"]>
+      PackageAction<Awaited<ReturnType<AppServices["packageWorkspace"]["savePackage"]>>["response"]>
     >({ accountId, commandId, scope: body, kind: "agent_save", body }, (write) =>
-      write(() => app.agentCatalog.savePackage(userId, body)),
+      write(() => app.packageWorkspace.savePackage(userId, body)),
     );
     const [saved] = action.response.outcomes;
     assert.equal(saved.outcome, "saved", JSON.stringify(saved.findings));
@@ -350,7 +350,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     `${fixture[undoPaths[1]]}\nAdded after first Save.\n`,
   );
   assert.equal(
-    await app.agentCatalog.savedFile(userId, { ...scope, path: undoPaths[1] }),
+    await app.packageWorkspace.savedFile(userId, { ...scope, path: undoPaths[1] }),
     fixture[undoPaths[1]],
   );
   console.log(`${level}: Save Undo moves publication back and leaves Live unchanged`);
@@ -370,7 +370,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     >(
       { accountId, commandId: commandId as CommandId, scope: body, kind: "agent_revert", body },
       async (write) => {
-        const apply = await app.agentCatalog.prepareRevert(accountId, body);
+        const apply = await app.packageWorkspace.prepareRevert(accountId, body);
         return write(apply);
       },
     );

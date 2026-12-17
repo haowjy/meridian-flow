@@ -48,6 +48,8 @@ function undoSentence(record: AgentCommand, fallbackAction?: AgentUndoneAction) 
   const action = record.body.undoes ?? fallbackAction;
   if (kept) {
     switch (action) {
+      case "delete":
+        return t`Undid delete. Edits you made after it are kept.`;
       case "save":
         return t`Undid save. Edits you made after it are kept.`;
       case "import":
@@ -63,6 +65,8 @@ function undoSentence(record: AgentCommand, fallbackAction?: AgentUndoneAction) 
     }
   }
   switch (action) {
+    case "delete":
+      return t`Undid delete`;
     case "save":
       return t`Undid save`;
     case "import":
@@ -82,6 +86,8 @@ function failureOf(record: AgentCommand, packageName: string) {
   switch (record.kind) {
     case "agent_undo":
       return t`Couldn't undo changes to ${packageName}. Try again.`;
+    case "agent_delete":
+      return t`Couldn't delete ${packageName}. Try again.`;
     case "agent_save":
       return t`Couldn't save ${packageName}. Try again.`;
     case "agent_update":
@@ -144,66 +150,22 @@ export function PackageActionReceipts({
       (record.kind === "agent_undo" ||
         record.state !== "done" ||
         !record.observed ||
-        actions.undoOffer(ref)?.kind === "command") &&
+        Boolean(actions.undoOffer(ref))) &&
       (record.kind !== "agent_import" || record.state !== "never")
     );
   });
-  const deleteReceipts = surfaces.includes("manager")
-    ? actions.treeOffers.filter(
-        ({ offer }) =>
-          (!pkg || sameAgentPackage(pkg, offer.ref)) &&
-          (offer.ref.level !== "project" || canEditSpace),
-      )
-    : [];
-  const entries = [
-    ...deleteReceipts.map(({ lane, offer }) => ({
-      kind: "delete" as const,
-      at: offer.since,
-      key: `delete:${lane}:${offer.since}`,
-      lane,
-      offer,
-    })),
-    ...receipts.map((record) => ({
-      kind: "command" as const,
-      at: record.settledAt ?? record.since,
-      key: `${record.id}:${record.state}`,
-      record,
-    })),
-  ].sort((a, b) => b.at - a.at);
-  const shown = latestOnly ? entries.slice(0, 1) : entries;
+  const sorted = receipts.sort((a, b) => (b.settledAt ?? b.since) - (a.settledAt ?? a.since));
+  const shown = latestOnly ? sorted.slice(0, 1) : sorted;
   if (!shown.length) return null;
   const dismissAllOlder = (keepId?: string) => {
     if (!latestOnly) return;
-    for (const { offer } of deleteReceipts) offer.dismiss();
     for (const record of receipts) {
       if (record.id !== keepId && record.state !== "sending") actions.dismiss(record);
     }
   };
   return (
     <div className={className}>
-      {shown.map((entry) => {
-        if (entry.kind === "delete") {
-          const { lane, offer } = entry;
-          const dismiss = () => {
-            offer.dismiss();
-            dismissAllOlder();
-          };
-          return (
-            <div key={lane} data-agent-receipt={primarySurface} className={itemClassName}>
-              <ActionNotice
-                look={look}
-                data-command-notice="deleted"
-                name={offer.title}
-                sentence={(name) => t`${name} deleted.`}
-                action={{ label: <Trans>Undo</Trans>, onClick: offer.undo }}
-                onDismiss={dismiss}
-                autoDismiss={autoDismiss}
-                autoDismissKey={entry.key}
-              />
-            </div>
-          );
-        }
-        const { record } = entry;
+      {shown.map((record) => {
         const { ref } = record.body;
         const packageName = record.body.title ?? packageLabel(ref);
         const target = !pkg ? packageName : null;
@@ -214,7 +176,7 @@ export function PackageActionReceipts({
           (record.kind === "agent_import" || record.kind === "agent_update")
             ? importPackageResponseSchema.parse(record.outcome?.result)
             : undefined;
-        const canRestore = actions.undoOffer(ref)?.kind === "command";
+        const canRestore = Boolean(actions.undoOffer(ref));
         const failure = record.state === "never" ? failureOf(record, packageName) : undefined;
         const pending = record.state === "sending";
         const sentence =
@@ -231,13 +193,15 @@ export function PackageActionReceipts({
                     : saved?.outcome === "unchanged" && !notSavedCount(saved)
                       ? t`No changes to save`
                       : t`Not saved`
-                  : update?.ok
-                    ? update.status === "imported"
-                      ? t`Imported`
-                      : update.status === "updated"
-                        ? t`Updated`
-                        : t`Up to date`
-                    : t`No changes`);
+                  : record.kind === "agent_delete" && canRestore
+                    ? t`Deleted`
+                    : update?.ok
+                      ? update.status === "imported"
+                        ? t`Imported`
+                        : update.status === "updated"
+                          ? t`Updated`
+                          : t`Up to date`
+                      : t`No changes`);
         const detail = saved ? (
           <div className="max-h-80 overflow-y-auto">
             <SaveResult
@@ -287,7 +251,7 @@ export function PackageActionReceipts({
             failure={failure}
             pending={pending}
             autoDismiss={autoDismiss}
-            autoDismissKey={entry.key}
+            autoDismissKey={`${record.id}:${record.state}`}
             detail={detail}
             dependencies={dependencies}
             refPkg={ref}

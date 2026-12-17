@@ -44,6 +44,13 @@ export interface AgentLevelFiles {
   prepareFiles(input: ApplyFilesInput): Promise<{ applyFiles(): Promise<FileChanges> }>;
 }
 
+type LevelScope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
+
+export interface PackageFolderTrash {
+  deleteFolder(input: LevelScope & { folder: string }): Promise<string | undefined>;
+  restoreFolder(input: LevelScope & { deleteId: string }): Promise<boolean>;
+}
+
 export const noLevelFiles: AgentLevelFiles = {
   read: async () => ({ files: {}, problems: {}, directories: [] }),
   prepareFiles: async () => ({ applyFiles: async () => ({}) }),

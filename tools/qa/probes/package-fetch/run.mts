@@ -12,6 +12,8 @@ import {
   createGithubPackageFetcher,
   createInMemoryAgentRevisionStore,
   createPackageFetchCache,
+  createPackageLevels,
+  createPackageWorkspace,
   FETCH_LIMITS,
   FetchBudgetError,
   type FetchLimits,
@@ -217,12 +219,15 @@ for (const [name, limits] of trips) {
 
 const levelFiles = createInMemoryLevelFiles();
 const store = createInMemoryAgentRevisionStore({ threadExists: async () => false });
-const catalog = createBoundAgentCatalog({
+const models = { modelFor: () => undefined, offeredModels: [], modelUnavailable: () => [] };
+const levels = createPackageLevels({ store, levelFiles });
+const catalog = createBoundAgentCatalog({ ...models, store, levels });
+const workspace = createPackageWorkspace({
   store,
   levelFiles,
-  modelFor: () => undefined,
-  offeredModels: [],
-  modelUnavailable: () => [],
+  levels,
+  models,
+  modelsForUser: async () => models,
 });
 const cache = createPackageFetchCache();
 const cached = cache(fetcher, "writer-one");
@@ -231,7 +236,7 @@ const projectId = "project";
 const source = (repo: string) => `https://github.com/example/${repo}`;
 const before = await levelFiles.read({ level: "project", userId, projectId });
 const inspect = (repo: string, plugin?: string) =>
-  catalog.inspectImport({
+  workspace.inspectImport({
     fetcher: cached,
     userId,
     request: {
@@ -279,7 +284,7 @@ async function bring(
   plugin?: string,
 ) {
   const result = (
-    await catalog.importPackage({
+    await workspace.importPackage({
       fetcher: cached,
       userId,
       request: {
@@ -349,7 +354,7 @@ assert.deepEqual(
   [first.folder],
 );
 assert.deepEqual(
-  (await catalog.files(userId, { projectId })).packages.find(
+  (await workspace.files(userId, { projectId })).packages.find(
     ({ folder }) => folder === first.folder,
   )?.import,
   {
@@ -524,7 +529,7 @@ const tracing = createGithubPackageFetcher({
 });
 assert.equal(await tracing.resolveRef(source("base"), tagObject, createFetchBudget()), older);
 const reviewDeps = async (url: string, projectId: string) => {
-  const review = await catalog.inspectImport({
+  const review = await workspace.inspectImport({
     fetcher: tracing,
     userId,
     request: { projectId, url, level: "project" },
@@ -536,7 +541,7 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
   const url = source(repo);
   const review = await reviewDeps(url, projectId);
   const result = (
-    await catalog.importPackage({
+    await workspace.importPackage({
       fetcher: tracing,
       userId,
       request: { projectId, url, level: "project", revision: review.revision },
@@ -556,7 +561,7 @@ assert.deepEqual(userReview.dependencies, [
   },
 ]);
 const homeC = (
-  await catalog.importPackage({
+  await workspace.importPackage({
     fetcher: tracing,
     userId,
     request: { url: source("c"), level: "user", revision: userReview.revision },
@@ -568,7 +573,7 @@ assert.deepEqual(
   homeC.packages.map(({ folder }) => folder),
   ["packages/c/", "packages/spare/"],
 );
-const recheckedHome = await catalog.inspectImport({
+const recheckedHome = await workspace.inspectImport({
   fetcher: tracing,
   userId,
   request: { url: source("c"), projectId: "empty-project", level: "user" },
@@ -610,7 +615,7 @@ assert.deepEqual(
 );
 assert.equal((await projectFiles())[`packages/base/${two}`], skill("two"));
 assert.ok(requests.every((url) => !url.includes("/example/a/")));
-const statuses = (await catalog.files(userId, { projectId: "dependencies" })).packages;
+const statuses = (await workspace.files(userId, { projectId: "dependencies" })).packages;
 assert.deepEqual(statuses.find(({ folder }) => folder === "packages/base/")?.import?.requiredBy, [
   "packages/a/",
   "packages/b/",
@@ -658,7 +663,7 @@ console.log("a missing dependency repository left the import's own files with a 
 const chosenBase = await depsImport("base/tree/v1.0.0/nested");
 assert.equal(chosenBase.folder, "packages/base/");
 assert.equal(
-  (await catalog.files(userId, { projectId: "dependencies" })).packages.find(
+  (await workspace.files(userId, { projectId: "dependencies" })).packages.find(
     ({ folder }) => folder === "packages/base/",
   )?.import?.chosen,
   true,
@@ -684,12 +689,12 @@ const release = (repo: string, version: string, commit: string, files: Record<st
 };
 const changeFiles = createInMemoryLevelFiles();
 const changeStore = createInMemoryAgentRevisionStore({ threadExists: async () => false });
-const changeCatalog = createBoundAgentCatalog({
+const changeCatalog = createPackageWorkspace({
   store: changeStore,
   levelFiles: changeFiles,
-  modelFor: () => undefined,
-  offeredModels: [],
-  modelUnavailable: () => [],
+  levels: createPackageLevels({ store: changeStore, levelFiles: changeFiles }),
+  models,
+  modelsForUser: async () => models,
 });
 const scope = { level: "project", projectId } as const;
 const read = async () => (await changeFiles.read({ ...scope, userId })).files;

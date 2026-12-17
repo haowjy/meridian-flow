@@ -7,14 +7,17 @@ type FileInverse = Pick<ApplyFilesInput, "files" | "restoreDeletes" | "keepFolde
 
 type PublicationInverse = { folder: string; after: string; before: string | null };
 
-export type PackageInverse = FileInverse & {
+export type FilePackageInverse = FileInverse & {
   publication?: PublicationInverse[];
 };
+
+// The tree entry owns both the cascade and its associated publication changes.
+export type PackageInverse = FilePackageInverse | { deleteId: string };
 
 export function packageInverse(
   changes: FileChanges,
   saves: readonly { folder: string; saveId?: string; beforePublication?: string | null }[],
-): PackageInverse | undefined {
+): FilePackageInverse | undefined {
   const files = fileInverse(changes);
   const publication = saves.flatMap(({ folder, saveId, beforePublication }) =>
     saveId ? [{ folder, after: saveId, before: beforePublication ?? null }] : [],

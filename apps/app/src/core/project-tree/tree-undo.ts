@@ -107,8 +107,6 @@ export async function undoLatest(
   return { kind: "nothing" };
 }
 
-export type TreeDeletion = { undo(): void; onEnd(listener: () => void): void };
-
 export function undoDelete(session: TreeListSession, step: DeleteStep, actor: string): void {
   if (session.getSnapshot().readOnly || rests(session, step)) return;
   const stack = stackOf(session);

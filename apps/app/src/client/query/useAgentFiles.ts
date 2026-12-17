@@ -21,11 +21,7 @@ import {
 } from "@/client/api/agents-api";
 import type { DocumentSession } from "@/core/editor/document-session";
 import { HINT_BACKED_QUERY } from "./AppQueryProvider";
-import {
-  projectAgentFiles,
-  useAgentCommandRecords,
-  usePendingPackageDeletes,
-} from "./agent-commands";
+import { projectAgentFiles, useAgentCommandRecords } from "./agent-commands";
 import { agentFilesKey } from "./agent-files-cache";
 import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
@@ -90,7 +86,6 @@ export function useAgentFiles(projectId: string, openFile?: OpenAgentFile): Agen
     ...HINT_BACKED_QUERY,
   });
   const commands = useAgentCommandRecords(projectId);
-  const pendingDeletes = usePendingPackageDeletes(projectId);
   const pkg =
     openFile &&
     query.data?.files.packages.find(
@@ -108,9 +103,8 @@ export function useAgentFiles(projectId: string, openFile?: OpenAgentFile): Agen
         commands,
         query.data?.startedAt ?? 0,
         pending && openFile ? { ...openFile, since: pending } : undefined,
-        pendingDeletes,
       ),
-    [query.data, commands, openFile, pending, pendingDeletes],
+    [query.data, commands, openFile, pending],
   );
 }
 

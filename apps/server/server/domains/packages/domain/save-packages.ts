@@ -26,9 +26,9 @@ import { dependenciesOf, requiredByImports } from "./import/level-imports.js";
 import { defaultManifest, splitLevel } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
+  type FilePackageInverse,
   fileInverse,
   type PackageAction,
-  type PackageInverse,
   packageInverse,
 } from "./package-inverse.js";
 import {
@@ -42,7 +42,7 @@ import { nameCatalog, nameFindings } from "./resolve-agent-names.js";
 
 type RevertScope = Pick<RevertPackageRequest, "level" | "projectId">;
 
-export interface PackageSaver {
+interface PackageSaver {
   prepareRevert(
     userId: string,
     request: Omit<RevertPackageRequest, "commandId">,
@@ -50,7 +50,7 @@ export interface PackageSaver {
   undoPackage(
     userId: string,
     scope: RevertScope,
-    inverse: PackageInverse,
+    inverse: FilePackageInverse,
   ): Promise<{ changed: number; kept: number }>;
   savePackage(
     userId: string,
@@ -608,7 +608,7 @@ export function createPackageSaver(input: {
     async undoPackage(
       userId: string,
       scope: RevertScope,
-      { publication, ...inverse }: PackageInverse,
+      { publication, ...inverse }: FilePackageInverse,
     ) {
       const prepared = await levelFiles.prepareFiles({ userId, ...scope, ...inverse });
       const results = await prepared.applyFiles();

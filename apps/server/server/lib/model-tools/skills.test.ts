@@ -6,6 +6,7 @@ import {
   compilePackage,
   createBoundAgentCatalog,
   createInMemoryAgentRevisionStore,
+  createPackageLevels,
   noLevelFiles,
 } from "../../domains/packages/index.js";
 import { createToolExecutor, createToolRegistry } from "../../domains/runtime/index.js";
@@ -19,7 +20,7 @@ async function reviewerTools() {
   const catalog = createBoundAgentCatalog({
     offeredModels: [],
     store: agentRevisions,
-    levelFiles: noLevelFiles,
+    levels: createPackageLevels({ store: agentRevisions, levelFiles: noLevelFiles }),
     modelFor: (name) => name ?? "fixture-model",
     modelUnavailable: () => [],
   });

@@ -6,27 +6,20 @@ import type {
   InspectImportResponse,
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../../ports/agent-level-files.js";
-import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { shareInspectionFetches } from "../cached-package-fetcher.js";
 import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { type PackageAction, packageInverse } from "../package-inverse.js";
-import type { createPackageSaver } from "../save-packages.js";
+import type { PackageAction } from "../package-inverse.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
 import { importSource } from "./import-source.js";
 import { levelImports } from "./level-imports.js";
 import { importSelection, planImport } from "./plan-import.js";
-import { planVersionWrites } from "./plan-package-version.js";
 import { previewImport } from "./preview-import.js";
+import type { RunVersionAction } from "./run-version-action.js";
 
-import {
-  failImport,
-  type ImportScope,
-  type RunWrite,
-  writeImportLevel,
-} from "./write-import-level.js";
+import { failImport, type ImportScope, type RunWrite } from "./write-import-level.js";
 
 type UploadedTree = (
   budget: FetchBudget,
@@ -47,13 +40,12 @@ async function readTree(
 }
 
 export function createPackageImporter(deps: {
-  store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
   baseline: BaselineLoader;
-  settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
+  runVersionAction: RunVersionAction;
   preview: Parameters<typeof previewImport>[0];
 }) {
-  const { levelFiles, store, baseline: loadBaseline, settlePackages } = deps;
+  const { levelFiles, baseline: loadBaseline, runVersionAction } = deps;
 
   return {
     async inspectImport({
@@ -210,91 +202,55 @@ export function createPackageImporter(deps: {
         hint: request.hint,
         ...("url" in request && { url: request.url }),
       });
-      return writeImportLevel<PackageAction<ImportPackageResponse>>(
-        levelFiles,
+      return runVersionAction({
+        fetcher,
+        budget,
         scope,
         runWrite,
-        async (here) => {
-          const { focus } = importSelection(fetched.tree, source, here.held, {
+        focusOf: async (here) => ({
+          ok: true,
+          ...importSelection(fetched.tree, source, here.held, {
             ...request,
             upload: "upload" in request ? request.upload : undefined,
-          });
-          const planned = await planImport(fetcher, budget, here, focus, loadBaseline);
-          const { plans, reachable } = planned;
-          const [root] = plans;
-          const group = await planVersionWrites(
-            here,
-            plans,
-            loadBaseline,
-            root.newFolder ? undefined : reachable,
-          );
-          return {
-            ...group,
-            finish: async (written) => {
-              const packages = await group.finish(store, written);
-              const outcomes = await group.publish(settlePackages, scope, written);
-              const inverse = packageInverse(written, outcomes);
-              if (!root.newFolder) {
-                return {
-                  response: {
-                    ok: true,
-                    status: packages.length ? "updated" : "up-to-date",
-                    folder: root.folder,
-                    packages,
-                  },
-                  inverse,
-                };
-              }
-              for (const saved of outcomes) {
-                for (const [path, change] of Object.entries(written)) {
-                  if (change.outcome !== "skipped" || !path.startsWith(saved.folder)) continue;
-                  const file = path.slice(saved.folder.length);
-                  saved.leftOut.push(file);
-                  saved.findings.push({
-                    file,
-                    code: "flow.import-path-occupied",
-                    severity: "warning",
-                    path: [],
-                    message: `${file} is already occupied; Import kept what's there.`,
-                  });
-                }
-              }
-              const writesByFolder = new Map(
-                plans.map(({ folder, upstream }) => [folder, upstream]),
-              );
-              const response: Extract<ImportPackageResponse, { status: "imported" }> = {
-                ok: true,
-                status: "imported",
-                folder: root.folder,
-                packages: outcomes.map(
-                  ({ textFiles: liveText, beforePublication: _, ...saved }) => {
-                    const baseline = writesByFolder.get(saved.folder);
-                    const textFiles =
-                      liveText &&
-                      baseline &&
-                      saved.findings.every((item) => item.severity !== "error")
-                        ? liveText.filter((path) => Object.hasOwn(baseline, path)).sort()
-                        : undefined;
-                    return {
-                      level,
-                      folder: saved.folder,
-                      outcome: saved,
-                      ...(textFiles?.length ? { textFiles } : {}),
-                    };
-                  },
-                ),
-              };
-              return { response, inverse };
-            },
-          };
-        },
-        () => ({
-          response: failImport(
-            "destination-changed",
-            "The installed packages kept changing while planning this write.",
-          ),
+          }),
         }),
-      );
+        imported: ({ root, plans, outcomes, written }) => {
+          for (const saved of outcomes) {
+            for (const [path, change] of Object.entries(written)) {
+              if (change.outcome !== "skipped" || !path.startsWith(saved.folder)) continue;
+              const file = path.slice(saved.folder.length);
+              saved.leftOut.push(file);
+              saved.findings.push({
+                file,
+                code: "flow.import-path-occupied",
+                severity: "warning",
+                path: [],
+                message: `${file} is already occupied; Import kept what's there.`,
+              });
+            }
+          }
+          const writesByFolder = new Map(plans.map(({ folder, upstream }) => [folder, upstream]));
+          const response: Extract<ImportPackageResponse, { status: "imported" }> = {
+            ok: true,
+            status: "imported",
+            folder: root.folder,
+            packages: outcomes.map(({ textFiles: liveText, beforePublication: _, ...saved }) => {
+              const baseline = writesByFolder.get(saved.folder);
+              const textFiles =
+                liveText && baseline && saved.findings.every((item) => item.severity !== "error")
+                  ? liveText.filter((path) => Object.hasOwn(baseline, path)).sort()
+                  : undefined;
+              return {
+                level,
+                folder: saved.folder,
+                outcome: saved,
+                ...(textFiles?.length ? { textFiles } : {}),
+              };
+            }),
+          };
+          return response;
+        },
+      });
     },
   };
 }

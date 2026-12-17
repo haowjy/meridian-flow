@@ -6,26 +6,23 @@ import {
   type UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../../ports/agent-level-files.js";
-import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { PackageFetcher } from "../../ports/package-fetcher.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { type PackageAction, packageInverse } from "../package-inverse.js";
-import type { createPackageSaver } from "../save-packages.js";
+import type { PackageAction } from "../package-inverse.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
 import { chosenImport, IMPORT_RECORD_PATH, type ImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { levelImports } from "./level-imports.js";
-import { importSelection, planImport } from "./plan-import.js";
-import { planVersionWrites } from "./plan-package-version.js";
+import { importSelection } from "./plan-import.js";
 import { fileAt } from "./plan-update.js";
 import type { SelectedRoot } from "./resolve-level.js";
+import type { RunVersionAction } from "./run-version-action.js";
 import {
   failImport,
   type ImportLevel as Here,
   type RunWrite,
   type ImportScope as Scope,
-  writeImportLevel,
 } from "./write-import-level.js";
 
 type Args<R> = { userId: string; request: UpdateImportRequest; runWrite: RunWrite<R> };
@@ -69,15 +66,13 @@ async function updateFocus(
 }
 
 export function createPackageUpdater({
-  store,
   levelFiles,
   baseline: load,
-  settlePackages,
+  runVersionAction,
 }: {
-  store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
   baseline: BaselineLoader;
-  settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
+  runVersionAction: RunVersionAction;
 }) {
   return {
     async updateImport({
@@ -90,52 +85,21 @@ export function createPackageUpdater({
     > {
       const { folder, ...scope } = { ...request, userId };
       const budget = createFetchBudget();
-      return writeImportLevel<PackageAction<UpdateImportResponse>>(
-        levelFiles,
+      return runVersionAction({
+        fetcher,
+        budget,
         scope,
         runWrite,
-        async (here) => {
+        focusOf: async (here) => {
           const target = here.byFolder.get(folder);
           if (target?.text !== undefined && !target.record)
-            return {
-              answer: { response: failImport("import_unreadable", "Couldn't read import.toml.") },
-            };
+            return failImport("import_unreadable", "Couldn't read import.toml.");
           if (!target?.record || !chosenImport(target.record))
-            return {
-              answer: {
-                response: failImport(
-                  "import_not_found",
-                  "There is no chosen import at that folder.",
-                ),
-              },
-            };
+            return failImport("import_not_found", "There is no chosen import at that folder.");
           const selected = await updateFocus(fetcher, budget, here, target.record, load);
-          if (!selected.ok) return { answer: { response: selected } };
-          const planned = await planImport(fetcher, budget, here, selected.focus, load, target);
-          const group = await planVersionWrites(here, planned.plans, load, planned.reachable);
-          if (!Object.keys(group.files).length)
-            return {
-              answer: { response: { ok: true, status: "up-to-date", folder, packages: [] } },
-            };
-          return {
-            ...group,
-            finish: async (result) => {
-              const packages = await group.finish(store, result);
-              const publications = await group.publish(settlePackages, scope, result);
-              return {
-                response: { ok: true, status: "updated", folder, packages },
-                inverse: packageInverse(result, publications),
-              };
-            },
-          };
+          return selected.ok ? { ...selected, target } : selected;
         },
-        () => ({
-          response: failImport(
-            "destination-changed",
-            "The installed packages kept changing while planning this write.",
-          ),
-        }),
-      );
+      });
     },
 
     async upstreamFile(

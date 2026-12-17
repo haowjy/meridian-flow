@@ -1,16 +1,12 @@
 import {
   type AgentCatalog,
   type AgentCatalogItem,
-  type AgentFileStatus,
-  type AgentFiles,
   type AgentSelection,
   type AgentsLevel,
-  agentPackageOf,
   type ResolvedAgentConfiguration,
   type RetainedSkillReference,
   sameAgent,
   type ThreadAgent,
-  type UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import {
   NO_OVERRIDES,
@@ -19,16 +15,16 @@ import {
   type ThreadOverrides,
 } from "@meridian/contracts/threads";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
-import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type {
   AgentRevision,
   AgentRevisionBinding,
   AgentRevisionStore,
   CatalogRevision,
 } from "../ports/agent-revision-store.js";
+import { listingOf, reasonsOf } from "./agent-availability.js";
 import { bindAgentNames, runsDifferently } from "./agent-binding-names.js";
 import { resolveAgentConfiguration } from "./agent-configuration.js";
-import { canStartChat, listedForChat } from "./agent-invocation.js";
+import { listedForChat } from "./agent-invocation.js";
 import {
   type AgentModels,
   chooseAgentModel,
@@ -38,25 +34,15 @@ import {
   pickerModelDefaults,
 } from "./agent-model.js";
 import { resolveInvocationConfiguration } from "./apply-invocation-patch.js";
-import type { Combined, Layered } from "./combine-agents.js";
-import {
-  type CompiledAgent,
-  type CompiledAgentDefinition,
-  type CompiledPackage,
-  isError,
-} from "./compile-package.js";
+import type { Combined } from "./combine-agents.js";
+import type { CompiledAgentDefinition, CompiledPackage } from "./compile-package.js";
 import { agentRevisionId } from "./helpers.js";
-import { createPackageImporter } from "./import/import-package.js";
-import { fileAt } from "./import/plan-update.js";
-import { createPackageUpdater } from "./import/update-package.js";
-import { agentPath, GRAMMAR_VERSION, skillPath } from "./mars.js";
+import { agentPath, GRAMMAR_VERSION } from "./mars.js";
 import {
   type AgentEntry,
   agentsOf,
-  createPackageLevels,
   type PackageLevel,
   type PackageLevels,
-  type SkillEntry,
   skillsOf,
   winners,
 } from "./package-levels.js";
@@ -67,8 +53,7 @@ import {
   resolveSkillName,
   skillReference,
 } from "./resolve-agent-names.js";
-import { createPackageSaver, type PackageSaver } from "./save-packages.js";
-import { type SkillListing, skillListingFromMarkdown } from "./skill-listing.js";
+import type { SkillListing } from "./skill-listing.js";
 
 export type {
   AgentCatalogItem as BoundAgentCatalogItem,
@@ -105,7 +90,7 @@ type PrimaryResolution<R extends AgentRevision | null> =
   | { ok: true; revision: R; configuration: ResolvedAgentConfiguration }
   | { ok: false; reason: "not-found" | "unavailable"; details: string[] };
 
-export interface BoundAgentCatalog extends PackageSaver {
+export interface BoundAgentCatalog {
   list(userId: string, input: { projectId?: string }): Promise<AgentCatalog>;
   resolvePrimary(
     userId: string,
@@ -123,7 +108,6 @@ export interface BoundAgentCatalog extends PackageSaver {
     selection: AgentSelection | null | undefined,
     actorId: string,
   ): Promise<ThreadAgentPreviewSetup>;
-  files(userId: string, input: { projectId?: string }): Promise<AgentFiles>;
   refreshBinding(
     userId: string,
     projectId: string | undefined,
@@ -141,14 +125,6 @@ export interface BoundAgentCatalog extends PackageSaver {
     projectId: string | undefined,
     thread: BoundThread,
   ): Promise<ThreadAgent | undefined>;
-  savedFile(
-    userId: string,
-    input: { projectId?: string; level: AgentsLevel; path: string },
-  ): Promise<string | undefined>;
-  upstreamFile(
-    userId: string,
-    input: { projectId?: string; level: AgentsLevel; path: string },
-  ): Promise<UpstreamFileResponse>;
   userSkills(userId: string, input: { projectId?: string }): Promise<CatalogSkill[]>;
   resolveAgentSkills(
     userId: string,
@@ -171,39 +147,18 @@ export function createBoundAgentCatalog(
   input: AgentModels & {
     modelsForUser?: (userId: string) => Promise<AgentModels>;
     store: AgentRevisionStore;
-    levelFiles: AgentLevelFiles;
+    levels: Pick<PackageLevels, "saved" | "install" | "savedPackage">;
   },
 ) {
-  const { store } = input;
+  const { store, levels } = input;
   const resolveModels = (userId: string) =>
     input.modelsForUser ? input.modelsForUser(userId) : Promise.resolve(input);
-  const levels: PackageLevels = createPackageLevels(input);
   const { install } = levels;
   const rowOf = async (pkg: CompiledPackage, slug: string) =>
     (await install(pkg)).definitions.find((definition) => definition.slug === slug);
 
   const modelOf = (definition: CompiledAgentDefinition, models: AgentModels) =>
     chooseAgentModel(definition.metadata, models);
-
-  const reasonsOf = (
-    agent: Pick<CompiledAgent, "definition" | "diagnostics">,
-    models: AgentModels,
-    ownFile?: string,
-    asPrimary = true,
-  ): string[] => {
-    const { definition } = agent;
-    if (!definition) {
-      return agent.diagnostics
-        .filter(isError)
-        .map((item) => (item.file === ownFile ? item.message : `${item.file}: ${item.message}`));
-    }
-    if (asPrimary && !canStartChat(definition.metadata)) {
-      return ["You can't start a chat with this Agent."];
-    }
-    const model = modelOf(definition, models);
-    if (!model) return ["No configured default model is available."];
-    return models.modelUnavailable(model.model);
-  };
 
   const itemOf = (
     entry: Combined<AgentEntry>,
@@ -233,26 +188,6 @@ export function createBoundAgentCatalog(
       unavailableReasons: found ? reasonsOf(found, models) : [entry.clash ?? "Unavailable"],
     };
   };
-
-  const listingOf = (entry: Combined<SkillEntry>): CatalogSkill | null =>
-    entry.value && !entry.value.diagnostics.some(isError)
-      ? {
-          ...skillListingFromMarkdown(
-            entry.value.package.files[skillPath(entry.value.slug)],
-            entry.value.slug,
-          ),
-          slug: entry.slug,
-          level: entry.level,
-        }
-      : null;
-
-  const { statuses, keepLastGood, settlePackages, ...saver } = createPackageSaver({
-    store,
-    levels,
-    levelFiles: input.levelFiles,
-    models: input,
-    modelsForUser: input.modelsForUser,
-  });
 
   const winnerIn = (saved: SavedLevels, slug: string) =>
     winners(agentsOf(saved)).find((entry) => entry.slug === slug)?.value;
@@ -359,19 +294,7 @@ export function createBoundAgentCatalog(
     return result;
   }
 
-  const catalog: BoundAgentCatalog &
-    ReturnType<typeof createPackageImporter> &
-    ReturnType<typeof createPackageUpdater> = {
-    ...saver,
-    ...createPackageUpdater({ ...input, baseline: levels.baseline, settlePackages }),
-    ...createPackageImporter({
-      store,
-      levelFiles: input.levelFiles,
-      baseline: levels.baseline,
-      settlePackages,
-      preview: { levels, keepLastGood, resolveModels },
-    }),
-
+  const catalog: BoundAgentCatalog = {
     async list(userId, { projectId }) {
       const [saved, models] = await Promise.all([
         levels.saved(userId, projectId),
@@ -452,128 +375,6 @@ export function createBoundAgentCatalog(
       );
       const { model, effort } = binding.configuration;
       return { agent: boundAgentIdentity(binding), model, effort };
-    },
-
-    async files(userId, { projectId }) {
-      const [live, saves, models] = await Promise.all([
-        levels.fromFiles(userId, projectId),
-        levels.readSaves(userId, projectId),
-        resolveModels(userId),
-      ]);
-      const { packages, baselines } = await statuses(live, saves, models);
-
-      const savedLevels = await levels.fromSaves(saves);
-      const savedAgents = new Map<string, Layered<AgentEntry>>(
-        agentsOf(savedLevels).flatMap((entry) =>
-          entry.value
-            ? [
-                [
-                  `${entry.level}:${entry.value.folder}${agentPath(entry.value.agent.slug)}`,
-                  entry,
-                ] as const,
-              ]
-            : [],
-        ),
-      );
-      const savedSkills = new Map<string, Layered<SkillEntry>>(
-        skillsOf(savedLevels).flatMap((entry) =>
-          entry.value
-            ? [
-                [
-                  `${entry.level}:${entry.value.folder}${skillPath(entry.value.slug)}`,
-                  entry,
-                ] as const,
-              ]
-            : [],
-        ),
-      );
-      const changed = new Map<string, string>(
-        packages.flatMap((item) =>
-          item.changes.map((change): [string, string] => [
-            `${item.level}:${change.path}`,
-            change.change,
-          ]),
-        ),
-      );
-      const changeOf = (level: AgentsLevel, path: string): "added" | "changed" | null => {
-        const change = changed.get(`${level}:${path}`);
-        return change === "added" || change === "changed" ? change : null;
-      };
-      const upstreamOf = (
-        level: AgentsLevel,
-        folder: string,
-        file: string,
-        files: Record<string, string>,
-      ): AgentFileStatus["upstream"] => {
-        const baseline = baselines.get(`${level}:${folder}`);
-        if (!baseline || !Object.hasOwn(files, file)) return;
-        const upstream = fileAt(baseline, file);
-        return upstream === undefined ? "added" : upstream === files[file] ? "same" : "edited";
-      };
-      const currentNames = nameCatalog(live);
-      const savedNames = nameCatalog(savedLevels);
-      const agents = agentsOf(live).flatMap((entry) => {
-        if (!entry.value) return [];
-        const file = agentPath(entry.value.agent.slug);
-        const path = `${entry.value.folder}${file}`;
-        const saved = savedAgents.get(`${entry.level}:${path}`);
-        const savedAgent = saved?.value?.agent;
-        const runtimeOf = (agent: CompiledAgent | undefined) =>
-          agent?.definition ? reasonsOf(agent, models, file, false) : null;
-        return [
-          {
-            kind: "agent" as const,
-            slug: entry.slug,
-            level: entry.level,
-            path,
-            unavailableReasons: runtimeOf(entry.value.agent) ?? runtimeOf(savedAgent) ?? [],
-            nameWarnings: resolveNode(currentNames, entry.value).warnings,
-            savedNameWarnings: saved?.value ? resolveNode(savedNames, saved.value).warnings : [],
-            saved: saved !== undefined,
-            pickable: entry.value.agent.definition
-              ? listedForChat(entry.value.agent.definition.metadata)
-              : true,
-            shadows: saved?.shadows ?? [],
-            hiddenBy: saved?.hiddenBy ?? null,
-            change: changeOf(entry.level, path),
-            upstream: upstreamOf(entry.level, entry.value.folder, file, entry.value.package.files),
-          },
-        ];
-      });
-      const skills = skillsOf(live).flatMap((entry) => {
-        if (!entry.value) return [];
-        const file = skillPath(entry.value.slug);
-        const path = `${entry.value.folder}${file}`;
-        const saved = savedSkills.get(`${entry.level}:${path}`);
-        return [
-          {
-            kind: "skill" as const,
-            slug: entry.slug,
-            level: entry.level,
-            path,
-            unavailableReasons: [],
-            nameWarnings: [],
-            savedNameWarnings: [],
-            saved: saved !== undefined,
-            pickable: listingOf(entry)?.userInvocable ?? true,
-            shadows: saved?.shadows ?? [],
-            hiddenBy: saved?.hiddenBy ?? null,
-            change: changeOf(entry.level, path),
-            upstream: upstreamOf(entry.level, entry.value.folder, file, entry.value.package.files),
-          },
-        ];
-      });
-      return { files: [...agents, ...skills], packages };
-    },
-
-    async savedFile(userId, { projectId, level, path }) {
-      const { folder, file } = agentPackageOf(path) ?? { folder: "", file: path };
-      const owner = levels.ownerOf(level, userId, projectId);
-      const save = owner && (await store.readSaved(owner)).find((row) => row.folder === folder);
-      const pkg = save?.packageRevisionId
-        ? await levels.savedPackage(save.packageRevisionId)
-        : undefined;
-      return pkg && Object.hasOwn(pkg.files, file) ? pkg.files[file] : undefined;
     },
 
     async userSkills(userId, { projectId }) {

@@ -25,9 +25,6 @@ import { PhoneTakeover } from "@/components/ui/phone-shell";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
-import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { dragEntry } from "@/features/project/context/entry-drag/entry";
-import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { visibleAgentPackages } from "./agent-entry-actions";
@@ -231,7 +228,6 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const userTree = trees.home.tree;
   const catalog = useAgentCatalog(true, projectId);
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
-  const deleteEntries = useDeleteContextEntries(projectId, "tree", LIVE_VERSION);
   const documentOf = useAgentFileDocument(projectId);
   const openFile = useOpenAgentFile(projectId);
 
@@ -501,16 +497,11 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
     const name = railPackageTitle(pkg, statusOf(visiblePackages, pkg));
     return {
       groups: [[{ id: "delete", label: <Trans>Delete</Trans>, icon: Trash2, destructive: true }]],
-      onSelect: () =>
-        deleteEntries([dragEntry(entry)], (deletion) => {
-          if (
-            !state.selection &&
-            activeSelection &&
-            sameManagerSelection(activeSelection, selection)
-          )
-            select(selection);
-          managerCommands.rememberDelete(pkg, name, deletion);
-        }),
+      onSelect: () => {
+        if (!state.selection && activeSelection && sameManagerSelection(activeSelection, selection))
+          select(selection);
+        void managerCommands.submit("agent_delete", pkg, { folder }, name);
+      },
     };
   }
 

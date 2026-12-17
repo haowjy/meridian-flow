@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const { path, ...scope } = parsed.data;
   return runAgentPackageAction(event, auth, "agent_save", commandId, parsed.data, (write) =>
     write(() =>
-      auth.app.agentCatalog.savePackage(auth.user.userId, {
+      auth.app.packageWorkspace.savePackage(auth.user.userId, {
         ...scope,
         paths: path ? [path] : undefined,
       }),

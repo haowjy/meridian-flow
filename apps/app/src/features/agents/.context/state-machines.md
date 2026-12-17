@@ -38,8 +38,9 @@ in the tab's query cache while its receipt is showing. A newer settled action re
 the receipt ends the offer without uncovering an older one. A receipt stays on its source surface;
 closing the manager keeps the receipt and offer; reloading or opening another tab does not.
 
-Package deletion delivers a tree write, not an Agent command. Its tree Undo
-takes the same receipt offer slot; dismissing the receipt or restoring by another route ends it. The AI's chat
+Manager Delete projects removal and journals a package command. The file tree
+still uses its own Undo. Both routes reconcile the same tree delete entry, which
+restores the folder, its unneeded dependencies, and their publications together. The AI's chat
 card instead keeps the original command identity on the turn and reads whether
 that inverse remains available. Undo consumes the inverse and preserves later
 changes that obstruct it.

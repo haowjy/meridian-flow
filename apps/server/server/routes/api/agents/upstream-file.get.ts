@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
     });
   if (projectId)
     await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
-  return app.agentCatalog.upstreamFile(user.userId, {
+  return app.packageWorkspace.upstreamFile(user.userId, {
     level: file.data.level,
     path: file.data.path,
     projectId,
