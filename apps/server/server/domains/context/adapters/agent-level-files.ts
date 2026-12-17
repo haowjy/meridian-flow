@@ -1,7 +1,7 @@
 import { agentsFileOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { documents } from "@meridian/database/schema";
-import { childrenOf, LIVE, ROOT, userActor } from "@meridian/project-tree";
+import { childrenOf, LIVE, ROOT, segmentOf, userActor } from "@meridian/project-tree";
 import { inArray } from "drizzle-orm";
 import { chunks } from "../../../shared/chunks.js";
 import {
@@ -67,7 +67,7 @@ export function createAgentLevelFiles(
           let parent = ROOT;
           for (const segment of segments) {
             const node = childrenOf(view, parent).find(
-              (node) => node.kind === "folder" && node.name === segment,
+              (node) => node.kind === "folder" && segmentOf(node) === segment,
             );
             if (!node) return;
             parent = node.id;
