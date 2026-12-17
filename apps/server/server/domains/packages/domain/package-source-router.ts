@@ -1,6 +1,7 @@
 import type { MarketplaceStore, MarketplaceVersion } from "../ports/marketplace-store.js";
 import {
   type FetchBudget,
+  FetchBudgetError,
   type FetchedTree,
   type FetchRequest,
   PackageFetchError,
@@ -71,12 +72,12 @@ export function createPackageSourceRouter({
       const parsed = parsePackageSource(request.url);
       budget.checkTime();
       if (request.revision.path === "") {
-        const treeDigest = await marketplace.findVersionTreeDigest(
-          parsed.canonical,
-          request.revision.commit,
-        );
-        if (treeDigest) {
-          const stored = await store.getTree(treeDigest, budget);
+        try {
+          const treeDigest = await marketplace.findVersionTreeDigest(
+            parsed.canonical,
+            request.revision.commit,
+          );
+          const stored = treeDigest ? await store.getTree(treeDigest, budget) : undefined;
           if (stored) {
             return {
               commit: request.revision.commit,
@@ -87,6 +88,9 @@ export function createPackageSourceRouter({
               dropped: stored.dropped,
             };
           }
+        } catch (error) {
+          // A mirror that can't be read falls back to GitHub, which reports its own store failure.
+          if (parsed.kind !== "github" || error instanceof FetchBudgetError) throw error;
         }
       }
       if (parsed.kind === "github") return github.fetchTree(request, budget);
