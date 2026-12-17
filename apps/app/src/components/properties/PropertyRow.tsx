@@ -219,7 +219,7 @@ export function PropertyRow({
               aria-label={valueAriaLabel}
               onClick={onToggle}
               className={cn(
-                "focus-ring block min-h-6 w-full cursor-pointer truncate rounded-md border border-transparent px-2 py-1 text-left leading-4 transition-colors max-md:min-h-9 coarse:min-h-9",
+                "focus-ring block min-h-6 w-full cursor-pointer truncate rounded-md border border-transparent px-2 py-[3px] text-left leading-4 transition-colors max-md:min-h-9 coarse:min-h-9",
                 mutedSummary ? "text-muted-foreground" : "text-foreground",
               )}
             >
@@ -228,7 +228,7 @@ export function PropertyRow({
           ) : (
             <div
               className={cn(
-                "block min-h-6 w-full break-words rounded-md border border-transparent px-2 py-1 text-left leading-4 max-md:min-h-9",
+                "block min-h-6 w-full break-words rounded-md border border-transparent px-2 py-[3px] text-left leading-4 max-md:min-h-9",
                 mutedSummary ? "text-muted-foreground" : "text-foreground",
               )}
             >

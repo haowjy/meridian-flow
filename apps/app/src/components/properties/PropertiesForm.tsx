@@ -58,7 +58,7 @@ export type PropertiesFormHandle = {
 
 const KEY_INPUT_CLASS = cn(
   PROPERTY_FIELD_CLASS,
-  "min-h-6 w-full truncate py-0.5 leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-9",
+  "min-h-6 w-full truncate py-[3px] leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-9",
 );
 
 const PICKABLE_KINDS: readonly PickableKind[] = [

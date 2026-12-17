@@ -15,11 +15,11 @@ import { PROPERTY_FIELD_CLASS } from "./property-field";
 export type CloseField = (options?: { restoreFocus?: boolean }) => void;
 
 export const PROPERTY_INLINE_INPUT_CLASS =
-  "focus-ring block w-full rounded-md border border-border-subtle bg-ink-fill px-2 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60";
+  "focus-ring block w-full rounded-md border border-border-subtle bg-ink-fill px-2 py-[3px] text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60";
 
 export const PROPERTY_DIRECT_INPUT_CLASS = cn(
   PROPERTY_FIELD_CLASS,
-  "block min-h-6 w-full rounded-md px-2 py-1 leading-4 text-foreground read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-10 coarse:min-h-10",
+  "block min-h-6 w-full rounded-md px-2 py-[3px] leading-4 text-foreground read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-9 coarse:min-h-9",
 );
 
 export function isStayingInFieldRow(

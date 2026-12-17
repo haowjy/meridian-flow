@@ -167,8 +167,8 @@ function TokenList({
               data-token={item.name}
               data-skill-loaded={item.loadedAtStart || undefined}
               className={cn(
-                "inline-flex h-6 items-center gap-1 rounded-md pl-2 text-[0.8125rem] max-md:min-h-11 max-md:pl-3 coarse:min-h-11 coarse:pl-3",
-                editable ? "pr-0.5 max-md:pr-1 coarse:pr-1" : "pr-2 max-md:pr-3 coarse:pr-3",
+                "inline-flex h-6 max-w-full items-center gap-1 rounded-md pl-2 text-xs leading-4 whitespace-nowrap max-md:h-9 max-md:pl-2.5 coarse:h-9 coarse:pl-2.5",
+                editable ? "pr-0.5 max-md:pr-1 coarse:pr-1" : "pr-2 max-md:pr-2.5 coarse:pr-2.5",
                 severity === "error"
                   ? "bg-destructive-tint text-destructive ring-1 ring-inset ring-destructive-border"
                   : severity === "warning"
@@ -196,12 +196,14 @@ function TokenList({
                   type="button"
                   title={description || undefined}
                   onClick={() => onOpenFile(file)}
-                  className="focus-ring rounded-sm hover:underline"
+                  className="focus-ring min-w-0 truncate rounded-sm hover:underline"
                 >
                   {item.name}
                 </button>
               ) : (
-                <span title={description || undefined}>{item.name}</span>
+                <span title={description || undefined} className="min-w-0 truncate">
+                  {item.name}
+                </span>
               )}
               {editable ? (
                 <ResponsiveActionMenu

@@ -200,7 +200,7 @@ export function AgentToolsField({
 
           return (
             <div key={key} data-tool-row={key}>
-              <div className="group grid min-h-8 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 py-0.5 max-md:min-h-11 coarse:min-h-11">
+              <div className="group grid min-h-6 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 max-md:min-h-9 coarse:min-h-9">
                 <div className="flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap">
                   <span
                     className={cn(
