@@ -114,6 +114,11 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
       return `This Work is archived, so this chat stays on ${current}.`;
     }
+    if (value.outcome === "work_moved") {
+      const current =
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
+      return `This chat moved to another Work, so this chat is now on ${current}. Check work show or work drafts before picking a draft.`;
+    }
     if (value.outcome === "ambiguous" && typeof value.requested === "string") {
       const matches = Array.isArray(value.matches)
         ? value.matches.filter((entry): entry is string => typeof entry === "string")

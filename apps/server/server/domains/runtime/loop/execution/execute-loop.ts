@@ -307,9 +307,7 @@ export async function executeLoop({
           [...allTurns].reverse().find((turn) => turn.role === "user");
         const replyBinding: ThreadWorkBinding | undefined = currentTurn.workId
           ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
-          : thread.workId
-            ? { workId: thread.workId, draftId: thread.draftId }
-            : undefined;
+          : undefined;
         const prepared = await prepareBoundaryRequest({
           deps,
           thread,

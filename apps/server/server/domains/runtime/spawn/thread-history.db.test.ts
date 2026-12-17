@@ -431,7 +431,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         ],
       });
-      // Intervening purely informational system turns (Work update, write-mode switch) do not split the AI entry
+      // Intervening purely informational system turns (Work update, write-target switch) do not split the AI entry
       await appendTurn({
         role: "system",
         origin: "system",
@@ -447,14 +447,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await appendTurn({
         role: "system",
         origin: "system",
-        metadata: { kind: "write_mode_switch", mode: "draft" },
-        blocks: [
-          {
-            blockType: "text",
-            modelText: "Switched to draft mode",
-            content: { text: "Switched to draft mode" },
-          },
-        ],
+        metadata: { kind: "write_target_switch", draftId: "draft-1", draftLabel: "Draft 1" },
+        blocks: [],
       });
       // Turn 2b: earlier message (2.4), failed edit tool (2.5), final message (2.6)
       await appendTurn({

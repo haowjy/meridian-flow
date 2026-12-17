@@ -232,9 +232,7 @@ export async function executeClaudeHarness(
 
       const replyBinding = currentTurn.workId
         ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
-        : thread.workId
-          ? { workId: thread.workId, draftId: thread.draftId }
-          : undefined;
+        : undefined;
       const mcpToken = claudeDeps.mintMcpToken(
         {
           userId: thread.userId,

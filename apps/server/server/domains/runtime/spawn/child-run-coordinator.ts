@@ -216,7 +216,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               : parent.draftId
         ) as DraftId | null;
         let explicitDraft: ChatDraftIntent | undefined;
-        let inNamedWork = parentWorkId !== undefined;
+        let parentMayHaveDrafts = parentWorkId !== undefined;
         if (input.draft !== undefined) {
           const rawDraft = String(input.draft).trim().toLowerCase();
           if (
@@ -233,7 +233,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               reference: input.draft,
             });
             if (resolved.kind === "no_work") {
-              inNamedWork = false;
+              parentMayHaveDrafts = false;
               explicitDraft = null;
               draftWarning = noWorkDraftsMessage("the subagent");
             } else if (resolved.kind === "fresh") {
@@ -250,7 +250,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           }
         }
         const placement = inheritedPlacement({
-          source: { workId: parentWorkId ?? null, draftId: parentDraftId, inNamedWork },
+          source: {
+            workId: parentWorkId ?? null,
+            draftId: parentDraftId,
+            inNamedWork: parentMayHaveDrafts,
+          },
           actor: { isOwner: true, canWriteDraft: true },
           kind: "spawn",
           explicitDraft,

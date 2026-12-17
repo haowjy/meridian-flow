@@ -372,6 +372,15 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         userId: thread.userId,
       });
       if (!placed.draftId || placed.draftId === thread.draftId) {
+        if (placed.workId === null) return { outcome: "no_work" };
+        if (placed.workId !== thread.workId) {
+          const currentDrafts = await deps.drafts.workDrafts.list(placed.workId, thread.userId);
+          const current = currentDrafts.find((draft) => draft.id === placed.draftId);
+          return {
+            outcome: "work_moved",
+            currentTargetLabel: current ? modelDraftLabel(current) : "Auto-apply",
+          };
+        }
         return {
           outcome: "archived",
           currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
@@ -406,9 +415,30 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         draftId: resolved.draft.id,
       });
       if (placed.draftId !== resolved.draft.id) {
+        if (placed.workId === null) return { outcome: "no_work" };
+        if (placed.workId !== thread.workId) {
+          const currentDrafts = await deps.drafts.workDrafts.list(placed.workId, thread.userId);
+          const current = currentDrafts.find((draft) => draft.id === placed.draftId);
+          return {
+            outcome: "work_moved",
+            currentTargetLabel: current ? modelDraftLabel(current) : "Auto-apply",
+          };
+        }
+        const work = thread.workId ? await deps.works.findById(thread.workId) : null;
+        if (work?.archivedAt) {
+          return {
+            outcome: "archived",
+            currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
+          };
+        }
+        const remaining = thread.workId
+          ? (await deps.drafts.workDrafts.list(thread.workId, thread.userId)).map(modelDraftLabel)
+          : [];
         return {
-          outcome: "archived",
-          currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
+          outcome: "not_found",
+          requested: String(target),
+          currentTargetLabel: "Auto-apply",
+          draftLabels: remaining,
         };
       }
       return {
