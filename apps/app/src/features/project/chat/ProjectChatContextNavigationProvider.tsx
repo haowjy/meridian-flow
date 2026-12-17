@@ -32,6 +32,7 @@ type RouteTarget = NonNullable<ReturnType<typeof contextRouteTargetFromUri>>;
 type Placement = {
   workId: string | null;
   passage?: ContextPassageAnchor;
+  draftId?: string | null;
 };
 
 export function ProjectChatContextNavigationProvider({
@@ -89,10 +90,15 @@ export function ProjectChatContextNavigationProvider({
   const openFound = useCallback(
     (door: Placement, document: LinkDocumentRef) => {
       const { passage } = door;
+      const targetDraftId = door.draftId !== undefined ? door.draftId : draftId;
       if (!passage)
-        return openInEditor(openRequestFromLink(document, { workId: door.workId, draftId }));
+        return openInEditor(
+          openRequestFromLink(document, { workId: door.workId, draftId: targetDraftId }),
+        );
       passages.land(passage, document.documentId, (signal) =>
-        openInEditor(openRequestFromLink(document, { workId: door.workId, draftId, signal })),
+        openInEditor(
+          openRequestFromLink(document, { workId: door.workId, draftId: targetDraftId, signal }),
+        ),
       );
       return Promise.resolve();
     },
@@ -106,7 +112,11 @@ export function ProjectChatContextNavigationProvider({
   );
 
   const prepare = useCallback(
-    (uri: string, passage?: ContextPassageAnchor): PreparedDoor | null => {
+    (
+      uri: string,
+      passage?: ContextPassageAnchor,
+      turnDraftId?: string | null,
+    ): PreparedDoor | null => {
       if (!onOpenContextTarget || !activeWork || !noWorkId) return null;
       if (chatIdForUploadsUri(uri, chats)) return null;
       const target = contextRouteTargetFromUri(uri, activeWork, availableWorks, noWorkId, lineages);
@@ -127,7 +137,11 @@ export function ProjectChatContextNavigationProvider({
         route(target);
         return null;
       }
-      const door: Placement = { workId: target.workId, passage };
+      const door: Placement = {
+        workId: target.workId,
+        passage,
+        ...(turnDraftId !== undefined ? { draftId: turnDraftId } : {}),
+      };
       return {
         link,
         policy: {

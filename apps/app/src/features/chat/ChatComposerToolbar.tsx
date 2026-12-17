@@ -1,5 +1,6 @@
-import type { AiWriteMode, Work } from "@meridian/contracts/works";
-import { useSetChatDraft } from "@/client/query/draft-commands";
+import type { DraftId } from "@meridian/contracts";
+import type { Work } from "@meridian/contracts/works";
+import { useSetChatWriteTarget } from "@/client/query/draft-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import {
   type ComposerAgentControlProps,
@@ -11,39 +12,51 @@ import {
   useWriteModeToolbarControl,
 } from "@/features/chat/composer/work-controls";
 import { useComposerWorkToolbarControl } from "./ComposerWorkControl";
+import { useChatWriteTarget } from "./useChatWriteTarget";
 
 export function ChatComposerToolbar({
   projectId,
   threadId,
   work,
   agent: agentProps,
-  writeMode,
-  onWriteModeChange,
+  runningTurn,
 }: {
   projectId: string;
   threadId: string;
   work: Work;
   agent: ComposerAgentControlProps | null;
-  writeMode: AiWriteMode;
-  onWriteModeChange(mode: AiWriteMode): void;
+  runningTurn?: { draftId?: DraftId | null } | null;
 }) {
   const agent = useComposerAgentToolbarControl(agentProps);
   const thread = useDisplayedThread(projectId, threadId);
-  const setChatDraft = useSetChatDraft(projectId, work.id);
+  const namedWorkId = work.isNoWork ? null : work.id;
+  const setWriteTarget = useSetChatWriteTarget(projectId, namedWorkId);
+  const writeTarget = useChatWriteTarget(thread, null, runningTurn);
   const drafts = useComposerDrafts({
     projectId,
     work: thread ? work : null,
-    currentId: thread?.draftId ?? null,
+    currentId: writeTarget.draftId,
     onPick: (draftId) => {
-      if (thread) setChatDraft(thread, draftId);
+      if (thread) setWriteTarget(thread, { draftId });
+    },
+    onNew: (list) => {
+      if (thread) setWriteTarget(thread, { create: true, drafts: list });
     },
   });
   const writeModeControl = useWriteModeToolbarControl({
-    value: writeMode,
-    onChoose: onWriteModeChange,
+    draftId: writeTarget.draftId,
+    onChoose: (draftId) => {
+      if (thread) setWriteTarget(thread, { draftId });
+    },
     drafts,
+    takesEffectNextReply: writeTarget.takesEffectNextReply,
   });
-  const workControl = useComposerWorkToolbarControl({ projectId, threadId, work });
+  const workControl = useComposerWorkToolbarControl({
+    projectId,
+    threadId,
+    work,
+    currentDraftId: writeTarget.draftId,
+  });
   const model = createComposerToolbarModel(
     [agent, work.isNoWork ? null : writeModeControl, workControl].filter(
       (control) => control !== null,

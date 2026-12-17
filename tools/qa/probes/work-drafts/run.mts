@@ -173,10 +173,10 @@ try {
   await threadWorks.setPlacement(a.threadId as ThreadId, h.ids.project, { workId: b.workId });
   for (let i = 0; i < 40 && (await workCount(b.workId)) !== 0; i++) await sleep(50);
   check(
-    (await chatDraft(a.threadId)) === b.draftId &&
+    (await chatDraft(a.threadId)) === null &&
       (await raw<{ w: string }[]>`select work_id as w from drafts where id = ${a.draftId}`)[0]
         ?.w === a.workId,
-    "only the chat moves to the destination Work's default draft",
+    "only the chat moves to the destination Work, reset to Auto-apply",
   );
   check(
     (await workCount(a.workId)) === 1 && (await workCount(b.workId)) === 0,

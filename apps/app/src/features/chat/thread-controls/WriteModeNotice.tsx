@@ -1,25 +1,24 @@
 import type { Turn } from "@meridian/contracts/protocol";
-import { readWriteModeSwitch } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import { readWriteTargetSwitch } from "@meridian/contracts/threads";
 import { FilePen, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { TranscriptNotice } from "../TranscriptNotice";
-import { writeModeSwitchedCopy } from "./control-copy";
+import { writeTargetSwitchedCopy } from "./control-copy";
 
 export function WriteModeNotice({
-  mode,
+  isDraft,
   label,
   children,
 }: {
-  mode: AiWriteMode;
+  isDraft: boolean;
   label: string;
   children?: ReactNode;
 }) {
-  const Icon = mode === "draft" ? FilePen : Zap;
+  const Icon = isDraft ? FilePen : Zap;
   return (
     <TranscriptNotice
       data-write-mode-notice
-      data-write-mode={mode}
+      data-write-mode={isDraft ? "draft" : "direct"}
       mark={<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       label={label}
     >
@@ -29,7 +28,12 @@ export function WriteModeNotice({
 }
 
 export function AppliedWriteModeNotice({ turn }: { turn: Turn }) {
-  const facts = readWriteModeSwitch(turn);
+  const facts = readWriteTargetSwitch(turn);
   if (!facts) return null;
-  return <WriteModeNotice mode={facts.mode} label={writeModeSwitchedCopy(facts.mode)} />;
+  return (
+    <WriteModeNotice
+      isDraft={facts.draftId !== null}
+      label={writeTargetSwitchedCopy(facts.draftId, facts.draftLabel)}
+    />
+  );
 }

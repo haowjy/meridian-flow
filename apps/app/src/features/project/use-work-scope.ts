@@ -58,11 +58,7 @@ export function useWorkScope(projectId: string) {
         projectId,
         work?.draftId ? { workId: work.id, draftId: work.draftId } : null,
       );
-      writeTreeVersionChoice(
-        accountId,
-        projectId,
-        work?.defaultAiWriteMode === "draft" ? "draft" : "live",
-      );
+      writeTreeVersionChoice(accountId, projectId, "live");
       writeProjectScope(accountId, projectId, id === noWorkId ? NO_SCOPE : id);
     },
     [queryClient, accountId, projectId, noWorkId, workId, works],
@@ -88,10 +84,7 @@ export function useScopeDraftOwner(projectId: string): {
     shown?.workId === work.id &&
     (drafts === null || drafts.some((draft) => draft.id === shown.draftId))
       ? shown.draftId
-      : (drafts?.find((draft) => draft.isDefault)?.id ??
-        work?.draftId ??
-        (workId ? catalog.creations.get(workId)?.work.draftId : undefined) ??
-        "");
+      : (drafts?.[0]?.id ?? work?.draftId ?? "");
   return useMemo(() => ({ work, draftId, workDrafts }), [work, draftId, workDrafts]);
 }
 

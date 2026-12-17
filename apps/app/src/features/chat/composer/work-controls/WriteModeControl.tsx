@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { DraftId } from "@meridian/contracts";
 import { type WorkDraft, workDraftName } from "@meridian/contracts/drafts";
-import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import type { Work } from "@meridian/contracts/works";
 import { Zap } from "lucide-react";
 import { useRef } from "react";
 import { useWorkDrafts } from "@/client/query/draft-commands";
@@ -14,16 +15,17 @@ import { ComposerCurrentValueTrigger, type ComposerToolbarControl } from "../too
 /** The Work's drafts a chat can write into, offered beside Auto-apply. */
 export type WriteModeDrafts = {
   list: readonly WorkDraft[];
-  currentId: string | null;
-  onPick(draftId: string): void;
+  currentId: DraftId | null;
+  onPick(draftId: DraftId | null): void;
   onNew(): void;
 };
 
 export function useComposerDrafts(input: {
   projectId: string;
   work: Work | null;
-  currentId: string | null;
-  onPick(draftId: string): void;
+  currentId: DraftId | null;
+  onPick(draftId: DraftId | null): void;
+  onNew?: (drafts: readonly WorkDraft[]) => void;
 }): WriteModeDrafts | null {
   const workId = input.work && !input.work.isNoWork ? input.work.id : null;
   const workDrafts = useWorkDrafts(input.projectId, workId);
@@ -34,6 +36,10 @@ export function useComposerDrafts(input: {
     currentId: input.currentId,
     onPick: input.onPick,
     onNew: () => {
+      if (input.onNew) {
+        input.onNew(list);
+        return;
+      }
       const id = workDrafts.create();
       if (id) input.onPick(id);
     },
@@ -41,35 +47,31 @@ export function useComposerDrafts(input: {
 }
 
 export function useWriteModeToolbarControl({
-  value,
+  draftId,
   onChoose,
   drafts,
+  takesEffectNextReply = false,
 }: {
-  value: AiWriteMode;
-  onChoose(mode: AiWriteMode): void;
+  draftId: DraftId | null;
+  onChoose(draftId: DraftId | null): void;
   drafts?: WriteModeDrafts | null;
+  takesEffectNextReply?: boolean;
 }): ComposerToolbarControl {
   const directRef = useRef<HTMLButtonElement | null>(null);
   const selectedRef = useRef<HTMLButtonElement | null>(null);
   const list = drafts?.list ?? [];
-  const current = list.find((draft) => draft.id === drafts?.currentId);
+  const current = draftId ? list.find((draft) => draft.id === draftId) : null;
   const localizedValue =
-    value === "direct"
-      ? t`Auto-apply`
-      : list.length > 1 && current
-        ? workDraftName(current)
-        : t`Draft`;
-  const label = t`AI writes to: ${localizedValue}`;
-  const toDraft = () => {
-    if (value !== "draft") onChoose("draft");
-  };
+    draftId === null ? t`Auto-apply` : current ? workDraftName(current) : t`New draft`;
+  const label = takesEffectNextReply
+    ? t`AI writes to: ${localizedValue} (next reply)`
+    : t`AI writes to: ${localizedValue}`;
   const rows = drafts
     ? workDraftVersions(
         list,
-        (id) => value === "draft" && id === drafts.currentId,
+        (id) => draftId !== null && id === draftId,
         (id) => {
-          toDraft();
-          if (id !== drafts.currentId) drafts.onPick(id);
+          if (id !== draftId) onChoose(id as DraftId);
         },
       )
     : [];
@@ -91,9 +93,9 @@ export function useWriteModeToolbarControl({
       size: "compact",
       focus: {
         pageId: "choices",
-        repairRevision: [value, drafts?.currentId, ...list.map((draft) => draft.id)].join(),
+        repairRevision: [draftId ?? "auto", ...list.map((draft) => draft.id)].join(),
         candidates: [
-          { key: `selected:${value}:${drafts?.currentId}`, ref: selectedRef },
+          { key: `selected:${draftId ?? "auto"}`, ref: selectedRef },
           { key: "first:direct", ref: directRef },
         ],
         fallback: "content",
@@ -102,17 +104,17 @@ export function useWriteModeToolbarControl({
         <fieldset className="m-0 min-w-0 border-0 p-0" onKeyDown={handleListKeys}>
           <div role="radiogroup" aria-label={t`AI writes to`}>
             <PickerRow
-              ref={value === "direct" ? selectedRef : directRef}
-              checked={value === "direct"}
+              ref={draftId === null ? selectedRef : directRef}
+              checked={draftId === null}
               onSelect={() => {
-                if (value !== "direct") onChoose("direct");
+                if (draftId !== null) onChoose(null);
                 terminalClose();
               }}
             >
               <Zap aria-hidden />
               <Trans>Auto-apply</Trans>
             </PickerRow>
-            {drafts ? <PickerSeparator /> : null}
+            {rows.length > 0 ? <PickerSeparator /> : null}
             {rows.map((row) => (
               <PickerRow
                 key={row.key}
@@ -133,7 +135,6 @@ export function useWriteModeToolbarControl({
               <PickerSeparator />
               <PickerRow
                 onSelect={() => {
-                  toDraft();
                   drafts.onNew();
                   terminalClose();
                 }}

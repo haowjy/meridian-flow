@@ -1,6 +1,6 @@
 import { WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
 import type { Thread } from "@meridian/contracts/protocol";
-import type { EnqueueThreadControlResponse, HandBackResult } from "@meridian/contracts/threads";
+import type { HandBackResult } from "@meridian/contracts/threads";
 import { nextOccurrence } from "@meridian/thread-client";
 import { httpErrorStatus, isMeridianApiError, retryAfterMs } from "@/client/api/http-client";
 import type { SubmissionOutcome, ThreadRunController } from "@/client/copilot/ThreadRunController";
@@ -29,7 +29,6 @@ export type SubmissionDriverOptions = {
   whenDerived(threadId: string, signal: AbortSignal): Promise<boolean>;
   create(entry: ChatSubmission, signal: AbortSignal): Promise<Thread>;
   created(thread: Thread): void;
-  postControl(entry: ChatSubmission, signal: AbortSignal): Promise<EnqueueThreadControlResponse>;
   row(entry: ChatSubmission): string;
   status(
     entry: ChatSubmission,
@@ -101,19 +100,6 @@ export class ChatSubmissionDriver {
   private current = () => !this.options.signal.aborted && this.options.isCurrent();
   private read(recordId: string) {
     return this.options.journal.entries().find((entry) => entry.recordId === recordId);
-  }
-
-  private behindRejectedSwitch(record: ChatSubmission): boolean {
-    return this.options.journal
-      .entries()
-      .some(
-        (other) =>
-          other.threadId === record.threadId &&
-          other.control &&
-          other.state === "rejected" &&
-          other.recordId !== record.recordId &&
-          compareSubmissions(other, record) < 0,
-      );
   }
 
   private async request<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -190,7 +176,7 @@ export class ChatSubmissionDriver {
     let unsettled: { entry: ChatSubmission; result: Unanswered | undefined } | undefined;
     const waiting = this.options.journal
       .entries()
-      .filter((entry) => entry.threadId === threadId && !entry.state && !entry.answer)
+      .filter((entry) => entry.threadId === threadId && !entry.state)
       .sort(compareSubmissions)[0];
     const replay = this.replays.get(threadId);
     if (replay && waiting?.recordId === replay.recordId) {
@@ -213,12 +199,10 @@ export class ChatSubmissionDriver {
             .filter(
               (record) =>
                 record.threadId === threadId &&
-                !record.answer &&
                 (!record.state ||
                   this.incompleteDeletions.has(threadId) ||
                   this.options.transferReceived(record)) &&
-                !tried.has(record.recordId) &&
-                !this.behindRejectedSwitch(record),
+                !tried.has(record.recordId),
             )
             .sort(compareSubmissions)[0];
           if (!entry) break;
@@ -227,7 +211,7 @@ export class ChatSubmissionDriver {
           if (!this.current()) return;
           // An unresolved predecessor may still land. Do not let later messages overtake it.
           const unresolved = this.read(entry.recordId);
-          if (unresolved && !unresolved.state && !unresolved.answer) {
+          if (unresolved && !unresolved.state) {
             unsettled = { entry: unresolved, result };
             break;
           }
@@ -251,12 +235,10 @@ export class ChatSubmissionDriver {
           .some(
             (record) =>
               record.threadId === threadId &&
-              !record.answer &&
               (!record.state ||
                 this.incompleteDeletions.has(threadId) ||
                 this.options.transferReceived(record)) &&
-              !tried.has(record.recordId) &&
-              !this.behindRejectedSwitch(record),
+              !tried.has(record.recordId),
           )
       )
         void this.drive(threadId);
@@ -269,12 +251,7 @@ export class ChatSubmissionDriver {
     const original = this.options.journal
       .entries()
       .find((entry) => entry.submissionId === submissionId);
-    if (
-      !original ||
-      original.answer ||
-      this.deletedThreads.has(original.threadId) ||
-      !this.current()
-    )
+    if (!original || this.deletedThreads.has(original.threadId) || !this.current())
       return Promise.resolve();
     if (!this.incompleteDeletions.has(original.threadId) && this.options.transferReceived(original))
       return this.edit(submissionId);
@@ -289,7 +266,7 @@ export class ChatSubmissionDriver {
           this.attempt(entry, true, derived, requested),
         );
         const pending = this.read(entry.recordId);
-        if (this.current() && result && pending && !pending.state && !pending.answer)
+        if (this.current() && result && pending && !pending.state)
           this.scheduleReplay(pending, result);
       },
       requested,
@@ -399,8 +376,7 @@ export class ChatSubmissionDriver {
               .entries()
               .filter(
                 (record) =>
-                  record.threadId === moving.threadId &&
-                  (record.control || this.options.transferReceived(record)),
+                  record.threadId === moving.threadId && this.options.transferReceived(record),
               )
           : [entry],
       );
@@ -449,7 +425,6 @@ export class ChatSubmissionDriver {
       if (!entry || !this.current()) return;
     }
 
-    if (entry.control) return this.postControl(entry);
     const rowId = this.options.row(entry);
     const options = { optimisticUserTurnId: rowId };
     if (!fresh) {
@@ -503,29 +478,6 @@ export class ChatSubmissionDriver {
     } else return unanswered(outcome);
   }
 
-  private async postControl(original: ChatSubmission): Promise<Unanswered | undefined> {
-    // The mark is durable before the request leaves: from here the server may hold the
-    // switch, so only its own Withdraw may remove it. A mark that cannot be written means
-    // no request, and the writer keeps Retry and Withdraw.
-    const entry = original.posted ? original : { ...original, posted: true as const };
-    if (entry !== original && !this.write(entry)) return;
-    let response: EnqueueThreadControlResponse;
-    try {
-      response = await this.request((signal) => this.options.postControl(entry, signal));
-    } catch (error) {
-      return this.commandFailure(entry, error);
-    }
-    if (!this.current()) return;
-    if (
-      !this.write({
-        ...entry,
-        creation: undefined,
-        answer: { runState: response.runState, at: Date.now() },
-      })
-    )
-      return;
-  }
-
   private async commandFailure(
     entry: ChatSubmission,
     error: unknown,
@@ -544,26 +496,6 @@ export class ChatSubmissionDriver {
       });
   }
 
-  async withdrawControl(
-    recordId: string,
-    threadId: string,
-  ): Promise<"removed" | "admitted" | "kept"> {
-    let result = "admitted" as "removed" | "admitted" | "kept";
-    await this.locked(threadId, async () => {
-      const entry = this.read(recordId);
-      if (!entry?.control || !this.current()) return;
-      if (entry.answer) result = "admitted";
-      else if (entry.posted && entry.state !== "rejected") result = "kept";
-      else if (this.options.journal.retire(recordId)) result = "removed";
-      else {
-        this.localFailure(this.nextAttempt(entry), "unsaved");
-        result = "kept";
-      }
-    });
-    if (result === "removed") await this.drive(threadId);
-    return result;
-  }
-
   private async deleted(entry: ChatSubmission, outcome: SubmissionOutcome): Promise<boolean> {
     if (outcome.kind !== "deleted" && outcome.kind !== "project-deleted") return false;
     this.incompleteDeletions.set(entry.threadId, outcome.kind);
@@ -572,7 +504,7 @@ export class ChatSubmissionDriver {
       this.deletedThreads.add(entry.threadId);
     } else {
       for (const record of this.options.journal.entries())
-        if (record.threadId === entry.threadId && !record.answer) this.settle(record, "rejected");
+        if (record.threadId === entry.threadId) this.settle(record, "rejected");
     }
     return true;
   }
@@ -652,7 +584,7 @@ export class ChatSubmissionDriver {
               .filter(
                 (record) =>
                   record.threadId === entry.threadId &&
-                  (!received || record.control || this.options.transferReceived(record)),
+                  (!received || this.options.transferReceived(record)),
               )
               .sort(compareSubmissions)
           : [entry];

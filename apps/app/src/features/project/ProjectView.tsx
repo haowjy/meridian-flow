@@ -24,6 +24,7 @@ import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
 import { useScopePackageUpdates } from "@/features/agents/package-update";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
+import { useChatWriteTarget } from "@/features/chat/useChatWriteTarget";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { ImportProvider } from "@/features/import/ImportProvider";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
@@ -336,9 +337,10 @@ function HydratedReviewControllers({
   useConversationRevealRouting(openThread);
   const { works, deleted, noWork } = useWorks(props.projectId);
   const chatThread = useDisplayedThread(props.projectId, chatThreadId);
-  const chatWorkState = workStateIn({ works, deleted, noWork }, chatThread?.workId);
+  const chatTarget = useChatWriteTarget(chatThread);
+  const chatWorkState = workStateIn({ works, deleted, noWork }, chatTarget.workId);
   const chatWork = chatWorkState.kind === "unknown" ? null : chatWorkState.work;
-  const chatDraft = chatWork && chatThread ? chatThread.draftId : "";
+  const chatDraft = chatWork && !chatWork.isNoWork && chatTarget.draftId ? chatTarget.draftId : "";
   const chatDrafts = useMemo(() => (chatDraft ? [chatDraft] : []), [chatDraft]);
   const chatCommands = usePressCommands({
     projectId: props.projectId,

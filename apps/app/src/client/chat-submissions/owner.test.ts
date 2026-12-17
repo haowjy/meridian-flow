@@ -163,16 +163,6 @@ it("Edit dissolves every never-created message in order before newer New chat wr
   };
   recordChatSubmission(account, { ...entry(), creation });
   recordChatSubmission(account, { ...entry("two", "Second rejected"), creation });
-  recordChatSubmission(account, {
-    ...entry("mode", ""),
-    state: undefined,
-    blocks: [],
-    references: [],
-    text: "",
-    draft: undefined,
-    control: { kind: "write_mode", mode: "draft" },
-    creation,
-  });
   composerSessionDraft(account, { kind: "chat", id: "thread_1" }).prependSnapshots([
     serializeComposerDraft(plainComposerDoc("Third unsent")).draft,
   ]);
@@ -407,7 +397,6 @@ it("a chat send during creation hands off its chat draft even if projection thro
       title: "Opening",
       workId: null,
       draftId: "chatdraft001",
-      workAiWriteMode: "direct",
       agentName: "General",
       agentSlug: "general",
       overrides: { model: null, effort: null },
@@ -517,7 +506,6 @@ it.each(["projection", "decoding"] as const)(
         title: "Opening",
         workId: null,
         draftId: "chatdraft001",
-        workAiWriteMode: "direct",
         agentName: "General",
         agentSlug: "general",
         overrides: { model: null, effort: null },
@@ -609,37 +597,4 @@ it("disposing a sibling does not abandon the invoking pane's in-flight Edit", as
   expect(draft && serializeComposerDraft(draft.doc).text).toBe("First rejected");
   await vi.waitFor(() => expect(first.focused).toHaveBeenCalledOnce());
   expect(second.focused).not.toHaveBeenCalled();
-});
-
-it("retains an unsaved switch with distinct failed retry occurrences and local withdrawal", async () => {
-  const scenario = new ThreadRunScenario();
-  const mounted = await mount(scenario);
-  const write = Storage.prototype.setItem;
-  const intercept = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
-    this: Storage,
-    key,
-    value,
-  ) {
-    if (key.startsWith("meridian:chat-submissions:")) throw new Error("write refused");
-    write.call(this, key, value);
-  });
-  try {
-    const owner = mounted.read();
-    expect(owner.submitSwitch("unsaved", "draft")).toBe(false);
-    expect(owner.switches).toMatchObject([
-      {
-        id: "unsaved",
-        failed: true,
-        posted: false,
-        failure: { requestId: expect.any(String), attempt: 1, kind: "unsaved" },
-      },
-    ]);
-    owner.retrySwitch("unsaved");
-    expect(owner.switches[0]?.failure?.attempt).toBe(2);
-    expect(readChatSubmissions(account)).toEqual([]);
-    expect(await owner.withdrawSwitch("unsaved")).toBe("removed");
-    expect(owner.switches).toEqual([]);
-  } finally {
-    intercept.mockRestore();
-  }
 });

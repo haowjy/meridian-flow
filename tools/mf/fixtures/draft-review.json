@@ -39,7 +39,6 @@
     {
       "title": "direct cell 1",
       "work": "QA Review",
-      "writeMode": "direct",
       "messages": [
         {
           "text": "Read the chapter.",
@@ -64,7 +63,6 @@
     {
       "title": "direct cell 2",
       "work": "QA Review",
-      "writeMode": "direct",
       "messages": [
         {
           "text": "Read the chapter.",
@@ -89,7 +87,6 @@
     {
       "title": "direct cell 3",
       "work": "QA Review",
-      "writeMode": "direct",
       "messages": [
         {
           "text": "Read the chapter.",
@@ -114,7 +111,6 @@
     {
       "title": "direct cell 4",
       "work": "QA Review",
-      "writeMode": "direct",
       "messages": [
         {
           "text": "Read the chapter.",
@@ -139,7 +135,7 @@
     {
       "title": "draft cell 1",
       "work": "QA Review",
-      "writeMode": "draft",
+      "draft": true,
       "messages": [
         {
           "text": "Revise the paragraph.",
@@ -180,7 +176,7 @@
     {
       "title": "draft cell 2",
       "work": "QA Review",
-      "writeMode": "draft",
+      "draft": true,
       "messages": [
         {
           "text": "Revise the paragraph.",
@@ -221,7 +217,7 @@
     {
       "title": "draft cell 3",
       "work": "QA Review",
-      "writeMode": "draft",
+      "draft": true,
       "messages": [
         {
           "text": "Revise the paragraph.",
@@ -262,7 +258,7 @@
     {
       "title": "draft cell 4",
       "work": "QA Review",
-      "writeMode": "draft",
+      "draft": true,
       "messages": [
         {
           "text": "Revise the paragraph.",

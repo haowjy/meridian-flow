@@ -13,9 +13,7 @@ export function thread(): Thread {
     id: THREAD_ID,
     projectId: PROJECT_ID,
     workId: null,
-    draftId: "wirethread01",
-    aiWriteMode: "direct",
-    effectiveAiWriteMode: "direct",
+    draftId: null,
     userId: "u1",
     kind: "primary",
     title: "Wire thread",
@@ -44,7 +42,6 @@ export function recordOf(over: Partial<RunState> = {}): RunState {
     items: [],
     sentThrough: 0,
     execution: null,
-    mode: "direct",
     blocked: null,
     ...over,
   };
@@ -82,7 +79,7 @@ function turnOf(over: TurnOver): Turn {
     threadId: THREAD_ID,
     role: "assistant",
     origin: "assistant",
-    writeMode: null,
+    draftId: null,
     status: "complete",
     executionId: null,
     reservedForUserTurnIds: [],
@@ -180,7 +177,7 @@ const frame = (value: Record<string, unknown>) => value as unknown as AGUIEvent;
 
 export const frames = {
   started: (runId: string) =>
-    frame({ type: "RUN_STARTED", threadId: THREAD_ID, runId, rawEvent: { writeMode: null } }),
+    frame({ type: "RUN_STARTED", threadId: THREAD_ID, runId, rawEvent: { draftId: null } }),
   finished: (runId: string) => frame({ type: "RUN_FINISHED", threadId: THREAD_ID, runId }),
   failed: (message: string) => frame({ type: "RUN_ERROR", message }),
   record: (record: RunState) =>

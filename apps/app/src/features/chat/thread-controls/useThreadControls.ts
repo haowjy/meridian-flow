@@ -1,5 +1,4 @@
 import type { HandBackResult, PendingInboxItem } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { logCommandFailure, occurrenceKey } from "@meridian/thread-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -21,13 +20,10 @@ import {
   type QueuedControl,
   queuedControls,
 } from "./thread-controls";
-import type { SwitchView } from "./useSwitchView";
 
 export type ThreadControls = {
   queued: readonly QueuedControl[];
-  writeMode: AiWriteMode;
   enqueue: (control: CompactControl) => string;
-  switchWriteMode: (mode: AiWriteMode) => void;
   retry: (controlId: string) => void;
   withdraw: (control: QueuedControl) => void;
 };
@@ -38,17 +34,15 @@ export function useThreadControls(input: {
   version: string | null;
   history: string | null;
   answeredControlIds: ReadonlySet<string>;
-  switches: SwitchView;
   onHandedBack?: (requestId: string, handedBack: HandBackResult["handedBack"]) => void;
 }): ThreadControls {
-  const { threadId, items, version, history, answeredControlIds, switches, onHandedBack } = input;
+  const { threadId, items, version, history, answeredControlIds, onHandedBack } = input;
   const onHandedBackRef = useRef(onHandedBack);
   useLayoutEffect(() => {
     onHandedBackRef.current = onHandedBack;
   }, [onHandedBack]);
   const facts = useRef<ControlFacts>({
     items,
-    switches: switches.rows,
     answered: answeredControlIds,
     version,
     history,
@@ -63,7 +57,7 @@ export function useThreadControls(input: {
       const before = controlFailures(localRef.current);
       const changed = controlsReducer(localRef.current, action);
       const next =
-        action.type === "reconcile" || action.type === "hide_switch"
+        action.type === "reconcile"
           ? changed
           : controlsReducer(changed, { type: "reconcile", facts: facts.current });
       const after = controlFailures(next);
@@ -98,13 +92,12 @@ export function useThreadControls(input: {
   useLayoutEffect(() => {
     facts.current = {
       items,
-      switches: switches.rows,
       answered: answeredControlIds,
       version,
       history,
     };
     dispatch({ type: "reconcile", facts: facts.current });
-  }, [items, switches.rows, answeredControlIds, version, history, dispatch]);
+  }, [items, answeredControlIds, version, history, dispatch]);
   const inflight = useRef(new Map<string, Promise<void>>());
   const queryClient = useQueryClient();
 
@@ -167,27 +160,21 @@ export function useThreadControls(input: {
     [send, dispatch],
   );
 
-  const { retry: retrySwitch, withdraw: withdrawSwitch } = switches;
   const retry = useCallback(
     (controlId: string) => {
       const entry = localRef.current.get(controlId)?.send;
-      if (!entry) return retrySwitch(controlId);
-      if (entry.request !== "failed") return;
+      if (!entry || entry.request !== "failed") return;
       dispatch({ type: "retry", id: controlId });
       const control = localRef.current.get(controlId)?.row.control;
       if (control) announce(controlStatusCopy(control, "queued"));
       const row = localRef.current.get(controlId)?.row;
       if (row?.control.kind === "compact") send(controlId, row.control);
     },
-    [retrySwitch, send, dispatch],
+    [send, dispatch],
   );
 
   const withdraw = useCallback(
     (queued: QueuedControl) => {
-      if (queued.control.kind === "write_mode") {
-        dispatch({ type: "hide_switch", id: queued.id });
-        return withdrawSwitch(queued);
-      }
       dispatch({ type: "withdraw", row: queued, requestId: crypto.randomUUID() });
       const occurrence = localRef.current.get(queued.id)?.withdrawal;
       announce(controlWithdrawnCopy(queued.control));
@@ -218,7 +205,7 @@ export function useThreadControls(input: {
       };
       void (inflight.current.get(queued.id) ?? Promise.resolve()).then(withdrawOnServer);
     },
-    [dispatchRunState, revalidate, threadId, withdrawSwitch, dispatch, log],
+    [dispatchRunState, revalidate, threadId, dispatch, log],
   );
 
   const queued = useMemo(() => queuedControls(local), [local]);
@@ -232,9 +219,7 @@ export function useThreadControls(input: {
 
   return {
     queued,
-    writeMode: switches.writeMode,
     enqueue,
-    switchWriteMode: switches.switchWriteMode,
     retry,
     withdraw,
   };

@@ -116,10 +116,10 @@ export async function openHarness(url: string) {
         on conflict (project_id,kind) do update set n=project_handle_counters.n+1 returning n`;
       const handle = `w${counter.n}`;
       await raw.begin(async (tx) => {
-        await tx`insert into drafts(id,project_id,work_id,is_default,created_by) values (${draftId},${ids.project},${workId},true,${ids.user})`;
         await tx`insert into works(id,project_id,created_by_user_id,name,handle) values (${workId},${ids.project},${ids.user},${label},${handle})`;
+        await tx`insert into drafts(id,project_id,work_id,created_by) values (${draftId},${ids.project},${workId},${ids.user})`;
       });
-      await raw`insert into threads(id,root_thread_id,project_id,created_by_user_id,title,kind,ai_write_mode,draft_id) values (${threadId},${threadId},${ids.project},${ids.user},${label},'primary','draft',${draftId})`;
+      await raw`insert into threads(id,root_thread_id,project_id,created_by_user_id,title,kind,draft_id) values (${threadId},${threadId},${ids.project},${ids.user},${label},'primary',${draftId})`;
       await raw`insert into turns(id,thread_id,position,role,origin,status) values (${turnId},${threadId},1,'assistant','assistant','complete')`;
       await raw`insert into thread_works(thread_id,work_id,project_id,is_primary) values (${threadId},${workId},${ids.project},true)`;
       return { workId, draftId, threadId, turnId, handle };

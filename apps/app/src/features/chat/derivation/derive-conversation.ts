@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { httpErrorStatus } from "@/client/api/http-client";
 import { forkThread, handoffThread } from "@/client/api/threads-api";
@@ -21,7 +20,6 @@ export type DerivationIntent = {
   sourceTitle: string | null;
   originTurnId: string;
   workId: string | null;
-  aiWriteMode: AiWriteMode;
   agent: CreationAgent | null;
   agentName: string | null;
   overrides: ThreadOverrides;
@@ -127,7 +125,6 @@ function optimisticThread(intent: DerivationIntent, source: Thread | null): Thre
         : `Handoff from ${intent.sourceTitle ?? "thread"}`,
     timestamp: intent.createdAt,
     workId: intent.workId,
-    aiWriteMode: intent.aiWriteMode,
     overrides: intent.overrides,
     ...(intent.agent ? { agent: intent.agent } : {}),
   });

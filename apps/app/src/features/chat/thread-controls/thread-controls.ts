@@ -39,7 +39,6 @@ export type QueuedControl = CardControl & {
 
 export type ControlFacts = {
   items: readonly PendingInboxItem[];
-  switches: readonly QueuedControl[];
   answered: ReadonlySet<string>;
   version: string | null;
   history: string | null;
@@ -53,7 +52,6 @@ export type ControlAction =
   | { type: "withdrawn"; id: string; version: string }
   | { type: "withdraw_not_found"; id: string }
   | { type: "withdraw_failed"; id: string; failure: CommandFailure }
-  | { type: "hide_switch"; id: string }
   | { type: "reconcile"; facts: ControlFacts };
 
 export function controlsReducer(state: LocalControls, action: ControlAction): LocalControls {
@@ -124,7 +122,6 @@ export function controlsReducer(state: LocalControls, action: ControlAction): Lo
       });
       break;
     case "withdraw_not_found":
-    case "hide_switch":
       next.delete(id);
       break;
   }
@@ -148,7 +145,6 @@ function reconcile(state: LocalControls, facts: ControlFacts): LocalControls {
   for (const item of durableControls(facts.items))
     if (item.control.kind === "compact")
       accept({ id: item.id, control: item.control, status: "queued" });
-  for (const row of facts.switches) accept(row);
   for (const [id, entry] of next) {
     if (facts.answered.has(id)) {
       next.delete(id);

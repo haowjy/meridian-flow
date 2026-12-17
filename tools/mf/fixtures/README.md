@@ -11,7 +11,7 @@ node tools/mf/fixtures/grep-scale.mjs | ./mf seed - --json
 A fixture's `works` are names of Works to create before its docs and chats.
 Reference one by name in a doc or thread's `work`; for a Work outside the
 fixture, use its handle. Use `threads` for several chats, each with an optional
-`writeMode` and `messages`. Existing fixtures can use one `thread` and top-level
+`draft` boolean and `messages`. Existing fixtures can use one `thread` and top-level
 `messages`. Mock messages need a mock dev stack. The result lists Work
 handles and draft IDs, document IDs, and thread IDs in fixture order.
 

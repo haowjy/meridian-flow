@@ -11,6 +11,7 @@ import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useDraftOnly } from "@/client/query/useOwnerDrafts";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { useChatWriteTarget } from "@/features/chat/useChatWriteTarget";
 import { useOptionalChatOnScreen } from "@/features/project/side/SideView";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
 import type { DraftVersion } from "./DraftSwitcher";
@@ -60,7 +61,7 @@ export function useWorkDraftMenu(
   const removal = useOptionalContextRemovalCoordinator();
   const draftOnly = useDraftOnly(projectId, shownId);
   const chat = useDisplayedThread(projectId, useOptionalChatOnScreen());
-  const chatDraftId = chat?.effectiveAiWriteMode === "draft" ? chat.draftId : null;
+  const chatDraftId = useChatWriteTarget(chat).draftId;
   const state = shell?.workDrafts;
   if (!shell || !state?.drafts) return null;
   const list = state.drafts;

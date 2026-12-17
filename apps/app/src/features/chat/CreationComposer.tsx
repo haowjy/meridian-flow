@@ -53,7 +53,7 @@ export function CreationComposer({
     work,
     agent,
     overrides: activeOverrides,
-    writeMode,
+    draftId,
     context,
     worksReady,
     agentsReady,
@@ -154,18 +154,15 @@ export function CreationComposer({
             agent={agent}
             overrides={activeOverrides}
             rememberedOverrides={rememberedOverrides}
-            writeMode={writeMode}
+            draftId={draftId}
             onAgentChange={(next) => {
               creation.updateChoices({ agent: next.agent, overrides: next.overrides });
               persistComposerSetup(next.agent.slug, next.overrides);
             }}
-            onWorkChange={(selected) =>
-              creation.updateChoices({ workId: selected.id, aiWriteMode: writeMode })
-            }
-            draftId={context?.workDraftId ?? null}
-            onWriteModeChange={(mode) => creation.updateChoices({ aiWriteMode: mode })}
-            onDraftChange={(draftId) =>
-              selected && creation.updateChoices({ draft: { workId: selected.id, draftId } })
+            onWorkChange={(nextWork) => creation.updateChoices({ workId: nextWork.id })}
+            onDraftChange={(nextDraftId) =>
+              selected &&
+              creation.updateChoices({ draft: { workId: selected.id, draftId: nextDraftId } })
             }
           />
         }

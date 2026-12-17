@@ -132,7 +132,7 @@ export async function cleanDeletedChat(
     if (snapshot === null) return false;
     const records = snapshot.filter((entry) => entry.threadId === threadId);
     const project = projectId ?? source.project ?? records.find((e) => e.projectId)?.projectId;
-    const unsent = records.filter((entry) => !entry.control).sort(compareSubmissions);
+    const unsent = [...records].sort(compareSubmissions);
     const journalSnapshots = unsent.map(
       (entry) => entry.draft ?? snapshotComposerDraft(plainComposerDoc(entry.text)),
     );

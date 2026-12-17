@@ -23,6 +23,12 @@ const ownerCopy = {
     review: () => t`Waiting for review in the deleted chat. Restore it to review the change.`,
     legacy: () => t`Chat deleted`,
   },
+  draft_deleted: {
+    readOnly: () => t`This draft was deleted. Restore it to review.`,
+    kept: () => t`Saved to the deleted draft (restore it to review).`,
+    review: () => t`Saved to the deleted draft (restore it to review).`,
+    legacy: () => t`Draft deleted`,
+  },
   purged: { kept: () => t`Draft gone. Change not saved.` },
   block_gone: { legacy: () => t`Paragraph gone` },
 };
@@ -46,6 +52,7 @@ export function returnedWriteCopy(why: string | null, name: string | null): stri
     case "work_archived":
     case "work_deleted":
     case "chat_frozen":
+    case "draft_deleted":
     case "block_gone":
       return ownerCopy[why].legacy();
     default:

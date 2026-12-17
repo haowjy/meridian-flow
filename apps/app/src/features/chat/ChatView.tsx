@@ -12,7 +12,7 @@ import {
   readCompactionFacts,
   readMcpChangeLog,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import { initialWriteTargetForWork } from "@meridian/contracts/works";
 import {
   type ChatCards,
   chatCards,
@@ -22,7 +22,6 @@ import {
   isBusy,
   normalizeTurns,
   refusedReplyEditableBatch,
-  switchState,
   type TurnFacts,
   usageBlockedMessages,
   viewTranscript,
@@ -112,7 +111,6 @@ import { SubagentStopScope } from "./subagent/SubagentStop";
 import type { TurnListInlineEdit, TurnQueueControls } from "./TurnList";
 import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
-import { useSwitchView } from "./thread-controls/useSwitchView";
 import { useThreadControls } from "./thread-controls/useThreadControls";
 import { useChatPaneDrop } from "./use-chat-pane-drop";
 import { useChatCardAnnouncer } from "./useChatCardAnnouncer";
@@ -120,6 +118,7 @@ import { useChatLinkFollowing } from "./useChatLinkFollowing";
 import { useChatStop } from "./useChatStop";
 import { useChatSubmissions } from "./useChatSubmissions";
 import { useChatThreadSession } from "./useChatThreadSession";
+import { useChatWriteTarget } from "./useChatWriteTarget";
 import { useCommittedEvent } from "./useCommittedEvent";
 import { useHandBack } from "./useHandBack";
 import { useLiveTurnAnnouncements } from "./useLiveTurnAnnouncements";
@@ -139,7 +138,6 @@ export type ChatViewProps = {
   threadId: string;
   projectId: string;
   activeThread?: Thread | null;
-  snapshotWriteMode?: AiWriteMode;
   activeWork?: Work | null;
   snapshotLiveState?: ThreadLiveState | null;
   snapshotNextSeq?: string | null;
@@ -152,7 +150,6 @@ export function ChatView({
   threadId,
   projectId,
   activeThread = null,
-  snapshotWriteMode,
   activeWork = null,
   snapshotLiveState = null,
   historySettled,
@@ -221,10 +218,6 @@ export function ChatView({
   );
   const hiddenTurnIds = useMemo(() => hiddenWriterTurns(runState), [runState]);
   const usageBlocked = usageBlockedMessages(runState).length > 0;
-  const switchAwaitsRun = useMemo(
-    () => switchState(runState)?.rows.some((row) => row.awaitsRun) ?? false,
-    [runState],
-  );
   const inheritedTranscript = inheritedView?.transcript ?? null;
   const opening = useMemo(
     () =>
@@ -314,24 +307,13 @@ export function ChatView({
     receiveEditHandBack,
   );
   const answeredControls = useMemo(() => answeredControlIds(turns), [turns]);
-  const switches = useSwitchView({
-    threadId,
-    projectId,
-    writeMode:
-      snapshotWriteMode ??
-      activeThread?.effectiveAiWriteMode ??
-      activeWork?.defaultAiWriteMode ??
-      "direct",
-    journal: submissions.switches,
-    replyRunning: running,
-  });
+  const writeTarget = useChatWriteTarget(activeThread);
   const controls = useThreadControls({
     threadId,
     items: runState.record?.items ?? NO_ITEMS,
     version: runState.record?.version ?? null,
     history,
     answeredControlIds: answeredControls,
-    switches,
     onHandedBack: receiveEditHandBack,
   });
   useControlTurnAnnouncements(turns);
@@ -530,7 +512,6 @@ export function ChatView({
         activity: { awaitingSubagents },
         queued: queuedWriterTurnIds,
         anchoredTurnIds: failureCards.anchoredTurnIds,
-        switchAwaitsRun,
         onContractFailure: reportPersistedContractFailure,
       }),
     [
@@ -538,7 +519,6 @@ export function ChatView({
       failureCards.anchoredTurnIds,
       inheritedTranscript,
       queuedWriterTurnIds,
-      switchAwaitsRun,
       normalized,
     ],
   );
@@ -595,17 +575,12 @@ export function ChatView({
       sourceThreadId: threadId,
       sourceTitle: activeThread.title,
       workId: activeWork?.id ?? activeThread.workId,
-      aiWriteMode: activeThread.aiWriteMode,
     };
     startDerivation(
       {
         ...base,
         kind: "fork",
-        draftId: !isSharedReadOnly
-          ? activeThread.draftId
-          : activeWork && !activeWork.isNoWork
-            ? activeWork.draftId
-            : null,
+        draftId: !isSharedReadOnly ? writeTarget.draftId : initialWriteTargetForWork(activeWork),
         originTurnId,
         agent,
         agentName: pickFreshDefaultAgent ? (agent?.name ?? null) : activeThread.agentName,
@@ -632,13 +607,12 @@ export function ChatView({
       sourceThreadId: threadId,
       sourceTitle: activeThread.title,
       workId: activeWork?.id ?? activeThread.workId,
-      aiWriteMode: activeThread.aiWriteMode,
     };
     startDerivation(
       {
         ...base,
         kind: "handoff",
-        draftId: activeThread.draftId,
+        draftId: writeTarget.draftId,
         originTurnId,
         agent: choice.agent,
         agentName: choice.agent.name,
@@ -816,8 +790,8 @@ export function ChatView({
 
   useLiveTurnAnnouncements(latestAssistantTurn, composerRef, chatSurfaceRef);
 
-  const generating =
-    isStreaming && (latestAssistantTurn?.writeMode ?? activeThread?.aiWriteMode) === "draft";
+  const activeRunningTurn = isStreaming ? latestAssistantTurn : null;
+  const generating = isStreaming && (latestAssistantTurn?.draftId ?? writeTarget.draftId) !== null;
   const handleSubmit = useCommittedEvent(
     async (envelope: Parameters<typeof submissions.submit>[0]) => {
       replyRetry.clearRefused();
@@ -889,7 +863,6 @@ export function ChatView({
   const handleStop = useCommittedEvent(() => {
     chatStop.stop();
   });
-  const handleWriteModeChange = useCommittedEvent(controls.switchWriteMode);
 
   const links = useChatLinkFollowing({ projectId, activeThread, activeWork, active });
 
@@ -935,8 +908,7 @@ export function ChatView({
                     active={active}
                     activeWork={activeWork}
                     generating={generating}
-                    writeMode={controls.writeMode}
-                    onWriteModeChange={handleWriteModeChange}
+                    runningTurn={activeRunningTurn}
                     composerStrip={composerStrip}
                     hasComposerCards={composerCards.length > 0}
                     canFork={Boolean(canDerive && latestForkableTurnId)}
@@ -955,8 +927,7 @@ export function ChatView({
                     running={running}
                     stopStatus={chatStop.status}
                     generating={generating}
-                    writeMode={controls.writeMode}
-                    onWriteModeChange={handleWriteModeChange}
+                    runningTurn={activeRunningTurn}
                     composerStrip={composerStrip}
                     swapBanner={
                       swapCold ? (
