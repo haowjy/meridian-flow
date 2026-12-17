@@ -21,7 +21,7 @@ console.log(
       {
         title: "Long revision",
         work,
-        writeMode: "draft",
+        draft: true,
         messages: [
           {
             text: "Reverse the bends.",

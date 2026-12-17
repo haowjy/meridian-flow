@@ -371,33 +371,27 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         create: true,
         userId: thread.userId,
       });
-      if (!placed.draftId || placed.draftId === thread.draftId) {
-        if (placed.workId === null) return { outcome: "no_work" };
-        if (placed.workId !== thread.workId) {
-          const currentDrafts = await deps.drafts.workDrafts.list(placed.workId, thread.userId);
-          const current = currentDrafts.find((draft) => draft.id === placed.draftId);
-          return {
-            outcome: "work_moved",
-            currentTargetLabel: current ? modelDraftLabel(current) : "Auto-apply",
-          };
-        }
+      if (placed.workId === null) return { outcome: "no_work" };
+      if (placed.workId !== thread.workId) {
+        const currentDrafts = await deps.drafts.workDrafts.list(placed.workId, thread.userId);
+        const current = currentDrafts.find((draft) => draft.id === placed.draftId);
+        return {
+          outcome: "work_moved",
+          currentTargetLabel: current ? modelDraftLabel(current) : "Auto-apply",
+        };
+      }
+      const created = placed.draft;
+      if (!created || placed.draftId !== created.id) {
         return {
           outcome: "archived",
           currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
         };
       }
-      const created =
-        placed.draft ??
-        (thread.workId
-          ? (await deps.drafts.workDrafts.list(thread.workId, thread.userId)).find(
-              (draft) => draft.id === placed.draftId,
-            )
-          : undefined);
       return {
         outcome: "created",
-        draftId: placed.draftId,
-        draftNumber: created?.number ?? null,
-        targetLabel: created ? modelDraftLabel(created) : null,
+        draftId: created.id,
+        draftNumber: created.number,
+        targetLabel: modelDraftLabel(created),
         applies,
       };
     }
