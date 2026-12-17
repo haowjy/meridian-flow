@@ -49,8 +49,6 @@ export interface CreateSandboxHostOptions {
   idleMs?: number;
   /** Builds the SandboxSpec for a writer. */
   specForWriter: (writerId: UserId) => SandboxSpec;
-  /** Invoked once inside single-flight creation before a newly created sandbox is handed to callers. */
-  onSandboxReady?: (sandbox: Sandbox, signal?: AbortSignal) => Promise<void>;
   /** Fired when a writer's active lease count transitions 0 -> 1 (true) or 1 -> 0 (false). */
   onActiveChange?: (writerId: UserId, active: boolean) => void;
   /** When set, lists sandboxes matching these labels on startup and destroys any not held by this host. */
@@ -92,7 +90,6 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     backend,
     idleMs = DEFAULT_IDLE_MS,
     specForWriter,
-    onSandboxReady,
     onActiveChange,
     reapOnStartupLabels,
     onReapComplete,
@@ -252,9 +249,6 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
           throw new Error("SandboxHost is closed");
         }
         await created.writeFile(`${CLI_CONFIG_DIR}/.keep`, EMPTY_BYTES, signal);
-        if (onSandboxReady) {
-          await onSandboxReady(created, signal);
-        }
         if (closed) {
           throw new Error("SandboxHost is closed");
         }

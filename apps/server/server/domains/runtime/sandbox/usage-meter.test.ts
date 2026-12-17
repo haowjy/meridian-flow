@@ -11,14 +11,13 @@ const CHAT_2 = "chat-2" as ThreadId;
 function testSpecForWriter(writerId: UserId): SandboxSpec {
   return {
     name: `test-${writerId}`,
-    labels: { app: "meridian-flow", writerId },
-    image: "meridian-writer-distro:local",
+    labels: { app: "meridian-flow", env: "test", writerId },
+    image: "ghcr.io/haowjy/meridian-writer-distro:1",
     cpu: 2,
     memoryMiB: 2048,
-    network: { kind: "hosts", hosts: ["*"] },
+    network: { kind: "internet" },
     mounts: [],
     workdir: "/workspaces",
-    lifetimeSeconds: 3600,
   };
 }
 
@@ -160,7 +159,7 @@ describe("SandboxUsageMeter", () => {
     ]);
   });
 
-  it("does not double-bill concurrent leases, runs onSandboxReady once, and destroys on host close", async () => {
+  it("does not double-bill concurrent leases, creates once, and destroys on host close", async () => {
     let nowMs = 5_000_000;
     const debits: SandboxCreditDebitInput[] = [];
     const meter = createSandboxUsageMeter({
@@ -173,11 +172,10 @@ describe("SandboxUsageMeter", () => {
     });
 
     const { backend, getDestroyCalls } = makeFakeBackend();
-    const onSandboxReady = vi.fn(async () => {});
+    const createSpy = vi.spyOn(backend, "create");
     const host = createSandboxHost({
       backend,
       specForWriter: testSpecForWriter,
-      onSandboxReady,
       idleMs: 10,
       onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
     });
@@ -186,7 +184,7 @@ describe("SandboxUsageMeter", () => {
       host.openChat(WRITER_A, CHAT_1),
       host.openChat(WRITER_A, CHAT_2),
     ]);
-    expect(onSandboxReady).toHaveBeenCalledOnce();
+    expect(createSpy).toHaveBeenCalledOnce();
     expect(lease1.activeChatIds()).toEqual(new Set([CHAT_1, CHAT_2]));
 
     nowMs += 30_000;
@@ -228,5 +226,83 @@ describe("SandboxUsageMeter", () => {
 
     expect(debits).toHaveLength(1);
     expect(debits[0]?.millicredits).toBe("60");
+  });
+
+  it("reaps unheld orphan sandboxes on startup without touching sandboxes held by the host", async () => {
+    const destroyedIds: string[] = [];
+    let listLabels: Record<string, string> | null = null;
+    let releaseList!: () => void;
+    const listGate = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+
+    const backend: SandboxBackend = {
+      async create(spec) {
+        return {
+          id: "held-1",
+          labels: spec.labels,
+          async exitCode() {
+            return null;
+          },
+          async destroy() {
+            destroyedIds.push("held-1");
+          },
+          async *exec() {
+            yield { type: "exit", code: 0 };
+          },
+          async writeFile() {},
+          async readFile() {
+            return { ok: false, reason: "missing" };
+          },
+          async listDirectory() {
+            return { ok: true, entries: [], more: false };
+          },
+        };
+      },
+      async *list(labels) {
+        listLabels = labels;
+        await listGate;
+        for (const id of ["orphan-1", "held-1", "orphan-2"]) {
+          yield {
+            id,
+            labels,
+            async exitCode() {
+              return null;
+            },
+            async destroy() {
+              destroyedIds.push(id);
+            },
+          };
+        }
+      },
+    };
+
+    let reapOutcome: { deleted: number; failed: number; error?: unknown } | null = null;
+    let resolveReap!: () => void;
+    const reapDone = new Promise<void>((resolve) => {
+      resolveReap = resolve;
+    });
+
+    const host = createSandboxHost({
+      backend,
+      specForWriter: testSpecForWriter,
+      reapOnStartupLabels: { app: "meridian-flow", env: "staging" },
+      onReapComplete: (result) => {
+        reapOutcome = result;
+        resolveReap();
+      },
+    });
+
+    // Open a chat before startup listing completes; the reaper must not destroy the held sandbox.
+    const lease = await host.openChat(WRITER_A, CHAT_1);
+    releaseList();
+    await reapDone;
+
+    expect(listLabels).toEqual({ app: "meridian-flow", env: "staging" });
+    expect(destroyedIds).toEqual(["orphan-1", "orphan-2"]);
+    expect(reapOutcome).toEqual({ deleted: 2, failed: 0 });
+
+    await lease.release();
+    await host.close();
   });
 });

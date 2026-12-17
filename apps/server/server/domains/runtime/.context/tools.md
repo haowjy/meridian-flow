@@ -98,7 +98,11 @@ in-process but then owns the deadline and Stop itself; keep `mini-bash-fs.ts`
 Node-free for it.
 
 **Sandbox-bash (subscribed writers with a sandbox backend).** Runs inside a
-persistent per-writer Linux sandbox (`SandboxHost`) with Writer Distro tools.
+disposable per-writer Linux sandbox (`SandboxHost`, deleted after idle with a
+startup orphan reaper) with Writer Distro tools baked into its container image.
+Space files are pulled concurrently and unpacked as one `.tar.gz` archive; if a
+sandbox ends (`SandboxEndedError`) before a command produces output, the lease
+is invalidated and the call retries once on a fresh sandbox.
 Task tuning lives in `sandbox/task-policy.ts` (`SandboxTaskPolicy`) and
 KV-cache pre-expiry wake timing lives in `loop/lifecycle/pre-expiry-wake.ts`
 (`PreExpiryWakeScheduler`): commands finish synchronously when fast, or
