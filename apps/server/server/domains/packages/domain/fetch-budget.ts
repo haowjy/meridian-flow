@@ -14,12 +14,14 @@ export type FetchLimits = { -readonly [K in keyof typeof FETCH_LIMITS]: number }
 export function createFetchBudget(
   limits: FetchLimits = FETCH_LIMITS,
   now: () => number = Date.now,
+  stop?: AbortSignal,
 ): FetchBudget {
   const started = now();
   let downloadBytes = 0;
   let expandedBytes = 0;
   let entries = 0;
-  const signal = AbortSignal.timeout(limits.wallTimeMs);
+  const timeout = AbortSignal.timeout(limits.wallTimeMs);
+  const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
 
   const checkTime = () => {
     if (signal.aborted || now() - started > limits.wallTimeMs) {

@@ -15,6 +15,7 @@ export const env = createEnv({
     WORKOS_COOKIE_PASSWORD: z.string().default(""),
     WORKOS_REDIRECT_URI: z.string().url().optional(),
     WORKOS_AUTHKIT_DOMAIN: z.string().min(1).optional(),
+    FLOW_MARKETPLACE_ADMIN_TOKEN: z.string().min(1).optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

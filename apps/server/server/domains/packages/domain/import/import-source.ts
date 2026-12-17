@@ -1,8 +1,8 @@
 import type { InspectImportRequest, InspectImportResponse } from "@meridian/contracts/agents";
 import type { FetchedTree } from "../../ports/package-fetcher.js";
 import { inspectTree, MANIFEST_PATH, normalizeTree, readManifest } from "../mars.js";
-import { parseGithubUrl } from "./github-source.js";
 import { buildImportFiles } from "./import-files.js";
+import { parsePackageSource } from "./package-source.js";
 
 type Review = Extract<InspectImportResponse, { ok: true }>;
 
@@ -10,7 +10,7 @@ export function importSource(
   tree: FetchedTree,
   request: { url?: string; hint?: InspectImportRequest["hint"] },
 ) {
-  const location = request.url ? parseGithubUrl(request.url) : undefined;
+  const location = request.url ? parsePackageSource(request.url) : undefined;
   const dialect = request.hint && "dialect" in request.hint ? request.hint.dialect : undefined;
   const pluginName = request.hint && "plugin" in request.hint ? request.hint.plugin : undefined;
   const hint = dialect ? { dialect } : undefined;
@@ -69,11 +69,15 @@ export function importSource(
         }),
       )
     : tree.files;
-  const upstream = location ? `github.com/${tree.repo}` : undefined;
+  const upstream = location
+    ? location.kind === "github"
+      ? `github.com/${tree.repo}`
+      : location.canonical
+    : undefined;
   const subpath = tree.path || undefined;
   const contentPath = [subpath, root].filter(Boolean).join("/");
   const source = {
-    name: location?.repo ?? tree.repo,
+    name: location?.name ?? tree.repo,
     url: upstream,
     resolved_commit: tree.commit,
     subpath,
@@ -94,7 +98,7 @@ export function importSource(
     (rawManifest && readManifest(new TextDecoder().decode(rawManifest)).fields?.name) ??
     plugin?.entry.name ??
     inspection.name ??
-    location?.repo ??
+    location?.name ??
     tree.repo;
 
   const descriptions = new Map(

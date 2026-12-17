@@ -26,11 +26,16 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
   signal by process name, pattern or port. Use the stack record and verify
   PID start time. Don't stop a stack you didn't start. Store no secrets in
   the record.
-- Keep `dev-supervisor.ts`, `dev-stacks.ts`, and `lib/{checkout,dev-env,dev-ports,dev-stack,dev-tailscale}.ts`
+- Keep `dev-supervisor.ts`, `dev-stacks.ts`, and `lib/{app-ssr-bundles,checkout,dev-env,dev-ports,dev-stack,dev-tailscale}.ts`
   free of import-time side effects and non-Node runtime dependencies, with
   explicit `.ts` extensions and `import type` on relative imports: the supervisor
-  and `dev:stacks` run directly on Node's built-in TypeScript (no `tsx`). Other
-  scripts under `tools/dev/` run via `node --import tsx`.
+  and `dev:stacks` run directly on Node's built-in TypeScript (no `tsx`), and
+  `lib/app-ssr-bundles.ts` also runs standalone against a built `.output` dir.
+  Other scripts under `tools/dev/` run via `node --import tsx`.
+- `pnpm smoke:prod-boot` builds both apps, imports every reachable SSR/page
+  chunk under `apps/app/.output/server` in a child Node process (`--ssr-bundles-only [dir]`
+  runs that check alone), checks `/`, `/login`, and `/healthz`, and checks
+  `apps/server/.output/server` for chunk import cycles.
 - Keep one route ownership inventory in the app launcher. Dev proxies
   preserve the original Host for sign-in.
 

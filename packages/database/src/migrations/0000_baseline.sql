@@ -766,6 +766,39 @@ CREATE TABLE "document_snapshots" (
 	CONSTRAINT "document_snapshots_room_key_doc_key_pk" PRIMARY KEY("room_key","doc_key")
 );
 --> statement-breakpoint
+CREATE TABLE "marketplace_package_versions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"package_id" uuid NOT NULL,
+	"version" text NOT NULL,
+	"revision" text NOT NULL,
+	"tree_digest" text NOT NULL,
+	"items_summary" jsonb NOT NULL,
+	"release_notes" text DEFAULT '' NOT NULL,
+	"published_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"yanked_at" timestamp with time zone,
+	CONSTRAINT "marketplace_package_versions_package_version" UNIQUE("package_id","version"),
+	CONSTRAINT "marketplace_package_versions_revision_shape" CHECK ("marketplace_package_versions"."revision" ~ '^[0-9a-f]{40}$' OR "marketplace_package_versions"."revision" ~ '^[0-9a-f]{64}$')
+);
+--> statement-breakpoint
+CREATE TABLE "marketplace_packages" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"slug" text NOT NULL,
+	"canonical_id" text NOT NULL,
+	"title" text NOT NULL,
+	"summary" text NOT NULL,
+	"description" text DEFAULT '' NOT NULL,
+	"category" text NOT NULL,
+	"author_name" text NOT NULL,
+	"listed" boolean DEFAULT true NOT NULL,
+	"sort_order" integer DEFAULT 100 NOT NULL,
+	"archived_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "marketplace_packages_slug_unique" UNIQUE("slug"),
+	CONSTRAINT "marketplace_packages_canonical_id_unique" UNIQUE("canonical_id"),
+	CONSTRAINT "marketplace_packages_slug_shape" CHECK ("marketplace_packages"."slug" ~ '^[a-z0-9][a-z0-9-]{0,63}$')
+);
+--> statement-breakpoint
 CREATE TABLE "connected_apps" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" uuid NOT NULL,
@@ -856,6 +889,33 @@ CREATE TABLE "thread_shown_links" (
 	"seq" bigserial NOT NULL,
 	CONSTRAINT "thread_shown_links_pk" PRIMARY KEY("thread_id","document_id","showing_digest","turn_id"),
 	CONSTRAINT "thread_shown_links_digest_valid" CHECK ("thread_shown_links"."showing_digest" ~ '^[0-9a-f]{64}$')
+);
+--> statement-breakpoint
+CREATE TABLE "package_source_trees" (
+	"source_kind" text NOT NULL,
+	"source_key" text NOT NULL,
+	"revision" text NOT NULL,
+	"subpath" text DEFAULT '' NOT NULL,
+	"tree_digest" text NOT NULL,
+	"fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "package_source_trees_source_kind_source_key_revision_subpath_pk" PRIMARY KEY("source_kind","source_key","revision","subpath"),
+	CONSTRAINT "package_source_trees_source_kind_present" CHECK ("package_source_trees"."source_kind" <> ''),
+	CONSTRAINT "package_source_trees_source_key_present" CHECK ("package_source_trees"."source_key" <> ''),
+	CONSTRAINT "package_source_trees_revision_present" CHECK ("package_source_trees"."revision" <> '')
+);
+--> statement-breakpoint
+CREATE TABLE "package_trees" (
+	"digest" text PRIMARY KEY NOT NULL,
+	"files" jsonb NOT NULL,
+	"dropped" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"file_count" integer NOT NULL,
+	"total_bytes" bigint NOT NULL,
+	"archive_bytes" integer NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "package_trees_digest_hex" CHECK ("package_trees"."digest" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "package_trees_file_count_nonnegative" CHECK ("package_trees"."file_count" >= 0),
+	CONSTRAINT "package_trees_total_bytes_nonnegative" CHECK ("package_trees"."total_bytes" >= 0),
+	CONSTRAINT "package_trees_archive_bytes_nonnegative" CHECK ("package_trees"."archive_bytes" >= 0)
 );
 --> statement-breakpoint
 CREATE TABLE "provider_credentials" (
@@ -1128,6 +1188,8 @@ ALTER TABLE "import_entries" ADD CONSTRAINT "import_entries_import_id_imports_id
 ALTER TABLE "imports" ADD CONSTRAINT "imports_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_forks" ADD CONSTRAINT "document_forks_draft_id_drafts_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."drafts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_forks" ADD CONSTRAINT "document_forks_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "marketplace_package_versions" ADD CONSTRAINT "marketplace_package_versions_package_id_marketplace_packages_id_fk" FOREIGN KEY ("package_id") REFERENCES "public"."marketplace_packages"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "marketplace_package_versions" ADD CONSTRAINT "marketplace_package_versions_tree_digest_package_trees_digest_fk" FOREIGN KEY ("tree_digest") REFERENCES "public"."package_trees"("digest") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "connected_apps" ADD CONSTRAINT "connected_apps_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mcp_calls" ADD CONSTRAINT "mcp_calls_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mcp_connection_tokens" ADD CONSTRAINT "mcp_connection_tokens_connection_id_mcp_connections_id_fk" FOREIGN KEY ("connection_id") REFERENCES "public"."mcp_connections"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1139,6 +1201,7 @@ ALTER TABLE "mcp_pins" ADD CONSTRAINT "mcp_pins_connection_id_mcp_connections_id
 ALTER TABLE "observation_frontiers" ADD CONSTRAINT "observation_frontiers_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_shown_links" ADD CONSTRAINT "thread_shown_links_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_shown_links" ADD CONSTRAINT "thread_shown_links_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "package_source_trees" ADD CONSTRAINT "package_source_trees_tree_digest_package_trees_digest_fk" FOREIGN KEY ("tree_digest") REFERENCES "public"."package_trees"("digest") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "provider_credentials" ADD CONSTRAINT "provider_credentials_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "provider_routing" ADD CONSTRAINT "provider_routing_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_recent_documents" ADD CONSTRAINT "user_recent_documents_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1259,6 +1322,8 @@ CREATE INDEX "imports_user_open" ON "imports" USING btree ("user_id") WHERE "imp
 CREATE INDEX "imports_organize_claim" ON "imports" USING btree ("state","lease_until") WHERE "imports"."state" IN ('organizing', 'finishing');--> statement-breakpoint
 CREATE INDEX "imports_upload_expiry" ON "imports" USING btree ("last_activity_at") WHERE "imports"."state" = 'uploading';--> statement-breakpoint
 CREATE INDEX "document_forks_document" ON "document_forks" USING btree ("document_id");--> statement-breakpoint
+CREATE INDEX "marketplace_package_versions_pkg_rev_idx" ON "marketplace_package_versions" USING btree ("package_id","revision");--> statement-breakpoint
+CREATE INDEX "marketplace_packages_discover_idx" ON "marketplace_packages" USING btree ("sort_order","title") WHERE "marketplace_packages"."listed" = true AND "marketplace_packages"."archived_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "connected_apps_user_client" ON "connected_apps" USING btree ("user_id","client_id");--> statement-breakpoint
 CREATE INDEX "mcp_calls_thread_turn" ON "mcp_calls" USING btree ("thread_id","turn_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "mcp_connections_account_name" ON "mcp_connections" USING btree ("account_id","name") WHERE "mcp_connections"."project_id" IS NULL AND "mcp_connections"."deleted_at" IS NULL;--> statement-breakpoint
@@ -1270,6 +1335,7 @@ CREATE INDEX "observation_frontiers_thread" ON "observation_frontiers" USING btr
 CREATE INDEX "observation_frontiers_project" ON "observation_frontiers" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "thread_shown_links_project" ON "thread_shown_links" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "thread_shown_links_document_idx" ON "thread_shown_links" USING btree ("document_id");--> statement-breakpoint
+CREATE INDEX "package_source_trees_tree_digest_idx" ON "package_source_trees" USING btree ("tree_digest");--> statement-breakpoint
 CREATE UNIQUE INDEX "provider_credentials_user_provider_kind" ON "provider_credentials" USING btree ("user_id","provider","kind");--> statement-breakpoint
 CREATE INDEX "user_recent_documents_user_opened_idx" ON "user_recent_documents" USING btree ("user_id","opened_at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "user_recent_documents_document_idx" ON "user_recent_documents" USING btree ("document_id");--> statement-breakpoint

@@ -4,7 +4,7 @@ import { SITE } from "~/utils/seo";
 
 const appOrigin =
   import.meta.env.MERIDIAN_APP_ORIGIN ||
-  (import.meta.env.DEV ? "http://localhost:20000" : "https://app.meridian-flow.com");
+  (import.meta.env.DEV ? "http://localhost:20000" : "https://studio.meridian-flow.com");
 
 export const Route = createFileRoute("/")({
   head: () => ({

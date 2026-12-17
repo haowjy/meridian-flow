@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
       const { source, uploadName, ...target } = parsed.data;
       const fields = target;
       const userId = auth.user.userId;
-      if (source.kind === "github") {
+      if (source.kind === "url") {
         return auth.app.agentImports.import(
           userId,
           { ...fields, url: source.url, revision: source.revision },

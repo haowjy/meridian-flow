@@ -14,5 +14,5 @@ Meridian Flow is for writers who need Scrivener-scale organisation without its c
 ## Links
 
 - [Landing page](https://www.meridian-flow.com/): a short film of a LitRPG prologue being written in the app
-- [Start writing](https://app.meridian-flow.com/signup): create an account
-- [Sign in](https://app.meridian-flow.com/login)
+- [Start writing](https://studio.meridian-flow.com/signup): create an account
+- [Sign in](https://studio.meridian-flow.com/login)
