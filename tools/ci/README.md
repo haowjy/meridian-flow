@@ -5,7 +5,7 @@
 `workflow_call` (whenever at least one service needs deploying), and on manual
 `workflow_dispatch`. Its five parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), app `/` entry import boundaries (`check:app-entry`), server domain imports (`check:domains`: no cycle between domains, no value-imports of `server/lib/`, and cross-domain imports through `index.ts`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`, running all Quint models and mutants when `CI=true`), and migration history/schema/Drizzle snapshot validation (`check:migrations`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), app `/` entry import boundaries (`check:app-entry`), server domain imports (`check:domains`: no cycle between domains, no value-imports of `server/lib/`, and cross-domain imports through `index.ts`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`: checks code-symbol fingerprints in `*.spec.json` against the source and runs Quint models plus deliberately broken mutant specs to prove invariants catch regressions; runs all models when `CI=true`), and migration history/schema/Drizzle snapshot validation (`check:migrations`).
 - `quality-typecheck`: parallel incremental `tsc --noEmit` across all workspace projects, with runner-local `.tsbuildinfo` caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script with
@@ -46,7 +46,7 @@ which caches the built `tools/postgres` image tarball in GitHub Actions cache
 keyed on `tools/postgres/**` so steady-state runs load it without hitting Docker Hub
 or recompiling `pg_bigm` from source.
 
-Do not cache `node_modules/.cache/tsc` across Actions runs. The pnpm dependency cache is
+Do not cache `node_modules/.cache/tsc` across Actions runs (stale incremental caches across unrelated refs can hide type errors). The pnpm dependency cache is
 independent. Local incremental `.tsbuildinfo` files live under `node_modules/.cache/tsc/` per worktree.
 
 ## Guide references
