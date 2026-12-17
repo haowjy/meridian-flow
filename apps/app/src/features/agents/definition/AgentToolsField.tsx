@@ -99,7 +99,7 @@ export function AgentToolsField({
           : [
               {
                 key: catalog.wildcard,
-                label: toolLabel(catalog.wildcard) ?? catalog.wildcard,
+                label: catalog.wildcard,
                 detail: t`Default for tools not listed`,
               },
             ]),
@@ -110,12 +110,8 @@ export function AgentToolsField({
           )
           .map((cap) => ({
             key: cap.name,
-            label: toolLabel(cap.name) ?? cap.name,
-            detail:
-              cap.native?.kind === "tools" &&
-              (cap.native.tools.length > 1 || cap.native.tools[0] !== cap.name)
-                ? `${cap.name} → ${cap.native.tools.join(", ")}`
-                : cap.name,
+            label: cap.name,
+            detail: toolLabel(cap.name) ?? undefined,
           })),
       ]
     : [];
@@ -315,10 +311,10 @@ export function AgentToolsField({
                     disabled={!draftRule.trim()}
                     onClick={() => addRule("allow")}
                   >
-                    <Trans>Allow</Trans>
+                    allow
                   </Button>
                   <Button type="submit" size="sm" disabled={!draftRule.trim()}>
-                    <Trans>Deny</Trans>
+                    deny
                   </Button>
                 </div>
               </form>

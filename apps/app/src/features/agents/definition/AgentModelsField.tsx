@@ -397,7 +397,7 @@ export function AgentModelsField({
                 ? [
                     {
                       id: "default",
-                      label: t`Make it the default`,
+                      label: t`Move to top`,
                       onSelect: () =>
                         mutateModels((current) => {
                           const idx = findEntryIndex(current, entry.model, occurrence);
@@ -440,12 +440,10 @@ export function AgentModelsField({
                 : []),
               {
                 id: "no-fallback",
-                label: entry["no-fallback"]
-                  ? t`Use in the normal order`
-                  : t`Use only when asked for`,
+                label: entry["no-fallback"] ? t`Remove no-fallback` : "no-fallback",
                 detail: entry["no-fallback"]
                   ? undefined
-                  : t`Skipped unless a chat or caller names it`,
+                  : t`Pick this model only when it is asked for.`,
                 onSelect: () =>
                   mutateModelField(
                     entry.model,
@@ -456,11 +454,9 @@ export function AgentModelsField({
               },
               {
                 id: "when",
-                label: "when" in entry ? t`Remove “Use when”` : t`Use when…`,
+                label: "when" in entry ? t`Remove when` : "when",
                 detail:
-                  "when" in entry
-                    ? undefined
-                    : t`A line that tells a caller when to pick this model`,
+                  "when" in entry ? undefined : t`A one-line hint for when to pick this model.`,
                 onSelect: () => {
                   const adding = !("when" in entry);
                   const ok = mutateModelField(
@@ -541,11 +537,6 @@ export function AgentModelsField({
                       {resolved.detail ? (
                         <span className="truncate text-xs text-muted-foreground">
                           {resolved.detail}
-                        </span>
-                      ) : null}
-                      {index === 0 ? (
-                        <span className="shrink-0 rounded-full border border-border-subtle px-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
-                          <Trans>Default</Trans>
                         </span>
                       ) : null}
                       {entry["no-fallback"] ? (
@@ -884,8 +875,8 @@ function ModelWhenInput({
         {...handlers}
         type="text"
         defaultValue={value}
-        placeholder={t`Use when…`}
-        aria-label={t`Use ${model} when`}
+        placeholder="when"
+        aria-label={t`when for ${model}`}
         readOnly={held}
         disabled={!editable}
         className={cn(
