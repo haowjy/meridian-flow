@@ -1,6 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { type AgentFinding, type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
+import {
+  type AgentFinding,
+  type AgentPackageStatus,
+  type AgentsLevel,
+  shownFindings,
+} from "@meridian/contracts/agents";
 import {
   ArrowLeft,
   BookOpen,
@@ -15,6 +20,7 @@ import {
 } from "lucide-react";
 import { type DragEvent, type ReactNode, useId, useRef, useState } from "react";
 import { useAgentCommands } from "@/client/query/agent-commands";
+import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import {
@@ -118,6 +124,10 @@ export function PackageImportPane({
   isPhone: boolean;
 }) {
   const commands = useAgentCommands(projectId, "manager");
+  const files = useAgentFiles(projectId);
+  const userPackages = (files?.packages ?? []).filter(
+    (pkg) => pkg.level === "user" && pkg.state !== "removed" && pkg.folder !== "",
+  );
   const folderPicker = useRef<HTMLInputElement>(null);
   const archivePicker = useRef<HTMLInputElement>(null);
   const urlId = useId();
@@ -184,6 +194,7 @@ export function PackageImportPane({
               headingId={headingId}
               pluginId={pluginId}
               phase={phase}
+              userPackages={userPackages}
               showBack={!isPhone}
               onBack={() => backToImportSource(projectId)}
               onCancel={() => cancelImportInspect(projectId)}
@@ -353,6 +364,7 @@ function ImportReviewPage({
   headingId,
   pluginId,
   phase,
+  userPackages,
   showBack,
   onBack,
   onCancel,
@@ -362,6 +374,7 @@ function ImportReviewPage({
   headingId: string;
   pluginId: string;
   phase: ImportReview;
+  userPackages: readonly AgentPackageStatus[];
   showBack: boolean;
   onBack: () => void;
   onCancel: () => void;
@@ -488,7 +501,11 @@ function ImportReviewPage({
       )}
 
       {dependencies.length > 0 ? (
-        <AlsoInstallsSection packageTitle={review.title} dependencies={dependencies} />
+        <AlsoInstallsSection
+          packageTitle={review.title}
+          dependencies={dependencies}
+          allSpacesPackages={phase.level === "project" ? userPackages : undefined}
+        />
       ) : null}
 
       {review.leftOut.length > 0 || restrictions.length > 0 ? (
@@ -613,12 +630,71 @@ function dependencyCountSummary(items: InspectSuccess["dependencies"][number]["i
   return parts.join(", ");
 }
 
+const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+function parseSemver(raw: string) {
+  const match = SEMVER_RE.exec(raw.trim());
+  if (!match) return null;
+  return {
+    core: [Number(match[1]), Number(match[2]), Number(match[3])] as const,
+    prerelease: match[4] ? match[4].split(".") : [],
+  };
+}
+
+/** Compare All my Spaces version against incoming (-1 = older, 0 = same, 1 = newer). */
+function compareVersions(existing: string, incoming: string): -1 | 0 | 1 | null {
+  const a = parseSemver(existing);
+  const b = parseSemver(incoming);
+  if (!a || !b) return existing.trim() === incoming.trim() ? 0 : null;
+  for (let i = 0; i < 3; i++) {
+    if (a.core[i] !== b.core[i]) return a.core[i] < b.core[i] ? -1 : 1;
+  }
+  if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0;
+  if (a.prerelease.length === 0) return 1;
+  if (b.prerelease.length === 0) return -1;
+  const len = Math.max(a.prerelease.length, b.prerelease.length);
+  for (let i = 0; i < len; i++) {
+    const ai = a.prerelease[i];
+    const bi = b.prerelease[i];
+    if (ai === undefined) return -1;
+    if (bi === undefined) return 1;
+    if (ai === bi) continue;
+    const aNum = /^\d+$/.test(ai);
+    const bNum = /^\d+$/.test(bi);
+    if (aNum && bNum) return Number(ai) < Number(bi) ? -1 : 1;
+    if (aNum !== bNum) return aNum ? -1 : 1;
+    return ai < bi ? -1 : 1;
+  }
+  return 0;
+}
+
+function allSpacesDependencyNote(
+  name: string,
+  allSpacesVersion: string | null | undefined,
+  incomingVersion: string | null | undefined,
+): string {
+  const comparison =
+    allSpacesVersion && incomingVersion ? compareVersions(allSpacesVersion, incomingVersion) : null;
+  if (comparison === -1) {
+    return t`${name} is also in All my Spaces (older version). This Space will use its own copy.`;
+  }
+  if (comparison === 1) {
+    return t`${name} is also in All my Spaces (newer version). This Space will use its own copy.`;
+  }
+  if (comparison === 0) {
+    return t`${name} is also in All my Spaces (same version). This Space will use its own copy.`;
+  }
+  return t`${name} is also in All my Spaces. This Space will use its own copy.`;
+}
+
 function AlsoInstallsSection({
   packageTitle,
   dependencies,
+  allSpacesPackages,
 }: {
   packageTitle: string;
   dependencies: InspectSuccess["dependencies"];
+  allSpacesPackages?: readonly AgentPackageStatus[];
 }) {
   return (
     <section className="flex flex-col gap-2">
@@ -629,13 +705,27 @@ function AlsoInstallsSection({
         <span className="tabular-nums">{dependencies.length}</span>
       </h3>
       <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
-        {dependencies.map((dependency) => (
-          <AlsoInstallsRow
-            key={dependency.name}
-            packageTitle={packageTitle}
-            dependency={dependency}
-          />
-        ))}
+        {dependencies.map((dependency) => {
+          const allSpacesMatch = allSpacesPackages?.find(
+            (pkg) =>
+              pkg.import?.title === dependency.name || importName(pkg.folder) === dependency.name,
+          );
+          const allSpacesNote = allSpacesMatch
+            ? allSpacesDependencyNote(
+                dependency.title || dependency.name,
+                allSpacesMatch.import?.version,
+                dependency.version,
+              )
+            : null;
+          return (
+            <AlsoInstallsRow
+              key={dependency.name}
+              packageTitle={packageTitle}
+              dependency={dependency}
+              allSpacesNote={allSpacesNote}
+            />
+          );
+        })}
       </ul>
     </section>
   );
@@ -644,9 +734,11 @@ function AlsoInstallsSection({
 function AlsoInstallsRow({
   packageTitle,
   dependency,
+  allSpacesNote,
 }: {
   packageTitle: string;
   dependency: InspectSuccess["dependencies"][number];
+  allSpacesNote: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const name = dependency.title || dependency.name;
@@ -681,6 +773,9 @@ function AlsoInstallsRow({
         <span className="mt-0.5 block text-xs text-muted-foreground">
           {t`Required by ${packageTitle}`}
         </span>
+        {allSpacesNote ? (
+          <span className="mt-1 block text-xs text-muted-foreground">{allSpacesNote}</span>
+        ) : null}
       </span>
     </>
   );
