@@ -37,14 +37,14 @@ export function UpstreamFileActions({
   return (
     <>
       {!touch ? (
-        <span className="hidden items-center gap-1 sm:inline-flex">
+        <span className="hidden shrink-0 items-center gap-1 @lg:inline-flex">
           <Button type="button" variant="quiet" size="xs" onClick={() => setCompareOpen(true)}>
             <Trans>Compare with original</Trans>
           </Button>
           {writable ? <PackageRevertAction action={action} /> : null}
         </span>
       ) : null}
-      <span className={touch ? "inline-flex" : "inline-flex sm:hidden"}>
+      <span className={touch ? "inline-flex shrink-0" : "inline-flex shrink-0 @lg:hidden"}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Chip asChild tone="neutral" interactive>

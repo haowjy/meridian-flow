@@ -13,7 +13,7 @@ import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { definitionTargetOf } from "@/features/agents/definition/definition-target";
 import {
-  DocumentSubheaderPortal,
+  DocumentStatePortal,
   useHasDocumentStateSlot,
 } from "@/features/editor/document-state-slot";
 import type { EditorViewProps } from "@/features/editor/EditorView";
@@ -138,7 +138,7 @@ export function ContextDocumentHost({
                 />
               ) : null}
               {active && hasToolbarSlot && session.room.kind === "live" && !shownDraftId ? (
-                <DocumentSubheaderPortal>
+                <DocumentStatePortal>
                   <AgentFileState
                     projectId={projectId}
                     document={document}
@@ -146,7 +146,7 @@ export function ContextDocumentHost({
                     writable={editable}
                     touch={touch}
                   />
-                </DocumentSubheaderPortal>
+                </DocumentStatePortal>
               ) : null}
               <TrackedDocumentSurface
                 projectId={projectId}

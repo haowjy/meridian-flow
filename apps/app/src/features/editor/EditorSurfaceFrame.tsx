@@ -52,9 +52,9 @@ export function EditorSurfaceFrame({
       {toolbarLeading || toolbar || toolbarTrailing ? (
         <div
           className={cn(
-            "flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11",
+            "flex h-8 shrink-0 flex-nowrap items-center gap-1 px-3 coarse:h-11",
             !toolbar &&
-              "has-[[data-leading-slot]:empty]:has-[[data-document-identity-row]:empty]:hidden",
+              "has-[[data-leading-slot]:empty]:has-[[data-document-identity-row]:empty]:not(:has([data-agent-file-state]:not(:empty))):hidden",
           )}
         >
           {toolbarLeading}
@@ -65,7 +65,7 @@ export function EditorSurfaceFrame({
             <div className="min-w-0 flex-1" />
           )}
           {toolbarTrailing ? (
-            <div className="flex shrink-0 items-center justify-end pl-2 has-[>:empty]:hidden">
+            <div className="flex shrink-0 items-center justify-end @md:pl-2 has-[>:empty]:hidden">
               {toolbarTrailing}
             </div>
           ) : null}

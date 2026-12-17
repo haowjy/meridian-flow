@@ -99,7 +99,7 @@ function LevelFileState({
   return (
     <>
       <div
-        className="flex min-w-0 flex-wrap items-center gap-1 px-2 empty:hidden"
+        className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1 empty:hidden"
         data-agent-file-state
       >
         {trouble ? (
@@ -128,7 +128,7 @@ function LevelFileState({
             filePath={at.path}
             documentId={session.documentId}
             surface={`file:${at.path}`}
-            wrap
+            inToolbar
           />
         ) : null}
       </div>

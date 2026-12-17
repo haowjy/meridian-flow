@@ -2,10 +2,12 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type AgentPackageStatus, agentsLocationOf } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
+import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { type AgentActionSurface, useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { LabelNote } from "@/components/ui/marks";
 import { cn } from "@/lib/utils";
 import { PackageActionReceipts } from "./PackageActionReceipts";
@@ -21,7 +23,7 @@ export function PackageSave({
   before,
   filePath,
   documentId,
-  wrap = false,
+  inToolbar = false,
   surface,
 }: {
   projectId: string;
@@ -31,7 +33,7 @@ export function PackageSave({
   before?: ReactNode;
   filePath?: string;
   documentId?: string;
-  wrap?: boolean;
+  inToolbar?: boolean;
   surface: AgentActionSurface;
 }) {
   const saves = useAgentCommands(projectId, surface, documentId);
@@ -54,8 +56,8 @@ export function PackageSave({
   return (
     <span
       className={cn(
-        wrap
-          ? "contents"
+        inToolbar
+          ? "inline-flex shrink-0 flex-nowrap items-center gap-1"
           : cn("flex min-w-0 max-w-full items-center gap-x-1", !compact && "flex-wrap"),
       )}
       data-package-save
@@ -78,7 +80,10 @@ export function PackageSave({
         )
       ) : null}
       {record?.state === "sending" ? (
-        <span role="status" className="px-1 text-muted-foreground text-xs">
+        <span
+          role="status"
+          className="shrink-0 whitespace-nowrap px-1 text-muted-foreground text-xs"
+        >
           <Trans>Saving…</Trans>
         </span>
       ) : null}
@@ -103,18 +108,56 @@ export function PackageSave({
               {compact ? (
                 <Trans>Save</Trans>
               ) : filePath ? (
-                <Trans>Save file</Trans>
+                inToolbar ? (
+                  <>
+                    <span className="hidden @xl:inline">
+                      <Trans>Save file</Trans>
+                    </span>
+                    <span className="@xl:hidden">
+                      <Trans>Save</Trans>
+                    </span>
+                  </>
+                ) : (
+                  <Trans>Save file</Trans>
+                )
               ) : (
                 <Trans>Save package</Trans>
               )}
             </Button>
           ) : null}
           {canDiscard ? (
-            <PackageRevertAction
-              action={discard}
-              label={filePath ? t`Discard file edits` : t`Discard package edits: ${label}`}
-              word={filePath ? t`Discard file edits` : t`Discard`}
-            />
+            inToolbar && filePath ? (
+              <>
+                <span className="hidden @xl:inline-flex">
+                  <PackageRevertAction
+                    action={discard}
+                    label={t`Discard file edits`}
+                    word={t`Discard file edits`}
+                  />
+                </span>
+                <span className="inline-flex @xl:hidden">
+                  <IconButton
+                    type="button"
+                    size="xs"
+                    variant="quiet"
+                    label={t`Discard file edits`}
+                    disabled={discard.pending}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      discard.apply();
+                    }}
+                  >
+                    <RotateCcw aria-hidden />
+                  </IconButton>
+                </span>
+              </>
+            ) : (
+              <PackageRevertAction
+                action={discard}
+                label={filePath ? t`Discard file edits` : t`Discard package edits: ${label}`}
+                word={filePath ? t`Discard file edits` : t`Discard`}
+              />
+            )
           ) : null}
         </span>
       ) : null}

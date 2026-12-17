@@ -27,9 +27,9 @@ export function ImportedFileHeader({
   return (
     <div
       data-definition-origin=""
-      className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground"
+      className="mb-2 flex h-(--control-dense) flex-nowrap items-center gap-x-3 text-xs text-muted-foreground coarse:h-11"
     >
-      <span>
+      <span className="min-w-0 truncate">
         <Trans>
           From{" "}
           <button

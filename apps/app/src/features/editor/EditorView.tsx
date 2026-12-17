@@ -55,7 +55,6 @@ export function EditorView(props: EditorViewProps) {
                 localContentReady: props.localContentReady,
                 paintPending: props.paintPending,
                 lead: props.lead,
-                extraNotices: props.extraNotices,
                 onEditor: props.onEditor,
               }}
               session={session}
