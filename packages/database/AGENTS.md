@@ -13,17 +13,10 @@ and transaction propagation live in the server, not here.
 
 ## Changing the schema
 
-`src/migrations/baseline.sha256` marks whether the baseline has been frozen (absent before
-freeze, created once by `pnpm db:freeze`). Generation and CI checks follow which phase the
-repository is in:
+The baseline was frozen on 2026-12-17, when staging first went live on Fly
+(`src/migrations/baseline.sha256`, written once by `pnpm db:freeze`). Migrations only add:
 
-- **Before the one-time freeze (`baseline.sha256` absent):** There is one migration,
-  `src/migrations/0000_baseline.sql`. Edit `src/schema/`, `src/functions/`, or
-  `src/schema/sql/` (`extensions.sql`, `baseline.sql`) and run `pnpm db:generate`.
-  Never edit generated SQL, snapshots, or the journal by hand. After a baseline
-  change, reset this checkout's dev database with `pnpm db:reset` and clear this
-  app origin's browser storage (old IndexedDB state can restore pre-reset documents).
-- **After the one-time freeze (`baseline.sha256` present):** Every migration already on
+- **Merged migrations are immutable.** Every migration already on
   `origin/main` (SQL, snapshot, journal entry) and `baseline.sha256` are immutable;
   `pnpm check` rejects edits to them. Migrations added on your feature or integration
   branch stay editable and squashable until merge:
@@ -66,23 +59,15 @@ repository is in:
     PR are fine when there is a reason, such as a data backfill between two schema steps.
   - **Apply locally:** Run `pnpm db:migrate` (or `pnpm db:reset` if your checkout already
     ran an earlier version of a branch migration you edited or squashed).
-- **Parallel branches:** Pre-freeze, resolve conflicts in `src/schema/`, `src/functions/`,
-  and `src/schema/sql/`, discard generated conflicts, and run `pnpm db:generate`.
-  Post-freeze, keep your `src/schema/` changes, reset `src/migrations/` to `origin/main`
+- **Parallel branches:** Keep your `src/schema/` changes, reset `src/migrations/` to `origin/main`
   (`git checkout origin/main -- packages/database/src/migrations`), and regenerate your
   branch migration with `pnpm db:generate --name <slug>`. If your branch also had custom
   SQL or manual rename files, save their SQL first and replay your branch steps
   (`db:generate`, `--custom`, `--manual`) in order on top of `origin/main`'s last entry.
   Never hand-merge `meta/_journal.json` or snapshot files.
-- **One-time baseline freeze (at Fly staging's first live deploy):** Once the final
-  pre-freeze baseline is on `main`, the owner resets staging's pre-freeze database once,
-  runs `pnpm db:freeze`, commits `src/migrations/baseline.sha256` plus the removal of
-  `src/functions/` and `src/schema/sql/` (`0000_baseline.sql` already contains them
-  verbatim), merges that commit to `main`, and deploys the frozen image. Once frozen,
-  every migration merged to `main` is immutable and deployable to both staging and
-  production (`APP_ENV=production` refuses to migrate until `baseline.sha256` exists).
-  Never run `pnpm db:reset` on another checkout or a deployment. See
-  [the deployment runbook](../../docs/deploy/runbook.md).
+- **Deployed databases are never reset.** `APP_ENV=production` refuses to migrate without a
+  matching `baseline.sha256`. Never run `pnpm db:reset` on another checkout or a deployment.
+  See [the deployment runbook](../../docs/deploy/runbook.md).
 
 Identity is app-owned `public.users`, keyed by WorkOS `external_id`.
 Provider-specific auth stays at the adapter and composition boundary.
