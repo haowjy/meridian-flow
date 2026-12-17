@@ -64,7 +64,7 @@ stateDiagram-v2
   }
   state Upstream {
     [*] --> Same: Import
-    Same --> Edited: Live edit
+    Same --> Edited: Save edit differing from original
     Edited --> Same: Use original
     Same --> Edited: Undo Use original
     Same --> Same: Update advances text and baseline
