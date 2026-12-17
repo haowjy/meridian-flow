@@ -136,18 +136,15 @@ Import, dependency, baseline and Update behavior lives in
 - The account and Space reviews plan independently but share in-flight GitHub
   reads on the same fetch budget, so one Check charges each read once.
 - Public GitHub trees persist permanently in `package_trees`, `package_source_trees`, and
-  `ObjectStorePort` (`packages/trees/sha256/<prefix>/<digest>.tar.gz`), keyed by canonical
-  lowercase `owner/repo`, commit SHA, and subpath without credential scope because
-  `codeload.github.com` stays strictly unauthenticated (private repos must never enter these
-  public tables). `DrizzlePackageStore` queries `database` directly outside write-key
-  transactions, writes the `.tar.gz` object before `package_trees` (and `package_trees` before
-  `package_source_trees`), and never deletes rows or objects. `StoredPackageFetcher` shares its
-  single-flight map and the store LRU across requests, and `cacheReleases` keeps `listTags` and
-  `HEAD` for 5 minutes for Check, Import and signup (explicit Update reads them fresh); store failures emit `agent.package-store`
-  warnings and fall back without refusing an import (while `FetchBudgetError` propagates and
-  negative results are never stored). A shared budget covers downloads and inflation across
-  dependencies. Never send GitHub API credentials to codeload or another host, and never let
-  rejected paths or links become files. See [package-fetch probes](qa/package-fetch.md).
+  the object store, keyed by lowercase `owner/repo`, commit SHA, and subpath without credential
+  scope: `codeload.github.com` stays strictly unauthenticated, and private repos must never enter
+  these public tables. Write the `.tar.gz` object before `package_trees`, and `package_trees`
+  before `package_source_trees`; never delete rows or objects. Store failures fall back to
+  upstream without refusing an import (`FetchBudgetError` still propagates, and negative results
+  are never stored). Explicit Update reads `listTags` and `HEAD` fresh. A shared budget covers
+  downloads and inflation across dependencies; never send GitHub API credentials to codeload or
+  another host, and never let rejected paths or links become files. See
+  [package-fetch probes](qa/package-fetch.md).
 - Folder picks travel as ZIPs so local folders and archives share one path
   validator, archive reader, and import plan. ZIPs are bounded before parsing
   multipart, and accepted entries count against the same budget as dependency
@@ -198,32 +195,27 @@ Import, dependency, baseline and Update behavior lives in
   retry per request would spend the GitHub rate limit every Import shares.
   A chat with No Agent does not depend on the grant.
 - Release checks run separately from the Agent files read and never write.
-  `PackageSourceRouter` routes every URL caller (Inspect, Import, Update,
-  signup, `checkUpdates`) by lowercase `canonical_id` (`github.com/<owner>/<repo>`
-  or `packages.meridian-flow.com/<slug>`). Active marketplace/mirror rows answer
-  `listTags`, `resolveRef("HEAD")` (highest semver via `selectVersion`, never
-  `published_at`), and root `fetchTree` from `packageStore` with zero GitHub
-  calls; archived packages and yanked versions are hidden from new lookups but
-  stay fetchable through `findVersionTreeDigest` so retained installs keep
-  resolving. Non-empty subpaths on `packages.meridian-flow.com/<slug>` fail
-  with `path-not-found`; unmirrored commits or subpaths on mirrored GitHub repos
-  fall through to the GitHub fetcher. `checkPackageUpdates` queries
-  `latestFlowServedRevision` only (zero GitHub calls, skipping unmirrored GitHub
-  imports). Marketplace tables are global and query `database` directly outside
-  project/account write-key transactions. Explicit Import and Update use the
-  same version planner; when the graph cannot settle, apply only the chosen
-  import's own translated files and keep the installed dependencies. Update with
-  `dependenciesOnly` keeps the package and installed dependencies at their
-  current versions and installs only missing dependencies as non-chosen
-  dependencies.
+  Route every URL caller (Inspect, Import, Update, signup, `checkUpdates`) by lowercase
+  canonical ID (`github.com/<owner>/<repo>` or `packages.meridian-flow.com/<slug>`).
+  Active marketplace/mirror entries resolve latest version by highest semver (never
+  `published_at`) and root trees from the store with zero GitHub calls; archived packages and
+  yanked versions are hidden from new lookups but stay fetchable so retained installs keep
+  resolving. Non-empty subpaths on `packages.meridian-flow.com/<slug>` fail with
+  `path-not-found`; unmirrored commits or subpaths on mirrored GitHub repos fall through to
+  GitHub. `checkUpdates` covers only Flow-served packages (zero GitHub calls; skips unmirrored
+  GitHub imports). Explicit Import and Update use the same version planner; when the graph
+  cannot settle, apply only the chosen import's own translated files and keep the installed
+  dependencies. Update with `dependenciesOnly` keeps the package and installed dependencies at
+  their current versions and installs only missing dependencies as non-chosen dependencies.
 
 
 ### Curated marketplace publishing and seeding
 
-- Every published marketplace version's tree must install via `importSource(tree)` with no hint: refuse `inspectTree(files).kind === "marketplace"` at publish/sync time rather than letting installs guess `local[0]`.
+- Every published marketplace version's tree must install with no hint: refuse multi-package
+  marketplace trees at publish/sync time rather than letting installs guess.
 - Direct ZIP publishes (`packages.meridian-flow.com/<slug>`) refuse non-empty `dropped` entries and cannot target an existing `github.com/*` mirror.
 - Manifest `[dependencies]` naming an existing curated package by anything other than `https://${canonicalId}` are refused at publish/sync time so Mars never sees two sources for one package name; uncurated GitHub dependencies warn only.
-- Admin publish/patch routes return `404` when `FLOW_MARKETPLACE_ADMIN_TOKEN` is unset and compare bearer tokens with `crypto.timingSafeEqual`. `seedCuratedPackages` calls the domain service directly (skipping slugs that already have a version) and logs failures without throwing.
+- Admin routes return `404` when `FLOW_MARKETPLACE_ADMIN_TOKEN` is unset. Startup seeding skips slugs that already have a version and logs failures without throwing.
 
 ### Agent models
 
