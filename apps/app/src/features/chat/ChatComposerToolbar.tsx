@@ -50,6 +50,7 @@ export function ChatComposerToolbar({
     },
     drafts,
     takesEffectNextReply: writeTarget.takesEffectNextReply,
+    runningTurnDraftId: writeTarget.runningTurnDraftId,
   });
   const workControl = useComposerWorkToolbarControl({
     projectId,

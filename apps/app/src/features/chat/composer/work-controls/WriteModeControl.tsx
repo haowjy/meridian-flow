@@ -51,11 +51,13 @@ export function useWriteModeToolbarControl({
   onChoose,
   drafts,
   takesEffectNextReply = false,
+  runningTurnDraftId,
 }: {
   draftId: DraftId | null;
   onChoose(draftId: DraftId | null): void;
   drafts?: WriteModeDrafts | null;
   takesEffectNextReply?: boolean;
+  runningTurnDraftId?: DraftId | null;
 }): ComposerToolbarControl {
   const directRef = useRef<HTMLButtonElement | null>(null);
   const selectedRef = useRef<HTMLButtonElement | null>(null);
@@ -63,9 +65,8 @@ export function useWriteModeToolbarControl({
   const current = draftId ? list.find((draft) => draft.id === draftId) : null;
   const localizedValue =
     draftId === null ? t`Auto-apply` : current ? workDraftName(current) : t`New draft`;
-  const label = takesEffectNextReply
-    ? t`AI writes to: ${localizedValue} (next reply)`
-    : t`AI writes to: ${localizedValue}`;
+  const label = t`AI writes to: ${localizedValue}`;
+  const thisReplyNote = takesEffectNextReply ? t`This reply` : undefined;
   const rows = drafts
     ? workDraftVersions(
         list,
@@ -106,6 +107,7 @@ export function useWriteModeToolbarControl({
             <PickerRow
               ref={draftId === null ? selectedRef : directRef}
               checked={draftId === null}
+              note={thisReplyNote && runningTurnDraftId === null ? thisReplyNote : undefined}
               onSelect={() => {
                 if (draftId !== null) onChoose(null);
                 terminalClose();
@@ -120,7 +122,7 @@ export function useWriteModeToolbarControl({
                 key={row.key}
                 ref={row.current ? selectedRef : undefined}
                 checked={row.current}
-                note={row.note}
+                note={thisReplyNote && runningTurnDraftId === row.key ? thisReplyNote : row.note}
                 onSelect={() => {
                   row.onSelect();
                   terminalClose();

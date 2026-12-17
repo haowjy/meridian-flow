@@ -41,11 +41,12 @@ model creates Draft 1.
   survive reload with zero flicker.
 - **Running reply cue:** `useChatWriteTarget` compares `thread.draftId` against
   the active running turn's pinned `turn.draftId` to compute `takesEffectNextReply`.
-  The chip updates immediately to the chosen target while the current reply
-  finishes on its pinned target; picking the old target back clears the cue.
-  When the next reply starts on a different target than the previous assistant
-  turn, the server inserts one writer-only `write_target_switch` divider via
-  `meridian.turn.created`.
+  The chip updates immediately to the chosen target (no suffix or banner); inside
+  the target menu, the running turn's target row carries a muted `"This reply"`
+  note (winning over any pending-change count on that row) until the reply ends
+  or the writer picks that target back. When the next reply starts on a different
+  target than the previous assistant turn, the server inserts one writer-only
+  `write_target_switch` divider via `meridian.turn.created`.
 
 Drafts exist only in Works, so a No Work chat writes with Auto-apply and its
 composer has no target chip. Composer choices never change the sidebar's Work,
