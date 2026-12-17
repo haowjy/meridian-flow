@@ -17,7 +17,6 @@ export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
-export { createInMemoryMarketplaceStore } from "./adapters/in-memory-marketplace-store.js";
 export { createInMemoryPackageStore } from "./adapters/in-memory-package-store.js";
 export { reconcilePackageTrash } from "./adapters/package-trash.js";
 export {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createInMemoryMarketplaceStore } from "../adapters/in-memory-marketplace-store.js";
 import { createInMemoryPackageStore } from "../adapters/in-memory-package-store.js";
+import type { MarketplaceStore } from "../ports/marketplace-store.js";
 import {
   type FetchedTree,
   PackageFetchError,
@@ -10,6 +10,61 @@ import { createFetchBudget } from "./fetch-budget.js";
 import { createPackageSourceRouter } from "./package-source-router.js";
 
 const enc = (text: string) => Buffer.from(text, "utf8");
+
+type FakePackage = {
+  canonicalId: string;
+  archived?: boolean;
+  versions: Array<{ version: string; revision: string; treeDigest: string; yanked?: boolean }>;
+};
+
+function createFakeMarketplaceStore(packages: FakePackage[] = []): MarketplaceStore {
+  const unused = (): never => {
+    throw new Error("not used by package-source-router");
+  };
+  return {
+    listListed: unused,
+    findBySlug: unused,
+    publishVersion: unused,
+    updatePackage: unused,
+    async findByCanonicalId(canonicalId) {
+      const pkg = packages.find((p) => p.canonicalId === canonicalId && !p.archived);
+      if (!pkg) return undefined;
+      const now = "2026-01-01T00:00:00.000Z";
+      return {
+        id: pkg.canonicalId,
+        slug: pkg.canonicalId.split("/").at(-1) ?? "",
+        canonicalId: pkg.canonicalId,
+        title: pkg.canonicalId,
+        summary: "",
+        description: "",
+        category: "writing",
+        authorName: "test",
+        listed: true,
+        sortOrder: 0,
+        archivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        versions: pkg.versions
+          .filter((v) => !v.yanked)
+          .map((v) => ({
+            id: `${pkg.canonicalId}@${v.version}`,
+            version: v.version,
+            revision: v.revision,
+            treeDigest: v.treeDigest,
+            itemsSummary: [],
+            releaseNotes: "",
+            publishedAt: now,
+            yankedAt: null,
+          })),
+      };
+    },
+    async findVersionTreeDigest(canonicalId, revision) {
+      return packages
+        .find((p) => p.canonicalId === canonicalId)
+        ?.versions.find((v) => v.revision === revision)?.treeDigest;
+    },
+  };
+}
 
 function createGithubStub(overrides: Partial<PackageFetcher> = {}) {
   const calls: Array<{ method: keyof PackageFetcher; args: unknown[] }> = [];
@@ -46,55 +101,29 @@ function createGithubStub(overrides: Partial<PackageFetcher> = {}) {
 
 describe("createPackageSourceRouter", () => {
   it("serves a github.com/haowjy/x mirror's tags from the catalog and delegates fetchTree to the GitHub fetcher", async () => {
-    const marketplace = createInMemoryMarketplaceStore();
     const store = createInMemoryPackageStore();
     const github = createGithubStub();
-    const router = createPackageSourceRouter({ marketplace, store, github: github.fetcher });
     const budget = createFetchBudget();
-
-    const tree120 = await store.putTree({
-      files: { "mars.toml": enc('name = "x"\nversion = "1.2.0"\n') },
-      dropped: [],
-    });
-    const tree111 = await store.putTree({
-      files: { "mars.toml": enc('name = "x"\nversion = "1.1.1"\n') },
-      dropped: [],
-    });
-
-    const catalog = {
-      title: "X",
-      summary: "Test package",
-      category: "writing",
-      authorName: "haowjy",
-    };
 
     const commit120 = "a".repeat(40);
     const commit111 = "b".repeat(40);
-
-    await marketplace.publishVersion({
-      slug: "x",
-      canonicalId: "github.com/haowjy/x",
-      version: "1.2.0",
-      revision: commit120,
-      treeDigest: tree120.digest,
-      itemsSummary: [],
-      catalog,
-    });
-    // Backported lower patch published after 1.2.0.
-    await marketplace.publishVersion({
-      slug: "x",
-      canonicalId: "github.com/haowjy/x",
-      version: "1.1.1",
-      revision: commit111,
-      treeDigest: tree111.digest,
-      itemsSummary: [],
-    });
+    // Backported lower patch listed after 1.2.0 to verify semver ordering on HEAD.
+    const marketplace = createFakeMarketplaceStore([
+      {
+        canonicalId: "github.com/haowjy/x",
+        versions: [
+          { version: "1.2.0", revision: commit120, treeDigest: "1".repeat(64) },
+          { version: "1.1.1", revision: commit111, treeDigest: "2".repeat(64) },
+        ],
+      },
+    ]);
+    const router = createPackageSourceRouter({ marketplace, store, github: github.fetcher });
 
     const url = "https://github.com/haowjy/x";
     const tags = await router.listTags(url, budget);
     expect(tags).toEqual([
-      { tag: "1.1.1", commit: commit111 },
       { tag: "1.2.0", commit: commit120 },
+      { tag: "1.1.1", commit: commit111 },
     ]);
 
     const headCommit = await router.resolveRef(url, "HEAD", budget);
@@ -116,7 +145,7 @@ describe("createPackageSourceRouter", () => {
   });
 
   it("delegates unmirrored GitHub URLs and returns undefined for latestFlowServedRevision", async () => {
-    const marketplace = createInMemoryMarketplaceStore();
+    const marketplace = createFakeMarketplaceStore();
     const store = createInMemoryPackageStore();
     const github = createGithubStub();
     const router = createPackageSourceRouter({ marketplace, store, github: github.fetcher });
@@ -143,7 +172,7 @@ describe("createPackageSourceRouter", () => {
   });
 
   it("returns not-found for unknown marketplace slugs and path-not-found for non-empty paths", async () => {
-    const marketplace = createInMemoryMarketplaceStore();
+    const marketplace = createFakeMarketplaceStore();
     const store = createInMemoryPackageStore();
     const github = createGithubStub();
     const router = createPackageSourceRouter({ marketplace, store, github: github.fetcher });
@@ -179,10 +208,8 @@ describe("createPackageSourceRouter", () => {
   });
 
   it("hides yanked versions from listTags while keeping yanked and archived packages fetchable", async () => {
-    const marketplace = createInMemoryMarketplaceStore();
     const store = createInMemoryPackageStore();
     const github = createGithubStub();
-    const router = createPackageSourceRouter({ marketplace, store, github: github.fetcher });
     const budget = createFetchBudget();
 
     const tree100 = await store.putTree({
@@ -195,32 +222,15 @@ describe("createPackageSourceRouter", () => {
     });
 
     const url = "https://packages.meridian-flow.com/story-pack";
-    const canonicalId = "packages.meridian-flow.com/story-pack";
-
-    await marketplace.publishVersion({
-      slug: "story-pack",
-      canonicalId,
-      version: "1.0.0",
-      revision: tree100.digest,
-      treeDigest: tree100.digest,
-      itemsSummary: [],
-      catalog: {
-        title: "Story Pack",
-        summary: "Summary",
-        category: "writing",
-        authorName: "Author",
-      },
-    });
-    await marketplace.publishVersion({
-      slug: "story-pack",
-      canonicalId,
-      version: "1.1.0",
-      revision: tree110.digest,
-      treeDigest: tree110.digest,
-      itemsSummary: [],
-    });
-
-    await marketplace.updatePackage("story-pack", { yankVersion: "1.0.0" });
+    const pkg: FakePackage = {
+      canonicalId: "packages.meridian-flow.com/story-pack",
+      versions: [
+        { version: "1.0.0", revision: tree100.digest, treeDigest: tree100.digest, yanked: true },
+        { version: "1.1.0", revision: tree110.digest, treeDigest: tree110.digest },
+      ],
+    };
+    const marketplace = createFakeMarketplaceStore([pkg]);
+    const router = createPackageSourceRouter({ marketplace, store, github: github.fetcher });
 
     expect(await router.listTags(url, budget)).toEqual([{ tag: "1.1.0", commit: tree110.digest }]);
 
@@ -232,7 +242,7 @@ describe("createPackageSourceRouter", () => {
       'version = "1.0.0"\n',
     );
 
-    await marketplace.updatePackage("story-pack", { archivedAt: new Date().toISOString() });
+    pkg.archived = true;
 
     const archivedTree = await router.fetchTree(
       { url, revision: { commit: tree110.digest, version: "1.1.0", path: "" } },
