@@ -737,6 +737,7 @@ function rebuild(
   config: ReviewChangesConfig,
   reference: Reference | null,
 ): ReviewState {
+  if ("__flowBench" in globalThis) performance.mark("review:rebuild");
   const docs = loroSyncKey.getState(state)?.docs;
   if (!docs?.live || !reference) return { ...inactive, config };
   const { rows, index } = reviewRows(docs, reference.byId, blocksOf(state.doc));
@@ -802,6 +803,8 @@ function updateReview(
   }
   const rows = updateReviewRows(prior.rows, index, reference.byId, blocks);
   if (!rows) return rebuild(editor, next, config, reference);
+  if ("__flowBench" in globalThis)
+    performance.mark(written.length === 1 ? "review:paragraph" : "review:incremental");
   if (!isVisibleReview(config)) return { ...prior, config, rows };
   let decorations = prior.decorations.map(tr.mapping, next.doc);
   for (const [id, pos] of touched) {

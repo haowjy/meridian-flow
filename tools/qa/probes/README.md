@@ -24,3 +24,30 @@
   `LIVE_TEST_MODEL=deepseek-flash pnpm test:probes bash-live-bench`.
   Optional args after `--`: `--runs 3`, `--task id1,id2`, `--max-cost 0.90`,
   `--out /tmp/bench.json`. Set `PROBE_TIMEOUT_MS=600000` for slow runs.
+
+## Writer benchmarks
+
+Use an isolated checkout with agent-browser (Chromium) and an owned stack:
+`LIVE_TEST_MODEL= MODEL_PROVIDER=mock pnpm dev --production-client`. The server is always in
+development mode. Each setup **replaces manuscript/Long Chapter** in the default Space with
+300 or 1,000 paragraphs and makes 20 or 60 mock edits in Long Revision. Seeding,
+derivation and browser startup are outside the measurements.
+
+- `pnpm test:probes review-typing`: real x and Enter keydown to the next frame in the
+  first changed paragraph, inline and side by side. Four warm-ups per key. Backspace
+  rejoins the split outside the measurement. Does not wait for server persistence.
+- `pnpm test:probes open-chapter`: click the chapter in the chat's change list to the
+  first frame with its draft text and all paragraphs in the side panel. Warm browser
+  profile (two opens discarded); includes local server work on the critical path,
+  not page navigation, switching layout or subsequent background sync.
+
+The page records event timestamps to a MessageChannel task posted from requestAnimationFrame
+(a paint estimate, not display hardware timing). Each row keeps 20 samples in order, median,
+nearest-rank p95 and range. No threshold. Set `MERIDIAN_CONTEXT_BENCHMARKS_DIR` to the
+directory from `meridian context benchmarks` outside Meridian. Without it, rows only print.
+Otherwise each named run adds one TSV under `timings/<name>/`.
+
+Run on demand and before releases, never in CI. Alternate A/B/A/B back to back; restart the
+stack after changing checkout contents. Compare only like workloads, scenario versions,
+machine fingerprints (including power), builds and browser versions/modes. Check competing
+stacks and load. Bump the scenario version when the fixture or measurement changes.

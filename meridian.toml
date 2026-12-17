@@ -118,3 +118,8 @@ path = "../"
 # managed by meridian — do not edit
 [project]
 id = "orange-channel-vale"
+
+[context.benchmarks]
+source = "git"
+remote = "git@github.com:haowjy/meridian-flow-docs.git"
+path = "benchmarks"
