@@ -1,5 +1,7 @@
 import { adminPublishResponseSchema } from "@meridian/contracts/agents";
-import curatedEntries from "../../../../marketplace/curated.json" with { type: "json" };
+import curatedEntries from "../../../../../apps/server/server/domains/packages/curated.json" with {
+  type: "json",
+};
 import { EXIT, usageError } from "../../core/cli-error";
 import { type CommandSpec, flag, requirePositional, stringOption } from "../../core/command";
 import { jsonResponse } from "../../core/session";

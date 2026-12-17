@@ -18,9 +18,6 @@ import type { Database } from "@meridian/database";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
-import curatedMarketplaceEntries from "../../../../tools/marketplace/curated.json" with {
-  type: "json",
-};
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
 import {
@@ -114,6 +111,7 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import curatedMarketplaceEntries from "../domains/packages/curated.json" with { type: "json" };
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
