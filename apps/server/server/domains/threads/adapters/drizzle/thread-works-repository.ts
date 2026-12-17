@@ -3,7 +3,7 @@ import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
 import { writeTargetAfterWorkMove } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
-import { insertWorkDraft } from "../../../../shared/chat-drafts.js";
+import { insertWorkDraft, settleLivingWorkDraft } from "../../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -185,21 +185,9 @@ export function createDrizzleThreadWorksRepository(
               };
             }
 
-            let settled: DraftId | null = null;
-            if (selection.draftId !== null && !before.noWork && before.workId) {
-              const [living] = await tx
-                .select({ id: schema.drafts.id })
-                .from(schema.drafts)
-                .where(
-                  and(
-                    eq(schema.drafts.id, selection.draftId),
-                    eq(schema.drafts.projectId, projectId),
-                    eq(schema.drafts.workId, before.workId),
-                    isNull(schema.drafts.deletedAt),
-                  ),
-                );
-              settled = living?.id ?? null;
-            }
+            const settled = before.noWork
+              ? null
+              : await settleLivingWorkDraft(db, before.workId, selection.draftId);
             if (settled !== before.draftId) {
               await tx
                 .update(schema.threads)
@@ -277,20 +265,8 @@ export function createDrizzleThreadWorksRepository(
         .select({ isNoWork: schema.works.isNoWork })
         .from(schema.works)
         .where(eq(schema.works.id, workId));
-      let nextDraftId: DraftId | null = null;
-      if (work && !work.isNoWork && thread.draftId) {
-        const [living] = await activeDb
-          .select({ id: schema.drafts.id })
-          .from(schema.drafts)
-          .where(
-            and(
-              eq(schema.drafts.id, thread.draftId),
-              eq(schema.drafts.workId, workId),
-              isNull(schema.drafts.deletedAt),
-            ),
-          );
-        nextDraftId = living?.id ?? null;
-      }
+      const nextDraftId =
+        work && !work.isNoWork ? await settleLivingWorkDraft(db, workId, thread.draftId) : null;
       if (nextDraftId !== thread.draftId) {
         await activeDb
           .update(schema.threads)

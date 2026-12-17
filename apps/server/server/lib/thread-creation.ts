@@ -114,7 +114,7 @@ export async function createThreadForProject(
         );
         return deps.threads.create({
           id: args.id,
-          draftId: args.draftId === undefined ? initialWriteTargetForWork(work) : args.draftId,
+          draftId: args.draftId === undefined ? initialWriteTargetForWork() : args.draftId,
           workId: work.id,
           userId: args.userId,
           projectId: args.projectId,

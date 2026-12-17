@@ -129,7 +129,7 @@ function resolveNewChatDefaults(input: {
     work && !work.isNoWork
       ? choices?.draft?.workId === work.id
         ? choices.draft.draftId
-        : initialWriteTargetForWork(work)
+        : initialWriteTargetForWork()
       : null;
 
   const context: NewChatCreationContext | undefined =

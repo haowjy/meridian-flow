@@ -8,6 +8,7 @@ import {
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { matchDraftReference, modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
+import type { ChatDraftIntent } from "@meridian/contracts/works";
 import { drafts, works } from "@meridian/database/schema";
 import { and, asc, eq, isNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
@@ -108,14 +109,21 @@ export async function readDraftLabel(db: DrizzleDb, draftId: DraftId): Promise<s
   return modelDraftLabel(draft);
 }
 
-/**
- * How a new chat gets its write target inside a named Work.
- * A No Work chat always resolves to `null`.
- * - `DraftId`: use it if it is a living draft of the named Work; otherwise settle to `null`.
- * - `null`: Auto-apply (no draft).
- * - `{ kind: "fresh" }`: mint a new draft in the named Work (e.g. `spawn({ draft: "new" })`).
- */
-export type ChatDraftIntent = DraftId | null | { kind: "fresh" };
+export type { ChatDraftIntent };
+
+/** Return `draftId` if it is a living draft of `workId`, otherwise `null` (Auto-apply). */
+export async function settleLivingWorkDraft(
+  db: DrizzleDb,
+  workId: WorkId | null,
+  draftId: DraftId | null,
+): Promise<DraftId | null> {
+  if (!workId || !draftId) return null;
+  const [living] = await currentDrizzleDb(db)
+    .select({ id: drafts.id })
+    .from(drafts)
+    .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNull(drafts.deletedAt)));
+  return living?.id ?? null;
+}
 
 export type DraftReferenceResolution =
   | { kind: "auto" }
@@ -280,11 +288,7 @@ export async function resolveChatDraft(
     .where(and(eq(works.id, input.workId as WorkId), eq(works.projectId, input.projectId)));
   if (!work || work.isNoWork) return null;
   if (typeof intent === "string") {
-    const [existing] = await tx
-      .select({ id: drafts.id, workId: drafts.workId, deletedAt: drafts.deletedAt })
-      .from(drafts)
-      .where(eq(drafts.id, intent));
-    return existing && existing.workId === work.id && !existing.deletedAt ? existing.id : null;
+    return settleLivingWorkDraft(db, work.id, intent);
   }
   const created = await insertWorkDraft(db, {
     projectId: input.projectId,

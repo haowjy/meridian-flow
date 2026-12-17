@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { WorkId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import type { AiProviderId } from "@meridian/contracts/providers";
@@ -12,7 +13,7 @@ import {
   readCompactionFacts,
   readMcpChangeLog,
 } from "@meridian/contracts/threads";
-import { initialWriteTargetForWork } from "@meridian/contracts/works";
+import { inheritedPlacement } from "@meridian/contracts/works";
 import {
   type ChatCards,
   chatCards,
@@ -563,6 +564,24 @@ export function ChatView({
     projectId,
   );
   const catalogAgents = agentCatalog.agents ?? [];
+  const predictedPlacement = (kind: "fork" | "handoff") => {
+    const placement = inheritedPlacement({
+      source: {
+        workId: (activeWork?.id ?? activeThread?.workId ?? null) as WorkId | null,
+        draftId: writeTarget.draftId,
+        inNamedWork: activeWork ? !activeWork.isNoWork : writeTarget.draftId !== null,
+      },
+      actor: {
+        isOwner: activeThread?.userId === accountId,
+        canWriteDraft: canEditSpace,
+      },
+      kind,
+    });
+    return {
+      workId: placement.workId,
+      draftId: typeof placement.draftId === "string" ? placement.draftId : null,
+    };
+  };
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
     const pickFreshDefaultAgent = isSharedReadOnly || isMcpChangeLog;
@@ -570,17 +589,15 @@ export function ChatView({
     const selected = pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG) ?? pickable[0];
     const agent = selected ? creationAgentOf(selected) : null;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
-    const base = {
-      projectId,
-      sourceThreadId: threadId,
-      sourceTitle: activeThread.title,
-      workId: activeWork?.id ?? activeThread.workId,
-    };
+    const placement = predictedPlacement("fork");
     startDerivation(
       {
-        ...base,
+        projectId,
+        sourceThreadId: threadId,
+        sourceTitle: activeThread.title,
+        workId: placement.workId,
         kind: "fork",
-        draftId: !isSharedReadOnly ? writeTarget.draftId : initialWriteTargetForWork(activeWork),
+        draftId: placement.draftId,
         originTurnId,
         agent,
         agentName: pickFreshDefaultAgent ? (agent?.name ?? null) : activeThread.agentName,
@@ -602,17 +619,15 @@ export function ChatView({
   const handoffTurn = useCommittedEvent((originTurnId: string, choice: AgentChoice) => {
     if (!activeThread || !openThread) return;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
-    const base = {
-      projectId,
-      sourceThreadId: threadId,
-      sourceTitle: activeThread.title,
-      workId: activeWork?.id ?? activeThread.workId,
-    };
+    const placement = predictedPlacement("handoff");
     startDerivation(
       {
-        ...base,
+        projectId,
+        sourceThreadId: threadId,
+        sourceTitle: activeThread.title,
+        workId: placement.workId,
         kind: "handoff",
-        draftId: writeTarget.draftId,
+        draftId: placement.draftId,
         originTurnId,
         agent: choice.agent,
         agentName: choice.agent.name,
