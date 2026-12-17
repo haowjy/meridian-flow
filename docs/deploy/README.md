@@ -97,11 +97,11 @@ verifies that the database's installed ledger matches a prefix of the image's ch
 applies any pending migrations in one transaction under a session advisory lock. A history
 mismatch always stops the deploy; deployments never wipe or repair a database automatically.
 
-Until the first deploy that retains data, `meta/released.json` is empty and `0000_baseline.sql`
+Until the first deploy that retains data, `src/migrations/released.json` is empty and `0000_baseline.sql`
 is still regenerated in place; if a baseline change hits staging before the freeze, an operator
 resets staging explicitly ([runbook](./runbook.md#3-service-variables)). At the first deploy
 that keeps data, the owner freezes the baseline with `pnpm db:freeze` and commits
-`meta/released.json`. From then on each release adds one migration (`0001_release.sql`, etc.),
+`src/migrations/released.json`. From then on each release adds one migration (`0001_release.sql`, etc.),
 which can be regenerated freely until that release ships and is then frozen with `pnpm db:freeze`.
 `pnpm check` rejects any edit to a frozen migration, snapshot, or custom SQL file. See
 [database guidance](../../packages/database/AGENTS.md).

@@ -20,7 +20,7 @@ repaired or wiped. All pending migrations of one run commit in a single transact
 with their ledger rows, so a failed release leaves the previous schema intact for
 rollback; statements that cannot run inside a transaction are therefore forbidden.
 
-`meta/released.json` records each frozen release's migration hash, snapshot hash,
+`src/migrations/released.json` records each frozen release's migration hash, snapshot hash,
 frozen custom SQL hashes, and `src/functions/*.sql` hashes; `pnpm check:migrations`
 (part of `pnpm check`) rejects any edit to a frozen file and any ungenerated diff.
 Drizzle does not diff `src/functions/` or `src/schema/sql/`:

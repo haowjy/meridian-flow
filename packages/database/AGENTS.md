@@ -13,7 +13,7 @@ and transaction propagation live in the server, not here.
 
 ## Changing the schema
 
-`src/migrations/meta/released.json` records which migrations are frozen (released to a
+`src/migrations/released.json` records which migrations are frozen (released to a
 database whose data is kept). Generation and CI checks behave according to whether
 `released` is empty:
 
@@ -43,7 +43,7 @@ database whose data is kept). Generation and CI checks behave according to wheth
   `pnpm db:generate`. Never hand-merge generated SQL. A second `pnpm db:generate`
   must leave no diff.
 - **Freezing a release (operator, at release time):** Run `pnpm db:freeze` and commit
-  `src/migrations/meta/released.json`. Never run `pnpm db:reset` on another checkout
+  `src/migrations/released.json`. Never run `pnpm db:reset` on another checkout
   or a deployment; deployments never reset automatically. See
   [the deployment runbook](../../docs/deploy/runbook.md).
 

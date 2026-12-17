@@ -91,7 +91,7 @@ function readFunctionHashes(databaseDir: string): Record<string, string> {
 }
 
 export function readReleasedManifest(databaseDir: string): ReleasedManifest {
-  const manifestPath = path.join(databaseDir, "src/migrations/meta/released.json");
+  const manifestPath = path.join(databaseDir, "src/migrations/released.json");
   if (!existsSync(manifestPath)) {
     throw new Error(`Missing released migrations manifest at ${manifestPath}`);
   }
@@ -114,7 +114,7 @@ export function verifyReleasedIntegrity(databaseDir: string): ReleasedManifest {
   const journal = readJsonFile<Journal>(journalPath);
   if (manifest.released.length > journal.entries.length) {
     throw new Error(
-      `meta/released.json lists ${manifest.released.length} released migration(s), but meta/_journal.json only has ${journal.entries.length}`,
+      `released.json lists ${manifest.released.length} released migration(s), but meta/_journal.json only has ${journal.entries.length}`,
     );
   }
 
@@ -275,7 +275,7 @@ function buildExpectedMigrations(input: {
       files.set("0000_baseline.sql", Buffer.from(sql, "utf8"));
       files.set("meta/0000_snapshot.json", Buffer.from(`${JSON.stringify(snapshot, null, 2)}\n`));
       files.set("meta/_journal.json", Buffer.from(`${JSON.stringify(journal, null, 2)}\n`));
-      files.set("meta/released.json", readFileSync(path.join(migrationsDir, "meta/released.json")));
+      files.set("released.json", readFileSync(path.join(migrationsDir, "released.json")));
       return { mode: "baseline", tag: "0000_baseline", files };
     }
 
@@ -303,7 +303,7 @@ function buildExpectedMigrations(input: {
       path.join(temporary, "meta/_journal.json"),
       `${JSON.stringify(frozenJournal, null, 2)}\n`,
     );
-    files.set("meta/released.json", readFileSync(path.join(migrationsDir, "meta/released.json")));
+    files.set("released.json", readFileSync(path.join(migrationsDir, "released.json")));
 
     const nextIdx = manifest.released.length;
     const nextTag = releaseTag(nextIdx);
@@ -497,7 +497,7 @@ export function freezeMigrations(input: { databaseDir: string; drizzleCwd?: stri
   };
   if (newlyFrozen.length > 0) {
     writeFileSync(
-      path.join(migrationsDir, "meta/released.json"),
+      path.join(migrationsDir, "released.json"),
       `${JSON.stringify(nextManifest, null, 2)}\n`,
     );
   }
