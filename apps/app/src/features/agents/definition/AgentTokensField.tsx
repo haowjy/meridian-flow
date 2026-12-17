@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileStatus, AgentFiles, AgentFinding } from "@meridian/contracts/agents";
 import type { AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
-import { ChevronDown, List, Pin, Plus } from "lucide-react";
+import { ChevronDown, List, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -77,7 +77,6 @@ type TokenItem = {
   name: string;
   occurrence: number;
   findingKey: string;
-  loadedAtStart?: boolean;
   moveLabel?: string;
   onMove?: () => void;
   onRemove: () => void;
@@ -93,6 +92,7 @@ function TokenList({
   addLabel,
   pickerTitle,
   pickableEntries,
+  className,
   onOpenFile,
   onAdd,
 }: {
@@ -105,6 +105,7 @@ function TokenList({
   addLabel: string;
   pickerTitle: string;
   pickableEntries: readonly PickableEntry[];
+  className?: string;
   onOpenFile: (file: AgentFileStatus) => void;
   onAdd: (slug: string) => void;
 }) {
@@ -120,7 +121,7 @@ function TokenList({
   }
 
   return (
-    <div className="min-w-0 flex-1 px-2">
+    <div className={cn("min-w-0 flex-1", className)}>
       <div className="flex flex-wrap items-center gap-1">
         {items.map((item) => {
           const tokenFindings = findings.get(item.findingKey);
@@ -165,9 +166,8 @@ function TokenList({
             <span
               key={item.key}
               data-token={item.name}
-              data-skill-loaded={item.loadedAtStart || undefined}
               className={cn(
-                "inline-flex h-6 max-w-full items-center gap-1 rounded-md pl-2 text-xs leading-4 whitespace-nowrap max-md:h-9 max-md:pl-2.5 coarse:h-9 coarse:pl-2.5",
+                "inline-flex h-6 max-w-full items-center gap-0.5 rounded-md pl-2 text-xs leading-4 whitespace-nowrap max-md:h-9 max-md:pl-2.5 coarse:h-9 coarse:pl-2.5",
                 editable ? "pr-0.5 max-md:pr-1 coarse:pr-1" : "pr-2 max-md:pr-2.5 coarse:pr-2.5",
                 severity === "error"
                   ? "bg-destructive-tint text-destructive ring-1 ring-inset ring-destructive-border"
@@ -176,21 +176,6 @@ function TokenList({
                     : "bg-ink-fill text-foreground",
               )}
             >
-              {item.loadedAtStart ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex shrink-0 items-center text-muted-foreground">
-                      <Pin aria-hidden className="size-2.5" />
-                      <span className="sr-only">
-                        <Trans>Loaded at the start</Trans>
-                      </span>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    <Trans>Loaded at the start</Trans>
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
               {canOpen && file ? (
                 <button
                   type="button"
@@ -234,7 +219,7 @@ function TokenList({
               <button
                 type="button"
                 disabled={held}
-                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
+                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:h-9 max-md:px-2 coarse:h-9 coarse:px-2"
               >
                 <Plus aria-hidden className="size-3" />
                 <span>{addLabel}</span>
@@ -298,6 +283,8 @@ function writeSkillsChanges(
 export function AgentSkillsField({
   projectId,
   labelDescription,
+  loadDescription,
+  availableDescription,
   reading,
   filesQuery,
   findings,
@@ -309,6 +296,8 @@ export function AgentSkillsField({
 }: {
   projectId: string;
   labelDescription?: string;
+  loadDescription?: string;
+  availableDescription?: string;
   reading: ReadableDefinitionReading;
   filesQuery: AgentFiles | null;
   findings: AnchoredFindings;
@@ -356,14 +345,19 @@ export function AgentSkillsField({
     openAgentFile(file.level, file.path);
   };
 
-  const addSkill = (skillSlug: string) => {
+  const addSkill = (bucket: "load" | "available", skillSlug: string) => {
     if (held || !editable) return;
     const ok = write((latest) => {
       const latestSkills = (latest.fields as MarsAgentFields).skills;
-      const nextAvailable = latestSkills.available.includes(skillSlug)
-        ? [...latestSkills.available]
-        : [...latestSkills.available, skillSlug];
-      return writeSkillsChanges(latest, [...latestSkills.load], nextAvailable, ["available"]);
+      const nextLoad =
+        bucket === "load" && !latestSkills.load.includes(skillSlug)
+          ? [...latestSkills.load, skillSlug]
+          : [...latestSkills.load];
+      const nextAvailable =
+        bucket === "available" && !latestSkills.available.includes(skillSlug)
+          ? [...latestSkills.available, skillSlug]
+          : [...latestSkills.available];
+      return writeSkillsChanges(latest, nextLoad, nextAvailable, [bucket]);
     });
     setUnaddressable(!ok);
   };
@@ -406,27 +400,35 @@ export function AgentSkillsField({
     setUnaddressable(!ok);
   };
 
-  const tokenItems: TokenItem[] = [
-    ...keyNames(fields.skills.load).map(({ name, occurrence, key }) => ({
-      key: `load:${key}`,
-      name,
-      occurrence,
-      findingKey: `skills.load:${name}`,
-      loadedAtStart: true,
-      moveLabel: t`Only when needed`,
-      onMove: () => moveSkill("load", name, occurrence),
-      onRemove: () => removeSkill("load", name, occurrence),
-    })),
-    ...keyNames(fields.skills.available).map(({ name, occurrence, key }) => ({
+  const loadItems: TokenItem[] = keyNames(fields.skills.load).map(({ name, occurrence, key }) => ({
+    key: `load:${key}`,
+    name,
+    occurrence,
+    findingKey: `skills.load:${name}`,
+    moveLabel: t`Move to available`,
+    onMove: () => moveSkill("load", name, occurrence),
+    onRemove: () => removeSkill("load", name, occurrence),
+  }));
+
+  const availableItems: TokenItem[] = keyNames(fields.skills.available).map(
+    ({ name, occurrence, key }) => ({
       key: `available:${key}`,
       name,
       occurrence,
       findingKey: `skills.available:${name}`,
-      loadedAtStart: false,
-      moveLabel: t`Load at the start`,
+      moveLabel: t`Move to load`,
       onMove: () => moveSkill("available", name, occurrence),
       onRemove: () => removeSkill("available", name, occurrence),
-    })),
+    }),
+  );
+
+  const skillLines: readonly {
+    bucket: "load" | "available";
+    items: readonly TokenItem[];
+    description?: string;
+  }[] = [
+    { bucket: "load", items: loadItems, description: loadDescription },
+    { bucket: "available", items: availableItems, description: availableDescription },
   ];
 
   const fieldFindings = findings.get("field:skills");
@@ -450,20 +452,45 @@ export function AgentSkillsField({
       removeLabel={t`Remove skills`}
       removeDisabled={held}
     >
-      <div className="min-w-0 flex-1">
-        <TokenList
-          items={tokenItems}
-          findings={findings}
-          filesBySlug={filesBySlug}
-          descriptions={descriptions}
-          editable={editable}
-          held={held}
-          addLabel={t`Add skill`}
-          pickerTitle={t`Add skill`}
-          pickableEntries={pickableSkills}
-          onOpenFile={openFile}
-          onAdd={addSkill}
-        />
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-2">
+        {skillLines.map(({ bucket, items, description }) => {
+          const subLabel = (
+            <span className="flex min-h-6 items-center py-1 text-xs leading-4 text-muted-foreground max-md:min-h-9">
+              {bucket}
+            </span>
+          );
+          return (
+            <div
+              key={bucket}
+              data-skills-bucket={bucket}
+              className="grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-x-2"
+            >
+              {description ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>{subLabel}</TooltipTrigger>
+                  <TooltipContent side="top" align="start" className="max-w-64">
+                    {description}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                subLabel
+              )}
+              <TokenList
+                items={items}
+                findings={findings}
+                filesBySlug={filesBySlug}
+                descriptions={descriptions}
+                editable={editable}
+                held={held}
+                addLabel={t`Add skill`}
+                pickerTitle={t`Add skill`}
+                pickableEntries={pickableSkills}
+                onOpenFile={openFile}
+                onAdd={(skillSlug) => addSkill(bucket, skillSlug)}
+              />
+            </div>
+          );
+        })}
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
     </DefinitionPropertyRow>
@@ -595,6 +622,7 @@ export function AgentSubagentsField({
           addLabel={t`Add Agent`}
           pickerTitle={t`Add Agent`}
           pickableEntries={pickableAgents}
+          className="px-2"
           onOpenFile={openFile}
           onAdd={addAgent}
         />

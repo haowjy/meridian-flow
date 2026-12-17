@@ -130,6 +130,8 @@ export function AgentFields({
   );
   const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
   const filePath = definitionPath("agent", slug);
+  const skillsShape = catalogByKey.get("skills")?.shape;
+  const skillSubFields = skillsShape?.type === "object" ? skillsShape.fields : undefined;
 
   const revealOptional = (id: OptionalAgentField) => {
     setRevealedOptional((prev) => {
@@ -374,6 +376,8 @@ export function AgentFields({
         <AgentSkillsField
           projectId={projectId}
           labelDescription={catalogByKey.get("skills")?.summary}
+          loadDescription={skillSubFields?.find((sf) => sf.key === "load")?.summary}
+          availableDescription={skillSubFields?.find((sf) => sf.key === "available")?.summary}
           reading={reading}
           filesQuery={filesQuery}
           findings={findings}
