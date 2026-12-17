@@ -10,17 +10,24 @@ export const writeTargetSchema = z
   .nullable();
 
 /** Single rule for a new chat's starting target: every new chat starts on Auto-apply. */
-export function initialWriteTargetForWork(_work: { isNoWork: boolean } | null): WriteTarget {
+export function initialWriteTargetForWork(): WriteTarget {
   return null;
 }
 
 export type DerivationKind = "handoff" | "fork" | "spawn";
 
-export type DraftIntentOverride = WriteTarget | { kind: "fresh" };
+/**
+ * How a new or derived chat gets its write target inside a named Work.
+ * A No Work chat always resolves to `null`.
+ * - `DraftId`: use it if it is a living draft of the named Work; otherwise settle to `null`.
+ * - `null`: Auto-apply (no draft).
+ * - `{ kind: "fresh" }`: mint a new draft in the named Work (e.g. `spawn({ draft: "new" })`).
+ */
+export type ChatDraftIntent = WriteTarget | { kind: "fresh" };
 
 export type InheritedPlacement = {
   workId: WorkId | null;
-  draftId: DraftIntentOverride;
+  draftId: ChatDraftIntent;
 };
 
 /**
@@ -37,7 +44,7 @@ export function inheritedPlacement(input: {
   source: { workId: WorkId | null; draftId: WriteTarget; inNamedWork: boolean };
   actor: { isOwner: boolean; canWriteDraft: boolean };
   kind: DerivationKind;
-  explicitDraft?: DraftIntentOverride;
+  explicitDraft?: ChatDraftIntent;
 }): InheritedPlacement {
   const { source, actor, kind, explicitDraft } = input;
   if (!source.inNamedWork) {

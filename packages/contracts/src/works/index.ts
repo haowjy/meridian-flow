@@ -1,6 +1,6 @@
 export {
+  type ChatDraftIntent,
   type DerivationKind,
-  type DraftIntentOverride,
   type InheritedPlacement,
   inheritedPlacement,
   initialWriteTargetForWork,
