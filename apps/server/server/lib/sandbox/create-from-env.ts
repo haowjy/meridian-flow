@@ -1,10 +1,13 @@
 import { mkdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UserId } from "@meridian/contracts";
 import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import { createDockerSandboxBackend } from "@meridian-flow/runtime/sandbox/docker";
-import { createFlySpritesSandboxBackend } from "@meridian-flow/runtime/sandbox/fly";
+import {
+  createFlySpritesSandboxBackend,
+  type FlyGoldenCheckResult,
+} from "@meridian-flow/runtime/sandbox/fly";
 import {
   createUnisolatedLocalBackend,
   localSandboxPath,
@@ -23,6 +26,8 @@ import {
 } from "../../domains/runtime/index.js";
 
 const DEFAULT_SANDBOX_IMAGE = `${writerDistro.image}:${writerDistro.version}`;
+const DEFAULT_SANDBOX_CPU = 2;
+const DEFAULT_SANDBOX_MEMORY_MIB = 2048;
 // 4 millicredits/s ≈ $0.144/hr active compute (100,000 millicredits = $1.00).
 const DEFAULT_FLY_MILLICREDITS_PER_SECOND = 4;
 
@@ -56,6 +61,7 @@ interface SelectedBackend {
   millicreditsPerSecond: number;
   nameForWriter: (writerId: UserId) => string;
   resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
+  checkStartupImage?: (image: string, signal?: AbortSignal) => Promise<FlyGoldenCheckResult>;
   onClose?: () => void;
 }
 
@@ -65,27 +71,27 @@ function parseRate(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-function envTag(environment: SandboxEnvInput): string {
-  const raw = (environment.APP_ENV || environment.NODE_ENV || "dev").trim().toLowerCase();
-  const sanitized = raw.replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
-  return sanitized || "dev";
+function sanitizeSlug(raw: string, fallback: string, maxLen?: number): string {
+  const sanitized = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const trimmed = maxLen ? sanitized.slice(0, maxLen).replace(/-+$/g, "") : sanitized;
+  return trimmed || fallback;
 }
 
-function defaultSpecForWriter(
-  image: string,
-  env: string,
-  nameForWriter: (writerId: UserId) => string,
-) {
+function envTag(environment: SandboxEnvInput): string {
+  return sanitizeSlug(environment.APP_ENV || environment.NODE_ENV || "dev", "dev");
+}
+
+function defaultSpecForWriter(image: string, nameForWriter: (writerId: UserId) => string) {
   return (writerId: UserId): SandboxSpec => ({
     name: nameForWriter(writerId),
-    labels: {
-      app: "meridian-flow",
-      env,
-      writerId,
-    },
     image,
-    cpu: 2,
-    memoryMiB: 2048,
+    cpu: DEFAULT_SANDBOX_CPU,
+    memoryMiB: DEFAULT_SANDBOX_MEMORY_MIB,
     network: { kind: "internet" },
     mounts: [],
     workdir: "/workspaces",
@@ -156,7 +162,9 @@ function selectBackend(
     }
 
     return {
-      backend: createDockerSandboxBackend(),
+      backend: createDockerSandboxBackend({
+        scope: { app: "meridian-flow", env },
+      }),
       millicreditsPerSecond: parseRate(environment.SANDBOX_MILLICREDITS_PER_SECOND, 0),
       nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
     };
@@ -176,21 +184,45 @@ function selectBackend(
       return undefined;
     }
 
+    const explicitPrefix = environment.FLY_SPRITES_PREFIX?.trim();
+    if (!explicitPrefix && (env === "staging" || env === "production")) {
+      emitEvent(deps.eventSink, {
+        level: "warn",
+        source: "compose",
+        name: "sandbox.fly_prefix_missing",
+        payload: {
+          sandboxEnv: env,
+          message:
+            "SANDBOX_BACKEND=fly requires an explicit FLY_SPRITES_PREFIX in staging and production; sandbox is disabled",
+        },
+      });
+      return undefined;
+    }
+
     const baseUrl = environment.FLY_SPRITES_BASE_URL?.trim() || undefined;
-    const rawPrefix = environment.FLY_SPRITES_PREFIX?.trim() || `flow-writer-${env}-`;
+    const hostSlug = sanitizeSlug(hostname().split(".")[0] ?? "", "local", 16);
+    const rawPrefix = explicitPrefix || `flow-writer-${env}-${hostSlug}-`;
     const namePrefix = rawPrefix.endsWith("-") ? rawPrefix : `${rawPrefix}-`;
 
+    const flyBackend = createFlySpritesSandboxBackend({
+      token,
+      ...(baseUrl ? { baseUrl } : {}),
+      namePrefix,
+    });
+
     return {
-      backend: createFlySpritesSandboxBackend({
-        token,
-        ...(baseUrl ? { baseUrl } : {}),
-        namePrefix,
-      }),
+      backend: flyBackend,
       millicreditsPerSecond: parseRate(
         environment.SANDBOX_MILLICREDITS_PER_SECOND,
         DEFAULT_FLY_MILLICREDITS_PER_SECOND,
       ),
       nameForWriter: (writerId) => writerId,
+      checkStartupImage: (image, signal) =>
+        flyBackend.checkImage(image, {
+          cpu: DEFAULT_SANDBOX_CPU,
+          memoryMiB: DEFAULT_SANDBOX_MEMORY_MIB,
+          signal,
+        }),
     };
   }
 
@@ -236,9 +268,9 @@ export function createSandboxFromEnv(
 
   const sandboxHost = createSandboxHost({
     backend: selected.backend,
-    specForWriter: defaultSpecForWriter(image, env, selected.nameForWriter),
+    specForWriter: defaultSpecForWriter(image, selected.nameForWriter),
     onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
-    reapOnStartupLabels: { app: "meridian-flow", env },
+    reapOnStartup: true,
     onReapComplete: ({ deleted, failed, error }) => {
       emitEvent(deps.eventSink, {
         level: error || failed > 0 ? "warn" : "info",
@@ -255,11 +287,45 @@ export function createSandboxFromEnv(
     ...(selected.resolveExecPath ? { resolveExecPath: selected.resolveExecPath } : {}),
   });
 
+  const bootCheckAbort = new AbortController();
+  if (selected.checkStartupImage) {
+    void selected
+      .checkStartupImage(image, bootCheckAbort.signal)
+      .then((result) => {
+        if (bootCheckAbort.signal.aborted || result.ready) return;
+        emitEvent(deps.eventSink, {
+          level: "error",
+          source: "runtime.sandbox",
+          name: "sandbox.golden_image_missing",
+          payload: {
+            sandboxEnv: env,
+            image,
+            goldenName: result.goldenName,
+            reason: result.reason ?? "golden Sprite is not ready",
+          },
+        });
+      })
+      .catch((error) => {
+        if (bootCheckAbort.signal.aborted) return;
+        emitEvent(deps.eventSink, {
+          level: "error",
+          source: "runtime.sandbox",
+          name: "sandbox.golden_image_check_failed",
+          payload: {
+            sandboxEnv: env,
+            image,
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+      });
+  }
+
   return {
     sandboxHost,
     meter,
     ...(deps.taskPolicy ? { taskPolicy: deps.taskPolicy } : {}),
     async close() {
+      bootCheckAbort.abort();
       try {
         await sandboxHost.close();
       } finally {

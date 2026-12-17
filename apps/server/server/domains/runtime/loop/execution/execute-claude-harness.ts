@@ -252,11 +252,14 @@ export async function executeClaudeHarness(
           },
         },
       };
-      await acquired.sandbox.writeFile(
-        acquired.mcpConfigSandboxPath,
-        new TextEncoder().encode(JSON.stringify(mcpConfig)),
-        input.signal,
-      );
+      await Promise.all([
+        acquired.sandbox.writeFile(
+          acquired.mcpConfigSandboxPath,
+          new TextEncoder().encode(JSON.stringify(mcpConfig)),
+          input.signal,
+        ),
+        acquired.sandbox.writeFile("/cli-config/.keep", new Uint8Array(0), input.signal),
+      ]);
       return {
         lease: acquired,
         resumeSessionId: useResume ? requestedResumeSessionId : undefined,

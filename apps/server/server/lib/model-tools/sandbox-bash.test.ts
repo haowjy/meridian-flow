@@ -136,7 +136,6 @@ interface BinaryDocRecord {
 function testSpecForWriter(writerId: UserId): SandboxSpec {
   return {
     name: `test-${writerId}`,
-    labels: { app: "meridian-flow", env: "test", writerId },
     image: "ghcr.io/haowjy/meridian-writer-distro:1",
     cpu: 2,
     memoryMiB: 2048,

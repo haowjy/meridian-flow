@@ -11,7 +11,6 @@ const CHAT_2 = "chat-2" as ThreadId;
 function testSpecForWriter(writerId: UserId): SandboxSpec {
   return {
     name: `test-${writerId}`,
-    labels: { app: "meridian-flow", env: "test", writerId },
     image: "ghcr.io/haowjy/meridian-writer-distro:1",
     cpu: 2,
     memoryMiB: 2048,
@@ -25,11 +24,10 @@ function makeFakeBackend() {
   let nextId = 1;
   let destroyCalls = 0;
   const backend: SandboxBackend = {
-    async create(spec) {
+    async create() {
       const id = `sbx-${nextId++}`;
       const sandbox: Sandbox = {
         id,
-        labels: spec.labels,
         async exitCode() {
           return null;
         },
@@ -230,17 +228,15 @@ describe("SandboxUsageMeter", () => {
 
   it("reaps unheld orphan sandboxes on startup without touching sandboxes held by the host", async () => {
     const destroyedIds: string[] = [];
-    let listLabels: Record<string, string> | null = null;
     let releaseList!: () => void;
     const listGate = new Promise<void>((resolve) => {
       releaseList = resolve;
     });
 
     const backend: SandboxBackend = {
-      async create(spec) {
+      async create() {
         return {
           id: "held-1",
-          labels: spec.labels,
           async exitCode() {
             return null;
           },
@@ -259,13 +255,11 @@ describe("SandboxUsageMeter", () => {
           },
         };
       },
-      async *list(labels) {
-        listLabels = labels;
+      async *list() {
         await listGate;
         for (const id of ["orphan-1", "held-1", "orphan-2"]) {
           yield {
             id,
-            labels,
             async exitCode() {
               return null;
             },
@@ -286,7 +280,7 @@ describe("SandboxUsageMeter", () => {
     const host = createSandboxHost({
       backend,
       specForWriter: testSpecForWriter,
-      reapOnStartupLabels: { app: "meridian-flow", env: "staging" },
+      reapOnStartup: true,
       onReapComplete: (result) => {
         reapOutcome = result;
         resolveReap();
@@ -298,7 +292,6 @@ describe("SandboxUsageMeter", () => {
     releaseList();
     await reapDone;
 
-    expect(listLabels).toEqual({ app: "meridian-flow", env: "staging" });
     expect(destroyedIds).toEqual(["orphan-1", "orphan-2"]);
     expect(reapOutcome).toEqual({ deleted: 2, failed: 0 });
 

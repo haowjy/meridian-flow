@@ -51,8 +51,8 @@ export interface CreateSandboxHostOptions {
   specForWriter: (writerId: UserId) => SandboxSpec;
   /** Fired when a writer's active lease count transitions 0 -> 1 (true) or 1 -> 0 (false). */
   onActiveChange?: (writerId: UserId, active: boolean) => void;
-  /** When set, lists sandboxes matching these labels on startup and destroys any not held by this host. */
-  reapOnStartupLabels?: Record<string, string>;
+  /** When true, lists the backend's scope on startup and destroys any sandboxes not held by this host. */
+  reapOnStartup?: boolean;
   /** Fired once the startup orphan reaper finishes (or fails). */
   onReapComplete?: (result: { deleted: number; failed: number; error?: unknown }) => void;
   resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
@@ -91,7 +91,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     idleMs = DEFAULT_IDLE_MS,
     specForWriter,
     onActiveChange,
-    reapOnStartupLabels,
+    reapOnStartup = false,
     onReapComplete,
     resolveExecPath = (_, path) => path,
   } = options;
@@ -118,14 +118,13 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     return false;
   }
 
-  if (reapOnStartupLabels) {
-    const labels = reapOnStartupLabels;
+  if (reapOnStartup) {
     void (async () => {
       let deleted = 0;
       let failed = 0;
       try {
         const orphans: { id: string; destroy: Sandbox["destroy"] }[] = [];
-        for await (const ref of backend.list(labels, reaperAbort.signal)) {
+        for await (const ref of backend.list(reaperAbort.signal)) {
           if (closed) return;
           if (!(await isHeldByHost(ref.id))) {
             orphans.push(ref);
@@ -227,16 +226,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     if (closed) throw new Error("SandboxHost is closed");
     clearIdleTimer(entry);
 
-    const current = entry.sandbox;
-    if (current) {
-      if ((await current.exitCode()) === null) return current;
-      if (entry.sandbox === current) {
-        entry.sandbox = null;
-        entry.knownSessions.clear();
-        entry.preparedChats.clear();
-      }
-      await destroyBestEffort(current);
-    }
+    if (entry.sandbox) return entry.sandbox;
 
     if (entry.creating) {
       return entry.creating;
@@ -244,17 +234,9 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
 
     const creating = (async () => {
       const created = await backend.create(specForWriter(entry.writerId), signal);
-      try {
-        if (closed) {
-          throw new Error("SandboxHost is closed");
-        }
-        await created.writeFile(`${CLI_CONFIG_DIR}/.keep`, EMPTY_BYTES, signal);
-        if (closed) {
-          throw new Error("SandboxHost is closed");
-        }
-      } catch (error) {
+      if (closed) {
         await destroyBestEffort(created);
-        throw error;
+        throw new Error("SandboxHost is closed");
       }
       entry.sandbox = created;
       entry.knownSessions.clear();
