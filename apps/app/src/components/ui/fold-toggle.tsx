@@ -7,6 +7,7 @@ export function FoldToggle({
   onToggle,
   inline = false,
   multiline = false,
+  trailing = false,
   className,
   children,
   ref,
@@ -16,6 +17,7 @@ export function FoldToggle({
   onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
   inline?: boolean;
   multiline?: boolean;
+  trailing?: boolean;
   className?: string;
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
@@ -38,6 +40,11 @@ export function FoldToggle({
           <DisclosureMark open={open} className="mt-[calc((1lh-0.75rem)/2)]" />
           {children}
         </span>
+      ) : trailing ? (
+        <>
+          {children}
+          <DisclosureMark open={open} />
+        </>
       ) : (
         <>
           <DisclosureMark open={open} />

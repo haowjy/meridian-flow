@@ -4,7 +4,7 @@ The domains that hold a writer's text and decide who may change it. Back to the 
 
 ```mermaid
 flowchart LR
-  comments["comments<br/><small>writing threads and publish triage</small>"]:::domain
+  comments["comments<br/><small>writing threads</small>"]:::domain
   collab["collab<br/><small>live Loro rooms, history, receipts</small>"]:::domain
   context["context<br/><small>context filesystem: live Space mounts, copy, uploads, links</small>"]:::domain
   file-policy["file-policy<br/><small>who may read or write a document</small>"]:::domain
@@ -13,7 +13,6 @@ flowchart LR
   workspace["workspace<br/><small>projects and Works</small>"]:::context
   files["files<br/><small>import and uploads</small>"]:::context
   browser["browser<br/><small>the writer's tab</small>"]:::context
-  outputs["outputs<br/><small>published discussions</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   objectstore["objectstore<br/><small>file bytes</small>"]:::context
   conversation -->|"1. resolves the path to a document"| context
@@ -28,7 +27,6 @@ flowchart LR
   comments -->|"checks the file and selected view"| file-policy
   comments -.->|"edits only comment files and passage link marks"| collab
   comments -->|"finds the linking chapter and changes comment placements"| tree
-  comments -.->|"lists, reads, and resolves published comments"| outputs
   file-policy -->|"reads Work facts"| workspace
   context -->|"writes whole documents through the collab engine"| collab
   context -->|"reads chapter links and submits tree changes"| tree
@@ -119,13 +117,6 @@ The writer's browser tab.
 
 - Kind: context
 - See: [browser](system.md#browser)
-
-## outputs
-
-Published release discussions.
-
-- Kind: context
-- See: [outputs](server-files.md#outputs)
 
 ## postgres
 

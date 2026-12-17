@@ -10,7 +10,7 @@ flowchart LR
   conversation["conversation<br/><small>chat turns and the model</small>"]:::group
   documents["documents<br/><small>live documents, drafts, who may edit</small>"]:::group
   workspace["workspace<br/><small>Space membership, Works, what was open</small>"]:::group
-  files["files<br/><small>import, export, outputs, uploads, bytes</small>"]:::group
+  files["files<br/><small>import, export, uploads, bytes</small>"]:::group
   account["account<br/><small>credits, settings, safe logging</small>"]:::group
   test-support["test-support<br/><small>shared fixtures for server tests</small>"]:::module
   models["models<br/><small>the AI providers</small>"]:::context
@@ -58,7 +58,7 @@ Spaces and Works: membership, invites, Works, and what the writer had open.
 
 ## files
 
-Bytes in and out, and published releases: import, export, outputs, uploads and the object store.
+Bytes in and out: import, export, uploads and the object store.
 
 - Kind: group
 - Opens: [Files](server-files.md)

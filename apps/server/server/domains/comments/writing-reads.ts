@@ -80,7 +80,6 @@ export function writingReads(deps: {
     return {
       ...parsed,
       createdByViewer: !parsed.authorThreadId && metadata?.creatorUserId === scope.actor.userId,
-      source: "writing",
       commentDocumentId: doc.id,
       ownerDocumentId: parent ?? null,
       path: doc.path,

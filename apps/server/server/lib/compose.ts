@@ -110,7 +110,6 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
-import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
@@ -327,7 +326,6 @@ import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
   projectExport: ProjectExport;
-  outputs: Outputs;
   comments: Comments;
   noteLinks: NoteLinks;
   imports(projectId: string, userId: string): ImportService;
@@ -1148,20 +1146,12 @@ export async function createProductionApp(input: {
     identities: uploadIdentity,
     objects: objectStore,
   });
-  const outputs = createOutputs({
-    db,
-    projects: projectRepo,
-    tree: treeLists,
-    collab: documentSync,
-    objects: objectStore,
-  });
   const comments = createComments({
     db,
     lists: treeLists,
     tree,
     collab: documentSync,
     files: fileAccess,
-    outputs: outputs.comments,
     hint: documentReadHints.hint,
   });
   const coreToolDeps = {
@@ -1525,7 +1515,6 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
-    outputs,
     comments,
     noteLinks: createNoteLinks({
       db,

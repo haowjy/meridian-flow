@@ -1,4 +1,4 @@
-import type { PublishedComment, WritingCommentThread } from "@meridian/contracts/comments";
+import type { WritingCommentThread } from "@meridian/contracts/comments";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { CommentActor } from "../../domains/comments/index.js";
 import type { CommentToolInput, ToolHandler } from "../../domains/runtime/index.js";
@@ -15,9 +15,7 @@ function shortQuote(quote: string | null): string | null {
     : singleLine;
 }
 
-function renderThread(comment: WritingCommentThread | PublishedComment) {
-  if (comment.source === "published")
-    return `${comment.authorName} on ${comment.output} (${comment.status}, ${comment.id}):\n${comment.body}`;
+function renderThread(comment: WritingCommentThread) {
   const passage =
     comment.quote && comment.lineNumber !== undefined && comment.lineText !== undefined
       ? [
@@ -39,7 +37,7 @@ export const createCommentHandler =
     const input = raw as CommentToolInput;
     const { action, path, body } = input;
     if (action !== "list" && action !== "add" && !path)
-      return toolError({ message: "Provide the .comments/ path or published comment ID as path." });
+      return toolError({ message: "Provide the .comments/ path as path." });
     if (action === "add" && !path)
       return toolError({ message: "Provide the document path to add a comment." });
     if ((action === "add" || action === "reply") && !body)
@@ -69,20 +67,14 @@ export const createCommentHandler =
     try {
       switch (action) {
         case "list": {
-          const result = await comments.list(
-            {
-              ...scope,
-              path,
-              status: input.status,
-            },
-            true,
-          );
+          const result = await comments.list({
+            ...scope,
+            path,
+            status: input.status,
+          });
           if (!result.comments.length) return "No comments match.";
           return result.comments
             .map((comment) => {
-              if (comment.source !== "writing") {
-                return `Published: ${comment.id} (${comment.status}, ${comment.output}, ${comment.authorName}): ${comment.body.slice(0, 200)}`;
-              }
               const excerpt = shortQuote(comment.quote);
               const quoteSuffix = excerpt ? ` ["${excerpt}"]` : "";
               return `Writing: ${comment.path} (${comment.status}, ${comment.author})${quoteSuffix}: ${comment.preview}`;
@@ -90,7 +82,7 @@ export const createCommentHandler =
             .join("\n");
         }
         case "read": {
-          const result = await comments.read({ ...scope, target: path as string }, true);
+          const result = await comments.read({ ...scope, target: path as string });
           return renderThread(result.comment);
         }
         case "add": {
@@ -118,16 +110,14 @@ export const createCommentHandler =
         }
         case "resolve":
         case "reopen": {
-          const { comment } = await comments.setStatus(
-            {
-              ...scope,
-              target: path as string,
-              status: action === "resolve" ? "resolved" : "open",
-            },
-            action === "resolve",
-          );
-          const ref = comment.source === "writing" ? comment.path : comment.id;
-          return action === "resolve" ? `Resolved comment ${ref}.` : `Reopened comment ${ref}.`;
+          const { comment } = await comments.setStatus({
+            ...scope,
+            target: path as string,
+            status: action === "resolve" ? "resolved" : "open",
+          });
+          return action === "resolve"
+            ? `Resolved comment ${comment.path}.`
+            : `Reopened comment ${comment.path}.`;
         }
         case "delete":
           await comments.remove({ ...scope, target: path as string });

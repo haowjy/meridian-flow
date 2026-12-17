@@ -208,7 +208,7 @@ export function TurnList({
     initialOffset: restored?.offset,
   });
 
-  const { mode, currentMode, enterFollow, releaseFollow } = useChatFollowScroll({
+  const { mode, showJumpToLatest, currentMode, enterFollow, releaseFollow } = useChatFollowScroll({
     scrollRef: viewportRef,
     contentHeight: virtualizer.getTotalSize(),
     initialMode: restored?.mode,
@@ -475,7 +475,7 @@ export function TurnList({
       </div>
 
       <JumpToLatestButton
-        hidden={mode === "follow"}
+        hidden={!showJumpToLatest}
         bottomInset={bottomInset}
         onClick={enterFollow}
       />

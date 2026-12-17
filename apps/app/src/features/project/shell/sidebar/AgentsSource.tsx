@@ -706,15 +706,7 @@ export function AgentsSource({
             <ListLine>
               <Trans>No Agents or skills match "{search.trim()}".</Trans>
             </ListLine>
-          ) : filter === "agent" ? (
-            <ListLine>
-              <Trans>No Agents yet.</Trans>
-            </ListLine>
-          ) : (
-            <ListLine>
-              <Trans>No skills yet.</Trans>
-            </ListLine>
-          )
+          ) : null
         ) : (
           visibleRows.map((row) =>
             renamingKey === row.key && row.level !== "builtin" && row.treeFile ? (

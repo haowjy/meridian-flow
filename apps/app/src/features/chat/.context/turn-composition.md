@@ -33,13 +33,13 @@ under the asking turn because those arrived later.
 
 ## Scrolling and run state
 
-Never read layout per streamed token; guard programmatic scroll bursts using
+Never read layout per streamed token; pin and reconcile scroll geometry using
 cached heights ([scroll-follow](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/composer-and-queue.md)).
+Jump-to-latest visibility is a pure geometric fact (`!following` and more than the bottom threshold away from `maxScrollTop`), never a sticky flag.
 No child transcript surface adds a scroller.
 
 Restore position and follow mode from the chat's measured viewport record, not
 a route-wide restoration (it puts the previous chat's offset on the next one).
-A scroll-up no larger than the height lost to measurement isn't writer input.
 The app and CLI read run state through the shared thread-client selectors.
 
 ## Tool presentation
