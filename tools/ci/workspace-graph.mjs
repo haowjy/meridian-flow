@@ -12,6 +12,10 @@ const EXTRA_EDGES = [
   { from: "tools/mf", to: "tools/dev" },
 ];
 
+// Nested-workspace tools kept outside root pnpm-workspace.yaml (e.g. so workerd build scripts stay
+// out of the root lockfile) that still have a tsconfig and participate in typecheck/ownership.
+const EXTRA_PROJECT_ROOTS = ["tools/backup-monitor"];
+
 function parseWorkspacePatterns(repoRoot) {
   const yamlPath = join(repoRoot, "pnpm-workspace.yaml");
   const lines = readFileSync(yamlPath, "utf8").split(/\r?\n/);
@@ -49,6 +53,11 @@ function discoverPackageRoots(repoRoot) {
       }
     } else if (existsSync(join(repoRoot, clean, "package.json"))) {
       roots.add(clean);
+    }
+  }
+  for (const rel of EXTRA_PROJECT_ROOTS) {
+    if (existsSync(join(repoRoot, rel, "package.json"))) {
+      roots.add(rel);
     }
   }
   return [...roots].sort();

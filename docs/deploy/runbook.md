@@ -132,7 +132,10 @@ backups and a staging key cannot touch production:
    backups bucket instead of calling an external monitoring vendor. One Cloudflare Worker
    ([`tools/backup-monitor/`](../../tools/backup-monitor/README.md)) runs on a 5-minute cron, checks
    heartbeats against their thresholds (`archive` 15 min, `backup` 26 h, `drill` 7 d + 6 h), and
-   emails on failure, staleness, or recovery via Email Routing's `send_email` binding.
+   emails on failure, staleness, or recovery via Email Routing's `send_email` binding. A second
+   cron runs every Monday at 13:00 UTC to email a weekly summary of each enabled environment and
+   each job's last `ok` time (noting any failure in the past 7 days; silent while no environment is
+   enabled); once enabled, a missing Monday email means check the Worker.
    - Confirm Email Routing is enabled on `meridian-flow.com` and your alert address is a verified
      destination (`cf email-routing addresses list`).
    - Deploy once from `tools/backup-monitor/` (`pnpm install`, then `cf deploy --no-provision --secrets-file ...`

@@ -9,7 +9,11 @@ export default {
     observability: {
       enabled: true,
     },
-    triggers: [{ type: "scheduled", schedule: "*/5 * * * *" }],
+    triggers: [
+      { type: "scheduled", schedule: "*/5 * * * *" },
+      // Weekly "watch the watcher" summary (Mondays 13:00 UTC).
+      { type: "scheduled", schedule: "0 13 * * 1" },
+    ],
     env: {
       BACKUPS_STAGING: {
         type: "r2",

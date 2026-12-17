@@ -11,6 +11,9 @@ importers:
       '@cloudflare/vite-plugin':
         specifier: ^2.0.0
         version: 2.1.1(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12))(workerd@1.20261210.1)
+      '@cloudflare/workers-types':
+        specifier: ^5.20261214.1
+        version: 5.20261214.1
       vite:
         specifier: ^8.0.0
         version: 8.4.4(@types/node@26.6.12)
@@ -72,6 +75,9 @@ packages:
 
   '@cloudflare/workers-types@5.20261210.1':
     resolution: {integrity: sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg==}
+
+  '@cloudflare/workers-types@5.20261214.1':
+    resolution: {integrity: sha512-31ZwUWHenjsDI5VVOqv3BGbgHbxw6GKOLrE9udoIhUAIOFbC9dbnt+zFc+nqtDGWd7hDV8xGu0ZJTCc05GEpSA==}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -690,6 +696,8 @@ snapshots:
     optional: true
 
   '@cloudflare/workers-types@5.20261210.1': {}
+
+  '@cloudflare/workers-types@5.20261214.1': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:

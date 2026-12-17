@@ -14,6 +14,15 @@ export AWS_S3_FORCE_PATH_STYLE="${AWS_S3_FORCE_PATH_STYLE:-true}"
 export AWS_REQUEST_CHECKSUM_CALCULATION="${AWS_REQUEST_CHECKSUM_CALCULATION:-WHEN_REQUIRED}"
 export AWS_RESPONSE_CHECKSUM_VALIDATION="${AWS_RESPONSE_CHECKSUM_VALIDATION:-WHEN_REQUIRED}"
 
+join_semicolon() {
+  if [ "$#" -eq 0 ]; then
+    return 0
+  fi
+  local joined
+  printf -v joined '; %s' "$@"
+  printf '%s' "${joined#; }"
+}
+
 # Checks required backup env vars and WALG_S3_PREFIX format. Prints errors to stderr
 # and returns 1 on problems; callers decide whether to continue (entrypoint) or fail (jobs).
 check_backup_env() {
@@ -33,7 +42,7 @@ check_backup_env() {
   [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] || issues+=("AWS_SECRET_ACCESS_KEY unset")
   [ -n "${AWS_ENDPOINT:-}" ] || issues+=("AWS_ENDPOINT unset")
   if [ "${#issues[@]}" -gt 0 ]; then
-    echo "[meridian-pg] backup config invalid: $(IFS='; '; echo "${issues[*]}")" >&2
+    echo "[meridian-pg] backup config invalid: $(join_semicolon "${issues[@]}")" >&2
     return 1
   fi
 }

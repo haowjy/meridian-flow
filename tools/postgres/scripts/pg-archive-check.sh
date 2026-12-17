@@ -52,7 +52,7 @@ if [ "${stale_ready_count:-0}" -gt 0 ]; then
 fi
 
 if [ "${#reasons[@]}" -gt 0 ]; then
-  msg="archive unhealthy: $(IFS='; '; echo "${reasons[*]}")"
+  msg="archive unhealthy: $(join_semicolon "${reasons[@]}")"
   echo "[pg-archive-check] FAIL: $msg" >&2
   write_heartbeat archive fail "$msg"
   exit 1

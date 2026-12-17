@@ -1,29 +1,7 @@
-interface R2ObjectBody {
-  text(): Promise<string>;
-}
-
-interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
-  put(
-    key: string,
-    value: string,
-    options?: { httpMetadata?: { contentType?: string } },
-  ): Promise<unknown>;
-}
-
-interface SendEmailBinding {
-  send(message: {
-    to: string;
-    from: string;
-    subject: string;
-    text: string;
-  }): Promise<{ messageId?: string } | undefined>;
-}
-
 export interface Env {
   BACKUPS_STAGING?: R2Bucket;
   BACKUPS_PRODUCTION?: R2Bucket;
-  EMAIL: SendEmailBinding;
+  EMAIL: SendEmail;
   ALERT_FROM_EMAIL: string;
   ALERT_TO_EMAIL: string;
   ENABLED_ENVIRONMENTS?: string;
@@ -69,6 +47,8 @@ interface JobCheckResult {
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+const WEEKLY_SUMMARY_CRON = "0 13 * * 1";
 
 const JOBS: readonly JobSpec[] = [
   { name: "archive", maxAgeMs: 15 * MINUTE, thresholdLabel: "15m" },
@@ -337,8 +317,73 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+async function sendWeeklySummary(
+  env: Env,
+  environments: EnvironmentName[],
+  nowMs: number,
+): Promise<void> {
+  const nowIso = new Date(nowMs).toISOString();
+  const weekAgoMs = nowMs - WEEK;
+  let hadFailure = false;
+  const sections: string[] = [];
+
+  for (const environment of environments) {
+    const bucket = getBucket(env, environment);
+    if (!bucket) {
+      throw new Error(`No R2 bucket binding configured for environment "${environment}"`);
+    }
+
+    const lines: string[] = [`Environment: ${environment}`];
+    for (const spec of JOBS) {
+      const obj = await bucket.get(heartbeatKey(spec.name));
+      const rawText = obj ? await obj.text() : null;
+      const evaluation = evaluateHeartbeat(rawText, spec, nowMs);
+      const state = await readState(bucket, spec.name);
+
+      const recoveredThisWeek =
+        state?.status === "ok" &&
+        !Number.isNaN(Date.parse(state.since)) &&
+        Date.parse(state.since) >= weekAgoMs;
+
+      if (evaluation.status === "failing" || state?.status === "failing" || recoveredThisWeek) {
+        hadFailure = true;
+      }
+
+      const lastOk =
+        evaluation.status === "ok" || evaluation.kind === "stale"
+          ? (evaluation.heartbeatTimestamp ?? "unknown")
+          : "unknown";
+
+      if (evaluation.status === "ok") {
+        const note = recoveredThisWeek && state ? `; recovered at ${state.since}` : "";
+        lines.push(`  - ${spec.name}: ok (last ok: ${lastOk}${note})`);
+      } else {
+        lines.push(
+          `  - ${spec.name}: FAILING (${evaluation.kind ?? "failed"}; last ok: ${lastOk}; ${evaluation.reason})`,
+        );
+      }
+    }
+    sections.push(lines.join("\n"));
+  }
+
+  const subject = hadFailure
+    ? "[Meridian Flow] weekly backup summary: failures this week"
+    : "[Meridian Flow] weekly backup summary: all healthy";
+  const header = hadFailure
+    ? "Weekly backup summary: one or more jobs failed or were unhealthy in the past 7 days."
+    : "Weekly backup summary: all enabled backup jobs are healthy with no failures in the past 7 days.";
+  const body = [header, "", ...sections, "", `Checked at: ${nowIso}`].join("\n");
+
+  await sendEmail(env, subject, body);
+  console.log(`[backup-monitor] sent weekly summary (hadFailure=${hadFailure})`);
+}
+
 export default {
-  async scheduled(_controller: unknown, env: Env): Promise<void> {
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
     const environments = parseEnabledEnvironments(env.ENABLED_ENVIRONMENTS);
     if (environments.length === 0) {
       console.log("[backup-monitor] no enabled environments; skipping scheduled check");
@@ -346,6 +391,11 @@ export default {
     }
 
     const nowMs = Date.now();
+    if (controller.cron === WEEKLY_SUMMARY_CRON) {
+      await sendWeeklySummary(env, environments, nowMs);
+      return;
+    }
+
     const errors: unknown[] = [];
     for (const environment of environments) {
       try {
@@ -406,4 +456,4 @@ export default {
       return Response.json({ error: message, code }, { status: 500 });
     }
   },
-};
+} satisfies ExportedHandler<Env>;
