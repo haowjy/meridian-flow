@@ -42,8 +42,6 @@ lives in billing because Stripe shows it in Checkout.
   group, never a local identifier. The free-tier key fences concurrent grants.
 - Subscription entitlement depends on unexpired lots, not remaining credit.
   A drained subscription lot still blocks the free grant.
-- Roleplay bills the player using ordinary holds and settlement. Usage points
-  to a Play Session, not a chat; chat spend queries still select by thread ID.
 
 ## Stripe webhooks
 

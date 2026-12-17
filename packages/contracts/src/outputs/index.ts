@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-export const outputKind = z.enum([
-  "review",
-  "serial",
-  "blog",
-  "web-game",
-  "roleplay",
-  "video-export",
-]);
+export const outputKind = z.enum(["review", "serial", "blog", "video-export"]);
 export const outputAccess = z.enum(["public", "unlisted", "invite-only"]);
 export const outputSlug = z
   .string()
@@ -20,7 +13,6 @@ const title = z.string().trim().min(1).max(200);
 const outputConfig = z.strictObject({
   allowComments: z.boolean().optional(),
   description: z.string().max(4000).optional(),
-  entryPath: z.string().max(1024).optional(),
 });
 export const createOutputInput = z.strictObject({
   kind: outputKind,
@@ -97,7 +89,6 @@ export type SnapshotNavNode = { title: string; segment: string } & (
 );
 
 export type SpaceSnapshotManifest = {
-  entryPath?: string;
   rootTreeVersion: string;
   mountedSpaces: { spaceId: string; alias: string; title: string; treeVersion: string }[];
   navTree: SnapshotNavNode[];
@@ -157,4 +148,4 @@ export type PublicOutputComment = Omit<
 >;
 export type PublicOutputComments = { comments: PublicOutputComment[] };
 
-export * from "./play.js";
+export * from "./video.js";

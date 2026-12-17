@@ -42,7 +42,6 @@ export function CreateOutputDialog({
   const [slugTouched, setSlugTouched] = useState(false);
   const [allowComments, setAllowComments] = useState(true);
   const [description, setDescription] = useState("");
-  const [entryPath, setEntryPath] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleKindChange = (nextKind: OutputKind) => {
@@ -74,7 +73,7 @@ export function CreateOutputDialog({
       return;
     }
     setErrorMessage(null);
-    const config = buildOutputConfig({ kind, allowComments, description, entryPath });
+    const config = buildOutputConfig({ kind, allowComments, description });
 
     void createOutput
       .mutateAsync({
@@ -155,8 +154,6 @@ export function CreateOutputDialog({
               slugInvalid={slugInvalid}
               allowComments={allowComments}
               onAllowCommentsChange={setAllowComments}
-              entryPath={entryPath}
-              onEntryPathChange={setEntryPath}
               description={description}
               onDescriptionChange={setDescription}
               autoFocusTitle

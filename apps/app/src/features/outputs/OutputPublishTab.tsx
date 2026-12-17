@@ -56,7 +56,6 @@ export function OutputPublishTab({
   const [slug, setSlug] = useState(output.slug ?? "");
   const [allowComments, setAllowComments] = useState(output.config.allowComments ?? true);
   const [description, setDescription] = useState(output.config.description ?? "");
-  const [entryPath, setEntryPath] = useState(output.config.entryPath ?? "");
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
 
@@ -66,7 +65,6 @@ export function OutputPublishTab({
     setSlug(output.slug ?? "");
     setAllowComments(output.config.allowComments ?? true);
     setDescription(output.config.description ?? "");
-    setEntryPath(output.config.entryPath ?? "");
     setSettingsError(null);
     setConfirmingRevoke(false);
   }, [output]);
@@ -84,9 +82,7 @@ export function OutputPublishTab({
     access !== output.access ||
     (access === "public" ? normalizedSlug : null) !== output.slug ||
     (supportsComments(output.kind) && allowComments !== (output.config.allowComments ?? true)) ||
-    (description.trim() || undefined) !== (output.config.description?.trim() || undefined) ||
-    (output.kind === "web-game" &&
-      (entryPath.trim() || undefined) !== (output.config.entryPath?.trim() || undefined));
+    (description.trim() || undefined) !== (output.config.description?.trim() || undefined);
 
   const handleSaveSettings = (event: React.FormEvent) => {
     event.preventDefault();
@@ -103,7 +99,6 @@ export function OutputPublishTab({
       kind: output.kind,
       allowComments,
       description,
-      entryPath,
     });
 
     void updateOutput
@@ -266,8 +261,6 @@ export function OutputPublishTab({
               slugInvalid={slugInvalid}
               allowComments={allowComments}
               onAllowCommentsChange={setAllowComments}
-              entryPath={entryPath}
-              onEntryPathChange={setEntryPath}
               description={description}
               onDescriptionChange={setDescription}
             />

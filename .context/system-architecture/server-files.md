@@ -21,11 +21,7 @@ flowchart LR
   export -->|"reads the document inventory"| documents
   export -->|"reads file bytes"| storage
   export -->|"streams the ZIP"| browser
-  play["play sessions<br/><small>player state and release ID</small>"]:::context
-  gateway["gateway<br/><small>model calls and actor billing</small>"]:::context
-  browser -->|"publishes, reads, plays or downloads a release"| outputs
-  outputs -->|"reads and saves player state, never Live"| play
-  outputs -->|"runs billed roleplay calls"| gateway
+  browser -->|"publishes, reads or downloads a release"| outputs
   outputs -->|"captures selected live documents"| documents
   outputs -->|"copies and streams release bytes"| storage
   conversation -->|"loads previews and extracted text"| file-intake
@@ -57,30 +53,11 @@ Drafts are excluded; capture inventory before reading content. No ZIP64 (`fflate
 
 ## outputs
 
-Publishes immutable Space Snapshots (releases) for reading, review, play or ZIP export; see [Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md) and [Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md).
+Publishes immutable Space Snapshots (releases) for reading, review or ZIP export; see [Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md).
 
 - Kind: domain
 - Paths: `apps/server/server/domains/outputs`
-- Machines: [Outputs](../../apps/server/server/domains/outputs/.context/state-machines.md)
 - Docs: [CONTEXT](../../apps/server/server/domains/outputs/.context/CONTEXT.md)
-
-## play
-
-One account or guest's play state, bound to the release it started on.
-
-Republishing must not move an existing player session to the new release.
-
-- Kind: context
-- See: [outputs](#outputs)
-
-## gateway
-
-The shared model and billing path for roleplay turns.
-
-The player pays for model calls, not the publisher, so a published game can't drain its writer's credit ([Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md#roleplay-is-not-a-chat)).
-
-- Kind: context
-- See: [models](system.md#models)
 
 ## file-intake
 
