@@ -97,15 +97,16 @@ verifies that the database's installed ledger matches a prefix of the image's ch
 applies any pending migrations in one transaction under a session advisory lock. A history
 mismatch always stops the deploy; deployments never wipe or repair a database automatically.
 
-Until the first deploy that retains data, `src/migrations/released.json` is empty and `0000_baseline.sql`
-is still regenerated in place; if a baseline change hits staging before the freeze, an operator
-resets staging explicitly ([runbook](./runbook.md#3-service-variables)). At the first deploy
-that keeps data, the owner freezes the baseline with `pnpm db:freeze` and commits
-`src/migrations/released.json`. When `APP_ENV=production`, pre-deploy refuses to
-apply any migration not frozen in `released.json`. From then on each release adds
-one migration (`0001_release.sql`, etc.),
-which can be regenerated freely until that release ships and is then frozen with `pnpm db:freeze`.
-`pnpm check` rejects any edit to a frozen migration, snapshot, or custom SQL file. See
+Until the first deploy that retains data (Fly staging's first live deploy),
+`src/migrations/baseline.sha256` is absent and `0000_baseline.sql` is still regenerated in
+place; if a baseline change hits staging before the freeze, an operator resets staging
+explicitly ([runbook](./runbook.md#3-service-variables)). At that deploy, the owner runs the
+one-time `pnpm db:freeze` and commits `src/migrations/baseline.sha256` (along with the
+removal of `src/functions/` and `src/schema/sql/`). When `APP_ENV=production`, pre-deploy
+refuses to migrate until `baseline.sha256` exists and matches `0000_baseline.sql` and
+`meta/0000_snapshot.json`. From then on, every migration merged to `main` is immutable
+(checked against `origin/main` by `pnpm check`), so staging keeps its data across merges and
+images built and tested on staging can be promoted straight to production by digest. See
 [database guidance](../../packages/database/AGENTS.md).
 
 ## Environment variables

@@ -97,47 +97,72 @@ async function readInstalledHashes(session: postgres.ReservedSql): Promise<strin
   return rows.map((row) => row.hash);
 }
 
-interface ReleasedEntry {
-  tag: string;
-  hash: string;
+export const BASELINE_FREEZE_FILE = "baseline.sha256";
+
+export interface BaselineFreeze {
+  baselineHash: string;
+  snapshotHash: string;
 }
 
-function assertAllReleased(directory: string, migrations: MigrationFile[]): void {
-  const manifestPath = path.join(directory, "released.json");
-  let parsed: unknown;
+export function formatBaselineFreeze(freeze: BaselineFreeze): string {
+  return `${freeze.baselineHash}  0000_baseline.sql\n${freeze.snapshotHash}  meta/0000_snapshot.json\n`;
+}
+
+export function parseBaselineFreeze(content: string, freezePath: string): BaselineFreeze {
+  const entries = new Map<string, string>();
+  for (const rawLine of content.replace(/\r\n/g, "\n").split("\n")) {
+    const line = rawLine.trim();
+    if (line.length === 0) continue;
+    const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line);
+    if (!match || entries.has(match[2])) {
+      throw new MigrationPolicyError(
+        `db:migrate: invalid baseline freeze checksum file at ${freezePath}.`,
+      );
+    }
+    entries.set(match[2], match[1]);
+  }
+  const baselineHash = entries.get("0000_baseline.sql");
+  const snapshotHash = entries.get("meta/0000_snapshot.json");
+  if (entries.size !== 2 || !baselineHash || !snapshotHash) {
+    throw new MigrationPolicyError(
+      `db:migrate: invalid baseline freeze checksum file at ${freezePath}.`,
+    );
+  }
+  return { baselineHash, snapshotHash };
+}
+
+function assertBaselineFrozen(directory: string, migrations: MigrationFile[]): void {
+  const freezePath = path.join(directory, BASELINE_FREEZE_FILE);
+  let content: string;
   try {
-    parsed = JSON.parse(readFileSync(manifestPath, "utf8"));
+    content = readFileSync(freezePath, "utf8");
   } catch (error) {
     throw new MigrationPolicyError(
-      `db:migrate: could not read ${manifestPath}; freeze migrations with \`pnpm db:freeze\` before deploying to production.`,
+      `db:migrate: refusing to apply migrations in production before the baseline is frozen.\nRun \`pnpm db:freeze\` and commit packages/database/src/migrations/baseline.sha256 before deploying to production.`,
       error,
     );
   }
-  const manifest = parsed as { version?: unknown; released?: unknown };
-  if (manifest?.version !== 1 || !Array.isArray(manifest.released)) {
+  const { baselineHash, snapshotHash } = parseBaselineFreeze(content, freezePath);
+  const baseline = migrations[0];
+  if (baseline?.tag !== "0000_baseline" || baseline.hash !== baselineHash) {
     throw new MigrationPolicyError(
-      `db:migrate: invalid released migrations manifest at ${manifestPath}.`,
+      `db:migrate: 0000_baseline.sql does not match baseline.sha256.\nRun \`pnpm check:migrations\` before deploying to production.`,
     );
   }
-
-  const released = manifest.released as Partial<ReleasedEntry>[];
-  const unreleased: string[] = [];
-  for (let i = 0; i < migrations.length; i++) {
-    const migration = migrations[i];
-    const entry = released[i];
-    if (!entry || entry.tag !== migration.tag) {
-      unreleased.push(migration.tag);
-      continue;
-    }
-    if (entry.hash !== migration.hash) {
-      throw new MigrationPolicyError(
-        `db:migrate: migration "${migration.tag}" does not match released.json.\nRun \`pnpm check:migrations\` and freeze with \`pnpm db:freeze\` before deploying to production.`,
-      );
-    }
-  }
-  if (unreleased.length > 0) {
+  const snapshotPath = path.join(directory, "meta/0000_snapshot.json");
+  let snapshotBytes: Buffer;
+  try {
+    snapshotBytes = readFileSync(snapshotPath);
+  } catch (error) {
     throw new MigrationPolicyError(
-      `db:migrate: refusing to apply unreleased migration(s) in production: ${unreleased.join(", ")}.\nFreeze them with \`pnpm db:freeze\` and commit packages/database/src/migrations/released.json before deploying to production.`,
+      `db:migrate: missing frozen baseline snapshot at ${snapshotPath}.`,
+      error,
+    );
+  }
+  const actualSnapshotHash = createHash("sha256").update(snapshotBytes).digest("hex");
+  if (actualSnapshotHash !== snapshotHash) {
+    throw new MigrationPolicyError(
+      `db:migrate: meta/0000_snapshot.json does not match baseline.sha256.\nRun \`pnpm check:migrations\` before deploying to production.`,
     );
   }
 }
@@ -214,7 +239,7 @@ export async function runMigrations(input: {
   databaseUrl: string;
   migrationsDirectory: string;
   historyMismatchHint?: string;
-  requireReleased?: boolean;
+  requireFrozenBaseline?: boolean;
 }): Promise<MigrationRunResult> {
   let disconnected = false;
   let failed = false;
@@ -247,8 +272,8 @@ export async function runMigrations(input: {
   try {
     // Snapshot the full migration chain from disk before waiting on the advisory lock.
     const migrations = readMigrations(input.migrationsDirectory);
-    if (input.requireReleased) {
-      assertAllReleased(input.migrationsDirectory, migrations);
+    if (input.requireFrozenBaseline) {
+      assertBaselineFrozen(input.migrationsDirectory, migrations);
     }
     const session = await client.reserve();
     try {
