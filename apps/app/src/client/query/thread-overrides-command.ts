@@ -16,7 +16,7 @@ export type ThreadSetOverridesBody = {
   threadId: string;
   projectId?: string;
   overrides: ThreadOverrides;
-  agent?: CreationAgent;
+  agent?: CreationAgent | null;
 };
 
 export const threadOverridesLane = (threadId: string) => `thread-overrides:${threadId}`;
@@ -28,7 +28,7 @@ export function projectThreadSetup(
 ): {
   overrides: ThreadOverrides;
   boundAgent: BoundAgent;
-  pendingAgent?: AgentSelection;
+  pendingAgent?: AgentSelection | null;
 } {
   let overrides: ThreadOverrides | undefined;
   for (let i = records.length - 1; i >= 0; i--) {
@@ -42,14 +42,14 @@ export function projectThreadSetup(
     const body = record.body as ThreadSetOverridesBody;
     if (body.threadId !== threadId) continue;
     overrides ??= body.overrides;
-    if (body.agent) {
+    if (body.agent !== undefined) {
       return {
         overrides,
         boundAgent: {
-          name: body.agent.name,
-          definitionRevisionId: body.agent.selection.definitionRevisionId,
+          name: body.agent?.name ?? null,
+          definitionRevisionId: body.agent?.selection.definitionRevisionId ?? null,
         },
-        pendingAgent: record.state === "sending" ? body.agent.selection : undefined,
+        pendingAgent: record.state === "sending" ? (body.agent?.selection ?? null) : undefined,
       };
     }
   }
@@ -67,7 +67,8 @@ export function threadOverridesDomain(client: QueryClient): CommandDomain {
         return {
           method: "PATCH",
           path: apiThreadOverridesPath(threadId),
-          body: agent ? { overrides, agent: agent.selection } : { overrides },
+          body:
+            agent === undefined ? { overrides } : { overrides, agent: agent?.selection ?? null },
         };
       },
       onSettled: (record) => {
@@ -78,7 +79,7 @@ export function threadOverridesDomain(client: QueryClient): CommandDomain {
           { queryKey: snapshot },
           { queryKey: binding },
         ];
-        if (projectId && agent) {
+        if (projectId && agent !== undefined) {
           reads.push({ queryKey: projectQueryKeys.threads(projectId), exact: true });
         }
         const startedAt = Date.now();

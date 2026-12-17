@@ -12,7 +12,8 @@ import YAML, {
 } from "yaml";
 import { type TextSplice, textSplice } from "./text-splice";
 
-export type PropertyPath = readonly [string] | readonly [string, string];
+export type PropertyPathSegment = string | number;
+export type PropertyPath = readonly [string, ...PropertyPathSegment[]];
 
 export type PropertyChange =
   | { kind: "set"; path: PropertyPath; value: JsonValue }
@@ -75,23 +76,46 @@ export function spliceYamlBlock(
     if (change.kind === "rename") {
       splice = spliceRename(root, change.from, change.to, emit);
     } else {
-      const [key, child] = change.path;
-      let map = root;
-      let field = key;
-      if (child !== undefined) {
-        const node = pairOf(root, key)?.value;
-        if (!isMap<Node, Node | null>(node)) return null;
-        map = node;
-        field = child;
+      let container: Node | null = root;
+      let valid = true;
+      for (let i = 0; i < change.path.length - 1; i += 1) {
+        const seg = change.path[i];
+        if (typeof seg === "number") {
+          if (!isSeq<Node>(container) || seg < 0 || seg >= container.items.length) {
+            valid = false;
+            break;
+          }
+          container = container.items[seg] ?? null;
+        } else {
+          if (!isMap<Node, Node | null>(container)) {
+            valid = false;
+            break;
+          }
+          container = pairOf(container, seg)?.value ?? null;
+        }
       }
-      splice = splicePair(
-        block,
-        map,
-        field,
-        change.kind === "set" ? change.value : undefined,
-        emit,
-        trailingNewline,
-      );
+      if (!valid) return null;
+      const leaf = change.path[change.path.length - 1];
+      if (typeof leaf === "number") {
+        if (!isSeq<Node>(container)) return null;
+        splice = spliceSeqElement(
+          block,
+          container,
+          leaf,
+          change.kind === "set" ? change.value : undefined,
+          emit,
+        );
+      } else {
+        if (container !== null && !isMap<Node, Node | null>(container)) return null;
+        splice = splicePair(
+          block,
+          container,
+          leaf,
+          change.kind === "set" ? change.value : undefined,
+          emit,
+          trailingNewline && change.path.length === 1,
+        );
+      }
     }
     if (splice) {
       const insert = crlf ? splice.insert.replace(/(?<!\r)\n/g, "\r\n") : splice.insert;
@@ -142,18 +166,64 @@ export function applyPropertyChanges(
       if (change.kind === "remove") wanted.delete(key);
       else wanted.set(key, change.value);
     } else {
-      const [key, child] = change.path;
-      const parent = wanted.get(key);
-      if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) return null;
-      if (parent == null && change.kind === "remove") continue;
-      const childEntries = new Map(Object.entries(parent ?? {}));
-      if (change.kind === "remove") childEntries.delete(child);
-      else childEntries.set(child, change.value);
-      wanted.set(key, Object.fromEntries(childEntries));
+      const [key, ...rest] = change.path;
+      const updated = applyNestedChange(
+        wanted.get(key),
+        rest,
+        change.kind === "set" ? { kind: "set", value: change.value } : { kind: "remove" },
+      );
+      if (updated === INVALID_NESTED) return null;
+      if (updated !== UNCHANGED_NESTED) wanted.set(key, updated);
     }
   }
 
   return wanted;
+}
+
+const INVALID_NESTED = Symbol("invalid-nested");
+const UNCHANGED_NESTED = Symbol("unchanged-nested");
+
+function applyNestedChange(
+  parent: JsonValue | undefined,
+  path: readonly PropertyPathSegment[],
+  op: { kind: "set"; value: JsonValue } | { kind: "remove" },
+): JsonValue | typeof INVALID_NESTED | typeof UNCHANGED_NESTED {
+  const [head, ...tail] = path;
+  if (typeof head === "number") {
+    if (!Array.isArray(parent) || !Number.isInteger(head) || head < 0) return INVALID_NESTED;
+    if (tail.length === 0) {
+      if (op.kind === "remove") {
+        if (head >= parent.length) return INVALID_NESTED;
+        return [...parent.slice(0, head), ...parent.slice(head + 1)];
+      }
+      if (head > parent.length) return INVALID_NESTED;
+      if (head === parent.length) return [...parent, op.value];
+      const next = [...parent];
+      next[head] = op.value;
+      return next;
+    }
+    if (head >= parent.length) return INVALID_NESTED;
+    const nextChild = applyNestedChange(parent[head], tail, op);
+    if (nextChild === INVALID_NESTED || nextChild === UNCHANGED_NESTED) return nextChild;
+    const next = [...parent];
+    next[head] = nextChild;
+    return next;
+  }
+
+  if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) {
+    return INVALID_NESTED;
+  }
+  if (parent == null && op.kind === "remove") return UNCHANGED_NESTED;
+  const entries = new Map<string, JsonValue>(Object.entries(parent ?? {}));
+  if (tail.length === 0) {
+    if (op.kind === "remove") entries.delete(head);
+    else entries.set(head, op.value);
+    return Object.fromEntries(entries);
+  }
+  const nextChild = applyNestedChange(entries.get(head), tail, op);
+  if (nextChild === INVALID_NESTED || nextChild === UNCHANGED_NESTED) return nextChild;
+  entries.set(head, nextChild);
+  return Object.fromEntries(entries);
 }
 
 export function writeFrontmatterProperties(
@@ -232,14 +302,26 @@ function splicePair(
       return appendFlow(flow, `${emitFlow(key)}: ${emitFlow(value)}`);
     }
     if (value === undefined) return null;
-    const at = map?.range?.[1] ?? block.length;
     const encoded = emit(value, indent);
-    const needsLeadingNewline = at > 0 && block[at - 1] !== "\n";
     const line = `${" ".repeat(indent)}${emit(key, 0)}:${encoded.startsWith("\n") ? "" : " "}${encoded}`;
-    const insert = trailingNewline
-      ? `${needsLeadingNewline ? "\n" : ""}${line}\n`
-      : `${needsLeadingNewline ? "\n" : ""}${line}${at < block.length && block[at] !== "\n" ? "\n" : ""}`;
-    return { from: at, to: at, insert };
+    if (map?.range) {
+      // Insert after the map's last content line so any inline comment on it stays attached.
+      const at = beforeNewline(block, lineEnd(block, Math.max(map.range[0], map.range[1] - 1)));
+      const needsLeadingNewline = at > 0 && block[at - 1] !== "\n";
+      const needsTrailingNewline = trailingNewline && at === block.length;
+      return {
+        from: at,
+        to: at,
+        insert: `${needsLeadingNewline ? "\n" : ""}${line}${needsTrailingNewline ? "\n" : ""}`,
+      };
+    }
+    const at = block.length;
+    const needsLeadingNewline = at > 0 && block[at - 1] !== "\n";
+    return {
+      from: at,
+      to: at,
+      insert: `${needsLeadingNewline ? "\n" : ""}${line}${trailingNewline ? "\n" : ""}`,
+    };
   }
 
   const keyStart = pair.key.range?.[0];
@@ -257,6 +339,21 @@ function splicePair(
     if (!colon) return null;
     const startOfLine = lineStart(block, keyStart);
     const end = lineEnd(block, Math.max(at, valueEnd - 1));
+    if (block.slice(startOfLine, keyStart).includes("-")) {
+      // Compact sequence item (`- key: val`) shares its line with `- `.
+      const pairIndex = map?.items.indexOf(pair) ?? -1;
+      const nextPair = pairIndex >= 0 ? map?.items[pairIndex + 1] : undefined;
+      if (nextPair?.key.range) {
+        const between = block.slice(end, nextPair.key.range[0]);
+        if (between.includes("#")) {
+          const trimFrom =
+            keyStart > startOfLine && block[keyStart - 1] === " " ? keyStart - 1 : keyStart;
+          return { from: trimFrom, to: end, insert: "\n" };
+        }
+        return { from: keyStart, to: nextPair.key.range[0], insert: "" };
+      }
+      return { from: keyStart, to: beforeNewline(block, end), insert: "{}" };
+    }
     if (
       !trailingNewline &&
       end === block.length &&
@@ -360,6 +457,78 @@ function removeFlow(
   return { from, to, insert: "" };
 }
 
+function formatBlockSeqItem(encoded: string, indent: number): string {
+  const itemPad = " ".repeat(indent + 2);
+  return encoded.startsWith(`\n${itemPad}`) ? encoded.slice(1 + itemPad.length) : encoded;
+}
+
+function spliceSeqElement(
+  block: string,
+  sequence: YAMLSeq<Node>,
+  index: number,
+  value: JsonValue | undefined,
+  emit: YamlValueEmitter,
+): TextSplice | null {
+  const token = sequence.srcToken;
+  if (!token || !sequence.range) return null;
+
+  if (value !== undefined && index === sequence.items.length) {
+    if (token.type === "flow-collection") {
+      return appendFlow(token, emitFlow(value));
+    }
+    if (token.type === "block-seq") {
+      const at = beforeNewline(
+        block,
+        lineEnd(block, Math.max(sequence.range[0], sequence.range[1] - 1)),
+      );
+      const body = formatBlockSeqItem(emit(value, token.indent), token.indent);
+      return {
+        from: at,
+        to: at,
+        insert: `\n${" ".repeat(token.indent)}- ${body}`,
+      };
+    }
+    return null;
+  }
+
+  if (index < 0 || index >= sequence.items.length) return null;
+  const item = sequence.items[index];
+  const range = item?.range;
+  if (!range) return null;
+
+  if (value === undefined) {
+    if (token.type === "flow-collection") {
+      const cstItem = token.items[index];
+      return cstItem ? removeFlow(block, token, cstItem, range[0], range[1]) : null;
+    }
+    if (token.type === "block-seq") {
+      if (sequence.items.length === 1) return null;
+      const indicator = token.items[index]?.start.find(({ type }) => type === "seq-item-ind");
+      if (!indicator) return null;
+      const from = lineStart(block, indicator.offset);
+      const to = lineEnd(block, Math.max(range[0], beforeNewline(block, range[1]) - 1));
+      if (to === block.length && from > 0 && block[from - 1] === "\n") {
+        const prevEnd = block[from - 2] === "\r" ? from - 2 : from - 1;
+        return { from: prevEnd, to, insert: "" };
+      }
+      return { from, to, insert: "" };
+    }
+    return null;
+  }
+
+  if (token.type === "flow-collection") {
+    return { from: range[0], to: range[1], insert: emitFlow(value) };
+  }
+  if (token.type === "block-seq") {
+    const end = Math.max(range[0], beforeNewline(block, range[1]));
+    const itemCol = range[0] - lineStart(block, range[0]);
+    const baseIndent = Math.max(0, itemCol - 2);
+    const body = formatBlockSeqItem(emit(value, baseIndent), baseIndent);
+    return { from: range[0], to: end, insert: body };
+  }
+  return null;
+}
+
 function spliceSequenceItem(
   block: string,
   sequence: YAMLSeq<Node>,
@@ -368,39 +537,26 @@ function spliceSequenceItem(
 ): TextSplice | null {
   const token = sequence.srcToken;
   if (!token || !sequence.range) return null;
-  // Arrays in the form are edited one chip at a time. Keep every retained item's source.
   const matches = (index: number, value: JsonValue) => {
     const item = sequence.items[index];
-    return isScalar(item) && Object.is(item.value, value);
+    if (!item) return false;
+    if (isScalar(item)) return Object.is(item.value, value);
+    return JSON.stringify(item.toJSON()) === JSON.stringify(value);
   };
   const firstChange = values.findIndex((value, index) => !matches(index, value));
   if (values.length === sequence.items.length + 1 && firstChange === sequence.items.length) {
-    const value = values[firstChange];
-    if (token.type === "flow-collection") return appendFlow(token, emitFlow(value));
-    if (token.type === "block-seq" && (value === null || typeof value !== "object")) {
-      const end = sequence.range[1];
-      const at = beforeNewline(block, end);
-      return {
-        from: at,
-        to: at,
-        insert: `\n${" ".repeat(token.indent)}- ${emit(value, token.indent)}`,
-      };
+    return spliceSeqElement(block, sequence, firstChange, values[firstChange], emit);
+  }
+  if (values.length === sequence.items.length && firstChange !== -1) {
+    if (values.slice(firstChange + 1).every((value, i) => matches(firstChange + 1 + i, value))) {
+      return spliceSeqElement(block, sequence, firstChange, values[firstChange], emit);
     }
+    return null;
   }
   if (values.length + 1 !== sequence.items.length) return null;
   const removed = firstChange === -1 ? values.length : firstChange;
   if (!values.slice(removed).every((value, index) => matches(removed + index + 1, value))) {
     return null;
   }
-  const range = sequence.items[removed]?.range;
-  if (!range) return null;
-  if (token.type === "flow-collection") {
-    const item = token.items[removed];
-    return item ? removeFlow(block, token, item, range[0], range[1]) : null;
-  }
-  if (token.type === "block-seq" && values.length > 0) {
-    const indicator = token.items[removed]?.start.find(({ type }) => type === "seq-item-ind");
-    if (indicator) return { from: lineStart(block, indicator.offset), to: range[2], insert: "" };
-  }
-  return null;
+  return spliceSeqElement(block, sequence, removed, undefined, emit);
 }

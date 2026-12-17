@@ -1,6 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
+import type { Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import {
   NodeViewContent,
@@ -9,7 +11,17 @@ import {
   useEditorState,
 } from "@tiptap/react";
 import { ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import {
   PropertiesForm,
@@ -23,10 +35,119 @@ import { endUndoStep } from "@/core/editor/editor-history";
 import { writeFrontmatterProperties } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { type FrontmatterUiAction, frontmatterUiKey } from "./frontmatter-ui";
+import { RawYamlRepair } from "./RawYamlRepair";
 import { isVisibleReview, reviewChangesKey } from "./review-changes/ReviewChangesExtension";
 import { blockText, type ReviewParagraph } from "./review-changes/review-rows";
 
-export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeViewProps) {
+export type FrontmatterFormProps =
+  | (NodeViewProps & { readOnly?: false })
+  | { editor: Editor; node: ProseMirrorNode; getPos?: () => number | undefined; readOnly: true };
+
+export const FrontmatterFormContext = createContext<ComponentType<FrontmatterFormProps> | null>(
+  null,
+);
+
+export const frontmatterBodyClass = "mt-1 min-w-0 border-b border-border-subtle/70 pb-2.5";
+
+export function FrontmatterDisclosure({
+  open,
+  onToggle,
+  summary,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  summary?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-ink-fill/60 hover:text-foreground max-md:min-h-10 coarse:min-h-10"
+    >
+      <ChevronRight
+        aria-hidden
+        className={cn(
+          "size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+          open && "rotate-90",
+        )}
+      />
+      <span className={cn("shrink-0 font-medium", open && "text-foreground/90")}>
+        <Trans>Properties</Trans>
+      </span>
+      {!open && summary ? (
+        <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">{summary}</span>
+      ) : null}
+    </button>
+  );
+}
+
+export function FrontmatterReferenceView({
+  editor,
+  node,
+}: {
+  editor: Editor;
+  node: ProseMirrorNode;
+}) {
+  const Form = useContext(FrontmatterFormContext);
+  return (
+    <section
+      data-frontmatter-block=""
+      aria-label={t`Properties`}
+      className="@container/frontmatter mb-5 select-none"
+    >
+      {Form ? (
+        <Form editor={editor} node={node} readOnly />
+      ) : (
+        <ReadOnlyChapterFrontmatter text={node.textContent} />
+      )}
+    </section>
+  );
+}
+
+function ReadOnlyChapterFrontmatter({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const read = useMemo(() => readFrontmatter(text), [text]);
+  const keyPreview = useMemo(
+    () => (read.readable ? read.entries.map((entry) => entry.key).join(", ") : ""),
+    [read],
+  );
+  return (
+    <>
+      <FrontmatterDisclosure
+        open={open}
+        onToggle={() => setOpen((current) => !current)}
+        summary={keyPreview}
+      />
+      {open ? (
+        <div className={frontmatterBodyClass}>
+          <PropertiesReviewView beforeText={text} afterText={text} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+export function FrontmatterNodeView(props: NodeViewProps) {
+  const Form = useContext(FrontmatterFormContext);
+  const blockId = typeof props.node.attrs.id === "string" ? props.node.attrs.id : undefined;
+  return (
+    <NodeViewWrapper
+      as="section"
+      contentEditable={false}
+      data-frontmatter-block=""
+      data-block-id={blockId}
+      aria-label={t`Properties`}
+      {...OWN_CONTEXT_MENU_ATTRIBUTES}
+      className="@container/frontmatter mb-5 select-none"
+    >
+      <NodeViewContent as="div" className="hidden" aria-hidden="true" />
+      {Form ? <Form {...props} /> : <ChapterFrontmatterForm {...props} />}
+    </NodeViewWrapper>
+  );
+}
+
+function ChapterFrontmatterForm({ node, editor, getPos, extension }: NodeViewProps) {
   const projectId = (extension.options as { projectId?: string } | undefined)?.projectId;
   const blockId = typeof node.attrs.id === "string" ? node.attrs.id : undefined;
 
@@ -178,42 +299,17 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       : null;
 
   return (
-    <NodeViewWrapper
-      as="section"
-      contentEditable={false}
-      data-frontmatter-block=""
-      data-block-id={blockId}
-      aria-label={t`Properties`}
-      {...OWN_CONTEXT_MENU_ATTRIBUTES}
-      className="@container/frontmatter mb-4 rounded-md border border-border-subtle bg-ink-fill/40 select-none"
-    >
-      <NodeViewContent as="div" className="hidden" aria-hidden="true" />
-      <button
-        type="button"
-        aria-expanded={effectiveOpen}
-        onClick={() => {
+    <>
+      <FrontmatterDisclosure
+        open={effectiveOpen}
+        onToggle={() => {
           if (!showReviewDiff) setOpen((current) => !current);
         }}
-        className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            "size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
-            effectiveOpen && "rotate-90",
-          )}
-        />
-        <span className={cn("shrink-0 font-medium", effectiveOpen && "text-foreground/90")}>
-          <Trans>Properties</Trans>
-        </span>
-        {!effectiveOpen && keyPreview ? (
-          <span className="min-w-0 truncate font-normal text-muted-foreground">{keyPreview}</span>
-        ) : null}
-      </button>
-
+        summary={keyPreview}
+      />
       {effectiveOpen ? (
         <fieldset
-          className="m-0 min-w-0 max-h-72 overflow-y-auto border-0 border-t border-border-subtle px-2.5 py-2 max-md:max-h-none max-md:overflow-visible @max-sm/frontmatter:max-h-none @max-sm/frontmatter:overflow-visible"
+          className={cn("m-0 border-0 p-0", frontmatterBodyClass)}
           onFocus={() => setFormFocused(true)}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -224,9 +320,12 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
           {showReviewDiff ? (
             <PropertiesReviewView beforeText={reviewBeforeText} afterText={node.textContent} />
           ) : !read.readable ? (
-            <p className="px-1 py-1 text-xs text-muted-foreground">
-              <Trans>These properties can't be edited here. An Agent can change them.</Trans>
-            </p>
+            <RawYamlRepair
+              editor={editor}
+              getPos={getPos}
+              text={node.textContent}
+              editable={editable}
+            />
           ) : (
             <PropertiesForm
               editor={editor}
@@ -244,6 +343,6 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
           )}
         </fieldset>
       ) : null}
-    </NodeViewWrapper>
+    </>
   );
 }

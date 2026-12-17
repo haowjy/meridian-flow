@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import {
   DocumentBottomNoticePortal,
-  useHasBottomNoticeHost,
+  useHasDocumentStateSlot,
 } from "@/features/editor/document-state-slot";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useFocusSuccession } from "@/lib/focus-follow";
@@ -21,7 +21,7 @@ export function PageNotice({
   const draftId = page?.documentId === documentId ? page.draftId : null;
   const notice = useDocumentNotice(projectId, documentId, draftId);
   const foot = useRef<HTMLDivElement>(null);
-  const hasHost = useHasBottomNoticeHost();
+  const hasHost = useHasDocumentStateSlot();
   useFocusSuccession(foot, true, pageProse);
 
   const content = (

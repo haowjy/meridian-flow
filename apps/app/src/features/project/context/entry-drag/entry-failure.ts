@@ -5,6 +5,8 @@ import {
   type NoticeSurface,
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
+import type { SidebarSection } from "@/client/project-shell/store";
+import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { DeleteStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
@@ -17,7 +19,7 @@ export type EntryContext = {
   projectId: string;
   actions: EntryActions;
   removal?: Pick<ContextRemovalCoordinator, "beginOwnRemoval"> | null;
-  notice?: { notices: DraftNotices; at: "tree" | "main" } | null;
+  notice?: { notices: DraftNotices; at: "tree" | "main" | SidebarSection } | null;
 };
 
 export function runMove(
@@ -35,6 +37,8 @@ export function ownRemovals(projection: TreeProjection | null, entry: EntryRef):
     (id) => projection.nodes.get(id)?.kind !== "folder",
   );
 }
+
+type TreeDeletion = { undo(): void; onEnd(listener: () => void): void };
 
 export function runDelete(
   context: Omit<EntryContext, "actions">,
@@ -66,18 +70,34 @@ export function runDelete(
   let shown: number | null = null;
   const leaving =
     removal?.beginOwnRemoval(projectId, covered.flat(), (landing) => {
-      if (shown !== null) context.notice?.notices.landed(shown, landing);
+      if (shown !== null && (context.notice?.at === "tree" || context.notice?.at === "main"))
+        context.notice.notices.landed(shown, landing);
     }) ?? null;
-  const steps: DeleteStep[] = [];
+  const steps: { list: TreeActions; step: DeleteStep }[] = [];
   for (const list of new Set(entries.map((item) => item.list))) {
     const mine = entries.filter((item) => item.list === list);
-    steps.push(list.remove(mine.map(({ entry }) => entry.id)));
+    steps.push({ list, step: list.remove(mine.map(({ entry }) => entry.id)) });
   }
-  if (context.notice && entries.length > 0 && (leaving || context.notice.at === "main"))
+  if (!steps.some(({ step }) => step.records.length)) return;
+  const deletion: TreeDeletion = {
+    undo() {
+      for (const { list, step } of steps) list.undoDelete(step);
+    },
+    onEnd(listener) {
+      const standing = new Set(
+        steps.filter(({ step }) => step.records.length).map(({ step }) => step),
+      );
+      for (const step of standing)
+        step.onEnd = () => {
+          if (standing.delete(step) && standing.size === 0) listener();
+        };
+    },
+  };
+  if (context.notice && (leaving || context.notice.at !== "tree"))
     shown = showDeleteNotice(
       context.notice,
       projectId,
-      steps,
+      deletion,
       entries.map(({ entry }) => entry.name),
       leaving,
       covered.flat()[0] ?? "",
@@ -85,31 +105,28 @@ export function runDelete(
 }
 
 function showDeleteNotice(
-  { notices }: NonNullable<EntryContext["notice"]>,
+  { notices, at }: NonNullable<EntryContext["notice"]>,
   projectId: string,
-  steps: readonly DeleteStep[],
+  deletion: TreeDeletion,
   names: readonly string[],
   leaving: string | null,
   documentId: string,
 ): number | null {
-  const surface: NoticeSurface = leaving
-    ? { kind: "page", documentId: leaving, draftId: null }
-    : { kind: "landing" };
-  let id: number | null = null;
-  const standing = new Set(steps);
-  for (const step of steps) {
-    step.onEnd = () => {
-      if (!standing.delete(step) || standing.size > 0 || id === null) return;
-      notices.end(id);
-    };
-  }
-  id = notices.showDelete({
+  const surface: NoticeSurface =
+    at === "tree" || at === "main"
+      ? leaving
+        ? { kind: "page", documentId: leaving, draftId: null }
+        : { kind: "landing" }
+      : { kind: "sidebar", section: at };
+  const id = notices.showDelete({
     projectId,
     draftId: deleteNoticeKey(projectId),
     surface,
     name: names[0] ?? "",
     count: names.length,
+    undo: deletion.undo,
     documentIds: [leaving ?? documentId],
   });
+  if (id !== null) deletion.onEnd(() => notices.end(id));
   return id;
 }

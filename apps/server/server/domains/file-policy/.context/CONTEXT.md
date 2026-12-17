@@ -47,11 +47,16 @@ draft exists yet, so every write path (document tools, tree commands, mini-bash,
 `inContainer`) lands in the draft rather than Live; in No Work or on a
 mount that cannot hold a draft, `ask` denies rather than landing in Live.
 
-A document operation gets its destination from the decision or grant, never
+Live ancestry decides whether a Space file is inside `.mars/`; a draft move
+cannot change its write target. A document operation gets its destination from the decision or grant, never
 by reading live `threads.draft_id`. Once the destination is a draft, no fallback to
-Live: absence in that draft matters. A proposed move between Scratch and
-Space changes folder ancestry but not the content's source and owner until
-Apply. A reader of a fork needs grants to the draft's origin and its document.
+Live: absence in that draft matters. Choose the placement of each move from the
+source and the path it lands at, not the containing folder: a source named
+`.mars` moved into `/` lands in Live even in an array of ordinary draft moves.
+A move across places copies, leaving the source's placement and owner unchanged.
+A proposed move between Scratch and Space changes folder ancestry but not the
+content's source and owner until Apply. A reader of a fork needs grants to the
+draft's origin and its document.
 
 A through-mount read needs access in both Spaces; its edit cap applies to the
 writer and the model. Review may still show pending changes through a

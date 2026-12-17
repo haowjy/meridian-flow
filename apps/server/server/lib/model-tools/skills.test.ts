@@ -3,8 +3,10 @@ import { toolContentText } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import {
+  compilePackage,
   createBoundAgentCatalog,
   createInMemoryAgentRevisionStore,
+  createPackageLevels,
   noLevelFiles,
 } from "../../domains/packages/index.js";
 import { createToolExecutor, createToolRegistry } from "../../domains/runtime/index.js";
@@ -18,17 +20,21 @@ async function reviewerTools() {
   const catalog = createBoundAgentCatalog({
     offeredModels: [],
     store: agentRevisions,
-    levelFiles: noLevelFiles,
-    builtins: [agentFixture()],
+    levels: createPackageLevels({ store: agentRevisions, levelFiles: noLevelFiles }),
     modelFor: (name) => name ?? "fixture-model",
     modelUnavailable: () => [],
   });
+  const { packageRevisionId } = await agentRevisions.installSource(compilePackage(agentFixture()));
+  await agentRevisions.settleSave({ userId: "user-1" }, "", async () => ({
+    value: undefined,
+    publish: { packageRevisionId },
+  }));
   const selection = (await catalog.list("user-1", {})).agents.find(
     (agent) => agent.slug === "fixture-reviewer",
   )?.selection;
   if (!selection) throw new Error("Fixture Reviewer not listed");
   const bound = await catalog.resolvePrimary("user-1", selection);
-  if (!bound.ok) throw new Error("Fixture Reviewer definition missing");
+  if (!bound.ok || !bound.revision) throw new Error("Fixture Reviewer definition missing");
   await agentRevisions.bindThread(THREAD_ID, bound.revision.id, bound.configuration, null);
   const deps = {
     documentView: numberedView,

@@ -7,11 +7,14 @@ edit and where a model write lands. An address identifies a node, not a grant.
 
 ## Agents locations
 
-An Agent level file is a tracked `source` document under `.mars/`, including a name ending in
-`.md`. Copy preserves kind; copying prose or a stored file to an Agent path does not make it an
-Agent. Package status ignores an empty Agent or skill until its room has been saved: its tree
-entry can arrive before its template. Agent level file operations always use Live, even when a
-Work drafts the same path. On update, remove an empty import-owned folder or the next resolve
+Under `.mars/`, a `.md` file is an ordinary Markdown document and every other tracked package
+file is a `source` document (`packageDocumentFilename`). Both keep their literal
+filename in the tree, including extensions. This keeps a Markdown file and a
+resource directory with the same stem independently addressable. The room schema
+is unchanged. Mars, not the document kind, decides
+which Markdown files are Agents or skills, so prose copied to an Agent path is read as one. Package status ignores an empty Agent or skill until its room has been saved: its tree
+entry can arrive before its template. Space and account `.mars/` stay Live in every mode;
+Save, Import, Update, and whole-package Trash publish package revisions. On update, remove an empty import-owned folder or the next resolve
 can read it as a hand-made dependency.
 
 ## Addresses and ownership
@@ -26,7 +29,7 @@ can read it as a hand-made dependency.
   is separate from the Personal Space. Explicit mount aliases use the mount node's Live
   segment; `me` is reserved. Read-only attachments show Live; editable ones may show a
   draft. Mounts hide the target's control folders and its own mounts, including in search
-  and Copy. A standalone Copy into a mount writes Live; a model move across lists copies
+  and Copy. A standalone Copy into a mount writes Live; a model move across places copies
   into the granted destination and leaves the source.
 - Use replayed `segment` to walk or spell an address; use `name` for display. The latter
   already includes the extension. A literal path match wins over an alias regardless of
@@ -40,7 +43,7 @@ can read it as a hand-made dependency.
 Resolve through the unified Context port instead of choosing adapters at the call site.
 Use each document grant's destination to read or write its text, regardless of chat mode or
 the tree path that located it. Only a call without a document decision falls back to the
-source's placement rule. Scratch and uploads are Live. Archived and retained deleted
+address's placement rule. Space `.mars/`, Scratch and uploads are Live. Archived and retained deleted
 owners still resolve, but new joins are read-only. Writes already on their way still
 land in their draft or Scratch. Restore can expose lineage Scratch again: hiding a
 lineage loses authority, not content.
@@ -87,7 +90,7 @@ puts the record, first text and arrival in one transaction. Bind links from the 
 replay actually awarded; never overwrite a file because it already has the requested name.
 A draft-only create seeds the fork over empty Live. The model's receipt shares the tree
 command's transaction. Move, rename and reorder inside one list write no text. A move can
-bring a node back from Trash. Across lists the action is Copy. Chat attachments have no
+bring a node back from Trash. Across places (two lists or Live and Draft) the action is Copy. Chat attachments have no
 tree node or Trash entry.
 
 ## Copy

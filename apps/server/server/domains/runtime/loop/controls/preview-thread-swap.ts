@@ -214,11 +214,9 @@ export async function previewThreadSwap(
     (!!lastSetup &&
       (setup.model !== lastSetup.modelId || (setup.effort ?? null) !== lastSetup.effort));
   const previousWarmSetup =
-    previousWarm && candidateDiffers && lastBake?.agent && previousModel
+    previousWarm && candidateDiffers && lastBake && previousModel
       ? {
-          agentSlug: lastBake.agent.slug,
-          agentName: lastBake.agent.name,
-          definitionRevisionId: lastBake.agent.definitionRevisionId,
+          agent: lastBake.agent ?? null,
           modelId: lastSetup?.modelId ?? previousModel.id,
           modelName:
             deps.offeredModel(lastSetup?.modelId ?? previousModel.id)?.displayName ??

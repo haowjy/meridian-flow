@@ -1,7 +1,7 @@
 import type { CommandDriver, CommandRecord } from "@meridian/command-driver";
 import { matchQuery, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 
-type ReadFilters = Pick<QueryFilters, "queryKey" | "exact">;
+type ReadFilters = Pick<QueryFilters, "queryKey" | "exact" | "predicate">;
 
 /**
  * Settles once every query `filters` match that is on screen has been read from the server since

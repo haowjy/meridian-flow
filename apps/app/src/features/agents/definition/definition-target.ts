@@ -8,8 +8,6 @@ export type DefinitionTarget = {
   slug: string;
   level: "project" | "user";
   levelPath: string;
-  scheme: "space" | "home";
-  treePath: string;
 };
 
 export function definitionTargetOf(scheme: string, path: string): DefinitionTarget | null {
@@ -23,7 +21,5 @@ export function definitionTargetOf(scheme: string, path: string): DefinitionTarg
     slug: file.slug,
     level: at.level,
     levelPath: at.path,
-    scheme,
-    treePath: path,
   };
 }

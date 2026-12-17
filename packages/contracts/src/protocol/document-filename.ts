@@ -82,7 +82,18 @@ export function documentFilenameAt(
     return sourceFilename(leaf);
   const location = agentsLocationOf(address);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
-  return sourceFilename(leaf);
+  return packageDocumentFilename(leaf);
+}
+
+export function packageDocumentFilename(leaf: string): DocumentFilenameResult {
+  const parsed = sourceFilename(leaf);
+  return parsed.ok && hasMarkdownExtension(leaf.trim())
+    ? { ok: true, value: { ...parsed.value, filetype: "markdown" } }
+    : parsed;
+}
+
+export function hasMarkdownExtension(filename: string): boolean {
+  return /\.md$/i.test(filename);
 }
 
 function sourceFilename(leaf: string): DocumentFilenameResult {
@@ -126,7 +137,11 @@ export function entryExtension(entry: {
   filetype?: string | null;
 }): string {
   if (entry.kind === "folder" || entry.kind === "mount") return "";
-  if (entry.kind === "file" || entry.filetype === "source")
+  if (
+    entry.kind === "file" ||
+    entry.filetype === "source" ||
+    (entry.filetype === "markdown" && hasMarkdownExtension(entry.name))
+  )
     return splitExtension(entry.name).extension.toLowerCase();
   const parsed = parseDocumentFilename(entry.name);
   return parsed.ok ? parsed.value.extension : "";
@@ -177,6 +192,14 @@ export function storedFilename(typed: string, row?: NamedRow): StoredFilenameRes
     return parsed.ok
       ? { ok: true, name: typed.trim(), filename: { ...parsed.value, filetype: null } }
       : invalidName(parsed.error.message);
+  }
+  if (row?.filetype === "markdown" && row.extension.toLowerCase() === "md") {
+    const parsed = sourceFilename(typed);
+    if (!parsed.ok) return invalidName(parsed.error.message);
+    const name = hasMarkdownExtension(typed.trim())
+      ? typed.trim()
+      : `${typed.trim()}.${row.extension}`;
+    return { ok: true, name, filename: { ...splitExtension(name), filetype: null } };
   }
   if (row && !row.editable) return fileName(typed, row);
   const parsed = parseDocumentFilename(typed, { sourceExtension: row?.extension });

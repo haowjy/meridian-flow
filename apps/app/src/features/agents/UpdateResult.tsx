@@ -1,46 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { X } from "lucide-react";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { RowWord } from "@/components/app/RowWord";
+import type { AgentsLevel, UpdateImportResponse } from "@meridian/contracts/agents";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { importName, type PackageRef, packageLabel } from "./package-save";
-import type { PackageUpdateEntry, PackageUpdateState } from "./package-update";
-import { FileLink, FileList } from "./ResultLists";
+import { importName } from "./package-reference";
+import { FileLink, GroupedFileChanges, packageRelativePath } from "./ResultLists";
 
-export function UndoUpdate({ pkg, onUndo }: { pkg: PackageRef; onUndo: () => void }) {
-  const label = packageLabel(pkg);
-  return (
-    <RowWord
-      tone="action"
-      word={<Trans>Undo update</Trans>}
-      label={t`Undo update of ${label}`}
-      onAction={onUndo}
-    />
-  );
-}
-
-type AppliedChange = { path: string; kind: "replaced" | "added" | "deleted" };
-
-function appliedChangesOf(entry: PackageUpdateEntry): AppliedChange[] {
-  return [
-    ...entry.replaced.map((path) => ({ path, kind: "replaced" as const })),
-    ...entry.created.map((path) => ({ path, kind: "added" as const })),
-    ...entry.deleted.map((path) => ({ path, kind: "deleted" as const })),
-  ];
-}
-
-function appliedLine({ path, kind }: AppliedChange): string {
-  switch (kind) {
-    case "replaced":
-      return t`${path} updated`;
-    case "added":
-      return t`${path} added`;
-    case "deleted":
-      return t`${path} removed`;
-  }
-}
+type PackageUpdateEntry = Extract<UpdateImportResponse, { ok: true }>["packages"][number];
 
 function appliedSummary(entry: PackageUpdateEntry): string {
   const parts: string[] = [];
@@ -56,98 +21,57 @@ function appliedSummary(entry: PackageUpdateEntry): string {
   return parts.join(", ");
 }
 
-function AppliedFiles({ entry }: { entry: PackageUpdateEntry }) {
+function AppliedFiles({
+  entry,
+  level,
+  onOpenFile,
+}: {
+  entry: PackageUpdateEntry;
+  level: AgentsLevel;
+  onOpenFile: (levelPath: string) => void;
+}) {
+  const toItem = (path: string, openable: boolean) => {
+    const levelPath = path.startsWith(entry.folder) ? path : `${entry.folder}${path}`;
+    return {
+      key: path,
+      label: packageRelativePath(entry.folder, path),
+      onOpen: openable ? () => onOpenFile(levelPath) : undefined,
+    };
+  };
   return (
-    <FileList summary={appliedSummary(entry)}>
-      {appliedChangesOf(entry).map((change) => (
-        <li key={`${change.kind}:${change.path}`} className="wrap-anywhere font-mono">
-          {appliedLine(change)}
-        </li>
-      ))}
-    </FileList>
+    <GroupedFileChanges
+      summary={appliedSummary(entry)}
+      level={level}
+      groups={[
+        { heading: t`Added`, files: entry.created.map((path) => toItem(path, true)) },
+        { heading: t`Changed`, files: entry.replaced.map((path) => toItem(path, true)) },
+        { heading: t`Removed`, files: entry.deleted.map((path) => toItem(path, false)) },
+      ]}
+    />
   );
 }
 
 export function UpdateResult({
-  pkg,
-  state,
-  undoable,
-  onUndo,
-  onDismiss,
+  packages,
+  level,
   onOpenFile,
   onCompareFile,
 }: {
-  pkg: PackageRef;
-  state: PackageUpdateState;
-  undoable: boolean;
-  onUndo: () => void;
-  onDismiss: () => void;
+  packages: PackageUpdateEntry[];
+  level: AgentsLevel;
   onOpenFile: (levelPath: string) => void;
   onCompareFile: (folder: string, levelPath: string) => void;
 }) {
-  if (state.kind === "updating") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        <Trans>Checking for updates…</Trans>
-      </p>
-    );
-  }
-  if (state.kind === "up-to-date") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        <Trans>Up to date</Trans>
-      </p>
-    );
-  }
-  if (state.kind === "failed") {
-    return <InlineErrorRow message={state.message} />;
-  }
-  if (state.kind === "undoing") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        <Trans>Undoing update…</Trans>
-      </p>
-    );
-  }
-  if (state.kind === "undone") {
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        {state.packages.length > 1 ? (
-          plural(state.packages.length, {
-            one: "Update undone in # package.",
-            other: "Update undone in # packages.",
-          })
-        ) : (
-          <Trans>Update undone.</Trans>
-        )}
-      </p>
-    );
-  }
-
   return (
-    <div
-      className="flex flex-col gap-2 rounded-md border border-border-subtle bg-chrome p-2.5 text-xs"
-      data-update-result
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-medium text-foreground">
-          <Trans>Updated</Trans>
-        </p>
-        <div className="flex items-center gap-1">
-          {undoable ? <UndoUpdate pkg={pkg} onUndo={onUndo} /> : null}
-          <IconButton size="sm" label={t`Dismiss`} onClick={onDismiss}>
-            <X aria-hidden />
-          </IconButton>
-        </div>
-      </div>
-      {state.packages.map((entry) => {
+    <div className="flex max-h-80 flex-col gap-2 overflow-y-auto p-1 text-xs" data-update-result>
+      {packages.map((entry) => {
         const keptEdits = [...entry.keptEdited, ...entry.keptNewCollision];
         return (
           <div key={entry.folder} className="flex flex-col gap-1.5">
-            {state.packages.length > 1 ? (
+            {packages.length > 1 ? (
               <p className="font-medium text-muted-foreground">{importName(entry.folder)}</p>
             ) : null}
-            <AppliedFiles entry={entry} />
+            <AppliedFiles entry={entry} level={level} onOpenFile={onOpenFile} />
 
             {keptEdits.length > 0 ? (
               <div className="flex flex-col gap-1">
@@ -156,13 +80,14 @@ export function UpdateResult({
                 </p>
                 <ul className="space-y-1">
                   {keptEdits.map((file) => {
-                    const levelPath = `${entry.folder}${file}`;
+                    const relative = packageRelativePath(entry.folder, file);
+                    const levelPath = `${entry.folder}${relative}`;
                     return (
-                      <li key={file} className="flex items-center justify-between gap-2">
+                      <li key={file} className="flex min-w-0 items-center justify-between gap-2">
                         <FileLink
-                          label={file}
+                          label={relative}
+                          level={level}
                           onOpen={() => onOpenFile(levelPath)}
-                          className="min-w-0 truncate font-mono"
                         />
                         <Button
                           type="button"
@@ -184,19 +109,20 @@ export function UpdateResult({
               <div className="flex flex-col gap-1">
                 <p className="font-medium text-warning-ink">
                   {plural(entry.keptUpstreamRemoved.length, {
-                    one: "# file kept because you edited it (removed upstream)",
-                    other: "# files kept because you edited them (removed upstream)",
+                    one: "# file kept because you edited it (removed from original)",
+                    other: "# files kept because you edited them (removed from original)",
                   })}
                 </p>
                 <ul className="space-y-1">
                   {entry.keptUpstreamRemoved.map((file) => {
-                    const levelPath = `${entry.folder}${file}`;
+                    const relative = packageRelativePath(entry.folder, file);
+                    const levelPath = `${entry.folder}${relative}`;
                     return (
-                      <li key={file}>
+                      <li key={file} className="flex min-w-0">
                         <FileLink
-                          label={file}
+                          label={relative}
+                          level={level}
                           onOpen={() => onOpenFile(levelPath)}
-                          className="truncate font-mono"
                         />
                       </li>
                     );

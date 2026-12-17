@@ -11,6 +11,7 @@ export interface AgentFinding {
   path: (string | number)[];
   message: string;
   dependencyUrl?: string;
+  restrictionLost?: boolean;
 }
 export const agentFindingSchema = z.object({
   file: z.string(),
@@ -19,6 +20,7 @@ export const agentFindingSchema = z.object({
   path: z.array(z.union([z.string(), z.number()])),
   message: z.string(),
   dependencyUrl: z.string().optional(),
+  restrictionLost: z.boolean().optional(),
 }) satisfies z.ZodType<AgentFinding>;
 
 export const shownFindings = <T extends Pick<AgentFinding, "severity">>(
@@ -42,21 +44,18 @@ const packageImportSchema = z.object({
   version: z.string().nullable(),
   commit: z.string(),
   chosen: z.boolean(),
+  uploadName: z.string().optional(),
   requiredBy: z.array(z.string()),
   deleted: z.array(z.string()),
-  undoable: z.boolean(),
 });
 
 export interface AgentPackageStatus {
   level: AgentsLevel;
   folder: string;
   state: AgentPackageState;
-  editDigest: string | null;
   import: z.infer<typeof packageImportSchema> | null;
   savedAt: string | null;
   saveId: string | null;
-  undoneSaveIds: string[];
-  undoable: { saveId: string; at: string; by: "writer" | "ai" } | null;
   changes: AgentFileChange[];
   findings: AgentFinding[];
 }
@@ -64,14 +63,9 @@ export const agentPackageStatusSchema = z.object({
   level: agentsLevelSchema,
   folder: z.string(),
   state: z.enum(["saved", "unsaved", "removed"]),
-  editDigest: z.string().nullable(),
   import: packageImportSchema.nullable(),
   savedAt: z.string().nullable(),
   saveId: z.string().nullable(),
-  undoneSaveIds: z.array(z.string()),
-  undoable: z
-    .object({ saveId: z.string(), at: z.string(), by: z.enum(["writer", "ai"]) })
-    .nullable(),
   changes: z.array(agentFileChangeSchema),
   findings: z.array(agentFindingSchema),
 }) satisfies z.ZodType<AgentPackageStatus>;
@@ -82,6 +76,7 @@ export interface SaveOutcome {
   // Stored chat receipts can still contain "failed".
   outcome: "saved" | "failed" | "unchanged";
   saveId?: string;
+  undo?: { commandId: string; actorId: string };
   changes: AgentFileChange[];
   findings: AgentFinding[];
   kept: string[];
@@ -93,6 +88,7 @@ export const saveOutcomeSchema = z.object({
   folder: z.string(),
   outcome: z.enum(["saved", "failed", "unchanged"]),
   saveId: z.string().optional(),
+  undo: z.object({ commandId: z.uuid(), actorId: z.uuid() }).optional(),
   changes: z.array(agentFileChangeSchema),
   findings: z.array(agentFindingSchema),
   kept: z.array(z.string()),
@@ -105,23 +101,21 @@ export const agentsProjectIdSchema = z
   .refine((value): boolean => isUuid(value), "must be a canonical UUID")
   .toLowerCase();
 
-export const saveAgentsRequestSchema = z.strictObject({
-  projectId: agentsProjectIdSchema.optional(),
-  packages: z.union([
-    z.literal("all"),
-    z.array(z.strictObject({ level: agentsLevelSchema, folder: z.string() })),
-  ]),
-});
-export type SaveAgentsRequest = z.infer<typeof saveAgentsRequestSchema>;
-export const saveAgentsResponseSchema = z.object({ outcomes: z.array(saveOutcomeSchema) });
+export const saveAgentPackageRequestSchema = z
+  .strictObject({
+    projectId: agentsProjectIdSchema.optional(),
+    level: agentsLevelSchema,
+    folder: z.string(),
+    path: z.string().min(1).optional(),
+  })
+  .refine(({ folder, path }) => path === undefined || (path.startsWith(folder) && path !== folder))
+  .refine(({ level, projectId }) => level !== "project" || projectId !== undefined);
 
-export const undoSaveRequestSchema = z.strictObject({
-  projectId: agentsProjectIdSchema.optional(),
-  level: agentsLevelSchema,
-  saveId: z.string().refine((value): boolean => isUuid(value), "must be a canonical UUID"),
+export const undoAgentPackageRequestSchema = z.strictObject({
+  originalCommandId: z.uuid().toLowerCase(),
 });
-export const undoSaveResponseSchema = z.object({
-  undone: z.boolean(),
-  reason: z.enum(["already-undone", "later-save", "not-undoable", "not-found"]).nullable(),
+export const undoAgentPackageResponseSchema = z.object({ changed: z.number(), kept: z.number() });
+export const deleteAgentPackageResponseSchema = z.object({
+  deleted: z.boolean(),
+  removed: z.array(z.string()),
 });
-export type UndoSaveResponse = z.infer<typeof undoSaveResponseSchema>;

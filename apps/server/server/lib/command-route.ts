@@ -1,4 +1,5 @@
 import type { CommandId, ProjectId, UserId } from "@meridian/contracts";
+import { undoAgentPackageResponseSchema } from "@meridian/contracts/agents";
 import {
   COMMAND_CONFLICT_CODE,
   COMMAND_KINDS,
@@ -9,6 +10,11 @@ import {
 } from "@meridian/contracts/commands";
 import { meridianErrorFromSystem } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
+import {
+  isPackageAction,
+  publicPackageAction,
+  type StoredPackageAction,
+} from "../domains/packages/index.js";
 import {
   type CommandEnvelope,
   CommandExistsError,
@@ -26,9 +32,8 @@ export async function handleCommandLookup(
   const id = CommandIdSchema.safeParse(input.commandId);
   if (!id.success) return { status: "none" };
   const found = await store.lookup({ commandId: id.data as CommandId, accountId: input.userId });
-  return found.kind === "stored"
-    ? { status: "stored", kind: found.commandKind, outcome: found.outcome }
-    : { status: "none" };
+  if (found.kind !== "stored") return { status: "none" };
+  return { status: "stored", kind: found.commandKind, outcome: publicOutcome(found) };
 }
 
 export async function handleCommandResolve(
@@ -46,7 +51,28 @@ export async function handleCommandResolve(
     kind: kind as CommandKind,
   });
   if (found.kind !== "stored") return throwCommandConflict();
-  return { commandId, outcome: found.outcome };
+  return { commandId, outcome: publicOutcome(found) };
+}
+
+function publicOutcome(
+  found: Extract<Awaited<ReturnType<CommandStore["lookup"]>>, { kind: "stored" }>,
+) {
+  const { commandKind, outcome } = found;
+  if (outcome.status === "never") return outcome;
+  if (commandKind === "agent_undo") {
+    const { result } = outcome.result as { result: unknown };
+    return {
+      ...outcome,
+      result: undoAgentPackageResponseSchema.parse(result) as typeof outcome.result,
+    };
+  }
+  if (!isPackageAction(commandKind)) return outcome;
+  return {
+    ...outcome,
+    result: publicPackageAction(
+      (outcome.result as unknown as StoredPackageAction).result,
+    ) as typeof outcome.result,
+  };
 }
 
 export function throwCommandConflict(): never {

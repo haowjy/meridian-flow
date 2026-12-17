@@ -1,7 +1,12 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
+import { packageDocumentFilename } from "@meridian/contracts/protocol";
+import {
+  packageMarkdownCodec,
+  serializePackageMarkdown,
+} from "../../../../shared/package-markdown.js";
 import { MAX_PACKAGE_FILE_BYTES } from "../../ports/package-fetcher.js";
 import { isPackagePath } from "../compile-package.js";
-import { type Inspection, MANIFEST_PATH, MARS_VERSION, type Prepared } from "../mars.js";
+import { type Inspection, MANIFEST_PATH, type Prepared } from "../mars.js";
 import { IMPORT_RECORD_PATH } from "./import-record.js";
 
 type ImportFileInput = {
@@ -10,10 +15,6 @@ type ImportFileInput = {
   normalized?: Prepared;
   selection?: readonly string[];
 };
-
-// Bump when buildImportFiles changes which files it stores: Update re-translates an
-// import whose translator differs, even at an unchanged commit.
-export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-1`;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const ROOT_LICENSE_FILE = /^(?:LICENSE|COPYING|NOTICE)[^/]*$/i;
@@ -42,7 +43,10 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     return roots.get("");
   };
 
-  const dropped: { path: string; reason: "non-text" | "too-large" | "unstable-path" }[] = [];
+  const dropped: {
+    path: string;
+    reason: "non-text" | "too-large" | "unstable-path" | "unowned";
+  }[] = [];
   const usablePath = (path: string, source: string) => {
     if (
       isPackagePath(path) &&
@@ -70,8 +74,17 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
 
   const files = new Map<string, string>();
   const directories = new Set<string>();
-  const put = (path: string, text: string) => {
-    files.set(path, text);
+  const put = (path: string, text: string, source: string) => {
+    const filename = packageDocumentFilename(path.slice(path.lastIndexOf("/") + 1));
+    if (!filename.ok || blocked(path)) {
+      dropped.push({ path: source, reason: "unstable-path" });
+      return;
+    }
+    const markdown = filename.value.filetype === "markdown";
+    files.set(
+      path,
+      markdown ? serializePackageMarkdown(packageMarkdownCodec.parse(text).blocks) : text,
+    );
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
       directories.add(path.slice(0, end));
     }
@@ -100,7 +113,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     }
     const text = textOf(source ?? file.output_path, file.normalized_bytes);
     if (text !== undefined && usablePath(file.output_path, source ?? file.output_path)) {
-      put(file.output_path, text);
+      put(file.output_path, text, source ?? file.output_path);
     }
   }
   for (const file of translations) {
@@ -113,12 +126,12 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     const owner = ownerOf(source);
     // Flow writes its own import record; an upstream copy is never stored.
     if (replaced.has(source) || source === IMPORT_RECORD_PATH) continue;
-    if (
-      owner !== undefined
-        ? !selected(owner)
-        : keepOnlySelected && source !== MANIFEST_PATH && !ROOT_LICENSE_FILE.test(source)
-    )
+    if (owner !== undefined) {
+      if (!selected(owner)) continue;
+    } else if (keepOnlySelected && source !== MANIFEST_PATH && !ROOT_LICENSE_FILE.test(source)) {
+      dropped.push({ path: source, reason: "unowned" });
       continue;
+    }
     const text = textOf(source, tree[source]);
     if (text === undefined) continue;
     const root = owner === undefined ? undefined : items.get(owner)?.skill_root;
@@ -127,8 +140,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
       root !== undefined && destination !== undefined && root !== destination
         ? `${destination}/${root ? source.slice(root.length + 1) : source}`
         : source;
-    if (blocked(path)) dropped.push({ path: source, reason: "unstable-path" });
-    else if (usablePath(path, source)) put(path, text);
+    if (usablePath(path, source)) put(path, text, source);
   }
 
   return {

@@ -1,3 +1,4 @@
+import { isAgentPackagePath } from "@meridian/contracts/agents";
 import {
   type NodeKind,
   pathOf,
@@ -8,7 +9,13 @@ import {
   type View,
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
-import { clearTreeFeedback, type DeleteStep, endWhenRestored, rememberTreeStep } from "./tree-undo";
+import {
+  clearTreeFeedback,
+  type DeleteStep,
+  endWhenRestored,
+  rememberTreeStep,
+  undoDelete,
+} from "./tree-undo";
 import { LIVE_VERSION, type TreeVersion } from "./tree-version";
 import type { TreeDestination, TreeView } from "./tree-view";
 
@@ -107,17 +114,30 @@ export class TreeActions {
     return step;
   }
 
+  undoDelete(step: DeleteStep): void {
+    const session = this.session();
+    if (session) undoDelete(session, step, this.actor);
+  }
+
   restore(nodes: readonly string[], into?: TreeDestination): void {
     const made = this.writable();
+    const before = made.replay();
+    const kind = made.session.list.kind;
+    const scheme = kind === "project" ? "space" : kind === "account" ? "home" : undefined;
+    const restorable = nodes.filter((id) => {
+      const node = before.nodes.get(id);
+      return node && !isAgentPackagePath(scheme, pathOf(before, node));
+    });
+    if (!restorable.length) return;
     clearTreeFeedback(made.session);
     made.writer.transact(() => {
-      for (const node of nodes) made.writer.restore(made.view, this.actor, node);
+      for (const node of restorable) made.writer.restore(made.view, this.actor, node);
     });
     if (into)
       made.writer.moveAll(
         made.view,
         this.actor,
-        nodes,
+        restorable,
         this.parentOf(made.replay(), into.parentId),
         into.position,
       );

@@ -1,3 +1,4 @@
+import { mountMode } from "@meridian/contracts/address";
 import { describe, expect, it } from "vitest";
 import { decide, type NodeGrant, skillLevel } from "./policy.js";
 import type {
@@ -101,6 +102,28 @@ describe("file policy", () => {
       ownerGrants.filter(() => principal.accountId === OWNER),
     );
     expect([result.level, result.limitedBy]).toEqual([level, limitedBy]);
+  });
+
+  it.each([
+    [".mars/agents/muse.md", "live"],
+    [".marsx/agents/muse.md", "draft"],
+    ["manuscript/.mars/muse.md", "draft"],
+    ["manuscript/notes.md", "draft"],
+  ])("routes %s to %s when writing to a draft", (path, destination) => {
+    const editing = agent(link("edit", A.id));
+    const principal: Principal = {
+      ...editing,
+      agent: { ...editing.agent!, writeTarget: { draftId: draftOf("a"), handle: null } },
+    };
+    const mount = { kind: "space" as const };
+    const facts = file("space", null, {
+      mount: { ...mount, mode: mountMode({ mount, path }) },
+      draftOwner: ownerFacts(A),
+    });
+    expect(decide(principal, facts, ownerGrants)).toMatchObject({
+      level: "edit",
+      destination: { kind: destination },
+    });
   });
 
   it("routes drafted sources to the agent's Work draft even when its Work archives", () => {

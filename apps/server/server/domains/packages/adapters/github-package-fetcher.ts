@@ -147,30 +147,18 @@ export function createGithubPackageFetcher(
     return current.sha;
   }
 
-  async function resolve(
-    parsed: GithubSource,
-    budget: FetchBudget,
-  ): Promise<{ ref: string | null; commit: string; path: string[] }> {
+  async function resolveSubpath(url: string, budget: FetchBudget): Promise<string> {
+    const parsed = parseGithubUrl(url);
     const { owner, repo, segments } = parsed;
-    if (segments.length === 0) {
-      const head = await api<{ sha: string }>(`/repos/${owner}/${repo}/commits/HEAD`, budget);
-      return { ref: null, commit: head.sha, path: [] };
-    }
+    if (segments.length <= 1) return "";
     const first = segments[0] as string;
     const heads = await matchingRefs(parsed, "heads", first, budget);
     const tags = await matchingRefs(parsed, "tags", first, budget);
     for (let length = segments.length; length >= 1; length -= 1) {
       const name = segments.slice(0, length).join("/");
-      const object = heads.get(name) ?? tags.get(name);
-      if (object) {
-        return {
-          ref: name,
-          commit: await peel(parsed, object, budget),
-          path: segments.slice(length),
-        };
-      }
+      if (heads.has(name) || tags.has(name)) return segments.slice(length).join("/");
     }
-    if (SHA.test(first)) return { ref: first, commit: first, path: segments.slice(1) };
+    if (SHA.test(first)) return segments.slice(1).join("/");
     throw new PackageFetchError(
       "ref-not-found",
       `No branch or tag of ${owner}/${repo} starts the path ${segments.join("/")}`,
@@ -200,6 +188,7 @@ export function createGithubPackageFetcher(
   }
 
   return {
+    resolveSubpath,
     async listTags(url, budget) {
       const { owner, repo } = parseGithubUrl(url);
       const rows: { tag: string; commit: string }[] = [];
@@ -231,13 +220,10 @@ export function createGithubPackageFetcher(
         return peel(parsed, tag.object, budget);
       }
     },
-    async fetchTree({ url, pin }: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
+    async fetchTree({ url, revision }: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
       const parsed = parseGithubUrl(url);
-      const resolved = pin
-        ? { ref: pin.ref, commit: pin.commit, path: pin.path.split("/") }
-        : await resolve(parsed, budget);
-      const path = normalizeSegments(resolved.path.join("/"), "The URL path");
-      const at = resolved.commit;
+      const path = normalizeSegments(revision.path, "The URL path");
+      const at = revision.commit;
       if (!SHA.test(at)) throw new PackageFetchError("bad-url", `Not a full commit SHA: ${at}`);
       const { files, dropped, sawFile } = await download(parsed, at, path, budget);
       if (files.size === 0 && dropped.length === 0 && path.length > 0) {
@@ -251,7 +237,7 @@ export function createGithubPackageFetcher(
       return {
         commit: at,
         repo: `${parsed.owner}/${parsed.repo}`,
-        ref: resolved.ref,
+        version: revision.version,
         path: path.join("/"),
         files: Object.fromEntries(files),
         dropped,

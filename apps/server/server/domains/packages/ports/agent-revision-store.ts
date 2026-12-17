@@ -19,13 +19,7 @@ export interface PackageSave {
   packageRevisionId: string | null;
   contentDigest: string | null;
   createdAt: Date;
-  undoneSaveId: string | null;
-  hasPrevious: boolean;
   savedBy: "writer" | "ai";
-}
-
-export interface LatestSave extends PackageSave {
-  undoneSaveIds: string[];
 }
 
 export interface AgentRevision {
@@ -57,12 +51,6 @@ export interface AgentRevisionStore {
   installSource(
     pkg: CompiledPackage,
   ): Promise<{ packageRevisionId: string; definitions: CatalogRevision[] }>;
-  savePackage(
-    owner: SaveOwner,
-    folder: string,
-    packageRevisionId: string | null,
-    metadata?: { savedBy?: "writer" | "ai"; undoneSaveId?: string },
-  ): Promise<PackageSave>;
   settleSave<T>(
     owner: SaveOwner,
     folder: string,
@@ -72,23 +60,10 @@ export interface AgentRevisionStore {
         packageRevisionId: string | null;
         contentDigest?: string | null;
         savedBy?: "writer" | "ai";
-        undoneSaveId?: string;
       };
     }>,
   ): Promise<{ value: T; row?: PackageSave }>;
-  readSaved(owner: SaveOwner): Promise<LatestSave[]>;
-  undoSave(
-    owner: SaveOwner,
-    saveId: string,
-    restore: (undone: PackageSave, target: PackageSave | null) => Promise<void>,
-  ): Promise<
-    | {
-        current: PackageSave;
-        undone: PackageSave | null;
-        reason?: "already-undone" | "later-save" | "not-undoable";
-      }
-    | undefined
-  >;
+  readSaved(owner: SaveOwner): Promise<PackageSave[]>;
   readSavedRevision(
     userId: string,
     projectId: string | undefined,

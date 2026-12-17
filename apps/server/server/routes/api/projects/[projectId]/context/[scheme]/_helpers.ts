@@ -110,7 +110,7 @@ export async function resolveContextRoute(
         mount: { kind: "scratch", mode: "edit" },
         owner: { scope: "lineage", projectId, rootThreadId },
       }
-    : await containerTarget(app.workRepo, { projectId, userId, scheme, workId, chatId });
+    : await containerTarget(app.workRepo, { projectId, userId, scheme, path: "", workId, chatId });
   const edit = async <T>(targets: readonly FileTarget[], operation: () => Promise<T>) => {
     const grants = [];
     for (const target of targets) {

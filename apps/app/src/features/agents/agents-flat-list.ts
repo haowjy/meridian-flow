@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import {
   type AgentFileStatus,
   type AgentFiles,
-  type AgentLevel,
   type AgentPackageStatus,
   type AgentsLevel,
   agentsFileOf,
@@ -12,16 +11,16 @@ import {
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { findingSentence } from "./findings";
-import { importName, packageFolderOf, packageTitleOf, statusOf } from "./package-save";
+import { importName, packageFolderOf, packageTitleOf, statusOf } from "./package-reference";
 
-export type FlatAgentRowState = "clean" | "last-good-error" | "unavailable" | "hidden";
+export type FlatAgentRowState = "clean" | "last-good-error" | "unavailable";
 
 export type FlatAgentRow = {
   key: string;
   kind: "agent" | "skill";
   slug: string;
-  level: AgentLevel;
-  scheme: ProjectContextTreeScheme | null;
+  level: AgentsLevel;
+  scheme: ProjectContextTreeScheme;
   path: string;
   folder: string;
   packageTitle: string;
@@ -30,30 +29,16 @@ export type FlatAgentRow = {
   pkgStatus: AgentPackageStatus | undefined;
   unsaved: boolean;
   state: FlatAgentRowState;
-  hiddenBy: AgentLevel | null;
   errorMessages: string[];
   collisionLabel: string | null;
 };
 
-export function scopeLabelOf(level: AgentLevel): string {
+export function scopeLabelOf(level: AgentsLevel): string {
   switch (level) {
     case "project":
-      return t`This project`;
+      return t`This Space`;
     case "user":
-      return t`All projects`;
-    case "builtin":
-      return t`Flow`;
-  }
-}
-
-export function hiddenBySentence(slug: string, by: AgentLevel): string {
-  switch (by) {
-    case "project":
-      return t`Replaced by ${slug} in this project`;
-    case "user":
-      return t`Replaced by ${slug} in all projects`;
-    case "builtin":
-      return t`Replaced by ${slug} in Flow`;
+      return t`All my Spaces`;
   }
 }
 
@@ -65,10 +50,9 @@ function fileNameOf(row: Pick<FlatAgentRow, "kind" | "path">): string {
   return parts[parts.length - 1] ?? row.path;
 }
 
-const LEVEL_ORDER: Record<AgentLevel, number> = {
+const LEVEL_ORDER: Record<AgentsLevel, number> = {
   project: 0,
   user: 1,
-  builtin: 2,
 };
 
 function makeRow({
@@ -83,37 +67,34 @@ function makeRow({
 }: {
   kind: "agent" | "skill";
   slug: string;
-  level: AgentLevel;
-  scheme: ProjectContextTreeScheme | null;
+  level: AgentsLevel;
+  scheme: ProjectContextTreeScheme;
   path: string;
   treeFile: TreeFile | null;
   fileStatus: AgentFileStatus | null;
   files: AgentFiles | null;
 }): FlatAgentRow {
-  const folder = level === "builtin" ? "" : packageFolderOf(path);
-  const pkgStatus = level === "builtin" ? undefined : statusOf(files?.packages, { level, folder });
-  const packageTitle = level === "builtin" ? t`Flow` : packageTitleOf({ level, folder }, pkgStatus);
-  const relPath = level === "builtin" ? path : path.slice(folder.length);
+  const folder = packageFolderOf(path);
+  const pkgStatus = statusOf(files?.packages, { level, folder });
+  const packageTitle = packageTitleOf({ level, folder }, pkgStatus);
+  const relPath = path.slice(folder.length);
   const fileErrors = (pkgStatus?.findings ?? []).filter(
     (finding) => finding.severity === "error" && finding.file === relPath,
   );
   const hasFileError = fileErrors.length > 0;
   const unsaved =
-    level !== "builtin" &&
-    (fileStatus?.change != null ||
-      Boolean(
-        pkgStatus?.changes.some((change) => change.path === path && change.change !== "deleted"),
-      ) ||
-      hasFileError ||
-      (files !== null && fileStatus === null));
+    fileStatus?.change != null ||
+    Boolean(
+      pkgStatus?.changes.some((change) => change.path === path && change.change !== "deleted"),
+    ) ||
+    hasFileError ||
+    (files !== null && fileStatus === null);
 
   let state: FlatAgentRowState = "clean";
   if (fileStatus?.unavailableReasons.length || (hasFileError && !fileStatus?.saved)) {
     state = "unavailable";
   } else if (hasFileError && fileStatus?.saved) {
     state = "last-good-error";
-  } else if (fileStatus?.hiddenBy) {
-    state = "hidden";
   }
 
   const errorMessages = [
@@ -135,7 +116,6 @@ function makeRow({
     pkgStatus,
     unsaved,
     state,
-    hiddenBy: fileStatus?.hiddenBy ?? null,
     errorMessages,
     collisionLabel: null,
   };
@@ -195,7 +175,7 @@ function allUnique(values: readonly string[]): boolean {
 function assignCollisionLabels(rows: FlatAgentRow[]): void {
   const groups = new Map<string, FlatAgentRow[]>();
   for (const row of rows) {
-    const key = row.slug.toLowerCase();
+    const key = `${row.kind}:${row.slug.toLowerCase()}`;
     const list = groups.get(key);
     if (list) list.push(row);
     else groups.set(key, [row]);
@@ -259,26 +239,10 @@ export function buildFlatAgentRows({
     statusByKey.set(`${file.level}:${file.path}`, file);
   }
 
-  const builtins = (files?.files ?? [])
-    .filter((file) => file.level === "builtin")
-    .map((file) =>
-      makeRow({
-        kind: file.kind,
-        slug: file.slug,
-        level: "builtin",
-        scheme: null,
-        path: file.path,
-        treeFile: null,
-        fileStatus: file,
-        files,
-      }),
-    );
-
   const rows: FlatAgentRow[] = [
     ...collectLevelRows("project", projectTree, statusByKey, files),
     ...collectLevelRows("user", userTree, statusByKey, files),
-    ...builtins,
-  ];
+  ].filter(({ fileStatus }) => !fileStatus?.hiddenBy);
 
   rows.sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "agent" ? -1 : 1;

@@ -222,18 +222,18 @@
           "primaryKey": false,
           "notNull": false
         },
-        "undone_save_id": {
-          "name": "undone_save_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "saved_by": {
           "name": "saved_by",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'writer'"
+        },
+        "trash_delete_id": {
+          "name": "trash_delete_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "seq": {
           "name": "seq",
@@ -4101,6 +4101,34 @@
           ],
           "isUnique": false,
           "where": "\"commands\".\"thread_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commands_undo_origin": {
+          "name": "commands_undo_origin",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"outcome\"->'result'->>'undid')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"commands\".\"outcome\"->'result'->>'undid' IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

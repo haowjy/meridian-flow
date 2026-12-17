@@ -23,7 +23,7 @@ stateDiagram-v2
   never --> sending: retry, new sendId; same place only while nothing later in its lanes was sent
   never --> [*]: dismissed, or after 30 days
   done --> done: observed, once a read of the domain's data that started after it settled returns
-  done --> [*]: observed and a minute old
+  done --> [*]: dismissed or observed and a minute old if not retained
 ```
 
 - **Saved before it is shown.** `submit` resolves when the append commits; the domain projects
@@ -50,7 +50,10 @@ stateDiagram-v2
 - **The app can hold delivery** (`held`) while a reload is on its way so in-flight requests finish
   and queued records wait for the reloaded tab.
 - **Retention is by obligation.** A `done` record stays until a domain read observes it, then a
-  minute so other tabs react; a `never` stays until dismissed or retried.
+  minute so other tabs react; a `never` stays until dismissed, retried or expired.
+  A kind can retire older terminal records as part of settlement. A retired
+  record can still project over stale reads in an open tab but cannot supply
+  a result or a new action.
 - **Every tab runs `onSettled` once per record it sees settle**, so it must be safe to run twice.
   A tab sees every settled record still in the journal as it opens, so a domain that reads its
   data again per record makes that many requests on each load. A record settled before the tab

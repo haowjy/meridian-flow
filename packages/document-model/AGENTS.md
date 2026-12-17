@@ -36,7 +36,7 @@ Shared Loro document shape. No ProseMirror at runtime; callers supply a
 - A removal and its order key share one slot: a second map would let Undo
   delete the record while leaving the removal. Record only the topmost
   removed block and the state versions (not oplog versions) it saw. Never
-  re-key a removed block while reordering siblings. Press removals don't
+  re-key a removed block while reordering siblings. Press and package-merge removals don't
   keep the caret, but unread typing can still answer them.
 - Undo uses [`take-back.ts`](src/take-back.ts) in every surface. Keep each edit's original
   `Edit.read` through every Undo and Redo; taking it again would let Redo

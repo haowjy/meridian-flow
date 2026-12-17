@@ -31,7 +31,7 @@ export function useThreadSetup(
 export function useSetThreadSetup(
   threadId: string,
   projectId?: string,
-): (next: { overrides: ThreadOverrides; agent?: CreationAgent }) => void {
+): (next: { overrides: ThreadOverrides; agent?: CreationAgent | null }) => void {
   const driver = useCommandDriver();
   const isCreated = useCheckThreadCreated();
   return useCallback(
@@ -41,7 +41,7 @@ export function useSetThreadSetup(
         threadId,
         ...(projectId ? { projectId } : {}),
         overrides,
-        ...(agent ? { agent } : {}),
+        ...(agent !== undefined ? { agent } : {}),
       };
       void submitCommand(driver, {
         kind: THREAD_SET_OVERRIDES_KIND,

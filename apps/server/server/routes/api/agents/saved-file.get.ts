@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   if (!file.success) throw createError({ statusCode: 400, message: "level and path are required" });
   if (projectId)
     await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
-  const text = await app.agentCatalog.savedFile(user.userId, { projectId, ...file.data });
+  const text = await app.packageWorkspace.savedFile(user.userId, { projectId, ...file.data });
   if (text === undefined) throw createError({ statusCode: 404, message: "No saved file there" });
   return { text };
 });

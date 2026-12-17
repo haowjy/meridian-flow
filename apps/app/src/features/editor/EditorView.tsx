@@ -2,7 +2,7 @@ import type { Filetype, TrackedSchemaType } from "@meridian/contracts/protocol";
 import { PaintCapture, PaintScope } from "@/components/app/PaintHold";
 import type { DocumentSession } from "@/core/editor/document-session";
 import { type EditorMountIdentity, editorMountKey } from "@/core/editor/mounted-editor";
-import { useDraftReview } from "@/features/draft-review/DraftReviewProvider";
+import { useOptionalDraftReview } from "@/features/draft-review/DraftReviewProvider";
 import { type EditorSurfaceOptions, PendingEditorShell, SessionEditor } from "./SessionEditor";
 
 export type EditorViewProps = Omit<EditorSurfaceOptions, "held"> & {
@@ -21,12 +21,12 @@ export type EditorViewProps = Omit<EditorSurfaceOptions, "held"> & {
 };
 
 export function EditorView(props: EditorViewProps) {
-  const { controller } = useDraftReview();
+  const draftReview = useOptionalDraftReview();
   const session = props.session ?? null;
   const identity: EditorMountIdentity = {
     documentId: props.documentId,
     projectId: props.projectId,
-    viewingOwner: controller.draftId || undefined,
+    viewingOwner: draftReview?.controller.draftId || undefined,
     schemaType: props.schemaType ?? "document",
     filetype: props.filetype,
     collaborationDecorations: props.showCollaborationDecorations ?? true,
@@ -53,10 +53,8 @@ export function EditorView(props: EditorViewProps) {
                 active: props.active,
                 ariaLabel: props.ariaLabel,
                 localContentReady: props.localContentReady,
-                fold: props.fold,
-                bodyStyle: props.bodyStyle,
+                paintPending: props.paintPending,
                 lead: props.lead,
-                extraNotices: props.extraNotices,
                 onEditor: props.onEditor,
               }}
               session={session}

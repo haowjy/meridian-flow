@@ -8,10 +8,13 @@ import * as schema from "@meridian/database/schema";
 import postgres from "postgres";
 import { createDrizzleAgentRevisionStore } from "../../../../apps/server/server/domains/packages/adapters/drizzle-agent-revision-store.ts";
 import { resolveAgentConfiguration } from "../../../../apps/server/server/domains/packages/domain/agent-configuration.ts";
-import { createBoundAgentCatalog } from "../../../../apps/server/server/domains/packages/domain/bound-agent-catalog.ts";
 import { compilePackage } from "../../../../apps/server/server/domains/packages/domain/compile-package.ts";
-import { generalAgentSource } from "../../../../apps/server/server/domains/packages/domain/default-package-seeding.ts";
 import { GRAMMAR_VERSION } from "../../../../apps/server/server/domains/packages/domain/mars.ts";
+import {
+  createBoundAgentCatalog,
+  createPackageLevels,
+  createPackageWorkspace,
+} from "../../../../apps/server/server/domains/packages/index.js";
 import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.ts";
 import { createInMemoryLevelFiles } from "../../../../apps/server/server/test-support/in-memory-level-files.ts";
 import {
@@ -58,14 +61,19 @@ const db = createDb(scratch.url, { max: 4 });
 const raw = postgres(scratch.url, { max: 1 });
 const store = createDrizzleAgentRevisionStore(db);
 const levels = createInMemoryLevelFiles();
-const general = generalAgentSource("fixture-model");
-const catalog = createBoundAgentCatalog({
+const packageLevels = createPackageLevels({ store, levelFiles: levels });
+const models = {
   offeredModels: [],
-  store,
-  levelFiles: levels,
-  builtins: [general],
-  modelFor: (name) => name ?? "fixture-model",
+  modelFor: (name?: string) => name ?? "fixture-model",
   modelUnavailable: () => [],
+};
+const catalog = createBoundAgentCatalog({ ...models, store, levels: packageLevels });
+const workspace = createPackageWorkspace({
+  models,
+  modelsForUser: async () => models,
+  store,
+  levels: packageLevels,
+  levelFiles: levels,
 });
 
 const failures: string[] = [];
@@ -87,9 +95,11 @@ function publish(files: Record<string, string>) {
   return name;
 }
 const savePackage = async (folder: string) => {
-  const [outcome] = await catalog.savePackages(USER, {
-    packages: [{ level: "user", folder }],
-  });
+  const {
+    response: {
+      outcomes: [outcome],
+    },
+  } = await workspace.savePackage(USER, { level: "user", folder });
   assert.ok(outcome, "nothing to save");
   return outcome;
 };
@@ -128,41 +138,35 @@ try {
     createdByUserId: USER,
   });
 
-  await check(
-    "General is built in; the saved fixture's writer and read-only reviewer can bind",
-    async () => {
-      await store.installSource(compilePackage(general));
-      await publishSaved(agentFixture().files);
-      for (const [slug, level] of [
-        ["general", "builtin"],
-        ["fixture-reviewer", "user"],
-        ["fixture-writer", "user"],
-      ] as const) {
-        const item = await listed(slug);
-        assert.equal(item.level, level);
-        assert.ok(item.selection, `${slug} has no selection`);
-        const row = await store.readCatalogRevision(item.selection.definitionRevisionId);
-        assert.ok(row?.definition, `${slug} has no definition`);
-        assert.deepEqual(shownFindings(row.diagnostics), [], `${slug} has diagnostics`);
-        assert.ok(await store.readRevision(row.id));
-      }
-      await resolved("general");
-      assert.equal((await resolved("fixture-reviewer")).permission, "read");
-      const writer = await resolved("fixture-writer");
-      assert.deepEqual(
-        writer.namedTargets.map((target) => target.name),
-        ["fixture-reviewer"],
-      );
-      const revision = await store.readRevision(writer.namedTargets[0].definitionRevisionId);
-      assert.ok(revision, "the named reviewer is not readable");
-      const configuration = resolveAgentConfiguration({
-        revision,
-        names: writer.agents,
-        model: "fixture-model",
-      });
-      assert.equal(configuration.permission, "read");
-    },
-  );
+  await check("The saved fixture's writer and read-only reviewer can bind", async () => {
+    await publishSaved(agentFixture().files);
+    for (const [slug, level] of [
+      ["fixture-reviewer", "user"],
+      ["fixture-writer", "user"],
+    ] as const) {
+      const item = await listed(slug);
+      assert.equal(item.level, level);
+      assert.ok(item.selection, `${slug} has no selection`);
+      const row = await store.readCatalogRevision(item.selection.definitionRevisionId);
+      assert.ok(row?.definition, `${slug} has no definition`);
+      assert.deepEqual(shownFindings(row.diagnostics), [], `${slug} has diagnostics`);
+      assert.ok(await store.readRevision(row.id));
+    }
+    assert.equal((await resolved("fixture-reviewer")).permission, "read");
+    const writer = await resolved("fixture-writer");
+    assert.deepEqual(
+      writer.namedTargets.map((target) => target.name),
+      ["fixture-reviewer"],
+    );
+    const revision = await store.readRevision(writer.namedTargets[0].definitionRevisionId);
+    assert.ok(revision, "the named reviewer is not readable");
+    const configuration = resolveAgentConfiguration({
+      revision,
+      names: writer.agents,
+      model: "fixture-model",
+    });
+    assert.equal(configuration.permission, "read");
+  });
 
   type Unavailable = { name: string; files: (slug: string) => Record<string, string> };
   const alone =
@@ -280,7 +284,7 @@ try {
       const slug = `u${index}`;
       const name = publish(entry.files(slug));
       const outcome = await savePackage(`packages/${name}/`);
-      const files = await catalog.files(USER, {});
+      const files = await workspace.files(USER, {});
       const file = files.files.find((item) => item.slug === slug && item.level === "user");
       const status = files.packages.find(
         (item) => item.level === "user" && item.folder === `packages/${name}/`,
@@ -304,7 +308,7 @@ try {
         const item = await listed(slug);
         assert.ok(item.selection, "no selection");
         const bound = await catalog.resolvePrimary(USER, item.selection);
-        assert.ok(bound.ok);
+        assert.ok(bound.ok && bound.revision);
         return;
       }
       assert.ok(file, "the files don't list it");
@@ -494,7 +498,7 @@ try {
       assert.equal(outcome.outcome, "saved");
       assert.deepEqual(outcome.kept, ["mars.toml"]);
       assert.equal((await resolved("mf1")).model, "edited-model");
-      const status = (await catalog.files(USER, {})).packages.find(
+      const status = (await workspace.files(USER, {})).packages.find(
         (item) => item.folder === `packages/${name}/`,
       );
       assert.equal(status?.state, "unsaved");
@@ -531,7 +535,7 @@ try {
     const item = await listed("keep1");
     assert.ok(item.selection);
     const bound = await catalog.resolvePrimary(USER, item.selection);
-    assert.ok(bound.ok);
+    assert.ok(bound.ok && bound.revision);
     assert.equal(
       await store.bindThread(THREAD, bound.revision.id, bound.configuration, null),
       true,
@@ -542,7 +546,7 @@ try {
     assert.equal((await resolved("keep1")).model, "second-model");
     assert.equal((await store.readThreadBinding(THREAD))?.revision?.id, bound.revision.id);
     const again = await catalog.resolvePrimary(USER, item.selection);
-    assert.ok(again.ok);
+    assert.ok(again.ok && again.revision);
     assert.notEqual(again.revision.id, bound.revision.id);
     assert.equal(again.configuration.model, "second-model");
   });
@@ -562,13 +566,16 @@ try {
         (row) => row.slug === "b1",
       );
       assert.ok(old);
-      await store.savePackage({ userId: USER }, "packages/old-reader/", old.packageRevisionId);
+      await store.settleSave({ userId: USER }, "packages/old-reader/", async () => ({
+        value: undefined,
+        publish: { packageRevisionId: old.packageRevisionId },
+      }));
       levels.write("user", "packages/old-reader/agents/unrelated.md", agent("Unrelated"));
       const reached = await catalog.resolvePrimary(USER, {
         slug: "b1",
         definitionRevisionId: old.id,
       });
-      assert.ok(reached.ok);
+      assert.ok(reached.ok && reached.revision);
       assert.equal(reached.revision.grammarVersion, GRAMMAR_VERSION);
       assert.notEqual(reached.revision.id, old.id);
       assert.equal(reached.revision.packageRevisionId, old.packageRevisionId);
@@ -576,19 +583,19 @@ try {
   );
 
   await check(
-    "a saved Agent of a level hides the built-in of its name, and a later edit with an error leaves its saved version in use",
+    "an edit with an error leaves the saved version in use until deletion is saved",
     async () => {
       levels.write("user", "agents/general.md", agent("General", "tools: {edit: deny}\n"));
       assert.equal((await savePackage("")).outcome, "saved");
       const item = await listed("general");
       assert.equal(item.level, "user");
-      assert.deepEqual(item.shadows, ["builtin"]);
+      assert.deepEqual(item.shadows, []);
       levels.write("user", "agents/general.md", "---\nname: [x\n---\n");
       const kept = await savePackage("");
       assert.deepEqual(kept.kept, ["agents/general.md"]);
       assert.deepEqual(kept.leftOut, []);
       assert.equal(kept.outcome, "unchanged");
-      const edited = await catalog.files(USER, {});
+      const edited = await workspace.files(USER, {});
       assert.equal(
         edited.packages.find((item) => item.level === "user" && !item.folder)?.state,
         "unsaved",
@@ -603,7 +610,7 @@ try {
       assert.deepEqual(out.unavailableReasons, []);
       levels.remove("user", "agents/general.md");
       assert.equal((await savePackage("")).outcome, "saved");
-      assert.equal((await listed("general")).level, "builtin");
+      assert.ok(!(await catalog.list(USER, {})).agents.some((item) => item.slug === "general"));
     },
   );
 

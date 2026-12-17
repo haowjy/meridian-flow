@@ -22,7 +22,6 @@ import type { DocumentSession } from "./document-session";
 import type { AtReferenceCatalog } from "./extensions/at-reference";
 import type { ReferenceDropOptions } from "./extensions/reference-drop";
 import type { SlashCommandCatalog } from "./extensions/slash";
-import { refreshSourcePrefixFold, type SourcePrefixFold } from "./extensions/source-prefix-fold";
 import type { WikilinkPasteCatalog } from "./links";
 import { gateCaretPresence } from "./local-presence";
 import { markEditorTarget } from "./reading-position-navigation";
@@ -51,7 +50,6 @@ export type EditorSurfaceOptions = {
   editable: boolean;
   editorProps: NonNullable<EditorOptions["editorProps"]>;
   publishPresence: boolean;
-  fold?: SourcePrefixFold | null;
 };
 
 export function editorMountKey(identity: EditorMountIdentity): string {
@@ -90,7 +88,6 @@ export function useMountedEditor({
   referenceDropRef.current = referenceDrop;
   const wikilinkPasteCatalogRef = useRef(wikilinkPasteCatalog);
   wikilinkPasteCatalogRef.current = wikilinkPasteCatalog;
-  const foldRef = useRef(surface.fold ?? null);
   const publishPresenceRef = useRef(surface.publishPresence);
   publishPresenceRef.current = surface.publishPresence;
   // Frozen on first render: identity is constant for the mount by construction
@@ -104,7 +101,6 @@ export function useMountedEditor({
       presence: caretGate.presence,
       schemaType: identity.schemaType,
       filetype: identity.filetype,
-      fold: () => foldRef.current,
       assetRenderContext: { projectId: identity.projectId, owner: identity.viewingOwner },
       showCollaborationDecorations: identity.collaborationDecorations,
       user,
@@ -175,14 +171,6 @@ export function useMountedEditor({
     editor.setOptions({ ...options, editable: editor.isEditable });
     editor.setEditable(surface.editable, false);
   }, [editor, options, surface.editable]);
-
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    const fold = surface.fold ?? null;
-    if (foldRef.current === fold) return;
-    foldRef.current = fold;
-    refreshSourcePrefixFold(editor);
-  }, [editor, surface.fold]);
 
   return editor;
 }

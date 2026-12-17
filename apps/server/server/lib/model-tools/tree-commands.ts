@@ -7,6 +7,7 @@ import {
   visibleMountedPath,
 } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
+import { pathOf } from "@meridian/project-tree";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../../domains/context/tree-commands/tree-commands.js";
 import {
   type FileGrant,
+  type FileTarget,
   isFileAccessDenied,
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
@@ -89,23 +91,126 @@ export async function runTreeToolCommand(
     })
   )
     return writeToolError(input.command, "Path not found.", "document_not_found");
-  const located = paths.map((path) => areaOfPath(path));
-  const areas = [...new Set(located.map((place) => place?.area))];
-  if (areas.some((area) => area === undefined))
+  const target = areaOfPath(command.path);
+  if (!target || paths.some((path) => !areaOfPath(path)))
     return writeToolError(input.command, operationFailed(input.command, "invalid_uri"));
-  const primary = areaOfPath(command.path)?.area as string;
-  const targets = new Map(
-    await Promise.all(
-      (areas as string[]).map(
-        async (area) => [area, await threadContainerTarget(call.context.resolution, area)] as const,
-      ),
-    ),
+
+  const groups = new Map<boolean, { landing: string; from: string[] }>();
+  if (command.command === "move") {
+    const previous = await deps.documentSync.modelEdits().lookup(key);
+    if (previous) return { modelEdit: previous };
+    for (const from of command.from) {
+      const source = areaOfPath(from);
+      const leaf = source?.rest.replace(/\/$/, "").split("/").at(-1);
+      // Only the Space root changes mode based on the arriving child's name.
+      const landing = leaf && target.area === "." && !target.rest ? `/${leaf}` : command.path;
+      const drafted = call.execution.draftId !== null && areaOfPath(landing)?.draftable === true;
+      const group = groups.get(drafted);
+      if (group) group.from.push(from);
+      else groups.set(drafted, { landing, from: [from] });
+    }
+  }
+  const plans: TreePlan[] = [];
+  try {
+    for (const { landing, from } of groups.size
+      ? groups.values()
+      : [{ landing: command.path, from: [] }]) {
+      const scoped = command.command === "move" ? { ...command, from } : command;
+      const plan = await prepareTreeWrite(deps, call, input, ctx, scoped, landing);
+      if ("refused" in plan) return plan.refused;
+      plans.push(plan);
+    }
+    return await settle(
+      async () => {
+        const outcomes = [];
+        for (const plan of plans) outcomes.push(await plan.run());
+        const first = outcomes[0];
+        if (outcomes.length === 1)
+          return "refused" in first
+            ? first.refused
+            : answerOf(input.command, first.payload, first.delta);
+        const done = outcomes.filter((result) => "payload" in result);
+        if (!done.length && "refused" in first) return first.refused;
+        const trees = done.flatMap(({ payload }) => (payload.tree ? [payload.tree] : []));
+        const notMoved = outcomes.flatMap((result) =>
+          "refused" in result ? result.notMoved : (result.payload.tree?.notMoved ?? []),
+        );
+        const total = (count: (tree: (typeof trees)[number]) => number | undefined) =>
+          trees.reduce((sum, tree) => sum + (count(tree) ?? 0), 0);
+        const restored = total((tree) => tree.restored);
+        const copied = trees.flatMap((tree) => tree.copied ?? []);
+        const leftOut = trees.flatMap((tree) => tree.leftOut ?? []);
+        const concurrent = trees.flatMap((tree) => tree.concurrent ?? []);
+        const write = done.findLast(({ payload }) => payload.write)?.payload.write;
+        const destination = done[0]?.payload.destination;
+        return answerOf(
+          "move",
+          {
+            ...(done.every(({ payload }) => payload.destination === destination) && destination
+              ? { destination, draftWork: done[0].payload.draftWork }
+              : {}),
+            ...(write ? { write } : {}),
+            tree: {
+              moved: {
+                made: total((tree) => tree.moved?.made),
+                of: total((tree) => tree.moved?.of),
+              },
+              ...(notMoved.length ? { notMoved } : {}),
+              ...(restored ? { restored } : {}),
+              ...(copied.length ? { copied } : {}),
+              ...(leftOut.length ? { leftOut } : {}),
+              ...(concurrent.length ? { concurrent } : {}),
+              ...(trees.some((tree) => tree.firstDrafted) ? { firstDrafted: true } : {}),
+            },
+          },
+          {
+            whole: done.flatMap(({ delta }) => delta?.whole ?? []),
+            names: done.flatMap(({ delta }) => delta?.names ?? []),
+          },
+        );
+      },
+      paths.some((path) => parseToolAddress(path)?.mount.kind === "home"),
+    );
+  } finally {
+    for (const plan of plans) await plan.release?.();
+  }
+}
+
+type TreePlan = { run(): Promise<InList>; release?: () => Promise<void> };
+
+async function prepareTreeWrite(
+  deps: ToolWiringDeps,
+  call: ToolCall,
+  input: TreeToolInput,
+  ctx: ToolHandlerContext,
+  command: TreeCommand,
+  landingPath: string,
+): Promise<TreePlan | { refused: unknown }> {
+  const placeOf = (path: string) => {
+    const at = areaOfPath(path);
+    if (!at) throw new Error("Unresolved tree write placement");
+    const drafted = call.execution.draftId !== null && at.draftable;
+    return { area: at.area, drafted, key: JSON.stringify([at.area, drafted]) };
+  };
+  const to = placeOf(landingPath);
+  const located = new Map(
+    command.command === "move" ? command.from.map((path) => [path, placeOf(path)]) : [],
   );
-  const lists = new Map<string, string>();
-  if (command.command === "move" && areas.length > 1) {
+  const places = new Map<string, { path: string; area: string; target: FileTarget | null }>();
+  places.set(to.key, { path: landingPath, area: to.area, target: null });
+  const identities = new Map<string, string>();
+  for (const [path, at] of located) {
+    if (at && !places.has(at.key)) places.set(at.key, { path, area: at.area, target: null });
+  }
+  await Promise.all(
+    [...places.values()].map(async (place) => {
+      place.target = await threadContainerTarget(call.context.resolution, place.path);
+    }),
+  );
+  if (command.command === "move" && places.size > 1) {
     const { accountId } = call.principal;
     await Promise.all(
-      [...targets].map(async ([area, target]) => {
+      [...places.values()].map(async ({ area, target }) => {
         if (target?.kind !== "container") return;
         const mount =
           target.through &&
@@ -115,59 +220,57 @@ export async function runTreeToolCommand(
             target.through.alias,
           ));
         if (!target.through || mount?.authority.kind === "contextual")
-          lists.set(area, JSON.stringify(target.owner));
+          identities.set(area, JSON.stringify(target.owner));
       }),
     );
   }
-  const list = (area: string) => lists.get(area) ?? area;
+  const list = (area: string) => identities.get(area) ?? area;
   const leaving =
     command.command === "move"
-      ? command.from.filter(
-          (from) =>
+      ? command.from.filter((from) => {
+          const at = located.get(from);
+          return (
             (input.command === "move" && input.copy === true) ||
-            list(areaOfPath(from)?.area ?? primary) !== list(primary),
-        )
+            at?.drafted !== to.drafted ||
+            list(at.area) !== list(to.area)
+          );
+        })
       : [];
   const across = command.command === "move" && leaving.length > 0 ? command : undefined;
-  if (across) {
-    const outcome = await deps.documentSync.modelEdits().lookup(key);
-    if (outcome) return { modelEdit: outcome };
-  }
-  const staying = across ? across.from.filter((from) => !leaving.includes(from)) : [];
-  const localAreas = new Set(
-    across ? [primary, ...staying.map((path) => areaOfPath(path)?.area)] : areas,
-  );
-  const sourceAreas = new Set(leaving.map((path) => areaOfPath(path)?.area));
+  const staying =
+    command.command === "move" ? command.from.filter((from) => !leaving.includes(from)) : [];
+  const localKeys = new Set([to.key, ...staying.map((path) => located.get(path)?.key)]);
   const roots = new Map<string, string>();
   const copyViews = new Map<string, FileGrant<"read">["destination"]>();
   const grants: FileGrant<"edit">[] = [];
-  let primaryDestination: FileGrant<"edit">["destination"] | undefined;
-  for (const area of areas as string[]) {
-    const path = paths.find((candidate) => areaOfPath(candidate)?.area === area) as string;
-    const target = targets.get(area);
+  let destination: FileGrant<"edit">["destination"] | undefined;
+  const copiedKeys = new Set(leaving.map((path) => located.get(path)?.key));
+  for (const [key, { path, area, target }] of places) {
     if (!target) continue;
-    if (sourceAreas.has(area)) {
+    if (copiedKeys.has(key)) {
       const granted = await deps.fileAccess.authorize(call.principal, target, "read");
-      if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
-      copyViews.set(area, granted.destination);
+      if (isFileAccessDenied(granted))
+        return refused(fileAccessDeniedError(input.command, granted, path));
+      copyViews.set(key, granted.destination);
     }
-    if (!localAreas.has(area)) continue;
+    if (!localKeys.has(key)) continue;
     const granted = await deps.fileAccess.authorize(call.principal, target, "edit");
-    if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
+    if (isFileAccessDenied(granted))
+      return refused(fileAccessDeniedError(input.command, granted, path));
     grants.push(granted);
-    if (area === primary) primaryDestination = granted.destination;
-  }
-  for (const area of localAreas) {
-    if (!area) continue;
-    const top = await call.context.port.readTree(area, { read: (scope) => scope.root });
+    if (key === to.key) destination = granted.destination;
+    if (roots.has(area)) continue;
+    const top = await call.context.port.readTree(area, {
+      version: granted.destination.kind === "draft" ? "draft" : "live",
+      read: (scope) => scope.root,
+    });
     if (!top.ok)
-      return writeToolError(input.command, contextErrorMessage(input.command, top.error));
+      return refused(writeToolError(input.command, contextErrorMessage(input.command, top.error)));
     roots.set(area, top.value);
   }
-  const destination = primaryDestination;
   const drafted = destination?.kind === "draft";
-  const area = primary;
-  const places = { area, roots, locate: (path: string) => areaOfPath(path) };
+  const area = to.area;
+  const treePlaces = { area, roots, locate: areaOfPath };
   const local: TreeCommand = across ? { ...across, from: staying } : command;
 
   const shown = await shownNamesOf(ctx);
@@ -194,11 +297,37 @@ export async function runTreeToolCommand(
         origin,
         drafted,
         make: (scope) => {
-          const result = runTreeCommand(scope, places, shown, local);
+          const result = runTreeCommand(scope, treePlaces, shown, local);
           return { result, refused: !result.ok };
         },
         afterWrite: async (result, scope) => {
           if (!result.ok || result.made.length === 0) return;
+          if (input.command === "delete" && result.deleted !== undefined) {
+            const causes = new Set(result.made.map(({ record }) => record));
+            const tree = await port.readTree(area, {
+              version: drafted ? "draft" : "live",
+              read: ({ writer, view }) => {
+                const projection = writer.view(view);
+                const touched = new Set(result.touched.map(({ node }) => node));
+                for (const entry of projection.trash) {
+                  if (!causes.has(entry.id)) continue;
+                  for (const id of entry.cascade) {
+                    const node = projection.nodes.get(id);
+                    if (!node?.trashed || touched.has(id)) continue;
+                    touched.add(id);
+                    result.touched.push({
+                      node: id,
+                      kind: node.kind,
+                      before: `${area === "." ? "" : area.replace(/\/$/, "")}${pathOf(projection, node)}${node.kind === "folder" ? "/" : ""}`,
+                      after: null,
+                    });
+                    if (node.kind !== "folder") result.taken.push(id);
+                  }
+                }
+              },
+            });
+            if (tree.ok) result.deleted = result.taken.length;
+          }
           const recorded = await history.recordAgentTreeChange({
             subject: result.subject,
             nodes: result.touched.map((touched) => ({
@@ -224,9 +353,7 @@ export async function runTreeToolCommand(
       }),
     );
     if (!run.ok)
-      return refused(
-        fileAccessDeniedError(input.command, firstRefusal(run.refusal), paths[0] as string),
-      );
+      return refused(fileAccessDeniedError(input.command, firstRefusal(run.refusal), command.path));
     const done = run.value;
     if (!done.ok)
       return refused(writeToolError(input.command, contextErrorMessage(input.command, done.error)));
@@ -271,76 +398,72 @@ export async function runTreeToolCommand(
     return { payload, delta: result.delta };
   };
 
-  if (!across)
-    return settle(async () => {
-      const only = await withinList();
-      return "refused" in only ? only.refused : answerOf(input.command, only.payload, only.delta);
-    }, parseToolAddress(area)?.mount.kind === "home");
+  if (!across) return { run: withinList };
 
   const copies = await prepareCopies(
     call,
     ctx,
     { ...across, from: leaving },
-    copyViews,
+    (path) => copyViews.get(located.get(path)?.key ?? ""),
     destination,
   );
-  if ("refused" in copies) return copies.refused;
-  try {
-    return await settle(
-      async () => {
-        const stayed = staying.length > 0 ? await withinList() : undefined;
-        const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
-          recordCopies(deps, call, ctx, port, copies, primaryDestination?.kind === "draft"),
+  if ("refused" in copies) return copies;
+  return {
+    release: () => copies.copy?.release() ?? Promise.resolve(),
+    async run() {
+      const stayed = staying.length > 0 ? await withinList() : undefined;
+      const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
+        recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft"),
+      );
+      if (!copiedRun.ok)
+        return refused(
+          fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path),
         );
-        if (!copiedRun.ok)
-          return fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path);
-        const copied = copiedRun.value;
-        if ("refused" in copied) return copied.refused;
-        const notMoved = [
-          ...(stayed === undefined
-            ? []
-            : "refused" in stayed
-              ? stayed.notMoved
-              : (stayed.payload.tree?.notMoved ?? [])),
-          ...copied.notCopied,
-        ];
-        const kept = stayed && "payload" in stayed ? stayed : undefined;
-        const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
-        if (moved === 0 && copied.landed.length === 0)
-          return {
+      const copied = copiedRun.value;
+      if ("refused" in copied) return { refused: copied.refused, notMoved: leaving };
+      const notMoved = [
+        ...(stayed === undefined
+          ? []
+          : "refused" in stayed
+            ? stayed.notMoved
+            : (stayed.payload.tree?.notMoved ?? [])),
+        ...copied.notCopied,
+      ];
+      const kept = stayed && "payload" in stayed ? stayed : undefined;
+      const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
+      if (moved === 0 && copied.landed.length === 0)
+        return {
+          refused: {
             isError: true,
             output: modelResult({
               command: "move",
               status: "invalid_write",
               payload: { tree: { notMoved } },
             }),
-          };
-        const handle = copied.handle ?? kept?.payload.write?.id;
-        return answerOf(
-          "move",
-          {
-            ...(kept?.payload ?? {}),
-            ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
-            destination: primaryDestination?.kind ?? "live",
-            ...(handle ? { write: { id: handle } } : {}),
-            tree: {
-              ...(kept?.payload.tree ?? {}),
-              ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
-              copied: copied.landed,
-              ...(notMoved.length > 0 ? { notMoved } : {}),
-            },
           },
-          {
-            whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
-            names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
+          notMoved,
+        };
+      const handle = copied.handle ?? kept?.payload.write?.id;
+      return {
+        payload: {
+          ...(kept?.payload ?? {}),
+          ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
+          destination: destination?.kind ?? "live",
+          ...(handle ? { write: { id: handle } } : {}),
+          tree: {
+            ...(kept?.payload.tree ?? {}),
+            ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
+            copied: copied.landed,
+            ...(notMoved.length > 0 ? { notMoved } : {}),
           },
-        );
-      },
-      paths.some((path) => parseToolAddress(path)?.mount.kind === "home"),
-    );
-  } finally {
-    await copies.copy?.release();
-  }
+        },
+        delta: {
+          whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
+          names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
+        },
+      };
+    },
+  };
 }
 
 type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
@@ -349,7 +472,9 @@ type InList =
   | { refused: unknown; notMoved: string[] }
   | { payload: Payload; delta: ShownDelta | undefined };
 
-const refused = (answer: { output: { message?: string } }): InList => ({
+const refused = (answer: {
+  output: { message?: string };
+}): Extract<InList, { refused: unknown }> => ({
   refused: answer,
   notMoved: [answer.output.message ?? "not moved"],
 });

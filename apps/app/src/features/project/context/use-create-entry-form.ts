@@ -94,7 +94,10 @@ export function useCreateEntryForm({
           : { kind: "document" as const, filetype }),
       });
       const path = joinContextEntryPath(parent, made.name);
-      const location = filetype === "source" ? agentsLocationOf(sourceAddress(scheme, path)) : null;
+      const location =
+        kind === "file" && filetype === "markdown"
+          ? agentsLocationOf(sourceAddress(scheme, path))
+          : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);
       onDone();

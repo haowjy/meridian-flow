@@ -12,7 +12,10 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 
 The codec owns syntax and stable wire spelling. Hosts own identity, access
 and storage. A canonical round trip preserves structure and spelling, not
-CRDT history, IDs, stored refs, or ephemeral upload tokens.
+CRDT history, IDs, stored refs, or ephemeral upload tokens. Empty paragraphs
+round-trip as an NBSP line, except trailing ones: those are caret lines the
+editor adds after a final fence, so they are not file text. Agent-file status
+compares serialized text, and a click must not mark a file Changed.
 
 ## Presentation source map
 
@@ -106,6 +109,11 @@ a parser without it reads `<!-- TK --> prose` as an HTML block and disagrees
 with the codec about block boundaries.
 
 ## Hard breaks and emphasis
+
+A soft wrap is a `\n` inside paragraph text, never a `hard_break`, so a file's
+own line wrapping round-trips. The editor reads typed text back from its DOM
+with whitespace kept in full (`SoftWrapDOMParser` in the app's paragraph
+extension); ProseMirror's default turns each `\n` into a hard break.
 
 A trailing hard break needs `<br/>` because CommonMark reads a final backslash
 as text. Regroup adjacent break tags from one source line in MDX or a

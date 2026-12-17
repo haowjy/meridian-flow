@@ -28,6 +28,12 @@ export const COMMAND_KINDS = [
   "draft_delete",
   "draft_restore",
   "chat_draft",
+  "agent_save",
+  "agent_delete",
+  "agent_import",
+  "agent_update",
+  "agent_revert",
+  "agent_undo",
 ] as const;
 export type CommandKind = (typeof COMMAND_KINDS)[number];
 

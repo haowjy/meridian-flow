@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
       const locked = await app.threadRepos.threads.lockByIdIncludingDeleted(thread.id);
       if (!locked || locked.deletedAt)
         throw createError({ statusCode: 404, statusMessage: "Thread not found" });
-      if (parsed.data.agent) {
+      if (parsed.data.agent !== undefined) {
         const binding = await app.agentCatalog
           .selectThreadAgent(locked, parsed.data.agent)
           .catch((cause) => {

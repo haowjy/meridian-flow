@@ -1,12 +1,12 @@
 import { numberedView } from "@meridian/agent-edit";
 import type { UserId } from "@meridian/contracts";
 import type {
+  AgentPackageUpdate,
+  AgentsLevel,
   ImportPackageRequest,
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
-  UndoUpdateRequest,
-  UndoUpdateResponse,
   UpdateImportRequest,
   UpdateImportResponse,
 } from "@meridian/contracts/agents";
@@ -88,6 +88,7 @@ import {
   type PgFileAccessChanges,
 } from "../domains/file-policy/index.js";
 import {
+  createAgentUploadStaging,
   createProductionImportOrganizer,
   createProductionImportService,
   type ImportOrganizer,
@@ -113,13 +114,21 @@ import {
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  createAgentCommandHistory,
+  createAgentCommands,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
+  createPackageLevels,
+  createPackageUpdateCheck,
+  createPackageWorkspace,
   createWritingPackInstaller,
-  type PackageFetcher,
-  readBuiltinPackages,
+  type PackageAction,
+  type PackageUpload,
+  type PackageWorkspace,
+  readUploadedPackage,
+  reconcilePackageTrash,
 } from "../domains/packages/index.js";
 import {
   type AccountSettingsRepository,
@@ -324,6 +333,8 @@ import { createWebContent } from "./web/content.js";
 import { createWebFromEnv } from "./web/create-from-env.js";
 import { resolveWorkMembership } from "./work-attachment.js";
 
+type ImportWrite<T> = <R extends T | undefined>(operation: () => Promise<R>) => Promise<R>;
+
 export type AppServices = {
   projectExport: ProjectExport;
   comments: Comments;
@@ -366,16 +377,34 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  packageWorkspace: PackageWorkspace;
+  agentCommands: ReturnType<typeof createAgentCommands>;
+  agentUploadStaging: ReturnType<typeof createAgentUploadStaging>;
+  agentCommandHistory: ReturnType<typeof createAgentCommandHistory>;
   previewThreadSwap: (
     thread: Parameters<typeof previewThreadSwap>[1],
     candidate: Parameters<typeof previewThreadSwap>[2],
     actorId: string,
   ) => ReturnType<typeof previewThreadSwap>;
   agentImports: {
-    inspect(userId: string, request: InspectImportRequest): Promise<InspectImportResponse>;
-    import(userId: string, request: ImportPackageRequest): Promise<ImportPackageResponse>;
-    update(userId: string, request: UpdateImportRequest): Promise<UpdateImportResponse>;
-    undoUpdate(userId: string, request: UndoUpdateRequest): Promise<UndoUpdateResponse>;
+    checkUpdates(userId: string, projectId: string): Promise<AgentPackageUpdate[]>;
+    inspect(
+      userId: string,
+      request: InspectImportRequest,
+      upload: PackageUpload | undefined,
+      canEditSpace: boolean,
+    ): Promise<InspectImportResponse>;
+    import(
+      userId: string,
+      request: ImportPackageRequest,
+      upload: PackageUpload | undefined,
+      runWrite: ImportWrite<PackageAction<ImportPackageResponse>>,
+    ): Promise<PackageAction<ImportPackageResponse>>;
+    update(
+      userId: string,
+      request: UpdateImportRequest,
+      runWrite: ImportWrite<PackageAction<UpdateImportResponse>>,
+    ): Promise<PackageAction<UpdateImportResponse>>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -506,7 +535,6 @@ export async function createProductionApp(input: {
     registryPromptHintsFor(liveTestModel ?? id);
   const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
     catalogCompactionPolicyFor(liveTestModel ?? id);
-  const builtins = readBuiltinPackages(defaultModel);
   const gatewayObs = {
     sink: eventSink,
     verbose: resolveObsVerbose({
@@ -534,9 +562,25 @@ export async function createProductionApp(input: {
   });
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
+  const agentRevisions = createDrizzleAgentRevisionStore(db);
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
+    onPackageTrash: async (list, writer, records, before, options) => {
+      if (list.kind !== "project" && list.kind !== "account") return;
+      const level = list.kind === "project" ? "project" : "user";
+      const trash = await reconcilePackageTrash(
+        writer,
+        level,
+        records,
+        before,
+        (id) => documentSync.readWrittenText(id),
+        options,
+      );
+      if (!trash || !(await agentRevisions.publishTrash(list, trash))) return;
+      if (list.kind === "project") agentFilesHint(undefined, list.projectId, level);
+      else agentFilesHint(list.userId as UserId, undefined, level);
+    },
     commentReader: {
       readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
       summaries: (input) => documentSync.readChapterLinkSummaries(input),
@@ -688,7 +732,6 @@ export async function createProductionApp(input: {
     eventSink,
   });
   const recentDocuments = createDrizzleRecentDocumentsRepository({ db });
-  const agentRevisions = createDrizzleAgentRevisionStore(db);
   const chainDeps = {
     threads: threadRepos.threads,
     agentRevisions,
@@ -794,30 +837,48 @@ export async function createProductionApp(input: {
     documents: createDrizzleFigureDocumentRepository({ db }),
     signedUrlExpiresAt: () => new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   });
-  const agentCatalog = createBoundAgentCatalog({
-    store: agentRevisions,
-    levelFiles: createAgentLevelFiles({ db, documentSync, treeLists }),
-    onSaved: (userId, projectId, level) =>
-      runAfterDrizzleCommit(() => {
-        if (level === "project" && projectId) {
-          projectWakeHub.publish({
-            type: "agent-files-hint",
-            projectId: projectId as import("@meridian/contracts/runtime").ProjectId,
-          });
-        } else if (level === "user") {
-          projectWakeHub.publishToUser(userId, (id) => ({
-            type: "agent-files-hint",
-            projectId: id as import("@meridian/contracts/runtime").ProjectId,
-          }));
-        }
-      }),
-    builtins,
+  const agentFilesHint = (
+    userId: UserId | undefined,
+    projectId: string | undefined,
+    level: AgentsLevel,
+  ) =>
+    runAfterDrizzleCommit(() => {
+      if (level === "project" && projectId) {
+        projectWakeHub.publish({
+          type: "agent-files-hint",
+          projectId: projectId as import("@meridian/contracts/runtime").ProjectId,
+        });
+      } else if (level === "user" && userId) {
+        projectWakeHub.publishToUser(userId, (id) => ({
+          type: "agent-files-hint",
+          projectId: id as import("@meridian/contracts/runtime").ProjectId,
+        }));
+      }
+    });
+  const levelFiles = createAgentLevelFiles({ db, documentSync, treeLists });
+  const levels = createPackageLevels({ store: agentRevisions, levelFiles });
+  const models = {
     modelFor: modelFor(gateway),
     offeredModels: offeredModelRows(gateway, flowBackedProviders),
-    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
-    modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
+    modelUnavailable: (model: string) =>
+      agentModelUnavailableReasons(gateway, model, flowBackedProviders),
+  };
+  const modelsForUser = (userId: string) => modelAvailability.forUser(userId as UserId);
+  const agentCatalog = createBoundAgentCatalog({
+    ...models,
+    modelsForUser,
+    levels,
+    store: agentRevisions,
+  });
+  const packageWorkspace = createPackageWorkspace({
+    models,
+    modelsForUser,
+    levels,
+    levelFiles,
+    store: agentRevisions,
   });
   const cachePackageFetches = createPackageFetchCache();
+  const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
   const githubCredentialFor = (_userId: string) => ({
     key: "flow",
     token: environment.FLOW_GITHUB_TOKEN,
@@ -847,41 +908,72 @@ export async function createProductionApp(input: {
   const importAgentPackage = (
     userId: string,
     request: ImportPackageRequest,
-    fetcher: PackageFetcher,
+    upload?: PackageUpload,
+    runWrite: ImportWrite<PackageAction<ImportPackageResponse>> = agentFilesWrite(
+      "agent.import",
+      userId,
+      request,
+    ),
+    fetcher = packageFetcherFor(userId),
   ) =>
-    agentCatalog.importPackage({
+    packageWorkspace.importPackage({
       fetcher,
       userId,
       request,
-      runWrite: agentFilesWrite("agent.import", userId, request),
+      ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
+      runWrite,
     });
   const agentImports: AppServices["agentImports"] = {
-    inspect: (userId, request) =>
-      agentCatalog.inspectImport({ fetcher: packageFetcherFor(userId), userId, request }),
-    import: (userId, request) => importAgentPackage(userId, request, packageFetcherFor(userId)),
-    update: (userId, request) =>
-      agentCatalog.updateImport({
+    async checkUpdates(userId, projectId) {
+      const { packages } = await packageWorkspace.files(userId, { projectId });
+      return checkPackageUpdates(
+        packageFetcherFor(userId),
+        githubCredentialFor(userId).key,
+        packages,
+      );
+    },
+    inspect: (userId, request, upload, canEditSpace) =>
+      packageWorkspace.inspectImport({
+        canEditSpace,
+        fetcher: packageFetcherFor(userId),
+        userId,
+        request,
+        ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
+      }),
+    import: (userId, request, upload, runWrite) =>
+      importAgentPackage(userId, request, upload, runWrite),
+    update: (userId, request, runWrite) =>
+      packageWorkspace.updateImport({
         userId,
         request,
         fetcher: packageFetcherFor(userId),
-        runWrite: agentFilesWrite("agent.import.update", userId, request),
-      }),
-    undoUpdate: (userId, request) =>
-      agentCatalog.undoImportUpdate({
-        userId,
-        request,
-        runWrite: agentFilesWrite("agent.import.undo-update", userId, request),
+        runWrite,
       }),
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,
-    importPackage: importAgentPackage,
-    onFailure: (userId, error) =>
+    importPackage: async (userId, request) => {
+      const { response, inverse } = await importAgentPackage(
+        userId,
+        request,
+        undefined,
+        undefined,
+        withCachedRelease(packageFetcherFor(userId), githubCredentialFor(userId).key),
+      );
+      if (inverse && "publication" in inverse && inverse.publication)
+        agentFilesHint(userId as UserId, request.projectId, request.level);
+      return response;
+    },
+    onFailure: (userId, error, code) =>
       emitEvent(eventSink, {
         level: "warn",
         source: "agent.writing-pack",
         name: "install.failed",
-        payload: { userId, ...unknownToEventPayload(error) },
+        payload: {
+          userId,
+          ...unknownToEventPayload(error),
+          ...(code ? { failureCode: code } : {}),
+        },
       }),
   });
   const users = createDrizzleUserRepository({ db });
@@ -1154,6 +1246,7 @@ export async function createProductionApp(input: {
     files: fileAccess,
     hint: documentReadHints.hint,
   });
+  const agentCommands = createAgentCommands(db, agentFilesHint);
   const coreToolDeps = {
     comments,
     documentView,
@@ -1185,7 +1278,8 @@ export async function createProductionApp(input: {
     documentRemovals,
     chatUploads,
     documentTrash,
-    agentCatalog,
+    packageWorkspace,
+    agentCommands,
   };
   const asks = createAskService({
     repos: threadRepos,
@@ -1590,7 +1684,11 @@ export async function createProductionApp(input: {
     workContext,
     billing,
     agentRevisions,
+    packageWorkspace,
+    agentCommands,
     agentCatalog,
+    agentUploadStaging: createAgentUploadStaging(objectStore),
+    agentCommandHistory: createAgentCommandHistory(db, packageWorkspace),
     previewThreadSwap: (thread, candidate, actorId) => {
       const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
       const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;

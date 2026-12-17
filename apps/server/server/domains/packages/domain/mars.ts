@@ -1,3 +1,4 @@
+import { agentFilePath } from "@meridian/contracts/agents";
 import {
   type AgentFields,
   type Check,
@@ -10,13 +11,13 @@ import {
   inspect,
   type ManifestRead,
   type ModelEntry,
+  matchToolPattern,
   normalize,
   type Prepared,
   prepare,
   project,
   read,
   resolve,
-  rewriteBlock,
   type Selection,
   type SkillFields,
   type SourceInfo,
@@ -32,20 +33,20 @@ export type {
   Need,
   ResolvedDependency,
 } from "@meridian-flow/mars-schema";
-export { rewriteBlock, selectItems, selectVersion };
+export { matchToolPattern, selectItems, selectVersion };
 
 export const resolveGraph = (input: Omit<Parameters<typeof resolve>[0], "engine">) =>
   resolve({ ...input, engine: { mars: MARS_VERSION } });
 
-export const MARS_VERSION = version();
-export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-20`;
+const MARS_VERSION = version();
+export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-24`;
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
 
 export const MANIFEST_PATH = "mars.toml";
-export const agentPath = (slug: string): `agents/${string}.md` => `agents/${slug}.md`;
-export const skillPath = (slug: string): `skills/${string}/SKILL.md` => `skills/${slug}/SKILL.md`;
+export const agentPath = (slug: string) => agentFilePath("", "agent", slug);
+export const skillPath = (slug: string) => agentFilePath("", "skill", slug);
 export const agentSlugOf = (path: string): string | undefined => AGENT_PATH.exec(path)?.[1];
 export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec(path)?.[1];
 

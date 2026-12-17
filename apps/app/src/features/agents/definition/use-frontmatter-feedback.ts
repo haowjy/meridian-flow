@@ -4,39 +4,29 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { isMap, isScalar, parseDocument } from "yaml";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import type { TextRange } from "@/core/editor/passage-resolution";
-import { AGENT_OWNED_KEYS, SKILL_OWNED_KEYS } from "./anchored-findings";
-import {
-  type DefinitionKind,
-  definitionReading,
-  frontmatterBlock,
-  isReadableReading,
-} from "./definition-reading";
+import { AGENT_OWNED_KEYS } from "./anchored-findings";
+import { type DefinitionKind, definitionReading, isReadableReading } from "./definition-reading";
 
 const PASSAGE_META = "passage-highlight";
 
 function fieldIdForKey(key: string, kind: DefinitionKind): string {
   if (kind === "skill") {
-    return SKILL_OWNED_KEYS.has(key) ? key : "other";
+    return key;
   }
-  if (!AGENT_OWNED_KEYS.has(key)) return "other";
-  if (key === "user-invocable") return "mode";
+  if (!AGENT_OWNED_KEYS.has(key)) return key;
   if (key === "model") return "models";
   return key;
 }
 
-function keyAtFrontmatterOffset(text: string, bodyStart: number, offset: number): string | null {
-  if (offset < 0 || offset >= bodyStart) return null;
-  const { start, end, block } = frontmatterBlock(text, bodyStart);
-  if (offset < start || offset >= end) return null;
-  const local = offset - start;
-  const doc = parseDocument(block, { keepSourceTokens: true });
+function keyAtFrontmatterOffset(text: string, offset: number): string | null {
+  const doc = parseDocument(text, { keepSourceTokens: true });
   if (!doc.contents || !isMap(doc.contents)) return null;
   for (const pair of doc.contents.items) {
     if (!isScalar(pair.key)) continue;
     const keyStart = pair.key.range?.[0];
     const valueEnd = pair.value?.range?.[1] ?? pair.key.range?.[1];
     if (keyStart === undefined || valueEnd === undefined) continue;
-    if (local >= keyStart && local <= valueEnd) return String(pair.key.value);
+    if (offset >= keyStart && offset <= valueEnd) return String(pair.key.value);
   }
   return null;
 }
@@ -50,27 +40,30 @@ function focusFieldElement(container: HTMLElement | null, fieldId: string): bool
   const reduceMotion =
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   row.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-  const focusable = row.querySelector<HTMLElement>(
-    'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), [tabindex]:not([tabindex="-1"])',
-  );
+  const focusable =
+    row.querySelector<HTMLElement>(
+      'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="switch"]:not(:disabled)',
+    ) ?? row.querySelector<HTMLElement>('button:not(:disabled), [tabindex]:not([tabindex="-1"])');
   focusable?.focus({ preventScroll: true });
   return true;
 }
 
 /**
  * Tracks remote edits to frontmatter keys (flashing affected field rows) and
- * handles jumps into `[0, bodyStart)` by scrolling to and focusing the matching row.
+ * handles jumps into the frontmatter node by scrolling to and focusing the matching row.
  */
 export function useFrontmatterFeedback({
   editor,
   kind,
   slug,
   containerRef,
+  onJumpToField,
 }: {
   editor: Editor;
   kind: DefinitionKind;
   slug: string;
-  containerRef: RefObject<HTMLDivElement | null>;
+  containerRef: RefObject<HTMLElement | null>;
+  onJumpToField?: (fieldId: string) => void;
 }): ReadonlySet<string> {
   const [flashed, setFlashed] = useState<ReadonlySet<string>>(() => new Set());
   const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -107,13 +100,13 @@ export function useFrontmatterFeedback({
   useEffect(() => {
     const onTransaction = ({ transaction: tr }: { transaction: Editor["state"]["tr"] }) => {
       const afterNode = tr.doc.firstChild;
-      if (afterNode?.type.name !== "code_block") return;
+      if (afterNode?.type.name !== "frontmatter") return;
       const afterReading = definitionReading(kind, slug, afterNode);
 
       // 1. Remote edit flash
       if (tr.docChanged && remoteAuthors(tr) !== null) {
         const beforeNode = tr.before.firstChild;
-        if (beforeNode?.type.name === "code_block" && isReadableReading(afterReading)) {
+        if (beforeNode?.type.name === "frontmatter" && isReadableReading(afterReading)) {
           const beforeReading = definitionReading(kind, slug, beforeNode);
           if (isReadableReading(beforeReading)) {
             const beforeMap = new Map(beforeReading.frontmatter);
@@ -128,7 +121,7 @@ export function useFrontmatterFeedback({
         }
       }
 
-      // 2. Jump into [0, bodyStart) via passage-highlight
+      // 2. Jump into Properties via passage-highlight
       const passageRanges = tr.getMeta(PASSAGE_META) as TextRange[] | null | undefined;
       if (
         Array.isArray(passageRanges) &&
@@ -136,9 +129,10 @@ export function useFrontmatterFeedback({
         isReadableReading(afterReading)
       ) {
         const offset = passageRanges[0].from - 1;
-        if (offset >= 0 && offset < afterReading.bodyStart) {
-          const key = keyAtFrontmatterOffset(afterNode.textContent, afterReading.bodyStart, offset);
-          const fieldId = key ? fieldIdForKey(key, kind) : "other";
+        if (offset >= 0 && offset < afterNode.textContent.length) {
+          const key = keyAtFrontmatterOffset(afterNode.textContent, offset);
+          const fieldId = key ? fieldIdForKey(key, kind) : "name";
+          onJumpToField?.(fieldId);
           requestAnimationFrame(() => {
             if (focusFieldElement(containerRef.current, fieldId)) {
               flashField(fieldId);
@@ -152,7 +146,7 @@ export function useFrontmatterFeedback({
     return () => {
       editor.off("transaction", onTransaction);
     };
-  }, [containerRef, editor, flashField, kind, slug]);
+  }, [containerRef, editor, flashField, kind, onJumpToField, slug]);
 
   return flashed;
 }

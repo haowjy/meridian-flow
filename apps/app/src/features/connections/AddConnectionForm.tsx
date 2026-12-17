@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { MCP_NAME_MAX_LENGTH, type McpConnectionLevel } from "@meridian/contracts/mcp";
+import { AlertTriangle } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
@@ -82,6 +83,19 @@ export function AddConnectionForm({
           <InlineErrorRow id={ids.urlError} message={addressError} className="px-0" />
         ) : null}
       </Field>
+      <div
+        role="note"
+        className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-tint px-3 py-2 text-xs leading-relaxed text-warning-ink"
+      >
+        <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <p>
+          <Trans>
+            <strong className="font-medium">Only connect servers you trust.</strong> An external
+            tool server can see what your Agents send it and return instructions your Agents may
+            follow. You choose which tools to turn on after connecting.
+          </Trans>
+        </p>
+      </div>
       <Field id={ids.name} label={<Trans>Name</Trans>}>
         <Input
           id={ids.name}

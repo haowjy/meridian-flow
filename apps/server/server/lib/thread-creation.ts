@@ -58,7 +58,7 @@ export interface CreateThreadForProjectArgs {
   id?: string;
   draftId?: DraftId | null;
   title?: string | null;
-  agentSelection: AgentSelection;
+  agentSelection?: AgentSelection | null;
   workId?: string | null;
   overrides: ThreadOverrides;
   metadata?: JsonValue | null;
@@ -97,7 +97,8 @@ export async function createThreadForProject(
       args.agentSelection,
       args.projectId,
     );
-    if (!resolved.ok) throw new AgentSelectionError(args.agentSelection.definitionRevisionId);
+    if (!resolved.ok)
+      throw new AgentSelectionError(args.agentSelection?.definitionRevisionId ?? "No Agent");
     const { revision, configuration } = resolved;
 
     thread = await createBoundConversation({

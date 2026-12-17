@@ -1,12 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { AgentFileChange, SaveOutcome } from "@meridian/contracts/agents";
+import type { AgentFileChange, AgentsLevel, SaveOutcome } from "@meridian/contracts/agents";
+import { useReinstallDependencies } from "@/client/query/agent-commands";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useOpenAgentFile } from "./agent-file-document";
-import { openAgentImport } from "./agent-import-store";
 import { SentenceList } from "./FindingsChip";
 import { groupedFindings } from "./findings";
-import { packageLabel } from "./package-save";
-import { ErrorGroups, FileList, NoteGroups } from "./ResultLists";
+import { packageLabel } from "./package-reference";
+import { ErrorGroups, GroupedFileChanges, NoteGroups, packageRelativePath } from "./ResultLists";
 
 export function saveResultHeading(outcome: SaveOutcome): string {
   const label = packageLabel(outcome);
@@ -21,33 +22,46 @@ export function notSavedCount(outcome: SaveOutcome): number {
   ).size;
 }
 
-function changeLine({ path, change }: AgentFileChange): string {
-  switch (change) {
-    case "added":
-      return t`${path} added`;
-    case "changed":
-      return t`${path} changed`;
-    case "deleted":
-      return t`${path} deleted`;
-  }
-}
-
-function SavedFiles({ changes }: { changes: AgentFileChange[] }) {
+function SavedFiles({
+  changes,
+  folder,
+  level,
+  onOpenFile,
+}: {
+  changes: AgentFileChange[];
+  folder: string;
+  level: AgentsLevel;
+  onOpenFile?: (levelPath: string) => void;
+}) {
+  const toItem = (change: AgentFileChange, openable: boolean) => ({
+    key: change.path,
+    label: packageRelativePath(folder, change.path),
+    onOpen: openable && onOpenFile ? () => onOpenFile(change.path) : undefined,
+  });
   return (
-    <FileList
+    <GroupedFileChanges
       className="px-2 py-1"
+      level={level}
       summary={
         changes.every(({ change }) => change === "added")
           ? plural(changes.length, { one: "# file added", other: "# files added" })
           : plural(changes.length, { one: "# file change", other: "# file changes" })
       }
-    >
-      {changes.map((change) => (
-        <li key={change.path} className="wrap-anywhere">
-          {changeLine(change)}
-        </li>
-      ))}
-    </FileList>
+      groups={[
+        {
+          heading: t`Added`,
+          files: changes.filter((c) => c.change === "added").map((c) => toItem(c, true)),
+        },
+        {
+          heading: t`Changed`,
+          files: changes.filter((c) => c.change === "changed").map((c) => toItem(c, true)),
+        },
+        {
+          heading: t`Removed`,
+          files: changes.filter((c) => c.change === "deleted").map((c) => toItem(c, false)),
+        },
+      ]}
+    />
   );
 }
 
@@ -61,22 +75,41 @@ export function SaveResult({
   onOpen?: () => void;
 }) {
   const openFile = useOpenAgentFile(projectId ?? "");
+  const { canEditSpace } = useSpaceRole(projectId ?? "");
+  const pkg = { level: outcome.level, folder: outcome.folder };
+  const writable = outcome.level === "user" || canEditSpace;
+  const reinstallDependencies = useReinstallDependencies(
+    projectId ?? "",
+    pkg,
+    packageLabel(pkg),
+    Boolean(projectId && outcome.folder && writable),
+  );
   const { errors, missingDependencies, warnings } = groupedFindings(outcome.findings);
-  const label = (file: string) => `${outcome.folder}${file}`;
-  const open = projectId
-    ? (file: string) => {
+  const openLevelPath = projectId
+    ? (levelPath: string) => {
         onOpen?.();
-        openFile(outcome.level, label(file));
+        openFile(outcome.level, levelPath);
       }
+    : undefined;
+  const open = openLevelPath
+    ? (file: string) => openLevelPath(`${outcome.folder}${file}`)
     : undefined;
   return (
     <>
-      {outcome.outcome === "saved" ? <SavedFiles changes={outcome.changes} /> : null}
+      {outcome.outcome === "saved" ? (
+        <SavedFiles
+          changes={outcome.changes}
+          folder={outcome.folder}
+          level={outcome.level}
+          onOpenFile={openLevelPath}
+        />
+      ) : null}
       {errors.size ? (
         <div className="px-2 py-1 text-xs">
           <ErrorGroups
             errors={errors}
-            label={label}
+            level={outcome.level}
+            label={(file) => file}
             open={open}
             note={(file, missing) => (
               <>
@@ -100,16 +133,10 @@ export function SaveResult({
           <NoteGroups
             missingDependencies={missingDependencies}
             warnings={warnings}
-            label={label}
+            level={outcome.level}
+            label={(file) => file}
             open={open}
-            importDependency={
-              projectId
-                ? (url) => {
-                    onOpen?.();
-                    openAgentImport(projectId, outcome.level, url);
-                  }
-                : undefined
-            }
+            reinstallDependencies={reinstallDependencies}
           />
         </div>
       ) : null}

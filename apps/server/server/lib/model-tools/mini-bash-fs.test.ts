@@ -46,7 +46,7 @@ function fakeTree(
       const hit = Object.keys(denied).find((prefix) => address.startsWith(prefix));
       return hit ? (denied[hit] as FlowWriteDenial) : null;
     },
-    sameList: async (from, to) => from.split("/")[0] === to.split("/")[0],
+    samePlace: async (from, to) => from.split("/")[0] === to.split("/")[0],
   };
   return { tree, reads };
 }

@@ -30,8 +30,8 @@ CREATE TABLE "agent_package_saves" (
 	"project_id" uuid,
 	"folder" text NOT NULL,
 	"package_revision_id" uuid,
-	"undone_save_id" uuid,
 	"saved_by" text DEFAULT 'writer' NOT NULL,
+	"trash_delete_id" text,
 	"seq" bigint GENERATED ALWAYS AS IDENTITY (sequence name "agent_package_saves_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "agent_package_saves_one_owner" CHECK (("agent_package_saves"."user_id" IS NULL) <> ("agent_package_saves"."project_id" IS NULL))
@@ -1206,6 +1206,7 @@ CREATE INDEX "credit_refunds_stripe_grant" ON "credit_refunds" USING btree ("use
 CREATE INDEX "credit_transactions_user_created" ON "credit_transactions" USING btree ("user_id","created_at" DESC NULLS FIRST);--> statement-breakpoint
 CREATE INDEX "credit_transactions_consumption_group" ON "credit_transactions" USING btree ("consumption_group_id") WHERE "credit_transactions"."consumption_group_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id") WHERE "commands"."thread_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "commands_undo_origin" ON "commands" USING btree ("account_id","kind",("outcome"->'result'->>'undid')) WHERE "commands"."outcome"->'result'->>'undid' IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "document_block_rooms_document" ON "document_block_rooms" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "pending_notices_thread" ON "pending_notices" USING btree ("thread_id","created_at","id");--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_project" ON "tree_lists" USING btree ("project_id") WHERE "tree_lists"."project_id" IS NOT NULL;--> statement-breakpoint

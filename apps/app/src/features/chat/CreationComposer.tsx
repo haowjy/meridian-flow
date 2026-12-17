@@ -44,7 +44,6 @@ export function CreationComposer({
   const {
     works,
     agents,
-    composerSetup,
     rememberedOverrides,
     persistComposerSetup,
     workId,
@@ -60,7 +59,7 @@ export function CreationComposer({
     unavailableMessage,
     ready: choicesReady,
   } = useNewChatDefaults(projectId, creation.choices);
-  const availableSkills = useSelectionAvailableSkills(agent?.selection ?? null, projectId);
+  const availableSkills = useSelectionAvailableSkills(true, projectId);
   const [uploadedDraftChatId, setUploadedDraftChatId] = useState<string | null>(null);
   const draftUploads = useMemo(
     () => ({
@@ -122,11 +121,7 @@ export function CreationComposer({
         }
         onSubmit={async (envelope) => {
           if (!choicesReady || !context) return false;
-          const sent = creation.submit(envelope, context);
-          if (sent && context.agent.slug !== composerSetup?.lastAgentSlug) {
-            persistComposerSetup(context.agent.slug, context.overrides);
-          }
-          return sent;
+          return creation.submit(envelope, context);
         }}
         onDraftChange={creation.draft.updateDraft}
         referenceCatalog={references}
@@ -157,7 +152,7 @@ export function CreationComposer({
             draftId={draftId}
             onAgentChange={(next) => {
               creation.updateChoices({ agent: next.agent, overrides: next.overrides });
-              persistComposerSetup(next.agent.slug, next.overrides);
+              if (next.agent) persistComposerSetup(next.agent.slug, next.overrides);
             }}
             onWorkChange={(nextWork) => creation.updateChoices({ workId: nextWork.id })}
             onDraftChange={(nextDraftId) =>

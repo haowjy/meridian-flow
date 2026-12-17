@@ -63,7 +63,8 @@ export function createProjectExport(deps: {
     const addresses = new Map(folderPaths);
     for (const doc of documents) {
       const path = paths.get(doc.id);
-      if (path) addresses.set(doc.uri, path);
+      if (!path) continue;
+      addresses.set(doc.uri, path);
     }
     const uris = new Map(documents.map((doc) => [doc.id, doc.uri]));
     const byId = new Map(documents.map((doc) => [doc.id, doc]));

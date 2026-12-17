@@ -205,6 +205,7 @@ export function settled(change: BashFileChange, outcome: unknown): BashFileChang
     return { ...change, failed: result?.message ?? "not saved" };
   return {
     ...change,
+    ...(change.change === "moved" && result.tree?.copied?.length ? { change: "copied" } : {}),
     ...(result.path ? { path: result.path } : {}),
     ...(result.write?.id ? { edit: result.write.id } : {}),
     ...(result.destination ? { destination: result.destination } : {}),

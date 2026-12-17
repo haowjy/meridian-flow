@@ -8,7 +8,6 @@ export type EditorSurfaceFrameProps = {
   notices?: ReactNode;
   toolbarLeading?: ReactNode;
   toolbar?: ReactNode;
-  toolbarHeld?: ReactNode;
   toolbarTrailing?: ReactNode;
   subheader?: ReactNode;
   bottomNotices?: ReactNode;
@@ -26,7 +25,6 @@ export function EditorSurfaceFrame({
   notices,
   toolbarLeading,
   toolbar,
-  toolbarHeld,
   toolbarTrailing,
   subheader,
   bottomNotices,
@@ -42,8 +40,8 @@ export function EditorSurfaceFrame({
   return (
     <div
       className={cn(
-        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:3rem]",
-        hasBottomDock ? "[--editor-dock-clearance:6rem]" : "[--editor-dock-clearance:3.5rem]",
+        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:3.25rem]",
+        hasBottomDock ? "[--editor-dock-clearance:7.5rem]" : "[--editor-dock-clearance:3.5rem]",
       )}
     >
       {notices ? (
@@ -51,28 +49,23 @@ export function EditorSurfaceFrame({
           {notices}
         </div>
       ) : null}
-      {toolbarLeading || toolbar || toolbarHeld || toolbarTrailing ? (
+      {toolbarLeading || toolbar || toolbarTrailing ? (
         <div
           className={cn(
-            "flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11",
+            "flex h-8 shrink-0 flex-nowrap items-center gap-1 px-3 coarse:h-11",
             !toolbar &&
-              !toolbarHeld &&
-              "has-[[data-leading-slot]:empty]:has-[[data-document-identity-row]:empty]:hidden",
+              "has-[[data-leading-slot]:empty]:has-[[data-document-identity-row]:empty]:not(:has([data-agent-file-state]:not(:empty))):hidden",
           )}
         >
           {toolbarLeading}
-          {toolbarLeading && (toolbar || toolbarHeld) ? (
-            <ToolbarDivider className="peer-empty:hidden" />
-          ) : null}
-          {toolbarHeld ? (
-            <div className="flex h-full min-w-0 flex-1 items-center">{toolbarHeld}</div>
-          ) : toolbar ? (
+          {toolbarLeading && toolbar ? <ToolbarDivider className="peer-empty:hidden" /> : null}
+          {toolbar ? (
             <div className="flex min-w-0 flex-1 items-center">{toolbar}</div>
           ) : (
             <div className="min-w-0 flex-1" />
           )}
           {toolbarTrailing ? (
-            <div className="flex shrink-0 items-center justify-end pl-2 has-[>:empty]:hidden">
+            <div className="flex shrink-0 items-center justify-end @md:pl-2 has-[>:empty]:hidden">
               {toolbarTrailing}
             </div>
           ) : null}
@@ -84,13 +77,14 @@ export function EditorSurfaceFrame({
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-(--editor-dock-clearance)",
+          hasBottomDock && "@max-md:[--editor-dock-clearance:9.5rem]",
           scrollClassName,
         )}
         data-stable-layout-scroll
         onScroll={onScroll}
       >
         {children}
-        {hasBottomDock ? (
+        {hasBottomDock || bottomTrailing ? (
           <div aria-hidden className="h-(--editor-dock-clearance) shrink-0" />
         ) : null}
       </div>

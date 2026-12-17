@@ -1,5 +1,6 @@
 import type { DocumentId, DraftId, ThreadId, UserId } from "@meridian/contracts";
-import { entrySegment, renderFilename } from "@meridian/contracts/protocol";
+import { mountMode } from "@meridian/contracts/address";
+import { entrySegment, renderFilename, sourceMount } from "@meridian/contracts/protocol";
 import { LIVE } from "@meridian/project-tree";
 import { Ok, type Result } from "../../../../shared/result.js";
 import { DocumentSyncError, type MarkdownDocumentStore } from "../../../collab/index.js";
@@ -35,12 +36,16 @@ export function createPlacement(
 ) {
   const { tree, executor, documentSync, scheme } = deps;
   const draftOwner = placement.kind === "draft" ? placement : undefined;
+  const mount = sourceMount(scheme);
+  const draftsAt = (path: string) => mountMode({ mount, path }) === "draftable";
+
   function run<T>(
+    path: string,
     origin: WriteProvenance | undefined,
     operation: (target: TreeWriteTarget, view: TreeView) => Promise<Result<T, AdapterFault>>,
   ): Promise<Result<T, AdapterFault>> {
     const actor = actorOf(origin);
-    return placement.kind === "draft"
+    return placement.kind === "draft" && draftsAt(path)
       ? executor.runInDraft(placement, ({ id }) =>
           operation({ view: viewOfDraft(id), actor }, { kind: "draft", draftId: id }),
         )
@@ -66,14 +71,14 @@ export function createPlacement(
 
   return {
     draftOwner,
-    readView(version: "draft" | "live" | undefined): TreeView {
-      return version !== "live" && draftOwner
+    readView(version: "draft" | "live" | undefined, path = ""): TreeView {
+      return version !== "live" && draftOwner && draftsAt(path)
         ? { kind: "draft", draftId: draftOwner.draftId }
         : LIVE_TREE;
     },
     run,
     createTrackedDocument(path: string, markdown: string, options?: ContextWriteOptions) {
-      return run(options?.origin, async (target, view) => {
+      return run(path, options?.origin, async (target, view) => {
         const at = resolveCreateTarget(scheme, path);
         if (!at.ok) return at;
         const created = await createTracked(target, at.value, options);
@@ -103,6 +108,7 @@ export function createPlacement(
     },
     ensureTracked(path: string, options?: ContextEnsureTrackedOptions) {
       return run<{ documentId: string; created: boolean; path: string }>(
+        path,
         options?.origin,
         async (target, view) => {
           const resolved = resolveCreateTarget(scheme, path, options);
@@ -128,7 +134,7 @@ export function createPlacement(
       );
     },
     writeBinary(path: string, options: ContextWriteBinaryOptions) {
-      return run(options.origin, async (target, view) => {
+      return run(path, options.origin, async (target, view) => {
         const resolved = resolveBinaryTarget(scheme, path, options);
         if (!resolved.ok) return resolved;
         const { dir, name, extension } = resolved.value;

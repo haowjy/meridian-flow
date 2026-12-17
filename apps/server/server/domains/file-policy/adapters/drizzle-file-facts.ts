@@ -242,6 +242,7 @@ function documentBase(
   row: DocumentBaseRow,
   documentId: DocumentId,
   folders: readonly FolderRow[],
+  liveRootSegment: string,
   includeTreeDeletion = true,
 ): BaseFacts {
   if (!isProjectContextTreeScheme(row.scheme))
@@ -256,7 +257,7 @@ function documentBase(
     ownerWork: row.work ? workFacts(row.work) : null,
     sourceHidden: row.sourceHidden,
     deleted: includeTreeDeletion && row.inTrash,
-    mount: { kind: mount.kind, mode: mountMode(mount) },
+    mount: { kind: mount.kind, mode: mountMode({ mount, path: liveRootSegment }) },
     self: { kind: "document", id: documentId },
     ancestors: [
       ...folders.map((folder): FileNode => ({ kind: "folder", id: folder.id })),
@@ -311,6 +312,7 @@ async function loadDocuments(
         { ...source, inTrash: lineage.inTrash },
         documentId,
         lineage.folders,
+        lineage.liveRootSegment,
         options.includeTreeDeletion,
       ),
       survivingDraft: view.kind === "draft" && lineage.inTrash && lineage.status === "visible",

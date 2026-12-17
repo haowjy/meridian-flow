@@ -1,32 +1,57 @@
 import { plural } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { AgentsLevel } from "@meridian/contracts/agents";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
 import { SentenceList } from "./FindingsChip";
-import { findingSentence, type groupedFindings } from "./findings";
+import { findingSentence, findingSentenceAt, type groupedFindings } from "./findings";
+import { PendingLabel } from "./PendingLabel";
+
+export function packageRelativePath(folder: string, path: string): string {
+  return folder && path.startsWith(folder) ? path.slice(folder.length) : path;
+}
 
 export function FileLink({
   label,
+  level,
   onOpen,
   className,
 }: {
   label: string;
+  level?: AgentsLevel;
   onOpen?: () => void;
   className?: string;
 }) {
-  if (!onOpen) return <span className={cn("text-foreground", className)}>{label}</span>;
+  if (!onOpen) {
+    return (
+      <span title={label} className={cn("min-w-0 truncate text-muted-foreground", className)}>
+        {label}
+      </span>
+    );
+  }
   return (
-    <button
-      type="button"
+    // biome-ignore lint/a11y/useSemanticElements: Matches shared internal link chip styling ([data-link-chip][role="link"]).
+    <span
+      role="link"
+      tabIndex={0}
+      title={label}
+      {...linkChipAttributes({ state: "filled", icon: level === "user" ? "home" : "file" })}
       className={cn(
-        "focus-ring max-w-full rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill",
+        "mx-0 inline-block max-w-full cursor-pointer truncate whitespace-nowrap align-middle text-foreground",
         className,
       )}
       onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
     >
       {label}
-    </button>
+    </span>
   );
 }
 
@@ -40,7 +65,7 @@ export function FileList({
   children: ReactNode[];
 }) {
   if (children.length === 0) return null;
-  const list = <ul className="space-y-0.5">{children}</ul>;
+  const list = <ul className="space-y-1">{children}</ul>;
   if (children.length <= 8) {
     return <div className={cn("text-xs text-foreground", className)}>{list}</div>;
   }
@@ -52,15 +77,67 @@ export function FileList({
   );
 }
 
+export type FileChangeGroup = {
+  heading: string;
+  files: readonly {
+    key: string;
+    label: string;
+    onOpen?: () => void;
+  }[];
+};
+
+export function GroupedFileChanges({
+  groups,
+  summary,
+  level,
+  className,
+}: {
+  groups: readonly FileChangeGroup[];
+  summary: string;
+  level?: AgentsLevel;
+  className?: string;
+}) {
+  const nonEmpty = groups.filter((group) => group.files.length > 0);
+  const total = nonEmpty.reduce((count, group) => count + group.files.length, 0);
+  if (total === 0) return null;
+  const content = (
+    <div className="flex flex-col gap-2">
+      {nonEmpty.map((group) => (
+        <div key={group.heading} className="flex flex-col gap-1">
+          <p className="text-[11px] font-medium text-muted-foreground">{group.heading}</p>
+          <ul className="space-y-1">
+            {group.files.map((file) => (
+              <li key={file.key} className="flex min-w-0">
+                <FileLink label={file.label} level={level} onOpen={file.onOpen} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+  if (total <= 8) {
+    return <div className={cn("text-xs text-foreground", className)}>{content}</div>;
+  }
+  return (
+    <details className={cn("text-xs text-foreground", className)}>
+      <summary className="focus-ring cursor-pointer rounded-sm">{summary}</summary>
+      <div className="max-h-48 overflow-y-auto pt-1 pl-2">{content}</div>
+    </details>
+  );
+}
+
 type FindingGroups = ReturnType<typeof groupedFindings>;
 
 export function ErrorGroups({
   errors,
+  level,
   label,
   open,
   note,
 }: {
   errors: FindingGroups["errors"];
+  level?: AgentsLevel;
   label: (file: string) => string;
   open?: (file: string) => void;
   note?: (file: string, missing: boolean) => ReactNode;
@@ -70,13 +147,15 @@ export function ErrorGroups({
       {[...errors].map(([file, own]) => {
         const missing = own.some((item) => item.code === "flow.manifest-missing");
         return (
-          <li key={file} className="break-words">
+          <li key={file} className="min-w-0">
             {file ? (
-              <FileLink
-                label={label(file)}
-                onOpen={open && !missing ? () => open(file) : undefined}
-                className="block break-all font-mono"
-              />
+              <div className="flex min-w-0">
+                <FileLink
+                  label={label(file)}
+                  level={level}
+                  onOpen={open && !missing ? () => open(file) : undefined}
+                />
+              </div>
             ) : null}
             {note?.(file, missing)}
             <SentenceList items={own.map(findingSentence)} className="px-0 pr-0 pl-4" />
@@ -90,42 +169,44 @@ export function ErrorGroups({
 export function NoteGroups({
   missingDependencies,
   warnings,
+  level,
   label,
   open,
-  importDependency,
+  reinstallDependencies,
 }: Omit<FindingGroups, "errors"> & {
+  level?: AgentsLevel;
   label: (file: string) => string;
   open?: (file: string) => void;
-  importDependency?: (url: string) => void;
+  reinstallDependencies?: { onClick: () => void; pending: boolean };
 }) {
   const link = (file: string) => (
-    <FileLink
-      label={label(file)}
-      onOpen={open ? () => open(file) : undefined}
-      className="block break-all font-mono"
-    />
+    <div className="flex min-w-0">
+      <FileLink label={label(file)} level={level} onOpen={open ? () => open(file) : undefined} />
+    </div>
   );
   return (
     <ul className="space-y-1.5 text-foreground">
-      {missingDependencies.map((finding, index) => {
-        const url = finding.dependencyUrl;
-        return (
-          <li key={`${finding.code}-${index}`} className="flex items-start justify-between gap-2">
-            <span className="min-w-0 break-words">{findingSentence(finding)}</span>
-            {importDependency && url?.startsWith("https://github.com/") ? (
-              <Button
-                type="button"
-                variant="quiet"
-                size="meta"
-                className="-my-0.5 shrink-0 text-jade-text"
-                onClick={() => importDependency(url)}
-              >
-                <Trans>Import it</Trans>
-              </Button>
-            ) : null}
-          </li>
-        );
-      })}
+      {missingDependencies.map((finding, index) => (
+        <li key={`${finding.code}-${index}`} className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words">{findingSentenceAt(finding, level)}</span>
+          {reinstallDependencies ? (
+            <Button
+              type="button"
+              variant="quiet"
+              size="meta"
+              disabled={reinstallDependencies.pending}
+              className="-my-0.5 shrink-0 text-jade-text"
+              onClick={reinstallDependencies.onClick}
+            >
+              <PendingLabel
+                pending={reinstallDependencies.pending}
+                idle={<Trans>Reinstall</Trans>}
+                busy={<Trans>Reinstalling…</Trans>}
+              />
+            </Button>
+          ) : null}
+        </li>
+      ))}
       {[...warnings].map(([sentence, fileSet]) => {
         const files = [...fileSet].filter(Boolean);
         return (

@@ -38,7 +38,6 @@ export type ChapterCommentsHandle = {
 type ChapterCommentsSectionProps = {
   ref?: React.Ref<ChapterCommentsHandle>;
   scope: CommentScope;
-  documentKind: "chapter" | "note";
   openChapterComments: readonly WritingCommentThread[];
   resolvedComments: readonly WritingCommentThread[];
   anchoredCommentIds: ReadonlySet<string>;
@@ -50,7 +49,6 @@ type ChapterCommentsSectionProps = {
 export function ChapterCommentsSection({
   ref,
   scope,
-  documentKind,
   openChapterComments,
   resolvedComments,
   anchoredCommentIds,
@@ -190,9 +188,7 @@ export function ChapterCommentsSection({
               draft={draft}
               onDraftChange={(next) => setChapterCommentDraft(scope, next)}
               onSubmit={submit}
-              placeholder={
-                documentKind === "note" ? t`Comment on this note` : t`Comment on this chapter`
-              }
+              placeholder={t`Comment on document`}
               submitLabel={t`Comment`}
               disabled={addMutation.isPending}
               className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-card px-3 py-1.5 transition-colors focus-within:border-border"

@@ -35,8 +35,8 @@ Bind ProseMirror to `@meridian/document-model`.
 - Structure Undo uses the document model's rule, not a second text manager.
   Keep each step's original read on every Undo and Redo.
 - A peer removal keeps the selection head's path on screen until the head
-  leaves or typing restores it. A press removal does not keep it; a local
-  import keeps nothing new. Map non-text selections rather than deriving
+  leaves or typing restores it. A removal marked not to keep the caret
+  (Press or a package merge) skips this rule; a local import keeps nothing new. Map non-text selections rather than deriving
   them from text cursors. Call `prepareLocalChange` while the editor and
   docs still agree on positions.
 - Destroy the editor before freeing docs; teardown can deliver held batches.

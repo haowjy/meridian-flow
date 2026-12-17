@@ -112,33 +112,42 @@ export class CommandDriver {
   }
 
   async submit(input: SubmitInput): Promise<CommandRecord> {
-    const kind = this.ports.kinds[input.kind];
-    if (!kind) throw new Error(`Unknown command kind ${input.kind}`);
-    const id = crypto.randomUUID();
-    let record: CommandRecord;
+    const [record] = await this.submitMany([input]);
+    return record;
+  }
+
+  async submitMany(inputs: readonly SubmitInput[]): Promise<CommandRecord[]> {
+    for (const input of inputs)
+      if (!this.ports.kinds[input.kind]) throw new Error(`Unknown command kind ${input.kind}`);
+    if (inputs.length === 0) return [];
+    let created: CommandRecord[];
     try {
-      record = await this.ports.journal.transact(({ records, nextSeq }) => {
-        const created: CommandRecord = {
-          id,
-          seq: nextSeq,
-          kind: input.kind,
-          lanes: typeof input.lanes === "function" ? input.lanes(records) : input.lanes,
-          sendId: crypto.randomUUID(),
-          body: input.body,
-          bodyVersion: kind.version,
-          sent: false,
-          state: "sending",
-          observed: false,
-          attempts: 0,
-          since: Date.now(),
-        };
-        return { change: { put: [created], nextSeq: nextSeq + 1 }, result: created };
+      created = await this.ports.journal.transact(({ records, nextSeq }) => {
+        const batch: CommandRecord[] = [];
+        for (const input of inputs) {
+          batch.push({
+            id: crypto.randomUUID(),
+            seq: nextSeq++,
+            kind: input.kind,
+            lanes:
+              typeof input.lanes === "function" ? input.lanes([...records, ...batch]) : input.lanes,
+            sendId: crypto.randomUUID(),
+            body: input.body,
+            bodyVersion: this.ports.kinds[input.kind].version,
+            sent: false,
+            state: "sending",
+            observed: false,
+            attempts: 0,
+            since: Date.now(),
+          });
+        }
+        return { change: { put: batch, nextSeq }, result: batch };
       });
     } catch (cause) {
       throw new JournalUnavailableError(cause);
     }
     await this.changed();
-    return record;
+    return created;
   }
 
   async observe(match: (record: CommandRecord) => boolean): Promise<void> {
@@ -311,7 +320,9 @@ export class CommandDriver {
     const journaled = new Set(this.records.map((record) => record.id));
     for (const id of this.observedHere) if (!journaled.has(id)) this.observedHere.delete(id);
     for (const id of this.reacted) if (!journaled.has(id)) this.reacted.delete(id);
-    const gone = [...this.lingering.values()].filter((record) => !journaled.has(record.id));
+    const gone = [...this.lingering.values()]
+      .filter((record) => !journaled.has(record.id))
+      .map((record) => ({ ...record, projectionOnly: true as const }));
     this.shown = [
       ...this.records.map((record) =>
         record.observed === this.observedHere.has(record.id)
@@ -369,7 +380,7 @@ export class CommandDriver {
         void this.deliver(record, delivery);
       else if (at > now) next = Math.min(next, at);
     }
-    for (const record of this.records) next = Math.min(next, expiry(record));
+    for (const record of this.records) next = Math.min(next, this.expiry(record));
     // Clamp long timers below 2^31 ms; larger setTimeout delays fire immediately
     if (next < Number.POSITIVE_INFINITY)
       this.wakeTimer = setTimeout(
@@ -396,11 +407,20 @@ export class CommandDriver {
     );
   }
 
+  private expiry(record: CommandRecord): number {
+    if (record.settledAt === undefined) return Number.POSITIVE_INFINITY;
+    if (record.state === "done" && record.observed) return record.settledAt + DONE_KEPT_MS;
+    if (record.state === "never") return record.settledAt + NEVER_KEPT_MS;
+    return Number.POSITIVE_INFINITY;
+  }
+
   private prune(now: number): void {
-    if (!this.records.some((record) => expiry(record) <= now)) return;
+    if (!this.records.some((record) => this.expiry(record) <= now)) return;
     this.mutate(({ records }) => ({
       change: {
-        remove: records.filter((record) => expiry(record) <= Date.now()).map((record) => record.id),
+        remove: records
+          .filter((record) => this.expiry(record) <= Date.now())
+          .map((record) => record.id),
       },
       result: undefined,
     })).then(undefined, (cause) =>
@@ -526,8 +546,7 @@ export class CommandDriver {
         };
         return { change: { put: [sent] }, result: sent };
       } catch {
-        const never = settled(stored, { status: "never" });
-        return { change: { put: [never] }, result: null };
+        return { change: this.settlement(records, stored, { status: "never" }), result: null };
       }
     });
   }
@@ -546,17 +565,24 @@ export class CommandDriver {
       const stored = records.find((candidate) => candidate.id === record.id);
       if (stored?.state !== "sending" || stored.sendId !== record.sendId)
         return { change: {}, result: undefined };
-      return { change: { put: [settled(stored, outcome)] }, result: undefined };
+      return { change: this.settlement(records, stored, outcome), result: undefined };
     });
     this.retryAt.delete(record.id);
   }
-}
 
-function expiry(record: CommandRecord): number {
-  if (record.settledAt === undefined) return Number.POSITIVE_INFINITY;
-  if (record.state === "done" && record.observed) return record.settledAt + DONE_KEPT_MS;
-  if (record.state === "never") return record.settledAt + NEVER_KEPT_MS;
-  return Number.POSITIVE_INFINITY;
+  private settlement(records: readonly CommandRecord[], record: CommandRecord, outcome: Outcome) {
+    const next = settled(record, outcome);
+    const retireEarlier = this.ports.kinds[record.kind]?.retireEarlier;
+    const remove = retireEarlier
+      ? records
+          .filter(
+            (other) =>
+              other.seq < next.seq && other.state !== "sending" && retireEarlier(next, other),
+          )
+          .map(({ id }) => id)
+      : undefined;
+    return { put: [next], remove };
+  }
 }
 
 function settled(record: CommandRecord, outcome: Outcome): CommandRecord {

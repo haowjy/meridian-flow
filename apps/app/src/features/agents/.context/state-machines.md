@@ -2,132 +2,119 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Package Save word
+`.mars/` editors stay on Live even when a Work shows its draft. Package
+status, not draft review, reports what still needs a Save.
+
+## Package commands
+
+All package actions share a lane per level owner and package folder. Save all
+journals one command per package in one write. The
+[command driver](../../../../../../packages/command-driver/.context/state-machines.md)
+reuses the command identity for an unanswered request. A files read retires
+projection, not the Undo receipt. Save and Discard project their selected
+paths against the last Save; Import projects its reviewed packages, dependencies,
+and items until the post-settle files read completes; the server alone edits shared rooms. Update
+and Use original wait for the files read: only the server knows what
+the version plan wrote or kept. File commands record
+the active room's unacknowledged writes and wait for their acknowledgement, not
+publication. Apply new typing after an earlier command's optimistic projection.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> saving: Save
-  saving --> [*]: no package outcome
-  saving --> answered: server names files saved and not saved
-  saving --> unreached: no usable answer
-  unreached --> saving: Retry
-  answered --> saving: Save remaining changes
-  answered --> undone: Undo succeeds
-  undone --> saving: Save
-  answered --> [*]: raw files or latest save change
-  undone --> [*]: raw files or latest save change
-  unreached --> [*]: raw files or latest save change
+  [*] --> Sending: journal
+  Sending --> Sending: unanswered, replay
+  Sending --> Retry: definite failure
+  Retry --> Sending: retry
+  Sending --> Done: stored outcome
+  Done --> Receipt: show result on its source surface
+  Receipt --> Sending: journal Undo on the same lane
+  Receipt --> [*]: dismiss or superseded
+  Retry --> [*]: dismiss or superseded
 ```
 
-An answer reflects the server's decision, including a Save that published nothing. The pending
-word does not predict what will save. A second press while a request is pending shares that
-answer. Files with Errors remain Unsaved, and Save stays available.
+The delivery journal is shared by tabs; the Undo offer is not. A tab tags
+the commands it submits and remembers its latest undoable result per package
+in the tab's query cache while its receipt is showing. A newer settled action replaces it, and dismissing
+the receipt ends the offer without uncovering an older one. A receipt stays on its source surface;
+closing the manager keeps the receipt and offer; reloading or opening another tab does not.
 
-## Save Undo
+Manager Delete projects removal and journals a package command. The file tree
+still uses its own Undo. Both routes reconcile the same tree delete entry, which
+restores the folder, its unneeded dependencies, and their publications together. The AI's chat
+card instead keeps the original command identity on the turn and reads whether
+that inverse remains available. Undo consumes the inverse and preserves later
+changes that obstruct it.
+
+## One file
+
+Publication and upstream comparison are independent. “Not saved” findings
+keep the previous runnable revision rather than introducing a new file state.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> offered: files query names an undoable Save
-  offered --> offered: typing or a hand revert
-  offered --> pending: Undo from any surface
-  pending --> undone: previous version restored
-  pending --> superseded: a later Save is in use
-  offered --> undone: another tab undoes the Save
-  pending --> failed: no usable answer
-  failed --> pending: Retry Undo
-  offered --> [*]: later Save replaces toolbar and sidebar offer
+  state Publication {
+    [*] --> Unsaved: new or changed Live text
+    Unsaved --> Clean: Save publishes this file
+    Clean --> Clean: Update writes and publishes this file
+    Unsaved --> Unsaved: Update keeps the writer’s edit
+    Unsaved --> Unsaved: error keeps previous Save
+    Clean --> Unsaved: edit or Undo Save moves only the pointer
+    Unsaved --> Clean: Discard writes toward Save
+    Clean --> Unsaved: Undo Discard restores the discarded edit
+  }
+  state Upstream {
+    [*] --> Same: Import
+    Same --> Edited: Save edit differing from original
+    Edited --> Same: Use original
+    Same --> Edited: Undo Use original
+    Same --> Same: Update advances text and baseline
+    Edited --> Edited: Update advances baseline, keeps the edit
+    Same --> Absent: Update removes an untouched upstream deletion
+    Absent --> Same: Undo Update restores the retained placement
+  }
 ```
 
-Undo offers come from the files query, never tab memory, so they survive reload
-and AI Saves. Save and Undo publish the same agent-files hint as document edits,
-including text-free changes.
+## Package navigation
 
-- **Undo merges the previous text into the files**, so `undone` waits for the files to be read
-  again and then holds while the package is as Undo left it and reads Unsaved; one that reads Saved
-  shows nothing, the state says it. Only pending requests and failures awaiting retry are kept by `saveId`; completed results come from package status.
-- **A word holds for the raw file cut and save it describes**: after a Save or Undo, the word
-  holds until the files query catches up. The raw edit digest ends it on new typing, even when
-  the set of changed paths stays the same.
-- **Retry sends the Save again with nothing to match it by.** That is safe: a Save of files
-  that already are the saved version answers `unchanged`. A second Undo of one `saveId` answers
-  `undone: false` with `already-undone`, distinct from `later-save`.
+At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back returns to the source page from Import review, and to the installed list from there, without closing the manager. On desktop, Import review also drills in from the source page with Back. Leaving Import cancels only the read-only check. When the selected package stops existing (Undo of an import or dependency add, delete, or any other removal), the manager derives its fallback from the optimistic package list at once: Import on desktop, the installed list on phone. File actions sit on the trailing side of the editor toolbar (`DocumentStatePortal`), shrinking on narrow panes without wrapping or changing the toolbar's height. The result uses the editor's floating action notice dock: typing can bring back Save and Discard without moving the prose or hiding the latest Undo.
 
-## Agent import
+## Agent import review
 
 ```mermaid
 stateDiagram-v2
-  [*] --> paste: open
-  paste --> inspecting: paste URL or submit
-  inspecting --> review: server returns items and pin
-  inspecting --> paste: fetch error, network error, or Cancel
-  review --> review: check a new collection or destination (busy inspect)
-  review --> review: check succeeds, fails, or writer switches back
-  review --> paste: Change address
-  review --> review: Import (busy import)
-  review --> result: server writes and saves packages
-  review --> review: import fails (Retry via Import)
-  paste --> [*]: close
-  inspecting --> [*]: close (aborts inspect)
-  review --> [*]: close
-  result --> [*]: close or Open
+  [*] --> Source: open Import
+  Source --> Inspecting: check URL or upload
+  Inspecting --> Review: reviewed source revision
+  Inspecting --> Source: failure or Cancel
+  Review --> Review: recheck for another plugin
+  Review --> Source: Back (keeps URL)
+  Review --> [*]: journal Import
 ```
 
-Closing hides an import without cancelling it, while a read-only Inspect can
-abort. Keep the last successful review visible during a new check so a failed
-one doesn't erase the choices. Retry an unanswered import against the same
-pin; the server merges into one package per name at the destination level.
+Closing cancels inspection, not a journaled Import. Local review stages the ZIP
+under the account and byte digest. The review chooses an existing copy when the
+preferred level is empty; switching levels uses the plans already in the review. The optimistic rail uses
+the planned folders, not display names: an occupied path can change the
+destination without changing a package title.
+Updating an existing copy through Import writes and publishes the same scoped paths as Update.
 
-## Definition view (Fields / Source)
+## Definition Properties
 
-No remote edit ever switches views.
+Properties has three availability states after Mars loads. None changes the
+body's presentation or opens Raw.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending: text is empty
-  Pending --> Fields: first text, readable, prefers fields
-  Pending --> Source: first text, prefers source
-  Pending --> SourceOnOpen: first text, unreadable, prefers fields
-  Fields --> Source: toggle
-  Source --> Fields: toggle (while readable)
-  Fields --> FieldsHeld: text stops being readable
-  FieldsHeld --> Fields: readable again
-  FieldsHeld --> Source: Show Markdown, or toggle
-  SourceOnOpen --> Fields: toggle (while readable)
-  SourceOnOpen --> Fields: Add settings
+  [*] --> Missing: no frontmatter node
+  [*] --> Readable: frontmatter reads
+  [*] --> Unreadable: frontmatter does not read
+  Missing --> Readable: Add settings
+  Readable --> Unreadable: YAML stops reading
+  Unreadable --> Readable: repair reads
+  Readable --> Missing: node removed
+  Unreadable --> Missing: node removed
 ```
 
-Held fields stay read-only, not disabled, so a focused field doesn't blur.
-For YAML-only errors, keep the last mapped body start to avoid a jump;
-a missing or unclosed fence instead exposes all text. Draft review forces
-Source so frontmatter change marks remain visible.
-
-## Package Update
-
-Closing the details dialog never cancels an in-flight update or undo.
-
-```mermaid
-stateDiagram-v2
-  [*] --> updating: Update
-  updating --> upToDate: server answers up-to-date
-  updating --> updated: server writes new upstream files (agent reads refresh in background)
-  updated --> [*]: Dismiss or project change / unmount
-  upToDate --> [*]: project change / unmount
-  failed --> [*]: project change / unmount
-  undone --> [*]: project change / unmount
-  updating --> failed: fetch or network error
-  upToDate --> updating: Update
-  failed --> updating: Update (Retry)
-  failed --> undoing: Retry Undo update
-  updated --> updating: Update
-  updated --> undoing: Undo update
-  [*] --> undoing: Undo update (when status.import.undoable after reload)
-  undoing --> undone: server restores previous version (agent reads refresh in background)
-  undoing --> failed: baseline unavailable or network error
-  undone --> updating: Update
-```
-
-- **Undo availability follows the tracker while active, then the files query (`status.import.undoable`)**,
-  so `updated` offers Undo at once, `updating`/`undoing`/`undone` hide it even before agent reads
-  refresh, and the offer survives reloads. Only the in-flight request and last result live in memory.
-- **Undoing an update that moved shared dependencies** clears any stale `updated` result on the
-  other folders the server reports undone, and invalidates agent reads so every package refreshes.
+An unreadable node retains any previously shown fields read-only. Repair writes
+to that node; an unclosed fence is body content, not a node. Raw is a separate
+read-only disclosure of the current document.

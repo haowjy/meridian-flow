@@ -5,7 +5,6 @@ export type ReasoningLevel = string;
 
 const AGENT_PERMISSION_VALUES = ["read", "edit"] as const;
 export type AgentPermission = (typeof AGENT_PERMISSION_VALUES)[number];
-export const DEFAULT_AGENT_PERMISSION: AgentPermission = "edit";
 export const agentPermissionSchema = z.enum(AGENT_PERMISSION_VALUES, {
   error: (issue) =>
     `Expected "read" or "edit", got ${JSON.stringify((issue as { input?: unknown }).input)}`,
@@ -28,6 +27,9 @@ const agentNamesSchema = z.object({
 });
 export type ResolvedAgentNames = z.infer<typeof agentNamesSchema>;
 
+export const bashPolicySchema = z.object({ deny: z.array(z.string()) });
+export type BashPolicy = z.infer<typeof bashPolicySchema>;
+
 export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
   model: z.string(),
   modelName: z.string().optional(),
@@ -35,6 +37,9 @@ export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
   agents: z.record(z.string(), agentNamesSchema),
   tools: z.array(z.string()).optional(),
   "disallowed-tools": z.array(z.string()).optional(),
+  "bash-policy": bashPolicySchema.optional(),
+  "skill-profile-only": z.literal(true).optional(),
+  "skill-deny": z.array(z.string()).optional(),
   effort: reasoningLevelSchema.optional(),
   permission: agentPermissionSchema,
 });

@@ -61,6 +61,7 @@ export interface WriteOptions {
   random?: Random;
   previous?: readonly ShapeBlock[];
   kept?: ReadonlySet<BlockId>;
+  keepCaret?: false;
   view?: StructureView;
   pieces?: readonly (readonly [BlockId, BlockId])[];
 }
@@ -86,8 +87,8 @@ export class StructureWriter {
       inMap(structure, overrideMap(name), (map) => map.set(key, value as never));
   }
 
-  remove(id: BlockId): void {
-    this.set("order", id, encodeRemoval(this.removal(id)));
+  remove(id: BlockId, keepCaret?: false): void {
+    this.set("order", id, encodeRemoval({ ...this.removal(id), keepCaret }));
   }
 
   removal(

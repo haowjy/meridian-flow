@@ -34,7 +34,7 @@ export function useCreationComposer(projectId: string) {
       context: {
         workId: string;
         draftId: DraftId | null;
-        agent: CreationAgent;
+        agent: CreationAgent | null;
         overrides: ThreadOverrides;
       },
     ) {

@@ -17,7 +17,6 @@ import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton"
 import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
 import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
-import { AgentFileState } from "@/features/agents/AgentFileState";
 import { useOptionalDraftReview } from "@/features/draft-review/DraftReviewProvider";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
 import { ReviewEscapeScope } from "@/features/draft-review/ReviewEscapeScope";
@@ -49,6 +48,7 @@ import {
   POPOUT_DOCUMENT_PRESENTATION,
 } from "./document-presentation";
 import { recentOpening } from "./recent-opening";
+import { useDocumentStanding } from "./use-document-standing";
 import { useDocumentLiveness } from "./use-draft-only-presentation";
 import {
   type IdentityCommitOwnership,
@@ -388,12 +388,6 @@ function PhoneEditor({
     <DocumentStateSlotProvider>
       {review?.documentId === document.documentId ? null : (
         <DocumentStatePortal>
-          <AgentFileState
-            projectId={projectId}
-            document={document}
-            writable={freeze === null && !spaceReadOnly}
-            touch
-          />
           <DocumentVersionMenu projectId={projectId} document={document} touch />
           <ReviewChangesButton document={document} />
         </DocumentStatePortal>
@@ -466,6 +460,7 @@ export function TrashedDocumentHost({
   place?: "main" | "side";
   toolbarLeading?: ReactNode;
 }) {
+  const deleted = useDocumentStanding(projectId, documentId).kind === "deleted";
   return (
     <div className="flex h-full min-h-0 flex-col">
       {toolbarLeading ? (
@@ -474,21 +469,27 @@ export function TrashedDocumentHost({
         </div>
       ) : null}
       <div className="min-h-0 flex-1">
-        <SurfaceErrorBoundary
-          onReset={trashedDocumentLazy.reset}
-          fallback={(retry) => (
-            <MainSurface joined className="h-full">
-              <SurfaceLoadFailure
-                title={<Trans>Couldn’t open this document</Trans>}
-                onRetry={retry}
-              />
-            </MainSurface>
-          )}
-        >
-          <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
-            <LazyTrashedDocument projectId={projectId} documentId={documentId} place={place} />
-          </Suspense>
-        </SurfaceErrorBoundary>
+        {deleted ? (
+          <MainSurface joined className="p-4 text-sm text-muted-foreground">
+            <Trans>No longer available</Trans>
+          </MainSurface>
+        ) : (
+          <SurfaceErrorBoundary
+            onReset={trashedDocumentLazy.reset}
+            fallback={(retry) => (
+              <MainSurface joined className="h-full">
+                <SurfaceLoadFailure
+                  title={<Trans>Couldn’t open this document</Trans>}
+                  onRetry={retry}
+                />
+              </MainSurface>
+            )}
+          >
+            <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
+              <LazyTrashedDocument projectId={projectId} documentId={documentId} place={place} />
+            </Suspense>
+          </SurfaceErrorBoundary>
+        )}
       </div>
     </div>
   );

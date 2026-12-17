@@ -39,13 +39,52 @@ export function agentsLocationOf({ mount, path }: AddressParts): AgentsLocation 
     : null;
 }
 
-const AGENT_FILE = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/;
-const SKILL_FILE = /^(?:packages\/[^/]+\/)?skills\/([^/]+)\/SKILL\.md$/;
+/** Package files are retained for action Undo, not offered in document Trash. */
+export function isAgentPackagePath(scheme: string | undefined, path: string): boolean {
+  if (scheme !== "space" && scheme !== "home") return false;
+  const [root, directory] = path.replace(/^\//, "").split("/", 2);
+  return (
+    root !== undefined &&
+    canonicalAgentsPath(readSegment(root).name) === AGENTS_ROOT &&
+    directory !== undefined &&
+    readSegment(directory).name === "packages"
+  );
+}
+
+const PACKAGES_DIR = "packages/";
+
+export const agentPackageFolder = (name: string): string => `${PACKAGES_DIR}${name}/`;
+export const agentPackageName = (folder: string): string => folder.slice(PACKAGES_DIR.length, -1);
+
+export function agentPackageOf(path: string): { folder: string; file: string } | null {
+  if (!path.startsWith(PACKAGES_DIR)) return null;
+  const slash = path.indexOf("/", PACKAGES_DIR.length);
+  const end = slash === -1 ? path.length : slash;
+  if (end === PACKAGES_DIR.length) return null;
+  return {
+    folder: slash === -1 ? `${path}/` : path.slice(0, slash + 1),
+    file: slash === -1 ? "" : path.slice(slash + 1),
+  };
+}
+
+export function agentFilePath<F extends string>(
+  folder: F,
+  kind: "skill",
+  slug: string,
+): `${F}skills/${string}/SKILL.md`;
+export function agentFilePath(folder: string, kind: "agent" | "skill", slug: string): string;
+export function agentFilePath(folder: string, kind: "agent" | "skill", slug: string): string {
+  return kind === "agent" ? `${folder}agents/${slug}.md` : `${folder}skills/${slug}/SKILL.md`;
+}
+
+const AGENT_FILE = /^agents\/([^/]+)\.md$/;
+const SKILL_FILE = /^skills\/([^/]+)\/SKILL\.md$/;
 
 export function agentsFileOf(path: string): { kind: "agent" | "skill"; slug: string } | null {
   if (path.split("/").some((segment) => readSegment(segment).suffix !== undefined)) return null;
-  const agent = AGENT_FILE.exec(path)?.[1];
+  const file = agentPackageOf(path)?.file ?? path;
+  const agent = AGENT_FILE.exec(file)?.[1];
   if (agent) return { kind: "agent", slug: agent };
-  const skill = SKILL_FILE.exec(path)?.[1];
+  const skill = SKILL_FILE.exec(file)?.[1];
   return skill ? { kind: "skill", slug: skill } : null;
 }

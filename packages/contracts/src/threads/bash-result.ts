@@ -1,5 +1,5 @@
 export type BashFileChange = {
-  change: "folder" | "moved" | "deleted" | "created" | "edited";
+  change: "folder" | "moved" | "copied" | "deleted" | "created" | "edited";
   path: string;
   from?: string;
   /** The edit handle `undo` takes, e.g. `e14`. */

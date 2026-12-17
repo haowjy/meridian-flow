@@ -1,32 +1,36 @@
 import { CircleAlert } from "lucide-react";
-import { role } from "@/components/ui/roles";
+import { ActionNotice } from "@/components/app/ActionNotice";
 import { cn } from "@/lib/utils";
 
 export type EditorNotice = { tone: "done" | "failed"; message: string };
 
 export function EditorNoticePill({
   notice,
+  onDismiss,
+  noticeKey,
   className,
 }: {
   notice: EditorNotice | null;
+  onDismiss?: () => void;
+  noticeKey?: string | number | null;
   className?: string;
 }) {
   if (!notice) return null;
 
   return (
-    <p
-      role="status"
+    <ActionNotice
+      look="pill"
+      sentence={notice.message}
+      leading={
+        notice.tone === "failed" ? (
+          <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
+        ) : undefined
+      }
+      onDismiss={onDismiss}
+      autoDismiss={Boolean(onDismiss)}
+      autoDismissKey={noticeKey ?? notice.message}
       data-editor-notice={notice.tone}
-      className={cn(
-        "surface-float pointer-events-none flex max-w-[min(24rem,100%)] animate-in items-center gap-2 rounded-lg px-3 py-1.5 fade-in-0",
-        role.row,
-        className,
-      )}
-    >
-      {notice.tone === "failed" ? (
-        <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
-      ) : null}
-      <span className="truncate">{notice.message}</span>
-    </p>
+      className={cn("animate-in fade-in-0", className)}
+    />
   );
 }

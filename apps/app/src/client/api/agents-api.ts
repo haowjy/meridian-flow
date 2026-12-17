@@ -1,36 +1,23 @@
 import type {
   AgentCatalog,
   AgentFiles,
-  AgentLevel,
   AgentsLevel,
-  ImportPackageRequest,
-  ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
-  SaveAgentsRequest,
-  SaveOutcome,
   ThreadAgent,
-  UndoUpdateRequest,
-  UndoUpdateResponse,
-  UpdateImportRequest,
-  UpdateImportResponse,
   UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import {
   agentCatalogSchema,
   agentFilesSchema,
-  importPackageResponseSchema,
+  agentPackageUpdatesSchema,
   inspectImportResponseSchema,
-  saveAgentsResponseSchema,
   savedAgentFileSchema,
   threadAgentSchema,
-  undoSaveResponseSchema,
-  undoUpdateResponseSchema,
-  updateImportResponseSchema,
   upstreamFileResponseSchema,
 } from "@meridian/contracts/agents";
 import { apiThreadAgentPath } from "@meridian/contracts/protocol";
-import { getJson, postJson } from "./http-client";
+import { getJson, postBody, postJson } from "./http-client";
 
 export async function listAgentCatalog(
   signal: AbortSignal,
@@ -45,25 +32,17 @@ export async function listAgentFiles(signal: AbortSignal, projectId: string): Pr
   return getJson(`/api/agents/files?${query}`, { signal, schema: agentFilesSchema });
 }
 
-export async function saveAgentPackages(
-  projectId: string,
-  packages: SaveAgentsRequest["packages"],
-): Promise<SaveOutcome[]> {
-  const body: SaveAgentsRequest = { projectId, packages };
-  return (await postJson("/api/agents/save", body, { schema: saveAgentsResponseSchema })).outcomes;
-}
-
-export async function undoAgentSave(projectId: string, level: AgentsLevel, saveId: string) {
-  return postJson(
-    "/api/agents/save/undo",
-    { projectId, level, saveId },
-    { schema: undoSaveResponseSchema },
-  );
+export function listAgentPackageUpdates(signal: AbortSignal, projectId: string) {
+  const query = new URLSearchParams({ projectId });
+  return getJson(`/api/agents/imports/updates?${query}`, {
+    signal,
+    schema: agentPackageUpdatesSchema,
+  });
 }
 
 export async function readSavedAgentFile(
   signal: AbortSignal,
-  file: { projectId?: string; level: AgentLevel; path: string },
+  file: { projectId?: string; level: AgentsLevel; path: string },
 ): Promise<string> {
   const { projectId, level, path } = file;
   const query = new URLSearchParams({ level, path, ...(projectId ? { projectId } : {}) });
@@ -79,23 +58,25 @@ export function readThreadAgent(signal: AbortSignal, threadId: string): Promise<
 export function inspectAgentImport(
   request: InspectImportRequest,
   signal?: AbortSignal,
+  archive?: Blob,
 ): Promise<InspectImportResponse> {
-  return postJson("/api/agents/imports/inspect", request, {
+  return postImport("/api/agents/imports/inspect", request, archive, {
     signal,
     schema: inspectImportResponseSchema,
   });
 }
 
-export function importAgentPackage(request: ImportPackageRequest): Promise<ImportPackageResponse> {
-  return postJson("/api/agents/imports", request, { schema: importPackageResponseSchema });
-}
-
-export function updateAgentImport(request: UpdateImportRequest): Promise<UpdateImportResponse> {
-  return postJson("/api/agents/imports/update", request, { schema: updateImportResponseSchema });
-}
-
-export function undoAgentUpdate(request: UndoUpdateRequest): Promise<UndoUpdateResponse> {
-  return postJson("/api/agents/imports/update/undo", request, { schema: undoUpdateResponseSchema });
+function postImport<T>(
+  url: string,
+  request: InspectImportRequest,
+  archive: Blob | undefined,
+  options: Parameters<typeof postJson<T>>[2],
+) {
+  if (!archive) return postJson(url, request, options);
+  const body = new FormData();
+  body.set("request", JSON.stringify(request));
+  body.set("archive", archive, "package.zip");
+  return postBody(url, body, options);
 }
 
 export function readUpstreamAgentFile(

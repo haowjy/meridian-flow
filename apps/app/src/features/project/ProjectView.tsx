@@ -20,8 +20,7 @@ import { useProjectWake } from "@/client/query/useProjectWake";
 import { useWorks } from "@/client/query/useWorks";
 import { workStateIn } from "@/client/query/work-state";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
-import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
-import { useScopePackageUpdates } from "@/features/agents/package-update";
+import { AgentsManagerDialogHost } from "@/features/agents/AgentsManagerDialog";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
 import { useChatWriteTarget } from "@/features/chat/useChatWriteTarget";
@@ -41,6 +40,7 @@ import type { ChatDisplay } from "./routing/chat-navigation";
 import type { MainReviewControls } from "./routing/main-review";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
 import type { ProjectRouteIssue, ProjectRouteMask } from "./routing/ProjectRouteBoundary";
+import { type CompareBase, canDraftContextDocument } from "./routing/project-address";
 import type { ProjectTitleEdit } from "./shell/InlineProjectTitle";
 import { ChatDeleteProvider } from "./shell/sidebar/ChatDeleteProvider";
 import { SideViewProvider, useChatOnScreen, usePlaceChat } from "./side/SideView";
@@ -80,6 +80,7 @@ export type ProjectViewProps = {
   draftOwner?: string | null;
   reviewing?: boolean;
   reviewChangeId?: string;
+  comparing?: CompareBase;
   reviewControls?: MainReviewControls;
   mainAddressDocumentId?: string;
   addressedDocument?: AddressedDocument;
@@ -200,12 +201,11 @@ export type ReviewScopedProjectProps = ResolvedProjectViewProps &
   };
 
 function HydratedReviewProject(props: ResolvedProjectViewProps & ProjectIdentityProps) {
-  useScopePackageUpdates(props.projectId);
   return (
     <>
       <HydratedReviewScopes {...props} />
       <ManageWorksDialogHost projectId={props.projectId} />
-      <AgentImportDialogHost projectId={props.projectId} />
+      <AgentsManagerDialogHost projectId={props.projectId} />
       <DragHint />
     </>
   );
@@ -358,7 +358,12 @@ function HydratedReviewControllers({
     draftOwner: props.draftOwner ?? null,
     address: {
       itemKey: props.draftItemKey,
-      documentId: props.activeContextScheme === "space" ? main : undefined,
+      documentId:
+        props.activeContextScheme === "space" &&
+        props.activeContextPath &&
+        canDraftContextDocument({ scheme: "space", path: props.activeContextPath })
+          ? main
+          : undefined,
       admission: props.draftAddressAdmission,
       mountAlias: props.activeContextMountAlias,
     },
@@ -369,10 +374,18 @@ function HydratedReviewControllers({
       documentId: main,
       itemKey: props.draftItemKey,
       review: props.reviewing,
+      compare: props.comparing,
       changeId: props.reviewChangeId,
       controls: props.reviewControls,
     }),
-    [main, props.draftItemKey, props.reviewing, props.reviewChangeId, props.reviewControls],
+    [
+      main,
+      props.draftItemKey,
+      props.reviewing,
+      props.comparing,
+      props.reviewChangeId,
+      props.reviewControls,
+    ],
   );
   const scopedProps = { ...props, chatWork, chatCommands };
   return (

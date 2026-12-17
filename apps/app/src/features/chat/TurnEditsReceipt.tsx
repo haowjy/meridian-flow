@@ -16,7 +16,7 @@ import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { MIDDLE_BUTTON } from "@/core/editor/links";
 import { AgentFileSave } from "@/features/agents/PackageSave";
-import { packageFolderOf, packageLabel } from "@/features/agents/package-save";
+import { packageFolderOf, packageLabel } from "@/features/agents/package-reference";
 import { DraftNoticeLine, useSurfaceNotice } from "@/features/draft-review/CommandNotice";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";

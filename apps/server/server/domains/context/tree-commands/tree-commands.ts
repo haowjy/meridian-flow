@@ -3,6 +3,7 @@ import {
   canonicalLeaf,
   entryExtension,
   type Filetype,
+  hasMarkdownExtension,
   readSegment,
   storedFilename,
 } from "@meridian/contracts/protocol";
@@ -235,7 +236,13 @@ const uriOfPath = (cx: Context, path: string) => {
 
 const nameOf = (segment: string) => readSegment(segment).name;
 const leafName = (node: TreeNode, segment: string) =>
-  nameOf(node.kind === "document" && node.filetype !== "source" ? canonicalLeaf(segment) : segment);
+  nameOf(
+    node.kind === "document" &&
+      node.filetype !== "source" &&
+      !(node.filetype === "markdown" && hasMarkdownExtension(node.name))
+      ? canonicalLeaf(segment)
+      : segment,
+  );
 
 function noteChanges(
   cx: Context,

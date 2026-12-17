@@ -8,35 +8,25 @@ import {
   type PackageFetcher,
 } from "../../ports/package-fetcher.js";
 import { selectVersion } from "../mars.js";
-import { parseGithubUrl } from "./github-source.js";
 
 export async function fetchForImport(
   fetcher: PackageFetcher,
-  request: FetchRequest & { version?: string; subpath?: string },
+  {
+    url,
+    revision,
+    subpath,
+  }: { url: string; revision?: FetchRequest["revision"]; subpath?: string },
   budget: FetchBudget,
 ): Promise<ImportFetchFailure | { ok: true; tree: FetchedTree }> {
-  const { url } = request;
-  let { pin } = request;
   try {
-    if (!pin && parseGithubUrl(url).segments.length === 0) {
-      const available = await fetcher.listTags(url, budget);
-      const choice = selectVersion({
-        available: available.map(({ tag }) => tag),
-        constraints: [["import", request.version ?? null]],
-      });
-      if ("tag" in choice) {
-        const tag = available.find(({ tag }) => tag === choice.tag);
-        if (tag) pin = { commit: tag.commit, ref: tag.tag, path: request.subpath ?? "" };
-      } else if ("pin" in choice || request.subpath) {
-        const ref = "pin" in choice ? choice.pin : "HEAD";
-        pin = {
-          commit: await fetcher.resolveRef(url, ref, budget),
-          ref: "pin" in choice ? ref : null,
-          path: request.subpath ?? "",
-        };
-      }
+    if (!revision) {
+      const [path, latest] = await Promise.all([
+        subpath ?? fetcher.resolveSubpath(url, budget),
+        latestRevision(fetcher, url, budget),
+      ]);
+      revision = { ...latest, path };
     }
-    return { ok: true, tree: await fetcher.fetchTree({ url, pin }, budget) };
+    return { ok: true, tree: await fetcher.fetchTree({ url, revision }, budget) };
   } catch (error) {
     if (error instanceof PackageFetchError)
       return { ok: false, error: { code: error.code, message: error.message } };
@@ -44,4 +34,17 @@ export async function fetchForImport(
       return { ok: false, error: { code: error.budget, message: error.message } };
     throw error;
   }
+}
+
+export async function latestRelease(fetcher: PackageFetcher, url: string, budget: FetchBudget) {
+  const available = await fetcher.listTags(url, budget);
+  const choice = selectVersion({ available: available.map(({ tag }) => tag), constraints: [] });
+  return "tag" in choice ? available.find(({ tag }) => tag === choice.tag) : undefined;
+}
+
+export async function latestRevision(fetcher: PackageFetcher, url: string, budget: FetchBudget) {
+  const release = await latestRelease(fetcher, url, budget);
+  return release
+    ? { commit: release.commit, version: release.tag }
+    : { commit: await fetcher.resolveRef(url, "HEAD", budget) };
 }

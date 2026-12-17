@@ -1,49 +1,179 @@
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
-import type { CSSProperties, ReactNode } from "react";
+import type { FieldShape } from "@meridian-flow/mars-schema";
+import {
+  AlertTriangle,
+  AlignLeft,
+  Braces,
+  CheckSquare,
+  CircleAlert,
+  CircleDot,
+  Hash,
+  List,
+  type LucideIcon,
+} from "lucide-react";
+import type { CSSProperties, ReactNode, Ref } from "react";
+import { Fragment } from "react";
+import {
+  PROPERTY_ICON_CLASS,
+  PropertyCheckbox,
+  PropertyRow,
+} from "@/components/properties/PropertyRow";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
+import type { SummaryPart } from "./property-summaries";
+
+export { PROPERTY_ICON_CLASS, PropertyCheckbox };
 
 const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
-export function DefinitionRow({
+export function fieldIconComponentForShape(shape?: FieldShape): LucideIcon {
+  switch (shape?.type) {
+    case "bool":
+      return CheckSquare;
+    case "enum":
+      return CircleDot;
+    case "list":
+      return List;
+    case "map":
+    case "object":
+      return Braces;
+    case "string":
+      return AlignLeft;
+    default:
+      return AlignLeft;
+  }
+}
+
+export function fieldIconForShape(shape?: FieldShape): ReactNode {
+  const Icon = fieldIconComponentForShape(shape);
+  return <Icon aria-hidden className={PROPERTY_ICON_CLASS} />;
+}
+
+export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode {
+  if (shape && shape.type !== "any") return fieldIconForShape(shape);
+  if (typeof value === "boolean") {
+    return <CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  if (typeof value === "number") {
+    return <Hash aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  if (Array.isArray(value)) {
+    return <List aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  if (value !== null && typeof value === "object") {
+    return <Braces aria-hidden className={PROPERTY_ICON_CLASS} />;
+  }
+  return <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />;
+}
+
+export function DefinitionPropertyRow({
+  icon,
   label,
+  labelHtmlFor,
+  labelDescription,
+  summary,
+  mutedSummary = false,
   fieldId,
-  htmlFor,
+  open = false,
+  interactive = true,
+  onToggle,
+  findings,
+  badgeFindings,
   flashed = false,
+  onRemove,
+  removeLabel,
+  removeDisabled = false,
+  reserveRemoveSlot = false,
+  rowRef,
+  indent = false,
   children,
-  className,
 }: {
+  icon?: ReactNode;
   label: ReactNode;
-  fieldId?: string;
-  htmlFor?: string;
+  labelHtmlFor?: string;
+  labelDescription?: string;
+  summary?: ReactNode;
+  mutedSummary?: boolean;
+  fieldId: string;
+  open?: boolean;
+  interactive?: boolean;
+  onToggle?: () => void;
+  findings?: readonly AgentFinding[];
+  badgeFindings?: readonly AgentFinding[];
   flashed?: boolean;
+  onRemove?: () => void;
+  removeLabel?: string;
+  removeDisabled?: boolean;
+  reserveRemoveSlot?: boolean;
+  rowRef?: Ref<HTMLDivElement>;
+  indent?: boolean;
   children: ReactNode;
-  className?: string;
 }) {
+  const indicator = badgeFindings ?? findings;
+  const hasError = indicator?.some((f) => f.severity === "error") ?? false;
+  const hasWarning = !hasError && (indicator?.some((f) => f.severity === "warning") ?? false);
+  const firstSentence = indicator?.[0] ? findingSentence(indicator[0]) : undefined;
+
+  const badgeIcon =
+    hasError || hasWarning ? (
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 text-[0.6875rem] font-medium",
+          hasError ? "text-destructive" : "text-warning-ink",
+        )}
+      >
+        {hasError ? (
+          <CircleAlert aria-hidden className="size-3.5" />
+        ) : (
+          <AlertTriangle aria-hidden className="size-3.5" />
+        )}
+        <span className="sr-only">
+          {hasError ? t`Error on this field` : t`Warning on this field`}
+        </span>
+      </span>
+    ) : null;
+
+  const trailingBadge =
+    badgeIcon && firstSentence ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{badgeIcon}</TooltipTrigger>
+        <TooltipContent side="top" className="max-w-64">
+          {firstSentence}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      badgeIcon
+    );
+
   return (
-    <div
-      data-definition-field={fieldId}
+    <PropertyRow
+      rowRef={rowRef}
+      icon={icon}
+      label={label}
+      labelHtmlFor={labelHtmlFor}
+      labelDescription={labelDescription}
+      summary={summary}
+      mutedSummary={mutedSummary}
+      fieldId={fieldId}
+      open={open}
+      interactive={interactive}
+      onToggle={onToggle}
+      trailingBadge={trailingBadge}
+      onRemove={onRemove}
+      removeLabel={removeLabel}
+      removeDisabled={removeDisabled}
+      reserveRemoveSlot={reserveRemoveSlot}
+      footer={<FieldFindings findings={findings} className="px-2 pb-1" />}
+      indent={indent}
       style={flashed ? FLASH_STYLE : undefined}
-      className={cn(
-        "grid grid-cols-1 gap-y-1 py-2 @lg:grid-cols-[8.5rem_minmax(0,1fr)] @lg:gap-x-4 @lg:gap-y-0 @lg:py-1.5",
-        flashed && "meridian-agent-flash -mx-1.5 rounded-md px-1.5",
-        className,
-      )}
+      className={flashed ? "meridian-agent-flash" : undefined}
     >
-      {htmlFor ? (
-        <label
-          htmlFor={htmlFor}
-          className="text-xs text-muted-foreground @lg:pt-1 @lg:text-[0.8125rem]"
-        >
-          {label}
-        </label>
-      ) : (
-        <div className="text-xs text-muted-foreground @lg:pt-1 @lg:text-[0.8125rem]">{label}</div>
-      )}
-      <div className="min-w-0">{children}</div>
-    </div>
+      {children}
+    </PropertyRow>
   );
 }
 
@@ -62,7 +192,11 @@ export function FieldFindings({
           key={`${finding.code}:${finding.path.join(".")}:${index}`}
           className={cn(
             "text-xs leading-4",
-            finding.severity === "error" ? "text-destructive" : "text-warning-ink",
+            finding.severity === "error"
+              ? "text-destructive"
+              : finding.severity === "warning"
+                ? "text-warning-ink"
+                : "text-muted-foreground",
           )}
         >
           {findingSentence(finding)}
@@ -72,16 +206,25 @@ export function FieldFindings({
   );
 }
 
-export function UnaddressableRowNotice({ onReveal }: { onReveal: () => void }) {
+export function SummaryParts({ parts }: { parts: readonly SummaryPart[] }) {
   return (
-    <p className="mt-1 text-xs leading-4 text-warning-ink">
-      <button
-        type="button"
-        onClick={onReveal}
-        className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground"
-      >
-        <Trans>Edit in Markdown</Trans>
-      </button>
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={`${index}:${part.text}`}>
+          {index > 0 ? " " : null}
+          <span className={cn(index > 0 && "ml-2", part.muted && "text-muted-foreground")}>
+            {part.text}
+          </span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+export function UnaddressableRowNotice() {
+  return (
+    <p className="mt-1.5 text-xs leading-4 text-warning-ink">
+      <Trans>This value can't be edited here.</Trans>
     </p>
   );
 }

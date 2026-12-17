@@ -1,24 +1,16 @@
 import { t } from "@lingui/core/macro";
 import type { DraftId } from "@meridian/contracts";
-import { type AgentCatalogItem, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
+import type { AgentCatalogItem } from "@meridian/contracts/agents";
 import type { AccountSettings } from "@meridian/contracts/preferences";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { initialWriteTargetForWork, type Work } from "@meridian/contracts/works";
 import { useCallback } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useWorks } from "@/client/query/useWorks";
 import { workStateIn } from "@/client/query/work-state";
-import { pickableAgents } from "@/features/agents";
-import {
-  boundAgentRow,
-  type CreationAgent,
-  type CreationChoices,
-  creationAgentOf,
-} from "@/features/agents/creation-agent";
+import type { CreationAgent, CreationChoices } from "@/features/agents/creation-agent";
 import { type ShellTreeVersion, useShellTreeVersion } from "@/features/project/tree-version";
 import { useWorkScope } from "@/features/project/use-work-scope";
 
@@ -27,7 +19,7 @@ type ComposerSetup = AccountSettings["composerSetup"];
 type NewChatCreationContext = {
   workId: string;
   draftId: DraftId | null;
-  agent: CreationAgent;
+  agent: CreationAgent | null;
   overrides: ThreadOverrides;
 };
 
@@ -49,19 +41,6 @@ type ResolvedNewChatDefaults = {
   ready: boolean;
 };
 
-function newestPrimaryThread(
-  threads: readonly ThreadListItem[] | null,
-  workId?: string | null,
-): ThreadListItem | null {
-  let newest: ThreadListItem | null = null;
-  for (const thread of threads ?? []) {
-    if (thread.kind !== "primary") continue;
-    if (workId !== undefined && thread.workId !== workId) continue;
-    if (!newest || thread.createdAt > newest.createdAt) newest = thread;
-  }
-  return newest;
-}
-
 function rememberedAgentOverrides(
   composerSetup: ComposerSetup | undefined,
   slug: string,
@@ -74,7 +53,6 @@ function rememberedAgentOverrides(
 }
 
 function resolveNewChatDefaults(input: {
-  threads: readonly ThreadListItem[] | null;
   agents: readonly AgentCatalogItem[] | null;
   agentsStatus: "disabled" | "loading" | "error" | "empty" | "ready";
   works: readonly Work[] | null;
@@ -87,7 +65,6 @@ function resolveNewChatDefaults(input: {
   choices?: CreationChoices;
 }): ResolvedNewChatDefaults {
   const {
-    threads,
     agents,
     agentsStatus,
     works,
@@ -100,22 +77,7 @@ function resolveNewChatDefaults(input: {
     choices,
   } = input;
 
-  const pickable = pickableAgents(agents ?? []);
-  const newest = newestPrimaryThread(threads);
-  const rememberedAgent = composerSetup?.lastAgentSlug
-    ? (pickable.find((item) => item.slug === composerSetup.lastAgentSlug) ?? null)
-    : null;
-  const defaultAgentRow =
-    rememberedAgent ??
-    (newest &&
-      boundAgentRow(pickable, {
-        name: newest.agentName,
-        definitionRevisionId: newest.agentDefinitionRevisionId,
-      })) ??
-    pickable.find((candidate) => candidate.slug === DEFAULT_AGENT_SLUG) ??
-    null;
-
-  const agent = choices?.agent ?? (defaultAgentRow ? creationAgentOf(defaultAgentRow) : null);
+  const agent = choices?.agent ?? null;
   const overrides =
     choices?.overrides ??
     (agent ? rememberedAgentOverrides(composerSetup, agent.slug) : NO_OVERRIDES);
@@ -132,22 +94,21 @@ function resolveNewChatDefaults(input: {
         : initialWriteTargetForWork()
       : null;
 
-  const context: NewChatCreationContext | undefined =
-    agent && work
-      ? {
-          workId: work.id,
-          draftId,
-          agent,
-          overrides,
-        }
-      : undefined;
+  const context: NewChatCreationContext | undefined = work
+    ? {
+        workId: work.id,
+        draftId,
+        agent,
+        overrides,
+      }
+    : undefined;
 
   const worksReady = worksStatus === "ready" || worksStatus === "empty";
   const agentsReady = agentsStatus === "ready" || agentsStatus === "empty";
   const unavailableWork = worksReady && workId !== null && !work;
   const catalogAgent = agents?.find((item) => item.slug === agent?.selection.slug);
   const unavailableAgent =
-    agentsReady && (!catalogAgent || catalogAgent.unavailableReasons.length > 0);
+    agent !== null && agentsReady && (!catalogAgent || catalogAgent.unavailableReasons.length > 0);
   const unavailableChoice = unavailableWork || unavailableAgent;
   const unavailableMessage = !unavailableChoice
     ? null
@@ -156,7 +117,7 @@ function resolveNewChatDefaults(input: {
         ? workClosedSentence(workState.deleted ? "work_deleted" : "work_archived")
         : t`Selected Work unavailable`
       : t`Selected Agent unavailable`;
-  const ready = worksReady && agentsReady && !unavailableChoice;
+  const ready = worksReady && (agent === null || agentsReady) && !unavailableChoice;
 
   return {
     workId,
@@ -181,7 +142,6 @@ export function useNewChatDefaults(projectId: string | null, choices?: CreationC
   const enabled = Boolean(projectId);
   const works = useWorks(projectId ?? "", { enabled });
   const agents = useAgentCatalog(enabled, projectId ?? undefined);
-  const threadsQuery = useProjectThreads(projectId ?? "", { enabled });
   const scope = useWorkScope(projectId ?? "");
   const accountSettings = useSharedAccountSettings();
   const shell = useShellTreeVersion();
@@ -201,7 +161,6 @@ export function useNewChatDefaults(projectId: string | null, choices?: CreationC
         nextPerAgent[slug] = { model: nextOverrides.model, effort: nextOverrides.effort };
       }
       accountSettings.preference("composerSetup").change({
-        lastAgentSlug: slug,
         perAgent: nextPerAgent,
       });
     },
@@ -209,7 +168,6 @@ export function useNewChatDefaults(projectId: string | null, choices?: CreationC
   );
 
   const resolved = resolveNewChatDefaults({
-    threads: threadsQuery.threads,
     agents: agents.agents,
     agentsStatus: agents.status,
     works: works.works,
@@ -226,11 +184,8 @@ export function useNewChatDefaults(projectId: string | null, choices?: CreationC
     ...resolved,
     works,
     agents,
-    threads: threadsQuery.threads,
-    threadsError: threadsQuery.isError,
     scope,
     shell,
-    composerSetup,
     rememberedOverrides,
     persistComposerSetup,
   };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  documentFilenameAt,
   filenameForBinary,
   type NamedRow,
   parseDocumentFilename,
@@ -12,6 +13,7 @@ import {
   filetypeForKnownPath,
   filetypeForPath,
 } from "./filetype.js";
+import { sourceAddress } from "./source-address.js";
 
 describe("document filename codec", () => {
   it("normalizes prose, preserves registered suffixes, and round-trips stored parts", () => {
@@ -138,6 +140,33 @@ const stored = (raw: string, current?: NamedRow) => {
   const result = storedFilename(raw, current);
   return result.ok ? result.name : `refused: ${result.message}`;
 };
+
+it("keeps literal filenames for Markdown and source documents in packages", () => {
+  for (const [scheme, path] of [
+    ["space", ".mars/agents/coder.md"],
+    ["home", ".agents/packages/writers/agents/coder.md"],
+  ] as const) {
+    const result = documentFilenameAt(sourceAddress(scheme, path));
+    expect(result).toEqual({
+      ok: true,
+      value: { name: "coder", extension: "md", filetype: "markdown" },
+    });
+  }
+  for (const [scheme, path] of [
+    ["space", ".mars/packages/writers/mars.toml"],
+    ["home", ".mars/skills/demo/notes.txt"],
+    ["space", "AGENTS.md"],
+    ["home", ".meridian/AGENTS.md"],
+    ["home", ".meridian/config.toml"],
+  ] as const) {
+    const result = documentFilenameAt(sourceAddress(scheme, path));
+    expect(result.ok && result.value.filetype).toBe("source");
+    if (result.ok)
+      expect(renderFilename(result.value.name, result.value.extension)).toBe(
+        path.split("/").at(-1),
+      );
+  }
+});
 
 describe("storedFilename", () => {
   it("stores a prose document without an extension", () => {

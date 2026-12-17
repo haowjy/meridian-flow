@@ -2,18 +2,18 @@ export const MAX_PACKAGE_FILE_BYTES = 2 * 1024 * 1024;
 
 export type FetchRequest = {
   url: string;
-  pin?: Pick<FetchedTree, "commit" | "ref" | "path">;
+  revision: Pick<FetchedTree, "commit" | "version" | "path">;
 };
 
 export type DroppedEntry = {
   path: string;
-  reason: "link" | "too-large";
+  reason: "link" | "too-large" | "unstable-path" | "non-text";
 };
 
 export type FetchedTree = {
   commit: string;
   repo: string;
-  ref: string | null;
+  version?: string;
   path: string;
   files: Record<string, Uint8Array>;
   dropped: DroppedEntry[];
@@ -29,6 +29,7 @@ export interface FetchBudget {
 }
 
 export interface PackageFetcher {
+  resolveSubpath(url: string, budget: FetchBudget): Promise<string>;
   listTags(url: string, budget: FetchBudget): Promise<{ tag: string; commit: string }[]>;
   resolveRef(url: string, ref: string, budget: FetchBudget): Promise<string>;
   fetchTree(request: FetchRequest, budget: FetchBudget): Promise<FetchedTree>;

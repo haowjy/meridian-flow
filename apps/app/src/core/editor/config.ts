@@ -50,7 +50,6 @@ import { type ReferenceDropOptions, referenceDropDoor } from "./extensions/refer
 import { ReviewChangesExtension } from "./extensions/review-changes/ReviewChangesExtension";
 import { SelectionHighlightExtension } from "./extensions/selection-highlight";
 import { SlashCommandExtension, type SlashCommandExtensionOptions } from "./extensions/slash";
-import { type SourcePrefixFold, SourcePrefixFoldExtension } from "./extensions/source-prefix-fold";
 import { TabKeymapExtension } from "./extensions/TabKeymapExtension";
 import { UndoRedoKeymapExtension } from "./extensions/UndoRedoKeymapExtension";
 import { FileDropExtension, fileDropDoor } from "./file-drop";
@@ -92,7 +91,6 @@ export type CreateEditorExtensionsOptions = {
   history: DocumentHistory;
   schemaType?: TrackedSchemaType;
   filetype?: Filetype;
-  fold?: () => SourcePrefixFold | null;
   /**
    * This client's presence, held by whatever decides when it is on the wire —
    * normally the `DocumentSession`'s (`local-presence.ts`).
@@ -251,7 +249,6 @@ export function createEditorExtensions({
   history,
   schemaType = "document",
   filetype,
-  fold,
   presence,
   user,
   assetRenderContext,
@@ -279,7 +276,6 @@ export function createEditorExtensions({
       referenceDrop,
       wikilinkPaste,
     }),
-    ...(schemaType === "code" && fold ? [SourcePrefixFoldExtension.configure({ fold })] : []),
     ...collaboration,
     UndoRedoKeymapExtension.configure({ history }),
     KeptExtension,
@@ -472,7 +468,6 @@ export function createEditorConfig({
   history,
   schemaType,
   filetype,
-  fold,
   presence,
   user,
   assetRenderContext,
@@ -496,7 +491,6 @@ export function createEditorConfig({
         history,
         schemaType: resolvedSchemaType,
         filetype,
-        fold,
         presence,
         user,
         assetRenderContext,

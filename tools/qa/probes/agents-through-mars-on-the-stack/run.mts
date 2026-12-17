@@ -62,7 +62,9 @@ const fixturePaths: string[] = [];
 const saveFixture = () => {
   const saved = http("POST", "/api/agents/save", {
     projectId,
-    packages: [{ level: "project", folder }],
+    commandId: randomUUID(),
+    level: "project",
+    folder,
   });
   assert.equal(saved.status, 200, saved.body);
   const [outcome] = value(saved.body).outcomes;
@@ -70,16 +72,6 @@ const saveFixture = () => {
 };
 
 try {
-  await check("General is listed at the built-in level", async () => {
-    const listed = http("GET", `/api/agents?projectId=${projectId}`);
-    assert.equal(listed.status, 200, listed.body);
-    const general = value(listed.body).agents.find(
-      (agent: { slug: string }) => agent.slug === "general",
-    );
-    assert.equal(general?.level, "builtin");
-    assert.ok(general.selection, "General has no selection");
-  });
-
   for (const [path, text] of Object.entries(agentFixture().files)) {
     const fixturePath = `.mars/${folder}${path}`;
     mf("doc", "put", fixturePath, `--text=${text}`);
@@ -102,7 +94,9 @@ try {
     try {
       const saved = http("POST", "/api/agents/save", {
         projectId,
-        packages: [{ level: "project", folder: "" }],
+        commandId: randomUUID(),
+        level: "project",
+        folder: "",
       });
       assert.equal(saved.status, 200, "a Save is a result, never an HTTP error");
       const [outcome] = value(saved.body).outcomes;

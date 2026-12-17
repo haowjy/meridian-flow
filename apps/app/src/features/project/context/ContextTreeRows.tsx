@@ -35,7 +35,7 @@ import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import type { RowMenu, RowMenuEntry } from "@/components/ui/row-menu";
 import { useScrollContainer, useVirtualList, VirtualList } from "@/components/ui/virtual-list";
-import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useRevealImport } from "@/features/import/ImportProvider";
 import type { ImportedTree, PendingRow } from "@/features/import/tree-rows";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
@@ -110,7 +110,6 @@ export type TreeEnv = {
   onSelectFile: (scheme: ProjectContextTreeScheme, file: TreeFile) => void;
   notices: TreeRowFeedback;
   onRequestDelete: (entries: readonly DragEntry[]) => void;
-  editCopy?: (entry: TreeEntry) => (() => void) | null;
   onExtractToSpace?: (dir: TreeDirectory) => void;
   importHere?: {
     folders: boolean;
@@ -903,7 +902,6 @@ function DirRow({
     capabilities: env.capabilities,
     create: env.creation?.request,
     onRequestDelete: env.onRequestDelete,
-    onEditCopy: env.editCopy?.(dir) ?? undefined,
     onExtractToSpace:
       env.onExtractToSpace && visibleMountedPath(dir.path.replace(/^\/+/, ""))
         ? env.onExtractToSpace
@@ -1043,7 +1041,6 @@ function FileRow({
     scheme: env.scheme,
     capabilities: env.capabilities,
     onRequestDelete: env.onRequestDelete,
-    onEditCopy: env.editCopy?.(file) ?? undefined,
     onNewNote:
       isNormal && env.notes?.createNoteFor ? () => env.notes?.createNoteFor?.(file) : undefined,
     onOriginalFile: original
@@ -1263,7 +1260,6 @@ function StoredNoteRow({
     scheme: env.scheme,
     capabilities: env.capabilities,
     onRequestDelete: env.onRequestDelete,
-    onEditCopy: env.editCopy?.(file) ?? undefined,
   });
   const pinned = interaction.renaming || interaction.picker.open;
   const entryKey = `file:${file.entryId}`;

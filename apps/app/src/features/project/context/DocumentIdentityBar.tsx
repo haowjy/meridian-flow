@@ -19,7 +19,6 @@ import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
@@ -27,6 +26,7 @@ import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
 import {
   setReviewLayout,
   useChosenReviewLayout,
+  useCompareMode,
   useDraftPage,
   useReviewFitsSide,
   useReviewMode,
@@ -84,6 +84,7 @@ export function DocumentIdentityBar({
 
   const page = useDraftPage();
   const mode = useReviewMode();
+  const compare = useCompareMode();
   const chosenLayout = useChosenReviewLayout();
   const fitsSide = useReviewFitsSide();
   const inDraft = page?.documentId === document.documentId;
@@ -151,15 +152,10 @@ export function DocumentIdentityBar({
             show={showChip && !placementOpen}
             onChooseHome={() => setFieldOpen(true)}
           />
-          <AgentFileState
-            projectId={projectId}
-            document={document}
-            writable={!readOnly && !inDraft}
-          />
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          {mode && fitsSide ? (
+          {(mode || compare) && fitsSide ? (
             <IconButton
               size="xs"
               variant="quiet"

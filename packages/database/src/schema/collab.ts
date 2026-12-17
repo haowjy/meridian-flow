@@ -134,5 +134,8 @@ export const commands = pgTable(
   },
   (table) => [
     index("commands_thread").on(table.threadId).where(sql`${table.threadId} IS NOT NULL`),
+    index("commands_undo_origin")
+      .on(table.accountId, table.kind, sql`(${table.outcome}->'result'->>'undid')`)
+      .where(sql`${table.outcome}->'result'->>'undid' IS NOT NULL`),
   ],
 );

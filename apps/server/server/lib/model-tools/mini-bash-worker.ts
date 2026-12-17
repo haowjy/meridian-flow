@@ -37,7 +37,7 @@ const tree: FlowTree = {
   list: (address) => call("list", address),
   read: (address) => call("read", address),
   denial: (address, entry) => call("denial", address, entry),
-  sameList: (from, to) => call("sameList", from, to),
+  samePlace: (from, to) => call("samePlace", from, to),
 };
 
 const { command } = workerData as BashWorkerData;

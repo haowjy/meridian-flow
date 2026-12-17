@@ -159,6 +159,53 @@ export function reviewRows(
   fork: readonly ShapeBlock[],
 ) {
   const { changes, structural, linked } = indexChanges(draft);
+  return rowsOf(changes, structural, linked, liveBlocks, fork);
+}
+
+/** Rows against a base that shares no history with the document: its blocks carry the IDs of the
+ * document blocks they were matched to, so nothing records splits, joins or moves. */
+export function textReviewRows(base: readonly ShapeBlock[], fork: readonly ShapeBlock[]) {
+  const sides = {
+    base: { blocks: allBlocks(base), parents: parentsOf(base) },
+    fork: { blocks: allBlocks(fork), parents: parentsOf(fork) },
+  };
+  const groups = new Map<BlockId, BlockId[]>();
+  for (const id of new Set([...sides.base.blocks.keys(), ...sides.fork.blocks.keys()])) {
+    const before = sides.base.blocks.get(id);
+    const after = sides.fork.blocks.get(id);
+    if (!changedBlock(id, before, after, null, false)) continue;
+    // An added or removed block joins the row of the added or removed block that holds it.
+    const [own, other] =
+      before && after ? [null, null] : after ? [sides.fork, sides.base] : [sides.base, sides.fork];
+    let root = id;
+    for (let parent = own?.parents.get(root); parent && !other?.blocks.has(parent); ) {
+      root = parent;
+      parent = own?.parents.get(root);
+    }
+    const group = groups.get(root);
+    if (group) group.push(id);
+    else groups.set(root, [id]);
+  }
+  const changes = [...groups.values()].map((blocks) => ({ blocks }));
+  return rowsOf(changes, new Set(), new Set(), sides.base.blocks, fork);
+}
+
+function parentsOf(blocks: readonly ShapeBlock[], into = new Map<BlockId, BlockId>()) {
+  for (const block of blocks)
+    if (block.kind === "container") {
+      for (const child of block.children) into.set(child.id, block.id);
+      parentsOf(block.children, into);
+    }
+  return into;
+}
+
+function rowsOf(
+  changes: readonly { blocks: readonly BlockId[] }[],
+  structural: ReadonlySet<BlockId>,
+  linked: ReadonlySet<BlockId>,
+  liveBlocks: ReadonlyMap<BlockId, ShapeBlock>,
+  fork: readonly ShapeBlock[],
+) {
   const forkBlocks = allBlocks(fork);
   const { order, anchorFrom } = readingOrder(liveBlocks, forkBlocks);
 

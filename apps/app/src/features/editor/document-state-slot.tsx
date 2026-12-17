@@ -14,10 +14,6 @@ type Slot = {
   setElement: Dispatch<SetStateAction<HTMLElement | null>>;
   leading: HTMLElement | null;
   setLeading: Dispatch<SetStateAction<HTMLElement | null>>;
-  toolbar: HTMLElement | null;
-  setToolbar: Dispatch<SetStateAction<HTMLElement | null>>;
-  toolbarTaken: boolean;
-  setToolbarTaken: Dispatch<SetStateAction<boolean>>;
   bottomNotice: HTMLElement | null;
   setBottomNotice: Dispatch<SetStateAction<HTMLElement | null>>;
   bottomDock: HTMLElement | null;
@@ -33,8 +29,6 @@ const DocumentStateSlotContext = createContext<Slot | null>(null);
 export function DocumentStateSlotProvider({ children }: { children: ReactNode }) {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [leading, setLeading] = useState<HTMLElement | null>(null);
-  const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
-  const [toolbarTaken, setToolbarTaken] = useState(false);
   const [bottomNotice, setBottomNotice] = useState<HTMLElement | null>(null);
   const [bottomDock, setBottomDock] = useState<HTMLElement | null>(null);
   const [bottomDockCount, setBottomDockCount] = useState(0);
@@ -46,10 +40,6 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
         setElement,
         leading,
         setLeading,
-        toolbar,
-        setToolbar,
-        toolbarTaken,
-        setToolbarTaken,
         bottomNotice,
         setBottomNotice,
         bottomDock,
@@ -66,7 +56,12 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
 }
 
 export function DocumentStateSlotHost() {
-  return <SlotHost which="element" className="flex min-w-0 items-center empty:hidden" />;
+  return (
+    <SlotHost
+      which="element"
+      className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1 empty:hidden"
+    />
+  );
 }
 
 export function DocumentLeadingSlotHost() {
@@ -77,10 +72,6 @@ export function DocumentLeadingSlotHost() {
       className="peer flex shrink-0 items-center gap-0.5 empty:hidden"
     />
   );
-}
-
-export function DocumentToolbarSlotHost() {
-  return <SlotHost which="toolbar" className="flex min-w-0 flex-1 items-center gap-2" />;
 }
 
 export function DocumentBottomNoticeSlotHost() {
@@ -100,7 +91,7 @@ function SlotHost({
   className,
   dataLeadingSlot,
 }: {
-  which: "element" | "leading" | "toolbar" | "bottomNotice" | "bottomDock" | "subheader";
+  which: "element" | "leading" | "bottomNotice" | "bottomDock" | "subheader";
   className: string;
   dataLeadingSlot?: boolean;
 }) {
@@ -110,13 +101,11 @@ function SlotHost({
       ? slot?.setElement
       : which === "leading"
         ? slot?.setLeading
-        : which === "toolbar"
-          ? slot?.setToolbar
-          : which === "bottomNotice"
-            ? slot?.setBottomNotice
-            : which === "bottomDock"
-              ? slot?.setBottomDock
-              : slot?.setSubheader;
+        : which === "bottomNotice"
+          ? slot?.setBottomNotice
+          : which === "bottomDock"
+            ? slot?.setBottomDock
+            : slot?.setSubheader;
   const [node, setNode] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!set || !node) return;
@@ -129,6 +118,10 @@ function SlotHost({
   );
 }
 
+export function useHasDocumentStateSlot(): boolean {
+  return useContext(DocumentStateSlotContext) !== null;
+}
+
 export function DocumentStatePortal({ children }: { children: ReactNode }) {
   const element = useContext(DocumentStateSlotContext)?.element;
   return element ? createPortal(children, element) : children;
@@ -137,25 +130,6 @@ export function DocumentStatePortal({ children }: { children: ReactNode }) {
 export function DocumentToolbarLeadingPortal({ children }: { children: ReactNode }) {
   const leading = useContext(DocumentStateSlotContext)?.leading;
   return leading ? createPortal(children, leading) : null;
-}
-
-export function useToolbarTaken(): boolean {
-  return useContext(DocumentStateSlotContext)?.toolbarTaken ?? false;
-}
-
-export function DocumentToolbarPortal({ children }: { children: ReactNode }) {
-  const slot = useContext(DocumentStateSlotContext);
-  const setToolbarTaken = slot?.setToolbarTaken;
-  useLayoutEffect(() => {
-    if (!setToolbarTaken) return;
-    setToolbarTaken(true);
-    return () => setToolbarTaken(false);
-  }, [setToolbarTaken]);
-  return slot?.toolbar ? createPortal(children, slot.toolbar) : null;
-}
-
-export function useHasBottomNoticeHost(): boolean {
-  return useContext(DocumentStateSlotContext) !== null;
 }
 
 export function DocumentBottomNoticePortal({ children }: { children: ReactNode }) {

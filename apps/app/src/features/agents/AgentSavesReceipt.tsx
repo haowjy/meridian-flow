@@ -1,7 +1,8 @@
 import type { SaveOutcome } from "@meridian/contracts/agents";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
+import { scopeLabelOf } from "./agents-flat-list";
+import { PublishedPackageReceipt } from "./PackageActionReceipts";
 import { SaveResult, saveResultHeading } from "./SaveResult";
-import { UndoSave } from "./UndoSave";
 
 export function AgentSavesReceipt({ outcomes }: { outcomes: readonly SaveOutcome[] }) {
   const projectId = useProjectDocumentNavigationProjectId();
@@ -32,10 +33,11 @@ function OutcomePart({ outcome, projectId }: { outcome: SaveOutcome; projectId: 
         <span className="min-w-0 flex-1 truncate font-medium text-foreground">
           {saveResultHeading(outcome)}
         </span>
-        {outcome.saveId && projectId ? (
-          <UndoSave projectId={projectId} pkg={outcome} saveId={outcome.saveId} />
-        ) : null}
+        <span className="shrink-0">{scopeLabelOf(outcome.level)}</span>
       </div>
+      {projectId && outcome.undo ? (
+        <PublishedPackageReceipt projectId={projectId} outcome={outcome} />
+      ) : null}
       <SaveResult outcome={outcome} projectId={projectId} />
     </div>
   );

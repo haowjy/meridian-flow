@@ -83,6 +83,9 @@ export async function awaitCommand(
   return lookupCommand(currentDrizzleDb(db), envelope);
 }
 
+type StoredEnvelope = Omit<CommandEnvelope, "projectId"> &
+  Partial<Pick<CommandEnvelope, "projectId">>;
+
 export type CommandSettling<R> = {
   outcomeOf(result: R): "done" | "refused";
   refusal?(cause: unknown): R | undefined;
@@ -94,7 +97,7 @@ export type CommandSettling<R> = {
 
 export async function runCommand<R>(
   db: Database,
-  envelope: CommandEnvelope,
+  envelope: StoredEnvelope,
   effect: () => Promise<R>,
   settling: CommandSettling<R>,
 ): Promise<R> {
@@ -104,7 +107,7 @@ export async function runCommand<R>(
     {
       label: `command.${envelope.kind}`,
       writeKeys: {
-        projects: settling.writeProjects ?? [envelope.projectId],
+        projects: settling.writeProjects ?? (envelope.projectId ? [envelope.projectId] : []),
         accounts: settling.writeAccounts,
       },
     },
@@ -178,7 +181,7 @@ export type CommandStore = {
   lookup(key: CommandLookupKey): Promise<CommandLookup>;
   resolve(never: Parameters<typeof resolveCommand>[1]): Promise<CommandLookup>;
   run<R>(
-    envelope: CommandEnvelope,
+    envelope: StoredEnvelope,
     effect: () => Promise<R>,
     settling: CommandSettling<R>,
   ): Promise<R>;

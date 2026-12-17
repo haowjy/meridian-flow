@@ -135,6 +135,13 @@ Provider-conditioned model variables:
 | `FLOW_DEEPINFRA_API_KEY` | DeepInfra provider; serves `deepseek-flash`, the default and summarizer model, so production refuses to start without it |
 | `FLOW_GEMINI_API_KEY` | Google Gemini provider |
 
+`FLOW_GITHUB_TOKEN` is needed in staging and production. Every new account imports the writing
+pack from GitHub, and Agent package Import, Update and the Update-available check use the same
+GitHub API. Without a token the server shares GitHub's 60 requests an hour per address: a burst
+of signups can use it up, and those accounts get the pack only when the server retries an hour
+later. A token with no scopes (public repositories only) is enough; it is sent only to
+`api.github.com`.
+
 `LIVE_TEST_MODEL=<registry model id>` sends every model call to that model. Production
 refuses it and staging allows it. Startup fails if it is set in production, names an unknown
 model, or names a model whose provider has no key. Leave it unset in production.

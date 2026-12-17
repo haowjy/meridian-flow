@@ -43,6 +43,16 @@ back empty, wait for the draft’s pending-document list too. A fork can look
 empty during sync. Stepping past either end crosses to the adjacent changed
 chapter, landing on the preceding chapter's last change when stepping back.
 
+## Compare with a text
+
+Compare reuses the review widgets against a base with no shared history:
+`parseBase` reads the text with the server's package codec (`mdxCodec`), and
+`matchBase` gives each base block the ID of the document block it pairs with,
+equal blocks first, then same-kind blocks between them. Every full rebuild
+pairs again, so a block typed back to the base stops showing. Nothing records
+splits, joins or moves: a split reads as an edit plus an added block. A base
+parsed any other way would show unchanged text as restyled.
+
 ## Presses
 
 Apply or Discard captures required room versions at submission, then waits

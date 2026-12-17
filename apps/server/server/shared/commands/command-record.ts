@@ -13,7 +13,7 @@ export type CommandEnvelope = {
 
 export function commandDigest(envelope: {
   accountId: string;
-  projectId: string;
+  projectId?: string;
   draftId?: string;
   kind: CommandKind;
   selectors: Record<string, string | null>;

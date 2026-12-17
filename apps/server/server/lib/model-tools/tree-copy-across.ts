@@ -38,7 +38,7 @@ export async function prepareCopies(
   call: ToolCall,
   ctx: ToolHandlerContext,
   command: { from: readonly string[]; path: string; many: boolean; position?: Placement },
-  views: ReadonlyMap<string, FileDestination>,
+  viewOf: (path: string) => FileDestination | undefined,
   destination?: FileDestination,
 ): Promise<{ refused: unknown } | PreparedCopies> {
   const to = areaOfPath(command.path) as NonNullable<ReturnType<typeof areaOfPath>>;
@@ -53,7 +53,7 @@ export async function prepareCopies(
   }> = [];
   for (const from of command.from) {
     const source = areaOfPath(from) as NonNullable<ReturnType<typeof areaOfPath>>;
-    const view = views.get(source.area);
+    const view = viewOf(from);
     if (parseToolAddress(source.area)?.mount.kind === "uploads") {
       const file = await call.context.port.stat(from);
       if (file.ok && file.value.documentId)
@@ -86,6 +86,7 @@ export async function prepareCopies(
     command.many ||
     (await (async () => {
       const named = await call.context.port.readTree(to.area, {
+        version: destination?.kind === "draft" ? "draft" : "live",
         read: (scope) => reachPath(scope, to.area, shown, to.rest, { destination: true }),
       });
       const isFolder =
@@ -237,6 +238,7 @@ export async function recordCopies(
       call,
       area,
       roots.map(({ entry }) => entry.id),
+      drafted ? "draft" : "live",
     ),
   };
 }

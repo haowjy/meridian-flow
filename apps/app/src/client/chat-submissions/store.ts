@@ -44,9 +44,9 @@ export type ChatSubmission = {
     draftId: DraftId | null;
     workId: string | null;
     overrides: ThreadOverrides;
-    agentSelection: AgentSelection;
-    agentName: string;
-    agentSlug: string;
+    agentSelection: AgentSelection | null;
+    agentName: string | null;
+    agentSlug: string | null;
   };
 };
 
@@ -115,9 +115,11 @@ function parseSubmission(value: unknown): ChatSubmission | null {
       (creation.draftId !== null &&
         creation.draftId !== undefined &&
         !isDraftId(creation.draftId)) ||
-      !isAgentSelection(creation.agentSelection) ||
-      typeof creation.agentName !== "string" ||
-      typeof creation.agentSlug !== "string")
+      (creation.agentSelection === null
+        ? creation.agentName !== null || creation.agentSlug !== null
+        : !isAgentSelection(creation.agentSelection) ||
+          typeof creation.agentName !== "string" ||
+          typeof creation.agentSlug !== "string"))
   )
     return null;
   const draft = parseRestorableComposerDraft(value.draft);

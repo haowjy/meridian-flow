@@ -229,18 +229,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     return thread;
   }
 
-  async function defaultAgentSelection(userId: UserId, projectId: ProjectId) {
-    const catalog = await app.agentCatalog.list(userId, { projectId });
-    const agent =
-      catalog.agents.find((entry) => entry.slug === "general" && entry.selection) ??
-      catalog.agents.find((entry) => entry.selection);
-    if (!agent?.selection) throw new Error("No default primary agent available");
-    return agent.selection;
-  }
-
   it("1. hides turn_count=0 MCP threads until first mutation while keeping normal chats and fresh forks visible", async () => {
     const { userId, projectId } = await seedUserAndSpace();
-    const selection = await defaultAgentSelection(userId, projectId);
 
     // Brand-new normal chat (turn_count = 0, metadata IS NULL)
     const normalChat = await createThreadForProject(
@@ -258,7 +248,6 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
         projectId,
         userId,
         title: "Normal empty chat",
-        agentSelection: selection,
         overrides: NO_OVERRIDES,
       },
     );
@@ -375,7 +364,6 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
   it("2. requires chat handle with teaching errors, rejects normal Flow chats, and isolates parallel sessions", async () => {
     const { userId, projectId } = await seedUserAndSpace();
-    const selection = await defaultAgentSelection(userId, projectId);
     const workA = await createWork(
       { works: app.workRepo },
       { projectId, createdByUserId: userId, name: "Work A" },
@@ -397,7 +385,6 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
         projectId,
         userId,
         title: "In-app chat",
-        agentSelection: selection,
         overrides: NO_OVERRIDES,
       },
     );

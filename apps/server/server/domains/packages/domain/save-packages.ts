@@ -2,9 +2,10 @@ import {
   type AgentFileChange,
   type AgentPackageStatus,
   type AgentsLevel,
+  type RevertPackageRequest,
+  type RevertPackageResponse,
   type SaveOutcome,
   shownFindings,
-  type UndoSaveResponse,
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
@@ -20,14 +21,18 @@ import {
   manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
-import { IMPORT_RECORD_PATH } from "./import/import-record.js";
-import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
-import { hasPrevious, updateHistory } from "./import/update-history.js";
-import { defaultManifest } from "./level-packages.js";
+import { chosenImport, IMPORT_RECORD_PATH } from "./import/import-record.js";
+import { dependenciesOf, requiredByImports } from "./import/level-imports.js";
+import { defaultManifest, splitLevel } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
+  type FilePackageInverse,
+  fileInverse,
+  type PackageAction,
+  packageInverse,
+} from "./package-inverse.js";
+import {
   agentsOf,
-  folderOf,
   type LivePackageLevel,
   type PackageLevel,
   type PackageLevels,
@@ -35,24 +40,33 @@ import {
 } from "./package-levels.js";
 import { nameCatalog, nameFindings } from "./resolve-agent-names.js";
 
-export interface PackageSaver {
-  savePackages(
+type RevertScope = Pick<RevertPackageRequest, "level" | "projectId">;
+
+interface PackageSaver {
+  prepareRevert(
+    userId: string,
+    request: Omit<RevertPackageRequest, "commandId">,
+  ): Promise<() => Promise<PackageAction<RevertPackageResponse>>>;
+  undoPackage(
+    userId: string,
+    scope: RevertScope,
+    inverse: FilePackageInverse,
+  ): Promise<{ changed: number; kept: number }>;
+  savePackage(
     userId: string,
     input: {
-      by?: "writer" | "ai";
       projectId?: string;
-      packages: "all" | Array<{ level: AgentsLevel; folder: string }>;
+      level: AgentsLevel;
+      folder: string;
+      paths?: readonly string[];
+      by?: "writer" | "ai";
     },
-  ): Promise<SaveOutcome[]>;
-  undoSave(
-    userId: string,
-    input: { projectId?: string; level: AgentsLevel; saveId: string },
-  ): Promise<UndoSaveResponse>;
+  ): Promise<PackageAction<{ outcomes: SaveOutcome[] }>>;
 }
-
-type PackageSaveOutcome = SaveOutcome & { textFiles?: string[] };
-
-const WRITER_LEVELS = ["user", "project"] as const;
+type PackageSaveOutcome = SaveOutcome & {
+  textFiles?: string[];
+  beforePublication?: string | null;
+};
 
 function writtenFiles(
   files: Record<string, string> | undefined,
@@ -99,7 +113,7 @@ function orderedFindings(findings: readonly PackageDiagnostic[]): PackageDiagnos
 function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackage> {
   const packages = new Map<string, CompiledPackage>();
   if (level?.root) packages.set("", level.root);
-  for (const item of level?.imports ?? []) packages.set(folderOf(item.name), item.package);
+  for (const item of level?.imports ?? []) packages.set(item.folder, item.package);
   return packages;
 }
 
@@ -126,7 +140,6 @@ export function createPackageSaver(input: {
   levelFiles: AgentLevelFiles;
   models: AgentModels;
   modelsForUser?: (userId: string) => Promise<AgentModels>;
-  onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
   const resolveModels = (userId: string) =>
@@ -135,8 +148,6 @@ export function createPackageSaver(input: {
 
   const savedPackageOf = async (save: PackageSave | null | undefined) =>
     save?.packageRevisionId ? levels.savedPackage(save.packageRevisionId) : undefined;
-  const savedFiles = async (save: PackageSave | null | undefined) =>
-    (await savedPackageOf(save))?.files;
 
   function findingsOf(
     pkg: CompiledPackage | undefined,
@@ -299,22 +310,16 @@ export function createPackageSaver(input: {
     const result: AgentPackageStatus[] = [];
     for (const current of all) {
       const { level, held: imports } = current;
-      const history = updateHistory(current, load);
       const here = packagesOf(current);
       const held = new Set<string>(imports.keys());
       const edges = new Map(
         [...imports].map(([name, item]) => [name, Object.keys(dependenciesOf(item.files))]),
       );
-      const requiredBy = new Map<string, string[]>();
-      for (const [name, item] of imports) {
-        if (!item.record?.url) continue;
-        for (const dep of reachableDependencies(name, (entry) => edges.get(entry) ?? [])) {
-          const roots = requiredBy.get(dep) ?? [];
-          roots.push(name);
-          requiredBy.set(dep, roots);
-        }
-      }
-      const folders = new Set([...here.keys(), ...saves[level].map((save) => save.folder)]);
+      const requiredBy = requiredByImports(imports, (name) => edges.get(name) ?? []);
+      const folders = new Set([
+        ...here.keys(),
+        ...saves[level].flatMap((save) => (save.packageRevisionId ? [save.folder] : [])),
+      ]);
       const rows = await Promise.all(
         [...folders].sort(byFolder).map(async (folder): Promise<AgentPackageStatus> => {
           const pkg = here.get(folder);
@@ -322,11 +327,10 @@ export function createPackageSaver(input: {
           const saved = save?.packageRevisionId ? save : undefined;
           const liveRecord = pkg?.importRecord;
           const owner = liveRecord && imports.get(liveRecord.name);
-          const owns = owner && folderOf(owner.folderName) === folder;
-          const [savedPackage, baseline, previous] = await Promise.all([
+          const owns = owner && owner.folder === folder;
+          const [savedPackage, baseline] = await Promise.all([
             savedPackageOf(saved),
             load(liveRecord?.taken.baseline),
-            owns && hasPrevious(liveRecord) ? history(liveRecord.previous) : undefined,
           ]);
           if (baseline) baselines.set(`${level}:${folder}`, baseline);
           const textOnly = isTextOnlyPackage(pkg, savedPackage);
@@ -343,7 +347,11 @@ export function createPackageSaver(input: {
               path: [],
               message: `Another folder already holds the "${liveRecord?.name}" import.`,
             });
-          const changes = textOnly ? [] : changesOf(savedPackage?.files, pkg, level, folder);
+          const changes = textOnly
+            ? []
+            : changesOf(savedPackage?.files, pkg, level, folder).filter(
+                ({ path }) => path !== folder + IMPORT_RECORD_PATH,
+              );
           const record = (pkg ?? savedPackage)?.importRecord;
           const unsaved = changes.length > 0 || findings.some(isError);
           const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
@@ -353,22 +361,20 @@ export function createPackageSaver(input: {
             state,
             savedAt: saved ? saved.createdAt.toISOString() : null,
             saveId: save?.id ?? null,
-            undoneSaveIds: save?.undoneSaveIds ?? [],
-            undoable:
-              save?.hasPrevious && !save.undoneSaveId
-                ? { saveId: save.id, at: save.createdAt.toISOString(), by: save.savedBy }
-                : null,
             changes,
             findings: orderedFindings(findings),
-            editDigest: pkg?.contentDigest ?? null,
             import: record
               ? {
                   title: record.name,
                   url: record.url ?? record.taken.url ?? null,
                   version: record.taken.version ?? null,
                   commit: record.taken.commit,
-                  chosen: Boolean(record.url),
-                  requiredBy: requiredBy.get(record.name) ?? [],
+                  chosen: chosenImport(record),
+                  ...(record.upload ? { uploadName: record.upload.name } : {}),
+                  requiredBy: (requiredBy.get(record.name) ?? []).flatMap((name) => {
+                    const parent = imports.get(name);
+                    return parent ? [parent.folder] : [];
+                  }),
                   deleted: baseline
                     ? Object.keys(baseline)
                         .filter(
@@ -380,7 +386,6 @@ export function createPackageSaver(input: {
                         )
                         .sort()
                     : [],
-                  undoable: previous?.status === "ready",
                 }
               : null,
           };
@@ -394,26 +399,22 @@ export function createPackageSaver(input: {
   const saver = {
     async settlePackages(
       userId: string,
-      { projectId, packages, by = "writer" }: Parameters<PackageSaver["savePackages"]>[1],
+      {
+        projectId,
+        packages,
+        by = "writer",
+      }: {
+        projectId?: string;
+        packages: readonly { level: AgentsLevel; folder: string; paths?: readonly string[] }[];
+        by?: "writer" | "ai";
+      },
     ): Promise<PackageSaveOutcome[]> {
-      const targetLevels: readonly AgentsLevel[] =
-        packages === "all" ? WRITER_LEVELS : [...new Set(packages.map(({ level }) => level))];
+      const targetLevels = [...new Set(packages.map(({ level }) => level))];
       const [all, saves, writerModels] = await Promise.all([
         levels.fromFiles(userId, projectId, targetLevels),
         levels.readSaves(userId, projectId),
         resolveModels(userId),
       ]);
-      const targets =
-        packages === "all"
-          ? WRITER_LEVELS.flatMap((level) => {
-              const folders = new Set([
-                ...packagesOf(all.find((item) => item.level === level)).keys(),
-                ...saves[level].map((save) => save.folder),
-              ]);
-              return [...folders].sort(byFolder).map((folder) => ({ level, folder }));
-            })
-          : packages;
-
       const namesOf = (all: PackageLevel[]) =>
         new Map(winners(agentsOf(all)).map((entry) => [entry.slug, entry.value !== null]));
 
@@ -423,7 +424,7 @@ export function createPackageSaver(input: {
       const outcomes: PackageSaveOutcome[] = [];
       let savedLevels = await levels.fromSaves(saves);
       let before = namesOf(savedLevels);
-      for (const { level, folder } of targets) {
+      for (const { level, folder, paths } of packages) {
         const owner = levels.ownerOf(level, userId, projectId);
         if (!owner) continue;
         const current = all.find((item) => item.level === level);
@@ -435,8 +436,22 @@ export function createPackageSaver(input: {
             const saved = latest?.packageRevisionId ? latest : undefined;
             if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
+            let candidate = pkg;
+            if (pkg && paths) {
+              const files = { ...savedPackage?.files };
+              const problems: Record<string, string> = {};
+              for (const path of paths) {
+                const file = path.slice(folder.length);
+                if (Object.hasOwn(pkg.files, file)) files[file] = pkg.files[file];
+                else delete files[file];
+                if (Object.hasOwn(pkg.problems, file)) problems[file] = pkg.problems[file];
+              }
+              if (folder === "" && !Object.hasOwn(files, MANIFEST_PATH))
+                files[MANIFEST_PATH] = defaultManifest(level);
+              candidate = levels.compile({ coordinate: pkg.coordinate, files, problems });
+            }
             const { effective, kept, leftOut, findings, textFiles } = keepLastGood(
-              pkg,
+              candidate,
               savedPackage,
               level,
               folder,
@@ -456,7 +471,7 @@ export function createPackageSaver(input: {
               renamed: [] as string[],
               findings: shownFindings(findings),
             };
-            if (changes.length === 0 && pkg) {
+            if (changes.length === 0 && candidate) {
               return {
                 value: {
                   ...base,
@@ -468,7 +483,11 @@ export function createPackageSaver(input: {
             // The install must not be cached before this transaction commits.
             const revision = effective ? await store.installSource(effective) : undefined;
             return {
-              value: { ...base, outcome: "saved" as const },
+              value: {
+                ...base,
+                outcome: "saved" as const,
+                beforePublication: latest?.packageRevisionId ?? null,
+              },
               publish: {
                 packageRevisionId: revision?.packageRevisionId ?? null,
                 contentDigest: effective?.contentDigest ?? null,
@@ -482,12 +501,7 @@ export function createPackageSaver(input: {
           outcomes.push(outcome);
           continue;
         }
-        input.onSaved?.(userId, projectId, level);
-        const undone = saves[level].find((item) => item.folder === folder)?.undoneSaveIds ?? [];
-        saves[level] = [
-          ...saves[level].filter((item) => item.folder !== folder),
-          { ...row, undoneSaveIds: undone },
-        ];
+        saves[level] = [...saves[level].filter((item) => item.folder !== folder), row];
         savedLevels = await levels.fromSaves(saves);
         const after = namesOf(savedLevels);
         outcomes.push({
@@ -518,45 +532,129 @@ export function createPackageSaver(input: {
       return outcomes;
     },
 
-    async undoSave(
+    async prepareRevert(
       userId: string,
-      { projectId, level, saveId }: Parameters<PackageSaver["undoSave"]>[1],
-    ): Promise<UndoSaveResponse> {
+      { projectId, level, folder, to, paths }: Omit<RevertPackageRequest, "commandId">,
+    ) {
+      const scope = { userId, projectId, level };
       const owner = levels.ownerOf(level, userId, projectId);
-      const result =
-        owner &&
-        (await store.undoSave(owner, saveId, async (undone, target) => {
-          const folder = undone.folder;
-          const was = writtenFiles(await savedFiles(undone), level, folder);
-          const to = writtenFiles(await savedFiles(target), level, folder);
-          const files = Object.fromEntries(
-            Object.keys(was)
-              .filter((path) => Object.hasOwn(to, path) && was[path] !== to[path])
-              .map((path) => [`${folder}${path}`, { base: was[path], target: to[path] }]),
-          );
-          if (Object.keys(files).length > 0) {
-            const prepared = await levelFiles.prepareFiles({
-              level,
-              userId,
-              projectId,
-              files,
-            });
-            await prepared.applyFiles();
-          }
-        }));
-      if (result?.undone) input.onSaved?.(userId, projectId, level);
-      return {
-        undone: Boolean(result?.undone),
-        reason: result?.undone ? null : (result?.reason ?? "not-found"),
+      const [live, saves] = await Promise.all([
+        levelFiles.read(scope),
+        owner && to === "saved" ? store.readSaved(owner) : [],
+      ]);
+      const split = splitLevel(level, live);
+      const source =
+        folder === "" ? split.root : split.imports.find((entry) => entry.folder === folder)?.source;
+      const pkg = source ? levels.compile(source) : undefined;
+      const saved = await savedPackageOf(saves.find((save) => save.folder === folder));
+      const target =
+        to === "saved" ? saved?.files : await levels.baseline(pkg?.importRecord?.taken.baseline);
+      const selected = paths && new Set(paths);
+      const inScope = ({ path }: AgentFileChange) =>
+        (!selected || selected.has(path)) &&
+        (to !== "upstream" || path !== folder + IMPORT_RECORD_PATH);
+      const changes =
+        (to === "upstream" && !target) || (to === "saved" && isTextOnlyPackage(pkg, saved))
+          ? []
+          : changesOf(target, pkg, level, folder).filter(inScope);
+      const unreadable: RevertPackageResponse["reverted"] = Object.keys(pkg?.problems ?? {})
+        .map(
+          (file): AgentFileChange => ({
+            path: folder + file,
+            change: target && Object.hasOwn(target, file) ? "changed" : "added",
+          }),
+        )
+        .filter(inScope)
+        .map((change) => ({ ...change, outcome: "kept" }));
+      const targetFiles = writtenFiles(target, level, folder);
+      const edits = changes.map(({ path, change }) => ({
+        path,
+        change,
+        base: Object.hasOwn(live.files, path) ? live.files[path] : undefined,
+        target: change === "added" ? undefined : targetFiles[path.slice(folder.length)],
+        documentId: live.documentIds?.get(path),
+      }));
+      const prepared = await levelFiles.prepareFiles({
+        ...scope,
+        files: Object.fromEntries(edits.map(({ path, ...edit }) => [path, edit])),
+        keepFolders: true,
+      });
+      return async (): Promise<PackageAction<RevertPackageResponse>> => {
+        const applied = await prepared.applyFiles();
+        const reverted = edits.map(
+          ({ path, change, target }): RevertPackageResponse["reverted"][number] => {
+            const { outcome, text } = applied[path];
+            return {
+              path,
+              change,
+              outcome:
+                outcome === "deleted" ||
+                (text === target &&
+                  (outcome === "merged" || outcome === "unchanged" || outcome === "created"))
+                  ? "reverted"
+                  : "kept",
+            };
+          },
+        );
+        const inverse = fileInverse(applied, true);
+        return { response: { reverted: [...reverted, ...unreadable] }, inverse };
       };
+    },
+
+    async undoPackage(
+      userId: string,
+      scope: RevertScope,
+      { publication, ...inverse }: FilePackageInverse,
+    ) {
+      const prepared = await levelFiles.prepareFiles({ userId, ...scope, ...inverse });
+      const results = await prepared.applyFiles();
+      const writes = Object.values(results);
+      let changed = writes.filter(
+        ({ outcome }) => outcome === "merged" || outcome === "deleted" || outcome === "restored",
+      ).length;
+      let kept = writes.filter(
+        ({ outcome, clashes }) => outcome === "skipped" || outcome === "kept" || clashes > 0,
+      ).length;
+      const owner = levels.ownerOf(scope.level, userId, scope.projectId);
+      if (owner) {
+        for (const { folder, after, before } of publication ?? []) {
+          const { value: alreadyDone, row } = await store.settleSave(
+            owner,
+            folder,
+            async (latest) => {
+              if (latest?.id === after) {
+                return { value: false, publish: { packageRevisionId: before, savedBy: "writer" } };
+              }
+              if (before === null && latest?.packageRevisionId === null) {
+                return { value: true };
+              }
+              return { value: false };
+            },
+          );
+          if (row || alreadyDone) changed++;
+          else kept++;
+        }
+      }
+      return { changed, kept };
     },
   };
   return {
     ...saver,
-    async savePackages(...args: Parameters<PackageSaver["savePackages"]>): Promise<SaveOutcome[]> {
-      return (await saver.settlePackages(...args)).map(
-        ({ textFiles: _textFiles, ...outcome }) => outcome,
-      );
+    async savePackage(
+      userId: string,
+      { projectId, paths, by, ...ref }: Parameters<PackageSaver["savePackage"]>[1],
+    ) {
+      const [saved] = await saver.settlePackages(userId, {
+        projectId,
+        by,
+        packages: [{ ...ref, paths }],
+      });
+      if (!saved) return { response: { outcomes: [] } };
+      const { beforePublication: _, textFiles: _text, ...outcome } = saved;
+      return {
+        response: { outcomes: [outcome] },
+        inverse: packageInverse({}, [saved]),
+      };
     },
     keepLastGood,
     statuses,

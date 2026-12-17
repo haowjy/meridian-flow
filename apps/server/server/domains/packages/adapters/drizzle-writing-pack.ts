@@ -8,8 +8,8 @@ import {
   runDetachedAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import type { PackageFetcher } from "../ports/package-fetcher.js";
-import { createBundlePackageFetcher, writingPackSource } from "./bundle-package-fetcher.js";
+
+const RETRY_AFTER = 60 * 60 * 1000;
 
 export function createWritingPackInstaller({
   db,
@@ -17,16 +17,20 @@ export function createWritingPackInstaller({
   onFailure,
 }: {
   db: Database;
-  importPackage: (
-    userId: string,
-    request: ImportPackageRequest,
-    fetcher: PackageFetcher,
-  ) => Promise<ImportPackageResponse>;
-  onFailure: (userId: UserId, error: unknown) => void;
+  importPackage: (userId: string, request: ImportPackageRequest) => Promise<ImportPackageResponse>;
+  onFailure: (userId: UserId, error: unknown, code?: string) => void;
 }) {
+  // Every authenticated request provisions the user; without this, a failed grant would refetch
+  // from GitHub on each one and spend the shared rate limit every other Import relies on.
+  const failedAt = new Map<UserId, number>();
   return function ensureWritingPack(user: { id: UserId; writingPackGivenAt: string | null }) {
     if (user.writingPackGivenAt !== null) return;
     const userId = user.id;
+    const failed = failedAt.get(userId);
+    if (failed !== undefined) {
+      if (Date.now() - failed < RETRY_AFTER) return;
+      failedAt.delete(userId);
+    }
     runDetachedAfterDrizzleCommit(async () => {
       try {
         const claimed = await runInDrizzleTransaction(
@@ -47,13 +51,18 @@ export function createWritingPackInstaller({
           },
         );
         if (!claimed) return;
-        const result = await importPackage(
+        const result = await importPackage(userId, {
+          url: "https://github.com/haowjy/creative-writing-skills",
+          level: "user",
+        }).catch((error: unknown) => ({ ok: false as const, thrown: error }));
+        if (result.ok) return;
+        failedAt.set(userId, Date.now());
+        await db.update(users).set({ writingPackGivenAt: null }).where(eq(users.id, userId));
+        onFailure(
           userId,
-          { ...writingPackSource, level: "user" },
-          createBundlePackageFetcher(),
+          "thrown" in result ? result.thrown : new Error("Writing pack import failed"),
+          "thrown" in result ? undefined : result.error.code,
         );
-        if (!result.ok)
-          onFailure(userId, new Error(`${result.error.code}: ${result.error.message}`));
       } catch (error) {
         onFailure(userId, error);
       }

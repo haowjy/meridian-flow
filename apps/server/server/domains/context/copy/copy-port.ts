@@ -86,7 +86,8 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
           workScopeId: scheme === "scratch" ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
           draft:
-            mountedMode !== "read" && mountMode(sourceMount(scheme)) === "draftable"
+            mountedMode !== "read" &&
+            mountMode({ mount: sourceMount(scheme), path: end.path }) === "draftable"
               ? (draft ?? null)
               : null,
           ...(folder

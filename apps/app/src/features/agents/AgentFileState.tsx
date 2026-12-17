@@ -2,19 +2,21 @@ import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import {
   type AgentFileStatus,
-  type AgentLevel,
-  agentsFileOf,
+  type AgentsLevel,
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
+import type { DocumentSession } from "@/core/editor/document-session";
+import { DocumentBottomNoticePortal } from "@/features/editor/document-state-slot";
+import { CompareBar } from "./CompareBar";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
+import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageSave } from "./PackageSave";
-import { packageFolderOf, statusOf } from "./package-save";
-import { UpstreamFileActions } from "./UpstreamFileActions";
+import { packageFolderOf, statusOf } from "./package-reference";
 
 export function agentFileAt(
   files: readonly AgentFileStatus[] | null,
@@ -27,37 +29,24 @@ export function agentFileAt(
   return files.find((file) => file.level === at.level && file.path === at.path) ?? null;
 }
 
-export function levelLabel(level: AgentLevel): string {
-  switch (level) {
-    case "project":
-      return t`Space`;
-    case "user":
-      return t`Yours`;
-    case "builtin":
-      return t`Built-in`;
-  }
-}
-
-function whose(level: AgentLevel, slug: string): string {
+function whose(level: AgentsLevel, slug: string): string {
   switch (level) {
     case "project":
       return t`this space's ${slug}`;
     case "user":
       return t`your ${slug}`;
-    case "builtin":
-      return t`the built-in ${slug}`;
   }
 }
 
 export function AgentFileState({
   projectId,
   document,
-  touch = false,
+  session,
   writable,
 }: {
   projectId: string;
   document: OpenDocument;
-  touch?: boolean;
+  session: DocumentSession;
   writable: boolean;
 }) {
   if (document.kind !== "tracked") return null;
@@ -65,10 +54,9 @@ export function AgentFileState({
   return at ? (
     <LevelFileState
       projectId={projectId}
-      documentId={document.documentId}
+      session={session}
       scheme={document.scheme}
       path={document.path}
-      touch={touch}
       writable={writable}
     />
   ) : null;
@@ -76,25 +64,36 @@ export function AgentFileState({
 
 function LevelFileState({
   projectId,
-  documentId,
+  session,
   scheme,
   path,
-  touch,
   writable,
 }: {
   projectId: string;
-  documentId: string;
+  session: DocumentSession;
   scheme: ProjectContextTreeScheme;
   path: string;
-  touch: boolean;
   writable: boolean;
 }) {
   useLingui();
-  const files = useAgentFiles(projectId);
   const at = agentsLocationOf(sourceAddress(scheme, path));
-  const file = agentFileAt(files?.files ?? null, scheme, path);
-  if (!at || !files) return null;
-  const pkg = { level: at.level, folder: packageFolderOf(at.path) };
+  const pkg = at ? { level: at.level, folder: packageFolderOf(at.path) } : null;
+  const files = useAgentFiles(
+    projectId,
+    writable && at && pkg ? { ...pkg, path: at.path, session } : undefined,
+  );
+  if (!at || !pkg) return null;
+  const compareBar = (
+    <CompareBar
+      projectId={projectId}
+      documentId={session.documentId}
+      file={at}
+      surface={`file:${at.path}`}
+      writable={writable}
+    />
+  );
+  if (!files) return compareBar;
+  const file = agentFileAt(files.files, scheme, path);
   const status = statusOf(files.packages, pkg);
   const trouble = fileTrouble(
     file,
@@ -102,23 +101,43 @@ function LevelFileState({
   );
 
   return (
-    <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
-      {trouble ? (
-        <TroubleChip name={file?.slug ?? at.path.split("/").at(-1) ?? at.path} trouble={trouble} />
+    <>
+      {compareBar}
+      <div
+        className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1 empty:hidden"
+        data-agent-file-state
+      >
+        {trouble ? (
+          <TroubleChip
+            name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
+            trouble={trouble}
+          />
+        ) : null}
+        {writable ? (
+          <PackageSave
+            projectId={projectId}
+            pkg={pkg}
+            status={status}
+            look="file"
+            filePath={at.path}
+            documentId={session.documentId}
+            surface={`file:${at.path}`}
+            inToolbar
+          />
+        ) : null}
+      </div>
+      {writable ? (
+        <DocumentBottomNoticePortal>
+          <PackageActionReceipts
+            projectId={projectId}
+            pkg={pkg}
+            surface={`file:${at.path}`}
+            look="pill"
+            autoDismiss
+          />
+        </DocumentBottomNoticePortal>
       ) : null}
-      {status?.import && file?.upstream === "edited" && !agentsFileOf(at.path) ? (
-        <UpstreamFileActions
-          projectId={projectId}
-          pkg={pkg}
-          path={at.path}
-          status={status}
-          documentId={documentId}
-          writable={writable}
-          touch={touch}
-        />
-      ) : null}
-      <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" />
-    </span>
+    </>
   );
 }
 

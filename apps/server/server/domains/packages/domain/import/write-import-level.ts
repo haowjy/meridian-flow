@@ -8,7 +8,7 @@ import type {
 import { agentSlugOf, skillSlugOf } from "../mars.js";
 import { dependenciesOf, levelImports } from "./level-imports.js";
 
-export type RunWrite = <T>(operation: () => Promise<T>) => Promise<T>;
+export type RunWrite<T> = <R extends T | undefined>(operation: () => Promise<R>) => Promise<R>;
 export type ImportScope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
 export type ImportLevel = ReturnType<typeof levelImports>;
 
@@ -26,10 +26,10 @@ const recordsOf = ({ byFolder }: ImportLevel) =>
 
 const dependenciesAt = ({ held }: ImportLevel) =>
   new Map(
-    [...held].map(([name, { folderName, files, record }]) => [
+    [...held].map(([name, { folder, files, record }]) => [
       name,
       {
-        folderName,
+        folder,
         dependencies: dependenciesOf(files),
         selection:
           record?.items === undefined
@@ -49,27 +49,36 @@ type WritePlan<T> = Pick<ApplyFilesInput, "files" | "pruneFolders"> & {
 export async function writeImportLevel<T>(
   levelFiles: AgentLevelFiles,
   scope: ImportScope,
-  runWrite: RunWrite,
+  runWrite: RunWrite<T>,
   plan: (here: ImportLevel, live: LevelFiles) => Promise<WritePlan<T> | { answer: T }>,
-  { dependencies = false } = {},
-): Promise<T | ReturnType<typeof failImport>> {
-  for (let attempt = 0; attempt < 5; attempt++) {
+  onExhausted: () => T,
+): Promise<T> {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const live = await levelFiles.read(scope);
     const here = levelImports(scope.level, live);
     const step = await plan(here, live);
     if ("answer" in step) return step.answer;
     const { files, pruneFolders, recheck, finish } = step;
     // Fetching upstream and binding new rooms must finish before taking the level write key.
-    const prepared = await levelFiles.prepareFiles({ ...scope, files, pruneFolders });
+    const prepared = await levelFiles.prepareFiles({
+      ...scope,
+      files: Object.fromEntries(
+        Object.entries(files).map(([path, edit]) => [
+          path,
+          { ...edit, documentId: live.documentIds?.get(path) },
+        ]),
+      ),
+      pruneFolders,
+    });
     const outcome = await runWrite(async () => {
       const live = await levelFiles.read(scope);
       const current = levelImports(scope.level, live);
       if (!isDeepStrictEqual(recordsOf(here), recordsOf(current))) return;
-      if (dependencies && !isDeepStrictEqual(dependenciesAt(here), dependenciesAt(current))) return;
+      if (!isDeepStrictEqual(dependenciesAt(here), dependenciesAt(current))) return;
       if (recheck && !(await recheck(current, live))) return;
-      return { answer: await finish(await prepared.applyFiles()) };
+      return finish(await prepared.applyFiles());
     });
-    if (outcome) return outcome.answer;
+    if (outcome !== undefined) return outcome;
   }
-  return failImport("level-changed", "The import graph kept changing. Try again.");
+  return onExhausted();
 }

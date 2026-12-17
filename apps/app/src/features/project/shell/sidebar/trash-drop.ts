@@ -4,7 +4,7 @@ import { useDeleteContextEntries } from "../../context/use-delete-context-entrie
 import type { SourceDrop } from "./SourcePane";
 
 export function useTrashDrop(projectId: string): SourceDrop {
-  const deleteEntries = useDeleteContextEntries(projectId);
+  const deleteEntries = useDeleteContextEntries(projectId, "sidebar");
   const [over, setOver] = useState(false);
   const dropProps = useMemo(() => {
     // Accepting on enter as well as over: a drag released right after it arrives sends no `dragover`.

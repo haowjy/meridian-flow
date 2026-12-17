@@ -1,6 +1,5 @@
 import type { ProjectId } from "@meridian/contracts";
-import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
-import { documentFilenameAt } from "@meridian/contracts/protocol";
+import { splitRendered } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents, threads, treeLists, works } from "@meridian/database/schema";
 import { compareCatalogSiblings } from "@meridian/project-tree";
@@ -15,6 +14,8 @@ import {
   visibleDocuments,
   visibleFolders,
 } from "../../tree/index.js";
+
+import { spaceExportPath } from "../domain/export-visibility.js";
 
 type Sibling<Document> = {
   kind: "folder" | "file";
@@ -59,6 +60,7 @@ export async function loadLiveProjectExportEntries(
     .select({
       id: vd.id,
       name: vd.name,
+      extension: vd.extension,
       fileType: vd.fileType,
       storageUrl: vd.storageUrl,
       sizeBytes: vd.sizeBytes,
@@ -81,7 +83,7 @@ export async function loadLiveProjectExportEntries(
       )
       .map((row) => [row.documentId, row]),
   );
-  const exported = (path: string, mount: string) => mount !== "space" || visibleMountedPath(path);
+  const exported = (path: string, mount: string) => mount !== "space" || spaceExportPath(path);
   const live = rows.flatMap((row) => {
     const address = addresses.get(row.id);
     return address && exported(address.path, address.scheme) ? [{ ...row, address }] : [];
@@ -180,14 +182,6 @@ export async function loadLiveProjectExportEntries(
   for (const [sourceId] of bySourceUri) walk(sourceId, null);
   return {
     folders,
-    documents: ordered.map((row) => {
-      const address = parseToolAddress(row.address.uri);
-      const parsed = address && documentFilenameAt(address);
-      return {
-        ...row,
-        name: parsed?.ok ? parsed.value.name : row.name,
-        extension: parsed?.ok ? parsed.value.extension : "",
-      };
-    }),
+    documents: ordered.map((row) => ({ ...row, ...splitRendered(row.name, row.extension) })),
   };
 }

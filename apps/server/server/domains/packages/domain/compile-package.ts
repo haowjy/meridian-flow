@@ -34,7 +34,7 @@ export interface AgentSourceSnapshot {
 
 export type PackageDiagnostic = AgentFinding;
 
-export interface NormalizedAgentMetadata {
+export interface NormalizedAgentMetadata extends ToolMetadata {
   name?: string;
   description?: string;
   effort?: ReasoningLevel;
@@ -43,8 +43,6 @@ export interface NormalizedAgentMetadata {
   sandbox?: NonNullable<AgentFields["sandbox"]>;
   "model-invocable"?: boolean;
   "user-invocable"?: boolean;
-  tools?: string[];
-  "disallowed-tools"?: string[];
   subagents?: string[];
   skills?: { load?: string[]; available?: string[] };
 }
@@ -275,7 +273,7 @@ export function manifestFindings(pkg: CompiledPackage, held: ReadonlySet<string>
       ...flow(
         MANIFEST_PATH,
         "dependency-missing",
-        `Dependency "${name}" isn't imported at this level`,
+        `Needs ${name}, which isn't installed here.`,
         "warning",
         ["dependencies", name],
       ),

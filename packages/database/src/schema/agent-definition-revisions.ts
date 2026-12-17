@@ -65,10 +65,10 @@ export const agentPackageSaves = pgTable(
     packageRevisionId: uuid("package_revision_id").references(() => agentPackageRevisions.id, {
       onDelete: "restrict",
     }),
-    undoneSaveId: uuid("undone_save_id"),
     savedBy: text("saved_by", { enum: ["writer", "ai"] })
       .notNull()
       .default("writer"),
+    trashDeleteId: text("trash_delete_id"),
     // Order Saves by seq, not created_at; transaction-start timestamps can tie or invert
     seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
     createdAt: createdAt(),

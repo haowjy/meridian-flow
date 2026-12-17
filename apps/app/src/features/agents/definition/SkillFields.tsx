@@ -1,14 +1,26 @@
-import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
-import type { SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
+import type { FieldDef, SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
+import { AlignLeft, CheckSquare } from "lucide-react";
 import { useId, useState } from "react";
-import { Switch } from "@/components/ui/switch";
-import { AlsoInThisFile } from "./AlsoInThisFile";
+import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { type AnchoredFindings, SKILL_OWNED_KEYS } from "./anchored-findings";
-import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  DefinitionPropertyRow,
+  fieldIconComponentForShape,
+  PROPERTY_ICON_CLASS,
+  PropertyCheckbox,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
-import type { ReadableDefinitionReading } from "./definition-reading";
+import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
+import {
+  initialValueForShape,
+  liveKeyDiagnostics,
+  mergeLiveRowFindings,
+  partitionExtraFrontmatter,
+} from "./field-catalog";
+import { flowUseOf } from "./flow-use";
+import { GenericFieldRow } from "./GenericFieldRow";
 import type { WriteField } from "./use-field-write";
 
 export function SkillFields({
@@ -18,9 +30,12 @@ export function SkillFields({
   findings,
   editable,
   held,
+  openFieldId,
+  onToggleField,
+  onOpenField,
+  onCloseField,
   flashedFields,
   write,
-  onRevealKey,
 }: {
   editor: Editor;
   slug: string;
@@ -28,9 +43,12 @@ export function SkillFields({
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  openFieldId: string | null;
+  onToggleField: (id: string) => void;
+  onOpenField: (id: string) => void;
+  onCloseField: (id: string, options?: { restoreFocus?: boolean }) => void;
   flashedFields: ReadonlySet<string>;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const fields = reading.fields as MarsSkillFields;
   const modelId = useId();
@@ -42,99 +60,212 @@ export function SkillFields({
     key: "model-invocable" | "user-invocable",
     checked: boolean,
     setUnaddressable: (value: boolean) => void,
-  ) => {
-    if (held || !editable) return;
-    const ok = write([{ kind: "set", path: [key], value: checked }]);
+  ): boolean => {
+    if (held || !editable) return false;
+    const ok = write([{ kind: "set", path: [key], value: checked }], { discrete: true });
     setUnaddressable(!ok);
+    return ok;
+  };
+
+  const { catalog, catalogByKey, catalogRows, unknownRows } = partitionExtraFrontmatter(
+    "skill",
+    reading,
+    SKILL_OWNED_KEYS,
+  );
+  const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
+  const filePath = definitionPath("skill", slug);
+
+  const addCatalogField = (def: FieldDef) => {
+    const ok = write(
+      [{ kind: "set", path: [def.key], value: initialValueForShape(def.shape, def.default) }],
+      { discrete: true },
+    );
+    if (ok) onOpenField(def.key);
+  };
+
+  const primaryAddOptions: AddFieldOption[] = [];
+  for (const def of catalog) {
+    if (
+      SKILL_OWNED_KEYS.has(def.key) ||
+      existingKeys.has(def.key) ||
+      def.status !== "current" ||
+      flowUseOf("skill", def.key) === "ignores"
+    ) {
+      continue;
+    }
+    primaryAddOptions.push({
+      id: def.key,
+      icon: fieldIconComponentForShape(def.shape),
+      label: def.key,
+      searchText: def.key,
+      summary: def.summary,
+      onSelect: () => addCatalogField(def),
+    });
+  }
+
+  const addCustomKey = (trimmed: string): boolean => {
+    const ok = write([{ kind: "set", path: [trimmed], value: "" }], { discrete: true });
+    if (ok) onOpenField(trimmed);
+    return ok;
   };
 
   return (
-    <>
-      <DefinitionNameInput
-        editor={editor}
-        value={fields.name ?? ""}
-        placeholder={slug}
-        ariaLabel={t`Name`}
-        editable={editable}
-        held={held}
+    <div className="flex flex-col gap-0.5">
+      <DefinitionPropertyRow
+        icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
+        label="name"
+        labelDescription={catalogByKey.get("name")?.summary}
+        fieldId="name"
+        interactive={editable}
+        findings={findings.get("field:name")}
         flashed={flashedFields.has("name")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
-      <FieldFindings findings={findings.get("field:name")} className="mb-1" />
-
-      <DefinitionDescriptionInput
-        editor={editor}
-        value={fields.description ?? ""}
-        placeholder={t`When to use this skill`}
-        ariaLabel={t`Description`}
-        editable={editable}
-        held={held}
-        flashed={flashedFields.has("description")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
-      <FieldFindings findings={findings.get("field:description")} />
-
-      <div className="h-2.5" />
-
-      <DefinitionRow
-        label={<Trans>Agents can load it</Trans>}
-        fieldId="model-invocable"
-        htmlFor={modelId}
-        flashed={flashedFields.has("model-invocable")}
+        reserveRemoveSlot={editable}
       >
-        <div className="flex items-center pt-1 max-md:min-h-11 max-md:pt-0 coarse:min-h-11 coarse:pt-0">
-          <Switch
+        <DefinitionNameInput
+          value={fields.name ?? ""}
+          placeholder={slug}
+          ariaLabel="name"
+          autoFocus={openFieldId === "name"}
+          editable={editable}
+          held={held}
+          write={write}
+        />
+      </DefinitionPropertyRow>
+
+      <DefinitionPropertyRow
+        icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
+        label="description"
+        labelDescription={catalogByKey.get("description")?.summary}
+        summary={fields.description?.trim() || "—"}
+        mutedSummary={!fields.description?.trim()}
+        fieldId="description"
+        open={openFieldId === "description"}
+        interactive={editable}
+        onToggle={() => onToggleField("description")}
+        findings={findings.get("field:description")}
+        flashed={flashedFields.has("description")}
+        reserveRemoveSlot={editable}
+      >
+        <DefinitionDescriptionInput
+          value={fields.description ?? ""}
+          placeholder="—"
+          ariaLabel="description"
+          editable={editable}
+          held={held}
+          write={write}
+          onClose={(opts) => onCloseField("description", opts)}
+        />
+      </DefinitionPropertyRow>
+
+      <DefinitionPropertyRow
+        icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
+        label="model-invocable"
+        labelHtmlFor={modelId}
+        labelDescription={catalogByKey.get("model-invocable")?.summary}
+        fieldId="model-invocable"
+        interactive={editable}
+        findings={findings.get("field:model-invocable")}
+        flashed={flashedFields.has("model-invocable")}
+        reserveRemoveSlot={editable}
+      >
+        <div className="flex items-center gap-2 px-2">
+          <PropertyCheckbox
             id={modelId}
+            ariaLabel="model-invocable"
             checked={fields["model-invocable"]}
             disabled={!editable}
-            aria-readonly={held || undefined}
+            readOnly={held}
             onCheckedChange={(checked) =>
               toggleSwitch("model-invocable", checked, setModelUnaddressable)
             }
           />
+          {modelUnaddressable ? <UnaddressableRowNotice /> : null}
         </div>
-        {modelUnaddressable ? (
-          <UnaddressableRowNotice onReveal={() => onRevealKey("model-invocable")} />
-        ) : null}
-        <FieldFindings findings={findings.get("field:model-invocable")} />
-      </DefinitionRow>
+      </DefinitionPropertyRow>
 
-      <DefinitionRow
-        label={<Trans>In the / menu</Trans>}
+      <DefinitionPropertyRow
+        icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
+        label="user-invocable"
+        labelHtmlFor={userId}
+        labelDescription={catalogByKey.get("user-invocable")?.summary}
         fieldId="user-invocable"
-        htmlFor={userId}
+        interactive={editable}
+        findings={findings.get("field:user-invocable")}
         flashed={flashedFields.has("user-invocable")}
+        reserveRemoveSlot={editable}
       >
-        <div className="flex items-center pt-1 max-md:min-h-11 max-md:pt-0 coarse:min-h-11 coarse:pt-0">
-          <Switch
+        <div className="flex items-center gap-2 px-2">
+          <PropertyCheckbox
             id={userId}
+            ariaLabel="user-invocable"
             checked={fields["user-invocable"]}
             disabled={!editable}
-            aria-readonly={held || undefined}
+            readOnly={held}
             onCheckedChange={(checked) =>
               toggleSwitch("user-invocable", checked, setUserUnaddressable)
             }
           />
+          {userUnaddressable ? <UnaddressableRowNotice /> : null}
         </div>
-        {userUnaddressable ? (
-          <UnaddressableRowNotice onReveal={() => onRevealKey("user-invocable")} />
-        ) : null}
-        <FieldFindings findings={findings.get("field:user-invocable")} />
-      </DefinitionRow>
+      </DefinitionPropertyRow>
 
-      <AlsoInThisFile
-        editor={editor}
-        reading={reading}
-        ownedKeys={SKILL_OWNED_KEYS}
-        findings={findings.get("other")}
+      {catalogRows
+        .filter(({ def }) => flowUseOf("skill", def.key) !== "ignores")
+        .map(({ def, value }) => (
+          <GenericFieldRow
+            key={def.key}
+            editor={editor}
+            path={[def.key]}
+            value={value}
+            shape={def.shape}
+            helpSummary={def.summary}
+            open={openFieldId === def.key}
+            onToggle={() => onToggleField(def.key)}
+            onClose={(opts) => onCloseField(def.key, opts)}
+            findings={findings.get(`field:${def.key}`)}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(def.key)}
+            write={write}
+          />
+        ))}
+
+      {unknownRows.map(([key, value]) => {
+        const { unknownDiagnostic, retiredDiagnostic } = liveKeyDiagnostics(reading, key);
+        const rowFindings = mergeLiveRowFindings(
+          findings.get(`field:${key}`),
+          [retiredDiagnostic, unknownDiagnostic],
+          filePath,
+        );
+        return (
+          <GenericFieldRow
+            key={key}
+            editor={editor}
+            path={[key]}
+            value={value}
+            open={openFieldId === key}
+            onToggle={() => onToggleField(key)}
+            onClose={(opts) => onCloseField(key, opts)}
+            findings={rowFindings}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(key)}
+            write={write}
+          />
+        );
+      })}
+
+      <AddFieldControl
+        primaryOptions={primaryAddOptions}
         editable={editable}
         held={held}
-        flashed={flashedFields.has("other")}
-        write={write}
-        onRevealKey={onRevealKey}
+        canAddCustomKey={(key) =>
+          !SKILL_OWNED_KEYS.has(key) &&
+          !existingKeys.has(key) &&
+          flowUseOf("skill", key) !== "ignores"
+        }
+        onAddCustomKey={addCustomKey}
       />
-    </>
+    </div>
   );
 }

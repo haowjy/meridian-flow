@@ -62,12 +62,13 @@ export function observeListRemovals(input: {
     const commands: RemovalCommand[] = [];
     for (const documentId of viewIds) {
       const standing = standings.standing(projectId, documentId);
-      if (
+      if (standing.kind === "deleted" || standing.kind === "purged")
+        commands.push({ kind: "gone", projectId, documentId });
+      else if (
         standing.kind === "in-trash" ||
-        standing.kind === "purged" ||
         (status === "denied" && standings.inProjectList(projectId, documentId))
       )
-        commands.push({ kind: "gone", projectId, documentId });
+        commands.push({ kind: "trashed", projectId, documentId });
       else if (standing.kind === "in-tree") commands.push({ kind: "back", projectId, documentId });
     }
     removal.applyRemovals(commands);

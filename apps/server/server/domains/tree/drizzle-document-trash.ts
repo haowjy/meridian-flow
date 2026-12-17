@@ -6,6 +6,7 @@ import {
   serializeRemovalIdentity,
 } from "@meridian/contracts";
 import { parseToolAddress, sameMount } from "@meridian/contracts/address";
+import { isAgentPackagePath } from "@meridian/contracts/agents";
 import {
   type DocumentTrashEntry,
   sourcePathOf,
@@ -29,6 +30,7 @@ import {
   LIVE,
   lastSettlements,
   listRecords,
+  pathOf,
   SYSTEM_ACTOR,
   settlementsOf,
   type TreeWriter,
@@ -133,7 +135,7 @@ export function createDrizzleDocumentTrash(deps: {
   ) {
     const personal = await findPersonalSpace(deps.db, userId);
     const { documentIds, names } = filter ?? {};
-    return currentDrizzleDb(deps.db)
+    const rows = await currentDrizzleDb(deps.db)
       .select({
         documentId: treeNodes.id,
         name: treeNodes.name,
@@ -186,6 +188,16 @@ export function createDrizzleDocumentTrash(deps: {
         ),
       )
       .orderBy(desc(treeNodes.trashedAt), desc(treeNodes.id));
+    const addresses = await loadDocumentAddresses(deps.db, {
+      ids: rows.map(({ documentId }) => documentId),
+    });
+    const byId = new Map(addresses.map((address) => [address.documentId, address]));
+    return rows.flatMap((row) => {
+      const address = byId.get(row.documentId as DocumentId);
+      return address && !isAgentPackagePath(address.scheme, address.path)
+        ? [{ ...row, address }]
+        : [];
+    });
   }
 
   async function entryRows(projectId: ProjectId, userId: UserId, nodeIds?: readonly string[]) {
@@ -229,8 +241,17 @@ export function createDrizzleDocumentTrash(deps: {
       await deps.tree.read({
         lists,
         view: (views) => {
-          for (const { writer } of views)
-            for (const entry of writer.view(LIVE).trash) roots.add(entry.node);
+          for (const [index, { writer }] of views.entries()) {
+            const list = lists[index];
+            const projection = writer.view(LIVE);
+            const scheme =
+              list?.kind === "account" ? "home" : list?.kind === "project" ? "space" : undefined;
+            for (const entry of projection.trash) {
+              const node = projection.nodes.get(entry.node);
+              if (node && !isAgentPackagePath(scheme, pathOf(projection, node)))
+                roots.add(entry.node);
+            }
+          }
         },
       });
     }
@@ -279,18 +300,18 @@ export function createDrizzleDocumentTrash(deps: {
     userId: UserId,
   ): Promise<DocumentTrashEntry[]> => {
     const ids = result.map(({ documentId }) => documentId as DocumentId);
-    const addresses = await loadDocumentAddresses(deps.db, { ids });
-    const held = await holdsOf(ids, userId);
-    const addressesById = new Map(addresses.map((address) => [address.documentId, address]));
-    const actorOf = await trashActorsOf(
-      deps.db,
-      result.map((row) => row.trashedBy),
-    );
+    const [held, actorOf] = await Promise.all([
+      holdsOf(ids, userId),
+      trashActorsOf(
+        deps.db,
+        result.map((row) => row.trashedBy),
+      ),
+    ]);
 
     return result.flatMap((row): DocumentTrashEntry[] => {
       const documentId = row.documentId as DocumentId;
-      const address = addressesById.get(documentId);
-      if (!address || !row.trashedAt) return [];
+      const { address } = row;
+      if (!row.trashedAt) return [];
       return [
         {
           documentId,
@@ -626,15 +647,10 @@ export function createDrizzleDocumentTrash(deps: {
       if (requested.length === 0) return result;
       const names = new Set(requested.flatMap(({ path }) => documentPathCandidateNames(path)));
       const found = await rows(projectId, userId, { names: [...names] });
-      if (found.length === 0) return result;
-      const addresses = await loadDocumentAddresses(deps.db, {
-        ids: found.map(({ documentId }) => documentId as DocumentId),
-      });
-      const byId = new Map(addresses.map((address) => [address.documentId, address]));
-      const trashed = found.flatMap(({ documentId }) => {
-        const address = byId.get(documentId as DocumentId);
-        return address ? [{ address, mount: parseToolAddress(address.uri)?.mount ?? null }] : [];
-      });
+      const trashed = found.map(({ address }) => ({
+        address,
+        mount: parseToolAddress(address.uri)?.mount ?? null,
+      }));
       for (const item of requested) {
         const inMount = trashed.filter(({ address, mount }) => {
           if (item.mount.kind === "space")

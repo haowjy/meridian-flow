@@ -5,7 +5,7 @@ import { buildImportFiles } from "./import-files.js";
 type Fixture = Record<string, string | Uint8Array>;
 
 const encoder = new TextEncoder();
-const skill = (name: string) => `---\nname: ${name}\ndescription: A skill\n---\nBody\n`;
+const skill = (name: string) => `---\nname: ${name}\ndescription: A skill\n---\n\nBody\n`;
 const manifest = '[package]\nschema = 1\nname = "fixtures"\n';
 
 function build(fixture: Fixture, selection?: string[]) {
@@ -39,7 +39,7 @@ it("keeps an untranslated Cursor rule and README as text when Mars finds no item
   const original = { ".cursor/rules/example.mdc": "A rule\r\n", "README.md": "\uFEFFRead me\r\n" };
   expectReviewAndWrite(
     { ...original, "import.toml": "upstream's record" },
-    { ...original, "mars.toml": manifest },
+    { ...original, "README.md": "Read me\n", "mars.toml": manifest },
   );
 });
 
@@ -67,7 +67,7 @@ it("drops non-item repository files in Mars and foreign-plugin packages, keeping
   expectReviewAndWrite(
     {
       ".claude-plugin/plugin.json": '{"name":"fixtures"}',
-      "agents/helper.md": "---\nname: helper\ndescription: Helper\n---\nBody\n",
+      "agents/helper.md": "---\nname: helper\ndescription: Helper\n---\n\nBody\n",
       "skills/lint/SKILL.md": skill("lint"),
       "skills/lint/scripts/run.py": "print(1)\n",
       "commands/check.md": "---\ndescription: Check\n---\nRun\n",
@@ -76,7 +76,7 @@ it("drops non-item repository files in Mars and foreign-plugin packages, keeping
     },
     {
       "mars.toml": manifest,
-      "agents/helper.md": "---\nname: helper\ndescription: Helper\n---\nBody\n",
+      "agents/helper.md": "---\nname: helper\ndescription: Helper\n---\n\nBody\n",
       "skills/lint/SKILL.md": skill("lint"),
       "skills/lint/scripts/run.py": "print(1)\n",
     },
@@ -121,7 +121,7 @@ it("replaces a translated skill path, moves its support files, and drops non-ite
   const review = expectReviewAndWrite(
     {
       "example/SKILL.md":
-        "---\nname: example\ndescription: A skill\nallowed-tools: Read\n---\nBody\n",
+        "---\nname: example\ndescription: A skill\nallowed-tools: Read\n---\n\nBody\n",
       "example/reference/guide.txt": "from the skill",
       "example/data.bin": Uint8Array.of(0, 0x41),
       "docs/banner.png": Uint8Array.of(0, 0x89),
@@ -131,11 +131,15 @@ it("replaces a translated skill path, moves its support files, and drops non-ite
     {
       "mars.toml": manifest,
       "skills/example/SKILL.md":
-        "---\nname: example\ndescription: A skill\nharness-overrides:\n  claude:\n    allowed-tools: Read\n---\nBody\n",
+        "---\nname: example\ndescription: A skill\nharness-overrides:\n  claude:\n    allowed-tools: Read\n---\n\nBody\n",
       "skills/example/reference/guide.txt": "from the skill",
     },
   );
-  expect(review.dropped).toEqual([{ path: "example/data.bin", reason: "non-text" }]);
+  expect(review.dropped).toEqual([
+    { path: "docs/banner.png", reason: "unowned" },
+    { path: "example/data.bin", reason: "non-text" },
+    { path: "skills/example/reference/guide.txt", reason: "unowned" },
+  ]);
 });
 
 it("keeps a newer schema's manifest and raw files without rewriting them", () => {

@@ -23,7 +23,6 @@ import { useWorks } from "@/client/query/useWorks";
 import { ActionNotice } from "@/components/app/ActionNotice";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
-import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
 import { getCommentDisplay } from "@/core/editor/comments";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
@@ -31,7 +30,6 @@ import {
   setInlineCommentDisplay,
   setInlineCommentRevealHandler,
 } from "@/core/editor/extensions/comment-conversion";
-import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { getLinkSurface } from "@/core/editor/links/editor";
@@ -67,9 +65,7 @@ import {
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
   DocumentSubheaderSlotHost,
-  DocumentToolbarSlotHost,
   useBottomDockMounted,
-  useToolbarTaken,
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
@@ -101,10 +97,8 @@ export type EditorSurfaceOptions = {
   ariaLabel?: string;
   localContentReady?: boolean;
   held?: boolean;
-  fold?: SourcePrefixFold | null;
-  bodyStyle?: "source" | "reading";
+  paintPending?: boolean;
   lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
-  extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   onEditor?: (editor: Editor | null) => void;
 };
 
@@ -214,10 +208,8 @@ function ActiveSessionEditorView({
     active: hostActive = true,
     ariaLabel,
     held = false,
-    fold = null,
-    bodyStyle = "source",
+    paintPending = false,
     lead = null,
-    extraNotices = null,
     onEditor,
   } = surfaceOptions;
   const active = hostActive && !held;
@@ -348,15 +340,12 @@ function ActiveSessionEditorView({
       scrollMargin: { top: 8, bottom: 56, left: 0, right: 0 },
       scrollThreshold: { top: 8, bottom: 56, left: 0, right: 0 },
       attributes: {
-        class: cn(
-          editorProseClass(showToolbar ? "docked" : "none"),
-          bodyStyle === "reading" && "definition-body-prose",
-        ),
+        class: editorProseClass(showToolbar ? "docked" : "none"),
         "aria-label": ariaLabel ?? t`Collaborative document editor`,
         "aria-describedby": leaveHintId,
       },
     }),
-    [ariaLabel, bodyStyle, showToolbar, leaveHintId],
+    [ariaLabel, showToolbar, leaveHintId],
   );
 
   const editor = useMountedEditor({
@@ -368,10 +357,14 @@ function ActiveSessionEditorView({
     atReferenceCatalog,
     referenceDrop,
     wikilinkPasteCatalog,
-    surface: { editable: effectiveEditable, editorProps, publishPresence: active, fold },
+    surface: {
+      editable: effectiveEditable,
+      editorProps,
+      publishPresence: active,
+    },
   });
 
-  usePaintPending(editor === null);
+  usePaintPending(editor === null || paintPending);
   useRefreshTurnCardsOnEdit(editor, documentId);
 
   const onEditorRef = useRef(onEditor);
@@ -501,6 +494,7 @@ function ActiveSessionEditorView({
     draftId,
     holderUri,
     active,
+    enabled: showCommentsBar,
     roomHydrated,
     schemaType: identity.schemaType,
     hasReferences: hasReferencesSurface,
@@ -559,7 +553,6 @@ function ActiveSessionEditorView({
   }, [chapterReferences.references, projectId, queryClient]);
 
   const isNote = Boolean(holderUri && classifyDocumentKind(holderUri) === "note");
-  const documentKind = isNote ? "note" : "chapter";
 
   // The Notepad popout renders outside any pane.
   const inPane = useOptionalPanePlace() !== null;
@@ -572,7 +565,6 @@ function ActiveSessionEditorView({
       <ChapterCommentsSection
         ref={chapterCommentsRef}
         scope={editorComments.scope}
-        documentKind={documentKind}
         openChapterComments={editorComments.openChapterComments}
         resolvedComments={editorComments.resolvedComments}
         anchoredCommentIds={editorComments.anchoredCommentIds}
@@ -616,15 +608,11 @@ function ActiveSessionEditorView({
         >
           <EditorCanvas
             editor={editor}
+            hideBody={paintPending}
             active={active}
             commentMargin={editorComments.rightColumnOpen}
             hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
-            notices={
-              <>
-                <SchemaNotices fence={snapshot.schemaFence} />
-                {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
-              </>
-            }
+            notices={<SchemaNotices fence={snapshot.schemaFence} />}
             lead={editor && lead ? lead(editor, effectiveEditable) : null}
             toolbar={
               showToolbar ? (
@@ -665,7 +653,6 @@ function ActiveSessionEditorView({
                 <EditorCommentsBar
                   showComments={showCommentsToggle}
                   showReferences={showReferencesToggle}
-                  documentKind={documentKind}
                   openCommentCount={editorComments.openCount}
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   referenceCount={chapterReferences.counts.all}
@@ -706,6 +693,8 @@ function ActiveSessionEditorView({
                   <DocumentBottomNoticeSlotHost />
                   {editorComments.deleted ? (
                     <ActionNotice
+                      look="pill"
+                      autoDismiss
                       sentence={t`Comment deleted`}
                       action={{
                         label: t`Undo`,
@@ -713,7 +702,6 @@ function ActiveSessionEditorView({
                         pending: editorComments.undoPending,
                       }}
                       onDismiss={() => editorComments.setDeleted(null)}
-                      className={cn(dropdownPanelClass, "pointer-events-auto")}
                     />
                   ) : null}
                 </>
@@ -792,6 +780,7 @@ export function PendingEditorShell({
 
 function EditorCanvas({
   editor,
+  hideBody = false,
   active,
   commentMargin = false,
   hasChapterComments = false,
@@ -807,6 +796,7 @@ function EditorCanvas({
   onScroll,
 }: {
   editor: Editor | null;
+  hideBody?: boolean;
   active: boolean;
   commentMargin?: boolean;
   hasChapterComments?: boolean;
@@ -822,7 +812,6 @@ function EditorCanvas({
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
   const touch = useCoarsePointer();
-  const taken = useToolbarTaken() && active;
   const hasBottomDock = useBottomDockMounted() && active;
   useEffect(
     () =>
@@ -837,7 +826,6 @@ function EditorCanvas({
       notices={notices}
       toolbarLeading={active ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
-      toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTrailing={
         active ? (
           <div className="flex min-w-0 items-center gap-1">
@@ -863,9 +851,10 @@ function EditorCanvas({
       {editor ? (
         <EditorContent
           editor={editor}
-          className={
-            lead && !hasChapterComments ? "flex min-h-48 flex-1 flex-col" : editorColumnFill
-          }
+          className={cn(
+            lead && !hasChapterComments ? "flex min-h-48 flex-1 flex-col" : editorColumnFill,
+            hideBody && "invisible",
+          )}
         />
       ) : (
         <DelayedContentSkeleton />

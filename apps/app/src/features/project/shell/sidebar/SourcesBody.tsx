@@ -18,7 +18,6 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  type ComponentProps,
   type ComponentType,
   createContext,
   useCallback,
@@ -29,6 +28,7 @@ import {
   useState,
 } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
 import {
   type SidebarSection,
   type SourceView as SourceViewMode,
@@ -37,7 +37,6 @@ import {
   writeSidebarSection,
   writeSourceView,
 } from "@/client/project-shell/store";
-import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
@@ -52,7 +51,7 @@ import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { type TreeFile as ContextFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
-import { expandDeleteOf } from "@/features/agents/agent-entry-actions";
+import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/CommandNotice";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useWorkDraftMenu } from "@/features/draft-review/work-draft-menu";
@@ -234,9 +233,8 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
       shownDraft(file.documentId)?.draftId === file.item.draftId,
     onPicked,
   });
-  const Panel = sources.showAgentFolders ? RevealedAgentTree : ContextTreePanel;
   return (
-    <Panel
+    <ContextTreePanel
       scheme="space"
       showAgentFolders={sources.showAgentFolders}
       treeState={sources.catalogs.space}
@@ -251,23 +249,6 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
         changes.work
           ? { view, onChange: setView, count: changes.spaceCount, ...changesView }
           : undefined
-      }
-    />
-  );
-}
-
-function RevealedAgentTree(props: ComponentProps<typeof ContextTreePanel>) {
-  const files = useAgentFiles(props.projectId);
-  return (
-    <ContextTreePanel
-      {...props}
-      expandDelete={(entries) =>
-        expandDeleteOf(
-          files?.packages,
-          props.treeState.tree,
-          props.scheme === "home" ? "user" : "project",
-          entries,
-        )
       }
     />
   );
@@ -345,7 +326,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
 
 function UnfiledActions() {
   const { catalogs, writable, projectId } = useWriteSources();
-  const trash = useDeleteContextEntries(projectId);
+  const trash = useDeleteContextEntries(projectId, "sidebar");
   const shell = useShellTreeVersion();
   const draft = shell?.showing === "draft" ? shell.draftId : undefined;
   const { tree } = catalogs.space;
@@ -511,7 +492,7 @@ const SOURCES: Record<SidebarSection, Source> = {
       const sources = useWriteSources();
       if (sources.showAgentFolders) {
         return (
-          <RevealedAgentTree
+          <ContextTreePanel
             scheme="home"
             showAgentFolders
             label={`~/${agentsRootOf("user").path}/`}
@@ -534,7 +515,6 @@ const SOURCES: Record<SidebarSection, Source> = {
       return (
         <AgentsSource
           projectId={sources.projectId}
-          editorWorkId={sources.editorWorkId}
           activeDocumentId={sources.activeMountAlias !== null ? null : sources.activeDocumentId}
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
@@ -951,9 +931,18 @@ export function SourcesBody({
 }
 
 function SourceView({ source }: { source: SidebarSection }) {
+  const { projectId } = useWriteSources();
+  const notice = useDraftNotice(deleteNoticeKey(projectId));
   const { useDrop, Body } = SOURCES[source];
   const drop = useDrop();
-  return <Body drop={drop} />;
+  return (
+    <>
+      <Body drop={drop} />
+      {notice?.surface.kind === "sidebar" && notice.surface.section === source ? (
+        <DraftNoticeLine notice={notice} className="shrink-0 border-t border-border-subtle" />
+      ) : null}
+    </>
+  );
 }
 
 function SourceTabs({
@@ -1078,7 +1067,7 @@ function FootSource({
 }
 
 const TAB_BUTTON =
-  "focus-ring grid h-7 w-5.5 shrink-0 place-items-center rounded-md transition-colors coarse:h-11 coarse:w-9";
+  "focus-ring grid size-6 shrink-0 place-items-center rounded-md transition-colors coarse:h-11 coarse:w-9";
 
 function SourceTab({
   source,

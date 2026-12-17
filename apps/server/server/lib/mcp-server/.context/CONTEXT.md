@@ -50,10 +50,9 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   argument injected on each schema (stripped before `toolExecutor.executeTool`, along with any
   legacy `space` key, because strict Zod schemas reject unknown keys).
 - **No Flow Agent behind account MCP.** The client runs its own model, so the Agent a change-log
-  thread is bound to is only a placeholder: `MCP_TOOL_NAMES` alone decides which tools run (it
-  matches `tools/list`), and `readAgentChain` gives change-log threads `edit`, so customizing
-  `general` can't break a session. Space roles still gate every file read and write. Forking a
-  change log binds the writer's current default Agent, never the placeholder.
+  thread runs without an Agent binding revision. `MCP_TOOL_NAMES` alone decides which tools
+  run (it matches `tools/list`), and Space roles still gate every file read and write. A fork of
+  a change log starts with No Agent.
 - **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
   (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
   `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the

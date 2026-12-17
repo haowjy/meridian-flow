@@ -1,23 +1,43 @@
 import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
 import type { AgentFiles } from "@meridian/contracts/agents";
-import type { AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
+import type { FieldDef, AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { X } from "lucide-react";
+import { AlignLeft, CircleDot, List, Wrench } from "lucide-react";
 import { useState } from "react";
-import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import type { PropertyChange } from "@/core/properties/yaml-write";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { AgentModelsField } from "./AgentModelsField";
 import { AgentSkillsField, AgentSubagentsField } from "./AgentTokensField";
 import { AgentToolsField } from "./AgentToolsField";
-import { AlsoInThisFile } from "./AlsoInThisFile";
 import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
-import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import {
+  DefinitionPropertyRow,
+  fieldIconComponentForShape,
+  PROPERTY_ICON_CLASS,
+  UnaddressableRowNotice,
+} from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
-import type { ReadableDefinitionReading } from "./definition-reading";
+import { definitionPath, type ReadableDefinitionReading } from "./definition-reading";
+import {
+  initialValueForShape,
+  liveKeyDiagnostics,
+  mergeLiveRowFindings,
+  partitionExtraFrontmatter,
+} from "./field-catalog";
+import { flowUseOf } from "./flow-use";
+import { GenericFieldRow } from "./GenericFieldRow";
+import { readAgentToolRules } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 type RoleValue = "primary" | "subagent";
+type OptionalAgentField = "description" | "effort" | "skills" | "subagents" | "tools";
+const UNSET_SENTINEL = "__unset__";
 
 export function AgentFields({
   projectId,
@@ -28,9 +48,12 @@ export function AgentFields({
   findings,
   editable,
   held,
+  openFieldId,
+  onToggleField,
+  onOpenField,
+  onCloseField,
   flashedFields,
   write,
-  onRevealKey,
 }: {
   projectId: string;
   editor: Editor;
@@ -40,115 +63,280 @@ export function AgentFields({
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  openFieldId: string | null;
+  onToggleField: (id: string) => void;
+  onOpenField: (id: string) => void;
+  onCloseField: (id: string, options?: { restoreFocus?: boolean }) => void;
   flashedFields: ReadonlySet<string>;
   write: WriteField;
-  onRevealKey: (key: string) => void;
 }) {
   const fields = reading.fields as MarsAgentFields;
   const [roleUnaddressable, setRoleUnaddressable] = useState(false);
+  const [revealedOptional, setRevealedOptional] = useState<ReadonlySet<OptionalAgentField>>(
+    () => new Set(),
+  );
 
   const effectiveRole: RoleValue | null =
     fields.mode === "primary" ? "primary" : fields.mode === "subagent" ? "subagent" : null;
 
   const handleRoleChange = (nextRole: RoleValue | null) => {
     if (held || !editable || nextRole === effectiveRole) return;
-    const ok = write((latest) => {
-      const changes: PropertyChange[] = [
-        nextRole
-          ? { kind: "set", path: ["mode"], value: nextRole }
-          : { kind: "remove", path: ["mode"] },
-      ];
-      if (
-        (nextRole === "primary" || nextRole === null) &&
-        latest.frontmatter.some(([key, value]) => key === "user-invocable" && value === false)
-      ) {
-        changes.push({ kind: "remove", path: ["user-invocable"] });
-      }
-      return changes;
-    });
+    const ok = write([
+      nextRole
+        ? { kind: "set", path: ["mode"], value: nextRole }
+        : { kind: "remove", path: ["mode"] },
+    ]);
     setRoleUnaddressable(!ok);
   };
 
-  const roleFindings = [
-    ...(findings.get("field:mode") ?? []),
-    ...(findings.get("field:user-invocable") ?? []),
+  const roleFindings = findings.get("field:mode");
+
+  const hasDescription =
+    Boolean(fields.description?.trim()) ||
+    Boolean(findings.get("field:description")?.length) ||
+    revealedOptional.has("description") ||
+    openFieldId === "description";
+
+  const hasEffort =
+    fields.effort !== null ||
+    Boolean(findings.get("field:effort")?.length) ||
+    revealedOptional.has("effort") ||
+    openFieldId === "effort";
+
+  const hasSkills =
+    fields.skills.load.length > 0 ||
+    fields.skills.available.length > 0 ||
+    Boolean(findings.get("field:skills")?.length) ||
+    revealedOptional.has("skills") ||
+    openFieldId === "skills";
+
+  const hasSubagents =
+    fields.subagents.length > 0 ||
+    Boolean(findings.get("field:subagents")?.length) ||
+    revealedOptional.has("subagents") ||
+    openFieldId === "subagents";
+
+  const hasTools =
+    readAgentToolRules(reading).length > 0 ||
+    Boolean(findings.get("field:tools")?.length) ||
+    revealedOptional.has("tools") ||
+    openFieldId === "tools";
+
+  const { catalog, catalogByKey, catalogRows, unknownRows } = partitionExtraFrontmatter(
+    "agent",
+    reading,
+    AGENT_OWNED_KEYS,
+  );
+  const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
+  const filePath = definitionPath("agent", slug);
+  const skillsShape = catalogByKey.get("skills")?.shape;
+  const skillSubFields = skillsShape?.type === "object" ? skillsShape.fields : undefined;
+
+  const revealOptional = (id: OptionalAgentField) => {
+    setRevealedOptional((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    onOpenField(id);
+  };
+
+  const removeOptional = (id: OptionalAgentField) => {
+    if (held || !editable) return;
+    setRevealedOptional((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    if (openFieldId === id) onCloseField(id, { restoreFocus: false });
+    if (existingKeys.has(id)) {
+      write([{ kind: "remove", path: [id] }], { discrete: true });
+    }
+  };
+
+  const addCatalogField = (def: FieldDef) => {
+    const ok = write(
+      [{ kind: "set", path: [def.key], value: initialValueForShape(def.shape, def.default) }],
+      { discrete: true },
+    );
+    if (ok) onOpenField(def.key);
+  };
+
+  const primaryAddOptions: AddFieldOption[] = [
+    ...(!hasDescription
+      ? [
+          {
+            id: "description",
+            icon: AlignLeft,
+            label: "description",
+            searchText: "description",
+            summary: catalogByKey.get("description")?.summary,
+            onSelect: () => revealOptional("description"),
+          },
+        ]
+      : []),
+    ...(!hasEffort
+      ? [
+          {
+            id: "effort",
+            icon: CircleDot,
+            label: "effort",
+            searchText: "effort",
+            summary: catalogByKey.get("effort")?.summary,
+            onSelect: () => revealOptional("effort"),
+          },
+        ]
+      : []),
+    ...(!hasSkills
+      ? [
+          {
+            id: "skills",
+            icon: List,
+            label: "skills",
+            searchText: "skills",
+            summary: catalogByKey.get("skills")?.summary,
+            onSelect: () => revealOptional("skills"),
+          },
+        ]
+      : []),
+    ...(!hasSubagents
+      ? [
+          {
+            id: "subagents",
+            icon: List,
+            label: "subagents",
+            searchText: "subagents",
+            summary: catalogByKey.get("subagents")?.summary,
+            onSelect: () => revealOptional("subagents"),
+          },
+        ]
+      : []),
+    ...(!hasTools
+      ? [
+          {
+            id: "tools",
+            icon: Wrench,
+            label: "tools",
+            searchText: "tools",
+            summary: catalogByKey.get("tools")?.summary,
+            onSelect: () => revealOptional("tools"),
+          },
+        ]
+      : []),
   ];
 
+  for (const def of catalog) {
+    if (
+      AGENT_OWNED_KEYS.has(def.key) ||
+      existingKeys.has(def.key) ||
+      def.status !== "current" ||
+      flowUseOf("agent", def.key) === "ignores"
+    ) {
+      continue;
+    }
+    primaryAddOptions.push({
+      id: def.key,
+      icon: fieldIconComponentForShape(def.shape),
+      label: def.key,
+      searchText: def.key,
+      summary: def.summary,
+      onSelect: () => addCatalogField(def),
+    });
+  }
+
+  const addCustomKey = (trimmed: string): boolean => {
+    const ok = write([{ kind: "set", path: [trimmed], value: "" }], { discrete: true });
+    if (ok) onOpenField(trimmed);
+    return ok;
+  };
+
   return (
-    <>
-      <DefinitionNameInput
-        editor={editor}
-        value={fields.name ?? ""}
-        placeholder={slug}
-        ariaLabel={t`Name`}
-        editable={editable}
-        held={held}
+    <div className="flex flex-col gap-0.5">
+      <DefinitionPropertyRow
+        icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
+        label="name"
+        labelDescription={catalogByKey.get("name")?.summary}
+        fieldId="name"
+        interactive={editable}
+        findings={findings.get("field:name")}
         flashed={flashedFields.has("name")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
-      <FieldFindings findings={findings.get("field:name")} className="mb-1" />
+        reserveRemoveSlot={editable}
+      >
+        <DefinitionNameInput
+          value={fields.name ?? ""}
+          placeholder={slug}
+          ariaLabel="name"
+          autoFocus={openFieldId === "name"}
+          editable={editable}
+          held={held}
+          write={write}
+        />
+      </DefinitionPropertyRow>
 
-      <DefinitionDescriptionInput
-        editor={editor}
-        value={fields.description ?? ""}
-        placeholder={t`What it does, and when to pick it`}
-        ariaLabel={t`Description`}
-        editable={editable}
-        held={held}
-        flashed={flashedFields.has("description")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
-      <FieldFindings findings={findings.get("field:description")} />
-
-      <div className="h-2.5" />
-
-      <DefinitionRow label={<Trans>Role</Trans>} fieldId="mode" flashed={flashedFields.has("mode")}>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <SegmentedTabs
-            label={t`Role`}
-            value={effectiveRole}
-            onChange={handleRoleChange}
-            allowDeselect
-            options={[
-              {
-                value: "primary",
-                label: t`Primary`,
-                tooltip: t`Listed in the chat picker (not in other Agents' subagent roster). Click again to clear.`,
-                disabled: !editable,
-              },
-              {
-                value: "subagent",
-                label: t`Subagent`,
-                tooltip: t`Listed in other Agents' subagent roster (not in the chat picker). Click again to clear.`,
-                disabled: !editable,
-              },
-            ]}
+      {hasDescription ? (
+        <DefinitionPropertyRow
+          icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
+          label="description"
+          labelDescription={catalogByKey.get("description")?.summary}
+          summary={fields.description?.trim() || "—"}
+          mutedSummary={!fields.description?.trim()}
+          fieldId="description"
+          open={openFieldId === "description"}
+          interactive={editable}
+          onToggle={() => onToggleField("description")}
+          findings={findings.get("field:description")}
+          flashed={flashedFields.has("description")}
+          onRemove={editable ? () => removeOptional("description") : undefined}
+          removeLabel={t`Remove description`}
+          removeDisabled={held}
+        >
+          <DefinitionDescriptionInput
+            value={fields.description ?? ""}
+            placeholder="—"
+            ariaLabel="description"
+            editable={editable}
+            held={held}
+            write={write}
+            onClose={(opts) => onCloseField("description", opts)}
           />
-          {effectiveRole !== null && editable ? (
-            <button
-              type="button"
-              disabled={held}
-              onClick={() => handleRoleChange(null)}
-              className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
+        </DefinitionPropertyRow>
+      ) : null}
+
+      <DefinitionPropertyRow
+        icon={<CircleDot aria-hidden className={PROPERTY_ICON_CLASS} />}
+        label="mode"
+        labelDescription={t`primary: in the chat picker. subagent: other Agents can call it. Unset: both.`}
+        fieldId="mode"
+        interactive={editable}
+        findings={roleFindings}
+        flashed={flashedFields.has("mode")}
+        reserveRemoveSlot={editable}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Select
+            value={effectiveRole ?? ""}
+            disabled={!editable || held}
+            onValueChange={(nextValue) =>
+              handleRoleChange(nextValue === UNSET_SENTINEL ? null : (nextValue as RoleValue))
+            }
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label="mode"
+              className="max-w-full min-w-0 gap-1.5 border-border-subtle px-2 py-0 text-xs text-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9"
             >
-              <X aria-hidden className="size-3" />
-              <span>
-                <Trans>
-                  Clear<span className="sr-only"> role</span>
-                </Trans>
-              </span>
-            </button>
-          ) : effectiveRole === null ? (
-            <span className="text-xs text-muted-foreground">
-              <Trans>Not set — in the chat picker and available to other Agents</Trans>
-            </span>
-          ) : null}
+              <SelectValue placeholder="—" />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {effectiveRole !== null ? <SelectItem value={UNSET_SENTINEL}>—</SelectItem> : null}
+              <SelectItem value="primary">primary</SelectItem>
+              <SelectItem value="subagent">subagent</SelectItem>
+            </SelectContent>
+          </Select>
+          {roleUnaddressable ? <UnaddressableRowNotice /> : null}
         </div>
-        {roleUnaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("mode")} /> : null}
-        <FieldFindings findings={roleFindings} />
-      </DefinitionRow>
+      </DefinitionPropertyRow>
 
       <AgentModelsField
         editor={editor}
@@ -156,58 +344,123 @@ export function AgentFields({
         findings={findings}
         editable={editable}
         held={held}
+        modelsOpen={openFieldId === "models"}
+        onToggleModels={() => onToggleField("models")}
+        modelsDescription={catalogByKey.get("models")?.summary}
+        effortVisible={hasEffort}
+        effortAutoFocus={openFieldId === "effort"}
+        effortDescription={catalogByKey.get("effort")?.summary}
+        onRemoveEffort={editable ? () => removeOptional("effort") : undefined}
         modelsFlashed={flashedFields.has("models")}
         effortFlashed={flashedFields.has("effort")}
         write={write}
-        onRevealKey={onRevealKey}
       />
 
-      <AgentSkillsField
-        projectId={projectId}
-        reading={reading}
-        filesQuery={filesQuery}
-        findings={findings}
-        editable={editable}
-        held={held}
-        flashed={flashedFields.has("skills")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
+      {hasSkills ? (
+        <AgentSkillsField
+          projectId={projectId}
+          labelDescription={catalogByKey.get("skills")?.summary}
+          loadDescription={skillSubFields?.find((sf) => sf.key === "load")?.summary}
+          availableDescription={skillSubFields?.find((sf) => sf.key === "available")?.summary}
+          reading={reading}
+          filesQuery={filesQuery}
+          findings={findings}
+          editable={editable}
+          held={held}
+          onRemove={editable ? () => removeOptional("skills") : undefined}
+          flashed={flashedFields.has("skills")}
+          write={write}
+        />
+      ) : null}
 
-      <AgentSubagentsField
-        projectId={projectId}
-        slug={slug}
-        reading={reading}
-        filesQuery={filesQuery}
-        findings={findings}
-        editable={editable}
-        held={held}
-        flashed={flashedFields.has("subagents")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
+      {hasSubagents ? (
+        <AgentSubagentsField
+          projectId={projectId}
+          slug={slug}
+          reading={reading}
+          filesQuery={filesQuery}
+          findings={findings}
+          editable={editable}
+          held={held}
+          labelDescription={catalogByKey.get("subagents")?.summary}
+          onRemove={editable ? () => removeOptional("subagents") : undefined}
+          flashed={flashedFields.has("subagents")}
+          write={write}
+        />
+      ) : null}
 
-      <AgentToolsField
-        reading={reading}
-        findings={findings}
-        editable={editable}
-        held={held}
-        flashed={flashedFields.has("tools")}
-        write={write}
-        onRevealKey={onRevealKey}
-      />
+      {hasTools ? (
+        <AgentToolsField
+          reading={reading}
+          findings={findings}
+          editable={editable}
+          held={held}
+          open={openFieldId === "tools"}
+          onToggle={() => onToggleField("tools")}
+          labelDescription={catalogByKey.get("tools")?.summary}
+          onRemove={editable ? () => removeOptional("tools") : undefined}
+          flashed={flashedFields.has("tools")}
+          write={write}
+        />
+      ) : null}
 
-      <AlsoInThisFile
-        editor={editor}
-        reading={reading}
-        ownedKeys={AGENT_OWNED_KEYS}
-        findings={findings.get("other")}
+      {catalogRows
+        .filter(({ def }) => flowUseOf("agent", def.key) !== "ignores")
+        .map(({ def, value }) => (
+          <GenericFieldRow
+            key={def.key}
+            editor={editor}
+            path={[def.key]}
+            value={value}
+            shape={def.shape}
+            helpSummary={def.summary}
+            open={openFieldId === def.key}
+            onToggle={() => onToggleField(def.key)}
+            onClose={(opts) => onCloseField(def.key, opts)}
+            findings={findings.get(`field:${def.key}`)}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(def.key)}
+            write={write}
+          />
+        ))}
+
+      {unknownRows.map(([key, value]) => {
+        const { unknownDiagnostic, retiredDiagnostic } = liveKeyDiagnostics(reading, key);
+        const rowFindings = mergeLiveRowFindings(
+          findings.get(`field:${key}`),
+          [retiredDiagnostic, unknownDiagnostic],
+          filePath,
+        );
+        return (
+          <GenericFieldRow
+            key={key}
+            editor={editor}
+            path={[key]}
+            value={value}
+            open={openFieldId === key}
+            onToggle={() => onToggleField(key)}
+            onClose={(opts) => onCloseField(key, opts)}
+            findings={rowFindings}
+            editable={editable}
+            held={held}
+            flashed={flashedFields.has(key)}
+            write={write}
+          />
+        );
+      })}
+
+      <AddFieldControl
+        primaryOptions={primaryAddOptions}
         editable={editable}
         held={held}
-        flashed={flashedFields.has("other")}
-        write={write}
-        onRevealKey={onRevealKey}
+        canAddCustomKey={(key) =>
+          !AGENT_OWNED_KEYS.has(key) &&
+          !existingKeys.has(key) &&
+          flowUseOf("agent", key) !== "ignores"
+        }
+        onAddCustomKey={addCustomKey}
       />
-    </>
+    </div>
   );
 }

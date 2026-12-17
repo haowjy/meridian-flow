@@ -1,14 +1,23 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import type { AgentsLevel } from "@meridian/contracts/agents";
+import type { CommandId, UserId } from "@meridian/contracts";
+import {
+  type AgentsLevel,
+  type RevertPackageRequest,
+  revertPackageResponseSchema,
+  undoAgentPackageResponseSchema,
+} from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { runMigrations } from "@meridian/database/migration-runner";
 import { projects, users } from "@meridian/database/schema";
 import { createAgentLevelFiles } from "../../../../apps/server/server/domains/context/index.js";
 import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.js";
-import type { ApplyFilesInput } from "../../../../apps/server/server/domains/packages/index.js";
+import type {
+  ApplyFilesInput,
+  PackageAction,
+} from "../../../../apps/server/server/domains/packages/index.js";
 import {
   type TreeList,
   writeKeysForLists,
@@ -18,6 +27,11 @@ import {
   createProductionApp,
 } from "../../../../apps/server/server/lib/compose.js";
 import { runInDrizzleTransaction } from "../../../../apps/server/server/shared/drizzle-transaction.js";
+import {
+  packageMarkdownCodec,
+  serializePackageMarkdown,
+} from "../../../../apps/server/server/shared/package-markdown.js";
+import { setTestHook } from "../../../../apps/server/server/shared/test-hooks.js";
 import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.js";
 import { insertWorks } from "../../../../apps/server/server/test-support/work-rows.js";
 import { LIVE, userActor } from "../../../../packages/project-tree/src/index.ts";
@@ -39,6 +53,8 @@ const userId = randomUUID();
 const projectId = randomUUID();
 const actor = userActor(userId);
 const folder = "packages/probe/";
+const canonical = (text: string) =>
+  serializePackageMarkdown(packageMarkdownCodec.parse(text).blocks);
 const bulk = Array.from({ length: 160 }, (_, i) => `${folder}file-${i}.TXT`);
 type Changes = ApplyFilesInput["files"];
 const creates = (paths: readonly string[]) =>
@@ -155,7 +171,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
       writer.create(LIVE, actor, {
         kind: "document",
         parent: folderId,
-        name: "prose",
+        name: "prose.md",
         filetype: "markdown",
       });
       writer.create(LIVE, actor, {
@@ -170,7 +186,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     [edited]: { target: "do not overwrite" },
     [removals[0]]: { base: removals[0], target: "do not resurrect" },
     [nested.slice(0, -1)]: { target: "do not replace a folder" },
-    [prose]: { base: "", target: "do not replace prose" },
+    [prose]: {
+      base: "",
+      target: "# Readable\n\n[Support](nested/help.md) and ![Reference](nested/banner.png)\n",
+    },
     [binary]: { base: "" },
     [`${edited}/child.txt`]: { target: "do not create through a document" },
   });
@@ -178,7 +197,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     [edited]: "kept",
     [removals[0]]: "kept",
     [nested.slice(0, -1)]: "skipped",
-    [prose]: "skipped",
+    [prose]: "merged",
     [binary]: "skipped",
     [`${edited}/child.txt`]: "skipped",
   });
@@ -212,7 +231,11 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   );
   assert.equal(afterRace.files[edited], `updated ${edited}`);
   for (const path of [...removals, resurrect]) assert.equal(afterRace.files[path], undefined);
-  assert.match(afterRace.problems[prose], /prose document/);
+  assert.equal(afterRace.problems[prose], undefined);
+  assert.equal(afterRace.files[prose], blocked[prose].text);
+  assert.match(afterRace.files[prose], /\[Support\]\(nested\/help.md\)/);
+  assert.match(afterRace.files[prose], /!\[Reference\]\(nested\/banner.png\)/);
+  assert.equal((await tree()).nodes.get(blocked[prose].documentId as string)?.filetype, "markdown");
   assert.match(afterRace.problems[binary], /stored file/);
   console.log(
     `${level}: replacement, unchanged, Trash, kept edits/missing/unbound, obstructions, two prepared creates with no twins`,
@@ -258,19 +281,50 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
 
   const undoFolder = "packages/undo-probe/";
   const fixture = Object.fromEntries(
-    Object.entries(agentFixture().files).map(([path, text]) => [undoFolder + path, text]),
+    Object.entries(agentFixture().files).map(([path, text]) => [
+      undoFolder + path,
+      path.endsWith(".md") ? canonical(text) : text,
+    ]),
   );
   const undoFiles = await apply(
     Object.fromEntries(Object.entries(fixture).map(([path, text]) => [path, { target: text }])),
   );
+  const accountId = userId as UserId;
   const save = async () => {
-    const [saved] = await app.agentCatalog.savePackages(userId, {
-      ...scope,
-      packages: [{ level, folder: undoFolder }],
-    });
+    const commandId = randomUUID() as CommandId;
+    const body = { ...scope, folder: undoFolder };
+    const action = await app.agentCommands<
+      PackageAction<Awaited<ReturnType<AppServices["packageWorkspace"]["savePackage"]>>["response"]>
+    >({ accountId, commandId, scope: body, kind: "agent_save", body }, (write) =>
+      write(() => app.packageWorkspace.savePackage(userId, body)),
+    );
+    const [saved] = action.response.outcomes;
     assert.equal(saved.outcome, "saved", JSON.stringify(saved.findings));
-    assert.ok(saved.saveId);
-    return saved.saveId;
+    return commandId;
+  };
+  const submitUndo = async ({
+    commandId,
+    originalCommandId,
+  }: {
+    commandId: string;
+    originalCommandId: string;
+  }) => {
+    assert.deepEqual(await app.agentCommandHistory.scope(accountId, originalCommandId), {
+      level,
+      ...(level === "project" ? { projectId } : {}),
+    });
+    return undoAgentPackageResponseSchema.parse(
+      await app.agentCommands(
+        {
+          accountId,
+          commandId: commandId as CommandId,
+          scope,
+          kind: "agent_undo",
+          body: { originalCommandId },
+        },
+        (write) => write(() => app.agentCommandHistory.undo(accountId, originalCommandId)),
+      ),
+    );
   };
   await save();
   const undoPaths = [
@@ -287,13 +341,152 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   );
   const saveId = await save();
   await trash(undoFiles[undoPaths[0]].documentId as string);
-  const undone = await app.agentCatalog.undoSave(userId, { ...scope, saveId });
-  assert.deepEqual(undone, { undone: true, reason: null });
+  const undone = await submitUndo({ commandId: randomUUID(), originalCommandId: saveId });
+  assert.deepEqual(undone, { changed: 1, kept: 0 });
   const afterUndo = await read();
   assert.equal(afterUndo.files[undoPaths[0]], undefined);
-  assert.equal(afterUndo.files[undoPaths[1]], fixture[undoPaths[1]]);
+  assert.equal(
+    afterUndo.files[undoPaths[1]],
+    `${fixture[undoPaths[1]]}\nAdded after first Save.\n`,
+  );
+  assert.equal(
+    await app.packageWorkspace.savedFile(userId, { ...scope, path: undoPaths[1] }),
+    fixture[undoPaths[1]],
+  );
+  console.log(`${level}: Save Undo moves publication back and leaves Live unchanged`);
+
+  const [missing, modified] = undoPaths;
+  const extraPath = `${undoFolder}scratch.txt`;
+  const edit = canonical(`${fixture[modified]}\nWriter edit.\n`);
+  const typing = canonical(`${fixture[modified]}\nConcurrent typing.\n`);
+  const extraFile = await apply({
+    [modified]: { base: afterUndo.files[modified], target: edit },
+    [extraPath]: { target: "Keep this on Undo" },
+  });
+  const command = { commandId: randomUUID(), ...scope, folder: undoFolder, to: "saved" as const };
+  const submitRevert = async ({ commandId, ...body }: RevertPackageRequest) => {
+    const result = await app.agentCommands<
+      PackageAction<ReturnType<typeof revertPackageResponseSchema.parse>>
+    >(
+      { accountId, commandId: commandId as CommandId, scope: body, kind: "agent_revert", body },
+      async (write) => {
+        const apply = await app.packageWorkspace.prepareRevert(accountId, body);
+        return write(apply);
+      },
+    );
+    return {
+      ...revertPackageResponseSchema.parse(result.response),
+      undoable: Boolean(result.inverse),
+    };
+  };
+  const binaryResult = await submitRevert({
+    ...command,
+    folder,
+    paths: [binary],
+    commandId: randomUUID(),
+  });
+  assert.deepEqual(binaryResult, {
+    undoable: false,
+    reverted: [{ path: binary, change: "added", outcome: "kept" }],
+  });
+  assert.match((await read()).problems[binary], /stored file/);
+  const revert = () => submitRevert(command);
+  const clear = setTestHook("command.beforeClaim", async () => {
+    await apply({ [modified]: { base: edit, target: typing } });
+  });
+  let reverted: Awaited<ReturnType<typeof revert>>;
+  try {
+    reverted = await revert();
+  } finally {
+    clear();
+  }
+  assert.deepEqual(reverted, {
+    undoable: true,
+    reverted: [
+      { path: modified, change: "changed", outcome: "kept" },
+      { path: missing, change: "deleted", outcome: "reverted" },
+      { path: extraPath, change: "added", outcome: "reverted" },
+    ],
+  });
+  const afterRevert = await read();
+  assert.equal(afterRevert.files[modified], typing);
+  assert.equal(afterRevert.files[missing], fixture[missing]);
+  assert.equal(afterRevert.files[extraPath], undefined);
+  const recreatedId = afterRevert.documentIds?.get(missing);
+  assert.notEqual(recreatedId, undoFiles[missing].documentId);
+  const deletedId = (await tree()).trash.find(
+    ({ node }) => node === extraFile[extraPath].documentId,
+  )?.id;
+  assert.ok(deletedId);
+  assert.deepEqual(await revert(), reverted);
+  const undo = { commandId: randomUUID(), originalCommandId: command.commandId };
+  const undoRevert = () => submitUndo(undo);
+  const restored = await undoRevert();
+  assert.deepEqual(restored, { changed: 2, kept: 0 });
+  assert.deepEqual(await undoRevert(), restored);
+  assert.deepEqual(await submitUndo({ ...undo, commandId: randomUUID() }), { changed: 0, kept: 0 });
+  const afterUndoRevert = await read();
+  assert.equal(afterUndoRevert.files[missing], undefined);
+  assert.equal(afterUndoRevert.files[modified], typing);
+  assert.equal(afterUndoRevert.files[extraPath], "Keep this on Undo");
+  assert.equal(afterUndoRevert.documentIds?.get(extraPath), extraFile[extraPath].documentId);
+  const afterUndoTree = await tree();
+  assert.ok(!afterUndoTree.trash.some(({ id }) => id === deletedId));
+  assert.ok(afterUndoTree.trash.some(({ node }) => node === undoFiles[missing].documentId));
+  assert.ok(afterUndoTree.trash.some(({ node }) => node === recreatedId));
+  // A second, scoped press changes text; its inverse restores exactly the text it replaced.
+  const textCommand = { ...command, commandId: randomUUID(), paths: [modified] };
+  assert.deepEqual(await submitRevert(textCommand), {
+    undoable: true,
+    reverted: [{ path: modified, change: "changed", outcome: "reverted" }],
+  });
+  assert.equal((await read()).files[modified], fixture[modified]);
+  assert.deepEqual(
+    await submitUndo({
+      ...undo,
+      originalCommandId: textCommand.commandId,
+      commandId: randomUUID(),
+    }),
+    { changed: 1, kept: 0 },
+  );
+  assert.equal((await read()).files[modified], typing);
   console.log(
-    `${level}: real Save Undo keeps the deleted file in Trash and restores the other file`,
+    `${level}: Discard merges around concurrent typing, replays, and Undo restores exact Trash and text`,
+  );
+
+  // The two edits share a YAML node; the body edit also arrives after the base was read.
+  const linkedPath = "packages/linked/agents/probe.md";
+  const supportPath = "packages/linked/agents/support.md";
+  const linked = canonical(
+    `---\nname: Probe # keep\ndescription: Base\n---\n\n[Support](support.md) ![Reference](frame.png)\n`,
+  );
+  const createdLinks = await apply({
+    [linkedPath]: { target: linked },
+    [supportPath]: { target: "# Support\n" },
+  });
+  const linkedId = createdLinks[linkedPath].documentId;
+  assert.ok(linkedId);
+  assert.equal((await read()).files[linkedPath], linked);
+  const names = linked.replace("name: Probe", "name: Writer");
+  const independent = linked
+    .replace("description: Base", "description: New")
+    .replace("[Support]", "[Read support]");
+  await apply({ [linkedPath]: { base: linked, target: names } });
+  const merged = (await apply({ [linkedPath]: { base: linked, target: independent } }))[linkedPath];
+  const both = independent.replace("name: Probe", "name: Writer");
+  assert.equal(merged.documentId, linkedId);
+  assert.equal(merged.clashes, 0);
+  assert.equal(merged.before, names);
+  assert.equal(merged.text, both);
+  const clash = (
+    await apply({
+      [linkedPath]: { base: linked, target: linked.replace("name: Probe", "name: Incoming") },
+    })
+  )[linkedPath];
+  assert.ok(clash.clashes > 0);
+  assert.equal(clash.text, both);
+  console.log(
+    `${level}: bound relative links and image spelling survive an independent YAML/body merge; a same-field clash keeps Live`,
   );
 
   const retired = "packages/retired";
@@ -326,7 +519,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
     const begin = performance.now();
     const result = await read();
     const elapsed = performance.now() - begin;
-    assert.deepEqual(result.files, Object.fromEntries(timing.map((path) => [path, path])));
+    assert.deepEqual(
+      result.files,
+      Object.fromEntries(timing.map((path) => [path, canonical(path)])),
+    );
     console.log(
       `${level}: read 164 files: ${elapsed.toFixed(1)} ms (${i === 0 ? "cold texts" : "warm"})`,
     );

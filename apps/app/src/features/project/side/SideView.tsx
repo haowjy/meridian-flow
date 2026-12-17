@@ -221,7 +221,10 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
         const opens = (tab: OpenDocument | null): Described => {
           if (!tab) return { status: "ready", document: null };
           if (tab.kind === "new" || tab.mountAlias) return { status: "ready", document: tab };
-          const gone = standing?.kind === "purged" || standing?.kind === "not-in-list";
+          const gone =
+            standing?.kind === "deleted" ||
+            standing?.kind === "purged" ||
+            standing?.kind === "not-in-list";
           return { status: "ready", document: gone ? null : tab };
         };
         if (mounted) return opens(mounted);

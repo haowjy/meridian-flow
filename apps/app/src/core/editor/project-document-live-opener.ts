@@ -66,6 +66,7 @@ export class ProjectDocumentLiveOpener {
     }
     if (cancelled()) return { kind: "cancelled" };
     switch (standing.kind) {
+      case "deleted":
       case "purged":
         return { kind: "unavailable", reason: "deleted" };
       case "in-trash":

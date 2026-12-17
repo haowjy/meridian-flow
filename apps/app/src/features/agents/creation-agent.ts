@@ -6,7 +6,7 @@ export type PickableAgent = AgentCatalogItem & { selection: AgentSelection };
 export type CreationAgent = Pick<PickableAgent, "selection" | "slug" | "name">;
 export type CreationChoices = {
   workId?: string;
-  agent?: CreationAgent;
+  agent?: CreationAgent | null;
   overrides?: ThreadOverrides;
   /** Applies only while the new chat's Work is still `workId`. */
   draft?: { workId: string; draftId: DraftId | null };

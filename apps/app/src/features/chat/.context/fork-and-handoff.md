@@ -19,8 +19,8 @@ Hand off can cut at a settled writer message even if the reply still streams.
 Queued, sending and failed messages offer none: they'd move the cutoff back
 silently. Saving chat setup is separate from starting a handoff; only the explicit
 Start new chat action derives a conversation. Forking your own chat retains the
-setup; someone else's shared chat uses a pickable Agent from your catalog,
-without inheriting their overrides.
+setup; a fork of someone else's shared chat starts with No Agent and does not
+inherit their overrides.
 
 ## Navigate first
 

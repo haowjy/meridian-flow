@@ -28,7 +28,7 @@ export function useThreadSwapPreview({
   coldAt: string | null;
   boundRevisionId: string | null;
   candidate: {
-    agent?: AgentSelection;
+    agent?: AgentSelection | null;
     modelId: string | null;
     effort: ReasoningLevel | null;
   };
@@ -54,7 +54,7 @@ export function useThreadSwapPreview({
       ...threadQueryKeys.swapPreview(threadId),
       accountId,
       boundRevisionId,
-      candidate.agent ?? null,
+      candidate.agent === undefined ? "retained" : candidate.agent,
       candidate.modelId,
       candidate.effort,
       turnKey,
@@ -65,7 +65,7 @@ export function useThreadSwapPreview({
       previewThreadSwap(
         threadId,
         {
-          ...(candidate.agent ? { agent: candidate.agent } : {}),
+          agent: candidate.agent,
           modelId: candidate.modelId,
           effort: candidate.effort,
         },
