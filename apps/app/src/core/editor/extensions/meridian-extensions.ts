@@ -35,7 +35,13 @@ import { Table, TableView } from "@tiptap/extension-table";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
-import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
+import {
+  DOMParser,
+  type ParseOptions,
+  type Node as ProseMirrorNode,
+  type ResolvedPos,
+  Slice,
+} from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
@@ -240,6 +246,19 @@ export function sliceForDestination(slice: Slice, $dest: ResolvedPos): Slice {
   return shapeForDestination(unclosed.get(slice) ?? slice, $dest);
 }
 
+// A paragraph keeps a Markdown soft wrap as "\n" in its text. ProseMirror reads typed text back
+// from the DOM with whitespace preserved short of "full", which turns every "\n" into the schema's
+// line-break node: one keystroke would make the paragraph's soft wraps hard breaks. A "\n" in the
+// editor's own DOM is already document text, so it reads back verbatim.
+class SoftWrapDOMParser extends DOMParser {
+  override parse(dom: globalThis.Node, options: ParseOptions = {}) {
+    return super.parse(
+      dom,
+      options.preserveWhitespace === true ? { ...options, preserveWhitespace: "full" } : options,
+    );
+  }
+}
+
 const paragraphTag = (node: ProseMirrorNode) =>
   HEADING_LEVELS.includes(node.attrs.level) ? `h${node.attrs.level}` : "p";
 
@@ -374,6 +393,10 @@ export const MeridianParagraph = Paragraph.extend({
     return [
       new Plugin({
         props: {
+          domParser: new SoftWrapDOMParser(
+            this.editor.schema,
+            DOMParser.fromSchema(this.editor.schema).rules,
+          ),
           // A paste lands at the selection. A drop is shaped again where it lands
           // (`slice-drop.ts`), from the slice as it was before this ran.
           transformPasted: (slice, view) => {
