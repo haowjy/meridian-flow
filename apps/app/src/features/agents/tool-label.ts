@@ -39,6 +39,8 @@ export function toolLabel(toolKey: string): string | null {
       return t`Read a chat report`;
     case "thread_ls":
       return t`List chats`;
+    case "thread_search":
+      return t`Search chats`;
     case "thread_history":
       return t`Read chat history`;
     case "return_result":

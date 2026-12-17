@@ -1,5 +1,3 @@
-import type { ReviewTarget } from "./project-address";
-
 const REVIEW_OPENED_FROM = "meridianReviewOpenedFrom";
 
 export function reviewOpenedFromMark(documentId: string): Record<string, unknown> {
@@ -14,5 +12,4 @@ export function reviewOpenedFrom(state: object): string | null {
 export type MainReviewControls = {
   close: () => void;
   focus: (changeId: string) => void;
-  retarget: (review: ReviewTarget) => void;
 };

@@ -33,13 +33,10 @@ export function ReviewBar() {
     ...(currentFile ? { listId: currentFile.item.listId } : {}),
   };
   const deleted = currentFile?.item.tree?.deleted;
-  const live = mode.target === "live";
-  const changed = live
-    ? files.filter(
-        (file) =>
-          file.item.pending && file.openLocation && !isReservedCommentPath(file.openLocation.path),
-      )
-    : [];
+  const changed = files.filter(
+    (file) =>
+      file.item.pending && file.openLocation && !isReservedCommentPath(file.openLocation.path),
+  );
   const here = changed.findIndex((file) => file.documentId === mode.documentId);
   const counted = (files: typeof changed) =>
     files.reduce(
@@ -95,7 +92,7 @@ export function ReviewBar() {
         onStep={step}
         touch={touch}
       />
-      {live && (canDiscardDocument || canApplyDocument) ? (
+      {canDiscardDocument || canApplyDocument ? (
         <>
           <ToolbarDivider />
           <ReviewActions

@@ -175,7 +175,7 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
     async contentOf(userTurnIds) {
       if (userTurnIds.length === 0) return [];
       const blocks = await db_()
-        .select()
+        .select(schema.turnBlockReadColumns)
         .from(schema.turnBlocks)
         .where(inArray(schema.turnBlocks.turnId, [...userTurnIds] as TurnId[]))
         .orderBy(asc(schema.turnBlocks.sequence));

@@ -5,6 +5,7 @@ import { activeLineageCteBodySql } from "./active-lineage-sql.js";
 
 export type ProjectChatSqlRow = {
   thread_id: string;
+  ref: string | null;
   title: string;
   work_id: string | null;
   work_title: string | null;
@@ -17,6 +18,23 @@ export type ProjectChatSqlRow = {
   created_by_user_id: string;
 };
 
+/**
+ * The chats `userId` may read in `projectId`, by the chat feed's rule: live chats in a live
+ * Space they are a member of now, their own or shared with the Space. Helpers included.
+ */
+export function readableChatSql(input: { thread: string; projectId: string; userId: string }): SQL {
+  const t = sql.identifier(input.thread);
+  return sql`${t}.project_id = ${input.projectId}::uuid
+    -- Checked once, apart from the chats, so a feed page stays one newest-first index walk.
+    AND EXISTS (
+      SELECT 1 FROM projects p
+      JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
+      WHERE p.id = ${input.projectId}::uuid AND p.deleted_at IS NULL
+    )
+    AND (${t}.visibility = 'space' OR ${t}.created_by_user_id = ${input.userId}::uuid)
+    AND ${t}.deleted_at IS NULL`;
+}
+
 export function mapChatWork(
   workId: string | null,
   workTitle: string | null,
@@ -26,6 +44,7 @@ export function mapChatWork(
 export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState): ProjectChatItem {
   return {
     id: row.thread_id,
+    ...(row.ref ? { ref: row.ref } : {}),
     title: row.title,
     work: mapChatWork(row.work_id, row.work_title),
     agentName: row.agent_name,
@@ -91,7 +110,7 @@ export function chatFeedRowsSql(input: {
     : sql`ORDER BY t.last_activity_at DESC, t.id DESC`;
   return sql`
     WITH candidates AS (${input.candidates})
-    SELECT t.id AS thread_id, t.title, t.visibility, t.created_by_user_id,
+    SELECT t.id AS thread_id, t.ref, t.title, t.visibility, t.created_by_user_id,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
       COALESCE(t.metadata ? 'mcpChangeLog', false) AS is_local_change_log,

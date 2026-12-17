@@ -285,7 +285,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const lsRes = await callMcpTool(app, userId, "ls", { chat });
     expect(lsRes.isError).toBe(false);
 
-    const mcpThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat));
+    const mcpThread = await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
+      chatRef(chat),
+    );
     expect(mcpThread).not.toBeNull();
     expect(mcpThread?.turnCount).toBe(0);
 
@@ -491,12 +494,12 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(listB.isError).toBe(false);
     expect(listB.text).toContain("Current Work: None · Write mode: auto-apply");
 
-    const threadA = await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const threadA = await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(openA.chat),
     );
-    const threadB = await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const threadB = await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(openB.chat),
     );
     expect(threadA).not.toBeNull();
@@ -644,8 +647,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
 
-    const firstThread = await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const firstThread = await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(firstChat),
     );
     expect(firstThread).not.toBeNull();
@@ -666,8 +669,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
     expect(secondChat).not.toBe(firstChat);
-    const secondThread = await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const secondThread = await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(secondChat),
     );
     expect(secondThread).not.toBeNull();
@@ -683,8 +686,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     // Restored thread's old handle works again cleanly
     const restoredCall = await callMcpTool(app, userId, "ls", { chat: firstChat });
     expect(restoredCall.isError).toBe(false);
-    const foundFirst = await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const foundFirst = await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(firstChat),
     );
     expect(foundFirst?.id).toBe(firstThread!.id);
@@ -793,7 +796,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const linksAfter = await app.documentSync
       .modelEvidence()
       .forDocument(
-        (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(openA.chat)))!.id,
+        (await app.threadRepos.threads.findReadableByRef(
+          { projectId, userId },
+          chatRef(openA.chat),
+        ))!.id,
         chapterDocId!,
       );
     expect(linksAfter.length).toBeGreaterThan(0);
@@ -821,8 +827,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(editA2.text).toContain(`agent (${chatRef(openB.chat)}) changed 4`);
 
     // Per-room 64-row cap: insert 70 rows for docA and 2 rows for docB on one MCP thread -> docB is not starved
-    const threadA = (await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const threadA = (await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(openA.chat),
     ))!;
     const docAId = randomUUID() as DocumentId;
@@ -902,8 +908,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       ).isError,
     ).toBe(false);
 
-    const mcpThread = (await app.threadRepos.threads.findLiveByProjectRef(
-      projectId,
+    const mcpThread = (await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
       chatRef(chat),
     ))!;
     const nodes = await db
@@ -985,7 +991,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(modeRes.text).toBe("AI write mode is now draft. Your next edit will use it.");
 
     // Thread's aiWriteMode is already drained to "draft" before the call returned
-    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
+    const thread = (await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
+      chatRef(chat),
+    ))!;
     expect(thread.aiWriteMode).toBe("draft");
 
     // Immediate work list (active) shows current Work handle + Write mode: draft
@@ -1011,7 +1020,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
-    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
+    const thread = (await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
+      chatRef(chat),
+    ))!;
 
     // Idle MCP thread: writer switching to Draft applies immediately inside enqueueControl
     const idleSwitch = await app.delivery.enqueueControl({
@@ -1075,7 +1087,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
-    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
+    const thread = (await app.threadRepos.threads.findReadableByRef(
+      { projectId, userId },
+      chatRef(chat),
+    ))!;
 
     // Baseline read: no <system_update>
     const baseline = await callMcpTool(app, userId, "ls", { chat });

@@ -12,12 +12,13 @@ import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { documentOriginalUrl } from "@/client/api/document-originals-api";
 import { useProjectOriginals } from "@/client/query/useProjectOriginals";
-import { useTreeList } from "@/client/query/useProjectTree";
+import { useProjectTreeView, useTreeList } from "@/client/query/useProjectTree";
 import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { PageNotice } from "@/features/draft-review/PageNotice";
 import { ReviewBar } from "@/features/draft-review/ReviewBar";
 import { ReviewChangesButton } from "@/features/draft-review/ReviewChangesButton";
@@ -129,7 +130,10 @@ export function DocumentIdentityBar({
           ) : null}
           {mounted ? (
             <>
-              <MountedSpaceChip mounted={mounted} path={location.path} />
+              <MountedSpaceChip
+                mounted={mounted}
+                documentId={document.kind === "new" ? null : document.documentId}
+              />
               <Chip kind="state" tone="neutral">
                 {mountedEditable ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
               </Chip>
@@ -186,14 +190,32 @@ function OriginalFileChip({ documentId, filename }: { documentId: string; filena
   );
 }
 
-function MountedSpaceChip({ mounted, path }: { mounted: SpaceMountSummary; path: string | null }) {
+function MountedSpaceChip({
+  mounted,
+  documentId,
+}: {
+  mounted: SpaceMountSummary;
+  documentId: string | null;
+}) {
   const spaceName = mounted.targetName.trim() || mounted.name;
-  const docPath = path?.replace(/^\/+/, "") ?? "";
+  const liveTree = useProjectTreeView(mounted.targetSpaceId, "space", {
+    enabled: documentId !== null,
+    version: LIVE_VERSION,
+  });
+  const livePath = documentId
+    ? (liveTree.tree?.findDocument(documentId)?.path.replace(/^\/+/, "") ?? "")
+    : "";
+  if (!livePath) {
+    return (
+      <Chip kind="state" tone="neutral">
+        <Link2 className="size-3 shrink-0" aria-hidden />
+        <span className="max-w-40 truncate">{spaceName}</span>
+      </Chip>
+    );
+  }
   const href = projectAddressHref({
     projectId: mounted.targetSpaceId,
-    destination: docPath
-      ? { kind: "document", scheme: "space", path: docPath }
-      : { kind: "editor" },
+    destination: { kind: "document", scheme: "space", path: livePath },
   });
   return (
     <Tooltip>

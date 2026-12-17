@@ -8,7 +8,6 @@
           "name": "write",
           "args": {
             "path": ".meridian/scratch/Mock scene",
-            "overwrite": true,
             "content": "# The mountain gate\n\nMei broke the copper coin. The gate opened, but the mountain remembered her name.\n\n“别回头。” Jun waited on the other side. 🐉"
           }
         }

@@ -453,8 +453,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     const { all } = await listAccessibleSpaces(userId);
     for (const space of all) {
       if (!compactSpaceId(space.id).startsWith(prefix)) continue;
-      const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
-        space.id as ProjectId,
+      const candidate = await deps.threadRepos.threads.findReadableByRef(
+        { projectId: space.id as ProjectId, userId },
         ref,
       );
       if (

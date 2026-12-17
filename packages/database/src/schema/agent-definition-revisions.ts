@@ -78,11 +78,15 @@ export const agentPackageSaves = pgTable(
       "agent_package_saves_one_owner",
       sql`(${table.userId} IS NULL) <> (${table.projectId} IS NULL)`,
     ),
-    index("agent_package_saves_user_folder_seq").on(table.userId, table.folder, table.seq.desc()),
+    index("agent_package_saves_user_folder_seq").on(
+      table.userId,
+      table.folder,
+      table.seq.desc().nullsFirst(),
+    ),
     index("agent_package_saves_project_folder_seq").on(
       table.projectId,
       table.folder,
-      table.seq.desc(),
+      table.seq.desc().nullsFirst(),
     ),
     index("agent_package_saves_package_revision").on(table.packageRevisionId),
   ],

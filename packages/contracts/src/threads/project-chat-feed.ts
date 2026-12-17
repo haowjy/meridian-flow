@@ -31,8 +31,18 @@ export interface ProjectChatHelper {
   userId?: string;
 }
 
+/** Why a search found a chat whose title doesn't contain the query: a message that does. */
+export interface ProjectChatMatch {
+  turnId: string;
+  snippet: string;
+  /** `[start, end)` offsets into `snippet`, in UTF-16 code units. */
+  highlights: Array<[number, number]>;
+}
+
 export interface ProjectChatItem {
   id: string;
+  /** The chat's handle for agents, such as `c12`. */
+  ref?: string;
   title: string;
   work: { id: string; title: string } | null;
   agentName: string | null;
@@ -44,6 +54,7 @@ export interface ProjectChatItem {
   visibility?: ThreadVisibility;
   userId?: string;
   runningHelpers?: ProjectChatHelper[];
+  match?: ProjectChatMatch;
 }
 
 export interface ProjectChatFeedPage {

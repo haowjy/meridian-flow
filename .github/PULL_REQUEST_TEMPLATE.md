@@ -53,7 +53,9 @@
 
 ## Benchmarks
 
-<!-- Every writer-facing path whose speed this PR could change: opening a
+<!-- Run matching pnpm test:probes <bench> scenarios back to back on one machine,
+     alternating before/after (A/B/A/B). See tools/qa/probes/README.md.
+     Every writer-facing path whose speed this PR could change: opening a
      project or chat, a turn, a tool call, document load or save, a route.
      State the machine, workload, commits and method (runs, warm or cold,
      statistic) once above the table, and give a range when runs vary. A count
@@ -130,9 +132,9 @@
      - Tests: each test added, changed or deleted, with the risk it protects or
        why deleting it is safe (AGENTS.md, Build and test).
      - Not exercised: what you didn't run, and why.
-     - Gates: the commands, in one line. `pnpm check` runs all checks concurrently (including `pnpm check:atlas`, `pnpm check:context`, and `pnpm check:specs`) and selects unit and DB tests by change (`CHECK_FULL=1` for full suites).
+     - Gates: the commands, in one line. `pnpm check` runs all checks concurrently (including `pnpm check:atlas`, `pnpm check:context`, `pnpm check:specs`, and `pnpm check:pr-body`) and selects unit and DB tests by change (`CHECK_FULL=1` for full suites).
        When a diff changes a symbol covered by a `*.spec.json`, include a `Spec <name>: <why it still holds>` line.
-       Non-draft PRs run `PR Lint` (PR-body check); full CI gates `Deploy Staging` and can be dispatched manually.
+       Full CI gates `Deploy Staging` and can be dispatched manually.
        Name `pnpm test:db`, `pnpm test:probes`, smoke commands, and any manual CI dispatch when needed.
        List probes run separately on an owned mock stack. -->
 

@@ -39,7 +39,7 @@ import type { ChatDisplay } from "./routing/chat-navigation";
 import type { MainReviewControls } from "./routing/main-review";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
 import type { ProjectRouteIssue, ProjectRouteMask } from "./routing/ProjectRouteBoundary";
-import { canDraftContextDocument, type ReviewTarget } from "./routing/project-address";
+import { canDraftContextDocument } from "./routing/project-address";
 import type { ProjectTitleEdit } from "./shell/InlineProjectTitle";
 import { ChatDeleteProvider } from "./shell/sidebar/ChatDeleteProvider";
 import { SideViewProvider, useChatOnScreen, usePlaceChat } from "./side/SideView";
@@ -77,7 +77,7 @@ export type ProjectViewProps = {
   activeContextChat: string | null;
   draftItemKey?: string;
   draftOwner?: string | null;
-  reviewTarget?: ReviewTarget;
+  reviewing?: boolean;
   reviewChangeId?: string;
   reviewControls?: MainReviewControls;
   mainAddressDocumentId?: string;
@@ -370,11 +370,11 @@ function HydratedReviewControllers({
     () => ({
       documentId: main,
       itemKey: props.draftItemKey,
-      review: props.reviewTarget,
+      review: props.reviewing,
       changeId: props.reviewChangeId,
       controls: props.reviewControls,
     }),
-    [main, props.draftItemKey, props.reviewTarget, props.reviewChangeId, props.reviewControls],
+    [main, props.draftItemKey, props.reviewing, props.reviewChangeId, props.reviewControls],
   );
   const scopedProps = { ...props, chatWork, chatCommands };
   return (

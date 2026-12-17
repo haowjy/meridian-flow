@@ -35,7 +35,7 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
       if (keys.length === 0) return [];
       const tuples = keys.map(({ turnId, toolCallId }) => sql`(${turnId}::uuid, ${toolCallId})`);
       const rows = await currentDrizzleDb(db)
-        .select()
+        .select(schema.turnBlockReadColumns)
         .from(schema.turnBlocks)
         .where(
           and(
@@ -50,7 +50,7 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
       const [row] = await currentDrizzleDb(db)
         .insert(schema.turnBlocks)
         .values(blockValues(input))
-        .returning();
+        .returning(schema.turnBlockReadColumns);
       if (!row) throw new Error("Failed to create block");
       return mapBlock(row);
     },
@@ -75,7 +75,7 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
             status: values.status,
           },
         })
-        .returning();
+        .returning(schema.turnBlockReadColumns);
       if (!row) throw new Error("Failed to upsert block");
       return mapBlock(row);
     },
@@ -94,12 +94,12 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
             eq(schema.turnBlocks.blockType, input.blockType),
           ),
         )
-        .returning();
+        .returning(schema.turnBlockReadColumns);
       return row ? mapBlock(row) : null;
     },
     async findById(id) {
       const [row] = await currentDrizzleDb(db)
-        .select()
+        .select(schema.turnBlockReadColumns)
         .from(schema.turnBlocks)
         .where(and(eq(schema.turnBlocks.id, id), inConversation));
       return row ? mapBlock(row) : null;
@@ -107,14 +107,14 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
     async listByIds(ids) {
       if (ids.length === 0) return [];
       const rows = await currentDrizzleDb(db)
-        .select()
+        .select(schema.turnBlockReadColumns)
         .from(schema.turnBlocks)
         .where(and(inArray(schema.turnBlocks.id, [...ids]), inConversation));
       return rows.map(mapBlock);
     },
     async listByTurn(turnId) {
       const rows = await currentDrizzleDb(db)
-        .select()
+        .select(schema.turnBlockReadColumns)
         .from(schema.turnBlocks)
         .where(and(eq(schema.turnBlocks.turnId, turnId), inConversation))
         .orderBy(asc(schema.turnBlocks.sequence));
@@ -123,7 +123,7 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
     async listByTurnIds(turnIds) {
       if (turnIds.length === 0) return [];
       const rows = await currentDrizzleDb(db)
-        .select()
+        .select(schema.turnBlockReadColumns)
         .from(schema.turnBlocks)
         .where(and(inArray(schema.turnBlocks.turnId, [...turnIds]), inConversation))
         .orderBy(asc(schema.turnBlocks.turnId), asc(schema.turnBlocks.sequence));
@@ -131,7 +131,7 @@ export function createDrizzleBlockRepository(db: DrizzleDb): BlockRepository {
     },
     async listByThread(threadId) {
       const rows = await currentDrizzleDb(db)
-        .select({ block: schema.turnBlocks })
+        .select({ block: schema.turnBlockReadColumns })
         .from(schema.turnBlocks)
         .innerJoin(schema.turns, eq(schema.turnBlocks.turnId, schema.turns.id))
         .where(and(eq(schema.turns.threadId, threadId), inConversation))

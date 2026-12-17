@@ -13,6 +13,7 @@ import {
   processTree,
   recordIdleStop,
   retireStack,
+  sourceStamp,
   terminateTree,
   waitForFreePorts,
   writeStackState,
@@ -24,6 +25,7 @@ const ACTIVE_CENTISECONDS_PER_POLL = 30;
 const STOP_GRACE_MS = 5_000;
 
 const repoRoot = fs.realpathSync(path.resolve(import.meta.dirname, "../.."));
+let source: ReturnType<typeof sourceStamp>;
 const serverOnly = process.argv.includes("--server-only");
 const clientBuild: ClientBuild = serverOnly
   ? "none"
@@ -120,6 +122,7 @@ function publish(): void {
     pid: process.pid,
     processStart: ownStart,
     services: runningServices,
+    source,
     clientBuild,
     www,
     tailnetHost,
@@ -148,6 +151,7 @@ function serviceEnv(): NodeJS.ProcessEnv {
 function startServices(): void {
   cleanDevLocalSandboxes(repoRoot);
   const env = serviceEnv();
+  source = sourceStamp(repoRoot);
   generation += 1;
   runningServices = [];
   for (const service of services) {

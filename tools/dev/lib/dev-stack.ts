@@ -4,6 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { runGit } from "./checkout.ts";
 import type { DevPorts } from "./dev-ports.ts";
 import { unpublishFromTailnet } from "./dev-tailscale.ts";
 
@@ -14,7 +15,26 @@ export interface ProcessRef {
   start: string;
 }
 
+export function sourceStamp(cwd: string) {
+  const commit = runGit(cwd, ["rev-parse", "HEAD"]);
+  const changed = execFileSync(
+    "git",
+    ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
+    { cwd, encoding: "utf8" },
+  );
+  if (!changed) return { commit, dirty: "clean" };
+  const hash = createHash("sha256");
+  for (const entry of changed.split("\0")) {
+    if (!entry) continue;
+    const full = path.join(cwd, entry.slice(3));
+    const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+    hash.update(entry).update(JSON.stringify([stat?.size, stat?.mode, stat?.ctimeMs]));
+  }
+  return { commit, dirty: hash.digest("hex") };
+}
+
 export interface DevStackState {
+  source?: ReturnType<typeof sourceStamp>;
   pid: number;
   processStart: string;
   services: ProcessRef[];
