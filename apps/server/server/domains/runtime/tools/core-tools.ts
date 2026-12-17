@@ -307,7 +307,7 @@ const MINI_BASH_DESCRIPTION =
   "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.";
 
 const SANDBOX_BASH_DESCRIPTION =
-  "Run a command in a Linux sandbox (fresh after an idle period: Space files sync back in automatically, anything else installed or written outside Space is gone). Preinstalled: python3 with uv venv (/opt/py: mammoth, python-docx, ebooklib, pillow, mutagen, pandas — install extra Python packages with `uv pip install` or `uv run --with`), node 26, pandoc 3.15, typst, ffmpeg, magick (ImageMagick 7), dot, rg, jq, zip/unzip, pdftotext, hunspell, espeak-ng, git, curl. Edits to Space files sync automatically (text via Loro merge, binaries to Space storage). Long commands auto-detach to background and return a taskId you can manage with bash_task.";
+  "Run a command in a Linux sandbox (fresh after an idle period: Space files sync back in automatically, anything else installed or written outside Space is gone). Preinstalled: python3 with uv venv (/opt/py: mammoth, python-docx, ebooklib, pillow, mutagen, pandas, piper-tts — install extra Python packages with `uv pip install` or `uv run --with`), node 26, pandoc 3.15, typst, ffmpeg, magick (ImageMagick 7), dot, rg, jq, zip/unzip, pdftotext, hunspell, piper (voice at `$PIPER_VOICE`; higher-quality slower speech is available via `uv run --with kokoro-onnx`, ~115 MB model download), git, curl. Edits to Space files sync automatically (text via Loro merge, binaries to Space storage). Long commands auto-detach to background and return a taskId you can manage with bash_task.";
 
 const BASH_TASK_DESCRIPTION =
   "Inspect, wait on, stop, or toggle monitoring for a background bash task.";

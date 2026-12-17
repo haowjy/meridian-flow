@@ -16,6 +16,7 @@ docker build -t "ghcr.io/haowjy/meridian-writer-distro:${version}" tools/sandbox
 
 ## Preinstalled tools
 
-- **Python** (Ubuntu 26.04 `python3` 3.14 via `uv` venv at `/opt/py`, first on `PATH`, `VIRTUAL_ENV=/opt/py`; no `python3-pip`): `mammoth`, `python-docx`, `ebooklib`, `pillow`, `mutagen`, `pandas`. Install additional packages with `uv pip install` or `uv run --with`.
+- **Python** (Ubuntu 26.04 `python3` 3.14 via `uv` venv at `/opt/py`, first on `PATH`, `VIRTUAL_ENV=/opt/py`; no `python3-pip`): `mammoth`, `python-docx`, `ebooklib`, `pillow`, `mutagen`, `pandas`, `piper-tts`. Install additional packages with `uv pip install` or `uv run --with`.
+- **Text-to-speech**: `piper` with `en_US-lessac-medium` baked under `/opt/piper-voices` (`PIPER_VOICE=/opt/piper-voices/en_US-lessac-medium.onnx`). For higher-quality slower speech, use `uv run --with kokoro-onnx` (~115 MB model download).
 - **Pinned upstream releases** (checksum-verified `Dockerfile` `ARG`s): `node` 26.15.1 (LTS), `pandoc` 3.15, `uv` 0.13.17, `typst` 0.15.1.
-- **Ubuntu 26.04 packages**: `ffmpeg`/`ffprobe`, ImageMagick 7 (`magick`), `graphviz` (`dot`), `ripgrep` (`rg`), `jq`, `zip`/`unzip`, `poppler-utils` (`pdftotext`, `pdfinfo`), `hunspell` + `en_US`, `espeak-ng`, `git`, `curl`.
+- **Ubuntu 26.04 packages**: `ffmpeg`/`ffprobe`, ImageMagick 7 (`magick`), `graphviz` (`dot`), `ripgrep` (`rg`), `jq`, `zip`/`unzip`, `poppler-utils` (`pdftotext`, `pdfinfo`), `hunspell` + `en_US`, `git`, `curl`.

@@ -16,13 +16,16 @@ ARG TYPST_VERSION=0.15.1
 ARG TYPST_SHA256_AMD64=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
 ARG TYPST_SHA256_ARM64=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee
 
+ARG PIPER_VOICE_NAME=en_US-lessac-medium
+ARG PIPER_VOICE_ONNX_SHA256=5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
+ARG PIPER_VOICE_JSON_SHA256=efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0
+
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
-      espeak-ng \
       ffmpeg \
       git \
       graphviz \
@@ -86,6 +89,7 @@ RUN set -euo pipefail; \
 
 ENV VIRTUAL_ENV=/opt/py
 ENV PATH="/opt/py/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
+ENV PIPER_VOICE="/opt/piper-voices/${PIPER_VOICE_NAME}.onnx"
 
 RUN uv venv --python /usr/bin/python3 /opt/py \
     && UV_CACHE_DIR=/tmp/uv-cache uv pip install --python /opt/py/bin/python \
@@ -95,7 +99,16 @@ RUN uv venv --python /usr/bin/python3 /opt/py \
       pillow \
       mutagen \
       pandas \
+      piper-tts \
     && rm -rf /tmp/uv-cache
+
+RUN set -euo pipefail; \
+    mkdir -p /opt/piper-voices; \
+    base="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium"; \
+    curl -fsSL "${base}/${PIPER_VOICE_NAME}.onnx" -o "/opt/piper-voices/${PIPER_VOICE_NAME}.onnx"; \
+    echo "${PIPER_VOICE_ONNX_SHA256}  /opt/piper-voices/${PIPER_VOICE_NAME}.onnx" | sha256sum -c -; \
+    curl -fsSL "${base}/${PIPER_VOICE_NAME}.onnx.json" -o "/opt/piper-voices/${PIPER_VOICE_NAME}.onnx.json"; \
+    echo "${PIPER_VOICE_JSON_SHA256}  /opt/piper-voices/${PIPER_VOICE_NAME}.onnx.json" | sha256sum -c -
 
 COPY version.json /tmp/version.json
 RUN mkdir -p /usr/local/share \
