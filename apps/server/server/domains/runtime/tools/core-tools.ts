@@ -527,7 +527,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "comment",
         description:
-          "List or manage margin writing comments (.comments/) and published comments — for review feedback, questions, or discussions to reply to and resolve. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
+          "List or manage margin writing comments (.comments/) — for review feedback, questions, or discussions to reply to and resolve. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file. Add can quote a passage; omit passage to comment on the whole chapter.",
         inputSchema: modelToolSchema(CommentToolInputSchema),
       },
       input: CommentToolInputSchema,

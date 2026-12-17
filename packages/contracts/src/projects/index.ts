@@ -37,8 +37,6 @@ export const PROJECT_TEMPLATES = {
   book: ["manuscript", "kb"],
   blank: [],
   world: ["characters", "places", "factions", "timeline", "rules"],
-  blog: ["posts", "pages", "assets"],
-  "video-series": ["episodes", "scripts", "storyboards", "assets"],
 } as const;
 
 export type ProjectTemplate = keyof typeof PROJECT_TEMPLATES;
