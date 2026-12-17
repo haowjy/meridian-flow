@@ -6,7 +6,11 @@ import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
-import { selectAgentsManagerItem } from "./agents-manager-store";
+import {
+  importFetchErrorMessage,
+  isRetryableImportFetchError,
+  selectAgentsManagerItem,
+} from "./agents-manager-store";
 import { PaneScrollBody } from "./PackageOverviewPane";
 
 export function ImportJobPane({
@@ -17,10 +21,20 @@ export function ImportJobPane({
   projectId: string;
 }) {
   const commands = useAgentCommands(projectId, "manager");
-  const expired =
-    job.outcome?.status === "never" &&
-    (job.outcome.result as { error?: { code?: string } } | undefined)?.error?.code ===
-      "upload-expired";
+  const code =
+    job.outcome?.status === "never"
+      ? (job.outcome.result as { error?: { code?: string } } | undefined)?.error?.code
+      : undefined;
+  const chooseAgain = code === "upload-expired" || code === "upload-changed";
+  const retryable = isRetryableImportFetchError(code);
+  const reason = code ? importFetchErrorMessage(code) : undefined;
+  const message = reason
+    ? job.body.title
+      ? t`Couldn't import ${job.body.title}. ${reason}`
+      : reason
+    : job.body.title
+      ? t`Couldn't import ${job.body.title}. Try again.`
+      : t`Couldn't import. Try again.`;
   return (
     <PaneScrollBody className="gap-5">
       <header>
@@ -35,25 +49,21 @@ export function ImportJobPane({
       ) : (
         <div className="flex flex-wrap items-center gap-2.5">
           <p role="alert" className="mr-1 text-sm text-destructive">
-            {expired
-              ? job.body.title
-                ? t`Couldn't import ${job.body.title}. The .zip was cleared after an hour. Choose it again.`
-                : t`Couldn't import: the .zip was cleared after an hour. Choose it again.`
-              : job.body.title
-                ? t`Couldn't import ${job.body.title}. Try again.`
-                : t`Couldn't import. Try again.`}
+            {message}
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              expired
-                ? selectAgentsManagerItem(projectId, { kind: "import" })
-                : commands.retry(job.id)
-            }
-          >
-            {expired ? <Trans>Choose .zip again</Trans> : <Trans>Retry</Trans>}
-          </Button>
+          {chooseAgain ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => selectAgentsManagerItem(projectId, { kind: "import" })}
+            >
+              <Trans>Choose .zip again</Trans>
+            </Button>
+          ) : retryable ? (
+            <Button variant="outline" size="sm" onClick={() => commands.retry(job.id)}>
+              <Trans>Retry</Trans>
+            </Button>
+          ) : null}
           <Button variant="quiet" size="sm" onClick={() => commands.dismiss(job)}>
             <Trans>Dismiss</Trans>
           </Button>

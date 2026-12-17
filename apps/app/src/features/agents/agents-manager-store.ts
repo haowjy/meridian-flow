@@ -122,10 +122,23 @@ export function normalizeImportUrl(raw: string): string {
   return trimmed;
 }
 
+const RETRYABLE_IMPORT_FETCH_ERRORS = new Set([
+  "rate-limited",
+  "wall-time",
+  "destination-changed",
+  "upstream",
+]);
+
+export function isRetryableImportFetchError(code?: string): boolean {
+  return !code || RETRYABLE_IMPORT_FETCH_ERRORS.has(code);
+}
+
 export function importFetchErrorMessage(code: string): string {
   switch (code) {
     case "bad-archive":
       return t`Couldn't read the .zip file. Choose a valid .zip archive.`;
+    case "upload-expired":
+      return t`The .zip was cleared after 7 days. Choose it again.`;
     case "upload-changed":
       return t`This file changed since you chose it. Choose it again.`;
     case "not-found":
@@ -140,6 +153,14 @@ export function importFetchErrorMessage(code: string): string {
       return t`Enter a GitHub repository address, like https://github.com/owner/repo.`;
     case "host-refused":
       return t`Only public GitHub repositories (https://github.com/…) can be imported.`;
+    case "plugin_not_found":
+      return t`This plugin is no longer in the repository.`;
+    case "import_not_found":
+      return t`This package is no longer installed.`;
+    case "import_unreadable":
+      return t`Couldn't read the package's import record.`;
+    case "destination-changed":
+      return t`Installed packages changed while updating. Try again.`;
     case "rate-limited":
       return t`GitHub is busy. Try again in a few minutes.`;
     case "download":
