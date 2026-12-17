@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentFiles } from "@meridian/contracts/agents";
 import type { FieldDef, AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { AlignLeft, CircleChevronDown, List, Wrench } from "lucide-react";
+import { AlignLeft, CircleDot, List, Wrench } from "lucide-react";
 import { useState } from "react";
 import {
   Select,
@@ -181,7 +181,7 @@ export function AgentFields({
       ? [
           {
             id: "effort",
-            icon: CircleChevronDown,
+            icon: CircleDot,
             label: t`Reasoning`,
             searchText: "reasoning effort",
             summary: catalogByKey.get("effort")?.summary,
@@ -305,7 +305,7 @@ export function AgentFields({
       ) : null}
 
       <DefinitionPropertyRow
-        icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
+        icon={<CircleDot aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Role</Trans>}
         labelDescription={catalogByKey.get("mode")?.summary}
         fieldId="mode"

@@ -8,10 +8,11 @@ import type {
   ModelEntry,
 } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { AlertTriangle, ChevronDown, CircleChevronDown, Cpu, Plus } from "lucide-react";
+import { AlertTriangle, ChevronDown, CircleDot, Cpu, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { ADD_PROPERTY_CLASS } from "@/components/properties/property-field";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { DisclosureMark } from "@/components/ui/marks";
 import {
@@ -530,7 +531,7 @@ export function AgentModelsField({
                     <div className="flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap">
                       <span
                         className={cn(
-                          "shrink-0 text-[0.8125rem]",
+                          "shrink-0 text-xs",
                           resolved.offered
                             ? "font-medium text-foreground"
                             : "font-normal text-muted-foreground",
@@ -672,11 +673,7 @@ export function AgentModelsField({
               open={pickerOpen}
               onOpenChange={setPickerOpen}
               trigger={
-                <button
-                  type="button"
-                  disabled={held}
-                  className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-                >
+                <button type="button" disabled={held} className={ADD_PROPERTY_CLASS}>
                   <Plus aria-hidden className="size-3" />
                   <span>
                     <Trans>Add model</Trans>
@@ -747,7 +744,7 @@ export function AgentModelsField({
 
       {effortVisible ? (
         <DefinitionPropertyRow
-          icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
+          icon={<CircleDot aria-hidden className={PROPERTY_ICON_CLASS} />}
           label={<Trans>Reasoning</Trans>}
           labelDescription={effortDescription}
           fieldId="effort"

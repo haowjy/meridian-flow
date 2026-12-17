@@ -42,7 +42,7 @@ import { PropertyListField } from "./PropertyListField";
 import { PropertyMenu } from "./PropertyMenu";
 import { PropertyCheckbox, PropertyRow as SharedPropertyRow } from "./PropertyRow";
 import { PropertySuggestionInput } from "./PropertySuggestionPopover";
-import { PROPERTY_FIELD_CLASS } from "./property-field";
+import { PROPERTY_FIELD_CLASS, PROPERTY_LABEL_CLASS } from "./property-field";
 
 export type PropertyEntry = readonly [key: string, value: JsonValue];
 
@@ -58,7 +58,8 @@ export type PropertiesFormHandle = {
 
 const KEY_INPUT_CLASS = cn(
   PROPERTY_FIELD_CLASS,
-  "min-h-6 w-full truncate py-[3px] leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-9",
+  PROPERTY_LABEL_CLASS,
+  "min-h-6 w-full truncate py-[3px] hover:text-foreground focus:text-foreground max-md:min-h-9",
 );
 
 const PICKABLE_KINDS: readonly PickableKind[] = [
@@ -518,7 +519,7 @@ function PropertyRow({
           onCommit={commitRename}
         />
       ) : (
-        <span className="min-w-0 truncate px-1 text-xs text-muted-foreground">{fieldKey}</span>
+        <span className={cn(PROPERTY_LABEL_CLASS, "min-w-0 truncate px-1")}>{fieldKey}</span>
       )}
     </>
   );

@@ -8,7 +8,7 @@ import {
   Braces,
   CheckSquare,
   CircleAlert,
-  CircleChevronDown,
+  CircleDot,
   Hash,
   List,
   type LucideIcon,
@@ -33,7 +33,7 @@ export function fieldIconComponentForShape(shape?: FieldShape): LucideIcon {
     case "bool":
       return CheckSquare;
     case "enum":
-      return CircleChevronDown;
+      return CircleDot;
     case "list":
       return List;
     case "map":

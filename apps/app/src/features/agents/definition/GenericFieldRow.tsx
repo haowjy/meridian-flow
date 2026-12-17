@@ -7,7 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { PropertyListField } from "@/components/properties/PropertyListField";
-import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
+import { ADD_PROPERTY_CLASS, PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
 import { Chip } from "@/components/ui/chip";
 import {
   Select,
@@ -664,12 +664,7 @@ function NestedObjectListEditor({
 
       {editable ? (
         <div className="flex items-center">
-          <button
-            type="button"
-            disabled={held}
-            onClick={addEntry}
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
-          >
+          <button type="button" disabled={held} onClick={addEntry} className={ADD_PROPERTY_CLASS}>
             <Plus aria-hidden className="size-3" />
             <span>
               <Trans>Add entry</Trans>
@@ -882,7 +877,7 @@ function NestedMapEditor({
               setAdding(true);
               requestAnimationFrame(() => inputRef.current?.focus());
             }}
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
+            className={ADD_PROPERTY_CLASS}
           >
             <Plus aria-hidden className="size-3" />
             <span>

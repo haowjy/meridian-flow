@@ -4,6 +4,7 @@ import type { AgentFinding } from "@meridian/contracts/agents";
 import type { ToolCatalog } from "@meridian-flow/mars-schema";
 import { Plus, Wrench, X } from "lucide-react";
 import { useState } from "react";
+import { ADD_PROPERTY_CLASS } from "@/components/properties/property-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -204,12 +205,12 @@ export function AgentToolsField({
                 <div className="flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap">
                   <span
                     className={cn(
-                      "truncate text-[0.8125rem]",
+                      "truncate text-xs",
                       !isFlow
-                        ? "font-mono text-xs font-normal text-muted-foreground"
+                        ? "font-mono font-normal text-muted-foreground"
                         : plainLabel
                           ? "font-medium text-foreground"
-                          : "font-mono text-xs font-medium text-foreground",
+                          : "font-mono font-medium text-foreground",
                     )}
                   >
                     {plainLabel ?? key}
@@ -242,7 +243,7 @@ export function AgentToolsField({
                             if (!active) setRuleAction(key, choice);
                           }}
                           className={cn(
-                            "focus-ring inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors max-md:h-9 max-md:px-2.5 coarse:h-9 coarse:px-2.5",
+                            "focus-ring inline-flex h-5 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors max-md:h-8 max-md:px-2.5 coarse:h-8 coarse:px-2.5",
                             active
                               ? "bg-card text-foreground shadow-raise dark:bg-ink-fill-strong"
                               : "text-muted-foreground hover:text-foreground",
@@ -292,11 +293,7 @@ export function AgentToolsField({
                 }
               }}
               trigger={
-                <button
-                  type="button"
-                  disabled={held}
-                  className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-                >
+                <button type="button" disabled={held} className={ADD_PROPERTY_CLASS}>
                   <Plus aria-hidden className="size-3" />
                   <span>
                     <Trans>Add rule</Trans>

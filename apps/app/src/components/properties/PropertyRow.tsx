@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { PROPERTY_LABEL_CLASS } from "./property-field";
 
 export const PROPERTY_ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
 
@@ -135,19 +136,30 @@ export function PropertyRow({
           type="button"
           aria-expanded={expanded}
           onClick={onToggle}
-          className="focus-ring flex min-h-6 w-full cursor-pointer items-center gap-2 rounded-sm py-1 text-left leading-4 text-muted-foreground transition-colors hover:text-foreground max-md:min-h-9"
+          className={cn(
+            PROPERTY_LABEL_CLASS,
+            "focus-ring flex min-h-6 w-full cursor-pointer items-center gap-2 rounded-sm py-1 text-left transition-colors hover:text-foreground max-md:min-h-9",
+          )}
         >
           {labelContent}
         </button>
       ) : labelHtmlFor && interactive ? (
         <label
           htmlFor={labelHtmlFor}
-          className="flex min-h-6 w-full cursor-pointer items-center gap-2 py-1 leading-4 text-muted-foreground max-md:min-h-9"
+          className={cn(
+            PROPERTY_LABEL_CLASS,
+            "flex min-h-6 w-full cursor-pointer items-center gap-2 py-1 max-md:min-h-9",
+          )}
         >
           {labelContent}
         </label>
       ) : (
-        <span className="flex min-h-6 w-full items-center gap-2 py-1 leading-4 text-muted-foreground max-md:min-h-9">
+        <span
+          className={cn(
+            PROPERTY_LABEL_CLASS,
+            "flex min-h-6 w-full items-center gap-2 py-1 max-md:min-h-9",
+          )}
+        >
           {labelContent}
         </span>
       );

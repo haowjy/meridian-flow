@@ -6,6 +6,7 @@ import { ChevronDown, List, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
+import { ADD_PROPERTY_CLASS, PROPERTY_LABEL_CLASS } from "@/components/properties/property-field";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
 import {
@@ -216,11 +217,7 @@ function TokenList({
             open={pickerOpen}
             onOpenChange={setPickerOpen}
             trigger={
-              <button
-                type="button"
-                disabled={held}
-                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:h-9 max-md:px-2 coarse:h-9 coarse:px-2"
-              >
+              <button type="button" disabled={held} className={ADD_PROPERTY_CLASS}>
                 <Plus aria-hidden className="size-3" />
                 <span>{addLabel}</span>
               </button>
@@ -455,7 +452,9 @@ export function AgentSkillsField({
       <div className="flex min-w-0 flex-1 flex-col gap-1 px-2">
         {skillLines.map(({ bucket, items, description }) => {
           const subLabel = (
-            <span className="flex min-h-6 items-center py-1 text-xs leading-4 text-muted-foreground max-md:min-h-9">
+            <span
+              className={cn(PROPERTY_LABEL_CLASS, "flex min-h-6 items-center py-1 max-md:min-h-9")}
+            >
               {bucket}
             </span>
           );
