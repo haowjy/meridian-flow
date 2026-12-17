@@ -8,6 +8,7 @@ import type {
 import type { AgentLevelFiles } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
+import { shareInspectionFetches } from "../cached-package-fetcher.js";
 import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { type PackageAction, packageInverse } from "../package-inverse.js";
@@ -69,7 +70,8 @@ export function createPackageImporter(deps: {
       canEditSpace?: boolean;
     }): Promise<InspectImportResponse> {
       const budget = createFetchBudget();
-      const fetched = await readTree(fetcher, request, budget, uploadedTree);
+      const sharedFetcher = shareInspectionFetches(fetcher, budget);
+      const fetched = await readTree(sharedFetcher, request, budget, uploadedTree);
       if (!fetched.ok) return fetched;
       const { tree } = fetched;
       const source = importSource(tree, {
@@ -98,7 +100,7 @@ export function createPackageImporter(deps: {
       const upload = "upload" in request ? request.upload : undefined;
       const planAt = async (target: typeof account) => {
         const { focus, dropped } = importSelection(tree, source, target.held, { upload });
-        const { plans } = await planImport(fetcher, budget, target, focus, loadBaseline);
+        const { plans } = await planImport(sharedFetcher, budget, target, focus, loadBaseline);
         const [root, ...dependencies] = plans;
         return {
           root,
@@ -122,15 +124,12 @@ export function createPackageImporter(deps: {
           },
         };
       };
-      const primary = await planAt(live);
+      const [userPlan, projectPlan] = await Promise.all([
+        planAt(account),
+        space && canEditSpace ? planAt(space) : undefined,
+      ]);
+      const primary = level === "project" && projectPlan ? projectPlan : userPlan;
       const { root, dropped, dependencies } = primary;
-      const userSummary = level === "user" ? primary.summary : (await planAt(account)).summary;
-      const projectSummary =
-        level === "project"
-          ? primary.summary
-          : space && canEditSpace
-            ? (await planAt(space)).summary
-            : undefined;
       const files = { ...live.byFolder.get(root.folder)?.files };
       for (const [path, { target }] of Object.entries(root.files)) {
         const file = path.slice(root.folder.length);
@@ -171,8 +170,8 @@ export function createPackageImporter(deps: {
         ),
         dependencies: primary.summary.dependencies,
         levels: {
-          user: userSummary,
-          ...(projectSummary ? { project: projectSummary } : {}),
+          user: userPlan.summary,
+          ...(projectPlan ? { project: projectPlan.summary } : {}),
         },
         ...(request.includeTree
           ? {

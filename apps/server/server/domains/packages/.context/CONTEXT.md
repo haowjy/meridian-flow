@@ -130,6 +130,8 @@ Import, dependency, baseline and Update behavior lives in
   dependency facts (graph edits replan; typing doesn't). An action's inverse
   covers the full group; obstructed paths keep later work, not the requested
   inverse. An emptied folder's Trash ID restores the tree it removed.
+- The account and Space reviews plan independently but share in-flight GitHub
+  reads on the same fetch budget, so one Check charges each read once.
 - Fetch cache keys must include credential scope and the reviewed revision; a shared budget
   covers downloads and inflation across dependencies. Never send GitHub API
   credentials to codeload or another host, and never let rejected paths or links
