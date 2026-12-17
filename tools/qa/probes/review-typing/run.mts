@@ -1,7 +1,7 @@
 import { click, evaluate, measure, press, run, wait } from "../bench.mts";
 
 await run(
-  { scenario: "review-typing", version: 2, layouts: ["inline", "side"], server: "excluded" },
+  { scenario: "review-typing", version: 3, layouts: ["inline", "side"], server: "excluded" },
   (size, layout) => {
     click("Long Chapter");
     wait(`__flowBench.ready(${size})`);

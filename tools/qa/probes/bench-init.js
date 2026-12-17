@@ -8,6 +8,7 @@
   let pending;
   channel.port1.onmessage = () => {
     performance.mark("bench:end");
+    pending.ms = Number((performance.now() - pending.start).toFixed(2));
     const marks = performance
       .getEntriesByType("mark")
       .filter((m) => m.name.startsWith("review:") && m.startTime >= pending.start);
@@ -42,7 +43,6 @@
           pending = { start: event.timeStamp, open };
           const frame = () => {
             if (open && !ready(size)) return requestAnimationFrame(frame);
-            pending.ms = Number((performance.now() - event.timeStamp).toFixed(2));
             channel.port2.postMessage(null);
           };
           requestAnimationFrame(frame);

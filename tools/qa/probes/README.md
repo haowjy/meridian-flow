@@ -41,13 +41,13 @@ derivation and browser startup are outside the measurements.
   profile (12 opens discarded, then 40 samples); includes local server work on the critical path,
   not page navigation, switching layout or subsequent background sync.
 
-In v2 compare **workMedian** for small changes, **median** for responsiveness. Both are ms.
-The total (median, p95, samples) runs from the input timestamp to entry into the first
-eligible requestAnimationFrame callback, including frame alignment. Work (workMedian,
+Compare **workMedian** for small changes, **median** for responsiveness. Both are ms.
+The total (median, p95, samples) runs from the input timestamp to a MessageChannel task
+posted from the first eligible requestAnimationFrame callback, so it includes the wait for
+that frame and the frame's style, layout and paint: what the writer waits for. Work (workMedian,
 workP95, workSamples) uses Chromium trace thread CPU timestamps from capture through a
 MessageChannel task posted by that callback. It includes main-thread style, layout and
-paint but not the idle wait, compositor or GPU. It can include unrelated tasks and extend
-past the total endpoint. Neither clock measures display presentation. Unlike long-frame
+paint but not the idle wait, compositor or GPU. It can include unrelated tasks. Neither clock measures display presentation. Unlike long-frame
 entries, thread timestamps cover even sub-frame edits.
 
 Samples and paths align by index. Percentiles interpolate between sorted values at

@@ -1,6 +1,6 @@
 import { click, measure, run, wait } from "../bench.mts";
 
-await run({ scenario: "open-chapter", version: 2, layouts: ["inline"], server: "dev" }, (size) => ({
+await run({ scenario: "open-chapter", version: 3, layouts: ["inline"], server: "dev" }, (size) => ({
   open: measure(
     "open",
     size,
