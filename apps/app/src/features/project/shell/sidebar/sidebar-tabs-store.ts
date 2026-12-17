@@ -1,11 +1,11 @@
 import { create } from "zustand";
 
-import type { SourceView, TreeTab } from "@/client/project-shell/store";
+import type { SidebarSection, SourceView } from "@/client/project-shell/store";
 
 type SidebarTabs = {
-  asked: { source: TreeTab; view?: SourceView; workId?: string } | null;
+  asked: { source: SidebarSection; view?: SourceView; workId?: string } | null;
   /** `workId` names the Work whose Changes to open: the sidebar remembers Changes per Work. */
-  reveal: (source: TreeTab, view?: SourceView, workId?: string) => void;
+  reveal: (source: SidebarSection, view?: SourceView, workId?: string) => void;
   settle: () => void;
 };
 

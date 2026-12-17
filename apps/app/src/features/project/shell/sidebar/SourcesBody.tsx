@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
 import {
   ASSETS_ROOT,
   ORIGINALS_ROOT,
@@ -39,15 +38,10 @@ import {
   writeSourceView,
 } from "@/client/project-shell/store";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
-import {
-  scratchListOf,
-  type TreeViewResult,
-  useProjectTreeViews,
-} from "@/client/query/useProjectTree";
+import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
-import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -82,7 +76,6 @@ import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
 import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
-import { useScopeScratchSource } from "../../context/use-scratch-trees";
 import { SidebarNotesRow } from "../../note-popout/SidebarNotesRow";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
@@ -104,13 +97,18 @@ import { TrashSource } from "./TrashSource";
 import { useTrashDrop } from "./trash-drop";
 import { useSidebarUndo } from "./use-sidebar-undo";
 
-const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
+const TREE_SCHEMES = UNOWNED_SOURCE_SCHEMES;
 type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = `/${UNFILED_ROOT}`;
 const ASSETS_PATH = `/${ASSETS_ROOT}`;
 const ORIGINALS_PATH = `/${ORIGINALS_ROOT}`;
 
-const FOOT_SOURCES = ["unfiled", "assets", "trash"] as const satisfies readonly SidebarSection[];
+const FOOT_SOURCES = [
+  "agents",
+  "assets",
+  "unfiled",
+  "trash",
+] as const satisfies readonly SidebarSection[];
 
 function underPath(root: string, path: string): boolean {
   const normalized = path.startsWith("/") ? path : `/${path}`;
@@ -428,11 +426,7 @@ function AssetsSource({ drop }: { drop: SourceDrop }) {
         />
       ) : (
         <>
-          <ContextTreeBody
-            tree={assets}
-            label={t`Assets`}
-            emptyLine={<Trans>No assets yet.</Trans>}
-          />
+          <ContextTreeBody tree={assets} label={t`Assets`} />
           {hasOriginals ? (
             <div className="mt-2">
               <ListSectionHeader level={3} label={t`Originals`} />
@@ -551,7 +545,6 @@ const SOURCES: Record<SidebarSection, Source> = {
       );
     },
   },
-  scratch: treeSource("scratch"),
   unfiled: treeSource("space", {
     rootPath: UNFILED_PATH,
     label: () => t`Unfiled`,
@@ -625,8 +618,6 @@ export function SourcesBody({
   contextLive: boolean;
 }) {
   const { personalMount } = useSpaceMounts(projectId);
-  const scratchWorkId = useScopeScratchSource(projectId)?.owner.workId ?? null;
-  const scratchWritable = useWorkState(projectId, scratchWorkId).kind !== "ended";
   const mainView = useOptionalMainItem();
   const main = mainView?.item;
   const activeDocumentId = main?.kind === "document" ? main.documentId : null;
@@ -647,10 +638,7 @@ export function SourcesBody({
   }, []);
   const accountId = useAccountId();
   const picked = useSidebarSection(accountId, projectId);
-  const source =
-    (picked === "scratch" && !scratchWorkId) || (picked === "personal" && personalMount === null)
-      ? "space"
-      : picked;
+  const source = picked === "personal" && personalMount === null ? "space" : picked;
   const shownRef = useRef(source);
   shownRef.current = source;
   const [agentFolderSection, setAgentFolderSection] = useState<SidebarSection | null>(null);
@@ -698,13 +686,8 @@ export function SourcesBody({
   const changes = useChangesScope(projectId);
   const tabs = useMemo<readonly SidebarSection[]>(() => {
     const rest = personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS;
-    return [
-      "chat",
-      "space",
-      ...(scratchWorkId ? (["scratch"] as const) : []),
-      ...rest.filter((tab) => tab !== "space"),
-    ];
-  }, [personalMount, scratchWorkId]);
+    return ["chat", ...rest];
+  }, [personalMount]);
   const foot = FOOT_SOURCES;
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
@@ -719,7 +702,6 @@ export function SourcesBody({
   const version = shell?.version ?? LIVE_VERSION;
   const drafting = shell?.showing === "draft";
   const catalogs = useProjectTreeViews(projectId, TREE_SCHEMES, {
-    workId: scratchWorkId,
     enabled: contextLive,
     version,
   });
@@ -765,12 +747,7 @@ export function SourcesBody({
       personalMount ? ({ kind: "project", projectId: personalMount.targetSpaceId } as const) : null,
     [personalMount?.targetSpaceId],
   );
-  const undo = useSidebarUndo(
-    projectId,
-    version,
-    scratchListOf({ workId: scratchWorkId }),
-    personalRef,
-  );
+  const undo = useSidebarUndo(projectId, version, personalRef);
   const body = useRef<HTMLDivElement>(null);
   useFocusSuccession(body, true, (container) => container);
   const { openDraftFile } = useItemLauncher({ to: "main", clearPageVersion: true });
@@ -802,14 +779,9 @@ export function SourcesBody({
   const writable = useMemo(
     () =>
       Object.fromEntries(
-        TREE_SCHEMES.map((scheme) => [
-          scheme,
-          scheme === "scratch"
-            ? canEditSpace && scratchWritable && !catalogs.scratch.readOnly
-            : scheme === "home" || (canEditSpace && !ended),
-        ]),
+        TREE_SCHEMES.map((scheme) => [scheme, scheme === "home" || (canEditSpace && !ended)]),
       ) as Record<TreeKey, boolean>,
-    [canEditSpace, scratchWritable, catalogs.scratch.readOnly, ended],
+    [canEditSpace, ended],
   );
   const areas = useMemo<MoveArea[]>(
     () => [
@@ -819,7 +791,7 @@ export function SourcesBody({
           ? [
               {
                 scheme,
-                owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
+                owner: { workId: editorWorkId },
                 tree,
                 writable: writable[scheme],
                 ...(scheme === "space" && drafting && shell
@@ -862,7 +834,6 @@ export function SourcesBody({
       personalTree.tree,
       personalWritable,
       editorWorkId,
-      scratchWorkId,
       writable,
       drafting,
       shell,
@@ -955,13 +926,7 @@ export function SourcesBody({
                     : null;
             const root = treeScheme ? catalogs[treeScheme].tree?.root.entryId : undefined;
             if (root && undo.handles(event))
-              undo.press(
-                treeScheme === "scratch"
-                  ? "scratch"
-                  : treeScheme === "home"
-                    ? "account"
-                    : "project",
-              );
+              undo.press(treeScheme === "home" ? "account" : "project");
           }}
         >
           <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={pickSection} />
@@ -975,7 +940,7 @@ export function SourcesBody({
                 key={key}
                 source={key}
                 current={key === source}
-                onSelect={() => follow(key)}
+                onSelect={() => pickSection(key)}
               />
             ))}
           </div>
@@ -1082,28 +1047,33 @@ function FootSource({
       : 0;
   const drop = useDrop(onSelect);
   const name = label();
+  const ariaLabel = count > 0 ? `${name} (${count})` : name;
   return (
-    <button
-      type="button"
-      aria-current={current ? "page" : undefined}
-      title={count > 0 ? `${name} (${count})` : name}
-      onClick={onSelect}
-      {...drop.dropProps}
-      className={cn(
-        "focus-ring flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition-colors coarse:h-11",
-        drop.dropState === "over"
-          ? role.dropTarget
-          : current
-            ? cn(role.selected, "font-medium text-foreground")
-            : cn(role.secondary, role.hover, "hover:text-foreground"),
-      )}
-    >
-      <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{name}</span>
-      {count > 0 ? (
-        <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
-      ) : null}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-current={current ? "page" : undefined}
+          aria-label={ariaLabel}
+          onClick={onSelect}
+          {...drop.dropProps}
+          className={cn(
+            "focus-ring flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition-colors coarse:h-11",
+            drop.dropState === "over"
+              ? role.dropTarget
+              : current
+                ? cn(role.selected, "font-medium text-foreground")
+                : cn(role.secondary, role.hover, "hover:text-foreground"),
+          )}
+        >
+          <Icon className="size-4 shrink-0" aria-hidden />
+          {count > 0 ? (
+            <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
+          ) : null}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{ariaLabel}</TooltipContent>
+    </Tooltip>
   );
 }
 

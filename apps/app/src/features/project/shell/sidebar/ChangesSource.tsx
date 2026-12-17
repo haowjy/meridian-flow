@@ -330,12 +330,6 @@ export function useSpaceChangesView({
           onRetry={loadError.refetch}
           actionLabel={t`Retry changes`}
         />
-      ) : !hasSection ? (
-        <div className={nested ? "px-0" : "px-2"}>
-          <ListLine iconSlot>
-            <Trans>No changes yet.</Trans>
-          </ListLine>
-        </div>
       ) : null}
     </div>
   );

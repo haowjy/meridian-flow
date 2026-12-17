@@ -6,7 +6,7 @@ import { serverDocumentFromFile } from "@/client/project-shell/open-document-fro
 import { useWorkState } from "@/client/query/work-state";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
-import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ListRow } from "@/components/ui/list-row";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import { PlainContextTree, PlainTreeRoot, type TreeEnv } from "../context/ContextTreeRows";
 import type { MoveArea } from "../context/entry-drag/move-plan";
@@ -27,7 +27,7 @@ function useOpenDocumentId(): string | undefined {
   return item?.kind === "document" ? item.documentId : undefined;
 }
 
-function useChatScratch(projectId: string, threadId: string | null) {
+export function useChatScratch(projectId: string, threadId: string | null) {
   const source = useChatScratchSource(projectId, threadId);
   const { primary, earlier } = useScratchTrees(projectId, source);
   const editable =
@@ -74,18 +74,17 @@ function useChatScratch(projectId: string, threadId: string | null) {
   };
 }
 
-type ChatScratch = ReturnType<typeof useChatScratch>;
+export type ChatScratch = ReturnType<typeof useChatScratch>;
 
 export function MenuScratchSection({
   projectId,
-  threadId,
+  scratch,
   onPicked,
 }: {
   projectId: string;
-  threadId: string | null;
+  scratch: ChatScratch;
   onPicked?: () => void;
 }) {
-  const scratch = useChatScratch(projectId, threadId);
   const list = useEntryList({ projectId, areas: scratch.areas });
   if (!scratch.source) return null;
   return (
@@ -104,8 +103,7 @@ export function MenuScratchSection({
 function ChatScratchStatus({ scratch }: { scratch: ChatScratch }) {
   if (scratch.isError) return <InlineErrorRow message={t`Scratch couldn’t load`} />;
   if (!scratch.ready) return <div aria-busy className="min-h-8" />;
-  if (scratch.hasRows) return null;
-  return <ListLine density="menu">{t`No files yet.`}</ListLine>;
+  return null;
 }
 
 function ChatScratchTree({
