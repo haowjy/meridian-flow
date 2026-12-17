@@ -12,7 +12,8 @@ journals one command per package in one write. The
 [command driver](../../../../../../packages/command-driver/.context/state-machines.md)
 reuses the command identity for an unanswered request. A files read retires
 projection, not the Undo receipt. Save and Discard project their selected
-paths against the last Save; the server alone edits shared rooms. Update
+paths against the last Save; Import projects its reviewed packages, dependencies,
+and items until the post-settle files read completes; the server alone edits shared rooms. Update
 and Take upstream's wait for the files read: only the server knows what
 the version plan wrote or kept. File commands record
 the active room's unacknowledged writes and wait for their acknowledgement, not

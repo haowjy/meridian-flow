@@ -29,7 +29,7 @@ export function useDeleteContextEntries(
   return useCallback(
     (entries: readonly DragEntry[], onDeleted?: (deletion: TreeDeletion) => void) =>
       runDelete(
-        { projectId, removal, notice: { notices, at: surface } },
+        { projectId, removal, notice: surface ? { notices, at: surface } : null },
         entries.map(({ ref, name, view }) => ({
           kind: ref.kind,
           id: ref.id,

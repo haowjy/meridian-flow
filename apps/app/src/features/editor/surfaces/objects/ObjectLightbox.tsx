@@ -117,7 +117,7 @@ function DiagramFace({
   onSourceOpenChange: (open: boolean) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { notice, run } = useVerbFeedback();
+  const { notice, dismiss: dismissNotice, run } = useVerbFeedback();
   const draft = useFenceDraft(editor, hold);
   const source = draft.value;
   const { svg, error, rendered } = useDiagramRender(provider, source);
@@ -137,7 +137,9 @@ function DiagramFace({
     <>
       <LightboxHeader
         title={t`Diagram`}
-        notice={<EditorNoticePill notice={notice} />}
+        notice={
+          <EditorNoticePill notice={notice} noticeKey={notice?.token} onDismiss={dismissNotice} />
+        }
         menu={
           <EditorMenu
             editor={editor}

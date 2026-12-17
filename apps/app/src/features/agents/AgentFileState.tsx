@@ -138,7 +138,8 @@ function LevelFileState({
             projectId={projectId}
             pkg={pkg}
             surface={`file:${at.path}`}
-            className="surface-float pointer-events-auto max-w-full rounded-full"
+            look="pill"
+            autoDismiss
           />
         </DocumentBottomNoticePortal>
       ) : null}
