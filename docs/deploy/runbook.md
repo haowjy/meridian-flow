@@ -153,16 +153,11 @@ Non-secret configuration (`PORT`, `INGRESS_PORT`, `HOST`, `APP_ENV`, `.flycast` 
 lives in `fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before
 the first deploy (so the first deploy boots with all secrets present).
 
-<<<<<<< HEAD
 Deployments never wipe a database. The baseline was frozen on 2026-12-17 (`pnpm db:freeze`), so
 migrations merged to `main` only add, and staging and production keep their data across deploys.
 The `server` release step applies pending migrations; a migration that fails leaves the previous
-schema in place and the release stops.
-=======
-Deployed databases are never reset. Merged migrations are append-only, and staging and
-production keep their data across deploys. If pre-deploy stops with a migration history
-mismatch, investigate and repair it manually rather than wiping the schema.
->>>>>>> origin/main
+schema in place and the release stops. If it stops with a migration history mismatch,
+investigate and repair it by hand; never wipe the schema.
 
 ### `meridian-flow-db<suffix>`
 
