@@ -110,6 +110,11 @@ with the codec about block boundaries.
 
 ## Hard breaks and emphasis
 
+A soft wrap is a `\n` inside paragraph text, never a `hard_break`, so a file's
+own line wrapping round-trips. The editor reads typed text back from its DOM
+with whitespace kept in full (`SoftWrapDOMParser` in the app's paragraph
+extension); ProseMirror's default turns each `\n` into a hard break.
+
 A trailing hard break needs `<br/>` because CommonMark reads a final backslash
 as text. Regroup adjacent break tags from one source line in MDX or a
 break-only paragraph won't round-trip.
