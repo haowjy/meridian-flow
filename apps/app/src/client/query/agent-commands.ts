@@ -4,6 +4,7 @@ import {
   type AgentFiles,
   type AgentPackageStatus,
   type AgentsLevel,
+  deleteAgentPackageResponseSchema,
   type ImportCommandRequest,
   importPackageResponseSchema,
   type RevertPackageRequest,
@@ -553,9 +554,9 @@ export function projectAgentFiles(
     if (record.kind !== "agent_delete" || !isActiveOverlayRecord(record, readStartedAt)) return [];
     if (record.state === "sending") return [record.body.ref];
     if (!canUndo(record.outcome?.result)) return [];
-    const removed = (record.outcome?.result as { removed?: string[] } | undefined)?.removed;
-    return removed?.length
-      ? removed.map((folder) => ({ level: record.body.ref.level, folder }))
+    const parsed = deleteAgentPackageResponseSchema.safeParse(record.outcome?.result);
+    return parsed.success && parsed.data.removed.length
+      ? parsed.data.removed.map((folder) => ({ level: record.body.ref.level, folder }))
       : [record.body.ref];
   });
   const overlays = records.filter(

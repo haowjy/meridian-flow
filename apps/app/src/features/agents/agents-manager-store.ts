@@ -122,15 +122,26 @@ export function normalizeImportUrl(raw: string): string {
   return trimmed;
 }
 
-const RETRYABLE_IMPORT_FETCH_ERRORS = new Set([
-  "rate-limited",
-  "wall-time",
-  "destination-changed",
-  "upstream",
+const NON_RETRYABLE_IMPORT_FETCH_ERRORS = new Set([
+  "bad-archive",
+  "upload-expired",
+  "upload-changed",
+  "not-found",
+  "ref-not-found",
+  "path-not-found",
+  "path-refused",
+  "bad-url",
+  "host-refused",
+  "plugin_not_found",
+  "import_not_found",
+  "import_unreadable",
+  "download",
+  "expanded",
+  "entries",
 ]);
 
 export function isRetryableImportFetchError(code?: string): boolean {
-  return !code || RETRYABLE_IMPORT_FETCH_ERRORS.has(code);
+  return !code || !NON_RETRYABLE_IMPORT_FETCH_ERRORS.has(code);
 }
 
 export function importFetchErrorMessage(code: string): string {

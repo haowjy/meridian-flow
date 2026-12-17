@@ -171,6 +171,7 @@ export async function reconcilePackageTrash(
   for (const item of liveNow) {
     if (
       restoredFolders.has(item.node.id) &&
+      item.info.record &&
       !chosenImport(item.info.record) &&
       heldNames.has(item.info.name)
     ) {
@@ -235,16 +236,21 @@ export async function reconcilePackageTrash(
     }
   }
 
-  // 3. Any dependency required by a live chosen import that has no live folder is restored
-  //    from Trash (newest entry first), transitively, together with its publication.
+  // 3. Any missing dependency in the closure of the package folders this commit restored
+  //    is restored from Trash (newest entry first), transitively, together with its publication.
+  //    A commit that only deletes never restores anything.
   const queue: string[] = [];
   const seenRequired = new Set<string>();
-  for (const [name, { info }] of liveByName) {
-    if (!chosenImport(info.record)) continue;
-    for (const dep of reachableDependencies(name, liveDeps)) {
-      if (!liveByName.has(dep) && !seenRequired.has(dep)) {
-        seenRequired.add(dep);
-        queue.push(dep);
+  if (restoredFolders.size > 0) {
+    for (const item of keptLive) {
+      if (!restoredFolders.has(item.node.id)) continue;
+      const deps = (name: string) =>
+        name === item.info.name ? Object.keys(dependenciesOf(item.info.files)) : liveDeps(name);
+      for (const dep of reachableDependencies(item.info.name, deps)) {
+        if (!liveByName.has(dep) && !seenRequired.has(dep)) {
+          seenRequired.add(dep);
+          queue.push(dep);
+        }
       }
     }
   }
