@@ -120,7 +120,40 @@ export function loadWorkspaceGraph(repoRoot = REPO_ROOT) {
     }
   }
 
+  assertAcyclicWorkspaceGraph(projects);
+
   return { projects, byRoot, dependents };
+}
+
+function assertAcyclicWorkspaceGraph(projects) {
+  const nodes = [...projects.keys()].sort();
+  const state = new Map();
+  const stack = [];
+  const cycles = [];
+
+  function visit(node) {
+    state.set(node, "visiting");
+    stack.push(node);
+    for (const next of projects.get(node)?.dependencies ?? []) {
+      const nodeState = state.get(next);
+      if (nodeState === "visiting") {
+        cycles.push([...stack.slice(stack.indexOf(next)), next]);
+      } else if (nodeState === undefined) {
+        visit(next);
+      }
+    }
+    stack.pop();
+    state.set(node, "visited");
+  }
+
+  for (const node of nodes) {
+    if (!state.has(node)) visit(node);
+  }
+
+  if (cycles.length > 0) {
+    const details = cycles.map((cycle) => `- ${cycle.join(" -> ")}`).join("\n");
+    throw new Error(`Dependency cycles detected in workspace graph:\n${details}`);
+  }
 }
 
 export function ownerOfFile(graph, filePath) {
