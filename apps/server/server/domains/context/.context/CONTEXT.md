@@ -14,7 +14,7 @@ resource directory with the same stem independently addressable. The room schema
 is unchanged. Mars, not the document kind, decides
 which Markdown files are Agents or skills, so prose copied to an Agent path is read as one. Package status ignores an empty Agent or skill until its room has been saved: its tree
 entry can arrive before its template. Space and account `.mars/` stay Live in every mode;
-Save, Import, and Update publish package revisions. On update, remove an empty import-owned folder or the next resolve
+Save, Import, Update, and whole-package Trash publish package revisions. On update, remove an empty import-owned folder or the next resolve
 can read it as a hand-made dependency.
 
 ## Addresses and ownership

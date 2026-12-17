@@ -28,7 +28,6 @@ export {
 } from "./domain/bound-agent-catalog.js";
 export { createPackageFetchCache } from "./domain/cached-package-fetcher.js";
 export {
-  AgentSourceError,
   type AgentSourceSnapshot,
   type CompiledAgentDefinition,
   type CompiledPackage,
@@ -62,6 +61,5 @@ export {
   FetchBudgetError,
   type FetchedTree,
   type FetchRequest,
-  PackageFetchError,
   type PackageFetcher,
 } from "./ports/package-fetcher.js";

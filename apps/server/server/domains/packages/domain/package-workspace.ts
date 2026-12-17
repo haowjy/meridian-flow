@@ -55,11 +55,11 @@ export function createPackageWorkspace(input: {
     async deletePackage(
       userId: string,
       scope: { level: AgentsLevel; projectId?: string; folder: string },
-    ): Promise<PackageAction<{ deleted: boolean }>> {
-      const deleteId = await levelFiles.deleteFolder({ ...scope, userId });
+    ): Promise<PackageAction<{ deleted: boolean; removed: string[] }>> {
+      const deleted = await levelFiles.deleteFolder({ ...scope, userId });
       return {
-        response: { deleted: deleteId !== undefined },
-        inverse: deleteId ? { deleteId } : undefined,
+        response: { deleted: deleted !== undefined, removed: deleted?.removed ?? [] },
+        inverse: deleted ? { deleteId: deleted.deleteId } : undefined,
       };
     },
 
@@ -71,7 +71,7 @@ export function createPackageWorkspace(input: {
       if (!("deleteId" in inverse)) return saver.undoPackage(userId, scope, inverse);
       return (await levelFiles.restoreFolder({ ...scope, userId, deleteId: inverse.deleteId }))
         ? { changed: 1, kept: 0 }
-        : { changed: 0, kept: 1 };
+        : { changed: 0, kept: 0 };
     },
 
     ...createPackageUpdater(versionActions),

@@ -563,11 +563,16 @@ export async function createProductionApp(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
-    onPackageTrash: async (list, writer, records, before) => {
+    onPackageTrash: async (list, writer, records, before, options) => {
       if (list.kind !== "project" && list.kind !== "account") return;
       const level = list.kind === "project" ? "project" : "user";
-      const trash = await reconcilePackageTrash(writer, level, records, before, (id) =>
-        documentSync.readWrittenText(id),
+      const trash = await reconcilePackageTrash(
+        writer,
+        level,
+        records,
+        before,
+        (id) => documentSync.readWrittenText(id),
+        options,
       );
       if (!trash || !(await agentRevisions.publishTrash(list, trash))) return;
       if (list.kind === "project") agentFilesHint(undefined, list.projectId, level);

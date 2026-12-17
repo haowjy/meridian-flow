@@ -242,37 +242,11 @@ export async function prepareLevelFiles(
           }
         }
       }
-      if (!input.keepFolders) {
-        // A folder whose files this apply deleted goes too once nothing else is in it.
-        // Ancestors come first, so a removed folder takes its emptied subfolders with it.
-        const emptied = new Set(input.pruneFolders);
-        for (const [path, { outcome }] of results) {
-          if (outcome !== "deleted") continue;
-          for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
-            emptied.add(path.slice(0, end));
-          }
-        }
-        for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
-          if ([...pruned.keys()].some((ancestor) => folder.startsWith(`${ancestor}/`))) continue;
-          const id = paths.directoryIds.get(folder);
-          if (!id) continue;
-          const prefix = `${folder}/`;
-          const documents = [...paths.byPath].flatMap(([path, documents]) =>
-            path.startsWith(prefix) ? documents : [],
-          );
-          if (documents.some(({ id }) => !deleted.has(id))) continue;
-          if (
-            [...results].some(
-              ([path, result]) => path.startsWith(prefix) && result.outcome === "created",
-            )
-          )
-            continue;
-          for (const document of documents) deleted.delete(document.id);
-          deleted.add(id);
-          pruned.set(folder, id);
-        }
-      }
-      if (deleted.size > 0 || restores.length > 0) {
+      if (
+        deleted.size > 0 ||
+        restores.length > 0 ||
+        (!input.keepFolders && (input.pruneFolders?.length ?? 0) > 0)
+      ) {
         const { result: records } = await treeLists.submit({
           lists: [list],
           reconcilePackageFiles: true,
@@ -287,7 +261,44 @@ export async function prepareLevelFiles(
                 results.set(path, { outcome: restored ? "restored" : "kept", clashes: 0 });
               }
             }
-            return writer.deleteAll(LIVE, userActor(userId), [...deleted]);
+            if (!input.keepFolders) {
+              // A folder whose files this apply deleted goes too once nothing else is in it.
+              // Ancestors come first, so a removed folder takes its emptied subfolders with it.
+              const emptied = new Set(input.pruneFolders);
+              for (const [path, { outcome }] of results) {
+                if (outcome !== "deleted") continue;
+                for (
+                  let end = path.lastIndexOf("/");
+                  end > 0;
+                  end = path.lastIndexOf("/", end - 1)
+                ) {
+                  emptied.add(path.slice(0, end));
+                }
+              }
+              for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
+                if ([...pruned.keys()].some((ancestor) => folder.startsWith(`${ancestor}/`)))
+                  continue;
+                const id = paths.directoryIds.get(folder);
+                if (!id) continue;
+                const prefix = `${folder}/`;
+                const documents = [...paths.byPath].flatMap(([path, documents]) =>
+                  path.startsWith(prefix) ? documents : [],
+                );
+                if (documents.some(({ id }) => !deleted.has(id))) continue;
+                if (
+                  [...results].some(
+                    ([path, result]) =>
+                      (path === folder || path.startsWith(prefix)) &&
+                      (result.outcome === "created" || result.outcome === "restored"),
+                  )
+                )
+                  continue;
+                for (const document of documents) deleted.delete(document.id);
+                deleted.add(id);
+                pruned.set(folder, id);
+              }
+            }
+            return deleted.size > 0 ? writer.deleteAll(LIVE, userActor(userId), [...deleted]) : [];
           },
         });
         const deleteIds = new Map(records.map(({ node, id }) => [node, id]));

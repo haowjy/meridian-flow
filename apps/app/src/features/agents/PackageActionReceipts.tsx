@@ -25,7 +25,12 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
-import { closeAgentsManager, type ImportedPackage } from "./agents-manager-store";
+import {
+  closeAgentsManager,
+  type ImportedPackage,
+  importFetchErrorMessage,
+  isRetryableImportFetchError,
+} from "./agents-manager-store";
 import { type PackageRef, packageLabel } from "./package-reference";
 import { FileLink, FileList } from "./ResultLists";
 import { notSavedCount, SaveResult } from "./SaveResult";
@@ -43,7 +48,7 @@ function saveResult(record: AgentCommand) {
 function undoSentence(record: AgentCommand, fallbackAction?: AgentUndoneAction) {
   const { changed, kept } = undoAgentPackageResponseSchema.parse(record.outcome?.result);
   if (!changed) {
-    return t`Nothing to undo`;
+    return kept ? t`Nothing undone. Edits you made after it are kept.` : t`Nothing to undo`;
   }
   const action = record.body.undoes ?? fallbackAction;
   if (kept) {
@@ -82,6 +87,12 @@ function undoSentence(record: AgentCommand, fallbackAction?: AgentUndoneAction) 
   }
 }
 
+function importErrorCodeOf(record: AgentCommand): string | undefined {
+  if (record.outcome?.status !== "never") return undefined;
+  const code = (record.outcome.result as { error?: { code?: string } } | undefined)?.error?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
 function failureOf(record: AgentCommand, packageName: string) {
   switch (record.kind) {
     case "agent_undo":
@@ -90,10 +101,18 @@ function failureOf(record: AgentCommand, packageName: string) {
       return t`Couldn't delete ${packageName}. Try again.`;
     case "agent_save":
       return t`Couldn't save ${packageName}. Try again.`;
-    case "agent_update":
-      return t`Couldn't update ${packageName}. Try again.`;
-    case "agent_import":
-      return t`Couldn't import ${packageName}. Try again.`;
+    case "agent_update": {
+      const code = importErrorCodeOf(record);
+      return code
+        ? t`Couldn't update ${packageName}. ${importFetchErrorMessage(code)}`
+        : t`Couldn't update ${packageName}. Try again.`;
+    }
+    case "agent_import": {
+      const code = importErrorCodeOf(record);
+      return code
+        ? t`Couldn't import ${packageName}. ${importFetchErrorMessage(code)}`
+        : t`Couldn't import ${packageName}. Try again.`;
+    }
     case "agent_revert":
       return (record as AgentCommand<"agent_revert">).body.request.to === "saved"
         ? t`Couldn't discard edits to ${packageName}. Try again.`
@@ -178,6 +197,9 @@ export function PackageActionReceipts({
             : undefined;
         const canRestore = Boolean(actions.undoOffer(ref));
         const failure = record.state === "never" ? failureOf(record, packageName) : undefined;
+        const retryable =
+          (record.kind !== "agent_update" && record.kind !== "agent_import") ||
+          isRetryableImportFetchError(importErrorCodeOf(record));
         const pending = record.state === "sending";
         const sentence =
           failure ??
@@ -256,7 +278,7 @@ export function PackageActionReceipts({
             dependencies={dependencies}
             refPkg={ref}
             onUndo={() => actions.undo(record)}
-            onRetry={() => actions.retry(record.id)}
+            onRetry={retryable ? () => actions.retry(record.id) : undefined}
             onDismiss={dismiss}
           />
         );
@@ -299,7 +321,7 @@ function CommandReceiptPill({
   dependencies: readonly { folder: string; change: "added" | "updated" | "removed" }[];
   refPkg: PackageRef;
   onUndo: () => void;
-  onRetry: () => void;
+  onRetry?: () => void;
   onDismiss: () => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);

@@ -47,7 +47,9 @@ export interface AgentLevelFiles {
 type LevelScope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
 
 export interface PackageFolderTrash {
-  deleteFolder(input: LevelScope & { folder: string }): Promise<string | undefined>;
+  deleteFolder(
+    input: LevelScope & { folder: string },
+  ): Promise<{ deleteId: string; removed: string[] } | undefined>;
   restoreFolder(input: LevelScope & { deleteId: string }): Promise<boolean>;
 }
 

@@ -18,7 +18,6 @@ import {
   project,
   read,
   resolve,
-  rewriteBlock,
   type Selection,
   type SkillFields,
   type SourceInfo,
@@ -34,7 +33,7 @@ export type {
   Need,
   ResolvedDependency,
 } from "@meridian-flow/mars-schema";
-export { matchToolPattern, rewriteBlock, selectItems, selectVersion };
+export { matchToolPattern, selectItems, selectVersion };
 
 export const resolveGraph = (input: Omit<Parameters<typeof resolve>[0], "engine">) =>
   resolve({ ...input, engine: { mars: MARS_VERSION } });

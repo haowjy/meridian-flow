@@ -163,15 +163,20 @@ Import, dependency, baseline and Update behavior lives in
   changing upstream files. Already-installed dependencies stay where they
   are until their chosen import updates; dependencies do not update on their own.
   A direct import makes the existing dependency a chosen import without moving it.
-  A package folder delete checks the remaining chosen imports at that level
-  under the tree owner key. Unneeded dependency folders join the Trash entry
-  of a deleted package that reached them; an unrelated orphan joins the same
-  action. A chosen import stays unless explicitly deleted. The tree write
-  unpublishes the entire group in the same transaction. A restore reverses only
-  the publication still pointing at that Trash entry so later Saves stay put.
-  Manager Delete records the root tree delete ID as its command inverse; no
-  separate publication rewrite is needed on Undo because the same tree entry
-  owns the attached dependency deletes and their publication pointers. Package
+  A package folder delete or restore reconciles dependencies at that level
+  under the tree owner key. On delete, unneeded dependency folders join the Trash
+  entry of a deleted package that reached them; an unrelated orphan joins the
+  same action; a commit that only deletes never restores anything, so deleting
+  a required dependency leaves it deleted until its own Undo. On restore, a newly
+  restored non-chosen dependency whose name a live folder already holds stays in
+  Trash (avoiding a suffixed twin; hand-made folders without an import record are
+  never re-trashed), and any missing dependency in the closure of the package
+  folders restored by that commit is restored from Trash (newest entry first,
+  transitively) with its publication. A chosen import stays unless
+  explicitly deleted. The tree write updates publications for the affected
+  group in the same transaction; a restore reverses only the publication still
+  pointing at that Trash entry so later Saves stay put.
+  Manager Delete records the root tree delete ID as its command inverse. Package
   deletes never appear in writer Trash. Existing chat bindings keep their retained revision.
   Version commands instead reconcile only the paths they planned; their
   inverse must not trash a dependency file the writer changed later.

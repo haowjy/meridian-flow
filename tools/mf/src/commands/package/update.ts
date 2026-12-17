@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
+  agentPackageFolder,
+  agentPackageOf,
   undoAgentPackageResponseSchema,
   updateImportResponseSchema,
 } from "@meridian/contracts/agents";
@@ -10,15 +12,15 @@ import { packageLevelOptions, packageScope } from "./inspect";
 
 async function destination(ctx: Parameters<CommandSpec["run"]>[0]) {
   const name = requirePositional(ctx, 0, "<folder>");
-  const folder = name.startsWith("packages/") ? name : `packages/${name}`;
+  const folder = agentPackageOf(name)?.folder ?? agentPackageFolder(name.replace(/\/+$/, ""));
   const session = await ctx.session();
   const scope = await packageScope(ctx, session);
-  return { session, request: { ...scope, folder: folder.endsWith("/") ? folder : `${folder}/` } };
+  return { session, request: { ...scope, folder } };
 }
 
 export const packageUpdateCommand: CommandSpec = {
   path: ["package", "update"],
-  summary: "Take upstream changes into the live Agent files without saving",
+  summary: "Take upstream changes into the live Agent files and publish",
   args: "<folder>",
   route: "POST /api/agents/imports/update",
   examples: ["./mf package update creative-writing-skills --all-projects"],

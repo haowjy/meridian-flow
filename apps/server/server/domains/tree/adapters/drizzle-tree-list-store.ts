@@ -107,6 +107,7 @@ export function createDrizzleTreeListStore(deps: {
     writer: TreeWriter,
     records: readonly TreeRecord[],
     before: () => TreeProjection,
+    options: { cascade: boolean },
   ) => Promise<void>;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
@@ -245,10 +246,13 @@ export function createDrizzleTreeListStore(deps: {
   ): Promise<CommittedTreeUpdate> {
     const [refused] = await claimNodeIds(tx, listId, claimed);
     if (refused !== undefined) throw new NodeIdRefusedError(refused);
-    if (!reconcilePackageFiles)
-      await deps.onPackageTrash?.(list, copy.writer, records, () =>
-        replay(listOf(copy.doc).records().slice(0, earlierCount)),
-      );
+    await deps.onPackageTrash?.(
+      list,
+      copy.writer,
+      records,
+      () => replay(listOf(copy.doc).records().slice(0, earlierCount)),
+      { cascade: !reconcilePackageFiles },
+    );
     if (list.kind === "project" && deps.commentReader)
       await attachOwnedComments(db, copy.writer, listId, deps.commentReader, records);
     const update = withVector(before, (from) => copy.doc.export({ mode: "update", from }));

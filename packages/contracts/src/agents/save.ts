@@ -115,3 +115,7 @@ export const undoAgentPackageRequestSchema = z.strictObject({
   originalCommandId: z.uuid().toLowerCase(),
 });
 export const undoAgentPackageResponseSchema = z.object({ changed: z.number(), kept: z.number() });
+export const deleteAgentPackageResponseSchema = z.object({
+  deleted: z.boolean(),
+  removed: z.array(z.string()),
+});

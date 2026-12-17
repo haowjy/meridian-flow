@@ -1,7 +1,7 @@
-import { agentsFileOf, agentsRootOf } from "@meridian/contracts/agents";
+import { agentPackageOf, agentsFileOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { documents } from "@meridian/database/schema";
-import { childrenOf, LIVE, ROOT, userActor } from "@meridian/project-tree";
+import { childrenOf, LIVE, pathOf, ROOT, segmentOf, userActor } from "@meridian/project-tree";
 import { inArray } from "drizzle-orm";
 import { chunks } from "../../../shared/chunks.js";
 import {
@@ -59,15 +59,16 @@ export function createAgentLevelFiles(
         level === "project"
           ? { kind: "project" as const, projectId: projectId as string }
           : { kind: "account" as const, userId };
-      const segments = [agentsRootOf(level).path, ...folder.slice(0, -1).split("/")];
-      const { result } = await deps.treeLists.submit({
+      const root = agentsRootOf(level).path;
+      const segments = [root, ...folder.slice(0, -1).split("/")];
+      const { result: deleteId } = await deps.treeLists.submit({
         lists: [list],
         make: ([{ writer }]) => {
           const view = writer.view(LIVE);
           let parent = ROOT;
           for (const segment of segments) {
             const node = childrenOf(view, parent).find(
-              (node) => node.kind === "folder" && node.name === segment,
+              (node) => node.kind === "folder" && segmentOf(node) === segment,
             );
             if (!node) return;
             parent = node.id;
@@ -75,7 +76,27 @@ export function createAgentLevelFiles(
           return writer.delete(LIVE, userActor(userId), parent).id;
         },
       });
-      return result;
+      if (!deleteId) return;
+      const removed = await deps.treeLists.read({
+        lists: [list],
+        view: ([{ writer }]) => {
+          const view = writer.view(LIVE);
+          const entry = view.trash.find(({ id }) => id === deleteId);
+          if (!entry) return [folder];
+          const prefix = `/${root}/`;
+          const folders = new Set<string>([folder]);
+          for (const id of [entry.node, ...entry.cascade]) {
+            const node = view.nodes.get(id);
+            if (node?.kind !== "folder") continue;
+            const location = pathOf(view, node);
+            if (!location.startsWith(prefix)) continue;
+            const pkg = agentPackageOf(location.slice(prefix.length));
+            if (pkg?.file === "") folders.add(pkg.folder);
+          }
+          return [...folders];
+        },
+      });
+      return { deleteId, removed };
     },
 
     async restoreFolder({ level, userId, projectId, deleteId }) {
@@ -86,6 +107,7 @@ export function createAgentLevelFiles(
             : { kind: "account", userId },
         ],
         make: ([{ writer }]) =>
+          writer.view(LIVE).trash.some(({ id }) => id === deleteId) &&
           writer.restoreEntry(LIVE, userActor(userId), deleteId) !== "unknown",
       });
       return result;
