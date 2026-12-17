@@ -13,8 +13,6 @@ import {
   winners,
 } from "./package-levels.js";
 
-import { deniesSkill } from "./tool-rules.js";
-
 const names = <T>(items: Layered<T>[]) =>
   new Map(winners(items).map((entry) => [entry.slug, entry]));
 
@@ -87,7 +85,6 @@ export function resolveNode(catalog: NameCatalog, root: AgentRoot) {
     });
   for (const key of ["load", "available"] as const) {
     for (const [index, name] of (meta?.skills?.[key] ?? []).entries()) {
-      if (deniesSkill(meta, name)) continue;
       const { skill, clash } = resolveSkillName(catalog, name, root.package);
       if (skill) node.skills[key].push({ name, skill });
       else warn("Skill", name, ["skills", key, index], clash);

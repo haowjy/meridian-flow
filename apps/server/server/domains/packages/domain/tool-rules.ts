@@ -5,7 +5,7 @@ import {
   isDocumentEditCapability,
   TOOL_CATALOG,
 } from "@meridian/contracts/agents";
-import { matchToolPattern, projectRules } from "./mars.js";
+import { projectRules } from "./mars.js";
 
 type Rule = Parameters<typeof projectRules>[0][number];
 export type ToolMetadata = {
@@ -13,6 +13,7 @@ export type ToolMetadata = {
   "disallowed-tools"?: string[];
   "bash-policy"?: BashPolicy;
   "skill-deny"?: string[];
+  "skill-profile-only"?: true;
 };
 type ToolWarning = (code: string, message: string, index?: number) => void;
 
@@ -82,6 +83,7 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
   );
   return {
     grants,
+    skillProfileOnly: denies.delete("skill"),
     denies,
     bashDeny: scopedDenies("bash"),
     skillDeny: scopedDenies("skill"),
@@ -91,10 +93,8 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
 }
 
 export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
-  const { grants, denies, bashDeny, skillDeny, defaultAction, scopedWrites } = lowerRules(
-    rules,
-    warn,
-  );
+  const { grants, denies, bashDeny, skillDeny, skillProfileOnly, defaultAction, scopedWrites } =
+    lowerRules(rules, warn);
   if (defaultAction === "deny" && !grants.has(DOCUMENT_EDIT_CAPABILITY))
     denies.add(DOCUMENT_EDIT_CAPABILITY);
   for (const { name, index } of scopedWrites) {
@@ -117,6 +117,7 @@ export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
       "This Agent can't save Agent files without document edit access",
     );
   }
+  if (skillProfileOnly) grants.add("skill");
   const tools =
     defaultAction === "deny"
       ? [...grants].filter(
@@ -129,34 +130,26 @@ export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
     ...(bashDeny.length && !denies.has("bash") && (!tools || tools.includes("bash"))
       ? { "bash-policy": { deny: bashDeny } }
       : {}),
-    ...(skillDeny.length && !denies.has("skill") ? { "skill-deny": skillDeny } : {}),
+    ...(skillProfileOnly ? { "skill-profile-only": true } : {}),
+    ...(skillDeny.length ? { "skill-deny": skillDeny } : {}),
   };
-}
-
-export function deniesSkill(
-  policy: Pick<ToolMetadata, "disallowed-tools" | "skill-deny"> | undefined,
-  name: string,
-): boolean {
-  return (
-    policy?.["disallowed-tools"]?.includes("skill") === true ||
-    (policy?.["skill-deny"]?.some((pattern) => matchToolPattern("skill", pattern, name) === true) ??
-      false)
-  );
 }
 
 export function projectSpawnDenials(names: string[]): {
   tools: string[];
   bashDeny: string[];
   skillDeny: string[];
+  skillProfileOnly: boolean;
 } {
   const tools = new Set<string>();
   const bashPatterns = new Set<string>();
   const skillPatterns = new Set<string>();
+  let skillProfileOnly = false;
   for (const capability of names) {
     try {
-      const { denies, bashDeny, skillDeny, defaultAction } = lowerRules([
-        { capability, action: "deny" },
-      ]);
+      const projected = lowerRules([{ capability, action: "deny" }]);
+      const { denies, bashDeny, skillDeny, defaultAction } = projected;
+      skillProfileOnly ||= projected.skillProfileOnly;
       const deniedTools =
         defaultAction === "deny" ? TOOL_CATALOG.filter((name) => name !== "return_result") : denies;
       for (const tool of deniedTools) tools.add(tool);
@@ -168,5 +161,10 @@ export function projectSpawnDenials(names: string[]): {
       throw error;
     }
   }
-  return { tools: [...tools], bashDeny: [...bashPatterns], skillDeny: [...skillPatterns] };
+  return {
+    tools: [...tools],
+    bashDeny: [...bashPatterns],
+    skillDeny: [...skillPatterns],
+    skillProfileOnly,
+  };
 }

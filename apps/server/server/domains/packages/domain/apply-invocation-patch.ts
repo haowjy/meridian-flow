@@ -8,7 +8,6 @@ import type { AgentRevision } from "../ports/agent-revision-store.js";
 import {
   limitChildConfiguration,
   narrowBashPolicy,
-  narrowSkillPolicy,
   resolveAgentConfiguration,
 } from "./agent-configuration.js";
 import {
@@ -50,7 +49,7 @@ export async function resolveInvocationConfiguration(input: {
       })
     : { configuration, warnings: [] };
   const limits = input.previous ? [caller, input.previous] : [caller];
-  limitChildConfiguration(result.configuration, ...limits);
+  limitChildConfiguration(result.configuration, baseline, ...limits);
   return result;
 }
 
@@ -67,6 +66,7 @@ export async function applyInvocationPatch(input: {
     tools: denied,
     bashDeny,
     skillDeny,
+    skillProfileOnly,
   } = projectSpawnDenials(patch["disallowed-tools"] ?? []);
   if (patch.permission === "read") denied.push("write");
   if (denied.length) {
@@ -110,7 +110,10 @@ export async function applyInvocationPatch(input: {
       available: select(patch.skills.available, baseline.skills.available),
     };
   }
-  narrowSkillPolicy(configuration, skillDeny);
+  if (skillProfileOnly) configuration["skill-profile-only"] = true;
+  if (skillDeny.length) {
+    configuration["skill-deny"] = [...(baseline["skill-deny"] ?? []), ...skillDeny];
+  }
   return { configuration, warnings };
 }
 

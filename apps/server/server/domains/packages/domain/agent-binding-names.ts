@@ -9,10 +9,9 @@ import type {
   AgentRevisionBinding,
   AgentRevisionStore,
 } from "../ports/agent-revision-store.js";
+import { skillsForPolicy } from "./agent-configuration.js";
 import type { CompiledAgentDefinition, CompiledPackage } from "./compile-package.js";
 import { type resolveAgentNames, skillReference } from "./resolve-agent-names.js";
-
-import { deniesSkill } from "./tool-rules.js";
 
 type Plan = ReturnType<typeof resolveAgentNames>["agents"];
 
@@ -49,9 +48,14 @@ export async function bindAgentNames(
       }),
     ),
   );
-  return previous?.revision
+  const names = previous?.revision
     ? mergeNames(root, resolved, agents, previous.configuration, previous.revision.id)
     : resolved;
+  for (const [id, node] of agents) {
+    const meta = node.root.agent.definition?.metadata;
+    if (meta) names[id] = { ...names[id], skills: skillsForPolicy(names[id].skills, meta) };
+  }
+  return names;
 }
 
 function mergeNames(
@@ -86,12 +90,10 @@ function mergeNames(
       });
     };
     const namedTargets = choose(meta?.subagents, node.namedTargets, old?.namedTargets);
-    const skillNames = (key: "load" | "available") =>
-      meta?.skills?.[key]?.filter((name) => !deniesSkill(meta, name));
     merged[id] = {
       skills: {
-        load: choose(skillNames("load"), node.skills.load, old?.skills.load),
-        available: choose(skillNames("available"), node.skills.available, old?.skills.available),
+        load: choose(meta?.skills?.load, node.skills.load, old?.skills.load),
+        available: choose(meta?.skills?.available, node.skills.available, old?.skills.available),
       },
       namedTargets,
     };
