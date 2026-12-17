@@ -20,7 +20,6 @@ import {
   skillSlugOf,
 } from "../mars.js";
 import { latestRelease } from "./fetch-import.js";
-import { IMPORT_TRANSLATOR } from "./import-files.js";
 import { chosenImport, type ImportRecord, type ImportTaken } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { dependenciesOf, type LevelImport, reachableDependencies } from "./level-imports.js";
@@ -38,7 +37,6 @@ function takenFrom(row: LockedDependency, commit: string, unresolved?: string): 
       content?.url && content.commit
         ? { url: content.url, commit: content.commit, subpath: content.subpath || undefined }
         : undefined,
-    translator: IMPORT_TRANSLATOR,
     unresolved,
   };
 }

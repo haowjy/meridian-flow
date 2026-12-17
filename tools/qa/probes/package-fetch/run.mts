@@ -767,22 +767,8 @@ assert.deepEqual(formatUpdate.packages[0].replaced, []);
 const formatted = await recordAt(formatFolder);
 assert.equal(formatted.taken.commit, latest);
 assert.equal(formatted.taken.baseline, originalFormat.taken.baseline);
-changeFiles.write(
-  "project",
-  `${formatFolder}import.toml`,
-  writeImportRecord({
-    ...formatted,
-    taken: { ...formatted.taken, translator: "test-prior-translator" },
-  }),
-);
-const retake = await update(formatFolder);
-assert.ok(retake.ok && retake.status === "updated");
-assert.deepEqual(retake.packages[0].replaced, []);
-assert.equal((await recordAt(formatFolder)).taken.translator, formatted.taken.translator);
 assert.equal((await read())[formatFolder + formatPath], canonicalSkill);
-console.log(
-  "Formatting-only Update advanced the baseline without replacing the room; a translator change retook the same commit",
-);
+console.log("Formatting-only Update advanced the baseline without replacing the room");
 
 const pathFor = (name: string) => `skills/${name}/SKILL.md`;
 const paths = Object.fromEntries(

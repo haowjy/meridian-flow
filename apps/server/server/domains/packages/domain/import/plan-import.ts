@@ -1,7 +1,6 @@
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { folderOf } from "../package-levels.js";
 import type { BaselineLoader } from "./import-baseline.js";
-import { IMPORT_TRANSLATOR } from "./import-files.js";
 import type { ImportRecord } from "./import-record.js";
 import type { importSource } from "./import-source.js";
 import { destination, type LevelImport } from "./level-imports.js";
@@ -46,7 +45,6 @@ export function importSelection(
       commit: tree.commit,
       subpath: source.subpath,
       content: source.plugin?.content,
-      translator: IMPORT_TRANSLATOR,
     },
   };
   return { focus: { record, files: built.files }, dropped: built.dropped };
