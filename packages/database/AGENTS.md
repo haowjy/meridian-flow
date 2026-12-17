@@ -60,8 +60,8 @@ The baseline was frozen on 2026-12-17, when staging first went live on Fly
   - **Apply locally:** Run `pnpm db:migrate` (or `pnpm db:reset` if your checkout already
     ran an earlier version of a branch migration you edited or squashed).
 - **Parallel branches:** Keep your `src/schema/` changes, reset `src/migrations/` to `origin/main`
-  (`git checkout origin/main -- packages/database/src/migrations`), and regenerate your
-  branch migration with `pnpm db:generate --name <slug>`. If your branch also had custom
+  (`rm -rf packages/database/src/migrations && git checkout origin/main -- packages/database/src/migrations`),
+  and regenerate your branch migration with `pnpm db:generate --name <slug>`. If your branch also had custom
   SQL or manual rename files, save their SQL first and replay your branch steps
   (`db:generate`, `--custom`, `--manual`) in order on top of `origin/main`'s last entry.
   Never hand-merge `meta/_journal.json` or snapshot files.

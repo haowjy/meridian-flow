@@ -63,7 +63,7 @@ matches `0000_baseline.sql` and `meta/0000_snapshot.json`:
 - Snapshots have no FK so import can seed rooms before placement. Owner
   deletion triggers clean them up. Persist fork counts on save so Changes
   does not load rooms to count them. Pack schema versions only at the DB
-  edge with the shared packer; bump the column default and regenerate.
+  edge with the shared packer; bump the column default and generate a migration.
 - A stored object needs a MIME type; text documents do not. Export picks an
   output format, not a guessed MIME type for a purported original binary.
 - Write descending index columns as `.desc().nullsFirst()`: Drizzle's bare `.desc()`
