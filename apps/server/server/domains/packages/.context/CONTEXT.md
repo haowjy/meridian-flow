@@ -135,10 +135,19 @@ Import, dependency, baseline and Update behavior lives in
   inverse. An emptied folder's Trash ID restores the tree it removed.
 - The account and Space reviews plan independently but share in-flight GitHub
   reads on the same fetch budget, so one Check charges each read once.
-- Fetch cache keys must include credential scope and the reviewed revision; a shared budget
-  covers downloads and inflation across dependencies. Never send GitHub API
-  credentials to codeload or another host, and never let rejected paths or links
-  become files. See [package-fetch probes](qa/package-fetch.md).
+- Public GitHub trees persist permanently in `package_trees`, `package_source_trees`, and
+  `ObjectStorePort` (`packages/trees/sha256/<prefix>/<digest>.tar.gz`), keyed by canonical
+  lowercase `owner/repo`, commit SHA, and subpath without credential scope because
+  `codeload.github.com` stays strictly unauthenticated (private repos must never enter these
+  public tables). `DrizzlePackageStore` queries `database` directly outside write-key
+  transactions, writes the `.tar.gz` object before `package_trees` (and `package_trees` before
+  `package_source_trees`), and never deletes rows or objects. `StoredPackageFetcher` shares its
+  single-flight map, 5-minute release TTL map (`listTags` and `HEAD` for Check/Import; bypassed
+  on explicit Update), and store LRU across requests; store failures emit `agent.package-store`
+  warnings and fall back without refusing an import (while `FetchBudgetError` propagates and
+  negative results are never stored). A shared budget covers downloads and inflation across
+  dependencies. Never send GitHub API credentials to codeload or another host, and never let
+  rejected paths or links become files. See [package-fetch probes](qa/package-fetch.md).
 - Folder picks travel as ZIPs so local folders and archives share one path
   validator, archive reader, and import plan. ZIPs are bounded before parsing
   multipart, and accepted entries count against the same budget as dependency
