@@ -198,14 +198,24 @@ Import, dependency, baseline and Update behavior lives in
   retry per request would spend the GitHub rate limit every Import shares.
   A chat with No Agent does not depend on the grant.
 - Release checks run separately from the Agent files read and never write.
-  Notices and automatic signup grants share release lookups by repository and
-  credential scope: three hours after success, one hour after a failed lookup.
-  Untagged repositories check the default branch's head. Explicit Import and
-  Update resolve fresh releases without this cache. Both use the same version planner; when
-  the graph cannot settle, apply only the chosen import's own translated
-  files and keep the installed dependencies. Update with `dependenciesOnly`
-  keeps the package and installed dependencies at their current versions and
-  installs only missing dependencies as non-chosen dependencies.
+  `PackageSourceRouter` routes every URL caller (Inspect, Import, Update,
+  signup, `checkUpdates`) by lowercase `canonical_id` (`github.com/<owner>/<repo>`
+  or `packages.meridian-flow.com/<slug>`). Active marketplace/mirror rows answer
+  `listTags`, `resolveRef("HEAD")` (highest semver via `selectVersion`, never
+  `published_at`), and root `fetchTree` from `packageStore` with zero GitHub
+  calls; archived packages and yanked versions are hidden from new lookups but
+  stay fetchable through `findVersionTreeDigest` so retained installs keep
+  resolving. Non-empty subpaths on `packages.meridian-flow.com/<slug>` fail
+  with `path-not-found`; unmirrored commits or subpaths on mirrored GitHub repos
+  fall through to the GitHub fetcher. `checkPackageUpdates` queries
+  `latestFlowServedRevision` only (zero GitHub calls, skipping unmirrored GitHub
+  imports). Marketplace tables are global and query `database` directly outside
+  project/account write-key transactions. Explicit Import and Update use the
+  same version planner; when the graph cannot settle, apply only the chosen
+  import's own translated files and keep the installed dependencies. Update with
+  `dependenciesOnly` keeps the package and installed dependencies at their
+  current versions and installs only missing dependencies as non-chosen
+  dependencies.
 
 
 ### Agent models

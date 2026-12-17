@@ -6,6 +6,7 @@ export {
 } from "./adapters/drizzle-agent-command-history.js";
 export { type AgentCommand, createAgentCommands } from "./adapters/drizzle-agent-commands.js";
 export { createDrizzleAgentRevisionStore } from "./adapters/drizzle-agent-revision-store.js";
+export { createDrizzleMarketplaceStore } from "./adapters/drizzle-marketplace-store.js";
 export {
   createDrizzlePackageStore,
   packageTreeObjectKey,
@@ -16,6 +17,7 @@ export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
+export { createInMemoryMarketplaceStore } from "./adapters/in-memory-marketplace-store.js";
 export { createInMemoryPackageStore } from "./adapters/in-memory-package-store.js";
 export { reconcilePackageTrash } from "./adapters/package-trash.js";
 export {
@@ -43,9 +45,21 @@ export {
   type PackageDiagnostic,
 } from "./domain/compile-package.js";
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
-export { createPackageUpdateCheck } from "./domain/import/package-updates.js";
+export {
+  canonicalHttpsUrl,
+  MARKETPLACE_HOST,
+  MARKETPLACE_SLUG,
+  type PackageSource,
+  parsePackageSource,
+} from "./domain/import/package-source.js";
+export { checkPackageUpdates } from "./domain/import/package-updates.js";
 export type { PackageAction } from "./domain/package-inverse.js";
 export { createPackageLevels } from "./domain/package-levels.js";
+export {
+  createPackageSourceRouter,
+  type PackageSourceRouter,
+  pickLatestMarketplaceVersion,
+} from "./domain/package-source-router.js";
 export {
   buildTreeManifest,
   compareUtf8Bytes,
@@ -73,6 +87,17 @@ export type {
   AgentRevisionBinding,
   AgentRevisionStore,
 } from "./ports/agent-revision-store.js";
+export type {
+  MarketplaceCatalogFields,
+  MarketplaceItemSummary,
+  MarketplacePackage,
+  MarketplacePackageWithVersions,
+  MarketplaceStore,
+  MarketplaceVersion,
+  PublishMarketplaceVersionInput,
+  PublishMarketplaceVersionResult,
+  UpdateMarketplacePackageInput,
+} from "./ports/marketplace-store.js";
 export {
   type DroppedEntry,
   type FetchBudget,

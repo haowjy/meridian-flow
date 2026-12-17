@@ -114,14 +114,16 @@ import {
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  checkPackageUpdates,
   createAgentCommandHistory,
   createAgentCommands,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
+  createDrizzleMarketplaceStore,
   createDrizzlePackageStore,
   createGithubPackageFetcher,
   createPackageLevels,
-  createPackageUpdateCheck,
+  createPackageSourceRouter,
   createPackageWorkspace,
   createStoredPackageFetcher,
   createWritingPackInstaller,
@@ -889,7 +891,17 @@ export async function createProductionApp(input: {
     listTags: (url, budget) => githubPackageFetcher.listTags(url, budget),
     resolveRef: (url, ref, budget) => githubPackageFetcher.resolveRef(url, ref, budget),
   };
-  const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
+  const marketplaceStore = createDrizzleMarketplaceStore(db);
+  const packageSourceRouter = createPackageSourceRouter({
+    marketplace: marketplaceStore,
+    store: packageStore,
+    github: storedPackageFetcher,
+  });
+  const updatePackageSourceRouter = createPackageSourceRouter({
+    marketplace: marketplaceStore,
+    store: packageStore,
+    github: updatePackageFetcher,
+  });
   const agentFilesWrite =
     (label: string, userId: string, request: Pick<UpdateImportRequest, "level" | "projectId">) =>
     <T>(operation: () => Promise<T>) =>
@@ -917,10 +929,9 @@ export async function createProductionApp(input: {
       userId,
       request,
     ),
-    fetcher = storedPackageFetcher,
   ) =>
     packageWorkspace.importPackage({
-      fetcher,
+      fetcher: packageSourceRouter,
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -929,12 +940,12 @@ export async function createProductionApp(input: {
   const agentImports: AppServices["agentImports"] = {
     async checkUpdates(userId, projectId) {
       const { packages } = await packageWorkspace.files(userId, { projectId });
-      return checkPackageUpdates(storedPackageFetcher, "flow", packages);
+      return checkPackageUpdates(packageSourceRouter, packages);
     },
     inspect: (userId, request, upload, canEditSpace) =>
       packageWorkspace.inspectImport({
         canEditSpace,
-        fetcher: storedPackageFetcher,
+        fetcher: packageSourceRouter,
         userId,
         request,
         ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -945,20 +956,14 @@ export async function createProductionApp(input: {
       packageWorkspace.updateImport({
         userId,
         request,
-        fetcher: updatePackageFetcher,
+        fetcher: updatePackageSourceRouter,
         runWrite,
       }),
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,
     importPackage: async (userId, request) => {
-      const { response, inverse } = await importAgentPackage(
-        userId,
-        request,
-        undefined,
-        undefined,
-        withCachedRelease(storedPackageFetcher, "flow"),
-      );
+      const { response, inverse } = await importAgentPackage(userId, request);
       if (inverse && "publication" in inverse && inverse.publication)
         agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
