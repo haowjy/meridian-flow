@@ -55,11 +55,11 @@ export function createPackageWorkspace(input: {
     async deletePackage(
       userId: string,
       scope: { level: AgentsLevel; projectId?: string; folder: string },
-    ): Promise<PackageAction<{ deleted: boolean }>> {
-      const deleteId = await levelFiles.deleteFolder({ ...scope, userId });
+    ): Promise<PackageAction<{ deleted: boolean; removed: string[] }>> {
+      const deleted = await levelFiles.deleteFolder({ ...scope, userId });
       return {
-        response: { deleted: deleteId !== undefined },
-        inverse: deleteId ? { deleteId } : undefined,
+        response: { deleted: deleted !== undefined, removed: deleted?.removed ?? [] },
+        inverse: deleted ? { deleteId: deleted.deleteId } : undefined,
       };
     },
 

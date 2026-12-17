@@ -523,39 +523,7 @@ function isActiveOverlayRecord(record: AgentCommand, readStartedAt: number): boo
   );
 }
 
-function projectRemovals(
-  base: AgentFiles,
-  directRemovals: readonly Ref[],
-  cascadeRemovals: readonly Ref[],
-): AgentFiles {
-  const removed = [...directRemovals, ...cascadeRemovals];
-  if (cascadeRemovals.length) {
-    const deletedFoldersByLevel = new Map<AgentsLevel, Set<string>>();
-    for (const ref of cascadeRemovals) {
-      if (!ref.folder) continue;
-      let folders = deletedFoldersByLevel.get(ref.level);
-      if (!folders) {
-        folders = new Set();
-        deletedFoldersByLevel.set(ref.level, folders);
-      }
-      folders.add(ref.folder);
-    }
-    for (const pkg of base.packages) {
-      const deletedFolders = deletedFoldersByLevel.get(pkg.level);
-      if (
-        !deletedFolders ||
-        !pkg.folder ||
-        !pkg.import ||
-        pkg.import.chosen ||
-        pkg.import.requiredBy.length === 0
-      ) {
-        continue;
-      }
-      if (pkg.import.requiredBy.every((folder) => deletedFolders.has(folder))) {
-        removed.push({ level: pkg.level, folder: pkg.folder });
-      }
-    }
-  }
+function projectRemovals(base: AgentFiles, removed: readonly Ref[]): AgentFiles {
   const isRemoved = (ref: Ref) => removed.some((target) => sameAgentPackage(target, ref));
   return {
     ...base,
@@ -581,13 +549,15 @@ export function projectAgentFiles(
       ? r.body.removes
       : [],
   );
-  const deleteRemovals = records.flatMap((record) =>
-    record.kind === "agent_delete" &&
-    isActiveOverlayRecord(record, readStartedAt) &&
-    (record.state === "sending" || canUndo(record.outcome?.result))
-      ? [record.body.ref]
-      : [],
-  );
+  const deleteRemovals = records.flatMap((record) => {
+    if (record.kind !== "agent_delete" || !isActiveOverlayRecord(record, readStartedAt)) return [];
+    if (record.state === "sending") return [record.body.ref];
+    if (!canUndo(record.outcome?.result)) return [];
+    const removed = (record.outcome?.result as { removed?: string[] } | undefined)?.removed;
+    return removed?.length
+      ? removed.map((folder) => ({ level: record.body.ref.level, folder }))
+      : [record.body.ref];
+  });
   const overlays = records.filter(
     (r) =>
       isActiveOverlayRecord(r, readStartedAt) &&
@@ -604,10 +574,8 @@ export function projectAgentFiles(
     return base;
   }
   const withImports = importOverlays.length ? projectImports(base, importOverlays) : base;
-  const withRemovals =
-    undoRemovals.length || deleteRemovals.length
-      ? projectRemovals(withImports, undoRemovals, deleteRemovals)
-      : withImports;
+  const removals = [...undoRemovals, ...deleteRemovals];
+  const withRemovals = removals.length ? projectRemovals(withImports, removals) : withImports;
   if (!overlays.length && !edit) return withRemovals;
   const savedRemovals: Ref[] = [];
   const packages = withRemovals.packages.flatMap((pkg) => {
