@@ -40,8 +40,8 @@ export function EditorSurfaceFrame({
   return (
     <div
       className={cn(
-        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:5rem]",
-        hasBottomDock ? "[--editor-dock-clearance:8rem]" : "[--editor-dock-clearance:3.5rem]",
+        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:3rem]",
+        hasBottomDock ? "[--editor-dock-clearance:6rem]" : "[--editor-dock-clearance:3.5rem]",
       )}
     >
       {notices ? (

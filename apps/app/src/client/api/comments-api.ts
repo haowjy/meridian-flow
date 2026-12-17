@@ -47,9 +47,7 @@ export async function listWritingComments(
     draftId: query.draftId,
   });
   const response = await getJson<CommentListResult>(url, { signal: options?.signal });
-  return response.comments.filter(
-    (item): item is WritingCommentThread => item.source === "writing",
-  );
+  return response.comments;
 }
 
 export async function addWritingComment(

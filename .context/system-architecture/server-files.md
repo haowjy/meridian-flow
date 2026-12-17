@@ -5,7 +5,6 @@ The domains that move bytes. Back to the [server](server.md).
 ```mermaid
 flowchart LR
   import["import<br/><small>uploads a folder and builds its tree</small>"]:::domain
-  outputs["outputs<br/><small>publishes immutable releases</small>"]:::domain
   export["export<br/><small>streams a project as a ZIP</small>"]:::domain
   file-intake["file-intake<br/><small>classifies files, makes previews, extracts text</small>"]:::domain
   storage["storage<br/><small>puts and gets bytes</small>"]:::domain
@@ -21,13 +20,6 @@ flowchart LR
   export -->|"reads the document inventory"| documents
   export -->|"reads file bytes"| storage
   export -->|"streams the ZIP"| browser
-  play["play sessions<br/><small>player state and release ID</small>"]:::context
-  gateway["gateway<br/><small>model calls and actor billing</small>"]:::context
-  browser -->|"publishes, reads, plays or downloads a release"| outputs
-  outputs -->|"reads and saves player state, never Live"| play
-  outputs -->|"runs billed roleplay calls"| gateway
-  outputs -->|"captures selected live documents"| documents
-  outputs -->|"copies and streams release bytes"| storage
   conversation -->|"loads previews and extracted text"| file-intake
   conversation -->|"signs links to the original bytes"| storage
   note1["The browser never drives organizing; the server finishes an import without it."]:::note
@@ -54,33 +46,6 @@ Drafts are excluded; capture inventory before reading content. No ZIP64 (`fflate
 - Kind: domain
 - Paths: `apps/server/server/domains/export`
 - Docs: [CONTEXT](../../apps/server/server/domains/export/.context/CONTEXT.md), [AGENTS](../../apps/server/server/domains/export/AGENTS.md)
-
-## outputs
-
-Publishes immutable Space Snapshots (releases) for reading, review, play or ZIP export; see [Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md) and [Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md).
-
-- Kind: domain
-- Paths: `apps/server/server/domains/outputs`
-- Machines: [Outputs](../../apps/server/server/domains/outputs/.context/state-machines.md)
-- Docs: [CONTEXT](../../apps/server/server/domains/outputs/.context/CONTEXT.md)
-
-## play
-
-One account or guest's play state, bound to the release it started on.
-
-Republishing must not move an existing player session to the new release.
-
-- Kind: context
-- See: [outputs](#outputs)
-
-## gateway
-
-The shared model and billing path for roleplay turns.
-
-The player pays for model calls, not the publisher, so a published game can't drain its writer's credit ([Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md#roleplay-is-not-a-chat)).
-
-- Kind: context
-- See: [models](system.md#models)
 
 ## file-intake
 
