@@ -1,14 +1,14 @@
-import type {
-  ImportFetchFailure,
-  UpdateImportRequest,
-  UpdateImportResponse,
-  UpstreamFileResponse,
+import {
+  agentPackageOf,
+  type ImportFetchFailure,
+  type UpdateImportRequest,
+  type UpdateImportResponse,
+  type UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { PackageFetcher } from "../../ports/package-fetcher.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { PACKAGES_DIR } from "../level-packages.js";
 import { type PackageAction, packageInverse } from "../package-inverse.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
@@ -95,7 +95,7 @@ export function createPackageUpdater({
         scope,
         runWrite,
         async (here) => {
-          const target = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1));
+          const target = here.byFolder.get(folder);
           if (target?.text !== undefined && !target.record)
             return {
               answer: { response: failImport("import_unreadable", "Couldn't read import.toml.") },
@@ -142,11 +142,11 @@ export function createPackageUpdater({
       userId: string,
       { path, ...scope }: Pick<Scope, "level" | "projectId"> & { path: string },
     ): Promise<UpstreamFileResponse> {
-      const folder = /^packages\/[^/]+\//.exec(path)?.[0];
-      if (!folder) return { text: null, commit: null, version: null };
+      const pkg = agentPackageOf(path);
+      if (!pkg?.file) return { text: null, commit: null, version: null };
+      const { folder, file } = pkg;
       const here = levelImports(scope.level, await levelFiles.read({ ...scope, userId }));
-      const record = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1))?.record;
-      const file = path.slice(folder.length);
+      const record = here.byFolder.get(folder)?.record;
       const baseline = await load(record?.taken.baseline);
       return {
         text: baseline && file !== IMPORT_RECORD_PATH ? (fileAt(baseline, file) ?? null) : null,

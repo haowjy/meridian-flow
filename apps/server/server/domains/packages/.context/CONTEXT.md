@@ -125,14 +125,13 @@ Import, dependency, baseline and Update behavior lives in
   when creating rooms and merging into them. Re-import uses the same version plan, write, and publication as Update.
   Publish only paths the action wrote, including deletions; kept writer edits remain
   unsaved. The import record alone is provenance, not an unsaved change.
-- The import record's `translator` names the Mars version and Flow's file rule
-  (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
-  re-translates an import at the same commit. Folders left empty by an
-  Update's deletions go with them.
+  Folders left empty by an Update's deletions go with them.
 - Prepare new rooms before taking the level key, then recheck placement and
   dependency facts (graph edits replan; typing doesn't). An action's inverse
   covers the full group; obstructed paths keep later work, not the requested
   inverse. An emptied folder's Trash ID restores the tree it removed.
+- The account and Space reviews plan independently but share in-flight GitHub
+  reads on the same fetch budget, so one Check charges each read once.
 - Fetch cache keys must include credential scope and the reviewed revision; a shared budget
   covers downloads and inflation across dependencies. Never send GitHub API
   credentials to codeload or another host, and never let rejected paths or links

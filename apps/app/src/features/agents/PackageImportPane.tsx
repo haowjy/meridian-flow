@@ -706,20 +706,19 @@ function AlsoInstallsSection({
       </h3>
       <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
         {dependencies.map((dependency) => {
+          const depName = dependency.title || importName(dependency.folder);
           const allSpacesMatch = allSpacesPackages?.find(
             (pkg) =>
-              pkg.import?.title === dependency.name || importName(pkg.folder) === dependency.name,
+              pkg.folder === dependency.folder ||
+              pkg.import?.title === depName ||
+              importName(pkg.folder) === depName,
           );
           const allSpacesNote = allSpacesMatch
-            ? allSpacesDependencyNote(
-                dependency.title || dependency.name,
-                allSpacesMatch.import?.version,
-                dependency.version,
-              )
+            ? allSpacesDependencyNote(depName, allSpacesMatch.import?.version, dependency.version)
             : null;
           return (
             <AlsoInstallsRow
-              key={dependency.name}
+              key={dependency.folder}
               packageTitle={packageTitle}
               dependency={dependency}
               allSpacesNote={allSpacesNote}
@@ -741,7 +740,7 @@ function AlsoInstallsRow({
   allSpacesNote: string | null;
 }) {
   const [open, setOpen] = useState(false);
-  const name = dependency.title || dependency.name;
+  const name = dependency.title || importName(dependency.folder);
   const summary = dependencyCountSummary(dependency.items);
   const orderedItems = dependency.items;
   const agents = dependency.items.filter((item) => item.kind === "agent");

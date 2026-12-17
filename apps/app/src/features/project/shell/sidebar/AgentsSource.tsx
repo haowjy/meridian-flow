@@ -54,8 +54,8 @@ import { PackageSave } from "@/features/agents/PackageSave";
 import { PackageUpdate } from "@/features/agents/PackageUpdate";
 import {
   type PackageRef,
-  packageImportOf,
   packageTitleOf,
+  requiringPackageTitles,
 } from "@/features/agents/package-reference";
 import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
@@ -399,7 +399,7 @@ export function AgentsSource({
         <div className="flex flex-col gap-1.5 border-t border-border-subtle bg-warning-tint/60 px-2.5 py-2">
           {removedPackages.map((pkg) => {
             const title = packageTitleOf(pkg);
-            const requiredBy = packageImportOf(pkg)?.requiredBy;
+            const requiredBy = requiringPackageTitles(pkg, packages);
             return (
               <div
                 key={`${pkg.level}|${pkg.folder}`}
@@ -411,7 +411,7 @@ export function AgentsSource({
                     <Trans>Removed: {title}</Trans>
                   </div>
                   <div className="truncate text-[11px] text-muted-foreground">
-                    {requiredBy?.length ? (
+                    {requiredBy.length ? (
                       t`Required by ${requiredBy.join(", ")}`
                     ) : pkg.state === "removed" ? (
                       <Trans>Save to stop using it</Trans>

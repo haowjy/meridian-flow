@@ -20,7 +20,12 @@ import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
 import { PackageSave } from "./PackageSave";
 import { PackageUpdate } from "./PackageUpdate";
-import { type PackageRef, packageImportOf, packageTitleOf } from "./package-reference";
+import {
+  type PackageRef,
+  packageImportOf,
+  packageTitleOf,
+  requiringPackageTitles,
+} from "./package-reference";
 import { ErrorGroups, NoteGroups } from "./ResultLists";
 
 export type DiffTarget = {
@@ -59,6 +64,7 @@ export function PackageOverviewPane({
   projectId,
   pkg,
   status,
+  packages,
   files,
   writable,
   updateVersion,
@@ -69,6 +75,7 @@ export function PackageOverviewPane({
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus | undefined;
+  packages: readonly AgentPackageStatus[];
   files: PackageFiles;
   writable: boolean;
   updateVersion?: string | null;
@@ -81,6 +88,7 @@ export function PackageOverviewPane({
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
   const importInfo = packageImportOf(status);
+  const requiredBy = requiringPackageTitles(status, packages);
   const canUpdate = writable && status?.state !== "removed" && importInfo?.chosen && importInfo.url;
   const deletedUpstream = importInfo?.deleted ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
@@ -108,9 +116,7 @@ export function PackageOverviewPane({
               </span>
             ) : null}
             <span>{scopeLabel}</span>
-            {importInfo && importInfo.requiredBy.length > 0 ? (
-              <span>{t`Required by ${importInfo.requiredBy.join(", ")}`}</span>
-            ) : null}
+            {requiredBy.length > 0 ? <span>{t`Required by ${requiredBy.join(", ")}`}</span> : null}
           </div>
         </div>
 
