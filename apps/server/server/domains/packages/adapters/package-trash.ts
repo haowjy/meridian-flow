@@ -12,9 +12,10 @@ import {
   type TreeRecord,
   type TreeWriter,
 } from "@meridian/project-tree";
-import { IMPORT_RECORD_PATH } from "../domain/import/import-record.js";
+import { chosenImport, IMPORT_RECORD_PATH } from "../domain/import/import-record.js";
 import {
   dependenciesOf,
+  type LevelImport,
   levelImports,
   reachableDependencies,
   unrequiredImports,
@@ -68,7 +69,8 @@ export async function reconcilePackageTrash(
   const oldTrash = new Set(prior.trash.map(({ id }) => id));
   const removed = new Map<string, string>();
   const restored = new Map<string, string>();
-  const removedFolders = new Map<string, string>();
+  const removedFolders = new Map<string, { folder: string; cause: string }>();
+  const restoredFolders = new Map<string, string>();
   for (const entry of maybeRemoved) {
     if (oldTrash.has(entry.id)) continue;
     for (const id of entries(entry)) {
@@ -77,7 +79,7 @@ export async function reconcilePackageTrash(
       const folder = folderOf(prior, node);
       if (folder === undefined || node?.trashed) continue;
       removed.set(folder, entry.id);
-      if (folder) removedFolders.set(id, entry.id);
+      if (folder) removedFolders.set(id, { folder, cause: entry.id });
     }
   }
   for (const entry of prior.trash) {
@@ -86,78 +88,252 @@ export async function reconcilePackageTrash(
       const node = view.nodes.get(id);
       if (!node || node.trashed) continue;
       const folder = folderOf(view, node);
-      if (folder !== undefined) restored.set(folder, entry.id);
+      if (folder === undefined) continue;
+      if (folder) restoredFolders.set(id, entry.id);
+      else restored.set(folder, entry.id);
     }
   }
 
-  const firstRemoved = removedFolders.entries().next().value;
-  if (firstRemoved) {
-    const [removedId, orphanCause] = firstRemoved;
-    const parent = prior.nodes.get(removedId)?.parent as string;
-    const folders = childrenOf(prior, parent).flatMap((node) => {
-      const folder = folderOf(prior, node);
-      return folder ? [{ folder, node }] : [];
-    });
+  const anchorId = removedFolders.keys().next().value ?? restoredFolders.keys().next().value;
+  if (!anchorId) return { removed, restored };
+
+  const packagesParent = (prior.nodes.get(anchorId) ?? view.nodes.get(anchorId))?.parent;
+  if (!packagesParent) return { removed, restored };
+
+  const readFolder = async (
+    projection: TreeProjection,
+    node: TreeNode,
+    folder: string,
+    includeMembers?: ReadonlySet<string>,
+  ): Promise<LevelImport> => {
+    const kids = childrenOf(projection, node.id, Boolean(includeMembers)).filter(
+      (child) =>
+        child.kind === "document" &&
+        !child.suffix &&
+        child.filetype === "source" &&
+        !child.purged &&
+        (child.name === IMPORT_RECORD_PATH || child.name === MANIFEST_PATH) &&
+        (!includeMembers || includeMembers.has(child.id)),
+    );
     const texts = await Promise.all(
-      folders.flatMap(({ folder, node }) =>
-        childrenOf(prior, node.id).flatMap((child) =>
-          child.kind === "document" &&
-          !child.suffix &&
-          child.filetype === "source" &&
-          (child.name === IMPORT_RECORD_PATH || child.name === MANIFEST_PATH)
-            ? [
-                readText(child.id as DocumentId).then((text) => ({
-                  folder,
-                  path: folder + child.name,
-                  text,
-                })),
-              ]
-            : [],
-        ),
+      kids.map(
+        async (child) => [folder + child.name, await readText(child.id as DocumentId)] as const,
       ),
     );
-    const imports = (files: typeof texts) =>
-      levelImports(level, {
-        files: Object.fromEntries(files.map(({ path, text }) => [path, text])),
-        problems: {},
-        directories: [],
-      });
-    const { held, byFolder } = imports(texts);
-    const { held: live } = imports(texts.filter(({ folder }) => !removed.has(folder)));
+    const { byFolder } = levelImports(level, {
+      files: Object.fromEntries(texts),
+      problems: {},
+      directories: [folder.slice(0, -1)],
+    });
+    return (
+      byFolder.get(folder) ?? {
+        name: agentPackageOf(folder)?.folder.slice("packages/".length, -1) ?? folder,
+        folder,
+        record: undefined,
+        text: "",
+        files: {},
+      }
+    );
+  };
+
+  type NodeImport = { node: TreeNode; info: LevelImport; priorFolder?: string };
+
+  const liveNow = await Promise.all(
+    childrenOf(view, packagesParent).flatMap((node) => {
+      const folder = folderOf(view, node);
+      if (!folder) return [];
+      const priorNode = prior.nodes.get(node.id);
+      const priorFolder = priorNode && !priorNode.trashed ? folderOf(prior, priorNode) : undefined;
+      return [
+        readFolder(view, node, priorFolder ?? folder).then(
+          (info): NodeImport => ({ node, info, priorFolder }),
+        ),
+      ];
+    }),
+  );
+
+  // 1. A newly restored non-chosen dependency whose name is already held by a live folder
+  //    stays in Trash so Undo never creates a suffixed twin of a dependency.
+  const retrash = new Set<string>();
+  const keptLive: NodeImport[] = [];
+  const heldNames = new Set(
+    liveNow.filter(({ node }) => !restoredFolders.has(node.id)).map(({ info }) => info.name),
+  );
+  for (const item of liveNow) {
+    if (
+      restoredFolders.has(item.node.id) &&
+      !chosenImport(item.info.record) &&
+      heldNames.has(item.info.name)
+    ) {
+      retrash.add(item.node.id);
+      restoredFolders.delete(item.node.id);
+      continue;
+    }
+    heldNames.add(item.info.name);
+    keptLive.push(item);
+  }
+
+  // 2. Any non-chosen live import no longer required by a live chosen import is trashed.
+  const liveByName = new Map<string, NodeImport>();
+  for (const item of keptLive) {
+    const previous = liveByName.get(item.info.name);
+    if (!previous || (!previous.info.record && item.info.record))
+      liveByName.set(item.info.name, item);
+  }
+  const liveDeps = (name: string) =>
+    Object.keys(dependenciesOf(liveByName.get(name)?.info.files ?? {}));
+  const liveMap = new Map([...liveByName].map(([name, { info }]) => [name, info]));
+  const unrequired = unrequiredImports(liveMap, liveDeps);
+
+  const cascadeDeletes: Array<{ node: TreeNode; folder: string; cause: string }> = [];
+  if (unrequired.length > 0) {
     const causes = new Map<string, string>();
-    const edges = (level: typeof held, name: string) =>
-      Object.keys(dependenciesOf(level.get(name)?.files ?? {}));
-    for (const { folder, node } of folders) {
-      const cause = removedFolders.get(node.id);
-      if (!cause) continue;
-      const deleted = byFolder.get(folder);
-      if (!deleted) continue;
-      for (const dep of reachableDependencies(deleted.name, (name) =>
-        name === deleted.name ? Object.keys(dependenciesOf(deleted.files)) : edges(held, name),
-      )) {
-        if (!causes.has(dep)) causes.set(dep, cause);
+    const firstRemoved = removedFolders.values().next().value;
+    if (firstRemoved) {
+      const priorRemoved = await Promise.all(
+        [...removedFolders].flatMap(([id, { folder, cause }]) => {
+          const node = prior.nodes.get(id);
+          return node ? [readFolder(prior, node, folder).then((info) => ({ info, cause }))] : [];
+        }),
+      );
+      const allPrior = new Map<string, LevelImport>(liveMap);
+      for (const { info } of priorRemoved) allPrior.set(info.name, info);
+      const priorDeps = (name: string) =>
+        Object.keys(dependenciesOf(allPrior.get(name)?.files ?? {}));
+      for (const { info, cause } of priorRemoved) {
+        for (const dep of reachableDependencies(info.name, (name) =>
+          name === info.name ? Object.keys(dependenciesOf(info.files)) : priorDeps(name),
+        )) {
+          if (!causes.has(dep)) causes.set(dep, cause);
+        }
       }
     }
-    const byName = new Map(folders.map(({ folder, node }) => [folder, node]));
+    for (const name of unrequired) {
+      const item = liveByName.get(name);
+      if (!item) continue;
+      if (restoredFolders.has(item.node.id)) {
+        retrash.add(item.node.id);
+        restoredFolders.delete(item.node.id);
+      } else if (firstRemoved) {
+        const cause = causes.get(name) ?? firstRemoved.cause;
+        cascadeDeletes.push({
+          node: item.node,
+          folder: item.priorFolder ?? item.info.folder,
+          cause,
+        });
+      }
+      liveByName.delete(name);
+    }
+  }
+
+  // 3. Any dependency required by a live chosen import that has no live folder is restored
+  //    from Trash (newest entry first), transitively, together with its publication.
+  const queue: string[] = [];
+  const seenRequired = new Set<string>();
+  for (const [name, { info }] of liveByName) {
+    if (!chosenImport(info.record)) continue;
+    for (const dep of reachableDependencies(name, liveDeps)) {
+      if (!liveByName.has(dep) && !seenRequired.has(dep)) {
+        seenRequired.add(dep);
+        queue.push(dep);
+      }
+    }
+  }
+
+  const toRestore: TreeNode[] = [];
+  if (queue.length > 0) {
+    const trashedByName = new Map<string, { node: TreeNode; entryId: string; deps: string[] }>();
+    for (let i = view.trash.length - 1; i >= 0; i--) {
+      const entry = view.trash[i];
+      const memberSet = entries(entry);
+      const trashedFolders = [...memberSet].flatMap((id) => {
+        const node = view.nodes.get(id);
+        if (
+          node?.kind !== "folder" ||
+          node.parent !== packagesParent ||
+          !node.trashed ||
+          node.purged
+        )
+          return [];
+        const folder = folderOf(view, node);
+        return folder ? [{ node, folder }] : [];
+      });
+      const infos = await Promise.all(
+        trashedFolders.map(({ node, folder }) =>
+          readFolder(view, node, folder, memberSet).then((info) => ({ node, info })),
+        ),
+      );
+      for (const { node, info } of infos) {
+        if (!trashedByName.has(info.name)) {
+          trashedByName.set(info.name, {
+            node,
+            entryId: entry.id,
+            deps: Object.keys(dependenciesOf(info.files)),
+          });
+        }
+      }
+    }
+    while (queue.length > 0) {
+      const dep = queue.shift() as string;
+      if (liveByName.has(dep)) continue;
+      const candidate = trashedByName.get(dep);
+      if (!candidate) continue;
+      toRestore.push(candidate.node);
+      restoredFolders.set(candidate.node.id, candidate.entryId);
+      liveByName.set(dep, {
+        node: candidate.node,
+        info: {
+          name: dep,
+          folder: "",
+          record: undefined,
+          text: "",
+          files: {},
+        },
+      });
+      for (const nextDep of candidate.deps) {
+        if (!liveByName.has(nextDep) && !seenRequired.has(nextDep)) {
+          seenRequired.add(nextDep);
+          queue.push(nextDep);
+        }
+      }
+    }
+  }
+
+  if (retrash.size > 0 || cascadeDeletes.length > 0 || toRestore.length > 0) {
     writer.transact(() => {
-      for (const name of unrequiredImports(live, (name) => edges(live, name))) {
-        const folder = live.get(name)?.folder;
-        if (!folder) continue;
-        const node = byName.get(folder);
-        if (!node || view.nodes.get(node.id)?.trashed) continue;
-        const cause = causes.get(name) ?? orphanCause;
+      for (const id of retrash) {
+        if (!writer.view(LIVE).nodes.get(id)?.trashed) writer.delete(LIVE, SYSTEM_ACTOR, id);
+      }
+      for (const { node, folder, cause } of cascadeDeletes) {
+        const currentView = writer.view(LIVE);
+        if (currentView.nodes.get(node.id)?.trashed) continue;
         writer.author(LIVE, SYSTEM_ACTOR, {
           type: "delete",
           node: node.id,
           attachedTo: cause,
           cascade: [
             node.id,
-            ...descendantsOf(view, node.id).filter((id) => !view.nodes.get(id)?.trashed),
+            ...descendantsOf(currentView, node.id).filter(
+              (id) => !currentView.nodes.get(id)?.trashed,
+            ),
           ],
         });
         removed.set(folder, cause);
       }
+      for (const node of toRestore) {
+        if (writer.view(LIVE).nodes.get(node.id)?.trashed)
+          writer.restore(LIVE, SYSTEM_ACTOR, node.id);
+      }
     });
   }
+
+  const finalView = writer.view(LIVE);
+  for (const [id, entryId] of restoredFolders) {
+    const node = finalView.nodes.get(id);
+    if (!node || node.trashed) continue;
+    const folder = folderOf(finalView, node);
+    if (folder !== undefined) restored.set(folder, entryId);
+  }
+
   return { removed, restored };
 }
