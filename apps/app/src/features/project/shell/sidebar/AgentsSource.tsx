@@ -25,7 +25,6 @@ import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles, useAgentPackageUpdates } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -43,6 +42,7 @@ import type { TreeActions } from "@/core/project-tree/tree-actions";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { AgentKindToggle } from "@/features/agents/AgentKindToggle";
 import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
 import { levelFileAt, makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
@@ -59,7 +59,6 @@ import {
 } from "@/features/agents/package-reference";
 import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
-import { cn } from "@/lib/utils";
 import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
 import { startSkillDrag } from "../../context/entry-drag/drag-session";
@@ -104,7 +103,6 @@ export function AgentsSource({
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId, "sidebar");
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
-  const registry = useDocumentSessionRegistry();
   const takeUpstream = usePackageReverts(projectId, "sidebar");
 
   const [search, setSearch] = useState("");
@@ -386,38 +384,12 @@ export function AgentsSource({
 
   const beforeList = (
     <div className="px-2 pb-1.5">
-      <fieldset
-        aria-label={t`Filter by type`}
-        className="m-0 flex items-center gap-1 rounded-md border-0 bg-ink-fill p-0.5"
-      >
-        {(
-          [
-            { id: "agent", label: t`Agents`, count: agentCount },
-            { id: "skill", label: t`Skills`, count: skillCount },
-          ] as const
-        ).map((pill) => {
-          const active = filter === pill.id;
-          return (
-            <button
-              key={pill.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(pill.id)}
-              className={cn(
-                "focus-ring flex h-6 flex-1 items-center justify-center gap-1 rounded-sm px-1.5 text-xs font-medium transition-colors",
-                active
-                  ? "bg-card text-foreground shadow-raise"
-                  : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
-              )}
-            >
-              <span>{pill.label}</span>
-              <span className="text-[11px] font-normal text-muted-foreground tabular-nums">
-                {pill.count}
-              </span>
-            </button>
-          );
-        })}
-      </fieldset>
+      <AgentKindToggle
+        value={filter}
+        onChange={setFilter}
+        agentCount={agentCount}
+        skillCount={skillCount}
+      />
     </div>
   );
 
