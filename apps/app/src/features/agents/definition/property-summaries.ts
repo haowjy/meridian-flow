@@ -42,9 +42,9 @@ export function isModelOffered(written: string, modelList: ModelList | undefined
 }
 
 export function summarizeRole(mode: string | null | undefined): { text: string; muted: boolean } {
-  if (mode === "primary") return { text: t`Primary`, muted: false };
-  if (mode === "subagent") return { text: t`Subagent`, muted: false };
-  return { text: t`Primary and subagent`, muted: true };
+  if (mode === "primary") return { text: t`In the chat picker`, muted: false };
+  if (mode === "subagent") return { text: t`Other Agents can call it`, muted: false };
+  return { text: t`Both`, muted: true };
 }
 
 export function summarizeModels(
@@ -165,8 +165,8 @@ export function summarizeAgentCard(
   const fields = reading.fields as MarsAgentFields;
   const parts: string[] = [];
 
-  if (fields.mode === "primary") parts.push(t`Primary`);
-  else if (fields.mode === "subagent") parts.push(t`Subagent`);
+  if (fields.mode === "primary") parts.push(t`In the chat picker`);
+  else if (fields.mode === "subagent") parts.push(t`Other Agents can call it`);
 
   const models = readAgentModelNames(reading);
   if (models.length === 1) {
@@ -221,10 +221,10 @@ export function summarizeSkillCard(reading: ReadableDefinitionReading): string {
   const fields = reading.fields as MarsSkillFields;
   const parts: string[] = [];
 
-  if (fields["model-invocable"]) parts.push(t`Agents can load`);
-  else parts.push(t`Manual only`);
+  if (fields["model-invocable"]) parts.push(t`Agents use it when it fits`);
+  else parts.push(t`Only when you start it`);
 
-  if (fields["user-invocable"]) parts.push(t`In / menu`);
+  if (fields["user-invocable"]) parts.push(t`You can start it with /`);
 
   const extraKeys = reading.frontmatter
     .map(([k]) => k)

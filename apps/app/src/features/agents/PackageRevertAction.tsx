@@ -11,7 +11,7 @@ export function usePackageReverts(
 ) {
   const commands = useAgentCommands(projectId, surface, documentId);
   return (pkg: PackageRef, to: RevertPackageRequest["to"], paths?: string[]) => ({
-    label: to === "saved" ? t`Discard` : t`Take upstream's`,
+    label: to === "saved" ? t`Discard` : t`Use original`,
     pending:
       commands.record(
         "agent_revert",

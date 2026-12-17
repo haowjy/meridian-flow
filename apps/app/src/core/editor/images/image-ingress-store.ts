@@ -1,5 +1,3 @@
-const NOTICE_LIFETIME_MS = 6_000;
-
 export type ImageIngressNotice = { message: string; token: number };
 
 export type ImageIngressStatus = {
@@ -21,7 +19,6 @@ const IDLE: ImageIngressStatus = Object.freeze({ dropActive: false, notice: null
 export function createImageIngressStore(): ImageIngressStore {
   const listeners = new Set<() => void>();
   let status: ImageIngressStatus = IDLE;
-  let expiry: ReturnType<typeof setTimeout> | null = null;
   let issued = 0;
 
   const publish = (next: ImageIngressStatus) => {
@@ -29,21 +26,9 @@ export function createImageIngressStore(): ImageIngressStore {
     for (const listener of listeners) listener();
   };
 
-  const cancelExpiry = () => {
-    if (expiry === null) return;
-    clearTimeout(expiry);
-    expiry = null;
-  };
-
   const refuse = (message: string) => {
-    cancelExpiry();
     issued += 1;
-    const token = issued;
-    publish({ ...status, notice: { message, token } });
-    expiry = setTimeout(() => {
-      expiry = null;
-      if (status.notice?.token === token) publish({ ...status, notice: null });
-    }, NOTICE_LIFETIME_MS);
+    publish({ ...status, notice: { message, token: issued } });
   };
 
   return {
@@ -58,11 +43,9 @@ export function createImageIngressStore(): ImageIngressStore {
     },
     refuse,
     dismiss() {
-      cancelExpiry();
       if (status.notice) publish({ ...status, notice: null });
     },
     destroy() {
-      cancelExpiry();
       listeners.clear();
       status = IDLE;
     },

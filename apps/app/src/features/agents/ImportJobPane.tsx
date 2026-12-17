@@ -35,7 +35,13 @@ export function ImportJobPane({
       ) : (
         <div className="flex flex-wrap items-center gap-2.5">
           <p role="alert" className="mr-1 text-sm text-destructive">
-            {expired ? t`Couldn't import: ZIP expired` : t`Couldn't import`}
+            {expired
+              ? job.body.title
+                ? t`Couldn't import ${job.body.title}. The .zip was cleared after an hour. Choose it again.`
+                : t`Couldn't import: the .zip was cleared after an hour. Choose it again.`
+              : job.body.title
+                ? t`Couldn't import ${job.body.title}. Try again.`
+                : t`Couldn't import. Try again.`}
           </p>
           <Button
             variant="outline"
@@ -46,7 +52,7 @@ export function ImportJobPane({
                 : commands.retry(job.id)
             }
           >
-            {expired ? <Trans>Choose ZIP again</Trans> : <Trans>Retry</Trans>}
+            {expired ? <Trans>Choose .zip again</Trans> : <Trans>Retry</Trans>}
           </Button>
           <Button variant="quiet" size="sm" onClick={() => commands.dismiss(job)}>
             <Trans>Dismiss</Trans>

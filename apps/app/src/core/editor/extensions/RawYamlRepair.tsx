@@ -1,11 +1,17 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { serializeFrontmatter, splitFrontmatter } from "@meridian/markup/frontmatter";
 import type { Editor } from "@tiptap/core";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { applyTextSplice, textSplice } from "@/core/properties/text-splice";
 import { endUndoStep } from "../editor-history";
+
+function stripFences(raw: string): string {
+  const lines = raw.split(/\r?\n/);
+  while (lines.length > 0 && /^---[ \t]*$/.test(lines[0])) lines.shift();
+  while (lines.length > 0 && /^---[ \t]*$/.test(lines[lines.length - 1])) lines.pop();
+  return lines.filter((line) => !/^---[ \t]*$/.test(line)).join("\n");
+}
 
 export function RawYamlRepair({
   editor,
@@ -20,11 +26,13 @@ export function RawYamlRepair({
 }) {
   const [draft, setDraft] = useState<{ base: string; text: string }>();
   const value = draft?.text ?? text;
-  const hasFence = Boolean(splitFrontmatter(serializeFrontmatter(value)).body);
   return (
     <div className="min-w-0 space-y-2">
       <p className="text-xs text-destructive">
-        <Trans>These properties contain unreadable YAML.</Trans>
+        <Trans>
+          These properties can't be read. The rest of the file is safe. Fix them here, or delete the
+          broken lines.
+        </Trans>
       </p>
       <textarea
         aria-label={t`Properties YAML`}
@@ -40,14 +48,13 @@ export function RawYamlRepair({
           type="button"
           size="xs"
           variant="outline"
-          disabled={!draft || hasFence}
+          disabled={!draft}
           onClick={() => {
             const pos = getPos();
             if (pos === undefined || !draft || !editor.isEditable) return;
             const current = editor.state.doc.nodeAt(pos);
             if (current?.type.name !== "frontmatter") return;
-            const next = applyTextSplice(draft.base, draft.text, current.textContent);
-            if (splitFrontmatter(serializeFrontmatter(next)).body) return;
+            const next = stripFences(applyTextSplice(draft.base, draft.text, current.textContent));
             const { from, to, insert } = textSplice(current.textContent, next);
             endUndoStep(editor.state);
             editor.view.dispatch(
@@ -61,13 +68,8 @@ export function RawYamlRepair({
             setDraft(undefined);
           }}
         >
-          <Trans>Apply YAML</Trans>
+          <Trans>Apply changes</Trans>
         </Button>
-      )}
-      {hasFence && (
-        <p className="text-xs text-muted-foreground">
-          <Trans>Leave the opening and closing fences out of Properties.</Trans>
-        </p>
       )}
     </div>
   );

@@ -23,7 +23,6 @@ import { useWorks } from "@/client/query/useWorks";
 import { ActionNotice } from "@/components/app/ActionNotice";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
-import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
 import { getCommentDisplay } from "@/core/editor/comments";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
@@ -701,6 +700,8 @@ function ActiveSessionEditorView({
                   <DocumentBottomNoticeSlotHost />
                   {editorComments.deleted ? (
                     <ActionNotice
+                      look="pill"
+                      autoDismiss
                       sentence={t`Comment deleted`}
                       action={{
                         label: t`Undo`,
@@ -708,7 +709,6 @@ function ActiveSessionEditorView({
                         pending: editorComments.undoPending,
                       }}
                       onDismiss={() => editorComments.setDeleted(null)}
-                      className={cn(dropdownPanelClass, "pointer-events-auto")}
                     />
                   ) : null}
                 </>
