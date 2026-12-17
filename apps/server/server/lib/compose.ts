@@ -18,6 +18,9 @@ import type { Database } from "@meridian/database";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
+import curatedMarketplaceEntries from "../../../../tools/marketplace/curated.json" with {
+  type: "json",
+};
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
 import {
@@ -114,6 +117,7 @@ import {
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  type CuratedSeedEntry,
   checkPackageUpdates,
   createAgentCommandHistory,
   createAgentCommands,
@@ -122,11 +126,16 @@ import {
   createDrizzleMarketplaceStore,
   createDrizzlePackageStore,
   createGithubPackageFetcher,
+  createMarketplaceCatalog,
+  createMarketplacePublisher,
   createPackageLevels,
   createPackageSourceRouter,
   createPackageWorkspace,
   createStoredPackageFetcher,
   createWritingPackInstaller,
+  type MarketplaceCatalog,
+  type MarketplacePublisher,
+  type MarketplaceStore,
   type PackageAction,
   type PackageFetcher,
   type PackageStoreEvent,
@@ -134,6 +143,8 @@ import {
   type PackageWorkspace,
   readUploadedPackage,
   reconcilePackageTrash,
+  type SeedCuratedResult,
+  seedCuratedPackages,
 } from "../domains/packages/index.js";
 import {
   type AccountSettingsRepository,
@@ -406,6 +417,15 @@ export type AppServices = {
       request: UpdateImportRequest,
       runWrite: ImportWrite<PackageAction<UpdateImportResponse>>,
     ): Promise<PackageAction<UpdateImportResponse>>;
+  };
+  marketplace: {
+    adminToken: string | undefined;
+    listCatalog: MarketplaceCatalog["listCatalog"];
+    getPackageDetail: MarketplaceCatalog["getPackageDetail"];
+    publishTree: MarketplacePublisher["publishTree"];
+    syncFromGithub: MarketplacePublisher["syncFromGithub"];
+    updatePackage: MarketplaceStore["updatePackage"];
+    seedCurated(): Promise<SeedCuratedResult>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -902,6 +922,33 @@ export async function createProductionApp(input: {
     store: packageStore,
     github: updatePackageFetcher,
   });
+  const marketplaceCatalog = createMarketplaceCatalog(marketplaceStore);
+  const marketplacePublisher = createMarketplacePublisher({
+    packageStore,
+    marketplaceStore,
+    githubFetcher: updatePackageFetcher,
+  });
+  const marketplace: AppServices["marketplace"] = {
+    adminToken: environment.FLOW_MARKETPLACE_ADMIN_TOKEN,
+    listCatalog: marketplaceCatalog.listCatalog,
+    getPackageDetail: marketplaceCatalog.getPackageDetail,
+    publishTree: marketplacePublisher.publishTree,
+    syncFromGithub: marketplacePublisher.syncFromGithub,
+    updatePackage: (slug, patch) => marketplaceStore.updatePackage(slug, patch),
+    seedCurated: () =>
+      seedCuratedPackages({
+        entries: curatedMarketplaceEntries as readonly CuratedSeedEntry[],
+        marketplaceStore,
+        publisher: marketplacePublisher,
+        onError: (slug, error) =>
+          emitEvent(eventSink, {
+            level: "error",
+            source: "agent.marketplace",
+            name: "seed.failed",
+            payload: { slug, ...unknownToEventPayload(error) },
+          }),
+      }),
+  };
   const agentFilesWrite =
     (label: string, userId: string, request: Pick<UpdateImportRequest, "level" | "projectId">) =>
     <T>(operation: () => Promise<T>) =>
@@ -1717,6 +1764,7 @@ export async function createProductionApp(input: {
       );
     },
     agentImports,
+    marketplace,
     eventSink,
     eventQuery: input.eventQuery,
     accountSettings,

@@ -218,6 +218,13 @@ Import, dependency, baseline and Update behavior lives in
   dependencies.
 
 
+### Curated marketplace publishing and seeding
+
+- Every published marketplace version's tree must install via `importSource(tree)` with no hint: refuse `inspectTree(files).kind === "marketplace"` at publish/sync time rather than letting installs guess `local[0]`.
+- Direct ZIP publishes (`packages.meridian-flow.com/<slug>`) refuse non-empty `dropped` entries and cannot target an existing `github.com/*` mirror.
+- Manifest `[dependencies]` naming an existing curated package by anything other than `https://${canonicalId}` are refused at publish/sync time so Mars never sees two sources for one package name; uncurated GitHub dependencies warn only.
+- Admin publish/patch routes return `404` when `FLOW_MARKETPLACE_ADMIN_TOKEN` is unset and compare bearer tokens with `crypto.timingSafeEqual`. `seedCuratedPackages` calls the domain service directly (skipping slugs that already have a version) and logs failures without throwing.
+
 ### Agent models
 
 Use Flow's offered models, not Mars CLI routing or user overlays. Glob

@@ -1,0 +1,70 @@
+import { adminPublishResponseSchema } from "@meridian/contracts/agents";
+import { usageError } from "../../core/cli-error";
+import { type CommandSpec, requirePositional, stringOption } from "../../core/command";
+import { jsonResponse } from "../../core/session";
+import {
+  formatPublishResult,
+  marketplaceCatalogOptions,
+  readAdminToken,
+  readCatalogOptions,
+} from "./shared";
+
+function inferSlugFromGithubUrl(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw usageError(`Not a valid URL: ${rawUrl}`);
+  }
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  const repo = segments[1]?.replace(/\.git$/i, "").toLowerCase();
+  if (!repo) throw usageError(`Cannot infer --slug from ${rawUrl}; pass --slug explicitly.`);
+  return repo;
+}
+
+export const marketplaceSyncCommand: CommandSpec = {
+  path: ["marketplace", "sync"],
+  summary: "Sync a GitHub repository into the curated marketplace",
+  args: "<github-url>",
+  route: "POST /api/agents/marketplace/admin/publish",
+  options: {
+    slug: { type: "string", description: "Package slug (defaults to lowercase repo name)" },
+    ref: {
+      type: "string",
+      description: "Git tag, branch, or commit SHA (defaults to newest semver tag)",
+    },
+    subpath: { type: "string", description: "Subdirectory inside the repository" },
+    version: { type: "string", description: "Explicit strict semver version without leading v" },
+    ...marketplaceCatalogOptions,
+  },
+  examples: [
+    "./mf marketplace sync https://github.com/haowjy/creative-writing-skills",
+    "./mf marketplace sync https://github.com/haowjy/creative-writing-skills --ref v0.12.7",
+  ],
+  async run(ctx) {
+    const githubUrl = requirePositional(ctx, 0, "<github-url>");
+    const slug = stringOption(ctx, "slug") ?? inferSlugFromGithubUrl(githubUrl);
+    const ref = stringOption(ctx, "ref");
+    const subpath = stringOption(ctx, "subpath");
+    const version = stringOption(ctx, "version");
+    const token = readAdminToken(ctx);
+
+    const payload = {
+      slug,
+      githubUrl,
+      ...(ref !== undefined ? { ref } : {}),
+      ...(subpath !== undefined ? { subpath } : {}),
+      ...(version !== undefined ? { version } : {}),
+      ...readCatalogOptions(ctx),
+    };
+
+    const session = await ctx.session();
+    const result = await session.request("POST", "/api/agents/marketplace/admin/publish", payload, {
+      timeoutMs: 120_000,
+      headers: { authorization: `Bearer ${token}` },
+      decode: jsonResponse(adminPublishResponseSchema),
+    });
+
+    ctx.out.result(result, formatPublishResult);
+  },
+};

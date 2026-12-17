@@ -1078,6 +1078,9 @@ importers:
       '@meridian/thread-client':
         specifier: workspace:*
         version: link:../../packages/thread-client
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       loro-crdt:
         specifier: 'catalog:'
         version: 1.18.0

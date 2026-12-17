@@ -53,6 +53,20 @@ export {
   parsePackageSource,
 } from "./domain/import/package-source.js";
 export { checkPackageUpdates } from "./domain/import/package-updates.js";
+export {
+  createMarketplaceCatalog,
+  type MarketplaceCatalog,
+} from "./domain/marketplace-catalog.js";
+export {
+  createMarketplacePublisher,
+  isStrictSemver,
+  isValidMarketplaceSlug,
+  type MarketplacePublisher,
+  type MarketplacePublishRefusalCode,
+  type MarketplacePublishResult,
+  type PublishTreeInput,
+  type SyncFromGithubInput,
+} from "./domain/marketplace-publish.js";
 export type { PackageAction } from "./domain/package-inverse.js";
 export { createPackageLevels } from "./domain/package-levels.js";
 export {
@@ -66,6 +80,11 @@ export {
   computeTreeDigest,
 } from "./domain/package-tree-digest.js";
 export { createPackageWorkspace, type PackageWorkspace } from "./domain/package-workspace.js";
+export {
+  type CuratedSeedEntry,
+  type SeedCuratedResult,
+  seedCuratedPackages,
+} from "./domain/seed-curated-packages.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export {
   createStoredPackageFetcher,

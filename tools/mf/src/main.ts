@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { apiGroup } from "./commands/api";
 import { docGroup } from "./commands/doc";
 import { logGroup } from "./commands/log";
+import { marketplaceGroup } from "./commands/marketplace";
 import { mockGroup } from "./commands/mock";
 import { packageGroup } from "./commands/package";
 import { projectGroup } from "./commands/project";
@@ -29,6 +30,7 @@ export const GROUPS: readonly CommandGroup[] = [
   seedGroup,
   apiGroup,
   packageGroup,
+  marketplaceGroup,
 ];
 
 export const COMMANDS: readonly CommandSpec[] = GROUPS.flatMap((group) => group.commands);
