@@ -647,6 +647,21 @@ function buildDecorations(
         decorations.push(
           Decoration.inline(from, to, { class: `meridian-review-ins${tone}` }, { blockId }),
         );
+      // Marks split an added run into several elements; only its first and last letters round.
+      const draft = words.map((part) => (part.kind === "removed" ? "" : part.text)).join("");
+      for (const [from, to] of spans) {
+        const run = draft.slice(from, to);
+        if (!run) continue;
+        const first = graphemes.segment(run).containing(0)?.segment.length ?? 1;
+        const last = graphemes.segment(run).containing(run.length - 1)?.index ?? run.length - 1;
+        const edges: [number, number, string][] = [
+          [from, from + first, "meridian-review-ins-start"],
+          [from + last, to, "meridian-review-ins-end"],
+        ];
+        for (const [start, end, edge] of edges)
+          for (const [a, b] of textRanges(atOffset, [[start, end]]))
+            decorations.push(Decoration.inline(a, b, { class: edge }, { blockId }));
+      }
 
       if (inlinePara && paragraph.kind === "edited") {
         let offset = 0;
