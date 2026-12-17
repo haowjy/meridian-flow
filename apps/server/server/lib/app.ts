@@ -112,7 +112,7 @@ async function createAppServices(): Promise<AppServices> {
       {
         name: "curated-sync",
         delayMs: CURATED_SYNC_INTERVAL_MS,
-        run: async () => (await app.marketplace.syncCurated()).published.length,
+        run: async (signal) => (await app.marketplace.syncCurated(signal)).published.length,
       },
     ],
     eventSink,

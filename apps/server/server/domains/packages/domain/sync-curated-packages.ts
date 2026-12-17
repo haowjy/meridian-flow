@@ -23,27 +23,32 @@ export async function syncCuratedPackages(input: {
   entries: readonly CuratedPackageEntry[];
   publisher: MarketplacePublisher;
   onError: (slug: string, error: unknown) => void;
+  stop: AbortSignal;
 }): Promise<SyncCuratedResult> {
-  const { entries, publisher, onError } = input;
+  const { entries, publisher, onError, stop } = input;
   const published: string[] = [];
   const upToDate: string[] = [];
   const failed: string[] = [];
 
   for (const entry of entries) {
+    if (stop.aborted) break;
     try {
-      const result = await publisher.syncFromGithub({
-        slug: entry.slug,
-        githubUrl: entry.githubUrl,
-        catalog: {
-          title: entry.title,
-          summary: entry.summary,
-          ...(entry.description !== undefined ? { description: entry.description } : {}),
-          category: entry.category,
-          authorName: entry.authorName,
-          ...(entry.listed !== undefined ? { listed: entry.listed } : {}),
-          ...(entry.sortOrder !== undefined ? { sortOrder: entry.sortOrder } : {}),
+      const result = await publisher.syncFromGithub(
+        {
+          slug: entry.slug,
+          githubUrl: entry.githubUrl,
+          catalog: {
+            title: entry.title,
+            summary: entry.summary,
+            ...(entry.description !== undefined ? { description: entry.description } : {}),
+            category: entry.category,
+            authorName: entry.authorName,
+            ...(entry.listed !== undefined ? { listed: entry.listed } : {}),
+            ...(entry.sortOrder !== undefined ? { sortOrder: entry.sortOrder } : {}),
+          },
         },
-      });
+        stop,
+      );
 
       if (result.status === "published") {
         if (result.created) published.push(entry.slug);
@@ -53,6 +58,7 @@ export async function syncCuratedPackages(input: {
         onError(entry.slug, new Error(`${result.code}: ${result.message}`));
       }
     } catch (error) {
+      if (stop.aborted) break;
       failed.push(entry.slug);
       onError(entry.slug, error);
     }

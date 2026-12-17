@@ -419,7 +419,7 @@ export type AppServices = {
   marketplace: {
     adminToken: string | undefined;
     syncFromGithub: MarketplacePublisher["syncFromGithub"];
-    syncCurated(): Promise<SyncCuratedResult>;
+    syncCurated(stop: AbortSignal): Promise<SyncCuratedResult>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -926,8 +926,9 @@ export async function createProductionApp(input: {
   const marketplace: AppServices["marketplace"] = {
     adminToken: environment.FLOW_MARKETPLACE_ADMIN_TOKEN,
     syncFromGithub: marketplacePublisher.syncFromGithub,
-    syncCurated: () =>
+    syncCurated: (stop) =>
       syncCuratedPackages({
+        stop,
         entries: curatedMarketplaceEntries as readonly CuratedPackageEntry[],
         publisher: marketplacePublisher,
         onError: (slug, error) =>

@@ -171,7 +171,10 @@ export function createMarketplacePublisher(input: {
   const { packageStore, marketplaceStore, githubFetcher } = input;
 
   return {
-    async syncFromGithub(request: SyncFromGithubInput): Promise<MarketplacePublishResult> {
+    async syncFromGithub(
+      request: SyncFromGithubInput,
+      stop?: AbortSignal,
+    ): Promise<MarketplacePublishResult> {
       if (!isValidMarketplaceSlug(request.slug)) {
         return {
           status: "refused",
@@ -217,7 +220,7 @@ export function createMarketplacePublisher(input: {
           };
         }
 
-        const budget = createFetchBudget();
+        const budget = createFetchBudget(undefined, undefined, stop);
         const tags = await githubFetcher.listTags(repoUrl, budget);
 
         let commit: string;

@@ -34,6 +34,7 @@ export type ApiStartupEnv = {
   WORKOS_CLIENT_ID: string;
   WORKOS_COOKIE_PASSWORD?: string;
   MCP_TOKEN_KEY?: string;
+  FLOW_GITHUB_TOKEN?: string;
   API_REPLICA_COUNT?: number;
   DURABLE_EVENT_BACKEND: string;
 };
@@ -142,6 +143,12 @@ export function evaluateApiStartupGuards(config: ApiStartupEnv): StartupGuardOut
       config.WORKOS_COOKIE_PASSWORD,
       "required for sealed session cookies in production.",
     );
+    requireValue(
+      errors,
+      "FLOW_GITHUB_TOKEN",
+      config.FLOW_GITHUB_TOKEN,
+      "required in production: shared egress IPs can exhaust GitHub's unauthenticated limit, which package imports and the curated sync rely on.",
+    );
   }
 
   const replicaCount = config.API_REPLICA_COUNT ?? null;
@@ -181,6 +188,7 @@ export async function assertApiStartupGuards(): Promise<StartupGuardOutcome> {
     WORKOS_CLIENT_ID: env.WORKOS_CLIENT_ID,
     WORKOS_COOKIE_PASSWORD: env.WORKOS_COOKIE_PASSWORD,
     MCP_TOKEN_KEY: process.env.MCP_TOKEN_KEY,
+    FLOW_GITHUB_TOKEN: process.env.FLOW_GITHUB_TOKEN,
     API_REPLICA_COUNT: process.env.API_REPLICA_COUNT
       ? Number(process.env.API_REPLICA_COUNT)
       : undefined,
