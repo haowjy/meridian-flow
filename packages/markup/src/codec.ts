@@ -399,13 +399,9 @@ function buildMarkupCodec(
       const ctx = withRuntime<SerializeContext>({ schema, links }, runtime);
       const hasFrontmatter = blockList[0]?.type.name === "frontmatter";
       const entries = serializeNestedBlocks(blockList, ctx, false);
-      if (
-        hasFrontmatter &&
-        (entries.length === 1 ||
-          (entries.length === 2 && entries[1].body === EMPTY_PARAGRAPH_SENTINEL))
-      ) {
-        return `${entries[0].body}\n\n`;
-      }
+      // A caret line the editor adds after a final fence is not file text.
+      while (entries.length > 1 && entries.at(-1)?.body === EMPTY_PARAGRAPH_SENTINEL) entries.pop();
+      if (hasFrontmatter && entries.length === 1) return `${entries[0].body}\n\n`;
       const result = entries.map((entry) => entry.gap + entry.body).join("");
       if (result.replace(/\s/g, "").length === 0) return "";
       if (!hasFrontmatter && frontmatterCodec && splitFrontmatter(result).frontmatter)
