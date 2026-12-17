@@ -1,0 +1,33 @@
+app = "meridian-flow-db-staging"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+# Give Postgres time to checkpoint and flush WAL on SIGTERM.
+kill_timeout = "30s"
+
+# Do not override CMD or entrypoint: tools/postgres/Dockerfile sets shared_preload_libraries=pg_bigm
+# and runs the WAL-G backup scheduler alongside Postgres.
+[env]
+  POSTGRES_DB = "meridian"
+  AWS_REGION = "auto"
+  AWS_S3_FORCE_PATH_STYLE = "true"
+  AWS_REQUEST_CHECKSUM_CALCULATION = "WHEN_REQUIRED"
+  AWS_RESPONSE_CHECKSUM_VALIDATION = "WHEN_REQUIRED"
+
+[[mounts]]
+  source = "pg_data"
+  destination = "/var/lib/postgresql"
+  initial_size = "10gb"
+  auto_extend_size_threshold = 80
+  auto_extend_size_increment = "5gb"
+  auto_extend_size_limit = "50gb"
+
+[checks.pg]
+  type = "tcp"
+  port = 5432
+  interval = "15s"
+  timeout = "5s"
+  grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1gb"

@@ -151,5 +151,5 @@ GitHub Actions: full CI gates the staging deploy.
 The staging ingress gives app and API a common origin; Pages is separate.
 
 - Kind: external
-- Paths: `.github/workflows/deploy-staging.yml`, `tools/deploy/smoke-check.sh`, `tools/deploy/ingress/Caddyfile`
+- Paths: `.github/workflows/deploy.yml`, `tools/deploy/smoke-check.sh`, `tools/deploy/ingress/Caddyfile`
 - Docs: [deploy runbook](../../docs/deploy/runbook.md)

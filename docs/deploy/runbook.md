@@ -1,241 +1,352 @@
-# Stand up staging on Railway and Cloudflare Pages
+# Stand up staging and production on Fly.io and Cloudflare
 
-For the owner, once. Afterwards every push to `main` deploys by itself
-([`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)). The target shape is in the KB's
-[hosting page](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md); this is
-the staging slice of it: four Railway services, a static landing site on Cloudflare Pages, and uploaded files in a
-Cloudflare R2 bucket. Access protects both hostnames.
+For the owner, once per environment. Staging comes first and validates the full Fly.io shape;
+production waits until staging passes every acceptance check below. Afterwards, pushes to `main`
+deploy changed services to staging automatically, and production promotes staging's exact image
+digests by manual dispatch ([`deploy.yml`](../../.github/workflows/deploy.yml)).
 
 ```text
-browser ─▶ Cloudflare (Access, adds X-Meridian-Origin-Auth) ─▶ ingress (Caddy) ─┬─▶ app      /, /api/auth/callback
-                                                                                ├─▶ server   /api/*, /ws/*
-                                                postgres (private) ◀─ server
-browser ─▶ Cloudflare (Access) ─▶ Pages (www)
-browser, model providers ─▶ R2 bucket (signed links the server issues)
+browser ─▶ Cloudflare (SSL Full strict, adds X-Meridian-Origin-Auth; Access on staging)
+             └─▶ meridian-flow-ingress[-staging] (Caddy, only public app)
+                   ├─▶ meridian-flow-app[-staging].internal:3000     /, /api/auth/callback
+                   └─▶ meridian-flow-server[-staging].internal:4000  /api/*, /ws/*, /mcp, /.well-known/oauth-protected-resource*
+                         └─▶ meridian-flow-db[-staging].internal:5432  (Postgres 19 + pg_bigm + WAL-G → R2 backups bucket)
+browser ─▶ Cloudflare Pages (www)
+browser, model providers ─▶ R2 uploads bucket (signed links the server issues)
 ```
 
-Production does not exist yet: no workflow deploys to it, and nothing here promotes a staging build.
-Only Railway’s `ingress` gets a public domain. The landing hostname is a Pages custom domain (step 4).
+Only `meridian-flow-ingress[-staging]` gets public IP addresses. `app`, `server`, and `db` have
+no public IPs and are reachable only over Fly's 6PN private network (`.internal`). App configs
+live in [`fly/staging/`](../../fly/staging/) and [`fly/production/`](../../fly/production/).
 
-## 1. Railway project
+Substitute `<env>` (`staging` or `production`), `<suffix>` (`-staging` for staging, empty for
+production), `<host>` (e.g. `staging.meridian-flow.com` or `studio.meridian-flow.com`), and
+`<www host>` (e.g. `www-staging.meridian-flow.com` or `www.meridian-flow.com`).
 
-1. Create a project with an environment named `staging`. Connect nothing to GitHub except `postgres` (step 3).
-2. Create the services `server`, `app`, `ingress` as **empty services** (the workflow uploads their code) and `postgres`.
-   The workflow addresses them by these names.
-3. For `server`, `app`, `ingress`, set the service variable `RAILWAY_DOCKERFILE_PATH`:
+## 1. Fly.io apps, volume, IPs, and certificate
 
-   | Service | `RAILWAY_DOCKERFILE_PATH` |
-   |---|---|
-   | `server` | `apps/server/Dockerfile` |
-   | `app` | `apps/app/Dockerfile` |
-   | `ingress` | `tools/deploy/ingress/Dockerfile` |
+All apps live in Fly org `personal`, region `iad`.
 
-4. `server` only, in its settings: **Pre-deploy command** `node /app/migrate.mjs`, and **draining seconds** 30
-   (Railway's default is 0). The pre-deploy command applies the schema baseline with the service's `DATABASE_URL`
-   before the new server starts; the deploy stops if it fails. Without it the server boots against an empty
-   database. `server` has no volume: uploaded files live in R2 (step 4a).
-5. Run a **single replica** of `server` (see the hosting page: it holds the Postgres `LISTEN` session and Loro rooms).
+```bash
+for svc in db server app ingress; do
+  fly apps create "meridian-flow-${svc}<suffix>" --org personal
+done
+```
 
-## 2. Postgres
+### Database volume
 
-`postgres` is our image, not Railway's template: stock Postgres lacks `pg_bigm`
-([why](./README.md#production-postgres-needs-the-pg_bigm-image)).
+Create one 10 GB volume in `iad` with daily snapshots retained for 5 days (Fly keeps the first
+10 GB of snapshots free; auto-extend is configured in `fly/<env>/db.toml`):
 
-1. Source: this GitHub repository, branch `main`, **root directory** `tools/postgres`, watch path `/tools/postgres/**`
-   (so only a change to the image redeploys it).
-2. Variables: `POSTGRES_PASSWORD` (random), `POSTGRES_DB=meridian`. No `PGDATA`: the image uses the Postgres 18+ layout, as in dev
-   ([`tools/postgres`](../../tools/postgres/Dockerfile)).
-3. Volume mounted at `/var/lib/postgresql` (not `.../data`). Do not set a start command: it would replace the image's
-   `shared_preload_libraries=pg_bigm` flag.
-4. After the first deploy, check from the Railway shell or `railway connect`:
-   `select name from pg_available_extensions where name in ('pg_bigm','btree_gin','pg_trgm')` returns three rows and
-   `show shared_preload_libraries` includes `pg_bigm`.
+```bash
+fly volumes create pg_data \
+  --app "meridian-flow-db<suffix>" \
+  --region iad \
+  --size 10 \
+  --snapshot-retention 5 \
+  --yes
+```
 
-There is no backup or recovery for this database yet, which is fine while staging holds nothing worth keeping.
+### Public IPs and TLS certificate (ingress only)
 
-## 3. Service variables
+Allocate a shared IPv4 (free) and a dedicated IPv6 (free) on `ingress` only, then register the
+custom hostname:
 
-Reference another service's variable with Railway's `${{service.VAR}}` syntax. `*.railway.internal` names are
-Railway's private network. If a service does not answer on it, add `HOST=::` to that service (the private network
-may be IPv6-only).
+```bash
+fly ips allocate-v4 --shared --app "meridian-flow-ingress<suffix>"
+fly ips allocate-v6 --app "meridian-flow-ingress<suffix>"
+fly certs add "<host>" --app "meridian-flow-ingress<suffix>"
+fly certs show "<host>" --app "meridian-flow-ingress<suffix>"
+```
 
-| Service | Variable | Value |
-|---|---|---|
-| `server` | `APP_ENV` | `staging` |
-| | `DB_RESET_ON_BASELINE_CHANGE` | `1` on the staging server only; lets pre-deploy reset the app schemas when the image's baseline changes |
-| | `PORT` | `4000` |
-| | `DATABASE_URL` | `postgresql://postgres:${{postgres.POSTGRES_PASSWORD}}@postgres.railway.internal:5432/meridian` (direct, never a pooler) |
-| | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID` | the **WorkOS staging environment's** keys (step 5) |
-| | `WORKOS_COOKIE_PASSWORD` | `openssl rand -base64 32` |
-| | `WORKOS_REDIRECT_URI` | `https://<staging host>/api/auth/callback` |
-| | `MCP_TOKEN_KEY` | `openssl rand -base64 32` |
-| | `OBJECT_STORE_PROVIDER` | `s3` |
-| | `S3_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` |
-| | `S3_BUCKET` | the environment's bucket (step 4a) |
-| | `S3_REGION` | `auto` |
-| | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the bucket's API token (step 4a): its id, and the SHA-256 hex of its value |
-| | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
-| | `FLOW_DEEPINFRA_API_KEY` | **required**: DeepInfra serves the default model `deepseek-flash`, and the production server **refuses to start** without the default model's host key (no mock fallback) |
-| | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | other model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
-| | `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | web search & fetch fallback keys (`FLOW_DEEPSEEK_API_KEY` also enables DeepSeek search); optional `FLOW_WEB_SEARCH_PROVIDERS` and `FLOW_WEB_FETCH_FALLBACKS` override provider order |
-| `app` | `APP_ENV` | `staging` |
-| | `PORT` | `3000` |
-| | `MERIDIAN_API_ORIGIN` | `http://server.railway.internal:4000` |
-| | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI` | same values as `server` |
-| | `MERIDIAN_WWW_ORIGIN` | leave unset until the landing page is live ([order](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live)) |
-| | `OBJECT_STORE_PROVIDER`, `S3_ENDPOINT`, `S3_REGION` | same values as `server`: the page's `img-src` lists the bucket's origin from them ([why](README.md#object-store-variables-on-the-app-service-too)); no keys |
-| `ingress` | `PORT` | `8080` |
-| | `APP_UPSTREAM` | `app.railway.internal:3000` |
-| | `SERVER_UPSTREAM` | `server.railway.internal:4000` |
-| | `INGRESS_ORIGIN_SECRET` | **required**: `openssl rand -base64 32` (step 4). While it is unset, every request gets a 503 naming it |
+Note the IPv4, IPv6, and `_fly-ownership.<host>` TXT value printed by `fly certs show` for
+step 4 (Cloudflare DNS). Verify that `db`, `server`, and `app` have **no** public IPs:
 
-The reset is for disposable staging data only. It requires `APP_ENV=staging`
-and `DB_RESET_ON_BASELINE_CHANGE=1`. When the installed history differs from
-the image's baseline, pre-deploy resets the `public` and `drizzle` schemas and
-installs the baseline in one transaction. Files in the bucket for wiped rows are
-left as orphans. After a wipe, clear the staging site's data in testers' browsers
-before reopening it: browser storage can push pre-wipe content back to staging.
+```bash
+for svc in db server app; do
+  fly ips list --app "meridian-flow-${svc}<suffix>"
+done
+```
 
-The staging workflow runs one deploy at a time; do not overlap it with a manual
-server deploy. Remove the reset code and variable when add-only migrations start.
-Never set the variable in production.
+Each must print no allocated addresses.
 
-The workflow sets `MERIDIAN_RELEASE` on each Railway service it deploys: for `server` and `app` it is baked into the
-bundle before `railway up` and reported by the live service; for `ingress` it is recorded after `railway up` succeeds.
+## 2. R2 buckets and Healthchecks.io
+
+Create two separate R2 buckets per environment so a leaked upload credential cannot read database
+backups and a staging key cannot touch production:
+
+1. **Uploads bucket** (`meridian-flow-<env>`):
+   ```bash
+   cf r2 buckets create --name "meridian-flow-<env>" --location-hint enam
+   ```
+   - Create an R2 API token scoped to **this bucket only** with **Object Read & Write**.
+     Record its S3 access key (token ID) and S3 secret key (SHA-256 hex of the token value).
+   - Add a bucket CORS rule allowing `PUT`, `GET`, and `HEAD` from `https://<host>` with header
+     `Content-Type`, exposing `ETag`, max age `3600`. Without it, browser uploads fail with an
+     unreadable error because R2 omits CORS headers on refusals.
+   - Add a lifecycle rule deleting objects under `incoming/` after 2 days (unsealed uploads).
+   - Verify before pointing the server at it:
+     ```bash
+     S3_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com" \
+     S3_BUCKET="meridian-flow-<env>" S3_REGION=auto \
+     S3_ACCESS_KEY="<key>" S3_SECRET_KEY="<secret>" \
+     PROBE_ORIGIN="https://<host>" \
+     pnpm test:probes direct-put
+     ```
+
+2. **Backups bucket** (`meridian-flow-backups-<env>`):
+   ```bash
+   cf r2 buckets create --name "meridian-flow-backups-<env>" --location-hint enam
+   ```
+   - Create a **separate** R2 API token scoped to this backups bucket only with **Object Read &
+     Write**. Never reuse the uploads token.
+
+3. **Healthchecks.io checks** (3 checks per environment, free tier holds up to 20):
+   - `meridian-flow-<env>-wal-archive`: period 5 min, grace 15 min (`HEALTHCHECK_ARCHIVE_URL`)
+   - `meridian-flow-<env>-base-backup`: period 24 h, grace 2 h (`HEALTHCHECK_BACKUP_URL`)
+   - `meridian-flow-<env>-restore-drill`: period 7 d, grace 6 h (`HEALTHCHECK_DRILL_URL`)
+
+## 3. Secrets per Fly app
+
+Non-secret configuration (`PORT`, `HOST=::`, `APP_ENV`, `.internal` upstreams, `POSTGRES_DB`,
+R2 SDK flags, `API_REPLICA_COUNT=1`, and staging's `DB_RESET_ON_BASELINE_CHANGE=1`) lives in
+`fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before the
+first deploy (so the first deploy boots with all secrets present).
+
+### `meridian-flow-db<suffix>`
+
+```bash
+fly secrets set --stage --app "meridian-flow-db<suffix>" \
+  POSTGRES_PASSWORD="$(openssl rand -base64 24 | tr -d '/+=')" \
+  WALG_S3_PREFIX="s3://meridian-flow-backups-<env>/pg" \
+  AWS_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com" \
+  AWS_ACCESS_KEY_ID="<backups-r2-access-key>" \
+  AWS_SECRET_ACCESS_KEY="<backups-r2-secret-key>" \
+  HEALTHCHECK_ARCHIVE_URL="https://hc-ping.com/<archive-uuid>" \
+  HEALTHCHECK_BACKUP_URL="https://hc-ping.com/<backup-uuid>" \
+  HEALTHCHECK_DRILL_URL="https://hc-ping.com/<drill-uuid>"
+```
+
+Record `POSTGRES_PASSWORD` for the server's `DATABASE_URL` below. Non-secret WAL-G/R2 settings
+(`AWS_REGION=auto`, `AWS_S3_FORCE_PATH_STYLE=true`, `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`,
+`AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED`) are already in `fly/<env>/db.toml`.
+
+### `meridian-flow-server<suffix>`
+
+Generate `SECRETS_SEALING_KEY` once per environment (`openssl rand -base64 32`) and **store a
+copy outside Fly and R2** (e.g. in your password manager). It seals writers' MCP connection
+tokens, own provider API keys (via a derived subkey), and Flow MCP bearer tokens. Losing or
+rotating it makes every stored API key and MCP token unreadable, forcing every writer to re-enter
+their keys and reconnect MCP.
+
+| Secret | Value / notes |
+|---|---|
+| `DATABASE_URL` | `postgresql://postgres:<POSTGRES_PASSWORD>@meridian-flow-db<suffix>.internal:5432/meridian` (direct over 6PN, never a pooler) |
+| `WORKOS_API_KEY`, `WORKOS_CLIENT_ID` | Matching WorkOS environment (`sk_test_` allowed only when `APP_ENV=staging`) |
+| `WORKOS_COOKIE_PASSWORD` | `openssl rand -base64 32` (same value on `app`) |
+| `WORKOS_REDIRECT_URI` | `https://<host>/api/auth/callback` (same value on `app`) |
+| `WORKOS_AUTHKIT_DOMAIN` | WorkOS AuthKit domain for MCP OAuth JWT verification (e.g. `<slug>.authkit.app`) |
+| `SECRETS_SEALING_KEY` | `openssl rand -base64 32` — **save outside Fly and R2** |
+| `FLOW_GITHUB_TOKEN` | **Required in staging and production** (`NODE_ENV=production` startup guard): public-repositories-only token for writing-pack and agent-package GitHub API reads |
+| `FLOW_DEEPINFRA_API_KEY` | **Required**: serves `deepseek-flash` (default and summarizer model); server refuses to start without it |
+| `FLOW_ANTHROPIC_API_KEY`, `FLOW_OPENAI_API_KEY`, `FLOW_GEMINI_API_KEY`, `FLOW_DEEPSEEK_API_KEY` | Other model provider keys as enabled |
+| `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | Web search and fetch fallback keys |
+| `SANDBOX_BACKEND` | `fly` (enables per-writer Fly Sprites over the public Sprites API) |
+| `FLY_SPRITES_TOKEN` | Sprites API token (`fly tokens create sprites`) |
+| `FLY_SPRITES_PREFIX` | `flow-writer-<env>` |
+| `OBJECT_STORE_PROVIDER` | `s3` |
+| `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `S3_BUCKET` | `meridian-flow-<env>` |
+| `S3_REGION` | `auto` |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Uploads bucket R2 token (step 2) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe test mode for staging, live mode for production (step 5) |
+| `LIVE_TEST_MODEL` | Staging only, optional (e.g. `deepseek-flash`). Production refuses to start with it set |
+
+### `meridian-flow-app<suffix>`
+
+| Secret | Value / notes |
+|---|---|
+| `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI` | Same values as `server` |
+| `OBJECT_STORE_PROVIDER`, `S3_ENDPOINT`, `S3_REGION` | Same values as `server` (no keys): builds the page's `Content-Security-Policy: img-src` header ([why](./README.md#object-store-variables-on-the-app-service-too)) |
+| `MERIDIAN_WWW_ORIGIN` | Leave unset until the landing page is live ([order](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live)) |
+
+### `meridian-flow-ingress<suffix>`
+
+```bash
+fly secrets set --stage --app "meridian-flow-ingress<suffix>" \
+  INGRESS_ORIGIN_SECRET="$(openssl rand -base64 32)"
+```
+
+Keep this value for the Cloudflare Transform Rule in step 4. While `INGRESS_ORIGIN_SECRET` is
+unset, Caddy answers 503 to every request.
 
 ## 4. Cloudflare
 
-`<staging host>` is a hostname on your Cloudflare zone, e.g. `staging.meridian-flow.com`. Order matters: the host is public
-the moment Railway serves it, so set up the lock and Access first and add the domain last.
+Set up the origin lock and (on staging) Access **before** pointing DNS at Fly so the hostname is
+never exposed unlocked.
 
-1. **Origin lock.** Set `INGRESS_ORIGIN_SECRET` on `ingress` (step 3). Rules → Transform Rules → Modify Request Header:
-   for hostname `<staging host>`, set the static header `X-Meridian-Origin-Auth` to that value. Caddy answers 403 to any
-   request without it, removes it before proxying, and answers 503 to everything while the variable is unset. Railway's
-   edge routes by hostname, so the custom domain is reachable around Cloudflare: this lock is what keeps Access in
-   front. Use the same mechanism for production later.
-2. **Access** (Zero Trust → Access → Applications → Self-hosted). Bypass is set per application, and the application
-   with the most specific path wins, so create three:
-   - `<staging host>` (the whole host): policy **Allow** for your email, and policy **Service Auth** for a service token
-     (Access → Service Auth → Create token; the smoke check sends it). Nothing else, no Bypass here.
-   - `<staging host>/api/billing/webhooks/stripe`: one policy, **Bypass** for Everyone. Stripe cannot log in; the route
-     checks Stripe's signature itself.
-   - `<staging host>/healthz`: one policy, **Bypass** for Everyone (a release probe; it carries only the release id).
-3. **Domain.** In Railway, on `ingress` only, add the **custom domain** `<staging host>` (target port 8080). Railway shows a
-   CNAME record and a verification TXT record (`_railway-verify...`): create **both** in Cloudflare, the CNAME proxied
-   (orange cloud). Without the TXT record Railway answers 404.
-4. **TLS.** Railway documents **Full** (not Full strict) for custom domains behind Cloudflare's proxy. Do not change the
-   zone's mode: Rules → Configuration Rules → SSL **Full** for hostname `<staging host>` only.
-5. **Check.** `curl -i https://<staging host>/` without credentials returns the Access login (a redirect to it), not the
-   app. Then check on Railway that only `ingress` has a public domain: `server`, `app` and `postgres` have none,
-   no `*.up.railway.app` and no TCP proxy. A domain on any of them reaches staging around Cloudflare.
+1. **Origin lock (staging and production).** Rules → Transform Rules → Modify Request Header: for
+   hostname `<host>`, set the static header `X-Meridian-Origin-Auth` to `INGRESS_ORIGIN_SECRET`.
+   Caddy answers 403 to any request without it (including direct hits to `*.fly.dev`, which Fly
+   keeps active while an app has public IPs) and strips the header before proxying.
+2. **Access (staging only).** Zero Trust → Access → Applications → Self-hosted. The most specific
+   path wins, so create five applications:
+   - `<host>` (whole host): **Allow** your email, and **Service Auth** for a service token
+     (Access → Service Auth → Create token; used by the smoke check). No Bypass here.
+   - `<host>/api/billing/webhooks/stripe`: **Bypass** Everyone (Stripe verifies via signature).
+   - `<host>/healthz`: **Bypass** Everyone (release probe).
+   - `<host>/mcp`: **Bypass** Everyone (authenticated by WorkOS AuthKit OAuth Bearer JWT or
+     hosted Flow MCP token).
+   - `<host>/.well-known/oauth-protected-resource*`: **Bypass** Everyone (OAuth PRM discovery for
+     MCP clients like Claude Code).
+3. **DNS and TLS (staging and production).** In Cloudflare DNS for `<host>`:
+   - `A` record → ingress shared IPv4 (step 1), **Proxied** (orange cloud).
+   - `AAAA` record → ingress IPv6 (step 1), **Proxied** (orange cloud).
+   - `TXT` record `_fly-ownership.<host>` → value from `fly certs show` (DNS only).
+   - Rules → Configuration Rules → SSL/TLS encryption mode **Full (strict)** for `<host>`.
+   - Wait for `fly certs show "<host>" --app "meridian-flow-ingress<suffix>"` to report the
+     certificate issued.
+4. **Production legacy redirect (production only).** Add a Cloudflare Redirect Rule sending
+   `https://app.meridian-flow.com/*` → `https://studio.meridian-flow.com/$1` (301). No Fly app is
+   needed for `app.`.
 
 ### Landing site (Pages)
 
-Use a second hostname, `<staging www host>` (e.g. `www-staging.meridian-flow.com` for
-`staging.meridian-flow.com`), on the Cloudflare zone. Do not point it at Railway.
+Use `<www host>` (`www-staging.meridian-flow.com` for staging, `www.meridian-flow.com` for
+production):
 
-1. Create a [Direct Upload Pages project](https://developers.cloudflare.com/pages/get-started/direct-upload/#create-your-project)
-   for staging, with production branch `main`. “Production branch” here means the branch that updates *this Pages
-   project's custom domain*, not Meridian Flow production. Don't connect Git. For the first upload, use a directory
-   containing only a placeholder `index.html` (for example, `<h1>Coming soon</h1>`). Leave automatic deploys disabled
-   and don't dispatch the workflow yet. Give production its own Pages project later.
-2. Add `<staging www host>` under **Custom domains** and follow the DNS instructions. Don't enable Access on this
-   hostname yet: [Cloudflare Pages cannot attach a domain with Access already on](https://developers.cloudflare.com/pages/platform/known-issues/#custom-domains).
-   Certificate validation must reach `http://<staging www host>/.well-known/acme-challenge/*` without a Worker or Access
-   blocking it. Wait for Pages to mark the domain active and confirm it serves only the placeholder over HTTPS.
-3. Create a **Self-hosted** Access application for `<staging www host>` with the same **Allow** and **Service Auth**
-   policies as for `<staging host>`, with no bypass paths. Protect the default `<project>.pages.dev` and
-   `*.<project>.pages.dev` hostnames using [Pages’ Access steps](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain).
-   The Pages “Enable access policy” toggle alone gates previews, not the default hostname.
-4. From a client without credentials, request `/` on the custom domain, the default Pages hostname, and a deployment URL.
-   Each must redirect to the Access login (`302` to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/…`),
-   not serve the placeholder. Only after all three checks pass, let the workflow in step 6 upload the real site.
-   Leave `MERIDIAN_WWW_ORIGIN` unset until smoke passes, then follow
-   [Putting the landing page live](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live).
-
-### 4a. R2 bucket for uploaded files
-
-One bucket per environment (`meridian-flow-staging`, `meridian-flow-production`), each with its own token, so a
-leaked staging key can't touch production files. The browser uploads straight to the bucket by signed PUT, and model
-providers fetch images from it by signed GET, so file bytes don't pass through Railway.
-
-1. **Bucket:** R2 → Create bucket, location hint Eastern North America, Standard storage. With the `cf` CLI:
-   `cf r2 buckets create --name <bucket> --location-hint enam`.
-2. **Token:** an API token with **Workers R2 Storage Bucket Item Read** and **Write**, on this bucket only. The S3 access
-   key is the token's id; the S3 secret is the SHA-256 hex digest of the token's value (R2 shows both when the token is
-   made in its dashboard under *Manage API tokens*).
-3. **CORS:** allow `PUT`, `GET` and `HEAD` from `https://<staging host>` with header `Content-Type`, expose `ETag`, max age
-   3600. Without it every browser upload fails with no response the page can read: R2 sends no CORS headers on a refusal.
-4. **Check** before pointing the server at it, from a checkout:
-   `S3_ENDPOINT=… S3_BUCKET=… S3_REGION=auto S3_ACCESS_KEY=… S3_SECRET_KEY=… PROBE_ORIGIN=https://<staging host> pnpm test:probes direct-put`.
-   It signs, uploads, copies and expires objects with the real token and checks the bucket's own CORS rule.
-
-Switching an environment from `local` to `s3` leaves the files already on its volume behind: their rows point at
-objects the bucket doesn't have. Staging data is disposable; production starts on R2.
+1. Create a Direct Upload Pages project (`meridian-flow-www-staging` / `meridian-flow-www`)
+   with production branch `main` and no Git connection. Upload a placeholder `index.html`.
+2. Attach `<www host>` under Custom domains and wait for TLS to become active **before**
+   enabling Access (Cloudflare Pages cannot issue a cert with Access already enabled).
+3. On staging only: create a Self-hosted Access application for `<www host>` with the same
+   Allow + Service Auth policies (no bypasses), and protect `<project>.pages.dev` and
+   `*.<project>.pages.dev`. Verify an anonymous request to all three returns a `302` to
+   `cloudflareaccess.com` before letting the workflow upload the real site.
 
 ## 5. WorkOS and Stripe
 
-- **WorkOS**: create a separate **staging environment** (not the production one). Register the redirect URI
-  `https://<staging host>/api/auth/callback` and sign-out redirects for `https://<staging www host>` and `https://<staging host>/login`
-  (the fallback before the landing site goes live). The server accepts a `sk_test_` key when `APP_ENV=staging`.
-- **Stripe**: use **test mode** only. Follow the [Stripe webhook setup](README.md#stripe-webhook)
-  to bind the test-mode Prices, create the staging endpoint and choose its event list and API version.
-  The staging endpoint has its own signing secret; never reuse production's.
+- **WorkOS**: use the staging WorkOS environment for staging and production for production.
+  Register redirect URI `https://<host>/api/auth/callback` and sign-out redirects
+  `https://<www host>` and `https://<host>/login`. Note the environment's AuthKit domain for
+  `WORKOS_AUTHKIT_DOMAIN` (required for `/mcp` OAuth).
+- **Stripe**: test mode on staging, live mode on production. Follow the
+  [Stripe webhook setup](./README.md#stripe-webhook) to bind Prices, create the endpoint on
+  `https://<host>/api/billing/webhooks/stripe` (API version `2026-11-18.endive`), and set
+  `STRIPE_WEBHOOK_SECRET`.
 
-## 6. GitHub
+## 6. GitHub environments and deploy tokens
 
-Create the repository environment `staging` (Settings → Environments), with **Deployment branches** limited to `main`
-(without it any pushed branch can read the secrets below, and a manual dispatch can deploy any branch), and:
+Create a scoped Fly deploy token covering only the apps that CI deploys (`server`, `app`,
+`ingress` — never `db`, which is deployed manually when `tools/postgres/` changes). Combine the
+three app deploy tokens under one `FlyV1 ` prefix:
+
+```bash
+t_server="$(fly tokens create deploy --app "meridian-flow-server<suffix>" --name "gh-actions-<env>-server" | sed 's/^FlyV1 //')"
+t_app="$(fly tokens create deploy --app "meridian-flow-app<suffix>" --name "gh-actions-<env>-app" | sed 's/^FlyV1 //')"
+t_ingress="$(fly tokens create deploy --app "meridian-flow-ingress<suffix>" --name "gh-actions-<env>-ingress" | sed 's/^FlyV1 //')"
+echo "FlyV1 ${t_server},${t_app},${t_ingress}"
+```
+
+### `staging` GitHub environment
+
+Settings → Environments → `staging`, with **Deployment branches** limited to `main`:
 
 | Kind | Name | Value |
 |---|---|---|
-| secret | `RAILWAY_TOKEN` | a Railway **project token** for the `staging` environment (Project → Settings → Tokens) |
-| secret | `CLOUDFLARE_API_TOKEN` | [API token scoped to the Cloudflare account](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/#generate-an-api-token), with **Account → Cloudflare Pages → Edit** |
-| secret | `CLOUDFLARE_ACCOUNT_ID` | account ID in the Cloudflare zone Overview |
-| secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | the Access service token |
-| variable | `STAGING_URL` | `https://<staging host>` (no trailing slash; also passed to the landing build as `MERIDIAN_APP_ORIGIN`) |
-| variable | `STAGING_WWW_URL` | `https://<staging www host>` (the Pages custom domain, not a preview URL) |
-| variable | `STAGING_PAGES_PROJECT` | the name of the staging Pages project |
+| secret | `FLY_API_TOKEN` | Combined `FlyV1 ...` token for the 3 staging apps above |
+| secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
+| secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
+| secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Staging Access service token (step 4) |
+| variable | `STAGING_URL` | `https://staging.meridian-flow.com` (no trailing slash) |
+| variable | `STAGING_WWW_URL` | `https://www-staging.meridian-flow.com` |
+| variable | `STAGING_PAGES_PROJECT` | Staging Pages project name |
 
-Pushes to `main` skip the deploy until the **repository** variable `STAGING_DEPLOY_ENABLED` (Settings → Secrets and
-variables → Actions → Variables, not the environment's) is `true`, so `main` stays green while staging is unprovisioned.
-Docs-only pushes (`**/*.md` and `**/.context/**`) are skipped at workflow trigger via `paths-ignore`.
-After verifying the Cloudflare Access gates in step 4, dispatch **Deploy Staging** from the Actions tab on `main` (manual dispatch deploys all four services).
-Once it passes, set `STAGING_DEPLOY_ENABLED=true` so pushes to `main` deploy automatically. A `plan` job runs first (`tools/deploy/plan-deploy.mjs`), reads each service's currently running release (`app`, `server` and `www` from the live staging origins; `ingress` from its Railway `MERIDIAN_RELEASE` variable), and selects only the services whose deployed inputs changed since that release (workspace-graph affected with docs, tests and tooling no image reads filtered out, and every service when a changed file belongs to no workspace project; `tools/deploy/ingress/**` for `ingress`). When no service changed, CI, deploy and smoke are skipped. Otherwise, the workflow runs full CI (`ci.yml` via `workflow_call`) and deploys only if it passes; then the smoke job waits for `/healthz`, `/api/models` and the Pages custom domain to report each service's expected release, requires a real `101` upgrade at `/ws/loro`, checks the landing signup form points at the staging app, verifies `/` with the Access service token, and checks anonymous requests redirect to the Access login.
+### `production` GitHub environment
 
-One deploy failing leaves that service on its previous release while the others finish; because `plan` diffs from each service's live release, the next push to `main` retries the failed service.
-Concurrent pushes queue one run, so the latest `main` is what gets deployed, not every push.
+Settings → Environments → `production`, with **Deployment branches** limited to `main` and
+**Required reviewers** enabled (so every production promotion requires manual approval):
 
-## Known limits
+| Kind | Name | Value |
+|---|---|---|
+| secret | `FLY_API_TOKEN` | Combined `FlyV1 ...` token for the 3 production apps |
+| secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
+| secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
+| variable | `PRODUCTION_URL` | `https://studio.meridian-flow.com` |
+| variable | `PRODUCTION_WWW_URL` | `https://www.meridian-flow.com` |
+| variable | `PRODUCTION_PAGES_PROJECT` | Production Pages project name |
 
-- **File uploads are capped at 100 MB (100,000,000 bytes).** A signed PUT goes straight to R2, which took 150 MiB
-  in one PUT and copied it in one request (measured 2026-12-10), so R2 isn't what holds the cap. A folder or vault import
-  still posts its files through the Cloudflare proxy, which caps
-  [Free and Pro request bodies at 100 MB](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/),
-  and the server reads whole files for PDF and EPUB text and `.docx` import.
-- One server replica, no backup of Postgres, no schema check at readiness (see the hosting page).
+Pushes to `main` skip staging deploys until the **repository** variable `STAGING_DEPLOY_ENABLED`
+(Settings → Secrets and variables → Actions → Variables) is `true`.
 
-## Secrets
+## 7. First deploy order
 
-Railway disclosed in October 2026 that environment variables may have been exposed. **Rotate any secret that was stored
-in Railway before 2026-10-21** (none should exist for this new project; do not reuse keys from an older one). Never
-generate a `*.up.railway.app` domain for any service: it would bypass Cloudflare Access entirely.
+1. **Deploy `db` first** (from the repo root, passing `tools/postgres` as build context):
+   ```bash
+   fly deploy tools/postgres --config "fly/<env>/db.toml" --ha=false --yes
+   ```
+   Verify `pg_bigm` and WAL archiving from `fly ssh console --app "meridian-flow-db<suffix>"`:
+   ```sql
+   select name, default_version from pg_available_extensions
+   where name in ('pg_bigm', 'btree_gin', 'pg_trgm');
+   show shared_preload_libraries;
+   show archive_mode;
+   ```
+   All three extensions must appear, `shared_preload_libraries` must include `pg_bigm`, and
+   `archive_mode` must be `on`.
+2. **Staging deploy via GitHub Actions:** dispatch **Deploy** (`target=staging`) on `main`. It
+   runs full CI, builds `server`, `app`, and `ingress` once, pushes them to `registry.fly.io`,
+   deploys by digest (`server`'s `release_command` runs `node /app/migrate.mjs` before the new
+   server starts), uploads `www` to Pages, and runs `tools/deploy/smoke-check.sh`.
+3. **Enable push deploys (staging):** once the manual dispatch and acceptance checks pass, set
+   repository variable `STAGING_DEPLOY_ENABLED=true`.
+4. **Promote to production (only after staging passes acceptance):** copy the verified digest refs
+   (`registry.fly.io/meridian-flow-{server,app,ingress}-staging@sha256:...`) from the staging
+   workflow run's summary and dispatch **Deploy** with `target=production` and those exact refs.
+   The workflow deploys `server` first (running migrations), then `app`, then `ingress`, and
+   verifies `/healthz`, `/api/models`, and `/ws/loro`.
 
-## Cost
+## 8. Acceptance checks
 
-Railway bills a plan fee plus metered usage; the fee is credited against usage. From
-[Railway's pricing page](https://docs.railway.com/pricing/plans) (read 2026-11-30): **Hobby $5/month** (includes $5 of
-usage), **Pro $20/month** (includes $20). Usage: $20 per vCPU-month, $10 per GB-RAM-month, $0.15 per GB-month of
-volume, $0.05 per GB of egress.
+Run these on staging before enabling production, and again on production right after its first
+deploy:
 
-My estimate for this shape at idle-to-light use (a guess at average draw, not a measurement): `server` 0.5 GB / 0.2 vCPU
-≈ $9, `app` 0.4 GB / 0.1 vCPU ≈ $6, `postgres` 0.5 GB / 0.1 vCPU ≈ $7, `ingress` ≈ $1–2, and the database volume
-under $1: about **$23–25 a month on Hobby**, including the usage credit. R2 is free up to 10 GB-month of storage,
-1 million writes and 10 million reads a month, with no egress charge
-([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). Static www files fit on the
-[Cloudflare Pages Free plan](https://developers.cloudflare.com/pages/platform/limits/); there is no Railway charge
-for www. Check the first week’s bill on Railway’s usage page.
+1. **Origin lock and Access (staging):**
+   - `curl -i https://meridian-flow-ingress-staging.fly.dev/` returns `403 Not through Cloudflare`.
+   - `curl -i https://<host>/` without Access headers redirects (`302`) to `cloudflareaccess.com`.
+   - `curl -i https://<host>/healthz` returns `200` with the expected release JSON.
+2. **MCP end to end with real Claude Code OAuth:**
+   - Connect Claude Code to `https://<host>/mcp`.
+   - Confirm `/.well-known/oauth-protected-resource/mcp` resolves without hitting Access and
+     WorkOS AuthKit OAuth completes in the browser.
+   - Run an MCP session (`space` list/open, read a document, make an edit) and confirm the edit
+     appears in the Flow web app with an Undo handle.
+3. **Own API key (BYO) across server restart:**
+   - Open Settings → API Keys, save a real provider API key, and run a chat turn on that key.
+   - Restart the server machine:
+     ```bash
+     fly machine restart --app "meridian-flow-server<suffix>"
+     ```
+   - Run a second turn on the same saved key and confirm it decrypts and succeeds (proves
+     `SECRETS_SEALING_KEY` persists across restarts and decrypts sealed rows).
+4. **Backups and restore drill:**
+   - Trigger a manual base backup and restore drill inside `meridian-flow-db<suffix>` (see
+     `tools/postgres/` backup docs) and confirm all three Healthchecks.io checks turn green.
 
-Also unknown: Railway disclosed in October 2026 that customer environment variables may have been exposed, and some
-networks block its addresses ([#1226](https://github.com/haowjy/meridian-flow/issues/1226)). Staging holds test-mode and
-staging-environment keys only, so a leak costs little here.
+## 9. Cost
+
+Fly.io `iad` list prices (read 2026-12-17):
+
+| App | Staging | Production |
+|---|---|---|
+| `meridian-flow-ingress` (`shared-cpu-1x`, 256 MB) | $2.19/mo | $2.19/mo |
+| `meridian-flow-app` (`shared-cpu-1x`, 1 GB) | $6.70/mo | $6.70/mo |
+| `meridian-flow-server` (`shared-cpu-2x`, 2 GB) | $13.39/mo | $13.39/mo |
+| `meridian-flow-db` (`shared-cpu-2x`, 1 GB staging / 2 GB prod) | ~$8/mo | $13.39/mo |
+| Volume `pg_data` (10 GB, $0.15/GB-mo; first 10 GB snapshots free) | $1.50/mo | $1.50/mo |
+| **Total** | **~$25–32/mo** | **~$37/mo + volume** |
+
+Cloudflare R2 (first 10 GB-mo storage, 1M writes, 10M reads free; zero egress), Cloudflare Pages
+(Free plan), and Healthchecks.io (Free plan, up to 20 checks) add $0 at launch scale. Shared
+CPUs cap Fly volume IO at 16 MiB/s; move `db` to `performance-1x` ($33/mo) if checkpoints or
+base backups hit that cap.

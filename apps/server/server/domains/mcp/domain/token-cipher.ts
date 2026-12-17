@@ -7,7 +7,7 @@ export interface TokenCipher {
 
 export function parseTokenKey(raw: string): Buffer {
   const key = Buffer.from(raw.trim(), "base64");
-  if (key.length !== 32) throw new Error("MCP_TOKEN_KEY must be 32 bytes, base64 encoded");
+  if (key.length !== 32) throw new Error("SECRETS_SEALING_KEY must be 32 bytes, base64 encoded");
   return key;
 }
 

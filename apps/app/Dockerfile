@@ -1,4 +1,4 @@
-# Build context is the repository root. Railway: set RAILWAY_DOCKERFILE_PATH=apps/app/Dockerfile.
+# Build context is the repository root. Deployed via fly/<env>/app.toml (docs/deploy/runbook.md).
 FROM node:26-bookworm-slim AS build
 RUN npm install --global pnpm
 WORKDIR /repo
@@ -31,7 +31,7 @@ ENV MERIDIAN_RELEASE=$MERIDIAN_RELEASE
 RUN pnpm --filter @meridian/app build
 
 FROM node:26-bookworm-slim
-ENV NODE_ENV=production PORT=3000
+ENV NODE_ENV=production HOST=:: PORT=3000
 WORKDIR /app
 COPY --from=build /repo/apps/app/.output /app/.output
 COPY --from=build /repo/apps/app/scripts/validate-start-env.mjs /app/scripts/validate-start-env.mjs

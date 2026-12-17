@@ -19,7 +19,7 @@ const INGRESS_PREFIX = "tools/deploy/ingress/";
 // Files no service build reads. `.txt` is not here: apps/www/public ships robots.txt and llms.txt.
 // The tools/ and dot directories listed are owned by no workspace project and stay out of every image.
 const NON_DEPLOYED_RE =
-  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres)\/|^(\.github|\.githooks|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
+  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|^fly\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres)\/|^(\.github|\.githooks|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
 
 function parseArgs(argv) {
   const opts = {
@@ -148,6 +148,16 @@ function planDeploy(opts) {
       };
       continue;
     }
+    const flyConfigPath = name === "www" ? null : `fly/staging/${name}.toml`;
+    if (flyConfigPath && getDiff(baseFull).includes(flyConfigPath)) {
+      services[name] = {
+        deploy: true,
+        base: baseRelease,
+        release: headRelease,
+        reason: `${flyConfigPath} changed`,
+      };
+      continue;
+    }
     const result = getAffectedResult(baseFull);
     if (result.kind === "none") {
       services[name] = {
@@ -199,12 +209,14 @@ function planDeploy(opts) {
     };
   } else {
     const baseRelease = ingressBaseFull.slice(0, 12);
-    const changed = getDiff(ingressBaseFull).some((file) => file.startsWith(INGRESS_PREFIX));
+    const changed = getDiff(ingressBaseFull).some(
+      (file) => file.startsWith(INGRESS_PREFIX) || file === "fly/staging/ingress.toml",
+    );
     services.ingress = {
       deploy: changed,
       base: baseRelease,
       release: changed ? headRelease : baseRelease,
-      reason: changed ? `${INGRESS_PREFIX} changed` : "unaffected",
+      reason: changed ? "ingress inputs changed" : "unaffected",
     };
   }
 
@@ -213,13 +225,13 @@ function planDeploy(opts) {
 
 const opts = parseArgs(process.argv.slice(2));
 const plan = planDeploy(opts);
-const railwayServices = ["server", "app", "ingress"].filter((name) => plan.services[name].deploy);
-const any = railwayServices.length > 0 || plan.services.www.deploy;
+const flyServices = ["server", "app", "ingress"].filter((name) => plan.services[name].deploy);
+const any = flyServices.length > 0 || plan.services.www.deploy;
 
 if (opts.githubOutput) {
   const lines = [
-    `railway_services=${JSON.stringify(railwayServices)}`,
-    `has_railway=${railwayServices.length > 0}`,
+    `fly_services=${JSON.stringify(flyServices)}`,
+    `has_fly=${flyServices.length > 0}`,
     `server=${plan.services.server.deploy}`,
     `app=${plan.services.app.deploy}`,
     `ingress=${plan.services.ingress.deploy}`,
@@ -233,7 +245,7 @@ if (opts.githubOutput) {
 }
 
 if (opts.json) {
-  console.log(JSON.stringify({ ...plan, railwayServices, any }, null, 2));
+  console.log(JSON.stringify({ ...plan, flyServices, any }, null, 2));
 } else {
   console.log(`Deploy plan for ${plan.head}:`);
   for (const name of ["server", "app", "ingress", "www"]) {

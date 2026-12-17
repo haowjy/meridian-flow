@@ -19,7 +19,7 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
    `(userId, projectId, threadId, turnId)`. Each request checks Space membership, chat access,
    and that the turn still exists on that chat with a non-terminal status so Stop cuts off a slow
    container immediately. Failure returns `401` without `resource_metadata`.
-   The signing key is derived from `MCP_TOKEN_KEY`; rotating `MCP_TOKEN_KEY` invalidates every
+   The signing key is derived from `SECRETS_SEALING_KEY`; rotating `SECRETS_SEALING_KEY` invalidates every
    outstanding hosted Flow MCP token.
 2. **Account-wide laptop callers (WorkOS AuthKit OAuth JWT, plus dev-only bearer token when
    `DEV_AUTH_BYPASS=1`):**
