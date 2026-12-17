@@ -97,8 +97,53 @@ async function readInstalledHashes(session: postgres.ReservedSql): Promise<strin
   return rows.map((row) => row.hash);
 }
 
+interface ReleasedEntry {
+  tag: string;
+  hash: string;
+}
+
+function assertAllReleased(directory: string, migrations: MigrationFile[]): void {
+  const manifestPath = path.join(directory, "released.json");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch (error) {
+    throw new MigrationPolicyError(
+      `db:migrate: could not read ${manifestPath}; freeze migrations with \`pnpm db:freeze\` before deploying to production.`,
+      error,
+    );
+  }
+  const manifest = parsed as { version?: unknown; released?: unknown };
+  if (manifest?.version !== 1 || !Array.isArray(manifest.released)) {
+    throw new MigrationPolicyError(
+      `db:migrate: invalid released migrations manifest at ${manifestPath}.`,
+    );
+  }
+
+  const released = manifest.released as Partial<ReleasedEntry>[];
+  const unreleased: string[] = [];
+  for (let i = 0; i < migrations.length; i++) {
+    const migration = migrations[i];
+    const entry = released[i];
+    if (!entry || entry.tag !== migration.tag) {
+      unreleased.push(migration.tag);
+      continue;
+    }
+    if (entry.hash !== migration.hash) {
+      throw new MigrationPolicyError(
+        `db:migrate: migration "${migration.tag}" does not match released.json.\nRun \`pnpm check:migrations\` and freeze with \`pnpm db:freeze\` before deploying to production.`,
+      );
+    }
+  }
+  if (unreleased.length > 0) {
+    throw new MigrationPolicyError(
+      `db:migrate: refusing to apply unreleased migration(s) in production: ${unreleased.join(", ")}.\nFreeze them with \`pnpm db:freeze\` and commit packages/database/src/migrations/released.json before deploying to production.`,
+    );
+  }
+}
+
 const DEPLOYED_HISTORY_HINT =
-  "This is a shared or deployed database and requires human repair. Do not reset it.";
+  "Production databases require human repair — never reset production. For staging, follow the staging reset step in docs/deploy/runbook.md.";
 
 export const MIGRATION_ADVISORY_LOCK_ID = 4_884_217_039_117;
 
@@ -126,6 +171,13 @@ class MigrationHistoryError extends Error {
   }
 }
 
+class MigrationPolicyError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, cause ? { cause } : undefined);
+    this.name = "MigrationPolicyError";
+  }
+}
+
 function errorChain(error: unknown): ErrorDetails[] {
   const chain: ErrorDetails[] = [];
   const seen = new Set<unknown>();
@@ -140,7 +192,9 @@ function errorChain(error: unknown): ErrorDetails[] {
 }
 
 export function formatMigrationFailure(error: unknown, input: { repoRoot: string }): string {
-  if (error instanceof MigrationHistoryError) return error.message;
+  if (error instanceof MigrationHistoryError || error instanceof MigrationPolicyError) {
+    return error.message;
+  }
   const chain = errorChain(error);
   const postgresError = [...chain].reverse().find((details) => typeof details.message === "string");
   const message =
@@ -160,6 +214,7 @@ export async function runMigrations(input: {
   databaseUrl: string;
   migrationsDirectory: string;
   historyMismatchHint?: string;
+  requireReleased?: boolean;
 }): Promise<MigrationRunResult> {
   let disconnected = false;
   let failed = false;
@@ -192,6 +247,9 @@ export async function runMigrations(input: {
   try {
     // Snapshot the full migration chain from disk before waiting on the advisory lock.
     const migrations = readMigrations(input.migrationsDirectory);
+    if (input.requireReleased) {
+      assertAllReleased(input.migrationsDirectory, migrations);
+    }
     const session = await client.reserve();
     try {
       await session`SELECT pg_advisory_lock(${MIGRATION_ADVISORY_LOCK_ID})`;

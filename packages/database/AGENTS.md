@@ -34,11 +34,21 @@ database whose data is kept). Generation and CI checks behave according to wheth
     drizzle-kit would have to ask which it was, and generation fails. Add the new one
     in this release and drop the old one in a later release.
   - Edit `src/functions/*.sql` using `CREATE OR REPLACE FUNCTION` so upgrades update
-    functions in place. Deleting a function file requires an explicit `DROP FUNCTION`
-    in `src/schema/sql/<nextTag>.sql`.
+    functions in place. Changing a function's parameter signature creates a second
+    overload in Postgres, so add an explicit `DROP FUNCTION public.<name>(<old args>)`
+    in `src/schema/sql/<nextTag>.sql` (the DB test suite fails if any function in
+    `public` has multiple versions unless allowlisted). Deleting a function file also
+    requires an explicit `DROP FUNCTION` statement in `src/schema/sql/<nextTag>.sql`.
   - Put triggers, deferrable constraints, storage settings, `DROP TRIGGER`/`DROP FUNCTION`,
     or data SQL in `src/schema/sql/<nextTag>.sql` (where `<nextTag>` is the next
     release tag, e.g. `0001_release`).
+  - **Row-loss lint (unreleased tail only):** `pnpm db:generate` and `pnpm check:migrations`
+    fail on `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN ... TYPE`, `SET NOT NULL`, and
+    `ADD COLUMN ... NOT NULL` without a default. When a change is intentional on populated
+    production tables, acknowledge each statement in `src/schema/sql/<nextTag>.sql`:
+    `-- migration-lint:allow <rule> <target> <reason>` (rules: `drop-table <table>`,
+    `drop-column <table>.<column>`, `alter-column-type <table>.<column>`,
+    `set-not-null <table>.<column>`, `add-column-not-null <table>.<column>`).
   - Run `pnpm db:generate`, then `pnpm db:migrate` (or `pnpm db:reset` if your local
     dev database already ran an earlier version of the same unreleased tail).
 - **Parallel branches:** Resolve conflicts in `src/schema/`, `src/functions/`, and
@@ -46,9 +56,10 @@ database whose data is kept). Generation and CI checks behave according to wheth
   `pnpm db:generate`. Never hand-merge generated SQL. A second `pnpm db:generate`
   must leave no diff.
 - **Freezing a release (operator, at release time):** Run `pnpm db:freeze` and commit
-  `src/migrations/released.json`. Never run `pnpm db:reset` on another checkout
-  or a deployment; deployments never reset automatically. See
-  [the deployment runbook](../../docs/deploy/runbook.md).
+  `src/migrations/released.json` before deploying to production (`APP_ENV=production`
+  refuses to apply any migration not frozen in `released.json`). Never run
+  `pnpm db:reset` on another checkout or a deployment; deployments never reset
+  automatically. See [the deployment runbook](../../docs/deploy/runbook.md).
 
 Identity is app-owned `public.users`, keyed by WorkOS `external_id`.
 Provider-specific auth stays at the adapter and composition boundary.

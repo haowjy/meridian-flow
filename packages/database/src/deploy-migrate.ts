@@ -8,9 +8,11 @@ if (!databaseUrl) {
 }
 
 try {
+  const appEnv = process.env.APP_ENV?.trim().toLowerCase();
   const result = await runMigrations({
     databaseUrl,
     migrationsDirectory: path.join(import.meta.dirname, "migrations"),
+    requireReleased: appEnv === "production",
   });
   process.stdout.write(
     result.applied.length === 0

@@ -22,20 +22,27 @@ rollback; statements that cannot run inside a transaction are therefore forbidde
 
 `src/migrations/released.json` records each frozen release's migration hash, snapshot hash,
 frozen custom SQL hashes, and `src/functions/*.sql` hashes; `pnpm check:migrations`
-(part of `pnpm check`) rejects any edit to a frozen file and any ungenerated diff.
-Drizzle does not diff `src/functions/` or `src/schema/sql/`:
+(part of `pnpm check`) rejects any edit to a frozen file, any mutation or removal of
+releases already frozen on `origin/main`, any ungenerated diff, and any unacknowledged
+row-loss statement in the unreleased tail (`DROP TABLE`, `DROP COLUMN`,
+`ALTER COLUMN ... TYPE`, `SET NOT NULL`, or `ADD COLUMN ... NOT NULL` without a default).
+When `APP_ENV=production`, `deploy-migrate` refuses to apply any migration not frozen in
+`released.json`. Drizzle does not diff `src/functions/` or `src/schema/sql/`:
 
 - Before the first freeze, `db:generate` rebuilds `0000_baseline.sql` from extensions,
   Drizzle DDL, `src/functions/*.sql`, and `src/schema/sql/baseline.sql`.
 - After a freeze, `extensions.sql`, `baseline.sql`, and any earlier release's
   `<tag>.sql` are hash-frozen so edits or deletions there cannot be silently ignored
   or leave old triggers behind. New custom SQL (triggers, deferrable constraints,
-  `DROP TRIGGER`, `DROP FUNCTION`, backfills) goes in `src/schema/sql/<nextTag>.sql`.
+  `DROP TRIGGER`, `DROP FUNCTION`, backfills, and `-- migration-lint:allow` lines)
+  goes in `src/schema/sql/<nextTag>.sql`.
 - `src/functions/*.sql` is diffed by SHA-256 against the last released entry: changed
   or added files are emitted into the unreleased tail (requiring `CREATE OR REPLACE
   FUNCTION` on edits so upgrades update in place), and removing a function file fails
   generation unless `src/schema/sql/<nextTag>.sql` contains an explicit `DROP FUNCTION`
-  for it so a dropped function cannot silently survive on upgraded databases.
+  statement for it so a dropped function cannot silently survive on upgraded databases.
+  The migration DB test rejects any non-allowlisted overloaded function in `public` so
+  changed signatures must also drop the old signature explicitly.
 - Generation uses deterministic snapshot UUIDs and `when` timestamps derived from the
   journal index so equivalent branches produce byte-identical files. Resolve schema
   conflicts then regenerate, never merge generated SQL.

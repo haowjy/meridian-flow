@@ -28,6 +28,34 @@ async function writeBaseline(directory: string, sql: string): Promise<void> {
   );
 }
 
+// Public functions intentionally allowed to have multiple overloaded signatures.
+const ALLOWED_FUNCTION_OVERLOADS = new Set<string>();
+
+function assertNoUnexpectedFunctionOverloads(
+  functions: ReadonlyArray<{ proname: string; args: string }>,
+): void {
+  const byName = new Map<string, string[]>();
+  for (const fn of functions) {
+    const list = byName.get(fn.proname) ?? [];
+    list.push(fn.args);
+    byName.set(fn.proname, list);
+  }
+  const unexpected: string[] = [];
+  for (const [name, signatures] of byName) {
+    if (signatures.length > 1 && !ALLOWED_FUNCTION_OVERLOADS.has(name)) {
+      unexpected.push(`  - ${name}: ${signatures.map((args) => `(${args})`).join(" | ")}`);
+    }
+  }
+  if (unexpected.length > 0) {
+    throw new Error(
+      `Unexpected overloaded function(s) in schema public:\n${unexpected.join("\n")}\n` +
+        "Changing a function signature leaves the old overload behind. Add an explicit " +
+        "`DROP FUNCTION public.<name>(<old args>)` to src/schema/sql/<nextTag>.sql " +
+        "(or add the function name to ALLOWED_FUNCTION_OVERLOADS if overloading is intentional).",
+    );
+  }
+}
+
 async function readDatabaseCatalog(sql: postgres.Sql) {
   const columns = await sql`
     SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default,
@@ -51,7 +79,7 @@ async function readDatabaseCatalog(sql: postgres.Sql) {
     WHERE schemaname = 'public'
     ORDER BY tablename, indexname
   `;
-  const functions = await sql`
+  const functions = await sql<{ proname: string; args: string; definition: string }[]>`
     SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args,
            pg_get_functiondef(p.oid) AS definition
     FROM pg_proc p
@@ -198,17 +226,20 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
       path.join(tempDatabaseDir, "node_modules"),
     );
 
-    // 1. Freeze the current baseline in the temp copy.
+    // 1. Freeze the current real chain in the temp copy and derive the next synthetic release tag.
     const frozen = freezeMigrations({ databaseDir: tempDatabaseDir, drizzleCwd: realDatabaseDir });
-    expect(frozen.frozen).toEqual(["0000_baseline"]);
+    const releasedTags = frozen.manifest.released.map((entry) => entry.tag);
+    expect(releasedTags.length).toBeGreaterThanOrEqual(1);
+    const nextTag = `${String(releasedTags.length).padStart(4, "0")}_release`;
 
-    // 2. Install the frozen baseline on `scratch` and populate real rows.
+    // 2. Install the real chain on `scratch`, verify no accidental function overloads, and populate rows.
     const migrationsDir = path.join(tempDatabaseDir, "src/migrations");
     const baselineInstall = await runMigrations({
       databaseUrl: scratchUrl,
       migrationsDirectory: migrationsDir,
     });
-    expect(baselineInstall).toEqual({ status: "applied", applied: ["0000_baseline"] });
+    expect(baselineInstall).toEqual({ status: "applied", applied: releasedTags });
+    assertNoUnexpectedFunctionOverloads((await readDatabaseCatalog(sql)).functions);
 
     const [user] = await sql<{ id: string }[]>`
       INSERT INTO users (external_id, email, name)
@@ -262,7 +293,7 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
     );
 
     await writeFile(
-      path.join(tempDatabaseDir, "src/schema/sql/0001_release.sql"),
+      path.join(tempDatabaseDir, `src/schema/sql/${nextTag}.sql`),
       [
         "CREATE OR REPLACE FUNCTION public.normalize_user_bio() RETURNS trigger",
         "    LANGUAGE plpgsql",
@@ -288,7 +319,7 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
       drizzleCwd: realDatabaseDir,
     });
     expect(generated.mode).toBe("release");
-    expect(generated.tag).toBe("0001_release");
+    expect(generated.tag).toBe(nextTag);
     checkMigrations({ databaseDir: tempDatabaseDir, drizzleCwd: realDatabaseDir });
 
     // 5. Fresh install the full chain on `fresh` and incrementally upgrade `scratch`.
@@ -298,14 +329,14 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
     });
     expect(freshInstall).toEqual({
       status: "applied",
-      applied: ["0000_baseline", "0001_release"],
+      applied: [...releasedTags, nextTag],
     });
 
     const upgradeInstall = await runMigrations({
       databaseUrl: scratchUrl,
       migrationsDirectory: migrationsDir,
     });
-    expect(upgradeInstall).toEqual({ status: "applied", applied: ["0001_release"] });
+    expect(upgradeInstall).toEqual({ status: "applied", applied: [nextTag] });
 
     // 6. Verify existing rows survived and the new column + trigger work.
     const [upgradedUser] = await sql<{ email: string; bio: string | null }[]>`
@@ -320,11 +351,13 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
     `;
     expect(updatedUser).toEqual({ bio: "serial author" });
 
-    // 7. Prove the upgraded database catalog matches a fresh install byte-for-byte.
+    // 7. Prove the upgraded database catalog matches a fresh install byte-for-byte
+    //    and introduced no unexpected function overloads.
     const [freshCatalog, upgradedCatalog] = await Promise.all([
       readDatabaseCatalog(freshSql),
       readDatabaseCatalog(sql),
     ]);
+    assertNoUnexpectedFunctionOverloads(freshCatalog.functions);
     expect(upgradedCatalog).toEqual(freshCatalog);
   });
 });
