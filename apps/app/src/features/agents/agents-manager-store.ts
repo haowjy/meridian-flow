@@ -204,8 +204,6 @@ export function leftOutReason(reason: string): string {
       return t`Meridian Flow does not support this file name`;
     case "plugin-not-in-tree":
       return t`Not in this repository`;
-    case "unowned":
-      return t`Not part of any Agent or skill`;
     default:
       return reason;
   }

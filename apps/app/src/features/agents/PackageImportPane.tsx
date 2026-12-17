@@ -580,7 +580,6 @@ function NotImportedSection({
     const agent = agentNames.get(path);
     return agent ? <AgentLabel name={agent} /> : <LeftOutFileChip path={path} />;
   };
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const byReason = new Map<string, { label: string; paths: string[] }>();
   const add = (key: string, label: string, path: string) => {
     const group = byReason.get(key);
@@ -594,8 +593,10 @@ function NotImportedSection({
     const { key, label } = restrictionReason(finding);
     add(key, label, finding.file);
   }
+  const unowned: string[] = [];
   for (const entry of leftOut) {
-    add(entry.reason, leftOutReason(entry.reason), entry.path);
+    if (entry.reason === "unowned") unowned.push(entry.path);
+    else add(entry.reason, leftOutReason(entry.reason), entry.path);
   }
   const groups = [...byReason.entries()];
   const totalCount = groups.reduce((sum, [, { paths }]) => sum + paths.length, 0);
@@ -606,7 +607,7 @@ function NotImportedSection({
         <span>
           <Trans>Not imported</Trans>
         </span>
-        <span className="tabular-nums">{totalCount}</span>
+        {totalCount > 0 ? <span className="tabular-nums">{totalCount}</span> : null}
       </h3>
       <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
         {groups.map(([reason, { label, paths }]) => {
@@ -622,42 +623,84 @@ function NotImportedSection({
               </li>
             );
           }
-          const isExpanded = expanded.has(reason);
-          const visible = isExpanded ? paths : paths.slice(0, LEFT_OUT_PREVIEW_COUNT);
-          const remaining = paths.length - visible.length;
           return (
             <li key={reason} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs">
               <div className="flex items-baseline gap-2 text-muted-foreground">
                 <span>{label}</span>
                 <span className="tabular-nums">{paths.length}</span>
               </div>
-              <ul className="flex flex-col gap-1">
-                {visible.map((path) => (
-                  <li key={path} className="flex min-w-0">
-                    {labelOf(path)}
-                  </li>
-                ))}
-              </ul>
-              {remaining > 0 ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpanded((current) => {
-                      const next = new Set(current);
-                      next.add(reason);
-                      return next;
-                    })
-                  }
-                  className="focus-ring self-start rounded-sm text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
-                >
-                  {t`Show ${remaining} more`}
-                </button>
-              ) : null}
+              <LeftOutPaths paths={paths} labelOf={labelOf} />
             </li>
           );
         })}
+        {unowned.length > 0 ? <UnownedFilesRow paths={unowned} /> : null}
       </ul>
     </section>
+  );
+}
+
+// Repo files outside every Agent and skill are skipped on purpose and can run to
+// thousands, so they get one line with the list behind a click.
+function UnownedFilesRow({ paths }: { paths: readonly string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="flex flex-col gap-1.5 px-3.5 py-2 text-xs">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="focus-ring -mx-1 flex cursor-pointer items-center gap-1.5 rounded-sm px-1 text-left text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+        <span>
+          {plural(paths.length, {
+            one: "# other file in the repo isn't part of any Agent or skill",
+            other: "# other files in the repo aren't part of any Agent or skill",
+          })}
+        </span>
+      </button>
+      {open ? (
+        <LeftOutPaths paths={paths} labelOf={(path) => <LeftOutFileChip path={path} />} />
+      ) : null}
+    </li>
+  );
+}
+
+function LeftOutPaths({
+  paths,
+  labelOf,
+}: {
+  paths: readonly string[];
+  labelOf: (path: string) => ReactNode;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? paths : paths.slice(0, LEFT_OUT_PREVIEW_COUNT);
+  const remaining = paths.length - visible.length;
+  return (
+    <>
+      <ul className="flex flex-col gap-1">
+        {visible.map((path) => (
+          <li key={path} className="flex min-w-0">
+            {labelOf(path)}
+          </li>
+        ))}
+      </ul>
+      {remaining > 0 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="focus-ring self-start rounded-sm text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+        >
+          {plural(remaining, { other: "Show # more" })}
+        </button>
+      ) : null}
+    </>
   );
 }
 
