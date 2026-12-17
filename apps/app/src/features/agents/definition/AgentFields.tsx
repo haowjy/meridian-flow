@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { AgentModelsField } from "./AgentModelsField";
-import { AgentSkillBucketField, AgentSubagentsField, type SkillBucket } from "./AgentTokensField";
+import { AgentSkillsField, AgentSubagentsField } from "./AgentTokensField";
 import { AgentToolsField } from "./AgentToolsField";
 import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
 import {
@@ -37,13 +37,7 @@ import { readAgentToolRules } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 type RoleValue = "primary" | "subagent";
-type OptionalAgentField =
-  | "description"
-  | "effort"
-  | "skills.load"
-  | "skills.available"
-  | "subagents"
-  | "tools";
+type OptionalAgentField = "description" | "effort" | "skills" | "subagents" | "tools";
 const ROLE_BOTH_SENTINEL = "__both__";
 
 export function AgentFields({
@@ -110,15 +104,12 @@ export function AgentFields({
     revealedOptional.has("effort") ||
     openFieldId === "effort";
 
-  const hasSkillsLoad =
+  const hasSkills =
     fields.skills.load.length > 0 ||
-    revealedOptional.has("skills.load") ||
-    openFieldId === "skills.load";
-
-  const hasSkillsAvailable =
     fields.skills.available.length > 0 ||
-    revealedOptional.has("skills.available") ||
-    openFieldId === "skills.available";
+    Boolean(findings.get("field:skills")?.length) ||
+    revealedOptional.has("skills") ||
+    openFieldId === "skills";
 
   const hasSubagents =
     fields.subagents.length > 0 ||
@@ -140,24 +131,6 @@ export function AgentFields({
   const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
   const filePath = definitionPath("agent", slug);
 
-  const skillsCatalogDef = catalogByKey.get("skills");
-  const skillBucketDefs: readonly { bucket: SkillBucket; label: string; summary?: string }[] =
-    skillsCatalogDef?.shape.type === "object"
-      ? skillsCatalogDef.shape.fields
-          .filter(
-            (sf): sf is FieldDef & { key: SkillBucket } =>
-              sf.key === "load" || sf.key === "available",
-          )
-          .map((sf) => ({
-            bucket: sf.key,
-            label: `skills.${sf.key}`,
-            summary: sf.summary,
-          }))
-      : [
-          { bucket: "load", label: "skills.load" },
-          { bucket: "available", label: "skills.available" },
-        ];
-
   const revealOptional = (id: OptionalAgentField) => {
     setRevealedOptional((prev) => {
       const next = new Set(prev);
@@ -167,38 +140,7 @@ export function AgentFields({
     onOpenField(id);
   };
 
-  const removeSkillBucket = (bucket: SkillBucket) => {
-    if (held || !editable) return;
-    const fieldId: OptionalAgentField = `skills.${bucket}`;
-    setRevealedOptional((prev) => {
-      if (!prev.has(fieldId)) return prev;
-      const next = new Set(prev);
-      next.delete(fieldId);
-      return next;
-    });
-    if (openFieldId === fieldId) onCloseField(fieldId, { restoreFocus: false });
-    if (!existingKeys.has("skills")) return;
-    write(
-      (latest) => {
-        const latestSkills = (latest.fields as MarsAgentFields).skills;
-        const otherEmpty =
-          bucket === "load" ? latestSkills.available.length === 0 : latestSkills.load.length === 0;
-        const rawSkills = latest.frontmatter.find(([k]) => k === "skills")?.[1];
-        const isMapShape =
-          rawSkills !== null &&
-          rawSkills !== undefined &&
-          typeof rawSkills === "object" &&
-          !Array.isArray(rawSkills);
-        if (otherEmpty || !isMapShape) {
-          return [{ kind: "remove", path: ["skills"] }];
-        }
-        return [{ kind: "remove", path: ["skills", bucket] }];
-      },
-      { discrete: true },
-    );
-  };
-
-  const removeOptional = (id: Exclude<OptionalAgentField, "skills.load" | "skills.available">) => {
+  const removeOptional = (id: OptionalAgentField) => {
     if (held || !editable) return;
     setRevealedOptional((prev) => {
       if (!prev.has(id)) return prev;
@@ -245,21 +187,18 @@ export function AgentFields({
           },
         ]
       : []),
-    ...skillBucketDefs.flatMap(({ bucket, label, summary }) => {
-      const visible = bucket === "load" ? hasSkillsLoad : hasSkillsAvailable;
-      if (visible) return [];
-      const fieldId: OptionalAgentField = `skills.${bucket}`;
-      return [
-        {
-          id: fieldId,
-          icon: List,
-          label,
-          searchText: `${label} skills`,
-          summary,
-          onSelect: () => revealOptional(fieldId),
-        },
-      ];
-    }),
+    ...(!hasSkills
+      ? [
+          {
+            id: "skills",
+            icon: List,
+            label: t`Skills`,
+            searchText: "skills",
+            summary: catalogByKey.get("skills")?.summary,
+            onSelect: () => revealOptional("skills"),
+          },
+        ]
+      : []),
     ...(!hasSubagents
       ? [
           {
@@ -431,27 +370,20 @@ export function AgentFields({
         write={write}
       />
 
-      {skillBucketDefs.map(({ bucket, label, summary }) => {
-        const visible = bucket === "load" ? hasSkillsLoad : hasSkillsAvailable;
-        if (!visible) return null;
-        return (
-          <AgentSkillBucketField
-            key={bucket}
-            projectId={projectId}
-            bucket={bucket}
-            label={label}
-            labelDescription={summary}
-            reading={reading}
-            filesQuery={filesQuery}
-            findings={findings}
-            editable={editable}
-            held={held}
-            onRemove={editable ? () => removeSkillBucket(bucket) : undefined}
-            flashed={flashedFields.has("skills") || flashedFields.has(`skills.${bucket}`)}
-            write={write}
-          />
-        );
-      })}
+      {hasSkills ? (
+        <AgentSkillsField
+          projectId={projectId}
+          labelDescription={catalogByKey.get("skills")?.summary}
+          reading={reading}
+          filesQuery={filesQuery}
+          findings={findings}
+          editable={editable}
+          held={held}
+          onRemove={editable ? () => removeOptional("skills") : undefined}
+          flashed={flashedFields.has("skills")}
+          write={write}
+        />
+      ) : null}
 
       {hasSubagents ? (
         <AgentSubagentsField
