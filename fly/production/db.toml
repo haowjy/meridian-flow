@@ -1,7 +1,8 @@
 app = "meridian-flow-db"
 primary_region = "iad"
-kill_signal = "SIGTERM"
-# Give Postgres time to checkpoint and flush WAL on SIGTERM.
+# SIGINT is Postgres fast shutdown; SIGTERM is smart shutdown, which waits for the server's
+# pooled and LISTEN connections to close and so runs into the kill timeout.
+kill_signal = "SIGINT"
 kill_timeout = "30s"
 
 # Do not override CMD or entrypoint: tools/postgres/Dockerfile sets shared_preload_libraries=pg_bigm

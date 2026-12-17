@@ -56,11 +56,12 @@ custom hostname:
 fly ips allocate-v4 --shared --app "meridian-flow-ingress<suffix>"
 fly ips allocate-v6 --app "meridian-flow-ingress<suffix>"
 fly certs add "<host>" --app "meridian-flow-ingress<suffix>"
-fly certs show "<host>" --app "meridian-flow-ingress<suffix>"
+fly certs setup "<host>" --app "meridian-flow-ingress<suffix>"
 ```
 
-Note the IPv4, IPv6, and `_fly-ownership.<host>` TXT value printed by `fly certs show` for
-step 4 (Cloudflare DNS). Verify that `db`, `server`, and `app` have **no** public IPs:
+Note the IPv4, IPv6, and every validation record `fly certs setup` prints (the
+`_fly-ownership.<host>` TXT, and an `_acme-challenge.<host>` CNAME if it lists one) for step 4
+(Cloudflare DNS). Verify that `db`, `server`, and `app` have **no** public IPs:
 
 ```bash
 for svc in db server app; do
@@ -202,7 +203,9 @@ never exposed unlocked.
 3. **DNS and TLS (staging and production).** In Cloudflare DNS for `<host>`:
    - `A` record → ingress shared IPv4 (step 1), **Proxied** (orange cloud).
    - `AAAA` record → ingress IPv6 (step 1), **Proxied** (orange cloud).
-   - `TXT` record `_fly-ownership.<host>` → value from `fly certs show` (DNS only).
+   - `TXT` record `_fly-ownership.<host>` → value from `fly certs setup` (DNS only), and any
+     `_acme-challenge.<host>` CNAME it printed, also **DNS only** (grey cloud): proxied, Fly can't
+     validate it and the certificate never issues, so Full (strict) fails with a 526.
    - Rules → Configuration Rules → SSL/TLS encryption mode **Full (strict)** for `<host>`.
    - Wait for `fly certs show "<host>" --app "meridian-flow-ingress<suffix>"` to report the
      certificate issued.
@@ -229,7 +232,9 @@ production):
 - **WorkOS**: use the staging WorkOS environment for staging and production for production.
   Register redirect URI `https://<host>/api/auth/callback` and sign-out redirects
   `https://<www host>` and `https://<host>/login`. Note the environment's AuthKit domain for
-  `WORKOS_AUTHKIT_DOMAIN` (required for `/mcp` OAuth).
+  `WORKOS_AUTHKIT_DOMAIN` (required for `/mcp` OAuth), and turn on client registration for MCP
+  clients in AuthKit's configuration (Dynamic Client Registration, and Client ID Metadata
+  Documents where offered): Claude Code registers itself there before the sign-in opens.
 - **Stripe**: test mode on staging, live mode on production. Follow the
   [Stripe webhook setup](./README.md#stripe-webhook) to bind Prices, create the endpoint on
   `https://<host>/api/billing/webhooks/stripe` (API version `2026-11-18.endive`), and set
@@ -283,9 +288,10 @@ Pushes to `main` skip staging deploys until the **repository** variable `STAGING
 
 1. **Deploy `db` first** (from the repo root, passing `tools/postgres` as build context):
    ```bash
-   fly deploy tools/postgres --config "fly/<env>/db.toml" --ha=false --yes
+   fly deploy tools/postgres --config "$PWD/fly/<env>/db.toml" --ha=false --yes
    ```
-   Verify `pg_bigm` and WAL archiving from `fly ssh console --app "meridian-flow-db<suffix>"`:
+   The config path is absolute because flyctl resolves `--config` against the
+   `tools/postgres` working directory. Verify `pg_bigm` and WAL archiving from `fly ssh console --app "meridian-flow-db<suffix>"`:
    ```sql
    select name, default_version from pg_available_extensions
    where name in ('pg_bigm', 'btree_gin', 'pg_trgm');

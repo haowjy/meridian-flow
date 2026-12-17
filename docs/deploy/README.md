@@ -75,7 +75,7 @@ Postgres lack `pg_bigm`. Before installing any release, use an image built from
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
 1. **Back up first.** Take a WAL-G base backup or Fly volume snapshot you can restore from.
-2. **Build and deploy the image.** Deploy `tools/postgres` with `fly deploy tools/postgres -c fly/<env>/db.toml --ha=false` (see the [runbook](./runbook.md#7-first-deploy-order)).
+2. **Build and deploy the image.** Deploy `tools/postgres` with `fly deploy tools/postgres -c "$PWD/fly/<env>/db.toml" --ha=false` from the repository root (see the [runbook](./runbook.md#7-first-deploy-order)).
 3. **Change only the image.** Stay on Postgres 19 and keep the existing `pg_data` volume. A major
    version change or a new, empty volume means a dump and restore instead.
 4. **Keep the preload.** The image starts Postgres with `shared_preload_libraries=pg_bigm` on
