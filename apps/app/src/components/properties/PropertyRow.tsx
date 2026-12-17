@@ -145,7 +145,9 @@ export function PropertyRow({
   let labelElement: ReactNode;
   if (labelSlot) {
     labelElement = (
-      <div className="flex min-h-6 items-center gap-1.5 max-md:min-h-9">{labelSlot}</div>
+      <div className="flex min-h-6 items-center gap-1.5 max-md:min-h-9 @max-md/frontmatter:min-h-6">
+        {labelSlot}
+      </div>
     );
   } else {
     const labelContent = (
@@ -162,7 +164,7 @@ export function PropertyRow({
           onClick={onToggle}
           className={cn(
             PROPERTY_LABEL_CLASS,
-            "focus-ring flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm py-1 text-left transition-colors hover:text-foreground max-md:min-h-9",
+            "focus-ring flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm py-1 text-left transition-colors hover:text-foreground max-md:min-h-9 @max-md/frontmatter:min-h-6",
           )}
         >
           {labelContent}
@@ -172,7 +174,7 @@ export function PropertyRow({
           htmlFor={labelHtmlFor}
           className={cn(
             PROPERTY_LABEL_CLASS,
-            "flex min-h-6 min-w-0 cursor-pointer items-center gap-2 py-1 max-md:min-h-9",
+            "flex min-h-6 min-w-0 cursor-pointer items-center gap-2 py-1 max-md:min-h-9 @max-md/frontmatter:min-h-6",
           )}
         >
           {labelContent}
@@ -181,7 +183,7 @@ export function PropertyRow({
         <span
           className={cn(
             PROPERTY_LABEL_CLASS,
-            "flex min-h-6 min-w-0 items-center gap-2 py-1 max-md:min-h-9",
+            "flex min-h-6 min-w-0 items-center gap-2 py-1 max-md:min-h-9 @max-md/frontmatter:min-h-6",
           )}
         >
           {labelContent}
@@ -190,7 +192,7 @@ export function PropertyRow({
 
     const infoLabel = typeof label === "string" ? label : fieldId;
     labelElement = (
-      <div className="flex min-h-6 items-center gap-1 max-md:min-h-9">
+      <div className="flex min-h-6 items-center gap-1 max-md:min-h-9 @max-md/frontmatter:min-h-6">
         {baseLabel}
         {labelDescription ? (
           <FieldInfoButton label={infoLabel} description={labelDescription} />
@@ -212,33 +214,23 @@ export function PropertyRow({
       <div
         data-definition-field-editor={expanded ? fieldId : undefined}
         className={cn(
-          "grid w-full items-start gap-x-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors @max-sm/frontmatter:gap-x-1.5",
+          "grid w-full items-start gap-x-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors @max-md/frontmatter:gap-x-1.5 @max-md/frontmatter:gap-y-0.5 @max-md/frontmatter:py-1",
           hasTrailing
-            ? "grid-cols-[9rem_minmax(0,1fr)_auto] @max-sm/frontmatter:grid-cols-[5.75rem_minmax(0,1fr)_auto]"
-            : "grid-cols-[9rem_minmax(0,1fr)] @max-sm/frontmatter:grid-cols-[5.75rem_minmax(0,1fr)]",
-          expanded &&
-            (hasTrailing
-              ? "@max-sm/frontmatter:grid-cols-[minmax(0,1fr)_auto] @max-sm/frontmatter:gap-y-1"
-              : "@max-sm/frontmatter:grid-cols-1 @max-sm/frontmatter:gap-y-1"),
+            ? "grid-cols-[9rem_minmax(0,1fr)_auto] @max-md/frontmatter:grid-cols-[minmax(0,1fr)_auto]"
+            : "grid-cols-[9rem_minmax(0,1fr)] @max-md/frontmatter:grid-cols-1",
           interactive && !expanded && "hover:bg-ink-fill/70",
         )}
       >
-        <div
-          className={cn(
-            "min-w-0",
-            expanded && "@max-sm/frontmatter:col-start-1 @max-sm/frontmatter:row-start-1",
-          )}
-        >
+        <div className="min-w-0 @max-md/frontmatter:col-start-1 @max-md/frontmatter:row-start-1">
           {labelElement}
         </div>
 
         <div
           className={cn(
             "min-w-0",
-            expanded &&
-              (hasTrailing
-                ? "@max-sm/frontmatter:col-span-2 @max-sm/frontmatter:row-start-2"
-                : "@max-sm/frontmatter:col-span-1 @max-sm/frontmatter:row-start-2"),
+            hasTrailing
+              ? "@max-md/frontmatter:col-span-2 @max-md/frontmatter:row-start-2"
+              : "@max-md/frontmatter:col-span-1 @max-md/frontmatter:row-start-2",
           )}
         >
           {!expandable ? (
@@ -273,12 +265,7 @@ export function PropertyRow({
         </div>
 
         {hasTrailing ? (
-          <div
-            className={cn(
-              "flex min-h-6 shrink-0 items-center gap-1.5 max-md:min-h-9",
-              expanded && "@max-sm/frontmatter:col-start-2 @max-sm/frontmatter:row-start-1",
-            )}
-          >
+          <div className="flex min-h-6 shrink-0 items-center gap-1.5 max-md:min-h-9 @max-md/frontmatter:col-start-2 @max-md/frontmatter:row-start-1 @max-md/frontmatter:min-h-6">
             {trailingBadge}
             {onRemove ? (
               <IconButton

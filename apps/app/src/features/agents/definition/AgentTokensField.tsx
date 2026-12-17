@@ -449,14 +449,14 @@ export function AgentSkillsField({
       removeLabel={t`Remove skills`}
       removeDisabled={held}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1 px-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-2 @max-md/frontmatter:gap-2 @max-md/frontmatter:px-0 @max-md/frontmatter:pt-1">
         {skillLines.map(({ bucket, items, description }) => (
           <div
             key={bucket}
             data-skills-bucket={bucket}
-            className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2"
+            className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 @max-md/frontmatter:grid-cols-1 @max-md/frontmatter:gap-y-1"
           >
-            <div className="flex min-h-6 items-center gap-1 max-md:min-h-9">
+            <div className="flex min-h-6 items-center gap-1 max-md:min-h-9 @max-md/frontmatter:min-h-6">
               <span className={cn(PROPERTY_LABEL_CLASS, "py-1")}>{bucket}</span>
               {description ? <FieldInfoButton label={bucket} description={description} /> : null}
             </div>
@@ -606,7 +606,7 @@ export function AgentSubagentsField({
           addLabel={t`Add Agent`}
           pickerTitle={t`Add Agent`}
           pickableEntries={pickableAgents}
-          className="px-2"
+          className="px-2 @max-md/frontmatter:px-0"
           onOpenFile={openFile}
           onAdd={addAgent}
         />
