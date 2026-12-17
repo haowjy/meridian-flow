@@ -25,7 +25,10 @@ async function reviewerTools() {
     modelUnavailable: () => [],
   });
   const { packageRevisionId } = await agentRevisions.installSource(compilePackage(agentFixture()));
-  await agentRevisions.savePackage({ userId: "user-1" }, "", packageRevisionId);
+  await agentRevisions.settleSave({ userId: "user-1" }, "", async () => ({
+    value: undefined,
+    publish: { packageRevisionId },
+  }));
   const selection = (await catalog.list("user-1", {})).agents.find(
     (agent) => agent.slug === "fixture-reviewer",
   )?.selection;

@@ -199,13 +199,6 @@ export function createDrizzleAgentRevisionStore(database: Database) {
         },
       );
     },
-    async savePackage(owner, folder, packageRevisionId, metadata) {
-      const { row } = await store.settleSave(owner, folder, async () => ({
-        value: undefined,
-        publish: { packageRevisionId, ...metadata },
-      }));
-      return row as PackageSave;
-    },
     async readSaved(owner) {
       const rows = await db()
         .selectDistinctOn([agentPackageSaves.folder], {

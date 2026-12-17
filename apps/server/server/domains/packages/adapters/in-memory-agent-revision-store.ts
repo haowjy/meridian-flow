@@ -132,24 +132,21 @@ export function createInMemoryAgentRevisionStore(input: {
         .filter((save) => save.owner === ownerKey(owner) && save.folder === folder)
         .pop();
       const { value, publish } = await decide(latest && copy(latest));
-      return publish
-        ? { value, row: await store.savePackage(owner, folder, publish.packageRevisionId, publish) }
-        : { value };
-    },
-    async savePackage(owner, folder, packageRevisionId, metadata) {
+      if (!publish) return { value };
+      const { packageRevisionId } = publish;
       const digest = packageRevisionId
         ? (state().sources.get(packageRevisionId)?.digest ?? null)
         : null;
-      const save = {
+      const save: PackageSave = {
         id: randomUUID(),
         folder,
         packageRevisionId,
         contentDigest: digest,
         createdAt: new Date(),
-        savedBy: metadata?.savedBy ?? "writer",
+        savedBy: publish.savedBy ?? "writer",
       };
       state().saves.set(save.id, { ...save, owner: ownerKey(owner) });
-      return copy(save);
+      return { value, row: copy(save) };
     },
     async readSaved(owner) {
       const latest = new Map<string, PackageSave>();

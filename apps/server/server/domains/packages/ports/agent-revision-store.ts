@@ -51,12 +51,6 @@ export interface AgentRevisionStore {
   installSource(
     pkg: CompiledPackage,
   ): Promise<{ packageRevisionId: string; definitions: CatalogRevision[] }>;
-  savePackage(
-    owner: SaveOwner,
-    folder: string,
-    packageRevisionId: string | null,
-    metadata?: { savedBy?: "writer" | "ai" },
-  ): Promise<PackageSave>;
   settleSave<T>(
     owner: SaveOwner,
     folder: string,

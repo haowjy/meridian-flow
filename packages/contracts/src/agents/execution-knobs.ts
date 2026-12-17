@@ -5,7 +5,6 @@ export type ReasoningLevel = string;
 
 const AGENT_PERMISSION_VALUES = ["read", "edit"] as const;
 export type AgentPermission = (typeof AGENT_PERMISSION_VALUES)[number];
-export const DEFAULT_AGENT_PERMISSION: AgentPermission = "edit";
 export const agentPermissionSchema = z.enum(AGENT_PERMISSION_VALUES, {
   error: (issue) =>
     `Expected "read" or "edit", got ${JSON.stringify((issue as { input?: unknown }).input)}`,

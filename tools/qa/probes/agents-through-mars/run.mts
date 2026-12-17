@@ -570,7 +570,10 @@ try {
         (row) => row.slug === "b1",
       );
       assert.ok(old);
-      await store.savePackage({ userId: USER }, "packages/old-reader/", old.packageRevisionId);
+      await store.settleSave({ userId: USER }, "packages/old-reader/", async () => ({
+        value: undefined,
+        publish: { packageRevisionId: old.packageRevisionId },
+      }));
       levels.write("user", "packages/old-reader/agents/unrelated.md", agent("Unrelated"));
       const reached = await catalog.resolvePrimary(USER, {
         slug: "b1",
