@@ -418,7 +418,6 @@ export type AppServices = {
   };
   marketplace: {
     adminToken: string | undefined;
-    publishTree: MarketplacePublisher["publishTree"];
     syncFromGithub: MarketplacePublisher["syncFromGithub"];
     syncCurated(): Promise<SyncCuratedResult>;
   };
@@ -926,7 +925,6 @@ export async function createProductionApp(input: {
   });
   const marketplace: AppServices["marketplace"] = {
     adminToken: environment.FLOW_MARKETPLACE_ADMIN_TOKEN,
-    publishTree: marketplacePublisher.publishTree,
     syncFromGithub: marketplacePublisher.syncFromGithub,
     syncCurated: () =>
       syncCuratedPackages({

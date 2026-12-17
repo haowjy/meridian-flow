@@ -213,7 +213,6 @@ Import, dependency, baseline and Update behavior lives in
 
 - Every published marketplace version's tree must install with no hint: refuse multi-package
   marketplace trees at publish/sync time rather than letting installs guess.
-- Direct ZIP publishes (`packages.meridian-flow.com/<slug>`) refuse non-empty `dropped` entries and cannot target an existing `github.com/*` mirror.
 - Manifest `[dependencies]` whose `canonicalPackageId` matches an existing curated package are refused at publish/sync time if Mars's `canonicalize_git_url` would treat the URL as a different source (for example, different path casing or extra path segments); uncurated GitHub dependencies warn only.
 - Admin routes return `404` when `FLOW_MARKETPLACE_ADMIN_TOKEN` is unset. Flow keeps curated packs at their newest semver tag itself, through the `curated-sync` recovery lane (at startup and every 30 minutes); several instances each run it, and publishing is idempotent. Failures emit error events without throwing.
 

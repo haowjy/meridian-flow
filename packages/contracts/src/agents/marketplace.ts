@@ -4,7 +4,11 @@ export const marketplaceSlugSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "Slug must be lowercase alphanumeric with hyphens");
 
-const marketplaceCatalogOptionalFields = {
+export const adminSyncGithubRequestSchema = z.strictObject({
+  slug: marketplaceSlugSchema,
+  githubUrl: z.string().min(1),
+  ref: z.string().min(1).optional(),
+  releaseNotes: z.string().optional(),
   title: z.string().min(1).optional(),
   summary: z.string().min(1).optional(),
   description: z.string().optional(),
@@ -12,24 +16,6 @@ const marketplaceCatalogOptionalFields = {
   authorName: z.string().min(1).optional(),
   listed: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
-};
-
-export const adminPublishUploadMetadataSchema = z.strictObject({
-  slug: marketplaceSlugSchema,
-  version: z.string().min(1),
-  releaseNotes: z.string().optional(),
-  ...marketplaceCatalogOptionalFields,
-});
-export type AdminPublishUploadMetadata = z.infer<typeof adminPublishUploadMetadataSchema>;
-
-export const adminSyncGithubRequestSchema = z.strictObject({
-  slug: marketplaceSlugSchema,
-  githubUrl: z.string().min(1),
-  ref: z.string().min(1).optional(),
-  subpath: z.string().optional(),
-  version: z.string().min(1).optional(),
-  releaseNotes: z.string().optional(),
-  ...marketplaceCatalogOptionalFields,
 });
 export type AdminSyncGithubRequest = z.infer<typeof adminSyncGithubRequestSchema>;
 
