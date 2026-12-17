@@ -13,7 +13,12 @@ import {
 } from "./local-document-address";
 import { reviewOpenedFromMark } from "./main-review";
 import type { OpenContextRoute } from "./ProjectNavigationContext";
-import { type ProjectAddress, type ProjectDestination, scratchOwnerKey } from "./project-address";
+import {
+  type CompareBase,
+  type ProjectAddress,
+  type ProjectDestination,
+  scratchOwnerKey,
+} from "./project-address";
 import type { createProjectNavigation } from "./project-navigation";
 
 type Navigation = ReturnType<typeof createProjectNavigation>;
@@ -91,6 +96,7 @@ export function createEditorDocumentCommand({
         itemKey,
         review,
         options?.changeId ?? (keepsReview ? current.address.changeId : undefined),
+        options?.compare,
       );
       if (!navigation.isCurrent(ticket)) return { kind: "superseded" };
       const commit = () => {
@@ -108,7 +114,8 @@ export function createEditorDocumentCommand({
         }
         options?.afterCommit?.();
       };
-      const opensReview = !!next.review && !current.address.review;
+      const opensReview =
+        (!!next.review && !current.address.review) || (!!next.compare && !current.address.compare);
       if (
         options?.replace === undefined &&
         options?.replaceIfSameDocument === true &&
@@ -138,6 +145,21 @@ export function createEditorDocumentCommand({
         }
       }
       const replace = options?.replace ?? false;
+      const compared = target.documentId ?? preparedTab?.documentId;
+      if (next.compare && !sameDocument && !replace && compared) {
+        // Back from a compare returns to editing the same file, so the file gets its own entry.
+        const opened = await navigation.transition(
+          { ...next, compare: undefined, changeId: undefined },
+          { replace: false },
+          { isCurrent: () => options?.canCommit?.() !== false, commit, afterCommit },
+        );
+        if (opened.kind !== "applied") return opened;
+        return navigation.transition(
+          next,
+          { replace: false, state: reviewOpenedFromMark(compared) },
+          { isCurrent: () => options?.canCommit?.() !== false, commit: () => {} },
+        );
+      }
       const state =
         opensReview && !replace && current.addressDocumentId
           ? reviewOpenedFromMark(current.addressDocumentId)
@@ -171,6 +193,7 @@ export function prepareEditorDestination(
   itemKey?: string,
   review?: true,
   changeId?: string,
+  compare?: CompareBase,
 ) {
   const destination: ProjectDestination = target.path
     ? {
@@ -189,6 +212,7 @@ export function prepareEditorDestination(
   const owner = target.path ? scratchOwner : undefined;
   const item = target.path ? itemKey : undefined;
   const reviewing = item ? review : undefined;
+  const comparing = target.path ? compare : undefined;
   const { owner: _previousOwner, ...previous } = address;
   return {
     ...previous,
@@ -196,7 +220,8 @@ export function prepareEditorDestination(
     ...(owner ? { owner } : {}),
     itemKey: item,
     review: reviewing,
-    changeId: reviewing ? changeId : undefined,
+    compare: comparing,
+    changeId: reviewing || comparing ? changeId : undefined,
   } as ProjectAddress;
 }
 function tabAtLocator(tab: OpenDocument, locator: ContextRouteRequest): OpenDocument {

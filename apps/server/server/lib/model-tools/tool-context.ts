@@ -5,7 +5,7 @@ import type {
   WriteErrorStatus,
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
-import type { ResponseAuthorship, UserId } from "@meridian/contracts";
+import type { DraftId, ResponseAuthorship, UserId, WorkId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import {
@@ -17,7 +17,7 @@ import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import { PROJECT_CONTEXT_TREE_SCHEMES, sourceAddress } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue, ThreadWorkBinding } from "@meridian/contracts/threads";
-import type { AiWriteMode, ThreadExecutionContext } from "@meridian/contracts/works";
+import type { ThreadExecutionContext } from "@meridian/contracts/works";
 import type {
   AgentEditAccess,
   CollabDrafts,
@@ -53,6 +53,7 @@ import type {
 import { threadExecutionContext } from "../../domains/threads/index.js";
 import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
 import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
+import type { DraftReferenceResolution } from "../../shared/chat-drafts.js";
 import { agentPrincipal } from "./file-access.js";
 import type { BashRunner } from "./mini-bash-fs.js";
 
@@ -72,6 +73,16 @@ export interface ToolWiringDeps {
   drafts: Pick<CollabDrafts, "draftReview" | "workDrafts">;
   packageWorkspace: Pick<PackageWorkspace, "savePackage">;
   agentCommands: ReturnType<typeof createAgentCommands>;
+  resolveDraftReference(input: {
+    workId: WorkId | null | undefined;
+    currentDraftId: DraftId | null;
+    reference: string | number;
+  }): Promise<DraftReferenceResolution>;
+  resolveOrCreateWorkDraft?(input: {
+    workId: WorkId;
+    projectId: string;
+    userId: string;
+  }): Promise<DraftId | null>;
   eventSink: EventSink;
   objectStore: ObjectStorePort;
   release: ObjectRelease;
@@ -145,7 +156,7 @@ export async function resolveToolCall(
   operation: string,
   ctx: { threadId: string; responseIdentity?: ResponseAuthorship; workBinding?: ThreadWorkBinding },
   version?: DocumentVersion,
-  writeMode?: AiWriteMode,
+  draftIdOverride?: DraftId | null,
 ): Promise<ToolCall | ToolErrorOutput> {
   const resolution = await resolveRetainedThreadContext(
     {
@@ -166,15 +177,17 @@ export async function resolveToolCall(
       message: operationFailed(operation, "work_unavailable"),
     });
 
+  const execution = threadExecutionContext(
+    primaryWork,
+    draftIdOverride !== undefined ? { draftId: draftIdOverride } : thread,
+  );
   const context = {
     resolution,
     port: contextPortForThread(deps.contextPorts, resolution, {
       ...(version ? { version } : {}),
-      ...(writeMode ? { writeMode } : {}),
+      draftId: execution.draftId,
     }),
   };
-  const execution = threadExecutionContext(primaryWork, thread);
-  if (writeMode) execution.aiWriteMode = writeMode;
   return { execution, context, principal: await agentPrincipal(deps, context, execution) };
 }
 

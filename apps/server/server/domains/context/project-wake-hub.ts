@@ -1,9 +1,5 @@
 import type { ProjectId } from "@meridian/contracts/runtime";
-import type { Database } from "@meridian/database";
-import { drafts } from "@meridian/database/schema";
-import { and, eq } from "drizzle-orm";
-import { draftAudienceSql, draftReach, draftsIdColumn } from "../../shared/draft-owner.js";
-import { currentDrizzleDb, runAfterDrizzleCommit } from "../../shared/drizzle-transaction.js";
+import { runAfterDrizzleCommit } from "../../shared/drizzle-transaction.js";
 import type { ProjectHint, ProjectHintPort, ProjectWakePort } from "./ports/project-hints.js";
 
 type Subscriber = {
@@ -18,7 +14,7 @@ export type ProjectWakeHub = ProjectWakePort & {
   publishToUser(userId: string, hintFor: (projectId: string) => ProjectHint): void;
 };
 
-export function createProjectWakeHub(db: Database): ProjectWakeHub {
+export function createProjectWakeHub(): ProjectWakeHub {
   const subscribers = new Set<Subscriber>();
   const send = (subscriber: Subscriber, hint: ProjectHint) => {
     try {
@@ -30,18 +26,11 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
   return {
     async publish(hint, privateTo) {
       if (subscribers.size === 0) return;
-      let reaches = (userId: string) => !privateTo || privateTo === userId;
-      if ("draft" in hint && hint.draft) {
-        const [draft] = await currentDrizzleDb(db)
-          .select({ workId: drafts.workId, audience: draftAudienceSql(draftsIdColumn) })
-          .from(drafts)
-          .where(and(eq(drafts.id, hint.draft), eq(drafts.projectId, hint.projectId)));
-        if (!draft || (!draft.workId && !draft.audience)) return;
-        const { audience } = draft;
-        if (!draft.workId && audience) reaches = (userId) => draftReach(audience, userId) !== null;
-      }
       for (const subscriber of subscribers) {
-        if (hint.projectId === subscriber.projectId && reaches(subscriber.userId))
+        if (
+          hint.projectId === subscriber.projectId &&
+          (!privateTo || privateTo === subscriber.userId)
+        )
           send(subscriber, hint);
       }
     },

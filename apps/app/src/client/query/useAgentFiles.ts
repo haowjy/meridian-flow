@@ -172,7 +172,7 @@ function usePendingFileEdit(projectId: string, session: DocumentSession | null):
 }
 
 export function useSavedAgentFile(
-  file: { projectId?: string; level: AgentsLevel; path: string; saveId: string | null } | null,
+  file: { projectId?: string; level: AgentsLevel; path: string } | null,
 ) {
   const accountSignal = useAccountEpochSignal();
   const accountId = useAccountId();
@@ -184,7 +184,8 @@ export function useSavedAgentFile(
         file ?? { level: "user", path: "" },
       ),
     enabled: file !== null,
-    staleTime: Number.POSITIVE_INFINITY,
+    // A Save replaces the saved text under the same key; read it fresh each time it is shown.
+    gcTime: 0,
   });
 }
 

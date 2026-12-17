@@ -74,7 +74,7 @@ function summaryTurn(
       prevTurnId: null,
       role: "user",
       origin: "system",
-      writeMode: null,
+      draftId: null,
       status: "complete",
       executionId: null,
       reservedForUserTurnIds: [],

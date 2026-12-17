@@ -8,6 +8,8 @@ import {
   useDraftReviewScopeValue,
 } from "@/features/draft-review/DraftReviewProvider";
 import {
+  type CompareMode,
+  CompareModeProvider,
   type DraftPage,
   DraftPageProvider,
   type ReviewMode,
@@ -15,6 +17,7 @@ import {
   ReviewSurface,
   ReviewSurfaceProvider,
 } from "@/features/draft-review/review-mode";
+import { useHostCompareMode } from "./use-compare-mode";
 import { useHostReviewMode } from "./use-review-mode";
 import { useWorkScopeState } from "./use-work-scope";
 import { type DocumentPaint, useDocumentPaint } from "./views";
@@ -23,6 +26,7 @@ export type DocumentReview = {
   value: DraftReviewContextValue;
   paint: DocumentPaint;
   mode: ReviewMode | null;
+  compare: CompareMode | null;
   page: DraftPage | null;
   surface: ReviewSurface;
 };
@@ -52,6 +56,7 @@ export function useDocumentReview(
 
   const [surface] = useState(() => new ReviewSurface());
   const mode = useHostReviewMode(projectId, documentId, paint, surface);
+  const compare = useHostCompareMode(projectId, hostTab, showing);
   const pin = paint.draft;
   const page = useMemo(
     () =>
@@ -66,7 +71,7 @@ export function useDocumentReview(
     () => (documentId && pageDraftId ? notices.showPage(documentId, pageDraftId) : undefined),
     [notices, documentId, pageDraftId],
   );
-  return { value, paint, mode, page, surface };
+  return { value, paint, mode, compare, page, surface };
 }
 
 export function DocumentReviewProvider({
@@ -86,7 +91,9 @@ export function DocumentReviewProvider({
       <DocumentPaintContext.Provider value={review.paint}>
         <DraftPageProvider value={review.page}>
           <ReviewModeProvider value={review.mode}>
-            <ReviewSurfaceProvider value={review.surface}>{children}</ReviewSurfaceProvider>
+            <CompareModeProvider value={review.compare}>
+              <ReviewSurfaceProvider value={review.surface}>{children}</ReviewSurfaceProvider>
+            </CompareModeProvider>
           </ReviewModeProvider>
         </DraftPageProvider>
       </DocumentPaintContext.Provider>

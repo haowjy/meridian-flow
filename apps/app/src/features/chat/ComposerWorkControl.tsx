@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { DraftId } from "@meridian/contracts";
 import type { Work } from "@meridian/contracts/works";
 import { useAccountEpochSignal } from "@/client/account/account-context";
 import { announce } from "@/client/announcements";
@@ -16,13 +17,18 @@ export function useComposerWorkToolbarControl({
   projectId,
   threadId,
   work,
+  currentDraftId = null,
 }: {
   projectId: string;
   threadId: string;
   work: Work;
+  currentDraftId?: DraftId | null;
 }): ComposerToolbarControl {
   const { works, noWork, nameOf } = useWorks(projectId);
-  const setChatWork = useSetChatWork(projectId, threadId);
+  const setChatWork = useSetChatWork(projectId, threadId, {
+    workId: work.id,
+    draftId: currentDraftId,
+  });
   const accountSignal = useAccountEpochSignal();
   const name = nameOf(work);
   const previousWorkId = work.isNoWork ? null : work.id;

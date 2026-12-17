@@ -52,14 +52,8 @@ export function chatCardText(card: ChatCard): string {
       return t`Couldn't send.`;
     case "compact-enqueue-failed":
       return controlStatusCopy({ kind: "compact" }, "failed");
-    case "switch-draft-failed":
-      return controlStatusCopy({ kind: "write_mode", mode: "draft" }, "failed");
-    case "switch-direct-failed":
-      return controlStatusCopy({ kind: "write_mode", mode: "direct" }, "failed");
     case "compact-withdraw-failed":
       return controlWithdrawFailedCopy({ kind: "compact" });
-    case "switch-withdraw-failed":
-      return controlWithdrawFailedCopy({ kind: "write_mode", mode: "draft" });
   }
 }
 

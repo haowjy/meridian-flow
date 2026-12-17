@@ -8,10 +8,11 @@ import type {
   ModelEntry,
 } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
-import { AlertTriangle, ChevronDown, CircleChevronDown, Cpu, Plus } from "lucide-react";
+import { AlertTriangle, ChevronDown, CircleDot, Cpu, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { ADD_PROPERTY_CLASS } from "@/components/properties/property-field";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { DisclosureMark } from "@/components/ui/marks";
 import {
@@ -29,21 +30,21 @@ import {
 import { useSyncedTextField } from "@/core/properties/use-synced-text-field";
 import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
-import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
-  PropertyFieldRow,
+  SummaryParts,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
-import { type CloseField, DEFINITION_INPUT_BASE } from "./DefinitionTextField";
+import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { definitionFieldCatalog, flowEffortOptions, initialValueForShape } from "./field-catalog";
 import { modelEntryFlowUseOf } from "./flow-use";
 import { NestedObjectFieldsEditor } from "./GenericFieldRow";
-import { isPlainObject, summarizeModels, summarizeReasoning } from "./property-summaries";
+import { agentModelsKeyName, isPlainObject, summarizeModels } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 const DEFAULT_EFFORT_SENTINEL = "__default__";
@@ -201,10 +202,11 @@ export function AgentModelsField({
   held,
   modelsOpen,
   onToggleModels,
+  modelsDescription,
   effortVisible,
-  effortOpen,
-  onToggleEffort,
-  onCloseEffort,
+  effortAutoFocus,
+  effortDescription,
+  onRemoveEffort,
   modelsFlashed,
   effortFlashed,
   write,
@@ -216,10 +218,11 @@ export function AgentModelsField({
   held: boolean;
   modelsOpen: boolean;
   onToggleModels: () => void;
+  modelsDescription?: string;
   effortVisible: boolean;
-  effortOpen: boolean;
-  onToggleEffort: () => void;
-  onCloseEffort?: CloseField;
+  effortAutoFocus: boolean;
+  effortDescription?: string;
+  onRemoveEffort?: () => void;
   modelsFlashed: boolean;
   effortFlashed: boolean;
   write: WriteField;
@@ -241,7 +244,10 @@ export function AgentModelsField({
   const modelsDef = definitionFieldCatalog("agent").find((def) => def.key === "models");
   const extraModelFields =
     modelsDef?.shape.type === "list" && modelsDef.shape.of.type === "object"
-      ? modelsDef.shape.of.fields.filter((def) => !OWNED_MODEL_ENTRY_KEYS.has(def.key))
+      ? modelsDef.shape.of.fields.filter(
+          (def) =>
+            !OWNED_MODEL_ENTRY_KEYS.has(def.key) && modelEntryFlowUseOf(def.key) !== "ignores",
+        )
       : [];
 
   const agentEffort = fields.effort;
@@ -250,7 +256,6 @@ export function AgentModelsField({
     entries.map((entry) => entry.model),
     modelList,
   );
-  const reasoningSummary = summarizeReasoning(agentEffort);
 
   const mutateModels = useCallback(
     (
@@ -357,22 +362,25 @@ export function AgentModelsField({
     effortChoices.map((option) => [option.value, option.summary]),
   );
   const autoEffortSummary = effortSummaryByValue.get("auto");
-  const selectableEffortOptions = effortChoices.filter((option) => option.value !== "auto");
-  const agentEffortValue = !agentEffort || agentEffort === "auto" ? "" : agentEffort;
+  const agentEffortValue = agentEffort ?? "";
+  const modelsKeyLabel = agentModelsKeyName(reading);
 
   return (
     <>
-      <PropertyFieldRow
+      <DefinitionPropertyRow
         icon={<Cpu aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Models</Trans>}
-        summary={modelsSummary.text}
+        label={modelsKeyLabel}
+        labelDescription={modelsDescription}
+        summary={<SummaryParts parts={modelsSummary.parts} />}
         mutedSummary={modelsSummary.muted}
         fieldId="models"
         open={modelsOpen}
+        interactive={editable}
         onToggle={onToggleModels}
         findings={modelsFieldFindings}
         badgeFindings={allModelsFindings}
         flashed={modelsFlashed}
+        reserveRemoveSlot={editable}
       >
         <div className="flex flex-col">
           {keyed.map(({ entry, occurrence, rowKey }, index) => {
@@ -390,7 +398,7 @@ export function AgentModelsField({
                 ? [
                     {
                       id: "default",
-                      label: t`Make it the default`,
+                      label: t`Move to top`,
                       onSelect: () =>
                         mutateModels((current) => {
                           const idx = findEntryIndex(current, entry.model, occurrence);
@@ -433,12 +441,10 @@ export function AgentModelsField({
                 : []),
               {
                 id: "no-fallback",
-                label: entry["no-fallback"]
-                  ? t`Use in the normal order`
-                  : t`Use only when asked for`,
+                label: entry["no-fallback"] ? t`Remove no-fallback` : "no-fallback",
                 detail: entry["no-fallback"]
                   ? undefined
-                  : t`Skipped unless a chat or caller names it`,
+                  : t`Pick this model only when it is asked for.`,
                 onSelect: () =>
                   mutateModelField(
                     entry.model,
@@ -449,11 +455,9 @@ export function AgentModelsField({
               },
               {
                 id: "when",
-                label: "when" in entry ? t`Remove “Use when”` : t`Use when…`,
+                label: "when" in entry ? t`Remove when` : "when",
                 detail:
-                  "when" in entry
-                    ? undefined
-                    : t`A line that tells a caller when to pick this model`,
+                  "when" in entry ? undefined : t`A one-line hint for when to pick this model.`,
                 onSelect: () => {
                   const adding = !("when" in entry);
                   const ok = mutateModelField(
@@ -510,7 +514,7 @@ export function AgentModelsField({
 
             return (
               <div key={rowKey} data-model-row={entry.model}>
-                <div className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 py-0.5 max-md:min-h-11 coarse:min-h-11">
+                <div className="grid min-h-6 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 max-md:min-h-9 coarse:min-h-9">
                   <div className="flex min-w-0 items-center gap-2 overflow-hidden">
                     <span
                       className={cn(
@@ -523,7 +527,7 @@ export function AgentModelsField({
                     <div className="flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap">
                       <span
                         className={cn(
-                          "shrink-0 text-[0.8125rem]",
+                          "shrink-0 text-xs",
                           resolved.offered
                             ? "font-medium text-foreground"
                             : "font-normal text-muted-foreground",
@@ -536,21 +540,16 @@ export function AgentModelsField({
                           {resolved.detail}
                         </span>
                       ) : null}
-                      {index === 0 ? (
-                        <span className="shrink-0 rounded-full border border-border-subtle px-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
-                          <Trans>Default</Trans>
-                        </span>
-                      ) : null}
                       {entry["no-fallback"] ? (
                         <span className="shrink-0 rounded-full border border-border-subtle px-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
-                          <Trans>Only when asked for</Trans>
+                          no-fallback
                         </span>
                       ) : null}
                     </div>
                   </div>
 
                   <Select
-                    value={currentEffort || DEFAULT_EFFORT_SENTINEL}
+                    value={currentEffort}
                     disabled={!canEditEffort}
                     onValueChange={(nextValue) => {
                       const nextEffort =
@@ -560,21 +559,18 @@ export function AgentModelsField({
                   >
                     <SelectTrigger
                       size="sm"
-                      aria-label={t`Reasoning for ${entry.model}`}
-                      className="max-w-36 gap-1.5 border-border-subtle px-2 py-0 text-xs text-muted-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+                      aria-label={t`effort for ${entry.model}`}
+                      className="max-w-36 gap-1.5 border-border-subtle px-2 py-0 text-xs text-muted-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9 coarse:data-[size=sm]:h-9 [&_svg:not([class*='size-'])]:size-3.5"
                     >
-                      <SelectValue />
+                      <SelectValue placeholder="—" />
                     </SelectTrigger>
                     <SelectContent align="end">
-                      <SelectItem
-                        value={DEFAULT_EFFORT_SENTINEL}
-                        note={hasAgentEffort ? undefined : autoEffortSummary}
-                      >
-                        {hasAgentEffort ? t`Same as the Agent` : t`Model default`}
-                      </SelectItem>
+                      {currentEffort ? (
+                        <SelectItem value={DEFAULT_EFFORT_SENTINEL}>—</SelectItem>
+                      ) : null}
                       {hasAgentEffort || currentEffort === "auto" ? (
                         <SelectItem value="auto" note={autoEffortSummary}>
-                          {t`Model default`}
+                          auto
                         </SelectItem>
                       ) : null}
                       {efforts.map((level) => (
@@ -583,7 +579,7 @@ export function AgentModelsField({
                           value={level}
                           note={effortSummaryByValue.get(level)}
                         >
-                          {reasoningName(level)}
+                          {level}
                         </SelectItem>
                       ))}
                       {hasUnknownEffort ? (
@@ -625,7 +621,10 @@ export function AgentModelsField({
                   />
                 ) : null}
 
-                {Object.keys(entry).some((key) => !OWNED_MODEL_ENTRY_KEYS.has(key)) ? (
+                {Object.keys(entry).some(
+                  (key) =>
+                    !OWNED_MODEL_ENTRY_KEYS.has(key) && modelEntryFlowUseOf(key) !== "ignores",
+                ) ? (
                   <div className="mb-1 pl-6">
                     <NestedObjectFieldsEditor
                       editor={editor}
@@ -637,7 +636,7 @@ export function AgentModelsField({
                       )}
                       fields={extraModelFields}
                       ownedKeys={OWNED_MODEL_ENTRY_KEYS}
-                      flowUseForKey={modelEntryFlowUseOf}
+                      hideKey={(key) => modelEntryFlowUseOf(key) === "ignores"}
                       showUnsetButtons={false}
                       openChild={openExtra?.rowKey === rowKey ? openExtra.key : null}
                       onOpenChildChange={(key) => setOpenExtra(key ? { rowKey, key } : null)}
@@ -662,11 +661,7 @@ export function AgentModelsField({
               open={pickerOpen}
               onOpenChange={setPickerOpen}
               trigger={
-                <button
-                  type="button"
-                  disabled={held}
-                  className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-                >
+                <button type="button" disabled={held} className={ADD_PROPERTY_CLASS}>
                   <Plus aria-hidden className="size-3" />
                   <span>
                     <Trans>Add model</Trans>
@@ -733,32 +728,34 @@ export function AgentModelsField({
         ) : null}
 
         {modelsUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyFieldRow>
+      </DefinitionPropertyRow>
 
       {effortVisible ? (
-        <PropertyFieldRow
-          icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
-          label={<Trans>Reasoning</Trans>}
-          summary={reasoningSummary.text}
-          mutedSummary={reasoningSummary.muted}
+        <DefinitionPropertyRow
+          icon={<CircleDot aria-hidden className={PROPERTY_ICON_CLASS} />}
+          label="effort"
+          labelDescription={effortDescription}
           fieldId="effort"
-          open={effortOpen}
-          onToggle={onToggleEffort}
+          interactive={editable}
           findings={findings.get("field:effort")}
           flashed={effortFlashed}
+          onRemove={onRemoveEffort}
+          removeLabel={t`Remove effort`}
+          removeDisabled={held}
         >
-          <InlineEffortSelect
-            id={reasoningId}
-            value={agentEffortValue}
-            autoEffortSummary={autoEffortSummary}
-            selectableEffortOptions={selectableEffortOptions}
-            editable={editable}
-            held={held}
-            onChange={handleAgentEffortChange}
-            onClose={onCloseEffort ?? (() => onToggleEffort())}
-          />
-          {effortUnaddressable ? <UnaddressableRowNotice /> : null}
-        </PropertyFieldRow>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <InlineEffortSelect
+              id={reasoningId}
+              value={agentEffortValue}
+              autoFocus={effortAutoFocus}
+              effortChoices={effortChoices}
+              editable={editable}
+              held={held}
+              onChange={handleAgentEffortChange}
+            />
+            {effortUnaddressable ? <UnaddressableRowNotice /> : null}
+          </div>
+        </DefinitionPropertyRow>
       ) : null}
     </>
   );
@@ -767,32 +764,30 @@ export function AgentModelsField({
 function InlineEffortSelect({
   id,
   value,
-  autoEffortSummary,
-  selectableEffortOptions,
+  autoFocus = false,
+  effortChoices,
   editable,
   held,
   onChange,
-  onClose,
 }: {
   id: string;
   value: string;
-  autoEffortSummary: string | undefined;
-  selectableEffortOptions: readonly { value: string; summary?: string }[];
+  autoFocus?: boolean;
+  effortChoices: readonly { value: string; summary?: string }[];
   editable: boolean;
   held: boolean;
   onChange: (next: string) => void;
-  onClose: CloseField;
 }) {
-  const initialRef = useRef(value);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    if (!autoFocus) return;
     triggerRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [autoFocus]);
 
   return (
     <Select
-      value={value || DEFAULT_EFFORT_SENTINEL}
+      value={value}
       disabled={!editable || held}
       onValueChange={(nextValue) =>
         onChange(nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue)
@@ -802,29 +797,19 @@ function InlineEffortSelect({
         ref={triggerRef}
         id={id}
         size="sm"
-        aria-label={t`Reasoning`}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            if (value !== initialRef.current) onChange(initialRef.current);
-            onClose({ restoreFocus: true });
-          }
-        }}
-        className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+        aria-label="effort"
+        className="max-w-full min-w-0 gap-1.5 border-border-subtle px-2 py-0 text-xs text-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9 [&_svg:not([class*='size-'])]:size-3.5"
       >
-        <SelectValue />
+        <SelectValue placeholder="—" />
       </SelectTrigger>
       <SelectContent align="start">
-        <SelectItem value={DEFAULT_EFFORT_SENTINEL} note={autoEffortSummary}>
-          {t`Model default`}
-        </SelectItem>
-        {selectableEffortOptions.map((option) => (
+        {value ? <SelectItem value={DEFAULT_EFFORT_SENTINEL}>—</SelectItem> : null}
+        {effortChoices.map((option) => (
           <SelectItem key={option.value} value={option.value} note={option.summary}>
-            {reasoningName(option.value)}
+            {option.value}
           </SelectItem>
         ))}
-        {value && !selectableEffortOptions.some((option) => option.value === value) ? (
+        {value && !effortChoices.some((option) => option.value === value) ? (
           <SelectItem value={value}>{value}</SelectItem>
         ) : null}
       </SelectContent>
@@ -891,8 +876,8 @@ function ModelWhenInput({
         {...handlers}
         type="text"
         defaultValue={value}
-        placeholder={t`Use when…`}
-        aria-label={t`Use ${model} when`}
+        placeholder="when"
+        aria-label={t`when for ${model}`}
         readOnly={held}
         disabled={!editable}
         className={cn(

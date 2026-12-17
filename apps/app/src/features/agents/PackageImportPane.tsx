@@ -18,7 +18,7 @@ import {
   Loader2,
   Package,
 } from "lucide-react";
-import { type DragEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useAgentCommands } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { Button } from "@/components/ui/button";
@@ -643,8 +643,16 @@ function NotImportedSection({
 // thousands, so they get one line with the list behind a click.
 function UnownedFilesRow({ paths }: { paths: readonly string[] }) {
   const [open, setOpen] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      rowRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   return (
-    <li className="flex flex-col gap-1.5 px-3.5 py-2 text-xs">
+    <li ref={rowRef} className="flex scroll-mb-6 flex-col gap-1.5 px-3.5 py-2 text-xs">
       <button
         type="button"
         aria-expanded={open}

@@ -1,9 +1,6 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import * as schema from "@meridian/database/schema";
-import { eq } from "drizzle-orm";
 import { processDetachedWork } from "../../../../shared/detached-work.js";
-import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
 import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
 import { createDrizzleRuntimeDelivery } from "../../adapters/drizzle/runtime-delivery.js";
@@ -31,14 +28,6 @@ export function createTestDrizzleDelivery(
     runStarter: { async start() {} },
     recoverCommands: async () => {},
     async publishFinalizedReports() {},
-    writeModeSwitch: {
-      async setWorkDefault(workId, mode) {
-        await currentDrizzleDb(db)
-          .update(schema.works)
-          .set({ defaultAiWriteMode: mode })
-          .where(eq(schema.works.id, workId));
-      },
-    },
     ...overrides,
   });
 }

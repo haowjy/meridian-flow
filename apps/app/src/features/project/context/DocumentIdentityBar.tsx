@@ -26,6 +26,7 @@ import { ReviewSideHeader } from "@/features/draft-review/ReviewSideHeader";
 import {
   setReviewLayout,
   useChosenReviewLayout,
+  useCompareMode,
   useDraftPage,
   useReviewFitsSide,
   useReviewMode,
@@ -83,6 +84,7 @@ export function DocumentIdentityBar({
 
   const page = useDraftPage();
   const mode = useReviewMode();
+  const compare = useCompareMode();
   const chosenLayout = useChosenReviewLayout();
   const fitsSide = useReviewFitsSide();
   const inDraft = page?.documentId === document.documentId;
@@ -153,7 +155,7 @@ export function DocumentIdentityBar({
           {originalFile ? (
             <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
           ) : null}
-          {mode && fitsSide ? (
+          {(mode || compare) && fitsSide ? (
             <IconButton
               size="xs"
               variant="quiet"

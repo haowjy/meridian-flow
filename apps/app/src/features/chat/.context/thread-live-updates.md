@@ -17,10 +17,9 @@ run lifecycle events (`RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, `meridian.usag
 `meridian.turn.created`, `meridian.thread.status`) update the cell in place without
 refetching the full snapshot: `meridian.usage` carries both the settled `ModelResponse`
 (upserted onto the turn's `responses`) and running `threadUsage` totals, every
-non-assistant turn (user, handoff seed, compaction, system) arrives as
-`meridian.turn.created` (or `meridian.write_mode.switched` for mode
-dividers), and cancelled autocompactions emit `RUN_FINISHED` /
-`RUN_ERROR`. Snapshot refetches are only for replay gaps and unanchored dividers.
+non-assistant turn (user, handoff seed, compaction, system, write-target
+divider) arrives as `meridian.turn.created`, and cancelled autocompactions emit
+`RUN_FINISHED` / `RUN_ERROR`. Snapshot refetches are only for replay gaps.
 Missing targets request history, not synthetic turns.
 
 Don't gate refreshes on a mount-scoped latch or move the snapshot fetch behind a cache

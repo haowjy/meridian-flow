@@ -11,6 +11,7 @@ import { searchLikePatternSql } from "@meridian/database/schema";
 import { markdownParser, markdownPlainText } from "@meridian/markup";
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
+import { chatVisibleToSql } from "../../../../shared/space-visibility.js";
 import { type SearchSnippet, searchSnippet, searchTextMatches } from "../../domain/search-text.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
@@ -157,7 +158,10 @@ export function createDrizzleProjectChatFeedRepository(
             AND t.kind = 'subagent'
             AND t.spawn_status = 'running'
             AND t.deleted_at IS NULL
-            AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
+            AND ${chatVisibleToSql(sql`t.project_id`, input.userId, {
+              visibility: sql`t.visibility`,
+              createdByUserId: sql`t.created_by_user_id`,
+            })}
           ORDER BY t.created_at ASC, t.id ASC
         `)) as unknown as Iterable<RunningHelperSqlRow>,
       );

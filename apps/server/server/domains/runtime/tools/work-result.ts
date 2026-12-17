@@ -1,10 +1,13 @@
-import type { DraftItem } from "@meridian/contracts/drafts";
+import {
+  ambiguousDraftMessage,
+  type DraftItem,
+  draftNotFoundMessage,
+  noWorkDraftsMessage,
+} from "@meridian/contracts/drafts";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
-import { writeModeLine } from "../loop/prompt/work-context.js";
+import { writeTargetLine } from "../loop/prompt/work-context.js";
 import { formatUtc } from "./ls-result.js";
-
-type WriteMode = Parameters<typeof writeModeLine>[0];
 
 export interface ModelWork {
   handle: string | null;
@@ -40,14 +43,6 @@ const DONE: Record<string, (ref: string) => string> = {
   delete: (ref) => `Deleted ${ref}.`,
 };
 
-function isAiWriteMode(value: JsonValue | undefined): value is WriteMode {
-  return value === "direct" || value === "draft";
-}
-
-function writeModeLabel(mode: WriteMode): string {
-  return mode === "draft" ? "draft" : "auto-apply";
-}
-
 function renderWorkList(works: ModelWork[], archived: boolean, verbose: boolean): string {
   if (works.length === 0) return archived ? "No archived Works." : "No Works.";
   return works.map((work) => workLines(work, verbose, LIST_GOAL_LENGTH)).join("\n");
@@ -68,29 +63,126 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       );
       const currentWorkHandle =
         typeof value.currentWorkHandle === "string" ? value.currentWorkHandle : null;
-      const writeMode = isAiWriteMode(value.writeMode) ? value.writeMode : null;
-      const effectiveWriteMode = isAiWriteMode(value.effectiveWriteMode)
-        ? value.effectiveWriteMode
-        : writeMode;
-      if (!effectiveWriteMode) return body;
-      const pendingSuffix =
-        writeMode && effectiveWriteMode !== writeMode ? " (takes effect next reply)" : "";
-      const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeModeLine(effectiveWriteMode)}${pendingSuffix}`;
-      return [
-        body,
-        [footer, draftLabelLine(value.currentDraftLabels)].filter(Boolean).join("\n"),
-      ].join("\n\n");
+      const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
+      if (targetLabel === null && value.currentWorkHandle === undefined) return body;
+      const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeTargetLine(targetLabel, value.archived === true)}`;
+      const nextReplyLine =
+        typeof value.nextReply === "string" ? `Next reply: ${value.nextReply}` : undefined;
+      return [body, [footer, nextReplyLine].filter(Boolean).join("\n")].join("\n\n");
     }
   }
   if (command === "show" && isObject(value) && isObject(value.work)) {
     return renderShow(value as unknown as WorkShowResult, verbose);
   }
-  if (command === "write_mode" && isObject(value) && isAiWriteMode(value.mode)) {
-    const label = writeModeLabel(value.mode);
-    if (value.applies === "immediate") {
-      return `AI write mode is now ${label}. Your next edit will use it.`;
+  if (command === "drafts" && isObject(value)) {
+    const nextReplyLine =
+      typeof value.nextReply === "string" ? `Next reply: ${value.nextReply}` : undefined;
+    if (value.noWork === true) {
+      return [noWorkDraftsMessage("this chat"), nextReplyLine].filter(Boolean).join("\n");
     }
-    return `AI write mode will change to ${label} from the next reply.`;
+    const items = Array.isArray(value.drafts) ? value.drafts : [];
+    const lines = items
+      .map((item) => {
+        if (!isObject(item) || typeof item.label !== "string") return "";
+        const docs = typeof item.pendingDocumentCount === "number" ? item.pendingDocumentCount : 0;
+        const folders = typeof item.pendingFolderCount === "number" ? item.pendingFolderCount : 0;
+        const status = pending(docs, folders) ?? "no pending changes";
+        return `${item.label}${item.current === true ? " (current)" : ""} — ${status}`;
+      })
+      .filter(Boolean);
+    const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
+    return [
+      lines.length > 0 ? lines.join("\n") : "No drafts.",
+      writeTargetLine(targetLabel, value.archived === true),
+      nextReplyLine,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  if (
+    (command === "write_into" || command === "switch") &&
+    isObject(value) &&
+    typeof value.nowWritesTo === "string"
+  ) {
+    const created =
+      value.outcome === "created" && typeof value.targetLabel === "string"
+        ? `Created ${value.targetLabel}. `
+        : "";
+    return [`${created}${carryOn(value.nowWritesTo)}`, draftLabelLine(value.draftLabels)]
+      .filter(Boolean)
+      .join("\n");
+  }
+  if (command === "write_into" && isObject(value) && typeof value.outcome === "string") {
+    const immediate = value.applies === "immediate";
+    const pinnedTarget =
+      !immediate && typeof value.pinnedTarget === "string" ? value.pinnedTarget : null;
+    const timing = targetTiming(value, pinnedTarget);
+    if (value.outcome === "no_work") {
+      return pinnedTarget
+        ? `${noWorkDraftsMessage("this chat")} This reply still writes to ${pinnedTarget}.`
+        : noWorkDraftsMessage("this chat");
+    }
+    if (value.outcome === "created" && typeof value.targetLabel === "string") {
+      return `Created ${value.targetLabel} and set this chat's write target to ${value.targetLabel}. ${timing}`;
+    }
+    if (value.outcome === "switched" && typeof value.targetLabel === "string") {
+      return `This chat's write target is now ${value.targetLabel}. ${timing}`;
+    }
+    if (value.outcome === "unchanged" && typeof value.targetLabel === "string") {
+      return pinnedTarget
+        ? `This chat's next reply is already set to ${value.targetLabel}; this reply still writes to ${pinnedTarget}.`
+        : `This chat is already writing to ${value.targetLabel}.`;
+    }
+    if (value.outcome === "archived") {
+      const current =
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
+      const diverted =
+        current === "Auto-apply" ? ", diverted to a draft until the writer unarchives it" : "";
+      return `This Work is archived, so this chat stays on ${current}${diverted}.`;
+    }
+    if (value.outcome === "work_moved") {
+      const destination = workDestination(value);
+      const current =
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
+      const targetPart = immediate
+        ? `it now writes to ${current}.`
+        : `from the next reply it writes to ${current}.`;
+      const pinnedNote = pinnedTarget ? ` This reply still writes to ${pinnedTarget}.` : "";
+      return [
+        `This chat moved to ${destination}, so ${targetPart}${pinnedNote}`,
+        draftLabelLine(value.draftLabels),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    if (value.outcome === "ambiguous" && typeof value.requested === "string") {
+      const matches = Array.isArray(value.matches)
+        ? value.matches.filter((entry): entry is string => typeof entry === "string")
+        : [];
+      const current =
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
+      const stay = pinnedTarget
+        ? `this chat's next reply stays on ${current}; this reply still writes to ${pinnedTarget}`
+        : `this chat stays on ${current}`;
+      return ambiguousDraftMessage(value.requested, matches, stay);
+    }
+    if (value.outcome === "not_found" && typeof value.requested === "string") {
+      const current =
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
+      const stay = pinnedTarget
+        ? `this chat's next reply stays on ${current}; this reply still writes to ${pinnedTarget}`
+        : `this chat stays on ${current}`;
+      const emptyNote =
+        Array.isArray(value.draftLabels) && value.draftLabels.length === 0
+          ? 'This Work has no drafts yet; pass target: "new" to create one.'
+          : undefined;
+      return [
+        draftNotFoundMessage(value.requested, stay),
+        emptyNote ?? draftLabelLine(value.draftLabels),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
   }
   if (
     command === "switch" &&
@@ -98,10 +190,45 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     (typeof value.handle === "string" || value.handle === null) &&
     typeof value.name === "string"
   ) {
+    const immediate = value.applies === "immediate";
+    const pinnedTarget =
+      !immediate && typeof value.pinnedTarget === "string" ? value.pinnedTarget : null;
+    const destination =
+      value.handle === null ? "No Work" : `${JSON.stringify(value.name)} (${value.handle})`;
     const current =
       value.handle === null ? "None" : `${JSON.stringify(value.name)} (${value.handle})`;
+    const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
+    const destTarget = targetLabel ?? "Auto-apply";
+    const archived = value.archived === true;
+    if (!immediate) {
+      if (value.changed === false) {
+        if (pinnedTarget) {
+          return [
+            `This chat's next reply is already set to ${destination} on ${destTarget}; this reply still writes to ${pinnedTarget}.`,
+            draftLabelLine(value.draftLabels),
+          ]
+            .filter(Boolean)
+            .join("\n");
+        }
+        return [
+          `This chat's current Work is still ${current}.`,
+          writeTargetLine(targetLabel, archived),
+          draftLabelLine(value.draftLabels),
+        ]
+          .filter(Boolean)
+          .join("\n");
+      }
+      return [
+        `Switched this chat to ${destination} on ${destTarget}. ${targetTiming(value, pinnedTarget)}`,
+        draftLabelLine(value.draftLabels),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    const suffix = value.changed === false ? "" : " Your next edit will use it.";
     return [
-      `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.`,
+      `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.${suffix}`,
+      writeTargetLine(targetLabel, archived),
       draftLabelLine(value.draftLabels),
     ]
       .filter(Boolean)
@@ -117,9 +244,31 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   return JSON.stringify(value);
 }
 
+function targetTiming(value: JsonObject, pinnedTarget: string | null): string {
+  if (value.applies === "immediate") return "Your next edit will use it.";
+  if (value.inThisReply === true) return "This reply already writes there.";
+  return pinnedTarget
+    ? `Applies from the next reply; this reply still writes to ${pinnedTarget}.`
+    : "Applies from the next reply.";
+}
+
+function carryOn(target: string): string {
+  return `This chat now writes to ${target}. Calls after this one in the batch were skipped; carry on with the task, and your edits go to ${target}.`;
+}
+
+function workDestination(value: JsonObject): string {
+  return typeof value.workHandle === "string" && typeof value.workName === "string"
+    ? `${JSON.stringify(value.workName)} (${value.workHandle})`
+    : typeof value.workName === "string"
+      ? JSON.stringify(value.workName)
+      : "another Work";
+}
+
 function draftLabelLine(labels: JsonValue | undefined): string | undefined {
-  if (Array.isArray(labels) && labels.length)
-    return `Drafts: ${labels.map((label) => JSON.stringify(label)).join(", ")}`;
+  if (Array.isArray(labels) && labels.length) {
+    const formatted = labels.filter((label): label is string => typeof label === "string");
+    if (formatted.length) return `Drafts: ${formatted.join(", ")}`;
+  }
 }
 
 function renderShow(result: WorkShowResult, verbose: boolean): string {

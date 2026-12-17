@@ -25,13 +25,13 @@ from the caller's roster without mutating it, with the child's target winning a
 duplicate name. Keep authored name resolution separate from whether the prompt
 lists the name (`mode` only decides listing).
 
-The child starts in the parent’s Work on the parent’s draft. With `draft: "new"`
-it starts a fresh draft. The result names the draft the child started on. The
-child’s draft does not change its Scratch owner.
-
-There is no choice of an existing draft yet. Labels can repeat (two “Untitled
-draft”s) and a draft can be named “New”, so a label can't identify a draft. Choosing
-an existing draft needs a stable id that the model sees.
+The child starts in the parent’s Work on the parent’s draft. Passing `draft`
+accepts `"new"` for a fresh draft, a per-Work draft number (`2`, `#2`, `Draft 2`),
+or a custom draft name that is unique in the Work. A missing, ambiguous, or
+No Work reference never refuses the spawn: the child settles onto the parent's
+draft (or auto-apply in No Work) and the spawn result reports what happened in
+its warnings. The result names the draft the child started on. The child’s draft
+does not change its Scratch owner.
 
 ## Lineage cancellation
 

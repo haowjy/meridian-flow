@@ -6,10 +6,11 @@ import type {
   SkillFields as MarsSkillFields,
   ModelEntry,
 } from "@meridian-flow/mars-schema";
-import { reasoningName } from "../AgentPicker";
 import type { ReadableDefinitionReading } from "./definition-reading";
+import { flowUseOf } from "./flow-use";
 
 export type ToolAction = "allow" | "deny" | "ask";
+export type SummaryPart = { text: string; muted?: boolean };
 
 export function readAgentModelNames(reading: ReadableDefinitionReading): string[] {
   const fields = reading.fields as Omit<MarsAgentFields, "models"> & {
@@ -20,6 +21,12 @@ export function readAgentModelNames(reading: ReadableDefinitionReading): string[
   }
   if (fields.model) return [fields.model];
   return [];
+}
+
+export function agentModelsKeyName(reading: ReadableDefinitionReading): "model" | "models" {
+  const hasModels = reading.frontmatter.some(([key]) => key === "models");
+  const hasModel = reading.frontmatter.some(([key]) => key === "model");
+  return hasModel && !hasModels ? "model" : "models";
 }
 
 export function readAgentToolRules(reading: ReadableDefinitionReading): [string, ToolAction][] {
@@ -41,73 +48,30 @@ export function isModelOffered(written: string, modelList: ModelList | undefined
   return Boolean(option?.available);
 }
 
-export function summarizeRole(mode: string | null | undefined): { text: string; muted: boolean } {
-  if (mode === "primary") return { text: t`In the chat picker`, muted: false };
-  if (mode === "subagent") return { text: t`Other Agents can call it`, muted: false };
-  return { text: t`Both`, muted: true };
-}
-
 export function summarizeModels(
   names: readonly string[],
   modelList: ModelList | undefined,
-): { text: string; muted: boolean } {
-  if (names.length === 0) return { text: t`Flow default`, muted: true };
+): { parts: SummaryPart[]; muted: boolean } {
+  if (names.length === 0) return { parts: [{ text: "—" }], muted: true };
   const offered: string[] = [];
   const unoffered: string[] = [];
   for (const name of names) {
     if (isModelOffered(name, modelList)) offered.push(name);
     else unoffered.push(name);
   }
-  const parts: string[] = [];
-  if (offered.length > 0) parts.push(offered.join(", "));
-  if (unoffered.length > 0) parts.push(t`${unoffered.join(", ")} not in Flow`);
-  return { text: parts.join(" · "), muted: false };
-}
-
-export function summarizeReasoning(effort: string | null | undefined): {
-  text: string;
-  muted: boolean;
-} {
-  if (!effort || effort === "auto") return { text: t`Auto`, muted: true };
-  return { text: reasoningName(effort), muted: false };
-}
-
-export function summarizeSkills(
-  load: readonly string[],
-  available: readonly string[],
-): { text: string; muted: boolean } {
-  if (load.length === 0 && available.length === 0) return { text: t`None`, muted: true };
-  const parts: string[] = [];
-  if (load.length > 0) {
-    parts.push(
-      load.length <= 3
-        ? t`${load.join(", ")} (loaded)`
-        : plural(load.length, { one: "# loaded", other: "# loaded" }),
-    );
+  const parts: SummaryPart[] = [];
+  if (offered.length > 0) parts.push({ text: offered.join(", ") });
+  if (unoffered.length > 0) {
+    parts.push({ text: t`${unoffered.join(", ")} not in Flow`, muted: true });
   }
-  if (available.length > 0) {
-    parts.push(
-      available.length <= 3
-        ? t`${available.join(", ")} (available)`
-        : plural(available.length, { one: "# available", other: "# available" }),
-    );
-  }
-  return { text: parts.join(" · "), muted: false };
-}
-
-export function summarizeSubagents(subagents: readonly string[]): {
-  text: string;
-  muted: boolean;
-} {
-  if (subagents.length === 0) return { text: t`Nobody`, muted: true };
-  return { text: subagents.join(", "), muted: false };
+  return { parts, muted: false };
 }
 
 export function summarizeTools(rules: readonly [string, ToolAction][]): {
-  text: string;
+  parts: SummaryPart[];
   muted: boolean;
 } {
-  if (rules.length === 0) return { text: t`All allowed`, muted: true };
+  if (rules.length === 0) return { parts: [{ text: "—" }], muted: true };
   const allowed: string[] = [];
   const denied: string[] = [];
   const ask: string[] = [];
@@ -116,127 +80,145 @@ export function summarizeTools(rules: readonly [string, ToolAction][]): {
     else if (action === "deny") denied.push(key);
     else ask.push(key);
   }
-  const parts: string[] = [];
-  if (allowed.length > 0) parts.push(t`${allowed.join(", ")} allowed`);
-  if (denied.length > 0) parts.push(t`${denied.join(", ")} denied`);
-  if (ask.length > 0) parts.push(t`${ask.join(", ")} ask`);
-  return { text: parts.join(" · "), muted: false };
+  const parts: SummaryPart[] = [];
+  if (allowed.length > 0) parts.push({ text: `${allowed.join(", ")}: allow` });
+  if (denied.length > 0) parts.push({ text: `${denied.join(", ")}: deny` });
+  if (ask.length > 0) parts.push({ text: `${ask.join(", ")}: ask` });
+  return { parts, muted: false };
 }
 
 export function isPlainObject(value: JsonValue): value is Record<string, JsonValue> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function summarizeGenericValue(value: JsonValue): { text: string; muted: boolean } {
-  if (value === null) return { text: t`Empty`, muted: true };
-  if (typeof value === "boolean") return { text: value ? t`Yes` : t`No`, muted: false };
-  if (typeof value === "number") return { text: String(value), muted: false };
+function summarizeGenericScalar(value: JsonValue): string {
+  if (value === null) return "—";
+  if (typeof value === "boolean" || typeof value === "number") return String(value);
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (!trimmed) return { text: t`Empty`, muted: true };
-    const firstLine = trimmed.split("\n")[0];
-    return { text: firstLine, muted: false };
+    return trimmed ? trimmed.split("\n")[0] : "—";
   }
   if (Array.isArray(value)) {
-    if (value.length === 0) return { text: t`Empty`, muted: true };
+    if (value.length === 0) return "—";
     const primitives = value.every(
       (item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean",
     );
-    if (primitives) return { text: value.map(String).join(", "), muted: false };
+    if (primitives) return value.map(String).join(", ");
+    return plural(value.length, { one: "# item", other: "# items" });
+  }
+  const entries = Object.entries(value);
+  if (entries.length === 0) return "—";
+  const preview = entries
+    .slice(0, 3)
+    .map(([k, v]) => `${k}: ${summarizeGenericScalar(v)}`)
+    .join(", ");
+  const extra = entries.length > 3 ? ` +${entries.length - 3}` : "";
+  return `${preview}${extra}`;
+}
+
+export function summarizeGenericValue(value: JsonValue): { parts: SummaryPart[]; muted: boolean } {
+  if (value === null) return { parts: [{ text: "—" }], muted: true };
+  if (typeof value === "boolean" || typeof value === "number") {
+    return { parts: [{ text: String(value) }], muted: false };
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return { parts: [{ text: "—" }], muted: true };
+    return { parts: [{ text: trimmed.split("\n")[0] }], muted: false };
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return { parts: [{ text: "—" }], muted: true };
+    const primitives = value.every(
+      (item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean",
+    );
+    if (primitives) return { parts: [{ text: value.map(String).join(", ") }], muted: false };
     return {
-      text: plural(value.length, { one: "# item", other: "# items" }),
+      parts: [{ text: plural(value.length, { one: "# item", other: "# items" }) }],
       muted: false,
     };
   }
   const entries = Object.entries(value);
-  if (entries.length === 0) return { text: t`Empty`, muted: true };
-  const preview = entries
+  if (entries.length === 0) return { parts: [{ text: "—" }], muted: true };
+  const parts: SummaryPart[] = entries
     .slice(0, 3)
-    .map(([k, v]) => `${k}: ${summarizeGenericValue(v).text}`)
-    .join(" · ");
-  const extra = entries.length > 3 ? ` +${entries.length - 3}` : "";
-  return { text: `${preview}${extra}`, muted: false };
+    .map(([k, v]) => ({ text: `${k}: ${summarizeGenericScalar(v)}` }));
+  if (entries.length > 3) {
+    parts.push({ text: `+${entries.length - 3}`, muted: true });
+  }
+  return { parts, muted: false };
 }
 
 export function summarizeAgentCard(
   reading: ReadableDefinitionReading,
   modelList: ModelList | undefined,
-): string {
+): SummaryPart[] {
   const fields = reading.fields as MarsAgentFields;
-  const parts: string[] = [];
+  const parts: SummaryPart[] = [];
 
-  if (fields.mode === "primary") parts.push(t`In the chat picker`);
-  else if (fields.mode === "subagent") parts.push(t`Other Agents can call it`);
+  if (fields.mode === "primary" || fields.mode === "subagent") {
+    parts.push({ text: `mode: ${fields.mode}` });
+  }
 
   const models = readAgentModelNames(reading);
+  const modelsKey = agentModelsKeyName(reading);
   if (models.length === 1) {
     const first = models[0];
-    parts.push(isModelOffered(first, modelList) ? first : t`${first} (not in Flow)`);
+    parts.push({
+      text: isModelOffered(first, modelList) ? `${modelsKey}: ${first}` : `${modelsKey}: ${first}`,
+    });
   } else if (models.length > 1) {
-    const rest = models.length - 1;
-    parts.push(
-      plural(rest, {
-        one: `${models[0]} +# model`,
-        other: `${models[0]} +# models`,
-      }),
-    );
+    parts.push({ text: `${modelsKey}: ${models[0]} +${models.length - 1}` });
   }
 
   if (fields.effort && fields.effort !== "auto") {
-    parts.push(reasoningName(fields.effort));
+    parts.push({ text: `effort: ${fields.effort}` });
   }
 
   const skillCount = (fields.skills?.load?.length ?? 0) + (fields.skills?.available?.length ?? 0);
   if (skillCount > 0) {
-    parts.push(plural(skillCount, { one: "# skill", other: "# skills" }));
+    parts.push({ text: `skills: ${skillCount}` });
   }
 
   const subagentCount = fields.subagents?.length ?? 0;
   if (subagentCount > 0) {
-    parts.push(plural(subagentCount, { one: "Calls # Agent", other: "Calls # Agents" }));
+    parts.push({ text: `subagents: ${subagentCount}` });
   }
 
   const rules = readAgentToolRules(reading);
   if (rules.length > 0) {
-    const allowed = rules.filter(([, a]) => a === "allow").map(([k]) => k);
-    const denied = rules.filter(([, a]) => a === "deny").map(([k]) => k);
-    if (allowed.length > 0 && denied.length === 0 && allowed.length <= 2) {
-      parts.push(t`${allowed.join(", ")} allowed`);
-    } else if (denied.length > 0 && allowed.length === 0 && denied.length <= 2) {
-      parts.push(t`${denied.join(", ")} denied`);
-    } else if (allowed.length === 1 && denied.length > 0) {
-      parts.push(t`${allowed[0]} allowed`);
-    } else {
-      parts.push(plural(rules.length, { one: "# tool rule", other: "# tool rules" }));
-    }
+    parts.push({ text: `tools: ${rules.length}` });
   }
 
   if (parts.length === 0) {
-    return fields.name || t`Default settings`;
+    return [{ text: fields.name ? `name: ${fields.name}` : "—" }];
   }
-  return parts.join(" · ");
+  return parts;
 }
 
-export function summarizeSkillCard(reading: ReadableDefinitionReading): string {
+export function summarizeSkillCard(reading: ReadableDefinitionReading): SummaryPart[] {
   const fields = reading.fields as MarsSkillFields;
-  const parts: string[] = [];
-
-  if (fields["model-invocable"]) parts.push(t`Agents use it when it fits`);
-  else parts.push(t`Only when you start it`);
-
-  if (fields["user-invocable"]) parts.push(t`You can start it with /`);
+  const parts: SummaryPart[] = [
+    { text: `model-invocable: ${String(fields["model-invocable"])}` },
+    { text: `user-invocable: ${String(fields["user-invocable"])}` },
+  ];
 
   const extraKeys = reading.frontmatter
     .map(([k]) => k)
     .filter(
       (k) =>
-        k !== "name" && k !== "description" && k !== "model-invocable" && k !== "user-invocable",
+        k !== "name" &&
+        k !== "description" &&
+        k !== "model-invocable" &&
+        k !== "user-invocable" &&
+        flowUseOf("skill", k) !== "ignores",
     );
   if (extraKeys.length > 0) {
-    parts.push(
-      extraKeys.slice(0, 2).join(", ") + (extraKeys.length > 2 ? ` +${extraKeys.length - 2}` : ""),
-    );
+    parts.push({
+      text:
+        extraKeys.slice(0, 2).join(", ") +
+        (extraKeys.length > 2 ? ` +${extraKeys.length - 2}` : ""),
+    });
   }
 
-  return parts.join(" · ");
+  return parts;
 }

@@ -59,7 +59,7 @@ export const createCommentHandler =
         principal,
         turnId: ctx.turnId,
         threadId: ctx.threadId,
-        ...(call.execution.aiWriteMode === "draft" ? { draftId: call.execution.draftId } : {}),
+        ...(call.execution.draftId ? { draftId: call.execution.draftId } : {}),
       },
     };
     const authorName = ctx.authorLabel || ctx.agentSlug || "Agent";

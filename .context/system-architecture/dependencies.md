@@ -50,16 +50,12 @@ a row; delete it with its import.
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
 | `loop/prompt/reference-context.ts` | `@meridian/agent-edit` |
-| `loop/lifecycle/run-state.ts` | `@meridian/contracts/works` |
 | `loop/prompt/skill-files.ts` | `file-policy` |
 | `loop/prompt/skill-files.ts` | `packages` |
-| `loop/controls/thread-controls.ts` | `@meridian/contracts/works` |
 | `loop/execution/tool-dispatch.ts` | `@meridian/agent-edit` |
 | `loop/prompt/turn-context-assembly.ts` | `packages` |
 | `loop/prompt/work-context.ts` | `@meridian/contracts/works` |
 | `loop/prompt/work-context.ts` | `projects` |
-| `loop/controls/write-mode-switch.ts` | `@meridian/contracts/works` |
-| `loop/controls/write-mode-switch.ts` | `projects` |
 | `spawn/child-run-coordinator.ts` | `packages` |
 | `spawn/resolve-child-invocation.ts` | `packages` |
 | `tools/agent-thread-context.ts` | `packages` |

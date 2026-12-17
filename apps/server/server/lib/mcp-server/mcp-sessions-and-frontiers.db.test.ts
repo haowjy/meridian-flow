@@ -211,11 +211,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       projectId: input.sourceThread.projectId as ProjectId,
       userId: input.userId,
       workId: input.sourceThread.workId as WorkId | null,
-      aiWriteMode: input.sourceThread.aiWriteMode,
       overrides: NO_OVERRIDES,
       title: input.title,
       source: input.sourceThread,
-      draftIntent: { kind: "inherit", draftId: input.sourceThread.draftId },
+      draftIntent: input.sourceThread.draftId,
       originTurnId: input.originTurnId,
       originType: "fork",
     });
@@ -454,7 +453,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(openA.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
     expect(openB.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
     expect(openA.chat).not.toBe(openB.chat);
-    expect(openA.workspace).toContain("Write mode: auto-apply");
+    expect(openA.workspace).toContain("Write target: Auto-apply");
 
     // Leading "@" on ref and full UUID prefixes (with or without hyphens) resolve cleanly
     const [prefixA, refA] = openA.chat.split(":") as [string, string];
@@ -466,7 +465,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     });
     expect(fullUuidRes.isError).toBe(false);
 
-    // Mutate Session A: switch Work and write_mode to draft
+    // Mutate Session A: switch Work and write into a draft
     expect(
       (
         await callMcpTool(app, userId, "work", {
@@ -480,8 +479,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       (
         await callMcpTool(app, userId, "work", {
           chat: openA.chat,
-          command: "write_mode",
-          mode: "draft",
+          command: "write_into",
+          target: "draft",
         })
       ).isError,
     ).toBe(false);
@@ -492,7 +491,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       command: "list",
     });
     expect(listB.isError).toBe(false);
-    expect(listB.text).toContain("Current Work: None · Write mode: auto-apply");
+    expect(listB.text).toContain("Current Work: None · Write target: Auto-apply");
 
     const threadA = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
@@ -965,7 +964,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     }
   });
 
-  it("7. applies work write_mode immediately over MCP and reports current Work + write mode in work list (active and archived)", async () => {
+  it("7. applies work write_into immediately over MCP and reports current Work + write target in work list (active and archived)", async () => {
     const { userId, projectId } = await seedUserAndSpace();
     const work = await createWork(
       { works: app.workRepo },
@@ -976,7 +975,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
 
-    // Switch to work and set write_mode to draft
+    // Switch to work and write into a draft
     expect(
       (await callMcpTool(app, userId, "work", { chat, command: "switch", work: work.handle }))
         .isError,
@@ -984,25 +983,24 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
     const modeRes = await callMcpTool(app, userId, "work", {
       chat,
-      command: "write_mode",
-      mode: "draft",
+      command: "write_into",
+      target: "new",
     });
     expect(modeRes.isError).toBe(false);
-    expect(modeRes.text).toBe("AI write mode is now draft. Your next edit will use it.");
+    expect(modeRes.text).toContain("Draft 1");
+    expect(modeRes.text).toContain("Your next edit will use it.");
 
-    // Thread's aiWriteMode is already drained to "draft" before the call returned
+    // Thread's draftId is set to Draft 1 before the call returned
     const thread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
       chatRef(chat),
     ))!;
-    expect(thread.aiWriteMode).toBe("draft");
+    expect(thread.draftId).not.toBeNull();
 
-    // Immediate work list (active) shows current Work handle + Write mode: draft
+    // Immediate work list (active) shows current Work handle + Writing to Draft 1
     const listActive = await callMcpTool(app, userId, "work", { chat, command: "list" });
     expect(listActive.isError).toBe(false);
-    expect(listActive.text).toContain(
-      `Current Work: ${work.handle} · Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .mars/, .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)`,
-    );
+    expect(listActive.text).toContain(`Current Work: ${work.handle} · Write target: Draft 1`);
 
     // Immediate work list (archived: true) still resolves and reports the active current Work handle!
     const listArchived = await callMcpTool(app, userId, "work", {
@@ -1012,11 +1010,15 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     });
     expect(listArchived.isError).toBe(false);
     expect(listArchived.text).toContain("No archived Works.");
-    expect(listArchived.text).toContain(`Current Work: ${work.handle} · Write mode: draft`);
+    expect(listArchived.text).toContain(`Current Work: ${work.handle} · Write target: Draft 1`);
   });
 
-  it("8. drains idle MCP write-mode controls immediately and queues them while a turn is in flight", async () => {
+  it("8. applies MCP write-target changes directly on the thread", async () => {
     const { userId, projectId } = await seedUserAndSpace();
+    const work = await createWork(
+      { works: app.workRepo },
+      { projectId, createdByUserId: userId, name: "Chapter 1" },
+    );
     const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
@@ -1024,62 +1026,41 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       { projectId, userId },
       chatRef(chat),
     ))!;
+    await app.threadRepos.threadWorks.setPlacement(thread.id, projectId, { workId: work.id });
 
-    // Idle MCP thread: writer switching to Draft applies immediately inside enqueueControl
-    const idleSwitch = await app.delivery.enqueueControl({
-      projectId,
-      threadId: thread.id,
-      provenance: { kind: "writer", actorId: userId },
-      id: randomUUID(),
-      control: { kind: "write_mode", mode: "draft" },
+    // Switching to a new draft applies directly on the thread
+    const placed = await app.threadRepos.threadWorks.setPlacement(thread.id, projectId, {
+      workId: work.id,
+      draftId: null,
+      create: true,
+      userId,
     });
-    expect(idleSwitch.created).toBe(true);
-    expect(idleSwitch.response.turnId).not.toBeNull();
-    expect(idleSwitch.response.runState.mode).toBe("draft");
-    expect(idleSwitch.response.runState.items).toHaveLength(0);
+    expect(placed.draftId).not.toBeNull();
 
-    const afterIdle = (await app.threadRepos.threads.findById(thread.id))!;
-    expect(afterIdle.aiWriteMode).toBe("draft");
-    // Pure read sees the new mode immediately without "(takes effect next reply)"
-    const listAfterIdle = await callMcpTool(app, userId, "work", { chat, command: "list" });
-    expect(listAfterIdle.isError).toBe(false);
-    expect(listAfterIdle.text).toContain("Write mode: draft");
-    expect(listAfterIdle.text).not.toContain("next reply");
+    const afterDraft = (await app.threadRepos.threads.findById(thread.id))!;
+    expect(afterDraft.draftId).toBe(placed.draftId);
+    const listAfterDraft = await callMcpTool(app, userId, "work", { chat, command: "list" });
+    expect(listAfterDraft.isError).toBe(false);
+    expect(listAfterDraft.text).toContain("Write target: Draft 1");
 
-    // In-flight MCP thread (runClaim held): write-mode switch stays queued until claim releases
-    await app.runClaim.withExclusiveThread(thread.id, async () => {
-      const inFlightSwitch = await app.delivery.enqueueControl({
-        projectId,
-        threadId: thread.id,
-        provenance: { kind: "writer", actorId: userId },
-        id: randomUUID(),
-        control: { kind: "write_mode", mode: "direct" },
-      });
-      expect(inFlightSwitch.created).toBe(true);
-      expect(inFlightSwitch.response.turnId).toBeNull();
-      expect(inFlightSwitch.response.runState.mode).toBe("draft");
-      expect(inFlightSwitch.response.runState.items).toHaveLength(1);
-      expect(inFlightSwitch.response.runState.items[0]).toMatchObject({
-        control: {
-          kind: "write_mode",
-          mode: "direct",
-        },
-      });
-    });
-
-    // Next mutating MCP call drains the queued switch before executing
+    // Switching back to Auto-apply
+    await app.threadRepos.threadWorks.setPlacement(thread.id, projectId, { draftId: null });
     const writeRes = await callMcpTool(app, userId, "write", {
       chat,
-      path: "After Drain",
+      path: "After Auto",
       content: "Lands live.",
     });
     expect(writeRes.isError).toBe(false);
-    const afterDrain = (await app.threadRepos.threads.findById(thread.id))!;
-    expect(afterDrain.aiWriteMode).toBe("direct");
+    const afterAuto = (await app.threadRepos.threads.findById(thread.id))!;
+    expect(afterAuto.draftId).toBeNull();
   });
 
   it("9. piggybacks <system_update> on UI workspace/notice changes without echoing the model's own work commands", async () => {
     const { userId, projectId } = await seedUserAndSpace();
+    const initialWork = await createWork(
+      { works: app.workRepo },
+      { projectId, createdByUserId: userId, name: "Chapter 1" },
+    );
     const work = await createWork(
       { works: app.workRepo },
       { projectId, createdByUserId: userId, name: "Chapter 2" },
@@ -1087,6 +1068,11 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
+    await callMcpTool(app, userId, "work", {
+      chat,
+      command: "switch",
+      work: initialWork.handle,
+    });
     const thread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
       chatRef(chat),
@@ -1097,25 +1083,24 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(baseline.isError).toBe(false);
     expect(baseline.text).not.toContain("<system_update>");
 
-    // UI write-mode change -> next read gets <system_update> with updated workspace, once
-    await app.delivery.enqueueControl({
-      projectId,
-      threadId: thread.id,
-      provenance: { kind: "writer", actorId: userId },
-      id: randomUUID(),
-      control: { kind: "write_mode", mode: "draft" },
+    // UI write-target change -> next read gets <system_update> with updated workspace, once
+    await app.threadRepos.threadWorks.setPlacement(thread.id, projectId, {
+      workId: initialWork.id,
+      draftId: null,
+      create: true,
+      userId,
     });
     const afterUiSwitch = await callMcpTool(app, userId, "ls", { chat });
     expect(afterUiSwitch.isError).toBe(false);
     expect(afterUiSwitch.text).toContain("<system_update>");
-    expect(afterUiSwitch.text).toContain("Write mode: draft");
+    expect(afterUiSwitch.text).toContain("Write target: Draft 1");
 
     // Subsequent read with no further UI change -> no repeat <system_update>
     const afterStable = await callMcpTool(app, userId, "ls", { chat });
     expect(afterStable.isError).toBe(false);
     expect(afterStable.text).not.toContain("<system_update>");
 
-    // Model's own work switch & write_mode -> no echo on the work call OR the following read
+    // Model's own work switch & write_into -> no echo on the work call OR the following read
     const selfSwitch = await callMcpTool(app, userId, "work", {
       chat,
       command: "switch",
@@ -1126,8 +1111,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
     const selfMode = await callMcpTool(app, userId, "work", {
       chat,
-      command: "write_mode",
-      mode: "direct",
+      command: "write_into",
+      target: "auto",
     });
     expect(selfMode.isError).toBe(false);
     expect(selfMode.text).not.toContain("<system_update>");

@@ -7,7 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { PropertyListField } from "@/components/properties/PropertyListField";
-import { PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
+import { ADD_PROPERTY_CLASS, PROPERTY_FIELD_CLASS } from "@/components/properties/property-field";
 import { Chip } from "@/components/ui/chip";
 import {
   Select,
@@ -20,10 +20,10 @@ import { isPrimitiveList } from "@/core/properties/property-kind";
 import type { PropertyPath } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import {
+  DefinitionPropertyRow,
   fieldIconForValue,
   PropertyCheckbox,
-  PropertyFieldRow,
-  PropertyInlineRow,
+  SummaryParts,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import {
@@ -34,7 +34,6 @@ import {
 } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { initialValueForShape } from "./field-catalog";
-import type { FlowUse } from "./flow-use";
 import { isPlainObject, summarizeGenericValue } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
@@ -95,8 +94,6 @@ export function GenericFieldRow({
   value,
   shape,
   helpSummary,
-  flowUse,
-  unknownMark,
   open,
   onToggle,
   onClose,
@@ -113,8 +110,6 @@ export function GenericFieldRow({
   value: JsonValue;
   shape?: FieldShape;
   helpSummary?: string;
-  flowUse?: FlowUse;
-  unknownMark?: string;
   open: boolean;
   onToggle: () => void;
   onClose?: CloseField;
@@ -131,7 +126,7 @@ export function GenericFieldRow({
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [unaddressable, setUnaddressable] = useState(false);
   const resolvedShape = shape ?? inferFieldShape(value);
-  const { text, muted } = summarizeGenericValue(value);
+  const { parts, muted } = summarizeGenericValue(value);
 
   const handleClose: CloseField = (options) => {
     if (onClose) {
@@ -141,7 +136,7 @@ export function GenericFieldRow({
     onToggle();
     if (options?.restoreFocus) {
       requestAnimationFrame(() => {
-        rowRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
+        rowRef.current?.querySelector<HTMLButtonElement>("[data-property-trigger]")?.focus();
       });
     }
   };
@@ -160,47 +155,143 @@ export function GenericFieldRow({
   };
 
   const rowIcon = fieldIconForValue(value, resolvedShape);
+  const displayLabel = label ?? fieldKey;
+  const removeProps = editable
+    ? {
+        onRemove: removeField,
+        removeLabel: t`Remove ${displayLabel}`,
+        removeDisabled: held,
+      }
+    : {};
 
   if (
     (resolvedShape.type === "bool" || resolvedShape.type === "any") &&
     typeof value === "boolean"
   ) {
     return (
-      <PropertyInlineRow
+      <DefinitionPropertyRow
         rowRef={rowRef}
         icon={rowIcon}
-        label={label ?? fieldKey}
+        label={displayLabel}
         labelHtmlFor={switchId}
+        labelDescription={helpSummary}
         fieldId={fieldId}
+        interactive={editable}
         findings={findings}
-        flowUse={flowUse}
-        unknownMark={unknownMark}
         flashed={flashed}
         indent={indent}
-        trailing={
-          editable ? (
-            <button
-              type="button"
-              disabled={held}
-              aria-label={t`Remove ${fieldKey}`}
-              onClick={removeField}
-              className="focus-ring grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive-tint hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-9 max-md:opacity-100 coarse:size-9 coarse:opacity-100"
-            >
-              <Trash2 aria-hidden className="size-3" />
-            </button>
-          ) : null
-        }
+        {...removeProps}
       >
-        <PropertyCheckbox
-          id={switchId}
-          ariaLabel={t`Value of ${fieldKey}`}
-          checked={value}
-          disabled={!editable}
-          readOnly={held}
-          onCheckedChange={(checked) => commitValue(checked)}
-        />
-        {unaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyInlineRow>
+        <div className="flex items-center gap-2 px-2">
+          <PropertyCheckbox
+            id={switchId}
+            ariaLabel={t`Value of ${fieldKey}`}
+            checked={value}
+            disabled={!editable}
+            readOnly={held}
+            onCheckedChange={(checked) => commitValue(checked)}
+          />
+          {unaddressable ? <UnaddressableRowNotice /> : null}
+        </div>
+      </DefinitionPropertyRow>
+    );
+  }
+
+  if (resolvedShape.type === "enum" && (typeof value === "string" || value === null)) {
+    return (
+      <DefinitionPropertyRow
+        rowRef={rowRef}
+        icon={rowIcon}
+        label={displayLabel}
+        labelDescription={helpSummary}
+        fieldId={fieldId}
+        interactive={editable}
+        findings={findings}
+        flashed={flashed}
+        indent={indent}
+        {...removeProps}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <InlineEnumSelect
+            fieldKey={fieldKey}
+            value={value}
+            options={resolvedShape.values}
+            autoFocus={open}
+            editable={editable}
+            held={held}
+            onCommit={commitValue}
+          />
+          {unaddressable ? <UnaddressableRowNotice /> : null}
+        </div>
+      </DefinitionPropertyRow>
+    );
+  }
+
+  if (resolvedShape.type === "any" && typeof value === "number") {
+    return (
+      <DefinitionPropertyRow
+        rowRef={rowRef}
+        icon={rowIcon}
+        label={displayLabel}
+        labelDescription={helpSummary}
+        fieldId={fieldId}
+        interactive={editable}
+        findings={findings}
+        flashed={flashed}
+        indent={indent}
+        {...removeProps}
+      >
+        <div className="min-w-0 flex-1">
+          <InlineNumberField
+            value={value}
+            autoFocus={open}
+            variant="inline"
+            ariaLabel={t`Value of ${fieldKey}`}
+            editable={editable}
+            held={held}
+            onCommit={(next) => commitValue(next)}
+          />
+          {unaddressable ? <UnaddressableRowNotice /> : null}
+        </div>
+      </DefinitionPropertyRow>
+    );
+  }
+
+  const isDirectString =
+    (resolvedShape.type === "string" || resolvedShape.type === "any") &&
+    (value === null || typeof value === "string") &&
+    !(resolvedShape.type === "string" && resolvedShape.multiline) &&
+    !(typeof value === "string" && (value.includes("\n") || value.length > 80));
+
+  if (isDirectString) {
+    return (
+      <DefinitionPropertyRow
+        rowRef={rowRef}
+        icon={rowIcon}
+        label={displayLabel}
+        labelDescription={helpSummary}
+        fieldId={fieldId}
+        interactive={editable}
+        findings={findings}
+        flashed={flashed}
+        indent={indent}
+        {...removeProps}
+      >
+        <div className="min-w-0 flex-1">
+          <InlineTextField
+            value={value ?? ""}
+            autoFocus={open}
+            variant="inline"
+            placeholder={t`Empty`}
+            ariaLabel={t`Value of ${fieldKey}`}
+            editable={editable}
+            held={held}
+            onCommit={(next) => commitValue(value === null && next === "" ? null : next)}
+            onUnaddressable={setUnaddressable}
+          />
+          {unaddressable ? <UnaddressableRowNotice /> : null}
+        </div>
+      </DefinitionPropertyRow>
     );
   }
 
@@ -223,24 +314,25 @@ export function GenericFieldRow({
       ))}
     </span>
   ) : (
-    text
+    <SummaryParts parts={parts} />
   );
 
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       rowRef={rowRef}
       icon={rowIcon}
-      label={label ?? fieldKey}
+      label={displayLabel}
+      labelDescription={helpSummary}
       summary={summaryNode}
       mutedSummary={muted}
       fieldId={fieldId}
       open={open}
+      interactive={editable}
       onToggle={onToggle}
       findings={findings}
-      flowUse={flowUse}
-      unknownMark={unknownMark}
       flashed={flashed}
       indent={indent}
+      {...removeProps}
     >
       <GenericValueEditor
         editor={editor}
@@ -255,25 +347,7 @@ export function GenericFieldRow({
         onUnaddressable={setUnaddressable}
       />
       {unaddressable ? <UnaddressableRowNotice /> : null}
-      {helpSummary ? (
-        <p className="mt-1 px-2 text-xs text-muted-foreground">{helpSummary}</p>
-      ) : null}
-      {editable ? (
-        <div className="mt-1.5 flex justify-end">
-          <button
-            type="button"
-            disabled={held}
-            onClick={removeField}
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-destructive-tint hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-9"
-          >
-            <Trash2 aria-hidden className="size-3" />
-            <span>
-              <Trans>Remove</Trans>
-            </span>
-          </button>
-        </div>
-      ) : null}
-    </PropertyFieldRow>
+    </DefinitionPropertyRow>
   );
 }
 
@@ -591,12 +665,7 @@ function NestedObjectListEditor({
 
       {editable ? (
         <div className="flex items-center">
-          <button
-            type="button"
-            disabled={held}
-            onClick={addEntry}
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
-          >
+          <button type="button" disabled={held} onClick={addEntry} className={ADD_PROPERTY_CLASS}>
             <Plus aria-hidden className="size-3" />
             <span>
               <Trans>Add entry</Trans>
@@ -614,7 +683,7 @@ export function NestedObjectFieldsEditor({
   objectValue,
   fields,
   ownedKeys,
-  flowUseForKey,
+  hideKey,
   showUnsetButtons = true,
   openChild: controlledOpenChild,
   onOpenChildChange,
@@ -628,7 +697,7 @@ export function NestedObjectFieldsEditor({
   objectValue: Record<string, JsonValue>;
   fields: readonly FieldDef[];
   ownedKeys?: ReadonlySet<string>;
-  flowUseForKey?: (key: string) => FlowUse | undefined;
+  hideKey?: (key: string) => boolean;
   showUnsetButtons?: boolean;
   openChild?: string | null;
   onOpenChildChange?: (key: string | null) => void;
@@ -642,10 +711,16 @@ export function NestedObjectFieldsEditor({
   const setOpenChild = onOpenChildChange ?? setInternalOpenChild;
 
   const fieldByKey = new Map(fields.map((def) => [def.key, def]));
-  const presentKeys = Object.keys(objectValue).filter((key) => !ownedKeys?.has(key));
+  const presentKeys = Object.keys(objectValue).filter(
+    (key) => !ownedKeys?.has(key) && !hideKey?.(key),
+  );
   const unsetFields = showUnsetButtons
     ? fields.filter(
-        (def) => def.status === "current" && !ownedKeys?.has(def.key) && !(def.key in objectValue),
+        (def) =>
+          def.status === "current" &&
+          !ownedKeys?.has(def.key) &&
+          !hideKey?.(def.key) &&
+          !(def.key in objectValue),
       )
     : [];
 
@@ -674,7 +749,6 @@ export function NestedObjectFieldsEditor({
             value={objectValue[childKey]}
             shape={def?.shape}
             helpSummary={def?.summary}
-            flowUse={flowUseForKey?.(childKey)}
             open={openChild === childKey}
             onToggle={() => setOpenChild(openChild === childKey ? null : childKey)}
             editable={editable}
@@ -804,7 +878,7 @@ function NestedMapEditor({
               setAdding(true);
               requestAnimationFrame(() => inputRef.current?.focus());
             }}
-            className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-9"
+            className={ADD_PROPERTY_CLASS}
           >
             <Plus aria-hidden className="size-3" />
             <span>
@@ -821,6 +895,7 @@ function InlineEnumSelect({
   fieldKey,
   value,
   options,
+  autoFocus = false,
   editable,
   held,
   onCommit,
@@ -829,10 +904,11 @@ function InlineEnumSelect({
   fieldKey: string;
   value: string | null;
   options: readonly { value: string; summary?: string | null }[];
+  autoFocus?: boolean;
   editable: boolean;
   held: boolean;
   onCommit: (next: JsonValue) => boolean;
-  onClose: CloseField;
+  onClose?: CloseField;
 }) {
   const initialRef = useRef(value);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -840,8 +916,9 @@ function InlineEnumSelect({
   const hasCurrent = options.some((item) => item.value === current);
 
   useEffect(() => {
+    if (!autoFocus) return;
     triggerRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [autoFocus]);
 
   return (
     <Select
@@ -854,14 +931,14 @@ function InlineEnumSelect({
         size="sm"
         aria-label={t`Value of ${fieldKey}`}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
+          if (event.key === "Escape" && onClose) {
             event.preventDefault();
             event.stopPropagation();
             if (value !== initialRef.current) onCommit(initialRef.current);
             onClose({ restoreFocus: true });
           }
         }}
-        className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-10"
+        className="max-w-full min-w-0 gap-1.5 border-border-subtle px-2 py-0 text-xs text-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9"
       >
         <SelectValue placeholder={t`Choose…`} />
       </SelectTrigger>

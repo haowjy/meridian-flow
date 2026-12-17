@@ -1,5 +1,5 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { useCallback, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import type { ComposerSubmitEnvelope } from "@/client/chat-submissions/composer-document";
@@ -33,9 +33,7 @@ export function useCreationComposer(projectId: string) {
       submission: ComposerSubmitEnvelope,
       context: {
         workId: string;
-        workAiWriteMode: AiWriteMode;
-        workDraftId: string | null;
-        aiWriteMode?: AiWriteMode;
+        draftId: DraftId | null;
         agent: CreationAgent | null;
         overrides: ThreadOverrides;
       },
@@ -53,9 +51,7 @@ export function useCreationComposer(projectId: string) {
           agent: context.agent,
           overrides: context.overrides,
           workId: context.workId,
-          workAiWriteMode: context.workAiWriteMode,
-          workDraftId: context.workDraftId,
-          ...(context.aiWriteMode ? { aiWriteMode: context.aiWriteMode } : {}),
+          draftId: context.draftId,
           threadId: draft.chatId,
           draftScope,
           threadActions,

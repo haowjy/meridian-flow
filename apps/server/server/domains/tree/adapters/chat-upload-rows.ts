@@ -20,6 +20,7 @@ export async function loadChatUploadRows(
       chatId: sql<string>`${uploadIntakes.ownerThreadId}`,
       chatRef: threads.ref,
       visibility: sql<ThreadVisibility>`coalesce(${threads.visibility}, 'private')`,
+      draftId: threads.draftId,
       createdByUserId: uploadIntakes.actorUserId,
       hidden: sql<boolean>`${threads.deletedAt} IS NOT NULL`,
       path: sql<string>`${uploadIntakes.finalPath}`,

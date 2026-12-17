@@ -1,11 +1,17 @@
-import type { DraftId } from "@meridian/contracts";
+import type { DraftId, ProjectId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
+import {
+  ambiguousDraftMessage,
+  draftNotFoundMessage,
+  noWorkDraftsMessage,
+} from "@meridian/contracts/drafts";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
+import type { ChatDraftIntent, DraftReferenceResolution } from "../../../shared/chat-drafts.js";
 import type { EventSink } from "../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
 import type {
@@ -15,7 +21,11 @@ import type {
   ThreadRepository,
   TurnRepository,
 } from "../../threads/index.js";
-import { createBoundConversation, TurnStartConflictError } from "../../threads/index.js";
+import {
+  createBoundConversation,
+  inheritedPlacement,
+  TurnStartConflictError,
+} from "../../threads/index.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { readTurnPayer } from "../loop/lifecycle/runner-selection.js";
 import type { RunClaim, WakeRefusal } from "../loop/ports.js";
@@ -46,9 +56,10 @@ type ChildRunResult = SpawnResult | InvalidArgumentsResult;
 
 export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
+  workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
   agentSlug?: string;
   name?: string;
-  draft?: "new";
+  draft?: string;
   from?: string;
   appendSystemPrompt?: string;
   overrides?: InvocationPatch;
@@ -77,6 +88,11 @@ export interface ChildRunCoordinatorDeps
   ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
   readDraftLabel(draftId: DraftId): Promise<string>;
+  resolveDraftReference(input: {
+    workId: WorkId | null | undefined;
+    currentDraftId: DraftId | null;
+    reference: string | number;
+  }): Promise<DraftReferenceResolution>;
   repos: {
     threads: Pick<
       ThreadRepository,
@@ -173,6 +189,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     const { revision, configuration, resolvedSlug, defaultTitle, invocationOverlay, warnings } =
       resolution;
 
+    let draftWarning: string | null = null;
     const child = await deps.repos.transaction(
       async () => {
         const lockedParent = await deps.repos.threads.lockByIdIncludingDeleted(
@@ -187,7 +204,53 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         });
         if (refusal) throw new WakeRefusedError(refusal, null);
         const parent = lockedParent ?? input.parentThread;
-        const parentWorkId = (parent.workId ?? input.parentWorkId) as WorkId | undefined;
+        const parentWorkId = (input.workBinding?.workId ??
+          parentTurn?.workId ??
+          parent.workId ??
+          input.parentWorkId) as WorkId | undefined;
+        const parentDraftId = (
+          input.workBinding !== undefined
+            ? input.workBinding.draftId
+            : parentTurn !== null && parentTurn !== undefined
+              ? parentTurn.draftId
+              : parent.draftId
+        ) as DraftId | null;
+        let explicitDraft: ChatDraftIntent | undefined;
+        let parentMayHaveDrafts = parentWorkId !== undefined;
+        if (input.draft !== undefined) {
+          const resolved = await deps.resolveDraftReference({
+            workId: parentWorkId,
+            currentDraftId: parentDraftId,
+            reference: input.draft,
+          });
+          if (resolved.kind === "auto") {
+            explicitDraft = null;
+          } else if (resolved.kind === "no_work") {
+            parentMayHaveDrafts = false;
+            explicitDraft = null;
+            draftWarning = noWorkDraftsMessage("the subagent");
+          } else if (resolved.kind === "fresh") {
+            explicitDraft = resolved.intent;
+          } else if (resolved.kind === "matched") {
+            explicitDraft = resolved.intent;
+          } else if (resolved.kind === "ambiguous") {
+            const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
+            draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
+          } else {
+            const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
+            draftWarning = draftNotFoundMessage(resolved.requested, stay);
+          }
+        }
+        const placement = inheritedPlacement({
+          source: {
+            workId: parentWorkId ?? null,
+            draftId: parentDraftId,
+            inNamedWork: parentMayHaveDrafts,
+          },
+          actor: { isOwner: true, canWriteDraft: true },
+          kind: "spawn",
+          explicitDraft,
+        });
         const created = await createBoundConversation({
           transaction: deps.repos.transaction,
           agentRevisions: deps.agentRevisions,
@@ -199,12 +262,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               id: crypto.randomUUID() as ThreadId,
               userId: input.parentThread.userId,
               projectId: input.parentThread.projectId,
-              aiWriteMode: parent.aiWriteMode,
-              workId: parentWorkId,
-              draftIntent:
-                input.draft === "new"
-                  ? { kind: "fresh" }
-                  : { kind: "inherit", draftId: parent.draftId as DraftId },
+              workId: placement.workId ?? undefined,
+              draftIntent: placement.draftId,
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,
@@ -217,7 +276,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               threadId: created.id as ThreadId,
               projectId: input.parentThread.projectId,
               parentThreadId: input.parentThread.id as ThreadId,
-              parentWorkId,
+              parentWorkId: placement.workId ?? undefined,
             }),
         });
 
@@ -257,9 +316,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         parentThreadId: input.parentThread.id as ThreadId,
         childThreadId: child.id,
       });
+      const spawnWarnings = draftWarning ? [...warnings, draftWarning] : warnings;
       return {
         ...prepared,
-        ...(warnings.length ? { warnings } : {}),
+        ...(spawnWarnings.length ? { warnings: spawnWarnings } : {}),
         name: input.name,
         seedBlocks,
         ...(source
@@ -473,7 +533,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     }
 
     const placement =
-      request.kind === "spawn"
+      request.kind === "spawn" && prepared.child.draftId
         ? { draftLabel: await deps.readDraftLabel(prepared.child.draftId) }
         : {};
     const cardProps = runCardProps(request, prepared, correlation);

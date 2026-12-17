@@ -13,7 +13,6 @@ import {
 import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
@@ -105,16 +104,9 @@ export function AttachedSpacesSource({
               <Trans>Loading…</Trans>
             </ListLine>
           ) : mounts.length === 0 ? (
-            <div className="px-1">
-              <ListLine>
-                <Trans>No spaces attached</Trans>
-              </ListLine>
-              {canEditSpace ? (
-                <Button variant="quiet" size="xs" onClick={openAttach}>
-                  <Trans>Attach space…</Trans>
-                </Button>
-              ) : null}
-            </div>
+            canEditSpace ? (
+              <ListRow icon={Plus} title={<Trans>Attach space</Trans>} onOpen={openAttach} dimmed />
+            ) : null
           ) : (
             <PlainTreeRoot label={t`Attached spaces`}>
               {mounts.map((mount, index) => (
@@ -392,13 +384,7 @@ function AttachedSpaceMount({
                 <Trans>Loading files…</Trans>
               </ListLine>
             </div>
-          ) : empty ? (
-            <div className="pl-2">
-              <ListLine iconSlot>
-                <Trans>No files yet.</Trans>
-              </ListLine>
-            </div>
-          ) : (
+          ) : empty ? null : (
             <PlainContextTree
               env={env}
               rootId={tree.root.entryId}

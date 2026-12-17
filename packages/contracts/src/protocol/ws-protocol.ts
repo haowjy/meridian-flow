@@ -7,7 +7,6 @@ import { chatStateSchema } from "../threads/chat-state.js";
 import { controlBodySchema } from "../threads/control-body.js";
 import type { RunState } from "../threads/run-state.js";
 import { threadVisibilitySchema } from "../threads/thread.js";
-import { aiWriteModeSchema } from "../works/ai-write-mode.js";
 import { type AGUIEvent, EventSchemas } from "./agui";
 import type { ThreadLiveState } from "./http-types";
 
@@ -189,7 +188,6 @@ export const runStateSchema: z.ZodType<RunState> = z.object({
   execution: z
     .object({ executionId: z.string().min(1), currentTurnId: z.string().min(1).nullable() })
     .nullable(),
-  mode: aiWriteModeSchema,
   blocked: z.object({ reason: z.literal("credits_exhausted") }).nullable(),
 });
 
@@ -294,7 +292,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
         updatedAt: z.string(),
         chatState: chatStateSchema,
         workId: z.string().min(1).nullable().optional(),
-        draftId: z.string().min(1).optional(),
+        draftId: z.string().min(1).nullable().optional(),
         work: z
           .object({ id: z.string().min(1), title: z.string() })
           .nullable()

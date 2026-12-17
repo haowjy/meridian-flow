@@ -4,7 +4,11 @@ import type { Thread, ThreadWorkBinding } from "@meridian/contracts/threads";
 import type { ResolvedWorkAuthority, Work, WorkHandle } from "@meridian/contracts/works";
 import type { FileDestination } from "../file-policy/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../projects/index.js";
-import type { ThreadRepository, TopPrimaryChatResolver } from "../threads/index.js";
+import {
+  type ThreadRepository,
+  type TopPrimaryChatResolver,
+  threadExecutionContext,
+} from "../threads/index.js";
 import { scratchOwnerFor } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import type { ContextPort, UploadsOwner } from "./ports/context-port.js";
@@ -51,7 +55,11 @@ export async function resolveRetainedThreadContext(
     ? resolveThreadContextFor(
         deps,
         workBinding
-          ? { ...thread, workId: workBinding.workId, draftId: workBinding.draftId }
+          ? {
+              ...thread,
+              workId: workBinding.workId,
+              draftId: workBinding.draftId,
+            }
           : thread,
       )
     : null;
@@ -86,13 +94,17 @@ export function contextPortForThread(
   resolution: ThreadContextResolution,
   options: {
     version?: DocumentVersion;
-    writeMode?: Thread["aiWriteMode"];
+    draftId?: Thread["draftId"];
     destination?: FileDestination;
   } = {},
 ): ContextPort {
   const authority = resolution.primaryWorkAuthority;
   if (!authority) throw new Error(`Thread ${resolution.thread.id} has no primary Work`);
   const owner = { id: authority.workId, isNoWork: authority.workHandle === null };
+  const execution = threadExecutionContext(
+    { id: authority.workId, handle: authority.workHandle },
+    options.draftId !== undefined ? { draftId: options.draftId } : resolution.thread,
+  );
   return contextPorts.forWork(
     authority,
     resolution.thread.projectId,
@@ -102,11 +114,12 @@ export function contextPortForThread(
       scratchOwner: scratchOwnerFor(resolution.thread, owner),
       ...(resolution.uploadsOwner ? { uploadsOwner: resolution.uploadsOwner } : {}),
       threadId: resolution.thread.id,
-      draftOwner: {
-        draftId: resolution.thread.draftId,
-        handle: authority.workHandle,
-      },
-      writeMode: options.writeMode ?? resolution.thread.aiWriteMode,
+      writeTarget: execution.draftId
+        ? {
+            draftId: execution.draftId,
+            handle: authority.workHandle,
+          }
+        : null,
       ...(options.destination ? { destination: options.destination } : {}),
       ...(options.version ? { version: options.version } : {}),
     },

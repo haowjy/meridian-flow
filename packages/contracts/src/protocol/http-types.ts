@@ -29,7 +29,7 @@ import {
   threadSchema,
 } from "../threads/thread.js";
 import type { RemovalIdentity } from "../tree-change.js";
-import type { AiWriteMode, Work, WorksSnapshot } from "../works/index.js";
+import type { Work, WorksSnapshot } from "../works/index.js";
 import type { DocumentRemovalRecord } from "./document-removal.js";
 import { type Filetype, filetypeSchema, type TrackedSchemaType } from "./filetype.js";
 import { threadSnapshotSchema } from "./thread-snapshot.js";
@@ -80,7 +80,7 @@ export type ListProjectThreadsResponse = {
 
 export type { ProjectChatFeedPage as ListWorkThreadsResponse } from "../threads/project-chat-feed.js";
 
-export type { AiWriteMode, Work };
+export type { Work };
 
 export type ListWorksResponse = WorksSnapshot;
 
@@ -243,12 +243,11 @@ export type ContextReadResponse = ContextReadTrackedResponse | ContextReadBinary
 
 export type CreateThreadRequest = {
   id?: string;
-  draftId?: DraftId;
+  draftId?: DraftId | null;
   projectId: string;
   title?: string;
   agentSelection?: AgentSelection | null;
   workId?: WorkId | null;
-  aiWriteMode?: AiWriteMode;
   overrides: ThreadOverrides;
 };
 
@@ -257,7 +256,6 @@ export type CreateThreadResponse = Thread;
 export const forkThreadRequestSchema = z
   .object({
     id: z.string(),
-    draftId: z.string().refine(isDraftId).optional(),
     originTurnId: z.uuid(),
     agentSelection: agentSelectionSchema.optional(),
   })
@@ -293,7 +291,6 @@ export const setThreadOverridesRequestSchema = z.strictObject({
 });
 export const handoffThreadRequestSchema = z.strictObject({
   id: z.uuid(),
-  draftId: z.string().refine(isDraftId).optional(),
   originTurnId: z.uuid(),
   agentSelection: agentSelectionSchema.nullable(),
   overrides: threadOverridesSchema.default(NO_OVERRIDES),

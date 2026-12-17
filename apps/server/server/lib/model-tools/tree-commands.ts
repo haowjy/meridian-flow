@@ -104,8 +104,7 @@ export async function runTreeToolCommand(
       const leaf = source?.rest.replace(/\/$/, "").split("/").at(-1);
       // Only the Space root changes mode based on the arriving child's name.
       const landing = leaf && target.area === "." && !target.rest ? `/${leaf}` : command.path;
-      const drafted =
-        call.execution.aiWriteMode === "draft" && areaOfPath(landing)?.draftable === true;
+      const drafted = call.execution.draftId !== null && areaOfPath(landing)?.draftable === true;
       const group = groups.get(drafted);
       if (group) group.from.push(from);
       else groups.set(drafted, { landing, from: [from] });
@@ -190,7 +189,7 @@ async function prepareTreeWrite(
   const placeOf = (path: string) => {
     const at = areaOfPath(path);
     if (!at) throw new Error("Unresolved tree write placement");
-    const drafted = call.execution.aiWriteMode === "draft" && at.draftable;
+    const drafted = call.execution.draftId !== null && at.draftable;
     return { area: at.area, drafted, key: JSON.stringify([at.area, drafted]) };
   };
   const to = placeOf(landingPath);

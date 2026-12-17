@@ -1,17 +1,18 @@
 import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
-import { newDraftId } from "@meridian/contracts";
-import type { DraftCounts, ProjectDraft, WorkDraft } from "@meridian/contracts/drafts";
+import type { DraftCounts, WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
-import { documentForks, drafts, threads, works } from "@meridian/database/schema";
+import { documentForks, drafts, threads } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
-import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { insertWorkDraft } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
+import { spaceMemberSql } from "../../../shared/space-visibility.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
 import {
@@ -19,13 +20,19 @@ import {
   lockDraftForPurge,
   planDraftDisposal,
 } from "./drizzle-draft-tree-lists.js";
-import { readableDraftCounts } from "./drizzle-work-draft-pending.js";
+import { countPendingDrafts, readableDraftCounts } from "./drizzle-work-draft-pending.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 const DRAFT_PURGE_BATCH = 100;
 
+export type DraftDeleteMoved = {
+  draftId: DraftId;
+  deletedAt: string;
+  fallback: DraftId | null;
+  chats: ThreadId[];
+};
+
 export type WorkDrafts = {
-  listProject(projectId: string, actor: UserId): Promise<ProjectDraft[]>;
   list(workId: WorkId, accountId?: UserId): Promise<WorkDraft[]>;
   countReadableByWork(
     workIds: readonly WorkId[],
@@ -49,11 +56,12 @@ export type WorkDrafts = {
     workId: WorkId;
     draftId: DraftId;
     userId: string;
-  }): Promise<void>;
+  }): Promise<DraftDeleteMoved | null>;
   restore(input: {
     projectId: string;
     workId: WorkId;
     draftId: DraftId;
+    undo?: DraftDeleteMoved;
   }): Promise<WorkDraft | null>;
   purgeDeleted(now?: Date): Promise<number>;
 };
@@ -61,7 +69,7 @@ export type WorkDrafts = {
 export function createDrizzleWorkDrafts(
   db: Database,
   deps: {
-    workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAtCommit">;
+    workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAtCommit" | "liveChangedUnder">;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
     publishChatRow?(threadId: ThreadId): void;
@@ -71,16 +79,15 @@ export function createDrizzleWorkDrafts(
   const columns = {
     id: drafts.id,
     workId: drafts.workId,
+    number: drafts.number,
     name: drafts.name,
-    isDefault: drafts.isDefault,
     pendingDocumentCount: drafts.pendingDocumentCount,
     pendingFolderCount: drafts.pendingFolderCount,
     createdAt: drafts.createdAt,
   };
-  type Row = Omit<WorkDraft, "workId" | "createdAt"> & { workId: string | null; createdAt: Date };
+  type Row = Omit<WorkDraft, "createdAt"> & { createdAt: Date };
   const answer = (row: Row): WorkDraft => ({
     ...row,
-    workId: row.workId as WorkId,
     createdAt: row.createdAt.toISOString(),
   });
 
@@ -96,42 +103,19 @@ export function createDrizzleWorkDrafts(
     deps.workProjection.mutate({ projects: [projectId], works: [workId] }, run);
 
   return {
-    async listProject(projectId, actor) {
-      const rows = await tx()
-        .select(columns)
-        .from(drafts)
-        .innerJoin(works, eq(works.id, drafts.workId))
-        .where(
-          and(
-            eq(drafts.projectId, projectId),
-            isNull(drafts.deletedAt),
-            isNull(works.deletedAt),
-            isNull(works.archivedAt),
-          ),
-        )
-        .orderBy(asc(drafts.workId), desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
-      if (rows.length === 0) return [];
-      const counts = new Map(
-        (await readableDraftCounts(db, { draftIds: rows.map(({ id }) => id) }, actor)).map(
-          (row) => [row.draft_id, row],
-        ),
-      );
-      return rows.map((row) =>
-        answer({
-          ...row,
-          pendingDocumentCount: counts.get(row.id)?.documents ?? 0,
-          pendingFolderCount: counts.get(row.id)?.folders ?? 0,
-        }),
-      );
-    },
-
     async list(workId, accountId) {
       const [rows, counts] = await Promise.all([
         tx()
           .select(columns)
           .from(drafts)
-          .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-          .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id)),
+          .where(
+            and(
+              eq(drafts.workId, workId),
+              isNull(drafts.deletedAt),
+              accountId ? spaceMemberSql(drafts.projectId, accountId) : undefined,
+            ),
+          )
+          .orderBy(asc(drafts.number)),
         accountId ? readableDraftCounts(db, { workIds: [workId] }, accountId) : undefined,
       ]);
       if (!counts) return rows.map(answer);
@@ -150,7 +134,6 @@ export function createDrizzleWorkDrafts(
       if (workIds.length === 0) return totals;
       const counts = await readableDraftCounts(db, { workIds }, actor, { activeOnly: true });
       for (const { work_id, documents, folders } of counts) {
-        if (!work_id) continue;
         const total = totals.get(work_id) ?? { pendingDocumentCount: 0, pendingFolderCount: 0 };
         total.pendingDocumentCount += documents;
         total.pendingFolderCount += folders;
@@ -160,25 +143,16 @@ export function createDrizzleWorkDrafts(
     },
 
     create: ({ projectId, workId, draftId, name, userId }) =>
-      withWork(projectId, workId, async () => {
-        const [work] = await tx()
-          .select({ projectId: works.projectId, isNoWork: works.isNoWork })
-          .from(works)
-          .where(eq(works.id, workId));
-        if (!work || work.isNoWork) return null;
-        const id = draftId ?? newDraftId();
-        await tx()
-          .insert(drafts)
-          .values({
-            id,
-            projectId: work.projectId,
-            workId,
-            name: name ?? null,
-            createdBy: userId as never,
-          })
-          .onConflictDoNothing();
-        return living(workId, id);
-      }),
+      withWork(projectId, workId, () =>
+        insertWorkDraft(db, {
+          projectId,
+          workId,
+          draftId,
+          name,
+          userId,
+          notify: deps.workProjection,
+        }),
+      ),
 
     rename: ({ projectId, workId, draftId, name }) =>
       withWork(projectId, workId, async () => {
@@ -186,74 +160,88 @@ export function createDrizzleWorkDrafts(
           .update(drafts)
           .set({ name })
           .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId)));
-        return living(workId, draftId);
+        const renamed = await living(workId, draftId);
+        if (renamed) deps.workProjection.liveChangedUnder([draftId]);
+        return renamed;
       }),
 
-    remove: ({ projectId, workId, draftId, userId }) =>
+    remove: ({ projectId, workId, draftId }) =>
       withWork(projectId, workId, async () => {
-        if (!(await living(workId, draftId))) return;
-        await tx()
+        const [deleted] = await tx()
           .update(drafts)
-          .set({ deletedAt: sql`now()`, isDefault: false })
-          .where(eq(drafts.id, draftId));
-        const [kept] = await tx()
+          .set({ deletedAt: sql`now()` })
+          .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+          .returning({ deletedAt: sql<string>`${drafts.deletedAt}::text` });
+        if (!deleted) return null;
+        const [nextDraft] = await tx()
           .select({ id: drafts.id })
           .from(drafts)
-          .where(and(eq(drafts.workId, workId), eq(drafts.isDefault, true)));
-        let fallback = kept?.id ?? null;
-        if (!fallback) {
-          const [oldest] = await tx()
-            .select({ id: drafts.id })
-            .from(drafts)
-            .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-            .orderBy(asc(drafts.createdAt), asc(drafts.id))
-            .limit(1);
-          fallback = oldest?.id ?? newDraftId();
-          if (oldest)
-            await tx().update(drafts).set({ isDefault: true }).where(eq(drafts.id, oldest.id));
-          else
-            await tx()
-              .insert(drafts)
-              .values({
-                id: fallback,
-                projectId,
-                workId,
-                isDefault: true,
-                createdBy: userId as never,
-              });
-        }
+          .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+          .orderBy(asc(drafts.number))
+          .limit(1);
+        const fallback: DraftId | null = nextDraft?.id ?? null;
         const repointed = await tx()
           .update(threads)
           .set({ draftId: fallback })
           .where(eq(threads.draftId, draftId))
           .returning({ id: threads.id });
         for (const { id } of repointed) deps.publishChatRow?.(id);
-        deps.workProjection.recountAtCommit(projectId, {
-          workIds: [workId],
-          draftIds: [],
-        });
+        deps.workProjection.recountAtCommit(projectId, { works: [workId] });
+        deps.workProjection.liveChangedUnder([draftId]);
+        return {
+          draftId,
+          deletedAt: deleted.deletedAt,
+          fallback,
+          chats: repointed.map(({ id }) => id),
+        };
       }),
 
-    restore: ({ projectId, workId, draftId }) =>
+    restore: ({ projectId, workId, draftId, undo }) =>
       withWork(projectId, workId, async () => {
-        await tx()
+        const deletedMatches = undo
+          ? sql`${drafts.deletedAt} = ${undo.deletedAt}::timestamptz`
+          : isNotNull(drafts.deletedAt);
+        const [restored] = await tx()
           .update(drafts)
           .set({ deletedAt: null })
-          .where(
-            and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNotNull(drafts.deletedAt)),
-          );
-        deps.workProjection.recountAtCommit(projectId, {
-          workIds: [workId],
-          draftIds: [],
+          .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), deletedMatches))
+          .returning(columns);
+        if (!restored) return null;
+        if (undo && undo.chats.length > 0) {
+          const movedBack = await tx().execute<{ id: ThreadId }>(sql`
+            UPDATE threads t
+            SET draft_id = ${draftId}
+            FROM thread_works tw
+            WHERE t.id = tw.thread_id
+              AND tw.is_primary = true
+              AND tw.work_id = ${workId}::uuid
+              AND t.id IN (${sql.join(
+                undo.chats.map((id) => sql`${id}::uuid`),
+                sql`, `,
+              )})
+              AND t.draft_id IS NOT DISTINCT FROM ${undo.fallback}
+            RETURNING t.id
+          `);
+          for (const { id } of movedBack) deps.publishChatRow?.(id);
+        }
+        deps.workProjection.recountAtCommit(projectId, { works: [workId] });
+        deps.workProjection.liveChangedUnder([draftId]);
+        const [counts] = await countPendingDrafts(
+          db,
+          sql`SELECT d.id FROM drafts d WHERE d.id = ${draftId} AND d.deleted_at IS NULL`,
+        );
+        return answer({
+          ...restored,
+          pendingDocumentCount: counts?.documents ?? restored.pendingDocumentCount,
+          pendingFolderCount: counts?.folders ?? restored.pendingFolderCount,
         });
-        return living(workId, draftId);
       }),
 
     async purgeDeleted(now = new Date()) {
       const due = await tx()
         .select({ id: drafts.id, workId: drafts.workId, projectId: drafts.projectId })
         .from(drafts)
-        .where(and(isNotNull(drafts.workId), lte(drafts.deletedAt, deletionPurgeCutoff(now))))
+        .where(lte(drafts.deletedAt, deletionPurgeCutoff(now)))
         .orderBy(asc(drafts.deletedAt))
         .limit(DRAFT_PURGE_BATCH);
       let purged = 0;
@@ -270,13 +258,7 @@ export function createDrizzleWorkDrafts(
               const [locked] = await tx()
                 .select({ id: drafts.id })
                 .from(drafts)
-                .where(
-                  and(
-                    eq(drafts.id, id),
-                    lte(drafts.deletedAt, deletionPurgeCutoff(now)),
-                    ne(drafts.isDefault, true),
-                  ),
-                );
+                .where(and(eq(drafts.id, id), lte(drafts.deletedAt, deletionPurgeCutoff(now))));
               if (!locked) return null;
               await lockDraftForPurge(db, id);
               const lists = await listsHoldingDrafts(db, [id]);

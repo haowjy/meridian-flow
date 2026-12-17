@@ -63,7 +63,12 @@ export type LeftOutWhy = "would_loop" | "purged" | "needs" | "changed_since" | "
 
 export type ReturnedWhy = ClosedOwnerWhy | "document_removed" | "block_gone" | "purged";
 
-export const CLOSED_OWNER_WHYS = ["work_archived", "work_deleted", "chat_frozen"] as const;
+export const CLOSED_OWNER_WHYS = [
+  "work_archived",
+  "work_deleted",
+  "draft_deleted",
+  "chat_frozen",
+] as const;
 export type ClosedOwnerWhy = (typeof CLOSED_OWNER_WHYS)[number];
 
 export type StoredResult = { settled?: Settlement[] };

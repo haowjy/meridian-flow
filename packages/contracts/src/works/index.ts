@@ -1,9 +1,17 @@
-export { type AiWriteMode, aiWriteModeSchema, effectiveAiWriteMode } from "./ai-write-mode.js";
+export {
+  type ChatDraftIntent,
+  type DerivationKind,
+  type InheritedPlacement,
+  inheritedPlacement,
+  initialWriteTargetForWork,
+  type WriteTarget,
+  writeTargetAfterWorkMove,
+  writeTargetSchema,
+} from "./write-target.js";
 
 import { z } from "zod";
 import { decodeWorkHandle, type WorkHandle } from "../handles.js";
 import type { DraftId, ProjectId, UserId, WorkId } from "../ids.js";
-import type { AiWriteMode } from "./ai-write-mode.js";
 
 export interface Work {
   id: WorkId;
@@ -16,7 +24,6 @@ export interface Work {
   goal: string | null;
   status: string | null;
   archivedAt: string | null;
-  defaultAiWriteMode: AiWriteMode;
   entityRevision: string;
   pendingDocumentCount: number;
   pendingFolderCount: number;
@@ -67,7 +74,6 @@ export const workSchema = z.object({
   goal: z.string().nullable(),
   status: z.string().nullable(),
   archivedAt: z.string().nullable(),
-  defaultAiWriteMode: z.enum(["draft", "direct"]),
   entityRevision: z.string().regex(/^(0|[1-9]\d*)$/),
   pendingDocumentCount: z.number().int().nonnegative(),
   pendingFolderCount: z.number().int().nonnegative(),
@@ -103,7 +109,6 @@ export const worksSnapshotSchema = z.object({
 
 export interface CreateWorkRequest {
   id?: WorkId;
-  draftId?: DraftId;
   name: string;
   goal?: string;
 }
@@ -116,11 +121,9 @@ export interface UpdateWorkRequest {
 
 export type ThreadWorkScope = { workId: WorkId; workHandle: WorkHandle | null };
 
-export type ThreadExecutionContext = {
-  scope: ThreadWorkScope;
-  aiWriteMode: AiWriteMode;
-  draftId: DraftId;
-};
+export type ChatWrite = { draftId: DraftId | null };
+
+export type ThreadExecutionContext = { scope: ThreadWorkScope } & ChatWrite;
 
 export { decodeWorkHandle, formatWorkHandle, type WorkHandle } from "../handles.js";
 export * from "./metadata.js";

@@ -287,7 +287,7 @@ export async function handleContextCopyRequest(
     const known = owners.get(view.draft);
     if (known) return known;
     const found = await deps.drafts.ownerOf(view.draft);
-    if (found?.draft.projectId !== input.projectId || (!found.draft.workId && !found.audience))
+    if (found?.draft.projectId !== input.projectId)
       throw createError({ statusCode: 404, message: "Draft not found" });
     owners.set(view.draft, found.draft);
     return found.draft;

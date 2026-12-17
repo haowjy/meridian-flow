@@ -65,6 +65,7 @@ import {
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import type { TranscriptLinkNavigation } from "@/rich-content/TranscriptReference";
 import { type ChatDoors, type ContextPassageAnchor, useChatDoors } from "./ChatContextNavigation";
+import { useChatWriteTarget } from "./useChatWriteTarget";
 
 function chatLinkScope({
   projectId,
@@ -118,9 +119,10 @@ export function useChatLinkFollowing({
   } | null;
 } {
   const { status: worksStatus, noWork } = useWorks(projectId);
+  const writeTarget = useChatWriteTarget(activeThread);
   const threadKnown = activeThread !== null;
-  const threadWorkId = activeThread?.workId ?? null;
-  const draftId = activeThread?.draftId ?? null;
+  const threadWorkId = writeTarget.workId;
+  const draftId = writeTarget.draftId;
   const noWorkId = noWork?.id ?? null;
   const lineageId = activeThread?.rootThreadId ?? null;
   const chatThreadId =
@@ -180,8 +182,8 @@ export function useChatLinkFollowing({
       shellDoors
         ? {
             canOpen: shellDoors.canOpen,
-            open: (uri: string, passage?: ContextPassageAnchor) => {
-              const door = shellDoors.prepare(uri, passage);
+            open: (uri: string, passage?: ContextPassageAnchor, turnDraftId?: string | null) => {
+              const door = shellDoors.prepare(uri, passage, turnDraftId);
               if (door) follower.follow(door.link, null, door.policy);
             },
           }
@@ -195,7 +197,22 @@ export function useChatLinkFollowing({
     () => ({
       follow: (target, options) => {
         shellDoors?.retire();
-        follower.follow(target, null, options?.background ? { background: true } : undefined);
+        const policy =
+          options?.draftId !== undefined
+            ? {
+                ...(options.background ? { background: true as const } : {}),
+                open: (document: Parameters<LinkDestination>[0]) =>
+                  openInEditor(
+                    openRequestFromLink(document, {
+                      workId: linkWorkId,
+                      draftId: options.draftId ?? null,
+                    }),
+                  ),
+              }
+            : options?.background
+              ? { background: true as const }
+              : undefined;
+        follower.follow(target, null, policy);
       },
       openFolder,
       canFollow: follower.canFollow,
@@ -203,7 +220,7 @@ export function useChatLinkFollowing({
       watch: requester.watch,
       startDrag: startDrag ?? undefined,
     }),
-    [follower, openFolder, requester, resolution, shellDoors, startDrag],
+    [follower, linkWorkId, openFolder, openInEditor, requester, resolution, shellDoors, startDrag],
   );
 
   return {

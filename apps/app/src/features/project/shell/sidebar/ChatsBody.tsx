@@ -255,7 +255,6 @@ export function ChatsBody({
                 render={withHelpers}
                 deleted={deleted}
                 list={`${projectId}:scoped`}
-                empty={<Trans>No chats here yet.</Trans>}
               />
             </div>
             {scopedFeed.data && (othersHasChats || othersHoldUndo) ? (

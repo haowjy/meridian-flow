@@ -44,7 +44,7 @@ The app and CLI read run state through the shared thread-client selectors.
 
 ## Tool presentation
 
-Tool rows that call writes show edits in Draft and direct mode alike.
+Tool rows that call writes show edits whether the reply wrote into a draft or auto-applied.
 
 [`tool-renderers.tsx`](../tool-renderers.tsx) keys must be real runtime tool names; a renamed tool
 silently falls through to the default, so check keys when either side changes.

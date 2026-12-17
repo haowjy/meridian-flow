@@ -5,6 +5,7 @@ import type {
   ProjectRouteCommands,
 } from "@/client/project-shell/project-route";
 import type { OpenDocument } from "@/client/stores";
+import type { CompareBase } from "./project-address";
 
 export type OpenContextOptions = {
   replace?: boolean;
@@ -15,6 +16,7 @@ export type OpenContextOptions = {
   afterCommit?: () => void;
   itemKey?: string | null;
   review?: true;
+  compare?: CompareBase;
   changeId?: string;
   isCurrent?: () => boolean;
   canCommit?: () => boolean;

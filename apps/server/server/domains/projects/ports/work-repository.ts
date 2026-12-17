@@ -1,10 +1,8 @@
-import type { DraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, WorkId } from "@meridian/contracts/runtime";
-import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import type { Work } from "@meridian/contracts/works";
 
 export interface CreateWorkInput {
   id?: WorkId;
-  draftId?: DraftId;
   projectId: ProjectId;
   createdByUserId?: import("@meridian/contracts/runtime").UserId;
   name: string;
@@ -65,5 +63,4 @@ export interface WorkRepository {
   ): Promise<WorkDeletion>;
   restore(id: WorkId, projectId: ProjectId): Promise<WorkRestoration>;
   touch(id: WorkId, projectId: ProjectId): Promise<void>;
-  setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode, projectId: ProjectId): Promise<void>;
 }

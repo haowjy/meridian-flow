@@ -1,6 +1,6 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, Thread, Turn } from "@meridian/contracts/threads";
+import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../../observability/index.js";
 import {
   agentRequestMetadata,
@@ -12,6 +12,7 @@ import {
   ThreadConversationContextError,
   TurnStartConflictError,
   writerSendMetadata,
+  writeTargetSwitchMetadata,
 } from "../../../threads/index.js";
 import { admitRun, readContinuation } from "../../spawn/run-admission.js";
 import { localBlockFromEvent } from "../block-helpers.js";
@@ -364,6 +365,9 @@ async function runDrainTurn(
         [...localTurns, ...inheritedTurns].reverse().find((turn) => turn.role === "user")?.id ??
         prevTurnId ??
         reservedTurnId;
+      const replyBinding: ThreadWorkBinding | undefined = setupThread.workId
+        ? { workId: setupThread.workId, draftId: setupThread.draftId }
+        : undefined;
       let preflight: PreparedRequest | null = null;
       if (!preparationError) {
         try {
@@ -385,6 +389,7 @@ async function runDrainTurn(
             referenceTurnId: referenceUserTurnId,
             currentTurnId: anchoredCompact?.id ?? input.replyTurnId ?? reservedTurnId,
             control: requestControl,
+            ...(replyBinding ? { workBinding: replyBinding } : {}),
             outstanding: anchoredCompact ? [] : selection.outstanding,
             retryReservedFor,
             turns: [...inheritedTurns, ...localTurns],
@@ -453,12 +458,42 @@ async function runDrainTurn(
                 : {}),
             }
           : (anchoredCompact?.metadata ?? null);
+      const lastAssistantTurn = [...inheritedTurns, ...localTurns]
+        .reverse()
+        .find((turn) => turn.role === "assistant" && turn.forgottenBy == null);
+      const beforeReservedTurn =
+        preparedUpdateTurn ?? plan.turns.at(-1) ?? skillBody?.turn ?? previousTurn;
+      let writeTargetDividerTurn: Turn | null = null;
+      if (
+        !anchoredCompact &&
+        turnRole === "assistant" &&
+        lastAssistantTurn &&
+        lastAssistantTurn.draftId !== setupThread.draftId
+      ) {
+        const draftLabel = setupThread.draftId
+          ? ((await deps.workContext.readBinding(setupThread.id, replyBinding)).draftLabel ?? null)
+          : null;
+        writeTargetDividerTurn = createLocalTurn({
+          threadId: input.threadId,
+          prevTurnId: preparedUpdateTurn?.id ?? plan.leafTurnId ?? skillBody?.turn.id ?? prevTurnId,
+          position: nextTurnPosition(beforeReservedTurn),
+          role: "system",
+          origin: "system",
+          status: "complete",
+          metadata: writeTargetSwitchMetadata({
+            draftId: setupThread.draftId,
+            draftLabel,
+          }),
+        });
+        writeTargetDividerTurn.completedAt = writeTargetDividerTurn.createdAt;
+      }
       const reservedTurn: Turn = anchoredCompact
         ? {
             ...anchoredCompact,
             executionId: input.lease.executionId,
             runnerKind,
-            writeMode: setupThread.aiWriteMode,
+            workId: setupThread.workId,
+            draftId: setupThread.draftId,
             metadata: anchoredMetadata,
           }
         : reservationTurn(
@@ -469,12 +504,15 @@ async function runDrainTurn(
                   : (input.replyTurnId ?? reservedTurnId),
               threadId: input.threadId,
               prevTurnId:
-                preparedUpdateTurn?.id ?? plan.leafTurnId ?? skillBody?.turn.id ?? prevTurnId,
-              position: nextTurnPosition(
-                preparedUpdateTurn ?? plan.turns.at(-1) ?? skillBody?.turn ?? previousTurn,
-              ),
+                writeTargetDividerTurn?.id ??
+                preparedUpdateTurn?.id ??
+                plan.leafTurnId ??
+                skillBody?.turn.id ??
+                prevTurnId,
+              position: nextTurnPosition(writeTargetDividerTurn ?? beforeReservedTurn),
               runnerKind,
-              writeMode: setupThread.aiWriteMode,
+              workId: setupThread.workId,
+              draftId: setupThread.draftId,
               identity: {
                 executionId: input.lease.executionId,
                 reservedForUserTurnIds: [
@@ -517,7 +555,10 @@ async function runDrainTurn(
       const value = {
         thread: setupThread,
         preparationError,
-        controlTurns: preflight?.turns ?? [],
+        controlTurns: [
+          ...(preflight?.turns ?? []),
+          ...(writeTargetDividerTurn ? [writeTargetDividerTurn] : []),
+        ],
         reservedTurn,
         skillBody,
         referenceUserTurnId,
@@ -542,6 +583,9 @@ async function runDrainTurn(
           : []),
         ...plan.events,
         ...(preflight?.events ?? []),
+        ...(writeTargetDividerTurn
+          ? [{ type: "turn.created" as const, turn: writeTargetDividerTurn }]
+          : []),
         ...(anchoredCompact ? [] : [{ type: "turn.created" as const, turn: reservedTurn }]),
       ];
       return {
@@ -560,7 +604,8 @@ async function runDrainTurn(
                 const claimed = await deps.repos.turns.claimQueuedCompaction(anchoredCompact.id, {
                   executionId: input.lease.executionId,
                   runnerKind,
-                  writeMode: setupThread.aiWriteMode,
+                  workId: setupThread.workId,
+                  draftId: setupThread.draftId,
                   metadata: reservedTurn.metadata,
                 });
                 if (!claimed) {
@@ -574,7 +619,6 @@ async function runDrainTurn(
           return !(
             currentThread.overrides.model !== setupThread.overrides.model ||
             currentThread.overrides.effort !== setupThread.overrides.effort ||
-            currentThread.aiWriteMode !== setupThread.aiWriteMode ||
             currentThread.workId !== setupThread.workId ||
             currentThread.draftId !== setupThread.draftId ||
             binding?.revision?.id !== selectedBinding?.revision?.id ||

@@ -50,11 +50,7 @@ Retry uses a new optimistic reply ID while retaining the failed turn.
   the attempt cap, then treat it as lost again.
 - **Run ended without the reply:** drop the stand-in once the run-state record
   at or past the Retry answer's version shows no execution or another one.
-  Compaction placement is never evidence because a mode switch can sit between
-  a failed reply and its compaction.
 
 Pressing Retry moves focus to the transcript, because the button leaves with the
 error block. A stand-in reads no lineage and live announcements skip it, so a lost
 request isn't reported as a failed run.
-
-Place a reply's stand-in after adjacent write-mode switches but before a newer writer message.

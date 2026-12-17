@@ -14,7 +14,6 @@ export const GOLDEN_RECORD_RUNNING: Omit<RunState, "version"> = {
   items: [],
   sentThrough: 1,
   execution: { executionId: GOLDEN_EXECUTION_ID, currentTurnId: GOLDEN_ASSISTANT_TURN_ID },
-  mode: "direct",
   blocked: null,
 };
 export const GOLDEN_RECORD_IDLE: Omit<RunState, "version"> = {

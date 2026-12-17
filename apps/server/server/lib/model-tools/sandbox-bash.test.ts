@@ -273,7 +273,7 @@ function createHarness(options: {
   } as unknown as ContextPort;
 
   const mockCall = {
-    execution: { aiWriteMode: "direct" },
+    execution: { draftId: null },
     principal: { kind: "agent", userId: WRITER_ID },
     context: {
       port,

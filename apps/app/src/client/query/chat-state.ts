@@ -34,7 +34,7 @@ export function usePendingSendThreadIds(): ReadonlySet<string> {
     const entries = readChatSubmissions(accountId);
     let ids: Set<string> | null = null;
     for (const entry of entries) {
-      if (entry.posted || entry.state === "rejected" || entry.control) continue;
+      if (entry.posted || entry.state === "rejected") continue;
       if (!ids) ids = new Set();
       ids.add(entry.threadId);
     }

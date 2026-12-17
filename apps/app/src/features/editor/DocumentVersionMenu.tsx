@@ -16,6 +16,10 @@ import { useShellTreeVersion } from "@/features/project/tree-version";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { holdFocus } from "@/lib/focus-follow";
 
+/** A hint, or the shown draft when it changes nothing in this document. */
+type Listed = Pick<DocumentDraftHint, "draftId" | "itemKey" | "tree"> &
+  Partial<Pick<DocumentDraftHint, "workId" | "workName" | "draftName">>;
+
 export function DocumentVersionMenu({
   projectId,
   document,
@@ -31,7 +35,7 @@ export function DocumentVersionMenu({
   const draftable = paint?.canSwitchVersion === true;
   const shell = useShellTreeVersion();
   const hints = useDocumentDraftHints(projectId, documentId, { enabled: draftable });
-  const { works, nameOf } = useWorks(projectId);
+  const { works } = useWorks(projectId);
   const shown = paint?.draft ?? null;
   const draftOnly = useDraftOnly(projectId, shown?.draftId ?? null)(documentId);
   const selectDraft = (draftId: string, itemKey: string) => {
@@ -41,29 +45,24 @@ export function DocumentVersionMenu({
   const workMenu = useWorkDraftMenu(
     projectId,
     shell,
-    (draftId) => shown?.draftId === draftId,
+    shown?.draftId ?? null,
     (id) => selectDraft(id, draftItemKey(id as DraftId, documentId as DocumentId)),
+    () => setDocumentView(accountId, projectId, documentId, null),
   );
   if (!draftable) return null;
 
-  const draftWork = (draft: string) => works?.find((candidate) => candidate.draftId === draft);
-  const draftName = (draft: string, label: string | null) => {
-    const work = draftWork(draft);
-    return work ? nameOf(work) : label;
-  };
-  const listed: DocumentDraftHint[] = [...hints];
+  const listed: Listed[] = [...hints];
   if (shown && !hints.some((hint) => hint.draftId === shown.draftId))
     listed.push({
       draftId: shown.draftId,
       itemKey: shown.itemKey as DocumentDraftHint["itemKey"],
-      label: null,
       tree: null,
     });
   const scopeDraft = paint?.scopeDraftId ?? null;
 
   const workEntries = workMenu?.drafts ?? [];
   const workDraftIds = new Set(workEntries.map((draft) => draft.key));
-  const detailOf = (hint: DocumentDraftHint | undefined) =>
+  const detailOf = (hint: Listed | undefined) =>
     hint?.tree ? (
       "deleted" in hint.tree ? (
         <Trans>Deletes this document</Trans>
@@ -75,12 +74,13 @@ export function DocumentVersionMenu({
     .filter((hint) => !workDraftIds.has(hint.draftId))
     .map((hint) => ({
       key: hint.itemKey,
-      name: (
+      name: hint.draftName ?? t`Unnamed draft`,
+      note: hint.workName ? (
         <WorkIdentity
-          work={draftWork(hint.draftId)}
-          unavailableLabel={hint.label || t`Unnamed draft`}
+          work={works?.find((work) => work.id === hint.workId)}
+          unavailableLabel={hint.workName}
         />
-      ),
+      ) : undefined,
       detail: detailOf(hint),
       current: shown?.draftId === hint.draftId,
       scope: hint.draftId === scopeDraft,
@@ -95,19 +95,12 @@ export function DocumentVersionMenu({
   ];
   const showing = paint?.draft ? "draft" : "live";
   if (showing === "live" && drafts.length === 0) return null;
-  const shownLabel = listed.find((hint) => hint.draftId === shown?.draftId)?.label ?? null;
   const workDraft = workEntries.find((draft) => draft.key === shown?.draftId);
-  const outOfScope =
-    shown && paint?.outOfScope && !workDraft
-      ? (draftName(shown.draftId, shownLabel) ?? t`Unnamed draft`)
-      : null;
-
-  const currentDraftName =
-    typeof workDraft?.name === "string"
-      ? workDraft.name
-      : typeof outOfScope === "string"
-        ? outOfScope
-        : undefined;
+  const currentDraftName = workDraft
+    ? workMenu?.currentName
+    : shown && paint?.outOfScope
+      ? (listed.find((hint) => hint.draftId === shown.draftId)?.draftName ?? t`Unnamed draft`)
+      : undefined;
 
   return (
     <DraftSwitcher

@@ -19,9 +19,6 @@ Draft, item, command and presented address are four different things; never pass
   immediately. Store the draft before pressing it: a press only acts on stored
   drafts, so pressing an unstored one changes nothing.
 - A draft can span accessible Space lists; a reader may scope to one list.
-- The Space draft list (`GET /api/projects/:id/drafts`) excludes No Work drafts,
-  archived Works and trashed Works because chat placement only targets active
-  named-Work drafts.
 
 ## Commands
 

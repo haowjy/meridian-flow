@@ -1,3 +1,4 @@
+export { inheritedPlacement } from "@meridian/contracts/works";
 export type { DrizzleDatabase } from "../../shared/drizzle-transaction.js";
 export {
   activeLineageCteBodySql,
@@ -95,7 +96,7 @@ export {
   ThreadConversationContextError,
   type ThreadConversationContextErrorCode,
 } from "./domain/thread-conversation-context.js";
-export { threadExecutionContext } from "./domain/thread-execution-context.js";
+export { chatWrite, threadExecutionContext } from "./domain/thread-execution-context.js";
 export {
   type ThreadTrashState,
   type ThreadTrashTransition,
@@ -173,10 +174,11 @@ export {
   steerMetadata,
   systemNotificationMetadata,
   WorkUpdateMetadataCodec,
-  WriteModeSwitchMetadataCodec,
+  type WriteTargetSwitchMetadata,
+  WriteTargetSwitchMetadataCodec,
   workUpdateMetadata,
-  writeModeSwitchMetadata,
   writerSendMetadata,
+  writeTargetSwitchMetadata,
 } from "./domain/turn-metadata.js";
 export {
   TurnStartConflictError,

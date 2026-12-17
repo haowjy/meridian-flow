@@ -37,8 +37,6 @@ function thread(): Thread {
     projectId: CUSTOM_PROJECT_ID,
     workId: WORK_ID,
     draftId: "lineagedrft1",
-    aiWriteMode: "direct",
-    effectiveAiWriteMode: "direct",
     userId: "user-1",
     kind: "primary",
     title: "Custom project thread",

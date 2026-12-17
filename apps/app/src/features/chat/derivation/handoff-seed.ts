@@ -25,7 +25,7 @@ export function optimisticHandoffSeed(
     prevTurnId: input.prevTurnId ?? null,
     role: "system",
     origin: "system",
-    writeMode: null,
+    draftId: null,
     status: "complete",
     promptBakeId: null,
     finishReason: null,

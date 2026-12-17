@@ -6,7 +6,7 @@ import {
   importPackageResponseSchema,
 } from "@meridian/contracts/agents";
 import { ArrowLeft, FileText, Package, Plus, Trash2 } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
   type AgentCommand,
@@ -27,8 +27,8 @@ import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
+import { useShowAgentFile } from "./agent-compare";
 import { visibleAgentPackages } from "./agent-entry-actions";
-import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
 import {
   type AgentsManagerSelection,
   backToAgentsManagerList,
@@ -41,15 +41,8 @@ import {
 import { ImportJobPane } from "./ImportJobPane";
 import { PackageActionReceipts } from "./PackageActionReceipts";
 import { PackageImportPane } from "./PackageImportPane";
-import { type DiffTarget, type PackageFiles, PackageOverviewPane } from "./PackageOverviewPane";
-import {
-  type PackageRef,
-  packageFolderOf,
-  packageImportOf,
-  packageTitleOf,
-  statusOf,
-} from "./package-reference";
-import { SavedDiffDialog } from "./SavedDiffDialog";
+import { type PackageFiles, PackageOverviewPane } from "./PackageOverviewPane";
+import { type PackageRef, packageFolderOf, packageTitleOf, statusOf } from "./package-reference";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
 const EMPTY_PACKAGE_FILES: PackageFiles = { agents: [], skills: [] };
@@ -109,19 +102,14 @@ function makePackageRailItem(pkg: AgentPackageStatus, pkgFiles: PackageFiles): R
 
 export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
   const state = useAgentsManagerState(projectId);
-  const openFile = useOpenAgentFile(projectId);
-  const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
+  const showAgentFile = useShowAgentFile(projectId);
   const openManagerFile = useCallback(
-    (level: PackageRef["level"], path: string) => {
-      closeAgentsManager(projectId);
-      openFile(level, path);
-    },
-    [openFile, projectId],
+    (level: PackageRef["level"], path: string) => showAgentFile(level, path),
+    [showAgentFile],
   );
   const compareFile = useCallback(
-    (pkg: PackageRef, path: string) =>
-      setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" }),
-    [],
+    (pkg: PackageRef, path: string) => showAgentFile(pkg.level, path, "original"),
+    [showAgentFile],
   );
   const portalContainer = usePortalContainer();
   const receipts = (placement: ReceiptsPlacement) => (
@@ -144,13 +132,6 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
         typeof document !== "undefined" &&
         createPortal(receipts("page"), portalContainer ?? document.body)
       )}
-      {diffTarget ? (
-        <ManagerDiffDialogHost
-          projectId={projectId}
-          diffTarget={diffTarget}
-          onClose={() => setDiffTarget(null)}
-        />
-      ) : null}
     </>
   );
 }
@@ -196,33 +177,6 @@ function ManagerFloatingReceipts({
   );
 }
 
-function ManagerDiffDialogHost({
-  projectId,
-  diffTarget,
-  onClose,
-}: {
-  projectId: string;
-  diffTarget: DiffTarget;
-  onClose: () => void;
-}) {
-  const files = useAgentFiles(projectId);
-  const documentOf = useAgentFileDocument(projectId);
-  const diffStatus = statusOf(files?.packages, diffTarget.pkg);
-  const diffImportInfo = packageImportOf(diffStatus);
-  return (
-    <SavedDiffDialog
-      projectId={projectId}
-      pkg={diffTarget.pkg}
-      saveId={diffStatus?.saveId ?? null}
-      change={diffTarget.change}
-      documentId={documentOf(diffTarget.pkg.level, diffTarget.change.path)}
-      compareWith={diffTarget.compareWith}
-      upstreamCommit={diffImportInfo?.commit ?? null}
-      onClose={onClose}
-    />
-  );
-}
-
 function AgentsManagerDialog({
   projectId,
   receipts,
@@ -254,8 +208,6 @@ function AgentsManagerDialog({
   const userTree = trees.home.tree;
   const catalog = useAgentCatalog(true, projectId);
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
-  const documentOf = useAgentFileDocument(projectId);
-  const openFile = useOpenAgentFile(projectId);
 
   const visiblePackages = useMemo(
     () => visibleAgentPackages(files?.packages, projectTree, userTree),
@@ -329,94 +281,6 @@ function AgentsManagerDialog({
     return map;
   }, [commands, skillsQuery.skills]);
 
-  const activeSelection: AgentsManagerSelection | null = useMemo(() => {
-    const fallback: AgentsManagerSelection | null = isPhone ? null : { kind: "import" };
-    const selection = state.selection;
-    if (selection?.kind === "import") return selection;
-    if (selection?.kind === "pending") {
-      if (jobs.some((job) => job.id === selection.id)) return selection;
-      const record = commands.find((command) => command.id === selection.id);
-      if (record?.kind === "agent_import") {
-        if (record.state === "sending" && record.body.preview) {
-          return { kind: "package", pkg: record.body.ref };
-        }
-        if (record.state === "done") {
-          const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
-          if (parsed.success && parsed.data.ok) {
-            const pkg = { level: record.body.ref.level, folder: parsed.data.folder };
-            return !files || statusOf(visiblePackages, pkg) ? { kind: "package", pkg } : fallback;
-          }
-        }
-      }
-      return fallback;
-    }
-    if (selection?.kind === "package") {
-      if (!files || statusOf(visiblePackages, selection.pkg)) return selection;
-      const failed = jobs.findLast(
-        (job) =>
-          job.state === "never" &&
-          job.body.ref.level === selection.pkg.level &&
-          job.body.ref.folder === selection.pkg.folder,
-      );
-      if (failed) return { kind: "pending", id: failed.id };
-      const renamed = commands.findLast((command) => {
-        if (
-          command.kind !== "agent_import" ||
-          command.state !== "done" ||
-          command.body.ref.level !== selection.pkg.level ||
-          command.body.ref.folder !== selection.pkg.folder
-        )
-          return false;
-        const parsed = importPackageResponseSchema.safeParse(command.outcome?.result);
-        return parsed.success && parsed.data.ok && parsed.data.folder !== selection.pkg.folder;
-      });
-      if (renamed) {
-        const parsed = importPackageResponseSchema.safeParse(renamed.outcome?.result);
-        if (parsed.success && parsed.data.ok) {
-          const pkg = { level: selection.pkg.level, folder: parsed.data.folder };
-          if (statusOf(visiblePackages, pkg)) return { kind: "package", pkg };
-        }
-      }
-      return fallback;
-    }
-    if (isPhone) return null;
-    const first = projectPackages[0] ?? userPackages[0];
-    if (first) {
-      return { kind: "package", pkg: { level: first.level, folder: first.folder } };
-    }
-    return files ? fallback : null;
-  }, [
-    isPhone,
-    jobs,
-    commands,
-    state.selection,
-    files,
-    visiblePackages,
-    projectPackages,
-    userPackages,
-  ]);
-  const phoneDetail = Boolean(isPhone && activeSelection !== null);
-
-  const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
-
-  const openManagerFile = (level: PackageRef["level"], path: string) => {
-    if (!documentOf(level, path)) return;
-    close();
-    openFile(level, path);
-  };
-
-  const select = useCallback(
-    (next: AgentsManagerSelection) => {
-      if (state.selection && sameManagerSelection(state.selection, next)) return;
-      const level =
-        next.kind === "import" && activeSelection?.kind === "package"
-          ? activeSelection.pkg.level
-          : undefined;
-      selectAgentsManagerItem(projectId, next, level);
-    },
-    [activeSelection, projectId, state.selection],
-  );
-
   const railGroups = useMemo<RailGroupData[]>(() => {
     const groups: RailGroupData[] = [];
     for (const [level, packages] of [
@@ -475,6 +339,81 @@ function AgentsManagerDialog({
     }
     return groups;
   }, [jobs, projectPackages, userPackages, filesByPackageKey]);
+
+  const activeSelection: AgentsManagerSelection | null = useMemo(() => {
+    const fallback: AgentsManagerSelection | null = isPhone ? null : { kind: "import" };
+    const selection = state.selection;
+    if (selection?.kind === "import") return selection;
+    if (selection?.kind === "pending") {
+      if (jobs.some((job) => job.id === selection.id)) return selection;
+      const record = commands.find((command) => command.id === selection.id);
+      if (record?.kind === "agent_import") {
+        if (record.state === "sending" && record.body.preview) {
+          return { kind: "package", pkg: record.body.ref };
+        }
+        if (record.state === "done") {
+          const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
+          if (parsed.success && parsed.data.ok) {
+            const pkg = { level: record.body.ref.level, folder: parsed.data.folder };
+            return !files || statusOf(visiblePackages, pkg) ? { kind: "package", pkg } : fallback;
+          }
+        }
+      }
+      return fallback;
+    }
+    if (selection?.kind === "package") {
+      if (!files || statusOf(visiblePackages, selection.pkg)) return selection;
+      const failed = jobs.findLast(
+        (job) =>
+          job.state === "never" &&
+          job.body.ref.level === selection.pkg.level &&
+          job.body.ref.folder === selection.pkg.folder,
+      );
+      if (failed) return { kind: "pending", id: failed.id };
+      const renamed = commands.findLast((command) => {
+        if (
+          command.kind !== "agent_import" ||
+          command.state !== "done" ||
+          command.body.ref.level !== selection.pkg.level ||
+          command.body.ref.folder !== selection.pkg.folder
+        )
+          return false;
+        const parsed = importPackageResponseSchema.safeParse(command.outcome?.result);
+        return parsed.success && parsed.data.ok && parsed.data.folder !== selection.pkg.folder;
+      });
+      if (renamed) {
+        const parsed = importPackageResponseSchema.safeParse(renamed.outcome?.result);
+        if (parsed.success && parsed.data.ok) {
+          const pkg = { level: selection.pkg.level, folder: parsed.data.folder };
+          if (statusOf(visiblePackages, pkg)) return { kind: "package", pkg };
+        }
+      }
+      return fallback;
+    }
+    if (isPhone) return null;
+    const firstTopLevel = railGroups
+      .flatMap((group) => group.items)
+      .find((item) => !item.depth && item.selection.kind === "package");
+    if (firstTopLevel) return firstTopLevel.selection;
+    return files ? fallback : null;
+  }, [isPhone, jobs, commands, state.selection, files, visiblePackages, railGroups]);
+  const phoneDetail = Boolean(isPhone && activeSelection !== null);
+
+  const close = useCallback(() => closeAgentsManager(projectId), [projectId]);
+
+  const openManagerFile = useShowAgentFile(projectId);
+
+  const select = useCallback(
+    (next: AgentsManagerSelection) => {
+      if (state.selection && sameManagerSelection(state.selection, next)) return;
+      const level =
+        next.kind === "import" && activeSelection?.kind === "package"
+          ? activeSelection.pkg.level
+          : undefined;
+      selectAgentsManagerItem(projectId, next, level);
+    },
+    [activeSelection, projectId, state.selection],
+  );
 
   const activePackageStatus =
     activeSelection?.kind === "package"
@@ -566,78 +505,74 @@ function AgentsManagerDialog({
   );
 
   return (
-    <>
-      <Dialog
-        open
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-      >
-        {isPhone === null ? null : isPhone ? (
-          <PhoneTakeover
-            title={<Trans>Agents &amp; skills</Trans>}
-            description={
-              <Trans>Manage installed Agent and skill packages or import new ones.</Trans>
-            }
-            closeLabel={t`Close`}
-            leading={
-              phoneDetail ? (
-                <IconButton
-                  size="sm"
-                  label={
-                    activeSelection?.kind === "import" && state.phase.kind === "review"
-                      ? t`Back to import`
-                      : t`Back to packages`
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+    >
+      {isPhone === null ? null : isPhone ? (
+        <PhoneTakeover
+          title={<Trans>Agents &amp; skills</Trans>}
+          description={<Trans>Manage installed Agent and skill packages or import new ones.</Trans>}
+          closeLabel={t`Close`}
+          leading={
+            phoneDetail ? (
+              <IconButton
+                size="sm"
+                label={
+                  activeSelection?.kind === "import" && state.phase.kind === "review"
+                    ? t`Back to import`
+                    : t`Back to packages`
+                }
+                onClick={() => {
+                  if (activeSelection?.kind === "import" && state.phase.kind === "review") {
+                    backToImportSource(projectId);
+                  } else {
+                    backToAgentsManagerList(projectId);
                   }
-                  onClick={() => {
-                    if (activeSelection?.kind === "import" && state.phase.kind === "review") {
-                      backToImportSource(projectId);
-                    } else {
-                      backToAgentsManagerList(projectId);
-                    }
-                  }}
-                >
-                  <ArrowLeft aria-hidden />
-                </IconButton>
-              ) : undefined
-            }
-          >
-            {phoneDetail ? (
-              rightPane
-            ) : (
-              <div className="app-scroll flex min-h-0 flex-1 flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
-                {rail}
-              </div>
-            )}
-            {receipts}
-          </PhoneTakeover>
-        ) : (
-          <DialogContent
-            size="viewer"
-            padding="none"
-            className="@container/agents-manager flex h-[min(54rem,calc(100svh-3rem))] gap-0 overflow-hidden"
-          >
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col @[40rem]/agents-manager:flex-row">
-              <aside className="flex shrink-0 flex-col gap-3 overflow-y-auto border-b border-border-subtle bg-ink-fill px-3 pt-4 pb-3 @[40rem]/agents-manager:w-60 @[40rem]/agents-manager:gap-4 @[40rem]/agents-manager:border-r @[40rem]/agents-manager:border-b-0 @[40rem]/agents-manager:py-5 @[52rem]/agents-manager:w-64">
-                <DialogTitle className="px-2 pr-10 @[40rem]/agents-manager:pr-2">
-                  <Trans>Agents &amp; skills</Trans>
-                </DialogTitle>
-                <DialogDescription className="sr-only">
-                  <Trans>Manage installed Agent and skill packages or import new ones.</Trans>
-                </DialogDescription>
-
-                {rail}
-              </aside>
-
-              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper">
-                {rightPane}
-                {receipts}
-              </div>
+                }}
+              >
+                <ArrowLeft aria-hidden />
+              </IconButton>
+            ) : undefined
+          }
+        >
+          {phoneDetail ? (
+            rightPane
+          ) : (
+            <div className="app-scroll flex min-h-0 flex-1 flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+              {rail}
             </div>
-          </DialogContent>
-        )}
-      </Dialog>
-    </>
+          )}
+          {receipts}
+        </PhoneTakeover>
+      ) : (
+        <DialogContent
+          size="viewer"
+          padding="none"
+          className="@container/agents-manager flex h-[min(54rem,calc(100svh-3rem))] gap-0 overflow-hidden"
+        >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col @[40rem]/agents-manager:flex-row">
+            <aside className="flex shrink-0 flex-col gap-3 overflow-y-auto border-b border-border-subtle bg-ink-fill px-3 pt-4 pb-3 @[40rem]/agents-manager:w-60 @[40rem]/agents-manager:gap-4 @[40rem]/agents-manager:border-r @[40rem]/agents-manager:border-b-0 @[40rem]/agents-manager:py-5 @[52rem]/agents-manager:w-64">
+              <DialogTitle className="px-2 pr-10 @[40rem]/agents-manager:pr-2">
+                <Trans>Agents &amp; skills</Trans>
+              </DialogTitle>
+              <DialogDescription className="sr-only">
+                <Trans>Manage installed Agent and skill packages or import new ones.</Trans>
+              </DialogDescription>
+
+              {rail}
+            </aside>
+
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper">
+              {rightPane}
+              {receipts}
+            </div>
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
   );
 }
 

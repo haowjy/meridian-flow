@@ -1,6 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
+import type { Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import {
   NodeViewContent,
@@ -37,7 +39,13 @@ import { RawYamlRepair } from "./RawYamlRepair";
 import { isVisibleReview, reviewChangesKey } from "./review-changes/ReviewChangesExtension";
 import { blockText, type ReviewParagraph } from "./review-changes/review-rows";
 
-export const FrontmatterFormContext = createContext<ComponentType<NodeViewProps> | null>(null);
+export type FrontmatterFormProps =
+  | (NodeViewProps & { readOnly?: false })
+  | { editor: Editor; node: ProseMirrorNode; getPos?: () => number | undefined; readOnly: true };
+
+export const FrontmatterFormContext = createContext<ComponentType<FrontmatterFormProps> | null>(
+  null,
+);
 
 export const frontmatterBodyClass = "mt-1 min-w-0 border-b border-border-subtle/70 pb-2.5";
 
@@ -71,6 +79,52 @@ export function FrontmatterDisclosure({
         <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">{summary}</span>
       ) : null}
     </button>
+  );
+}
+
+export function FrontmatterReferenceView({
+  editor,
+  node,
+}: {
+  editor: Editor;
+  node: ProseMirrorNode;
+}) {
+  const Form = useContext(FrontmatterFormContext);
+  return (
+    <section
+      data-frontmatter-block=""
+      aria-label={t`Properties`}
+      className="@container/frontmatter mb-5 select-none"
+    >
+      {Form ? (
+        <Form editor={editor} node={node} readOnly />
+      ) : (
+        <ReadOnlyChapterFrontmatter text={node.textContent} />
+      )}
+    </section>
+  );
+}
+
+function ReadOnlyChapterFrontmatter({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const read = useMemo(() => readFrontmatter(text), [text]);
+  const keyPreview = useMemo(
+    () => (read.readable ? read.entries.map((entry) => entry.key).join(", ") : ""),
+    [read],
+  );
+  return (
+    <>
+      <FrontmatterDisclosure
+        open={open}
+        onToggle={() => setOpen((current) => !current)}
+        summary={keyPreview}
+      />
+      {open ? (
+        <div className={frontmatterBodyClass}>
+          <PropertiesReviewView beforeText={text} afterText={text} />
+        </div>
+      ) : null}
+    </>
   );
 }
 

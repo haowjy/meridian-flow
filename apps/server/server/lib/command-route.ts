@@ -107,6 +107,7 @@ export async function runRouteCommand<R extends { status: "done" | "refused" }>(
   },
   effect: () => Promise<R>,
   refusal: (cause: unknown) => R | undefined,
+  reversal?: () => unknown,
 ): Promise<R> {
   const envelope: CommandEnvelope = {
     commandId: input.commandId,
@@ -125,6 +126,7 @@ export async function runRouteCommand<R extends { status: "done" | "refused" }>(
     return await store.run(envelope, effect, {
       outcomeOf: (result) => result.status,
       refusal,
+      reversal,
     });
   } catch (cause) {
     if (!(cause instanceof CommandExistsError)) throw cause;

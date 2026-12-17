@@ -27,7 +27,7 @@ the stored result; a different body under the same command ID conflicts.
 
 ## Reply Undo and Redo
 
-Undo uses the reply’s recorded edits, regardless of the chat’s current write mode.
+Undo uses the reply’s recorded edits, regardless of the chat’s current write target.
 A list with any Live edits to undo needs edit access; a list with only draft edits
 follows Discard access. Applied draft tree records stay in Live. Undo of an applied
 fork edit can put the inverse in the draft for review without altering Live.

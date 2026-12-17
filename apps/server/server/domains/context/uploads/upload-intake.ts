@@ -137,7 +137,11 @@ export interface UploadIntakeRepository {
     intakeId: string,
     actorUserId: string,
   ): Promise<UploadReservation | null>;
-  readByProject(projectId: string, intakeId: string): Promise<UploadReservation | null>;
+  readByProject(
+    projectId: string,
+    intakeId: string,
+    viewerUserId?: string,
+  ): Promise<UploadReservation | null>;
   readManyByProject(projectId: string, intakeIds: readonly string[]): Promise<UploadReservation[]>;
   touch(projectId: string, intakeId: string, actorUserId: string): Promise<boolean>;
   claim(input: {
@@ -195,7 +199,12 @@ export interface UploadIntake {
     owner: UploadOwner;
     source?: UploadSourceDestination;
   }): Promise<UploadIntakeOutcome>;
-  status(input: { projectId: string; intakeId: string; now?: Date }): Promise<UploadIntakeStatus>;
+  status(input: {
+    projectId: string;
+    intakeId: string;
+    userId?: string;
+    now?: Date;
+  }): Promise<UploadIntakeStatus>;
   statuses(input: {
     projectId: string;
     intakeIds: readonly string[];
@@ -784,7 +793,11 @@ export function createUploadIntake(deps: {
     },
 
     async status(input) {
-      const reservation = await deps.repository.readByProject(input.projectId, input.intakeId);
+      const reservation = await deps.repository.readByProject(
+        input.projectId,
+        input.intakeId,
+        input.userId,
+      );
       return statusOf(reservation, input.now ?? new Date());
     },
 

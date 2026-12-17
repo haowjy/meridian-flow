@@ -26,19 +26,26 @@ export function canDraftContextDocument(document: {
   return mountMode(sourceAddress(document.scheme, document.path)) === "draftable";
 }
 
+/** What a compared document is shown against: its package's original, or its last Save. */
+export type CompareBase = "original" | "saved";
+
+const isCompareBase = (value: string | null): value is CompareBase =>
+  value === "original" || value === "saved";
+
 export type ProjectAddress = {
   projectId: string;
   destination: ProjectDestination;
   owner?: ScratchOwnerKey;
   itemKey?: string;
   review?: true;
+  compare?: CompareBase;
   changeId?: string;
   settings?: SettingsSection;
 };
 export type ParsedProjectAddress =
   | { kind: "valid"; address: ProjectAddress; href: string }
   | { kind: "invalid"; reason: string };
-const RECOGNIZED_QUERY = new Set(["owner", "item", "review", "change", "settings"]);
+const RECOGNIZED_QUERY = new Set(["owner", "item", "review", "compare", "change", "settings"]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,7 +85,7 @@ export function addressScratchWorkId(address: ProjectAddress): string | undefine
 }
 
 export function withoutReview(address: ProjectAddress): ProjectAddress {
-  return { ...address, review: undefined, changeId: undefined };
+  return { ...address, review: undefined, compare: undefined, changeId: undefined };
 }
 
 export function withoutDraft(address: ProjectAddress): ProjectAddress {
@@ -164,7 +171,9 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
   const itemKey =
     document && canDraftContextDocument(destination) ? query.get("item") || undefined : undefined;
   const review = itemKey && query.get("review") ? true : undefined;
-  const changeId = review ? query.get("change") || undefined : undefined;
+  const compareParam = query.get("compare");
+  const compare = document && isCompareBase(compareParam) ? compareParam : undefined;
+  const changeId = review || compare ? query.get("change") || undefined : undefined;
   const ownerParam = query.get("owner");
   const parsedOwner = ownerParam === null ? null : parseScratchOwner(ownerParam);
   const needsOwner = document && destination.scheme === "scratch";
@@ -178,6 +187,7 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
     ...(owner ? { owner } : {}),
     ...(itemKey ? { itemKey } : {}),
     ...(review ? { review } : {}),
+    ...(compare ? { compare } : {}),
     ...(changeId ? { changeId } : {}),
     ...(isSettingsSection(settings) ? { settings } : {}),
   };
@@ -216,6 +226,10 @@ export function projectAddressHref(address: ProjectAddress): string {
         query.set("review", "live");
         if (address.changeId) query.set("change", address.changeId);
       }
+    }
+    if (address.compare) {
+      query.set("compare", address.compare);
+      if (address.changeId) query.set("change", address.changeId);
     }
   }
   if (address.settings) query.set("settings", address.settings);

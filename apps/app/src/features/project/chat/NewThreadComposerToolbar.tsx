@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { DraftId } from "@meridian/contracts";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import type { Work } from "@meridian/contracts/works";
 import { useWorks } from "@/client/query/useWorks";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
@@ -13,7 +14,10 @@ import {
   type ComposerToolbarControl,
   createComposerToolbarModel,
 } from "@/features/chat/composer/toolbar";
-import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
+import {
+  useComposerDrafts,
+  useWriteTargetToolbarControl,
+} from "@/features/chat/composer/work-controls";
 import { useWorkToolbarPanel, type WorkChoice } from "@/features/project/work/WorkMenuPanel";
 
 export function NewThreadComposerToolbar({
@@ -23,10 +27,10 @@ export function NewThreadComposerToolbar({
   agent: selectedAgent,
   overrides,
   rememberedOverrides,
-  writeMode,
+  draftId,
   onAgentChange,
   onWorkChange,
-  onWriteModeChange,
+  onDraftChange,
 }: {
   projectId: string;
   work: Work | null;
@@ -34,10 +38,10 @@ export function NewThreadComposerToolbar({
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
   rememberedOverrides?: (slug: string) => ThreadOverrides;
-  writeMode: AiWriteMode;
+  draftId: DraftId | null;
   onAgentChange(choice: AgentChoice): void;
   onWorkChange(work: WorkChoice): void;
-  onWriteModeChange(mode: AiWriteMode): void;
+  onDraftChange(draftId: DraftId | null): void;
 }) {
   const agent = useComposerAgentToolbarControl({
     mode: "interactive",
@@ -53,12 +57,24 @@ export function NewThreadComposerToolbar({
     projectId,
     onWorkChange,
   });
-  const mode = useWriteModeToolbarControl({ value: writeMode, onChoose: onWriteModeChange });
+  const drafts = useComposerDrafts({
+    projectId,
+    work,
+    currentId: draftId,
+    onPick: onDraftChange,
+  });
+  const mode = useWriteTargetToolbarControl({
+    draftId,
+    onChoose: onDraftChange,
+    drafts,
+  });
   return (
     <ComposerToolbar
       ariaLabel={t`Composer controls`}
       model={createComposerToolbarModel(
-        [agent, work ? mode : null, workControl].filter((control) => control !== null),
+        [agent, workControl, work && !work.isNoWork ? mode : null].filter(
+          (control) => control !== null,
+        ),
       )}
     />
   );

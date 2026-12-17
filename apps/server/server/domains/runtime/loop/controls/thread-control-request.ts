@@ -1,8 +1,4 @@
-import {
-  type ControlBody,
-  compactControlBodySchema,
-  writeModeControlBodySchema,
-} from "@meridian/contracts/threads";
+import { type ControlBody, compactControlBodySchema } from "@meridian/contracts/threads";
 import { z } from "zod";
 
 const compactControlSchema = compactControlBodySchema
@@ -26,9 +22,6 @@ const compactControlSchema = compactControlBodySchema
 export const threadControlRequestSchema = z
   .object({
     id: z.string().uuid(),
-    control: z.discriminatedUnion("kind", [
-      compactControlSchema,
-      writeModeControlBodySchema.strict(),
-    ]),
+    control: compactControlSchema,
   })
   .strict();

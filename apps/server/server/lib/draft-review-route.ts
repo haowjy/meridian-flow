@@ -25,7 +25,6 @@ import {
   commandDigest,
   replay,
 } from "../shared/commands/command-record.js";
-import { draftReach } from "../shared/draft-owner.js";
 import type { AppServices } from "./app.js";
 import { throwCommandConflict } from "./command-route.js";
 import { workReceiptPress } from "./work-receipt-reversal.js";
@@ -51,17 +50,6 @@ export function selectDraftRouteServices(app: AppServices): DraftRouteServices {
   };
 }
 
-function draftVisible(
-  found: NonNullable<Awaited<ReturnType<DraftRouteServices["documentSync"]["drafts"]["ownerOf"]>>>,
-  input: { projectId: ProjectId; userId: UserId },
-  minimum: SpaceRole,
-) {
-  if (found.draft.projectId !== input.projectId) return false;
-  if (!found.audience) return true;
-  const reach = draftReach(found.audience, input.userId);
-  return minimum === "read" ? reach !== null : reach === "write";
-}
-
 async function draftOfProject(
   deps: DraftRouteServices,
   input: { projectId: ProjectId; draft: string; userId: UserId },
@@ -70,7 +58,7 @@ async function draftOfProject(
   await requireSpaceRole(deps, input.projectId, input.userId, minimum);
   if (!isDraftId(input.draft)) throw createError({ statusCode: 400, message: "Invalid draft" });
   const found = await deps.documentSync.drafts.ownerOf(input.draft);
-  if (found && !draftVisible(found, input, minimum))
+  if (found && found.draft.projectId !== input.projectId)
     throw createError({ statusCode: 404, message: "Draft not found" });
   return { draft: input.draft, stored: found !== null, workId: found?.draft.workId ?? null };
 }
@@ -161,21 +149,15 @@ export async function handleDocumentDraftHintsRequest(
     input.documentId,
   ]);
   if (!readable.has(input.documentId)) return { items: [] };
-  const candidates = await deps.documentSync.draftReview.draftsChangingDocument(input);
-  const drafts = (
-    await Promise.all(
-      candidates.map(async (candidate) => {
-        const found = await deps.documentSync.drafts.ownerOf(candidate.draftId);
-        return found && draftVisible(found, input, "read") ? candidate : null;
-      }),
-    )
-  ).filter((draft) => draft !== null);
+  const drafts = await deps.documentSync.draftReview.draftsChangingDocument(input);
   return {
     items: await Promise.all(
       drafts.map(async (draft) => ({
         draftId: draft.draftId,
         itemKey: draftItemKey(draft.draftId, input.documentId),
-        label: draft.originLabel,
+        workId: draft.originWorkId,
+        workName: draft.originLabel,
+        draftName: draft.draftName,
         tree: await pendingTreeChange(deps, draft, input.documentId),
       })),
     ),

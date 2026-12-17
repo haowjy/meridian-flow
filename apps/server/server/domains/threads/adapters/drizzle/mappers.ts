@@ -6,7 +6,6 @@ import type {
   Turn,
   TurnUsage,
 } from "@meridian/contracts/threads";
-import { type AiWriteMode, effectiveAiWriteMode } from "@meridian/contracts/works";
 import type * as schema from "@meridian/database/schema";
 import { toIsoString } from "../../domain/contract-serialization.js";
 
@@ -33,16 +32,12 @@ export function mapThread(
     workId?: string | null;
     agentDefinitionRevisionId?: string | null;
     agentName?: string | null;
-    pendingWriteMode?: AiWriteMode | null;
-    draftId: string;
   },
 ): Thread {
   return {
     id: row.id,
     projectId: row.projectId,
     workId: row.workId ?? null,
-    aiWriteMode: row.aiWriteMode,
-    effectiveAiWriteMode: effectiveAiWriteMode(row.aiWriteMode, row.pendingWriteMode ?? null),
     userId: row.createdByUserId,
     visibility: row.visibility,
     kind: row.kind as Thread["kind"],
@@ -79,7 +74,8 @@ export function mapTurn(row: typeof schema.turns.$inferSelect): Turn {
     prevTurnId: row.parentTurnId,
     role: row.role as Turn["role"],
     origin: row.origin as Turn["origin"],
-    writeMode: row.aiWriteMode as Turn["writeMode"],
+    workId: row.workId,
+    draftId: row.draftId,
     status: row.status as Turn["status"],
     executionId: row.executionId,
     reservedForUserTurnIds: row.reservedForUserTurnIds ?? [],

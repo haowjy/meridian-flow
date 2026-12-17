@@ -1,13 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { apiProjectWorksPath } from "@meridian/contracts/protocol";
-import {
-  type AiWriteMode,
-  aiWriteModeSchema,
-  workAnswerSchema,
-  worksSnapshotSchema,
-} from "@meridian/contracts/works";
+import { newDraftId } from "@meridian/contracts";
+import type { SetChatDraftResult } from "@meridian/contracts/drafts";
+import { apiProjectWorksPath, apiThreadPath } from "@meridian/contracts/protocol";
+import { workAnswerSchema, worksSnapshotSchema } from "@meridian/contracts/works";
 import { EXIT, type ExitCode, usageError } from "../../core/cli-error";
 import { type CommandSpec, flag, parseDuration, requirePositional } from "../../core/command";
 import { jsonResponse, unknownJsonResponse } from "../../core/session";
@@ -30,7 +27,7 @@ type SeedThread = {
   agent?: string;
   work?: string;
   title?: string;
-  writeMode?: AiWriteMode;
+  draft?: boolean;
   messages?: SeedMessage[];
 };
 
@@ -100,8 +97,8 @@ export function parseSeedFixture(raw: unknown): SeedFixture {
       if (entry[key] !== undefined && typeof entry[key] !== "string")
         fail(`${field}.${key} must be a string`);
     }
-    if (entry.writeMode !== undefined && !aiWriteModeSchema.safeParse(entry.writeMode).success)
-      fail(`${field}.writeMode must be direct or draft`);
+    if (entry.draft !== undefined && typeof entry.draft !== "boolean")
+      fail(`${field}.draft must be a boolean`);
     validateMessages(entry.messages, `${field}.messages`);
   }
   if (fixture.works !== undefined) {
@@ -230,14 +227,34 @@ export const seedCommand: CommandSpec = {
       (fixture.thread
         ? [{ ...fixture.thread, messages: fixture.messages ?? fixture.thread.messages }]
         : []);
-    for (const { messages: scripted, ...thread } of threads) {
-      const threadId = (
-        await createThread(session, {
-          project: projectId,
-          ...thread,
-          work: resolveWork(thread.work),
-        })
-      ).id;
+    for (const { messages: scripted, draft: useDraft, ...thread } of threads) {
+      const created = await createThread(session, {
+        project: projectId,
+        ...thread,
+        work: resolveWork(thread.work),
+      });
+      const threadId = created.id;
+      if (useDraft && thread.work) {
+        const workEntry = works.get(thread.work.trim());
+        const targetWorkId = workEntry?.id ?? created.workId;
+        if (targetWorkId) {
+          const existingDraftId = workEntry?.draftId ?? null;
+          const draftId = existingDraftId ?? newDraftId();
+          const answer = await session.request<SetChatDraftResult>(
+            "PUT",
+            `${apiThreadPath(threadId)}/draft`,
+            {
+              commandId: randomUUID(),
+              draftId,
+              ...(existingDraftId ? {} : { create: true, workId: targetWorkId }),
+            },
+            { decode: (text) => JSON.parse(text) as SetChatDraftResult },
+          );
+          if (workEntry && !workEntry.draftId && answer.draftId) {
+            workEntry.draftId = answer.draftId;
+          }
+        }
+      }
       threadIds.push(threadId);
       ctx.out.note(`created thread ${threadId}`);
       const progress = ctx.out.progressOnly();

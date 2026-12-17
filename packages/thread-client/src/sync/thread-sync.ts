@@ -9,7 +9,6 @@ import {
   readThreadBranched,
   readTurnCreated,
   readUsageEvent,
-  readWriteModeSwitched,
   type SequencedEvent,
   THREAD_BRANCHED_EVENT,
   type ThreadLiveState,
@@ -19,7 +18,6 @@ import {
   type Turn,
   type TurnStatus,
   USAGE_EVENT,
-  WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
 import type { ThreadGapEvent, ThreadTransport } from "../socket/thread-transport";
@@ -36,7 +34,6 @@ import {
   acceptDurableBlockSeq,
   acceptsSnapshot,
   applyRead,
-  missing,
   raiseDeliveryCursor,
   receiveRunState,
   receiveTurn,
@@ -158,13 +155,13 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   const dispatchRunState = (action: Parameters<typeof receiveRunState>[1]) =>
     state.set(receiveRunState(state.get(), action));
 
-  const schedule = (expected: number, onlyIfGap = false) => {
+  const schedule = (expected: number) => {
     if (!current(expected)) return;
-    if (!onlyIfGap) unconditional = true;
+    unconditional = true;
     if (timer) return;
     timer = timers.setTimeout(() => {
       timer = null;
-      const run = unconditional || missing(state.get());
+      const run = unconditional;
       unconditional = false;
       if (current(expected) && run) requestSnapshot("fresh");
     }, REFRESH_DEBOUNCE_MS);
@@ -190,7 +187,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             if (runState && parseSeq(seq) !== null) {
               dispatchRunState({ type: "record", runState });
               delivered(seq);
-              schedule(expected, true);
             }
             return;
           }
@@ -205,17 +201,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
               flush();
               state.set(receiveTurn(state.get(), created.turn));
               delivered(seq);
-            }
-            return;
-          }
-          if (event.type === EventType.CUSTOM && event.name === WRITE_MODE_SWITCHED_EVENT) {
-            const switched = readWriteModeSwitched(event.value);
-            if (switched && parseSeq(seq) !== null) {
-              flush();
-              reducer.applyEvent(threadId, event, seq);
-              dispatchRunState({ type: "switched", seq, ...switched });
-              delivered(seq);
-              if (missing(state.get())) schedule(expected, true);
             }
             return;
           }
@@ -247,7 +232,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           }
           if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status") {
             delivered(seq);
-            schedule(expected, true);
             return;
           }
           if (isDurableBlockEvent(event)) {
@@ -282,7 +266,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected)) return;
           dispatchRunState({ type: "snapshot", runState: live.runState });
           observe({ kind: "live", state: live });
-          schedule(expected, true);
         },
         onUnavailable: (unavailable) => {
           if (current(expected)) state.set({ ...state.get(), unavailable });

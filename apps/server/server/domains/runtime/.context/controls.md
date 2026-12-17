@@ -5,53 +5,68 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [queued controls](../loop/controls/thread-controls.ts)
-- [mode switch](../loop/controls/write-mode-switch.ts)
 - [Work binding](../loop/prompt/work-context.ts)
 - [yield boundary](../loop/execution/execute-loop.ts)
 
-See [transcript commands][commands] and [chat write mode][mode].
+See [transcript commands][commands] and [chat write target][mode].
 
 ## Queue order
 
-Messages beat ordinary commands; commands only run between replies. A
-message behind a queued switch must be answered in the new mode. Yield to
-apply that switch even if earlier messages are also waiting. A lone switch
-never starts an execution. Idle prefix materialization stops at the switch
-without applying it or yielding.
+Only `compact` is queued as a writer-facing thread control (`ask_resolved` is an
+internal continuation control). Messages beat ordinary commands; commands only
+run between replies. Manual compact needs a completed reply in the effective
+transcript (inherited replies count), but short or already summarized history
+is not a reason to skip an accepted compact.
 
-Manual compact needs a completed reply in the effective transcript (inherited replies count), but short or already summarized history is not a reason to skip an accepted compact.
+## Write target pinning and boundary yield
 
-## The yield
+A chat's write target (`threads.draft_id`: `null` = Auto-apply, `DraftId` = Draft N)
+is updated immediately via `PUT /threads/:id/draft`, `work write_into`, or
+`work switch` and is never queued in the inbox. Each assistant reply pins
+`(workId, draftId)` on its `turns` row at run start (`replyBinding`). Every
+model step, tool call, compaction bake, hosted Claude MCP call, background bash
+pushback, and default `spawn` in that reply uses `replyBinding` until the reply
+finishes.
 
-Yield before spending or starting a successor. Recheck under the thread
-lock so a new switch still fences the messages; cancellation wins over a
-success close. Don't adopt those messages or consume peeked notices. A
-compaction placeholder still completes with its own outcome. The ordinary
-release wake picks up the pending work.
+If the writer changes `threads.work_id` or `threads.draft_id` mid-reply:
+- `writer-turn-producer` classifies incoming writer messages as `"send"` rather
+  than `"steer"` so they wait for the next reply.
+- `next()` at a boundary does not adopt writer messages into the running reply
+  and yields at completion (`end_turn`), so the next run picks up the new
+  `(workId, draftId)` with one writer-only `write_target_switch` divider and one
+  model workspace update.
+- Ending the reply on its pinned target keeps every write and its receipt on one
+  side, so Undo never spans targets.
 
-## Applying a switch
-
-Commit the mode, stored switch boundary, acknowledgement and run
-reservation together. Failed admission leaves the switch pending. Prepare
-a due switch under the lock: a speculative projection would have to
-substitute the new mode and leaf at every Work-context, prompt, tool and
-position seam. A missed seam runs the answer in the old mode.
-
-The Work default follows the writer's choice immediately, not the later
-apply; model switches don't change it. A fork or handoff starts in the mode
-the writer sees, a child in the running parent's applied mode.
-
-A switch turn owns no document receipt. Ending the execution at the switch
-keeps every write and its receipt on one side, so Undo never spans modes.
-
-## Cancel-out
-
-Withdrawal and start reservation share the thread lock; replay of a withdrawn control cannot schedule it again.
-
-Keep at most one queued switch (writer and model switches share one queue, and
-switching back cancels both silently) so server journal order stays the one
-clock without merging queued pairs. Persist an acknowledged answer for a
-same-mode request or switch-back so replay cannot cancel a newer switch.
+If the AI itself moves the target in a loop-run primary chat (`work write_into` or
+`work switch` whose settled placement differs from this reply's `replyBinding`, not
+from the chat's stored target, so a writer's mid-reply pick that the AI then asks
+for counts):
+- The decision comes only from `setPlacement`'s own report: `reached` (the
+  requested destination took effect, a no-op included) and the settled `binding`.
+  An unreached call (unknown, archived or deleted Work, a gone draft) never
+  retargets, even when the writer moved the chat mid-reply. The decision is made
+  before any display read, and a failed receipt read still returns
+  `targetChangedTo`; otherwise a committed change would leave the batch running on
+  the old pin.
+- The work tool returns `targetChangedTo` only when the loop set
+  `continuesInRun`; the loop skips the rest of the batch with non-error results,
+  so nothing after the change lands on the old target. The work tool has no
+  executor timeout for the same reason: a timeout returns before the placement
+  settles.
+- At the next boundary (`retarget` on `DeliveryBoundary`) the turn completes and a
+  successor assistant turn starts in the same run, pinned to the chat's live
+  target, with the writer-only divider (when `draftId` changed) and the model's
+  workspace update. It is the boundary compaction uses, so Stop, payer and
+  mid-run compaction need nothing extra; writer messages waiting at that
+  boundary join the successor, since it writes where the chat now does.
+- An `ask_user` in the same batch ends the run as usual; the answer resumes
+  through run start, which pins the live target.
+- No bound beyond the run's own: each change costs a model step, like any other
+  tool loop.
+- Hosted Claude runs every MCP call on its token's binding and can't honour a
+  mid-reply boundary, and subagents keep their reply whole, so both get "applies
+  from the next reply" text and no successor.
 
 [commands]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#only-history-rewriting-work-waits-between-replies
 [mode]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/write-mode.md

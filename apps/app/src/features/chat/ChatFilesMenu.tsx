@@ -13,10 +13,10 @@ import { useThreadStore } from "@/client/stores";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
-import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ListRow } from "@/components/ui/list-row";
 import { focusPickerOnOpen, PickerResults, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { MenuScratchSection } from "@/features/project/chat/ChatScratch";
+import { MenuScratchSection, useChatScratch } from "@/features/project/chat/ChatScratch";
 import { schemeLabel } from "@/features/project/context/context-schemes";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import {
@@ -70,12 +70,21 @@ function FilesDropdown({
   chatThread: Thread | null;
 }) {
   const { uploads } = useChatUploads(projectId, chatId);
+  const scratch = useChatScratch(projectId, threadId);
   const continuesFrom = useContinuesFrom(chatThread);
+  const showScratch = Boolean(scratch.source && (scratch.hasRows || scratch.isError));
+  const showUploads = uploads.length > 0;
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const now = useClock(30_000);
   const [open, setOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const focusHandoff = useRef(false);
+
+  if (!continuesFrom && !showScratch && !showUploads) {
+    // Hidden while open (last file deleted): stay closed so the next file doesn't pop it open.
+    if (open) setOpen(false);
+    return null;
+  }
 
   const close = (returnFocusToComposer: boolean) => {
     focusHandoff.current = returnFocusToComposer;
@@ -133,32 +142,27 @@ function FilesDropdown({
           </p>
         ) : null}
         <PickerResults>
-          <MenuScratchSection
-            projectId={projectId}
-            threadId={threadId}
-            onPicked={() => close(false)}
-          />
-          <UploadsRefuseDrops>
-            <PickerSection
-              label={schemeLabel("uploads")}
-              state={
-                uploads.length === 0 ? (
-                  <ListLine density="menu">
-                    <Trans>No files attached in this chat yet.</Trans>
-                  </ListLine>
-                ) : null
-              }
-            >
-              {uploads.map((upload) => (
-                <UploadRow
-                  key={upload.documentId}
-                  upload={upload}
-                  now={now}
-                  onInsert={() => insert(upload)}
-                />
-              ))}
-            </PickerSection>
-          </UploadsRefuseDrops>
+          {showScratch ? (
+            <MenuScratchSection
+              projectId={projectId}
+              scratch={scratch}
+              onPicked={() => close(false)}
+            />
+          ) : null}
+          {showUploads ? (
+            <UploadsRefuseDrops>
+              <PickerSection label={schemeLabel("uploads")}>
+                {uploads.map((upload) => (
+                  <UploadRow
+                    key={upload.documentId}
+                    upload={upload}
+                    now={now}
+                    onInsert={() => insert(upload)}
+                  />
+                ))}
+              </PickerSection>
+            </UploadsRefuseDrops>
+          ) : null}
         </PickerResults>
       </PopoverContent>
     </Popover>

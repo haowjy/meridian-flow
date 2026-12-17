@@ -2,7 +2,7 @@ import { isArtifactRef } from "@meridian/contracts/artifacts";
 import { parseInvocationCard } from "@meridian/contracts/components";
 import { type Block, blockPlainText, type JsonValue } from "@meridian/contracts/protocol";
 import type { SavedReportContentValue as ReportContentValue } from "@meridian/contracts/spawn";
-import { isNotesStepHeldResult } from "@meridian/contracts/threads";
+import { heldCallReason } from "@meridian/contracts/threads";
 import { componentBlockContent } from "./component-block-content";
 import type { DeliverySegment, ToolView } from "./group-delivery-segments";
 import { toolInputObject } from "./tool-command";
@@ -48,7 +48,7 @@ export function partitionTurn(
         if (
           tool.keyBlock.blockType === "tool_use" &&
           tool.toolName === "return_result" &&
-          !isNotesStepHeldResult(tool.result)
+          heldCallReason(tool.result) === null
         ) {
           const input = toolInputObject(tool);
           const result = isRecord(tool.result) ? tool.result : {};

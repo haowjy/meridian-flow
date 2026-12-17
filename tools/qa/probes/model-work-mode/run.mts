@@ -23,7 +23,7 @@ const send = (text: string, steps: { toolCalls: unknown[] }[]) =>
   );
 send("Switch and revise.", [
   tool("read", { path: chapter }),
-  tool("work", { command: "write_mode", mode: "draft" }),
+  tool("work", { command: "write_into", target: "draft" }),
   edit("The bell rang.", "The bell tolled."),
 ]);
 assert.match(
@@ -32,20 +32,17 @@ assert.match(
   "the running reply edited the wrong room",
 );
 
-assert.equal(snapshot(threadId).thread.effectiveAiWriteMode, "draft");
+const switchedDraftId = snapshot(threadId).thread.draftId;
+assert.ok(switchedDraftId, "expected the chat to target a draft after write_into");
 send("Revise again in Draft.", [
   tool("read", { path: chapter }),
   edit("The bell tolled.", "The bell fell silent."),
 ]);
 assert.match(mf("doc", "read", chapter), /The bell tolled\./);
-assert.match(mf("doc", "read", chapter, "--draft", work.draftId), /The bell fell silent\./);
+assert.match(mf("doc", "read", chapter, "--draft", switchedDraftId), /The bell fell silent\./);
 const { threadId: another } = JSON.parse(mf("thread", "create", "--work", work.handle, "--json"));
 const fresh = snapshot(another);
-assert.equal(
-  fresh.thread.effectiveAiWriteMode,
-  "direct",
-  "the model change leaked into the Work default",
-);
+assert.equal(fresh.thread.draftId, null, "a new chat should start on Auto-apply");
 console.log(
-  "The running reply stayed in Live, its next reply edited Draft, and a new chat kept the Work default.",
+  "The running reply stayed in Live, its next reply edited Draft, and a new chat started on Auto-apply.",
 );

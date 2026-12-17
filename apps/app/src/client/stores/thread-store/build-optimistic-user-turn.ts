@@ -22,7 +22,7 @@ export function buildOptimisticUserTurn(input: {
     prevTurnId: input.prevTurnId ?? null,
     role: "user",
     origin: "writer",
-    writeMode: null,
+    draftId: null,
     status: "pending",
     promptBakeId: null,
     finishReason: null,

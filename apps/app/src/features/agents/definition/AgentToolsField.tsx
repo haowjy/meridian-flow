@@ -4,6 +4,7 @@ import type { AgentFinding } from "@meridian/contracts/agents";
 import type { ToolCatalog } from "@meridian-flow/mars-schema";
 import { Plus, Wrench, X } from "lucide-react";
 import { useState } from "react";
+import { ADD_PROPERTY_CLASS } from "@/components/properties/property-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -13,9 +14,10 @@ import { cn } from "@/lib/utils";
 import { toolLabel } from "../tool-label";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
-  PropertyFieldRow,
+  SummaryParts,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
@@ -66,6 +68,8 @@ export function AgentToolsField({
   held,
   open,
   onToggle,
+  labelDescription,
+  onRemove,
   flashed,
   write,
 }: {
@@ -75,6 +79,8 @@ export function AgentToolsField({
   held: boolean;
   open: boolean;
   onToggle: () => void;
+  labelDescription?: string;
+  onRemove?: () => void;
   flashed: boolean;
   write: WriteField;
 }) {
@@ -94,7 +100,7 @@ export function AgentToolsField({
           : [
               {
                 key: catalog.wildcard,
-                label: toolLabel(catalog.wildcard) ?? catalog.wildcard,
+                label: catalog.wildcard,
                 detail: t`Default for tools not listed`,
               },
             ]),
@@ -105,12 +111,8 @@ export function AgentToolsField({
           )
           .map((cap) => ({
             key: cap.name,
-            label: toolLabel(cap.name) ?? cap.name,
-            detail:
-              cap.native?.kind === "tools" &&
-              (cap.native.tools.length > 1 || cap.native.tools[0] !== cap.name)
-                ? `${cap.name} → ${cap.native.tools.join(", ")}`
-                : cap.name,
+            label: cap.name,
+            detail: toolLabel(cap.name) ?? undefined,
           })),
       ]
     : [];
@@ -168,61 +170,50 @@ export function AgentToolsField({
   };
 
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       icon={<Wrench aria-hidden className={PROPERTY_ICON_CLASS} />}
-      label={<Trans>Tools</Trans>}
-      summary={summary.text}
+      label="tools"
+      labelDescription={labelDescription}
+      summary={<SummaryParts parts={summary.parts} />}
       mutedSummary={summary.muted}
       fieldId="tools"
       open={open}
+      interactive={editable}
       onToggle={onToggle}
       findings={fieldFindings}
       badgeFindings={allFindings}
       flashed={flashed}
+      onRemove={onRemove}
+      removeLabel={t`Remove tools`}
+      removeDisabled={held}
     >
       <div className="flex flex-col">
         {rules.map(([key, action]) => {
-          const base = key.replace(/\(.*$/, "");
-          const isPlain = base === key;
           const isFlow = isFlowToolKey(key, action, nativeTools);
-          const plainLabel = isPlain ? toolLabel(key) : null;
           const showAsk = action === "ask";
           const rowFindings = findings.get(`tools:${key}`);
 
           return (
             <div key={key} data-tool-row={key}>
-              <div className="group grid min-h-8 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 py-0.5 max-md:min-h-11 coarse:min-h-11">
+              <div className="group grid min-h-6 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 max-md:min-h-9 coarse:min-h-9">
                 <div className="flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap">
                   <span
                     className={cn(
-                      "truncate text-[0.8125rem]",
-                      !isFlow
-                        ? "font-mono text-xs font-normal text-muted-foreground"
-                        : plainLabel
-                          ? "font-medium text-foreground"
-                          : "font-mono text-xs font-medium text-foreground",
+                      "truncate font-mono text-xs",
+                      !isFlow ? "font-normal text-muted-foreground" : "font-medium text-foreground",
                     )}
                   >
-                    {plainLabel ?? key}
+                    {key}
                   </span>
-                  {!isFlow ? (
-                    <span className="truncate text-xs text-muted-foreground">
-                      <Trans>Not supported in Meridian Flow</Trans>
-                    </span>
-                  ) : plainLabel && key !== "*" ? (
-                    <span className="truncate font-mono text-xs text-muted-foreground">{key}</span>
-                  ) : null}
                 </div>
 
                 <fieldset
-                  aria-label={plainLabel ?? key}
+                  aria-label={key}
                   className="m-0 inline-flex shrink-0 items-center rounded-lg border-0 bg-ink-fill p-0.5"
                 >
                   {(["allow", "deny", ...(showAsk ? (["ask"] as const) : [])] as const).map(
                     (choice) => {
                       const active = action === choice;
-                      const label =
-                        choice === "allow" ? t`Allow` : choice === "deny" ? t`Deny` : t`Ask`;
                       return (
                         <button
                           key={choice}
@@ -233,14 +224,14 @@ export function AgentToolsField({
                             if (!active) setRuleAction(key, choice);
                           }}
                           className={cn(
-                            "focus-ring inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors max-md:h-9 max-md:px-2.5 coarse:h-9 coarse:px-2.5",
+                            "focus-ring inline-flex h-5 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors max-md:h-8 max-md:px-2.5 coarse:h-8 coarse:px-2.5",
                             active
                               ? "bg-card text-foreground shadow-raise dark:bg-ink-fill-strong"
                               : "text-muted-foreground hover:text-foreground",
                             !editable && "cursor-not-allowed opacity-50",
                           )}
                         >
-                          {label}
+                          {choice}
                         </button>
                       );
                     },
@@ -264,11 +255,7 @@ export function AgentToolsField({
           );
         })}
 
-        {rules.length === 0 ? (
-          <p className="py-0.5 text-xs text-muted-foreground">
-            <Trans>All tools allowed</Trans>
-          </p>
-        ) : null}
+        {rules.length === 0 ? <p className="py-0.5 text-xs text-muted-foreground">—</p> : null}
 
         {editable ? (
           <div className="mt-1 flex items-center">
@@ -283,11 +270,7 @@ export function AgentToolsField({
                 }
               }}
               trigger={
-                <button
-                  type="button"
-                  disabled={held}
-                  className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-                >
+                <button type="button" disabled={held} className={ADD_PROPERTY_CLASS}>
                   <Plus aria-hidden className="size-3" />
                   <span>
                     <Trans>Add rule</Trans>
@@ -329,10 +312,10 @@ export function AgentToolsField({
                     disabled={!draftRule.trim()}
                     onClick={() => addRule("allow")}
                   >
-                    <Trans>Allow</Trans>
+                    allow
                   </Button>
                   <Button type="submit" size="sm" disabled={!draftRule.trim()}>
-                    <Trans>Deny</Trans>
+                    deny
                   </Button>
                 </div>
               </form>
@@ -363,6 +346,6 @@ export function AgentToolsField({
 
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
-    </PropertyFieldRow>
+    </DefinitionPropertyRow>
   );
 }

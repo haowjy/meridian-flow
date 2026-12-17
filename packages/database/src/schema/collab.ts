@@ -129,6 +129,7 @@ export const commands = pgTable(
     threadId: uuid("thread_id").$type<ThreadId>(),
     requestDigest: text("request_digest"),
     outcome: jsonb("outcome").$type<CommandOutcome>().notNull(),
+    reversal: jsonb("reversal"),
     createdAt: createdAt(),
   },
   (table) => [

@@ -21,25 +21,27 @@ export function DefinitionNameInput({
   value,
   placeholder,
   ariaLabel,
+  autoFocus = false,
   editable,
   held,
   write,
-  onClose,
 }: {
   value: string;
   placeholder: string;
   ariaLabel: string;
+  autoFocus?: boolean;
   editable: boolean;
   held: boolean;
   write: WriteField;
-  onClose: CloseField;
 }) {
   const [unaddressable, setUnaddressable] = useState(false);
 
   return (
-    <div>
+    <div className="min-w-0 flex-1">
       <InlineTextField
         value={value}
+        autoFocus={autoFocus}
+        variant="inline"
         placeholder={placeholder}
         ariaLabel={ariaLabel}
         editable={editable}
@@ -48,7 +50,6 @@ export function DefinitionNameInput({
         onCommit={(next) =>
           write([{ kind: "set", path: ["name"], value: next }], { discrete: true })
         }
-        onClose={onClose}
         onUnaddressable={setUnaddressable}
       />
       {unaddressable ? <UnaddressableRowNotice /> : null}

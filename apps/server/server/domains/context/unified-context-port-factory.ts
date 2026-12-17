@@ -4,7 +4,7 @@ import { type SourceOwnerHandle, UNOWNED_SOURCE_SCHEMES } from "@meridian/contra
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { readOwnerFate } from "../../shared/draft-owner.js";
+import { readOwnerFate } from "../../shared/chat-drafts.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
@@ -89,13 +89,20 @@ interface AdapterAssembly {
 function placementFor(assembly: AdapterAssembly, mountedMode?: "read" | "edit"): ContextPlacement {
   const { thread } = assembly;
   if (!thread || mountedMode === "read") return { kind: "live" };
-  if ((thread.destination?.kind ?? thread.writeMode) !== "draft") return { kind: "live" };
-  return {
-    kind: "draft",
-    draftId: thread.draftOwner.draftId,
-    threadId: thread.threadId as ThreadId,
-    userId: assembly.owner.userId as UserId,
-  };
+  const destination =
+    thread.destination ??
+    (thread.writeTarget
+      ? { kind: "draft" as const, draftId: thread.writeTarget.draftId }
+      : { kind: "live" as const });
+  if (destination.kind === "draft") {
+    return {
+      kind: "draft",
+      draftId: destination.draftId,
+      threadId: thread.threadId as ThreadId,
+      userId: assembly.owner.userId as UserId,
+    };
+  }
+  return { kind: "live" };
 }
 
 function contextFsAdapter(

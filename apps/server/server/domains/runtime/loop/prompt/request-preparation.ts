@@ -59,6 +59,7 @@ export type PrepareRequestInput = {
   controlMessageId?: string;
   instructions?: string;
   control?: ControlMessage | null;
+  workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
   pinnedRequestTurnIds?: ReadonlySet<string>;
   promptBakes?: OrchestratorRepositories["promptBakes"];
   signal?: AbortSignal;
@@ -118,6 +119,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     promptHintsFor: input.deps.promptHintsFor,
     compactionPolicyFor: input.deps.compactionPolicyFor,
     mediaResolver: input.deps.mediaResolver,
+    ...(input.workBinding ? { workBinding: input.workBinding } : {}),
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
     mediaProjectionMode: input.mediaProjectionMode,
@@ -261,7 +263,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
   }
 
-  const workspaceUpdate = assembled.pendingWorkspaceUpdate;
+  const workspaceUpdate = input.inRunContinuation ? undefined : assembled.pendingWorkspaceUpdate;
   if (workspaceUpdate && compaction.kind === "generate") {
     const connections =
       (assembled.held.connectionGrant.call || assembled.held.connectionGrant.describe) &&

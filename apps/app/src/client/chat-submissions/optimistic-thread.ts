@@ -1,17 +1,15 @@
 import type { AgentSelection } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 
 const OPTIMISTIC_OWNER_ID = "optimistic-local";
 export function makeOptimisticThread(input: {
   id: string;
-  draftId: string;
+  draftId: string | null;
   projectId: string;
   title: string;
   timestamp: string;
   workId?: string | null;
-  aiWriteMode: AiWriteMode;
   agent?: { name: string | null; selection: AgentSelection } | null;
   overrides?: ThreadOverrides;
 }): Thread {
@@ -20,8 +18,6 @@ export function makeOptimisticThread(input: {
     draftId: input.draftId,
     projectId: input.projectId,
     workId: input.workId ?? null,
-    aiWriteMode: input.aiWriteMode,
-    effectiveAiWriteMode: input.aiWriteMode,
     overrides: input.overrides ?? NO_OVERRIDES,
     userId: OPTIMISTIC_OWNER_ID,
     kind: "primary",

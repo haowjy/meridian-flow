@@ -34,7 +34,6 @@ have it:
 | Connection tool pin | Whether the current address still needs a listing, has a pin, or has no pin | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#tool-selection-and-pin) |
 | Provider credential status | Last known acceptance state of a writer's saved API key, version-pinned | [providers](../../apps/server/server/domains/providers/.context/state-machines.md) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
-| No Work draft | Whether a No Work draft is live or frozen | [threads](../../apps/server/server/domains/threads/.context/state-machines.md#no-work-draft) |
 | Work archive, Work delete | Whether a Work is available | [projects](../../apps/server/server/domains/projects/.context/state-machines.md) |
 | Stripe refund | The furthest status the ledger has seen for one refund | [billing](../../apps/server/server/domains/billing/.context/state-machines.md) |
 | Import, import entry | An import job and each file in it | [import](../../apps/server/server/domains/import/.context/state-machines.md) |
@@ -74,7 +73,7 @@ have it:
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
 | Composer toolbar | Which toolbar surface is open, and whether it is locked | [composer-toolbar](../../apps/app/src/features/chat/composer/toolbar/.context/state-machines.md) |
 | Composer Work binding | One chat’s optimistic Work change while its request runs | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding) |
-| Queued control | One compaction or write-mode switch waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
+| Queued control | One compaction waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Fork and handoff creation | A chat created from another, before the server has it | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Message edit | Whether the composer is editing an earlier writer message or compaction divider (`idle`, `editing`, `submitting`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#message-edit) |
 | Branch switch | One version switch request (`idle`, `switching`, `uncertain`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#branch-switch) |
@@ -83,6 +82,7 @@ have it:
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
 | Writing comment attachment | Whether chapter text in the selected view links to the comment | [comments](../../apps/server/server/domains/comments/.context/CONTEXT.md) |
+| Compare with a text | Whether an Agent file in the main pane is compared with its original or last Save, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#compare-with-a-text) |
 | A press's Undo | One Apply or Discard, shared between its result notice and the editor | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
 | A reply’s Undo and Redo | The card names one Undo across Live and drafts; the stored command ID lets reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-replys-undo-and-redo) |
 | Package commands, Agent import review | One ordered package action, or a reviewed source before Import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#package-commands) |

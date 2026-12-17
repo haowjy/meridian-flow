@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { httpErrorStatus } from "@/client/api/http-client";
 import { forkThread, handoffThread } from "@/client/api/threads-api";
@@ -15,13 +14,12 @@ export type DerivationKind = "fork" | "handoff";
 export type DerivationIntent = {
   kind: DerivationKind;
   threadId: string;
-  draftId: string;
+  draftId: string | null;
   projectId: string;
   sourceThreadId: string;
   sourceTitle: string | null;
   originTurnId: string;
   workId: string | null;
-  aiWriteMode: AiWriteMode;
   agent: CreationAgent | null;
   agentName: string | null;
   overrides: ThreadOverrides;
@@ -127,7 +125,6 @@ function optimisticThread(intent: DerivationIntent, source: Thread | null): Thre
         : `Handoff from ${intent.sourceTitle ?? "thread"}`,
     timestamp: intent.createdAt,
     workId: intent.workId,
-    aiWriteMode: intent.aiWriteMode,
     overrides: intent.overrides,
     ...(intent.agent ? { agent: intent.agent } : {}),
   });
@@ -148,13 +145,11 @@ function request(intent: DerivationIntent): Promise<Thread> {
   if (intent.kind === "fork")
     return forkThread(intent.sourceThreadId, {
       id: intent.threadId,
-      draftId: intent.draftId,
       originTurnId: intent.originTurnId,
       ...(intent.agent ? { agentSelection: intent.agent.selection } : {}),
     });
   return handoffThread(intent.sourceThreadId, {
     id: intent.threadId,
-    draftId: intent.draftId,
     originTurnId: intent.originTurnId,
     agentSelection: intent.agent?.selection ?? null,
     overrides: intent.overrides,

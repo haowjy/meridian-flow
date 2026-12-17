@@ -31,7 +31,6 @@ function subscribedFrameWithQueuedControl(control: ControlBody): string {
         items: queued,
         sentThrough: 0,
         execution: null,
-        mode: "direct",
         blocked: null,
       },
       resumeAfterSeq: "6",
@@ -40,20 +39,20 @@ function subscribedFrameWithQueuedControl(control: ControlBody): string {
 }
 
 describe("thread socket frames", () => {
-  it.each<ControlBody>([
-    { kind: "compact", instructions: "keep the duel" },
-    { kind: "write_mode", mode: "draft" },
-  ])("round-trips a subscription with a queued $kind control", (control) => {
-    const parsed = parseWsServerMessage(subscribedFrameWithQueuedControl(control));
+  it.each<ControlBody>([{ kind: "compact", instructions: "keep the duel" }])(
+    "round-trips a subscription with a queued $kind control",
+    (control) => {
+      const parsed = parseWsServerMessage(subscribedFrameWithQueuedControl(control));
 
-    expect(parsed?.type).toBe("subscribed");
-    if (parsed?.type !== "subscribed") return;
-    expect(parsed.state.runState.items[0]?.control).toEqual(control);
-    expect(parseWsServerMessage(encodeWsServerMessage(parsed))).toEqual(parsed);
-  });
+      expect(parsed?.type).toBe("subscribed");
+      if (parsed?.type !== "subscribed") return;
+      expect(parsed.state.runState.items[0]?.control).toEqual(control);
+      expect(parseWsServerMessage(encodeWsServerMessage(parsed))).toEqual(parsed);
+    },
+  );
 
   it("rejects a control outside the vocabulary", () => {
-    const frame = subscribedFrameWithQueuedControl({ kind: "write_mode", mode: "review" } as never);
+    const frame = subscribedFrameWithQueuedControl({ kind: "unknown_control" } as never);
 
     expect(parseWsServerMessage(frame)).toBeNull();
   });

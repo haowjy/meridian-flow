@@ -60,20 +60,21 @@ and Billing margin for swap preview and runtime. A deploy can change
 hint bytes without changing the durable bake/model facts the predictor
 uses. Wire cache breakpoints belong to the adapter, not the loop.
 
-The Work and draft a request shows bind every tool in the response,
-including a spawn. Switches do not move scratch pad files or rebake the prompt:
-a refresh takes effect when shown. Workspace details (Work, goal, status,
-write mode, scratch pad and upload paths, attached Spaces, and connections) are
-not in the static system prompt, so `system` and `tools` stay byte-identical
-across chats of one Agent on every provider. Instead, the rendered
-workspace block (`renderWorkspaceText`) carries the active write-mode and
-archived-Work rules inline and is appended as a hidden `<system_update>`
-turn whenever the active branch has not been shown one since its last compaction
-(its first turn, a subagent's or fork's first turn, the first turn after
-compaction, or a branch edited before the last shown block) or the workspace
-fingerprint (Work binding and metadata, draft labels, write mode, attached
-Spaces) differs from the last block shown on that path. That is the only trigger: Work edits, rebinds
-and write-mode switches enqueue nothing for it. The live fingerprint is read at
-run start, so a change made during a run shows on the next run.
+The Work and draft a request shows (`replyBinding`, pinned on `turns.{work_id,draft_id}`)
+bind every tool in the response, including a spawn and hosted Claude MCP calls.
+Target changes do not move scratch pad files or rebake the prompt: a refresh takes
+effect on the next reply. Workspace details (Work, goal, status, write target,
+scratch pad and upload paths, attached Spaces, and connections) are not in the
+static system prompt, so `system` and `tools` stay byte-identical across chats of
+one Agent on every provider. Instead, the rendered workspace block
+(`renderWorkspaceText`) carries the active write-target and archived-Work rules
+inline and is appended as a hidden `<system_update>` turn whenever the active
+branch has not been shown one since its last compaction (its first turn, a
+subagent's or fork's first turn, the first turn after compaction, or a branch
+edited before the last shown block) or the workspace fingerprint (Work binding
+and metadata, draft labels, write target, attached Spaces) differs from the last
+block shown on that path. That is the only trigger: Work edits, rebinds and
+write-target changes enqueue nothing for it. The fingerprint is pinned per turn
+at run start, so a change made during a run shows on the next reply.
 
 [prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md

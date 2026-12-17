@@ -1,13 +1,10 @@
-import { newDraftId } from "@meridian/contracts";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
   documents,
-  drafts,
   projects,
   spaceMembers,
   threads,
   treeLists,
-  turns,
   uploadIntakes,
   users,
   works,
@@ -66,10 +63,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           draftId: "filefactsa01",
         },
       ]);
-      const rootDraft = newDraftId();
-      await db.insert(drafts).values({ id: rootDraft, projectId: p, createdBy: u });
       await db.insert(threads).values({
-        draftId: rootDraft,
         id: rootThread,
         projectId: p,
         rootThreadId: rootThread,
@@ -236,43 +230,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         denied: true,
         level: "none",
       });
-    });
-
-    it("keeps a No Work draft named only by a live fork editable", async () => {
-      const db = database.current;
-      const draftId = "forkonly0001";
-      await db.insert(drafts).values({ id: draftId, projectId: p, createdBy: u });
-      const originTurnId = crypto.randomUUID();
-      await db.insert(turns).values({
-        id: originTurnId,
-        threadId: rootThread,
-        position: 1,
-        role: "user",
-        origin: "writer",
-        status: "complete",
-      });
-      await db.insert(threads).values({
-        id: crypto.randomUUID(),
-        rootThreadId: rootThread,
-        parentThreadId: rootThread,
-        originType: "fork",
-        originTurnId,
-        projectId: p,
-        createdByUserId: u,
-        draftId,
-      });
-      await db.update(threads).set({ deletedAt: new Date() }).where(eq(threads.id, rootThread));
-      const target = { kind: "draft" as const, documentId: chapter, draftId };
-      const facts = await createDrizzleFileFacts(db).load({ target, draftOwner: draftId });
-      expect(facts?.draftOwner?.frozen).toBe(false);
-      await expect(
-        drizzleFileAccess(db).authorizeAt(
-          { accountId: u },
-          target,
-          { kind: "draft", draftId, ownerHandle: null },
-          "edit",
-        ),
-      ).resolves.toMatchObject({ need: "edit" });
     });
 
     it("loads documents, drafts and containers with their ancestors", async () => {

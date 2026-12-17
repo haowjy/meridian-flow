@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { isToolNotRunResult, isToolStoppedResult } from "@meridian/contracts/protocol";
-import { isNotesStepHeldResult } from "@meridian/contracts/threads";
+import { heldCallReason } from "@meridian/contracts/threads";
 import { bashResult, type ToolView, toolFailed } from "@meridian/thread-client";
 import { Pause } from "lucide-react";
 import { memo, useMemo } from "react";
 import { ActivityRow, type ActivityRowStatus } from "./ActivityRow";
-import { descriptorFor } from "./command-descriptor";
+import { descriptorFor, endedToolActivityLabel } from "./command-descriptor";
+import { useOwnerNames } from "./owner-names";
 import { errorMessageExpand } from "./tool-failure";
 import { EndedCallTitle, rendererFor } from "./tool-renderers";
 
@@ -15,14 +16,21 @@ export type ToolRowProps = {
 };
 
 function ToolRowComponent({ tool, threadId }: ToolRowProps) {
-  if (isNotesStepHeldResult(tool.result)) {
-    return (
-      <div data-tool-call-id={tool.toolCallId ?? undefined}>
-        <ActivityRow Icon={Pause} title={t`Not run before the summary`} status="done" />
-      </div>
-    );
-  }
+  if (heldCallReason(tool.result) !== null) return <HeldToolRow tool={tool} />;
   return <ExecutedToolRow tool={tool} threadId={threadId} />;
+}
+
+function HeldToolRow({ tool }: { tool: ToolView }) {
+  const names = useOwnerNames();
+  const title =
+    heldCallReason(tool.result) === "write_target_changed"
+      ? t`Not run after the switch: ${endedToolActivityLabel(tool, names)}`
+      : t`Not run before the summary`;
+  return (
+    <div data-tool-call-id={tool.toolCallId ?? undefined}>
+      <ActivityRow Icon={Pause} title={title} status="done" />
+    </div>
+  );
 }
 
 function ExecutedToolRow({ tool, threadId }: ToolRowProps) {

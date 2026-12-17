@@ -229,12 +229,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         card({
           key: occurrenceKey(failure),
           failure: classifyCommandFailure({ kind: failure.kind }),
-          copy:
-            control.control.kind === "compact"
-              ? "compact-enqueue-failed"
-              : control.control.mode === "draft"
-                ? "switch-draft-failed"
-                : "switch-direct-failed",
+          copy: "compact-enqueue-failed",
           action: "retry",
           anchor: { queuedControl: control.id },
         }),
@@ -245,10 +240,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         card({
           key: occurrenceKey(failure),
           failure: classifyCommandFailure({ kind: failure.kind }),
-          copy:
-            control.control.kind === "compact"
-              ? "compact-withdraw-failed"
-              : "switch-withdraw-failed",
+          copy: "compact-withdraw-failed",
           action: "try_again",
           anchor: { queuedControl: control.id },
         }),

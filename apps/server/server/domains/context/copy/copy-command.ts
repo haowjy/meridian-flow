@@ -1,4 +1,4 @@
-import type { DraftId, DraftOwner } from "@meridian/contracts";
+import type { DraftId, ScratchOwnerId } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
   ContextOperationCommand,
@@ -9,7 +9,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { PMNode } from "@meridian/markup";
-import type { OwnerFate, OwnerRequest } from "../../../shared/draft-owner.js";
+import type { OwnerFate, OwnerRequest } from "../../../shared/chat-drafts.js";
 import { runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { CollabDomain } from "../../collab/index.js";
@@ -57,7 +57,7 @@ export interface CopyDestinationHandoff {
   workScopeId: string | null;
   parent?: { folderId: string; createFolders: readonly string[] };
   draft: ContextCommandDraft | null;
-  scratchOwner?: DraftOwner;
+  scratchOwner?: ScratchOwnerId;
 }
 
 export interface ContextCopyCommandDeps {

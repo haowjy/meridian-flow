@@ -48,8 +48,8 @@ read Mars's `toolCatalog("meridian-flow")` and `effortOptions("meridian-flow")`
 rather than local lists. Unknown and retired keys take their marks from Mars's
 live diagnostics (`field.unknown` is Info, so it comes from
 `reading.diagnostics` rather than `shownFindings`). `flow-use.ts` classifies
-every Mars field (and `ModelEntry` field) as `uses`, `ignores` (shown muted and
-editable with "Meridian Flow does not currently support this property") or `describes`, typed against Mars's
+every Mars field (and `ModelEntry` field) as `uses`, `ignores` (hidden from
+Properties and `+ Add`, left untouched in the file and visible in Raw) or `describes`, typed against Mars's
 field interfaces so a Mars bump with a new field fails typecheck until
 classified. `PropertyPath` accepts numeric sequence indices so edits to nested
 keys and sequence items splice only the changed range at any depth without
@@ -74,6 +74,11 @@ package for its visible receipt; dismissing the receipt ends the offer. Reloadin
 the offer; replaying a journaled command from an older tab cannot open one.
 The editor's own Undo is separate. The AI's Save card takes its command ID
 from the chat turn, not from the tab's offers.
+
+Compare opens the file itself in the main pane, marked against its original
+or its last Save; the dock carries Use original or Discard for the whole file
+([compare](../../draft-review/.context/state-machines.md#compare-with-a-text)).
+An added file has nothing to compare with and opens plainly.
 
 Discard and Use original send one server Revert. Let the rooms and tree
 deliver the result; never also write it through the editor. A receipt belongs

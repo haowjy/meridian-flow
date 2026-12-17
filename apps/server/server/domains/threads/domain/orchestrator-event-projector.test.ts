@@ -17,7 +17,6 @@ describe("tool results", () => {
       threadId: "thread-1",
       role: "assistant",
       blocks: [],
-      writeMode: "direct",
     } as never;
     projector.project({ type: "turn.created", turn });
     const result = { schema: "meridian.agent-edit.v1", command: "read", status: "success" };
@@ -53,7 +52,6 @@ describe("historical card replacement", () => {
         threadId: "thread-1",
         role: "assistant",
         blocks: [],
-        writeMode: "direct",
       } as never,
     });
     expect(started.some((event) => event.type === EventType.RUN_STARTED)).toBe(true);
@@ -99,11 +97,11 @@ describe("run identity", () => {
         threadId: "thread-1",
         role: "assistant",
         blocks: [],
-        writeMode: null,
+        draftId: null,
       } as never,
     });
     expect(start).toMatchObject({
-      rawEvent: { writeMode: null },
+      rawEvent: { draftId: null },
     });
     const second = {
       id: "b",
@@ -111,7 +109,7 @@ describe("run identity", () => {
       threadId: "thread-1",
       role: "assistant",
       blocks: [],
-      writeMode: "direct",
+      draftId: null,
       executionId: "e1",
       reservedForUserTurnIds: ["m2"],
     } as never;
@@ -124,7 +122,7 @@ describe("run identity", () => {
         type: EventType.RUN_STARTED,
         threadId: "thread-1",
         runId: "b",
-        rawEvent: { writeMode: "direct" },
+        rawEvent: { draftId: null },
       },
     ]);
   });

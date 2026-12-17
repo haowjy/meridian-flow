@@ -40,8 +40,8 @@ export function EditorSurfaceFrame({
   return (
     <div
       className={cn(
-        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:3rem]",
-        hasBottomDock ? "[--editor-dock-clearance:6rem]" : "[--editor-dock-clearance:3.5rem]",
+        "@container relative flex min-h-0 flex-1 flex-col [--editor-dock-offset:3.25rem]",
+        hasBottomDock ? "[--editor-dock-clearance:7.5rem]" : "[--editor-dock-clearance:3.5rem]",
       )}
     >
       {notices ? (
@@ -77,13 +77,14 @@ export function EditorSurfaceFrame({
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
           "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-(--editor-dock-clearance)",
+          hasBottomDock && "@max-md:[--editor-dock-clearance:9.5rem]",
           scrollClassName,
         )}
         data-stable-layout-scroll
         onScroll={onScroll}
       >
         {children}
-        {hasBottomDock ? (
+        {hasBottomDock || bottomTrailing ? (
           <div aria-hidden className="h-(--editor-dock-clearance) shrink-0" />
         ) : null}
       </div>

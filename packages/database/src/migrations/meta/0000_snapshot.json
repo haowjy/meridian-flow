@@ -1725,7 +1725,7 @@
         },
         "thread_inbox_messages_body_valid": {
           "name": "thread_inbox_messages_body_valid",
-          "value": "(CASE WHEN \"thread_inbox_messages\".\"intent\" = 'control' THEN (\"thread_inbox_messages\".\"body\"->>'kind' IN ('compact','ask_resolved') OR (\"thread_inbox_messages\".\"body\"->>'kind' = 'write_mode' AND \"thread_inbox_messages\".\"body\"->>'mode' IN ('direct','draft'))) ELSE \"thread_inbox_messages\".\"body\"->>'kind' IN ('text','context') END) IS TRUE"
+          "value": "(CASE WHEN \"thread_inbox_messages\".\"intent\" = 'control' THEN (\"thread_inbox_messages\".\"body\"->>'kind' IN ('compact','ask_resolved')) ELSE \"thread_inbox_messages\".\"body\"->>'kind' IN ('text','context') END) IS TRUE"
         }
       },
       "isRLSEnabled": false
@@ -2221,7 +2221,7 @@
           "name": "draft_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "origin_turn_id": {
           "name": "origin_turn_id",
@@ -2299,13 +2299,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "0"
-        },
-        "ai_write_mode": {
-          "name": "ai_write_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'direct'"
         },
         "model_override": {
           "name": "model_override",
@@ -2659,10 +2652,6 @@
           "name": "threads_next_seq_nonneg",
           "value": "\"threads\".\"next_seq\" >= 0"
         },
-        "threads_ai_write_mode_valid": {
-          "name": "threads_ai_write_mode_valid",
-          "value": "\"threads\".\"ai_write_mode\" IN ('direct', 'draft')"
-        },
         "threads_kind_valid": {
           "name": "threads_kind_valid",
           "value": "\"threads\".\"kind\" IN ('primary', 'subagent')"
@@ -2961,8 +2950,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "ai_write_mode": {
-          "name": "ai_write_mode",
+        "work_id": {
+          "name": "work_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "draft_id": {
+          "name": "draft_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -3333,10 +3328,6 @@
         "turns_origin_valid": {
           "name": "turns_origin_valid",
           "value": "\"turns\".\"origin\" IN ('writer', 'assistant', 'system')"
-        },
-        "turns_ai_write_mode_valid": {
-          "name": "turns_ai_write_mode_valid",
-          "value": "\"turns\".\"ai_write_mode\" IS NULL OR \"turns\".\"ai_write_mode\" IN ('direct', 'draft')"
         },
         "turns_status_valid": {
           "name": "turns_status_valid",
@@ -4082,6 +4073,12 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
+        },
+        "reversal": {
+          "name": "reversal",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -5972,13 +5969,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "default_ai_write_mode": {
-          "name": "default_ai_write_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'direct'"
-        },
         "entity_revision": {
           "name": "entity_revision",
           "type": "bigint",
@@ -5999,6 +5989,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "next_draft_number": {
+          "name": "next_draft_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",
@@ -6139,10 +6136,6 @@
         "works_handle_valid": {
           "name": "works_handle_valid",
           "value": "\"works\".\"handle\" IS NULL OR \"works\".\"handle\" ~ '^w[1-9][0-9]*$'"
-        },
-        "works_default_ai_write_mode_valid": {
-          "name": "works_default_ai_write_mode_valid",
-          "value": "\"works\".\"default_ai_write_mode\" IN ('direct', 'draft')"
         }
       },
       "isRLSEnabled": false
@@ -6832,14 +6825,14 @@
           "name": "work_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "is_default": {
-          "name": "is_default",
-          "type": "boolean",
+        "number": {
+          "name": "number",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": 1
         },
         "name": {
           "name": "name",
@@ -6908,23 +6901,6 @@
             }
           ],
           "isUnique": false,
-          "where": "\"drafts\".\"work_id\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "drafts_work_default": {
-          "name": "drafts_work_default",
-          "columns": [
-            {
-              "expression": "work_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"drafts\".\"is_default\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6982,6 +6958,14 @@
             "project_id",
             "id"
           ]
+        },
+        "drafts_work_number_unique": {
+          "name": "drafts_work_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "work_id",
+            "number"
+          ]
         }
       },
       "policies": {},
@@ -6989,6 +6973,10 @@
         "drafts_id_shape": {
           "name": "drafts_id_shape",
           "value": "\"drafts\".\"id\" ~ '^[0-9a-z]{12}$'"
+        },
+        "drafts_number_positive": {
+          "name": "drafts_number_positive",
+          "value": "\"drafts\".\"number\" >= 1"
         }
       },
       "isRLSEnabled": false

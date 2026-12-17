@@ -24,7 +24,9 @@ import {
   useDerivationStatus,
 } from "@/features/chat/derivation/derive-conversation";
 import { useChatPaneDrop } from "@/features/chat/use-chat-pane-drop";
+import { useChatWriteTarget } from "@/features/chat/useChatWriteTarget";
 import { useThreadActivity } from "@/features/chat/useThreadActivity";
+import { ChatPaneNotice } from "@/features/draft-review/PageNotice";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
 import { ProjectChatContextNavigationProvider } from "./ProjectChatContextNavigationProvider";
@@ -113,6 +115,7 @@ function NewChatScreen({
     <ChatFrame
       title={t`New chat`}
       drop={paneDrop}
+      notice={<ChatPaneNotice projectId={projectId} />}
       footer={
         <CreationComposer
           ref={composerRef}
@@ -165,6 +168,7 @@ function ChatScreenLoaded({
     refetch,
   } = useThreadSnapshotSync(threadId);
   const thread = projectThreads.find((t) => t.id === threadId) ?? snapshotThread;
+  const writeTarget = useChatWriteTarget(thread);
   const ancestors = snapshot?.ancestors ?? [];
   const activity = useThreadActivity({
     threadId: thread?.parentThreadId ?? threadId,
@@ -219,7 +223,7 @@ function ChatScreenLoaded({
           activeWork={activeWork}
           availableWorks={availableWorks}
           rootThreadId={thread?.rootThreadId ?? null}
-          draftId={activeWork && thread ? thread.draftId : null}
+          draftId={activeWork ? writeTarget.draftId : null}
           chat={topChatOf(thread, projectThreads)}
           onOpenContextTarget={onOpenContextTarget}
         >
@@ -231,7 +235,6 @@ function ChatScreenLoaded({
               threadId={threadId}
               projectId={projectId}
               activeThread={thread}
-              snapshotWriteMode={snapshotThread?.aiWriteMode}
               activeWork={activeWork}
               snapshotLiveState={snapshotLiveState}
               snapshotNextSeq={snapshotNextSeq}

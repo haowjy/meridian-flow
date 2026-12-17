@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { defaultDraftOf } from "../../../test-support/work-rows.js";
 import { createDrizzleGivenAddresses } from "../adapters/drizzle-given-addresses.js";
 
 const RUN = process.env.RUN_DB_TESTS === "1" && process.env.DATABASE_URL;
@@ -60,7 +59,7 @@ if (!RUN) {
         handle: "w1",
       });
       await firstDb.insert(schema.threads).values({
-        draftId: await defaultDraftOf(firstDb, WORK),
+        draftId: null,
         rootThreadId: THREAD,
         id: THREAD,
         projectId: PROJECT,
@@ -221,7 +220,7 @@ if (!RUN) {
 
     it("persists ordered occurrences, replays their actual sparse cursor, and rolls the whole accepted settlement back together", async () => {
       await firstDb.insert(schema.threads).values({
-        draftId: await defaultDraftOf(firstDb, WORK),
+        draftId: null,
         rootThreadId: ROLLBACK_THREAD,
         id: ROLLBACK_THREAD,
         projectId: PROJECT,

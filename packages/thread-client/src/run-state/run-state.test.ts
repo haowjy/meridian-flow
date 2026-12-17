@@ -36,10 +36,10 @@ const message = (
   enqueuedAt: "t",
 });
 const control: PendingInboxItem = {
-  id: "sw",
+  id: "cm",
   seq: 9,
   intent: "control",
-  control: { kind: "write_mode", mode: "draft" },
+  control: { kind: "compact" },
   provenance: { kind: "writer", actorId: "w" },
   deliveryState: "waiting",
   summary: "",
@@ -50,7 +50,6 @@ const record = (version: string, patch: Partial<RunState> = {}): RunState => ({
   items: [],
   sentThrough: 0,
   execution: null,
-  mode: "direct",
   blocked: null,
   ...patch,
 });
@@ -72,14 +71,8 @@ describe("message folds", () => {
     expect(isBusy(receiveRecord(admitted, record("4999")))).toBe(false);
   });
 
-  it("never counts a switch as a writer message", () => {
-    const view = addIntent(viewOf(record("1999", { items: [control], sentThrough: 0 })), {
-      kind: "switch",
-      id: "sw2",
-      order: 1,
-      mode: "direct",
-      answer: null,
-    });
+  it("never counts a control as a writer message", () => {
+    const view = viewOf(record("1999", { items: [control], sentThrough: 0 }));
     expect(isBusy(view)).toBe(false);
     expect(waitingWriterMessages(view, [])).toEqual([]);
     expect(stopRequest(view, "r").mine).toEqual([]);
@@ -180,7 +173,6 @@ describe("message folds", () => {
     items,
     sentThrough: 0,
     execution: executionId ? { executionId, currentTurnId: null } : null,
-    mode: "direct",
     blocked: null,
   });
   const user = (id: string, position: number, byTurnId: string | null) =>
@@ -336,7 +328,6 @@ describe("message folds", () => {
     items: [],
     sentThrough: 0,
     execution: executionId ? { executionId, currentTurnId: "x" } : null,
-    mode: "direct",
     blocked: null,
   });
   const turn = (id: string, retryOf?: string) =>

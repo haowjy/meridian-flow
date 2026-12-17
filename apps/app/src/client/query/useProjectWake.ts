@@ -159,7 +159,8 @@ export function useProjectWake(projectId: string): void {
               (current) => {
                 if (!current) return current;
                 const workId = patch.workId === undefined ? current.thread.workId : patch.workId;
-                const draftId = patch.draftId ?? current.thread.draftId;
+                const draftId =
+                  patch.draftId === undefined ? current.thread.draftId : patch.draftId;
                 return workId === current.thread.workId && draftId === current.thread.draftId
                   ? current
                   : { ...current, thread: { ...current.thread, workId, draftId } };

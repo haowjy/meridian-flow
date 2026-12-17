@@ -60,7 +60,7 @@ describe("reconcileSnapshotTurns identity", () => {
         value.model = "other-model";
       },
       (value) => {
-        value.writeMode = "draft";
+        value.draftId = "draft1234567";
       },
       (value) => {
         value.delivery = { byTurnId: "assistant-2" };

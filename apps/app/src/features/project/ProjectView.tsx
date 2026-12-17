@@ -23,6 +23,7 @@ import { patchAccountRecentsFromDocuments } from "@/client/recents";
 import { AgentsManagerDialogHost } from "@/features/agents/AgentsManagerDialog";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
+import { useChatWriteTarget } from "@/features/chat/useChatWriteTarget";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { ImportProvider } from "@/features/import/ImportProvider";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
@@ -39,7 +40,7 @@ import type { ChatDisplay } from "./routing/chat-navigation";
 import type { MainReviewControls } from "./routing/main-review";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
 import type { ProjectRouteIssue, ProjectRouteMask } from "./routing/ProjectRouteBoundary";
-import { canDraftContextDocument } from "./routing/project-address";
+import { type CompareBase, canDraftContextDocument } from "./routing/project-address";
 import type { ProjectTitleEdit } from "./shell/InlineProjectTitle";
 import { ChatDeleteProvider } from "./shell/sidebar/ChatDeleteProvider";
 import { SideViewProvider, useChatOnScreen, usePlaceChat } from "./side/SideView";
@@ -79,6 +80,7 @@ export type ProjectViewProps = {
   draftOwner?: string | null;
   reviewing?: boolean;
   reviewChangeId?: string;
+  comparing?: CompareBase;
   reviewControls?: MainReviewControls;
   mainAddressDocumentId?: string;
   addressedDocument?: AddressedDocument;
@@ -335,9 +337,10 @@ function HydratedReviewControllers({
   useConversationRevealRouting(openThread);
   const { works, deleted, noWork } = useWorks(props.projectId);
   const chatThread = useDisplayedThread(props.projectId, chatThreadId);
-  const chatWorkState = workStateIn({ works, deleted, noWork }, chatThread?.workId);
+  const chatTarget = useChatWriteTarget(chatThread);
+  const chatWorkState = workStateIn({ works, deleted, noWork }, chatTarget.workId);
   const chatWork = chatWorkState.kind === "unknown" ? null : chatWorkState.work;
-  const chatDraft = chatWork && chatThread ? chatThread.draftId : "";
+  const chatDraft = chatWork && !chatWork.isNoWork && chatTarget.draftId ? chatTarget.draftId : "";
   const chatDrafts = useMemo(() => (chatDraft ? [chatDraft] : []), [chatDraft]);
   const chatCommands = usePressCommands({
     projectId: props.projectId,
@@ -371,10 +374,18 @@ function HydratedReviewControllers({
       documentId: main,
       itemKey: props.draftItemKey,
       review: props.reviewing,
+      compare: props.comparing,
       changeId: props.reviewChangeId,
       controls: props.reviewControls,
     }),
-    [main, props.draftItemKey, props.reviewing, props.reviewChangeId, props.reviewControls],
+    [
+      main,
+      props.draftItemKey,
+      props.reviewing,
+      props.comparing,
+      props.reviewChangeId,
+      props.reviewControls,
+    ],
   );
   const scopedProps = { ...props, chatWork, chatCommands };
   return (

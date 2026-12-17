@@ -26,7 +26,6 @@ import type {
   ThreadVisibility,
   ThreadWorkBinding,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { getTableColumns, sql } from "drizzle-orm";
 import {
   bigint,
@@ -85,7 +84,7 @@ export const threads = pgTable(
       .references((): PgColumn => promptBakes.id),
     parentThreadId: uuid("parent_thread_id").$type<ThreadId>(),
     rootThreadId: uuid("root_thread_id").$type<ThreadId>().notNull(),
-    draftId: text("draft_id").$type<DraftId>().notNull(),
+    draftId: text("draft_id").$type<DraftId>(),
     originTurnId: uuid("origin_turn_id")
       .$type<TurnId>()
       .references((): PgColumn => turns.id),
@@ -100,7 +99,6 @@ export const threads = pgTable(
     inboxBlockedReason: text("inbox_blocked_reason").$type<"credits_exhausted">(),
     wakeFenceAt: timestamp("wake_fence_at", { withTimezone: true }),
     nextSeq: bigint("next_seq", { mode: "bigint" }).notNull().default(sql`0`),
-    aiWriteMode: text("ai_write_mode").$type<AiWriteMode>().notNull().default("direct"),
     modelOverride: text("model_override"),
     effortOverride: text("effort_override").$type<ReasoningLevel>(),
     metadata: jsonb("metadata").$type<JsonValue>(),
@@ -152,7 +150,6 @@ export const threads = pgTable(
     check("threads_no_self_parent", sql`${table.id} != ${table.parentThreadId}`),
     check("threads_spawn_depth_nonneg", sql`${table.spawnDepth} >= 0`),
     check("threads_next_seq_nonneg", sql`${table.nextSeq} >= 0`),
-    check("threads_ai_write_mode_valid", sql`${table.aiWriteMode} IN ('direct', 'draft')`),
     check("threads_kind_valid", sql`${table.kind} IN ('primary', 'subagent')`),
     check(
       "threads_origin_type_valid",
@@ -299,7 +296,7 @@ export const threadInboxMessages = pgTable(
     ),
     check(
       "thread_inbox_messages_body_valid",
-      sql`(CASE WHEN ${table.intent} = 'control' THEN (${table.body}->>'kind' IN ('compact','ask_resolved') OR (${table.body}->>'kind' = 'write_mode' AND ${table.body}->>'mode' IN ('direct','draft'))) ELSE ${table.body}->>'kind' IN ('text','context') END) IS TRUE`,
+      sql`(CASE WHEN ${table.intent} = 'control' THEN (${table.body}->>'kind' IN ('compact','ask_resolved')) ELSE ${table.body}->>'kind' IN ('text','context') END) IS TRUE`,
     ),
   ],
 );
@@ -354,7 +351,8 @@ export const turns = pgTable(
     origin: text("origin").notNull(),
     runnerKind: text("runner_kind").notNull().default("loop"),
     externalSessionRef: jsonb("external_session_ref").$type<ExternalSessionRef | null>(),
-    aiWriteMode: text("ai_write_mode"),
+    workId: uuid("work_id").$type<WorkId>(),
+    draftId: text("draft_id").$type<DraftId>(),
     status: text("status").notNull().default("pending"),
     executionId: uuid("execution_id"),
     reservedForUserTurnIds: uuid("reserved_for_user_turn_ids").array(),
@@ -410,10 +408,6 @@ export const turns = pgTable(
     check("turns_position_positive", sql`${table.position} > 0`),
     check("turns_role_valid", sql`${table.role} IN ('user', 'assistant', 'system', 'compaction')`),
     check("turns_origin_valid", sql`${table.origin} IN ('writer', 'assistant', 'system')`),
-    check(
-      "turns_ai_write_mode_valid",
-      sql`${table.aiWriteMode} IS NULL OR ${table.aiWriteMode} IN ('direct', 'draft')`,
-    ),
     check(
       "turns_status_valid",
       sql`${table.status} IN ('pending', 'streaming', 'awaiting_answer', 'complete', 'cancelled', 'error')`,

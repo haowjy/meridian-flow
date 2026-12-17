@@ -29,6 +29,27 @@ stateDiagram-v2
 
 An empty read waits for the list; a press of the last change doesn't.
 
+## Compare with a text
+
+An Agent file in the main pane compared with its package's original or its
+last Save (`?compare=original|saved`). It has no draft and nothing to press:
+the dock's whole-file action is the package's Use original or Discard. The
+side pane has no address, so it never compares.
+
+```mermaid
+stateDiagram-v2
+  [*] --> loading: Compare on a package-page or sidebar row, or a changed file's row
+  loading --> comparing: the base text is read
+  loading --> failed: the base is missing or can't be read (the dock says so)
+  comparing --> comparing: the stepper, typing (replace)
+  comparing --> [*]: Close, Esc or Back, or Use original / Discard (at once)
+  comparing --> [*]: no change is left
+  failed --> [*]: Close, Esc or Back
+```
+
+Opening it from another page pushes the file, then the compare, so Back
+returns to editing the same file.
+
 ## A press's Undo
 
 Push the editor step at press time so later typing is undone first. The result
