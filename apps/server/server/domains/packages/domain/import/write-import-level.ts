@@ -26,10 +26,10 @@ const recordsOf = ({ byFolder }: ImportLevel) =>
 
 const dependenciesAt = ({ held }: ImportLevel) =>
   new Map(
-    [...held].map(([name, { folderName, files, record }]) => [
+    [...held].map(([name, { folder, files, record }]) => [
       name,
       {
-        folderName,
+        folder,
         dependencies: dependenciesOf(files),
         selection:
           record?.items === undefined

@@ -86,14 +86,16 @@ stateDiagram-v2
   Source --> Inspecting: check URL or upload
   Inspecting --> Review: reviewed source revision
   Inspecting --> Source: failure or Cancel
-  Review --> Review: recheck for another destination or plugin
+  Review --> Review: recheck for another plugin
   Review --> Source: Back (keeps URL)
   Review --> [*]: journal Import
 ```
 
 Closing cancels inspection, not a journaled Import. Local review stages the ZIP
 under the account and byte digest. The review chooses an existing copy when the
-preferred level is empty; the level menu offers an explicit separate copy.
+preferred level is empty; switching levels uses the plans already in the review. The optimistic rail uses
+the planned folders, not display names: an occupied path can change the
+destination without changing a package title.
 Updating an existing copy through Import writes and publishes the same scoped paths as Update.
 
 ## Definition Properties

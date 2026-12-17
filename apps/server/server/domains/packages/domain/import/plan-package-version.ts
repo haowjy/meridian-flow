@@ -1,9 +1,7 @@
 import type { ApplyFilesInput, FileChanges } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import { sourceDigest } from "../compile-package.js";
-import { PACKAGES_DIR } from "../level-packages.js";
 import { MANIFEST_PATH } from "../mars.js";
-import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
@@ -91,8 +89,7 @@ export async function planVersionWrites(
       if (!entry || !record) return [];
       return [
         load(record.taken.baseline).then((baseline) => ({
-          folder: folderOf(entry.folderName),
-          folderName: entry.folderName,
+          folder: entry.folder,
           base: entry.text,
           edits: planUpdate({
             baseline: baseline ?? null,
@@ -114,7 +111,7 @@ export async function planVersionWrites(
   );
   return {
     files,
-    pruneFolders: removals.map(({ folderName }) => `${PACKAGES_DIR}${folderName}`),
+    pruneFolders: removals.map(({ folder }) => folder.slice(0, -1)),
     recheck: (current: ImportLevel) =>
       plans.every(
         ({ folder, newFolder }) => !newFolder || !current.occupied.has(folder.slice(0, -1)),

@@ -1,4 +1,4 @@
-import type { AgentsLevel } from "@meridian/contracts/agents";
+import { type AgentsLevel, agentPackageName } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave, SaveOwner } from "../ports/agent-revision-store.js";
 import { type Combined, type Layered, type LevelItems, layerByName } from "./combine-agents.js";
@@ -12,7 +12,6 @@ import {
 } from "./compile-package.js";
 import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import/import-baseline.js";
 import { type LevelImport, levelImports } from "./import/level-imports.js";
-import { PACKAGES_DIR } from "./level-packages.js";
 
 export interface AgentEntry {
   package: CompiledPackage;
@@ -29,7 +28,7 @@ export interface SkillEntry {
 export interface PackageLevel {
   level: AgentsLevel;
   root: CompiledPackage | null;
-  imports: Array<{ name: string; package: CompiledPackage }>;
+  imports: Array<{ folder: string; package: CompiledPackage }>;
 }
 
 export interface LivePackageLevel extends PackageLevel {
@@ -38,9 +37,6 @@ export interface LivePackageLevel extends PackageLevel {
   occupied: ReadonlySet<string>;
   unwritten?: ReadonlySet<string>;
 }
-
-export const folderOf = (name: string): string => `${PACKAGES_DIR}${name}/`;
-const nameOf = (folder: string): string => folder.slice(PACKAGES_DIR.length, -1);
 
 const CACHED_PACKAGES = 200;
 
@@ -113,7 +109,7 @@ export function createPackageLevels(input: {
       const live = await input.levelFiles.read({ level, userId, projectId });
       const { split, held, occupied } = levelImports(level, live);
       const imports = split.imports.map((item) => ({
-        name: item.name,
+        folder: item.folder,
         package: compile(item.source),
       }));
       return {
@@ -137,9 +133,7 @@ export function createPackageLevels(input: {
         })),
       );
       const imports = packages.flatMap((item) =>
-        item.folder !== "" && item.package
-          ? [{ name: nameOf(item.folder), package: item.package }]
-          : [],
+        item.folder !== "" && item.package ? [{ folder: item.folder, package: item.package }] : [],
       );
       return {
         root: packages.find((item) => item.folder === "")?.package ?? null,
@@ -185,8 +179,8 @@ function layered<T>(
         level: level.level,
         root: level.root ? pick(level.root, "") : [],
         imports: level.imports.map((item) => ({
-          package: item.name,
-          items: pick(item.package, folderOf(item.name)),
+          package: agentPackageName(item.folder),
+          items: pick(item.package, item.folder),
         })),
       }),
     ),

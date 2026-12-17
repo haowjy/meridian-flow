@@ -631,7 +631,7 @@ function AlsoInstallsSection({
       <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
         {dependencies.map((dependency) => (
           <AlsoInstallsRow
-            key={dependency.name}
+            key={dependency.folder}
             packageTitle={packageTitle}
             dependency={dependency}
           />
@@ -649,7 +649,7 @@ function AlsoInstallsRow({
   dependency: InspectSuccess["dependencies"][number];
 }) {
   const [open, setOpen] = useState(false);
-  const name = dependency.title || dependency.name;
+  const name = dependency.title || importName(dependency.folder);
   const summary = dependencyCountSummary(dependency.items);
   const orderedItems = dependency.items;
   const agents = dependency.items.filter((item) => item.kind === "agent");

@@ -1,7 +1,5 @@
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
-import { folderOf } from "../package-levels.js";
 import type { BaselineLoader } from "./import-baseline.js";
-import { IMPORT_TRANSLATOR } from "./import-files.js";
 import type { ImportRecord } from "./import-record.js";
 import type { importSource } from "./import-source.js";
 import { destination, type LevelImport } from "./level-imports.js";
@@ -46,7 +44,6 @@ export function importSelection(
       commit: tree.commit,
       subpath: source.subpath,
       content: source.plugin?.content,
-      translator: IMPORT_TRANSLATOR,
     },
   };
   return { focus: { record, files: built.files }, dropped: built.dropped };
@@ -71,7 +68,7 @@ export async function planImport(
   const plans = await Promise.all(
     resolved.packages.map(async ({ record, files, title, items }, index) => {
       const prior = (index === 0 ? target : undefined) ?? held.get(record.name);
-      const folderName = prior?.record ? prior.folderName : destination(used, record.name);
+      const folder = prior?.record ? prior.folder : destination(used, record.name);
       const baseline = await loadBaseline(prior?.record?.taken.baseline);
       return {
         ...planPackageVersion({
@@ -79,9 +76,8 @@ export async function planImport(
           record,
           baseline: prior?.record ? (baseline ?? null) : {},
           upstream: files,
-          folder: folderOf(folderName),
+          folder,
         }),
-        folderName,
         title,
         items,
       };

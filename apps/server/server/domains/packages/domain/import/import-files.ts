@@ -6,7 +6,7 @@ import {
 } from "../../../../shared/package-markdown.js";
 import { MAX_PACKAGE_FILE_BYTES } from "../../ports/package-fetcher.js";
 import { isPackagePath } from "../compile-package.js";
-import { type Inspection, MANIFEST_PATH, MARS_VERSION, type Prepared } from "../mars.js";
+import { type Inspection, MANIFEST_PATH, type Prepared } from "../mars.js";
 import { IMPORT_RECORD_PATH } from "./import-record.js";
 
 type ImportFileInput = {
@@ -15,10 +15,6 @@ type ImportFileInput = {
   normalized?: Prepared;
   selection?: readonly string[];
 };
-
-// Bump when buildImportFiles changes which files it stores: Update re-translates an
-// import whose translator differs, even at an unchanged commit.
-export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-3`;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const ROOT_LICENSE_FILE = /^(?:LICENSE|COPYING|NOTICE)[^/]*$/i;

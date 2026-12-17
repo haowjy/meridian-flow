@@ -411,20 +411,19 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
       // A package nests under every installed pack that requires it, one level deep (requiredBy
       // is already flattened to installed packs). A pack installed on purpose is also top-level;
       // a dependency is top-level only when none of its parents is shown.
-      const parentTitles = new Set(
-        shown.flatMap((pkg) => (pkg.import && !pkg.import.chosen ? [] : [pkg.import?.title ?? ""])),
+      const parentFolders = new Set(
+        shown.filter((pkg) => pkg.import?.chosen).map((pkg) => pkg.folder),
       );
       const isDependency = (pkg: AgentPackageStatus) =>
         !!pkg.import &&
         !pkg.import.chosen &&
-        pkg.import.requiredBy.some((title) => parentTitles.has(title));
+        pkg.import.requiredBy.some((folder) => parentFolders.has(folder));
       const items = [
         ...shown
           .filter((pkg) => !isDependency(pkg))
           .flatMap((pkg) => {
-            const title = pkg.import?.title;
-            const dependencies = title
-              ? shown.filter((dep) => dep.import?.requiredBy.includes(title))
+            const dependencies = pkg.import?.chosen
+              ? shown.filter((dep) => dep.import?.requiredBy.includes(pkg.folder))
               : [];
             return [
               itemOf(pkg),
@@ -473,6 +472,7 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         projectId={projectId}
         pkg={activeSelection.pkg}
         status={activePackageStatus}
+        packages={visiblePackages}
         updateVersion={updateVersionOf(activePackageStatus)}
         files={filesByPackageKey.get(packageKey(activeSelection.pkg)) ?? EMPTY_PACKAGE_FILES}
         writable={activeSelection.pkg.level === "user" || canEditSpace}

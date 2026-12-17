@@ -385,9 +385,6 @@ console.log(
   "project Import kept a hand-made folder, converged on one package, and added the second skill",
 );
 
-const other = await inspect("other");
-assert.ok(other.ok);
-assert.deepEqual(other.taken, [{ kind: "skill", name: "one" }]);
 const homeImports = await Promise.all([
   bring("tagged", tagged, "user", [one]),
   bring("tagged", tagged, "user", [two]),
@@ -530,7 +527,7 @@ const reviewDeps = async (url: string, projectId: string) => {
   const review = await catalog.inspectImport({
     fetcher: tracing,
     userId,
-    request: { projectId, url, level: "project", keepLevel: true },
+    request: { projectId, url, level: "project" },
   });
   assert.ok(review.ok);
   return review;
@@ -552,7 +549,7 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
 const userReview = await reviewDeps(source("c"), "empty-project");
 assert.deepEqual(userReview.dependencies, [
   {
-    name: "spare",
+    folder: "packages/spare/",
     title: "spare",
     url: "github.com/example/spare",
     items: [{ kind: "skill", name: "third", description: "Use third." }],
@@ -577,11 +574,8 @@ const recheckedHome = await catalog.inspectImport({
   request: { url: source("c"), projectId: "empty-project", level: "user" },
 });
 assert.ok(recheckedHome.ok);
-assert.deepEqual(
-  { taken: recheckedHome.taken, dependencies: recheckedHome.dependencies },
-  { taken: [], dependencies: [] },
-);
-console.log("Inspect at the user level excludes its own names and dependencies already there");
+assert.deepEqual(recheckedHome.dependencies, []);
+console.log("Inspect at the user level excludes dependencies already there");
 
 const projectFiles = async (projectId = "dependencies") =>
   (await levelFiles.read({ level: "project", userId, projectId })).files;
@@ -589,7 +583,7 @@ const firstDeps = await depsImport("a");
 assert.equal(firstDeps.status, "imported");
 assert.deepEqual(firstDeps.review.dependencies, [
   {
-    name: "base",
+    folder: "packages/base/",
     title: "base",
     url: "github.com/example/base",
     version: "v2.0.0",
@@ -618,8 +612,8 @@ assert.equal((await projectFiles())[`packages/base/${two}`], skill("two"));
 assert.ok(requests.every((url) => !url.includes("/example/a/")));
 const statuses = (await catalog.files(userId, { projectId: "dependencies" })).packages;
 assert.deepEqual(statuses.find(({ folder }) => folder === "packages/base/")?.import?.requiredBy, [
-  "a",
-  "b",
+  "packages/a/",
+  "packages/b/",
 ]);
 assert.equal(statuses.find(({ folder }) => folder === "packages/base/")?.import?.chosen, false);
 assert.equal(statuses.filter(({ import: item }) => item?.title === "base").length, 1);
@@ -767,22 +761,8 @@ assert.deepEqual(formatUpdate.packages[0].replaced, []);
 const formatted = await recordAt(formatFolder);
 assert.equal(formatted.taken.commit, latest);
 assert.equal(formatted.taken.baseline, originalFormat.taken.baseline);
-changeFiles.write(
-  "project",
-  `${formatFolder}import.toml`,
-  writeImportRecord({
-    ...formatted,
-    taken: { ...formatted.taken, translator: "test-prior-translator" },
-  }),
-);
-const retake = await update(formatFolder);
-assert.ok(retake.ok && retake.status === "updated");
-assert.deepEqual(retake.packages[0].replaced, []);
-assert.equal((await recordAt(formatFolder)).taken.translator, formatted.taken.translator);
 assert.equal((await read())[formatFolder + formatPath], canonicalSkill);
-console.log(
-  "Formatting-only Update advanced the baseline without replacing the room; a translator change retook the same commit",
-);
+console.log("Formatting-only Update advanced the baseline without replacing the room");
 
 const pathFor = (name: string) => `skills/${name}/SKILL.md`;
 const paths = Object.fromEntries(
@@ -1094,8 +1074,8 @@ assert.deepEqual(sharedUpdate.packages.map(({ folder }) => folder).sort(), [
 const sharedRecord = await recordAt("packages/shared/");
 assert.equal(sharedRecord.taken.commit, latest);
 assert.deepEqual((await packageStatus("packages/shared/"))?.import?.requiredBy, [
-  "requester-a",
-  "requester-b",
+  "packages/requester-a/",
+  "packages/requester-b/",
 ]);
 assert.equal((await read())["packages/old-dep/import.toml"], undefined);
 assert.equal((await read())["packages/old-dep/README.md"], "Writer's notes");

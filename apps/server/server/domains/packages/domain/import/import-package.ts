@@ -8,10 +8,10 @@ import type {
 import type { AgentLevelFiles } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
+import { shareInspectionFetches } from "../cached-package-fetcher.js";
 import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { type PackageAction, packageInverse } from "../package-inverse.js";
-import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
@@ -46,7 +46,6 @@ async function readTree(
   return fetched;
 }
 
-type Files = Record<string, string>;
 export function createPackageImporter(deps: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
@@ -71,7 +70,8 @@ export function createPackageImporter(deps: {
       canEditSpace?: boolean;
     }): Promise<InspectImportResponse> {
       const budget = createFetchBudget();
-      const fetched = await readTree(fetcher, request, budget, uploadedTree);
+      const sharedFetcher = shareInspectionFetches(fetcher, budget);
+      const fetched = await readTree(sharedFetcher, request, budget, uploadedTree);
       if (!fetched.ok) return fetched;
       const { tree } = fetched;
       const source = importSource(tree, {
@@ -90,9 +90,8 @@ export function createPackageImporter(deps: {
       ]);
       const inAccount = account.held.get(source.name)?.record;
       const inSpace = space?.held.get(source.name)?.record;
-      const level = request.keepLevel
-        ? preferred
-        : preferred === "project" && !inSpace && inAccount
+      const level =
+        preferred === "project" && !inSpace && inAccount
           ? "user"
           : preferred === "user" && !inAccount && inSpace && canEditSpace
             ? "project"
@@ -101,19 +100,18 @@ export function createPackageImporter(deps: {
       const upload = "upload" in request ? request.upload : undefined;
       const planAt = async (target: typeof account) => {
         const { focus, dropped } = importSelection(tree, source, target.held, { upload });
-        const { plans } = await planImport(fetcher, budget, target, focus, loadBaseline);
+        const { plans } = await planImport(sharedFetcher, budget, target, focus, loadBaseline);
         const [root, ...dependencies] = plans;
         return {
-          plans,
           root,
           dropped,
           dependencies,
           summary: {
-            folder: folderOf(root.folderName),
+            folder: root.folder,
             dependencies: dependencies
               .filter(({ record }) => !target.held.has(record.name))
-              .map(({ record, title, items }) => ({
-                name: record.name,
+              .map(({ folder, record, title, items }) => ({
+                folder,
                 title,
                 ...(record.taken.url ? { url: record.taken.url } : {}),
                 ...(record.taken.version ? { version: record.taken.version } : {}),
@@ -126,41 +124,24 @@ export function createPackageImporter(deps: {
           },
         };
       };
-      const primary = await planAt(live);
-      const { plans, root, dropped, dependencies } = primary;
-      const userSummary = level === "user" ? primary.summary : (await planAt(account)).summary;
-      const projectSummary =
-        level === "project"
-          ? primary.summary
-          : space && canEditSpace
-            ? (await planAt(space)).summary
-            : undefined;
-      const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
-      const predicted = new Map<string, Files>();
-      for (const [path, { target }] of Object.entries(changes)) {
-        const slash = path.indexOf("/", "packages/".length);
-        const folder = path.slice(0, slash + 1);
-        const name = folder.slice("packages/".length, -1);
-        let files = predicted.get(name);
-        if (!files) {
-          files = { ...live.byFolder.get(name)?.files };
-          predicted.set(name, files);
-        }
-        if (target !== undefined) files[path.slice(slash + 1)] = target;
-        else delete files[path.slice(slash + 1)];
+      const [userPlan, projectPlan] = await Promise.all([
+        planAt(account),
+        space && canEditSpace ? planAt(space) : undefined,
+      ]);
+      const primary = level === "project" && projectPlan ? projectPlan : userPlan;
+      const { root, dropped, dependencies } = primary;
+      const files = { ...live.byFolder.get(root.folder)?.files };
+      for (const [path, { target }] of Object.entries(root.files)) {
+        const file = path.slice(root.folder.length);
+        if (target === undefined) delete files[file];
+        else files[file] = target;
       }
-      const filesAt = (name: string) => predicted.get(name) ?? live.byFolder.get(name)?.files ?? {};
-      const { findings, taken } = await previewImport(deps.preview, userId, {
+      const findings = await previewImport(deps.preview, userId, {
         projectId,
         level,
-        folderName: root.folderName,
-        files: filesAt(root.folderName),
-        items: source.items,
+        folder: root.folder,
+        files,
         held: new Set([...live.held.keys(), ...dependencies.map(({ record }) => record.name)]),
-        dependencies: dependencies.map(({ folderName }) => ({
-          folderName,
-          files: filesAt(folderName),
-        })),
       });
       const absent = new Set(dropped.map(({ path }) => path));
       const noted = new Set(source.leftOut.map(({ path }) => path));
@@ -187,11 +168,10 @@ export function createPackageImporter(deps: {
         findings: [...source.translationFindings, ...findings].map((finding) =>
           losesRestriction(finding) ? { ...finding, restrictionLost: true } : finding,
         ),
-        taken,
         dependencies: primary.summary.dependencies,
         levels: {
-          user: userSummary,
-          ...(projectSummary ? { project: projectSummary } : {}),
+          user: userPlan.summary,
+          ...(projectPlan ? { project: projectPlan.summary } : {}),
         },
         ...(request.includeTree
           ? {
