@@ -36,7 +36,7 @@ export async function withAgentImportEdit<T>(
   return withEditGrants(app.fileAccess, [grant], action);
 }
 
-export async function runAgentPackageCommand<R extends { affectedFolders?: readonly string[] }>(
+export async function runAgentPackageCommand<R extends object>(
   event: H3Event,
   auth: Awaited<ReturnType<typeof requireAppUser>>,
   kind: AgentCommand["kind"],

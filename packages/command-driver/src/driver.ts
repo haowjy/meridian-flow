@@ -408,8 +408,7 @@ export class CommandDriver {
   }
 
   private expiry(record: CommandRecord): number {
-    if (record.settledAt === undefined || this.ports.kinds[record.kind]?.retain?.(record))
-      return Number.POSITIVE_INFINITY;
+    if (record.settledAt === undefined) return Number.POSITIVE_INFINITY;
     if (record.state === "done" && record.observed) return record.settledAt + DONE_KEPT_MS;
     if (record.state === "never") return record.settledAt + NEVER_KEPT_MS;
     return Number.POSITIVE_INFINITY;

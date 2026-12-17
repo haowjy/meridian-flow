@@ -48,7 +48,7 @@ export function ImportJobPane({
           >
             {expired ? <Trans>Choose ZIP again</Trans> : <Trans>Retry</Trans>}
           </Button>
-          <Button variant="quiet" size="sm" onClick={() => commands.dismiss(job.id)}>
+          <Button variant="quiet" size="sm" onClick={() => commands.dismiss(job)}>
             <Trans>Dismiss</Trans>
           </Button>
         </div>

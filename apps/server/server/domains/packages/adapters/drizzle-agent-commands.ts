@@ -2,14 +2,12 @@ import type { CommandId, ProjectId, UserId } from "@meridian/contracts";
 import type { AgentsLevel } from "@meridian/contracts/agents";
 import type { CommandKind } from "@meridian/contracts/commands";
 import type { Database } from "@meridian/database";
-import { agentPackageActionHeads } from "@meridian/database/schema";
 import {
   CommandConflictError,
   CommandExistsError,
   commandDigest,
 } from "../../../shared/commands/command-record.js";
 import { createCommandStore } from "../../../shared/commands/drizzle-commands.js";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { RunWrite } from "../domain/import/write-import-level.js";
 
 export type AgentCommand = {
@@ -22,7 +20,6 @@ export type AgentCommand = {
 
 export type StoredAgentCommand<R> = {
   scope: Pick<AgentCommand["scope"], "level" | "projectId">;
-  folders: readonly string[];
   result: R;
 };
 
@@ -34,7 +31,7 @@ export function createAgentCommands(
 ) {
   const store = createCommandStore(db);
 
-  return async function run<R extends { affectedFolders?: readonly string[] }>(
+  return async function run<R extends object>(
     { accountId, commandId, kind, scope, body }: AgentCommand,
     plan: (write: RunWrite<R>) => Promise<R>,
     outcomeOf: (result: R) => "done" | "refused" = () => "done",
@@ -67,28 +64,11 @@ export function createAgentCommands(
             const answer = await effect();
             if (answer === undefined) throw new Replan();
             const result = answer as R;
-            const folders = [
-              ...new Set([
-                ...(scope.folder === undefined ? [] : [scope.folder]),
-                ...(result.affectedFolders ?? []),
-              ]),
-            ];
-            if (folders.length && outcomeOf(result) === "done") {
-              const table = agentPackageActionHeads;
-              const owner = projectId ? { projectId } : { userId: accountId };
-              await currentDrizzleDb(db)
-                .insert(table)
-                .values(folders.map((folder) => ({ ...owner, folder, commandId })))
-                .onConflictDoUpdate({
-                  target: [projectId ? table.projectId : table.userId, table.folder],
-                  set: { commandId },
-                });
+            if (("inverse" in result && result.inverse) || ("changed" in result && result.changed))
               hint?.(accountId, scope.projectId, scope.level);
-            }
             return {
               result,
               scope: { level: scope.level, projectId: scope.projectId },
-              folders,
             };
           },
           {

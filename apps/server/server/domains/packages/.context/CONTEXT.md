@@ -61,12 +61,9 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   as the write, so replay can't apply it again. Public command reads must never
   expose the inverse itself: it can contain text from a Space the actor has since
   lost access to. Neither copy nor export carries a command outcome.
-- One head per owner and package points to the latest successful command.
-  Set it under the same owner key as the write, including packages changed
-  through dependency resolution. Every head write sends a hint after commit,
-  even when no files changed. The files read carries IDs only: an AI card
-  and a browser receipt cannot both offer Undo for a package, and dismissing
-  a receipt cannot make an older offer current.
+- The server stores inverses, not browser Undo offers. An AI Save card keeps
+  its command identity in turn metadata. The command lookup exposes only
+  whether the inverse is available, never its contents.
 
 ## Resolution and bindings
 

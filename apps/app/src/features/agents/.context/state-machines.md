@@ -31,19 +31,18 @@ stateDiagram-v2
   Retry --> [*]: dismiss or superseded
 ```
 
-Settlement retires earlier terminal records on the package lane in the same
-journal transaction. A retired record may still project over a stale read in
-another tab, but cannot supply a receipt. A receipt lives on its originating
-surface: the exact file, the sidebar footer, the package page, the manager
-for Import and Update, or the AI's chat card. Use the same action notice as
-draft commands. Reloading or closing a surface does not dismiss its receipt.
+The delivery journal is shared by tabs; the Undo offer is not. A tab tags
+the commands it submits and remembers its latest undoable result per package
+in the tab's query cache. A newer settled action replaces it, and dismissing
+it never uncovers an older one. A receipt stays on its source surface; the
+package page offers the same Undo even when the action came from elsewhere.
+Closing the manager keeps the offer; reloading or opening another tab does not.
 
-Only the package's latest settled action can offer Undo. The server's package
-head makes a Save from chat and a write from another browser supersede the
-same offer as a local command; the publication pointer is not an Undo stack.
-An Undo result says what it changed, or that it did nothing. Results without
-an Undo offer age out after observation; failures can be retried. A chat card
-gets its offer from the package head and never retains a settled Undo in the journal.
+Package deletion delivers a tree write, not an Agent command. Its tree Undo
+takes the same offer slot; restoring by another route ends it. The AI's chat
+card instead keeps the original command identity on the turn and reads whether
+that inverse remains available. Undo consumes the inverse and preserves later
+changes that obstruct it.
 
 ## One file
 
