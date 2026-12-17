@@ -35,15 +35,6 @@ export const projectQueryKeys = {
   mounts: (projectId: string) => ["projects", projectId, "mounts"] as const,
   members: (projectId: string) => ["projects", projectId, "members"] as const,
   invites: (projectId: string) => ["projects", projectId, "invites"] as const,
-  outputs: (projectId: string) => ["projects", projectId, "outputs"] as const,
-  outputDetail: (projectId: string, outputId: string) =>
-    ["projects", projectId, "outputs", outputId] as const,
-  outputSnapshots: (projectId: string, outputId: string) =>
-    ["projects", projectId, "outputs", outputId, "snapshots"] as const,
-  outputTokens: (projectId: string, outputId: string) =>
-    ["projects", projectId, "outputs", outputId, "tokens"] as const,
-  outputComments: (projectId: string, outputId: string) =>
-    ["projects", projectId, "outputs", outputId, "comments"] as const,
   comments: (projectId: string) => ["projects", projectId, "comments"] as const,
   documentComments: (projectId: string, documentId: string, draftId: string | null) =>
     [...projectQueryKeys.comments(projectId), "document", documentId, draftId ?? "live"] as const,

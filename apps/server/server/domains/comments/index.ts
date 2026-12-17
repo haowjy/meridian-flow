@@ -42,8 +42,6 @@ import { isUuid } from "../../shared/uuid.js";
 import type { CollabDomain, DocumentWriteOrigin } from "../collab/index.js";
 import { type DocxComment, threadDocxComments } from "../file-intake/index.js";
 import type { FileAccess } from "../file-policy/index.js";
-import type { Outputs } from "../outputs/index.js";
-import { hasSpaceRole } from "../projects/index.js";
 import { isWritingComment, LIVE_TREE, type TreeListStore, type TreeReader } from "../tree/index.js";
 import { extractQuote, markQuotes, markSelection, selection } from "./anchors.js";
 import {
@@ -59,11 +57,6 @@ import { writingReads } from "./writing-reads.js";
 
 export type { CommentActor } from "./scope.js";
 export type Comments = ReturnType<typeof createComments>;
-
-const outputScope = ({ projectId, userId }: CommentActor) => ({
-  spaceId: projectId,
-  actor: userId,
-});
 
 function chapterLinkFor(chapter: { name: string; path: string }) {
   return {
@@ -97,7 +90,6 @@ export function createComments(deps: {
   tree: TreeReader;
   collab: CollabDomain;
   files: FileAccess;
-  outputs: Outputs["comments"];
   hint(room: DocumentRoom): void;
 }) {
   const { db, collab } = deps;
@@ -192,17 +184,8 @@ export function createComments(deps: {
     });
   }
 
-  async function findPublished(scope: CommentActor, target: string) {
-    if (!isUuid(target)) return null;
-    const [found] = await deps.outputs.inSpace(outputScope(scope), { target });
-    return found ?? null;
-  }
-
   return {
-    async list(
-      input: CommentActor & Partial<CommentListInput>,
-      includePublished = false,
-    ): Promise<CommentListResult> {
+    async list(input: CommentActor & Partial<CommentListInput>): Promise<CommentListResult> {
       const scope = await access.open(input);
       const owner =
         input.documentId || input.path
@@ -214,28 +197,18 @@ export function createComments(deps: {
               !input.documentId,
             )
           : undefined;
-      const [writing, published] = await Promise.all([
-        listWriting(scope, owner, input.status),
-        includePublished
-          ? deps.outputs.inSpace(outputScope(input), {
-              documentId: owner?.id,
-              status: input.status === "all" ? undefined : input.status,
-            })
-          : [],
-      ]);
-      return { comments: [...writing, ...published] };
+      const writing = await listWriting(scope, owner, input.status);
+      return { comments: writing };
     },
 
     async read(
       input: CommentActor & CommentViewInput & { target: string },
-      includePublished = false,
     ): Promise<CommentReadResult> {
       const scope = await access.open(input);
       const doc = await access.find(scope, input.target);
       if (doc && isWritingComment(doc) && (await access.check(scope, doc.id, false)))
         return { comment: await detail(scope, doc) };
-      const published = includePublished ? await findPublished(input, input.target) : null;
-      return published ? { comment: published } : notFound();
+      return notFound();
     },
 
     async add(
@@ -346,74 +319,43 @@ export function createComments(deps: {
 
     async setStatus(
       input: CommentActor & SetCommentStatusInput & { target: string },
-      includePublished = false,
     ): Promise<CommentReadResult> {
-      const result = await write(input, "status", async () => {
+      const { scope, doc } = await write(input, "status", async () => {
         const scope = await access.open(input);
         const doc = await access.find(scope, input.target);
-        if (doc && isWritingComment(doc)) {
-          if (!(await access.check(scope, doc.id, true))) return denied();
-          await edit(scope, doc.id, async (room) => {
-            const first = room.top()[0];
-            const existing = first?.kind === "text" && first.node === "frontmatter" ? first : null;
-            const yaml =
-              existing?.inline.map((run) => (run.kind === "text" ? run.text : "")).join("") ?? "";
-            const source = existing ? `---\n${yaml}\n---\n` : "";
-            const updated = updateCommentFrontmatter(source, { status: input.status });
-            if (updated === source) return;
-            const [frontmatter, ...preserved] = collab.bindStatic(updated, "markdown").blocks;
-            if (existing) {
-              const text = frontmatter.textContent;
-              if (text === yaml) return;
-              const applied = room.apply([
-                {
-                  kind: "text",
-                  block: existing.id,
-                  formats: [],
-                  splices: [
-                    { from: 0, to: yaml.length, content: [{ kind: "text", text, marks: {} }] },
-                  ],
-                },
-              ]);
-              if (!applied.ok) throw new Error(applied.message);
-              if (preserved.length) room.insertBlocks(room.ref(existing.id), { blocks: preserved });
-            } else {
-              room.insertBlocks(null, { blocks: [frontmatter] });
-            }
-          });
-          return { kind: "writing" as const, scope, doc };
-        }
-        if (!includePublished) return notFound();
-        if (!hasSpaceRole(scope.role, "edit")) return denied();
-        if (input.agent) {
-          const grant = await deps.files.authorizeAt(
-            input.agent.principal,
-            {
-              kind: "container",
-              mount: { kind: "space", mode: "draftable" },
-              owner: { scope: "project", projectId: input.projectId },
-            },
-            { kind: "live" },
-            "edit",
-          );
-          if ("denied" in grant || (await deps.files.confirmEdit([grant])).length) return denied();
-        }
-        const found = await findPublished(input, input.target);
-        if (!found) return notFound();
-        const changed = await deps.outputs.update(
-          {
-            ...outputScope(input),
-            outputId: found.outputTargetId,
-          },
-          found.id,
-          input.status,
-        );
-        return { kind: "published" as const, comment: { ...found, ...changed } };
+        if (!doc || !isWritingComment(doc)) return notFound();
+        if (!(await access.check(scope, doc.id, true))) return denied();
+        await edit(scope, doc.id, async (room) => {
+          const first = room.top()[0];
+          const existing = first?.kind === "text" && first.node === "frontmatter" ? first : null;
+          const yaml =
+            existing?.inline.map((run) => (run.kind === "text" ? run.text : "")).join("") ?? "";
+          const source = existing ? `---\n${yaml}\n---\n` : "";
+          const updated = updateCommentFrontmatter(source, { status: input.status });
+          if (updated === source) return;
+          const [frontmatter, ...preserved] = collab.bindStatic(updated, "markdown").blocks;
+          if (existing) {
+            const text = frontmatter.textContent;
+            if (text === yaml) return;
+            const applied = room.apply([
+              {
+                kind: "text",
+                block: existing.id,
+                formats: [],
+                splices: [
+                  { from: 0, to: yaml.length, content: [{ kind: "text", text, marks: {} }] },
+                ],
+              },
+            ]);
+            if (!applied.ok) throw new Error(applied.message);
+            if (preserved.length) room.insertBlocks(room.ref(existing.id), { blocks: preserved });
+          } else {
+            room.insertBlocks(null, { blocks: [frontmatter] });
+          }
+        });
+        return { scope, doc };
       });
-      return {
-        comment:
-          result.kind === "writing" ? await detail(result.scope, result.doc) : result.comment,
-      };
+      return { comment: await detail(scope, doc) };
     },
 
     remove(

@@ -1,13 +1,11 @@
 # App: library
 
-The screens around the workspace, and the public output routes. Back to the [app](app.md).
+The screens around the workspace. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
   home["home<br/><small>Spaces list and invites</small>"]:::feature
   creation["creation<br/><small>the new-Space dialog</small>"]:::feature
-  outputs["outputs<br/><small>publishing, releases, links, comments</small>"]:::feature
-  public-outputs["public-outputs<br/><small>reader, video</small>"]:::feature
   import["import<br/><small>pick files, upload, follow the import</small>"]:::feature
   export["export<br/><small>the project ZIP dialog</small>"]:::feature
   account["account<br/><small>the account menu and settings</small>"]:::feature
@@ -23,8 +21,6 @@ flowchart LR
   home -->|"2. opens the new-Space dialog"| creation
   creation -->|"3. creates the Space through"| client
   client -->|"asks the server to create it"| server
-  routes -->|"mounts Space publishing"| outputs
-  routes -->|"mounts public and token links"| public-outputs
   project -->|"opens the import menu"| import
   project -->|"opens the export dialog"| export
   home -->|"shows the account menu from"| account
@@ -41,8 +37,6 @@ flowchart LR
   %% at creation 645 200
   %% at client 995 200
   %% at server 995 0
-  %% at outputs 0 0
-  %% at public-outputs 0 400
   %% at billing 0 600
   %% at account 330 0
   %% at providers 645 100
@@ -65,22 +59,6 @@ The dialog for creating a Space.
 
 - Kind: feature
 - Paths: `apps/app/src/features/creation`
-
-## outputs
-
-Authoring and managing published Outputs for a Space (`/spaces/$projectId/outputs`).
-
-- Kind: feature
-- Paths: `apps/app/src/features/outputs`
-
-## public-outputs
-
-Public, unlisted, and invite-only consumption routes (`/o/$slugOrToken`, `/r/$token`).
-
-Bearer-token pages must not send referrers.
-
-- Kind: feature
-- Paths: `apps/app/src/features/public-outputs`
 
 ## import
 

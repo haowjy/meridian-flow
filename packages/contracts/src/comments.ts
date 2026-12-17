@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { isDraftId } from "./ids.js";
-import type { OutputCommentSummary } from "./outputs/index.js";
 import { isUuid } from "./request-id.js";
 
 const uuid = z
@@ -84,9 +83,8 @@ export type WritingCommentThread = CommentAuthor & {
   lineText?: string;
 };
 
-export type PublishedComment = OutputCommentSummary & { source: "published"; output: string };
-export type CommentListResult = { comments: Array<WritingCommentThread | PublishedComment> };
-export type CommentReadResult = { comment: WritingCommentThread | PublishedComment };
+export type CommentListResult = { comments: WritingCommentThread[] };
+export type CommentReadResult = { comment: WritingCommentThread };
 export type WritingCommentResult = { comment: WritingCommentThread };
 
 export type AddCommentResult = {

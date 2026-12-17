@@ -71,29 +71,3 @@ function enforceRateLimit(policy: RateLimitPolicy, subject: string) {
     headers: { "Retry-After": String(decision.retryAfterSeconds) },
   });
 }
-
-type CommentAction = "list" | "create";
-
-const commentLimits = {
-  list: { ip: 180, token: 120 },
-  create: { ip: 30, token: 15 },
-};
-
-export function limitOutputCommentIp(action: CommentAction, ip: string | undefined) {
-  enforceRateLimit(
-    { name: `outputs-comment-${action}-ip`, limit: commentLimits[action].ip, windowMs: MINUTE },
-    ip ?? "unknown",
-  );
-}
-
-export function limitOutputCommentToken(action: CommentAction, tokenId: string | undefined) {
-  if (tokenId)
-    enforceRateLimit(
-      {
-        name: `outputs-comment-${action}-token`,
-        limit: commentLimits[action].token,
-        windowMs: MINUTE,
-      },
-      tokenId,
-    );
-}
