@@ -7,7 +7,7 @@ import { apiProjectWorksPath, apiThreadPath } from "@meridian/contracts/protocol
 import { workAnswerSchema, worksSnapshotSchema } from "@meridian/contracts/works";
 import { EXIT, type ExitCode, usageError } from "../../core/cli-error";
 import { type CommandSpec, flag, parseDuration, requirePositional } from "../../core/command";
-import { jsonResponse, unknownJsonResponse } from "../../core/session";
+import { jsonResponse } from "../../core/session";
 import { putDocument } from "../doc/put";
 import { resolveProjectId } from "../project/resolve";
 import { createThread } from "../thread/create";
@@ -138,31 +138,10 @@ export const seedCommand: CommandSpec = {
     "./mf seed tools/mf/fixtures/basic.json",
     "./mf seed tools/mf/fixtures/basic.json --json | jq -r .threadId",
     "./mf seed branched-chat --json",
-    "./mf seed marketplace",
   ],
   async run(ctx) {
     const fixturePath = requirePositional(ctx, 0, "<fixture.json | scenario | ->");
     if (fixturePath === "branched-chat") return runBranchedChatSeed(ctx);
-    if (fixturePath === "marketplace") {
-      const session = await ctx.session();
-      const result = await session.request("POST", "/api/debug/marketplace/sync", undefined, {
-        timeoutMs: 120_000,
-        decode: (body, request) =>
-          unknownJsonResponse(body, request) as {
-            published: string[];
-            upToDate: string[];
-            failed: string[];
-          },
-      });
-      ctx.out.result(result, (value) =>
-        [
-          ...value.published.map((slug) => `published ${slug}`),
-          ...value.upToDate.map((slug) => `up-to-date ${slug}`),
-          ...value.failed.map((slug) => `failed ${slug}`),
-        ].join("\n"),
-      );
-      return result.failed.length > 0 ? EXIT.failed : EXIT.ok;
-    }
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(fixturePath === "-" ? 0 : fixturePath, "utf8"));

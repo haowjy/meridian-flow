@@ -1,9 +1,6 @@
 import { adminPublishResponseSchema } from "@meridian/contracts/agents";
-import curatedEntries from "../../../../../apps/server/server/domains/packages/curated.json" with {
-  type: "json",
-};
-import { EXIT, usageError } from "../../core/cli-error";
-import { type CommandSpec, flag, requirePositional, stringOption } from "../../core/command";
+import { usageError } from "../../core/cli-error";
+import { type CommandSpec, requirePositional, stringOption } from "../../core/command";
 import { jsonResponse } from "../../core/session";
 import {
   formatPublishResult,
@@ -27,11 +24,10 @@ function inferSlugFromGithubUrl(rawUrl: string): string {
 
 export const marketplaceSyncCommand: CommandSpec = {
   path: ["marketplace", "sync"],
-  summary: "Sync a GitHub repository (or all curated entries) into the curated marketplace",
-  args: "[<github-url>]",
+  summary: "Sync a GitHub repository into the curated marketplace",
+  args: "<github-url>",
   route: "POST /api/agents/marketplace/admin/publish",
   options: {
-    all: { type: "boolean", description: "Sync every entry in curated.json" },
     slug: { type: "string", description: "Package slug (defaults to lowercase repo name)" },
     ref: {
       type: "string",
@@ -44,44 +40,9 @@ export const marketplaceSyncCommand: CommandSpec = {
   examples: [
     "./mf marketplace sync https://github.com/haowjy/creative-writing-skills",
     "./mf marketplace sync https://github.com/haowjy/creative-writing-skills --ref v0.12.7",
-    "./mf marketplace sync --all",
   ],
   async run(ctx) {
     const token = readAdminToken(ctx);
-    const syncAll = flag(ctx, "all");
-
-    if (syncAll) {
-      if (ctx.positionals.length > 0) {
-        throw usageError("Cannot pass <github-url> with --all.");
-      }
-      const session = await ctx.session();
-      let failures = 0;
-      for (const entry of curatedEntries) {
-        try {
-          const result = await session.request(
-            "POST",
-            "/api/agents/marketplace/admin/publish",
-            entry,
-            {
-              timeoutMs: 120_000,
-              headers: { authorization: `Bearer ${token}` },
-              decode: jsonResponse(adminPublishResponseSchema),
-            },
-          );
-          ctx.out.result(result, formatPublishResult);
-        } catch (error) {
-          failures += 1;
-          const message = error instanceof Error ? error.message : String(error);
-          ctx.out.record(
-            { type: "error", slug: entry.slug, message },
-            `FAIL ${entry.slug}: ${message}`,
-            "err",
-          );
-        }
-      }
-      return failures > 0 ? EXIT.failed : undefined;
-    }
-
     const githubUrl = requirePositional(ctx, 0, "<github-url>");
     const slug = stringOption(ctx, "slug") ?? inferSlugFromGithubUrl(githubUrl);
     const ref = stringOption(ctx, "ref");
