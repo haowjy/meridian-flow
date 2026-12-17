@@ -1,7 +1,7 @@
 import type { Database } from "@meridian/database";
 import { packageSourceTrees, packageTrees } from "@meridian/database/schema";
 import { and, eq } from "drizzle-orm";
-import type { ObjectStorePort } from "../../storage/ports/object-store.js";
+import type { ObjectStorePort } from "../../storage/index.js";
 import { buildTreeManifest } from "../domain/package-tree-digest.js";
 import type { FetchBudget } from "../ports/package-fetcher.js";
 import type {
