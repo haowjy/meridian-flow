@@ -135,17 +135,18 @@ export function readBaselineFreeze(databaseDir: string): BaselineFreeze | null {
 }
 
 function runSnapshotWorker<T>(
-  mode: "snapshot" | "fresh-sql",
-  schemaPath: string,
+  mode: "snapshot" | "fresh-sql" | "diff-sql",
   drizzleCwd: string,
+  input: string,
   prevId?: string,
 ): T {
-  const args = ["--import", "tsx", WORKER_PATH, mode, schemaPath, drizzleCwd];
+  const args = ["--import", "tsx", WORKER_PATH, mode, drizzleCwd, input];
   if (prevId) args.push(prevId);
   const result = spawnSync(process.execPath, args, {
     cwd: drizzleCwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -162,7 +163,7 @@ function loadCurrentDrizzleSnapshot(
   prevId?: string,
 ): DrizzleSnapshot {
   const schemaPath = path.join(databaseDir, "src/schema/drizzle.ts");
-  return runSnapshotWorker<DrizzleSnapshot>("snapshot", schemaPath, drizzleCwd, prevId);
+  return runSnapshotWorker<DrizzleSnapshot>("snapshot", drizzleCwd, schemaPath, prevId);
 }
 
 export function generateFreshDrizzleSql(input: {
@@ -172,9 +173,23 @@ export function generateFreshDrizzleSql(input: {
   const schemaPath = path.join(input.databaseDir, "src/schema/drizzle.ts");
   return runSnapshotWorker<string[]>(
     "fresh-sql",
-    schemaPath,
     input.drizzleCwd ?? input.databaseDir,
+    schemaPath,
   );
+}
+
+function generateDrizzleDiffs(
+  drizzleCwd: string,
+  pairs: [DrizzleSnapshot, DrizzleSnapshot][],
+): (string[] | null)[] {
+  const temporary = mkdtempSync(path.join(tmpdir(), "meridian-diff-"));
+  try {
+    const pairsPath = path.join(temporary, "pairs.json");
+    writeFileSync(pairsPath, JSON.stringify(pairs));
+    return runSnapshotWorker<(string[] | null)[]>("diff-sql", drizzleCwd, pairsPath);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 function stripSnapshotMetadata(snapshot: Record<string, unknown>): Record<string, unknown> {
@@ -665,28 +680,36 @@ export function generateManualMigration(input: {
   return { mode: "manual", tag, filePath };
 }
 
-const NON_REGENERABLE_SQL_RE =
-  /^(?:INSERT|UPDATE|DELETE|DO|CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION|DROP\s+FUNCTION|CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER|DROP\s+TRIGGER|CREATE\s+EXTENSION|DROP\s+EXTENSION)\b|\bRENAME\s+(?:TO|COLUMN)\b|\bDEFERRABLE\b|\bSET\s*\(\s*fillfactor\b/i;
-
+// A branch migration is regenerable only when its SQL is exactly what drizzle-kit produces
+// for its snapshot step; anything hand-written (renames, backfills, extra DDL) would be lost.
 function findNonRegenerableMigrations(
   migrationsDir: string,
+  drizzleCwd: string,
   journal: Journal,
   snapshots: DrizzleSnapshot[],
   startIdx: number,
 ): string[] {
+  const indexes = journal.entries.slice(startIdx).map((entry) => entry.idx);
+  const diffs = generateDrizzleDiffs(
+    drizzleCwd,
+    indexes.map((i) => [snapshots[i - 1], snapshots[i]]),
+  );
   const blocking: string[] = [];
-  for (let i = startIdx; i < journal.entries.length; i++) {
-    const entry = journal.entries[i];
-    if (snapshotsHaveSameSchema(snapshots[i], snapshots[i - 1])) {
-      blocking.push(`${entry.tag}.sql (custom SQL / no schema diff)`);
-      continue;
+  indexes.forEach((i, n) => {
+    const tag = journal.entries[i].tag;
+    const expected = diffs[n];
+    if (expected === null) {
+      blocking.push(`${tag}.sql (rename: drizzle-kit cannot regenerate it without a prompt)`);
+      return;
     }
-    const sql = readFileSync(path.join(migrationsDir, `${entry.tag}.sql`), "utf8");
-    const statements = extractTopLevelSqlStatements(sql);
-    if (statements.some((stmt) => NON_REGENERABLE_SQL_RE.test(stmt))) {
-      blocking.push(`${entry.tag}.sql (contains data/function/trigger/rename SQL)`);
+    const actual = extractTopLevelSqlStatements(
+      readFileSync(path.join(migrationsDir, `${tag}.sql`), "utf8"),
+    );
+    const generated = expected.flatMap((stmt) => extractTopLevelSqlStatements(stmt));
+    if (!isDeepStrictEqual(actual, generated)) {
+      blocking.push(`${tag}.sql (hand-written SQL that drizzle-kit would not regenerate)`);
     }
-  }
+  });
   return blocking;
 }
 
@@ -769,7 +792,13 @@ export function squashBranchMigrations(input: {
     return { tag: newTag, squashedCount: branchEntries.length, mode: "combine" };
   }
 
-  const nonRegenerable = findNonRegenerableMigrations(migrationsDir, journal, snapshots, baseCount);
+  const nonRegenerable = findNonRegenerableMigrations(
+    migrationsDir,
+    drizzleCwd,
+    journal,
+    snapshots,
+    baseCount,
+  );
   if (nonRegenerable.length > 0) {
     throw new Error(
       `Cannot safely regenerate squash because branch migration(s) contain custom SQL or renames:\n` +

@@ -44,7 +44,10 @@ export function verifyOriginMainImmutability(input: {
   const localFrozen = readBaselineFreeze(databaseDir) !== null;
 
   if (!hasGitRef(repoRoot, baseRef)) {
-    return localFrozen ? 1 : 0;
+    if (!localFrozen) return 0;
+    throw new Error(
+      `Cannot verify merged migrations are untouched: ${baseRef} is missing. Run \`git fetch origin main\` (CI checkouts need fetch-depth: 0).`,
+    );
   }
 
   const baseFreezeBytes = readGitFile(

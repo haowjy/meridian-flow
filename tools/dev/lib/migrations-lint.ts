@@ -45,13 +45,17 @@ export function extractTopLevelSqlStatements(sql: string): string[] {
       continue;
     }
 
-    // Single-quoted string literal.
+    // Single-quoted string literal; E'...' strings also allow backslash escapes.
     if (ch === "'") {
+      const escapes = /(?:^|[^A-Za-z0-9_$])[Ee]$/.test(current);
       current += ch;
       i++;
       while (i < sql.length) {
         current += sql[i];
-        if (sql[i] === "'" && sql[i + 1] === "'") {
+        if (escapes && sql[i] === "\\" && i + 1 < sql.length) {
+          current += sql[i + 1];
+          i += 2;
+        } else if (sql[i] === "'" && sql[i + 1] === "'") {
           current += sql[i + 1];
           i += 2;
         } else if (sql[i] === "'") {
@@ -182,8 +186,9 @@ const RENAME_COLUMN_RE = new RegExp(
   `^RENAME\\s+(?:COLUMN\\s+)?(?!CONSTRAINT\\b|TO\\b)(${IDENT_RE})\\s+TO\\b`,
   "i",
 );
+// The COLUMN keyword is optional in Postgres: `ALTER TABLE t DROP c` drops column c.
 const DROP_COLUMN_RE = new RegExp(
-  `^DROP\\s+COLUMN\\s+(?:IF\\s+EXISTS\\s+)?(${IDENT_RE})(?=\\s|$)`,
+  `^DROP\\s+(?:COLUMN\\s+)?(?!CONSTRAINT\\b)(?:IF\\s+EXISTS\\s+)?(${IDENT_RE})(?=\\s|$)`,
   "i",
 );
 const ALTER_COLUMN_TYPE_RE = new RegExp(

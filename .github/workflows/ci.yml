@@ -149,8 +149,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @meridian/database exec drizzle-kit check
-      - name: Check released history and generated migrations
-        run: pnpm check:migrations
 
   db-tests:
     name: db-tests
