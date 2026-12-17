@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { loopbackOrigin } from "../dev/lib/dev-ports";
 import { requireRunningStack, runningStack } from "../dev/lib/dev-stack";
 
-const PROBE_TIMEOUT_MS = Number(process.env.PROBE_TIMEOUT_MS ?? 300_000);
 const TWO_EDITORS_DEFAULT_SEEDS = 20;
 const TWO_EDITORS_DEFAULT_STEPS = 400;
 const TWO_EDITORS_MAX_SLICES = 4;
@@ -14,6 +13,9 @@ const TWO_EDITORS_MAX_SLICES = 4;
 const probesDir = join(dirname(fileURLToPath(import.meta.url)), "probes");
 const checkout = join(probesDir, "../../..");
 const needsStack = (name: string) => existsSync(join(probesDir, name, "stack"));
+const bench = (name: string) => existsSync(join(probesDir, name, "bench"));
+const timeoutMs = (name: string) =>
+  Number(process.env.PROBE_TIMEOUT_MS ?? (bench(name) ? 1_800_000 : 300_000));
 const envFile = (name: string) => join(probesDir, name, "requires-env");
 const onDemand = (name: string) =>
   needsStack(name) || existsSync(envFile(name)) || existsSync(join(probesDir, name, "on-demand"));
@@ -36,7 +38,7 @@ const unknown = requested.filter((name) => !available.includes(name));
 if (unknown.length)
   throw new Error(`Unknown probe ${unknown.join(", ")}; one of ${available.join(", ")}`);
 const probes = available.filter((name) =>
-  requested.length ? requested.includes(name) : all || !onDemand(name),
+  requested.length ? requested.includes(name) : !bench(name) && (all || !onDemand(name)),
 );
 
 type ProbeJob = {
@@ -128,7 +130,7 @@ function runJob(
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish("timeout");
-    }, PROBE_TIMEOUT_MS);
+    }, timeoutMs(job.name));
 
     child.once("error", (error) => {
       if (buffered) chunks.push(Buffer.from(`${error.message}\n`));
@@ -181,7 +183,7 @@ function printResult(
     result.status === 0
       ? "PASS"
       : result.status === "timeout"
-        ? `FAIL: no exit in ${PROBE_TIMEOUT_MS / 1000}s, killed`
+        ? `FAIL: no exit in ${timeoutMs(job.name) / 1000}s, killed`
         : "FAIL";
   console.log(`=== ${verdict} ${job.label} (${seconds}s)`);
 }

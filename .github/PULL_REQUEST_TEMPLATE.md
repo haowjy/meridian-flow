@@ -53,7 +53,9 @@
 
 ## Benchmarks
 
-<!-- Every writer-facing path whose speed this PR could change: opening a
+<!-- Run matching pnpm test:probes <bench> scenarios back to back on one machine,
+     alternating before/after (A/B/A/B). See tools/qa/probes/README.md.
+     Every writer-facing path whose speed this PR could change: opening a
      project or chat, a turn, a tool call, document load or save, a route.
      State the machine, workload, commits and method (runs, warm or cold,
      statistic) once above the table, and give a range when runs vary. A count
