@@ -165,7 +165,8 @@ function TokenList({
               key={key}
               data-token={name}
               className={cn(
-                "inline-flex h-6 items-center gap-0.5 rounded-md pl-2 pr-0.5 text-[0.8125rem] max-md:min-h-11 max-md:pl-3 max-md:pr-1 coarse:min-h-11 coarse:pl-3 coarse:pr-1",
+                "inline-flex h-6 items-center gap-0.5 rounded-md pl-2 text-[0.8125rem] max-md:min-h-11 max-md:pl-3 coarse:min-h-11 coarse:pl-3",
+                editable ? "pr-0.5 max-md:pr-1 coarse:pr-1" : "pr-2 max-md:pr-3 coarse:pr-3",
                 severity === "error"
                   ? "bg-destructive-tint text-destructive ring-1 ring-inset ring-destructive-border"
                   : severity === "warning"
@@ -185,63 +186,66 @@ function TokenList({
               ) : (
                 <span title={description || undefined}>{name}</span>
               )}
-              <ResponsiveActionMenu
-                title={name}
-                disabled={!editable || held}
-                items={menuItems}
-                trigger={
-                  <button
-                    type="button"
-                    disabled={!editable}
-                    aria-label={t`${name}: more`}
-                    className="focus-ring grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-9 coarse:size-9"
-                  >
-                    <ChevronDown aria-hidden className="size-3" />
-                  </button>
-                }
-              />
+              {editable ? (
+                <ResponsiveActionMenu
+                  title={name}
+                  disabled={held}
+                  items={menuItems}
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={t`${name}: more`}
+                      className="focus-ring grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-9 coarse:size-9"
+                    >
+                      <ChevronDown aria-hidden className="size-3" />
+                    </button>
+                  }
+                />
+              ) : null}
             </span>
           );
         })}
 
-        <ResponsivePicker
-          title={pickerTitle}
-          open={pickerOpen}
-          onOpenChange={setPickerOpen}
-          trigger={
-            <button
-              type="button"
-              disabled={!editable || held}
-              className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-            >
-              <Plus aria-hidden className="size-3" />
-              <span>{addLabel}</span>
-            </button>
-          }
-        >
-          {pickableEntries.length === 0 ? (
-            <ListLine density="menu">
-              <Trans>Everything here is already listed.</Trans>
-            </ListLine>
-          ) : (
-            <ul className="flex flex-col">
-              {pickableEntries.map((entry) => (
-                <li key={entry.slug}>
-                  <ListRow
-                    density="menu"
-                    title={entry.slug}
-                    detail={entry.description || undefined}
-                    trailing={entry.unsaved ? <LabelNote>{t`Unsaved`}</LabelNote> : undefined}
-                    onOpen={() => {
-                      setPickerOpen(false);
-                      onAdd(entry.slug);
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </ResponsivePicker>
+        {editable ? (
+          <ResponsivePicker
+            title={pickerTitle}
+            open={pickerOpen}
+            onOpenChange={setPickerOpen}
+            trigger={
+              <button
+                type="button"
+                disabled={held}
+                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
+              >
+                <Plus aria-hidden className="size-3" />
+                <span>{addLabel}</span>
+              </button>
+            }
+          >
+            {pickableEntries.length === 0 ? (
+              <ListLine density="menu">
+                <Trans>Everything here is already listed.</Trans>
+              </ListLine>
+            ) : (
+              <ul className="flex flex-col">
+                {pickableEntries.map((entry) => (
+                  <li key={entry.slug}>
+                    <ListRow
+                      density="menu"
+                      title={entry.slug}
+                      detail={entry.description || undefined}
+                      trailing={entry.unsaved ? <LabelNote>{t`Unsaved`}</LabelNote> : undefined}
+                      onOpen={() => {
+                        setPickerOpen(false);
+                        onAdd(entry.slug);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </ResponsivePicker>
+        ) : null}
       </div>
       <FieldFindings findings={groupFindings} />
     </div>

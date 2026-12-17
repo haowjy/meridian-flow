@@ -42,7 +42,7 @@ const threadList: { current: ThreadListItem[] } = {
 const controller = { draftId: "" };
 
 vi.mock("@/features/draft-review/DraftReviewProvider", () => ({
-  useDraftReview: () => ({
+  useOptionalDraftReview: () => ({
     controller,
     fileForDocument: () => null,
   }),

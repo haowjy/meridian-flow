@@ -185,6 +185,7 @@ export function PropertyInlineRow({
   label,
   labelHtmlFor,
   fieldId,
+  interactive = true,
   findings,
   flowUse,
   ignoredTooltip,
@@ -199,6 +200,7 @@ export function PropertyInlineRow({
   label: ReactNode;
   labelHtmlFor?: string;
   fieldId: string;
+  interactive?: boolean;
   findings?: readonly AgentFinding[];
   flowUse?: FlowUse;
   ignoredTooltip?: string;
@@ -216,6 +218,7 @@ export function PropertyInlineRow({
       label={label}
       labelHtmlFor={labelHtmlFor}
       fieldId={fieldId}
+      interactive={interactive}
       statusMark={buildStatusMark(flowUse, ignoredTooltip, unknownMark)}
       trailing={trailing}
       footer={<FieldFindings findings={findings} className="px-1.5 pb-1" />}

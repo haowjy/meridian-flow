@@ -30,6 +30,7 @@ export function useEditorComments({
   draftId,
   holderUri,
   active,
+  enabled = true,
   roomHydrated,
   schemaType,
   hasReferences,
@@ -42,6 +43,7 @@ export function useEditorComments({
   draftId: string | null;
   holderUri: string | null;
   active: boolean;
+  enabled?: boolean;
   roomHydrated: boolean;
   schemaType: string;
   hasReferences: boolean;
@@ -51,7 +53,8 @@ export function useEditorComments({
     [projectId, documentId, draftId],
   );
   const isDocument = schemaType === "document" && Boolean(projectId);
-  const hasCommentSurface = isDocument && classifyDocumentKind(holderUri ?? "") !== "comment";
+  const hasCommentSurface =
+    enabled && isDocument && classifyDocumentKind(holderUri ?? "") !== "comment";
   const { canCommentSpace } = useSpaceRole(scope.projectId);
   const canComment = hasCommentSurface && canCommentSpace;
   const comments = useDocumentComments(scope, hasCommentSurface && active);

@@ -247,15 +247,17 @@ export function AgentToolsField({
                   )}
                 </fieldset>
 
-                <button
-                  type="button"
-                  disabled={!editable || held}
-                  aria-label={t`Remove the rule for ${key}`}
-                  onClick={() => removeRule(key)}
-                  className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-11 max-md:opacity-100 coarse:size-11 coarse:opacity-100"
-                >
-                  <X aria-hidden className="size-3.5" />
-                </button>
+                {editable ? (
+                  <button
+                    type="button"
+                    disabled={held}
+                    aria-label={t`Remove the rule for ${key}`}
+                    onClick={() => removeRule(key)}
+                    className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-11 max-md:opacity-100 coarse:size-11 coarse:opacity-100"
+                  >
+                    <X aria-hidden className="size-3.5" />
+                  </button>
+                ) : null}
               </div>
               <FieldFindings findings={rowFindings} className="mb-1" />
             </div>
@@ -268,94 +270,96 @@ export function AgentToolsField({
           </p>
         ) : null}
 
-        <div className="mt-1 flex items-center">
-          <ResponsivePicker
-            title={t`Add tool rule`}
-            open={pickerOpen}
-            onOpenChange={(next) => {
-              setPickerOpen(next);
-              if (next) {
-                setDraftRule("");
-                setRuleError(null);
-              }
-            }}
-            trigger={
-              <button
-                type="button"
-                disabled={!editable || held}
-                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-              >
-                <Plus aria-hidden className="size-3" />
-                <span>
-                  <Trans>Add rule</Trans>
-                </span>
-              </button>
-            }
-          >
-            <form
-              className="flex shrink-0 flex-col gap-1.5 px-1 pb-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                addRule("deny");
-              }}
-            >
-              <Input
-                aria-label={t`Tool or scoped rule`}
-                aria-invalid={ruleError ? true : undefined}
-                value={draftRule}
-                onChange={(event) => {
-                  setDraftRule(event.target.value);
+        {editable ? (
+          <div className="mt-1 flex items-center">
+            <ResponsivePicker
+              title={t`Add tool rule`}
+              open={pickerOpen}
+              onOpenChange={(next) => {
+                setPickerOpen(next);
+                if (next) {
+                  setDraftRule("");
                   setRuleError(null);
-                }}
-                spellCheck={false}
-                autoCapitalize="none"
-                autoComplete="off"
-                placeholder="bash(git push *)"
-                className="font-mono"
-              />
-              {ruleError ? (
-                <p role="alert" className="text-xs text-destructive">
-                  {ruleError}
-                </p>
-              ) : null}
-              <div className="flex justify-end gap-1.5">
-                <Button
+                }
+              }}
+              trigger={
+                <button
                   type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!draftRule.trim()}
-                  onClick={() => addRule("allow")}
+                  disabled={held}
+                  className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
                 >
-                  <Trans>Allow</Trans>
-                </Button>
-                <Button type="submit" size="sm" disabled={!draftRule.trim()}>
-                  <Trans>Deny</Trans>
-                </Button>
-              </div>
-            </form>
-            {pickableTools.length === 0 ? (
-              <ListLine density="menu">
-                <Trans>Every tool already has a rule.</Trans>
-              </ListLine>
-            ) : (
-              <ul className="flex flex-col">
-                {pickableTools.map((option) => (
-                  <li key={option.key}>
-                    <ListRow
-                      density="menu"
-                      title={option.label}
-                      detail={option.detail}
-                      onOpen={() => {
-                        setDraftRule(option.key);
-                        setRuleError(null);
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </ResponsivePicker>
-        </div>
+                  <Plus aria-hidden className="size-3" />
+                  <span>
+                    <Trans>Add rule</Trans>
+                  </span>
+                </button>
+              }
+            >
+              <form
+                className="flex shrink-0 flex-col gap-1.5 px-1 pb-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addRule("deny");
+                }}
+              >
+                <Input
+                  aria-label={t`Tool or scoped rule`}
+                  aria-invalid={ruleError ? true : undefined}
+                  value={draftRule}
+                  onChange={(event) => {
+                    setDraftRule(event.target.value);
+                    setRuleError(null);
+                  }}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  placeholder="bash(git push *)"
+                  className="font-mono"
+                />
+                {ruleError ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {ruleError}
+                  </p>
+                ) : null}
+                <div className="flex justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!draftRule.trim()}
+                    onClick={() => addRule("allow")}
+                  >
+                    <Trans>Allow</Trans>
+                  </Button>
+                  <Button type="submit" size="sm" disabled={!draftRule.trim()}>
+                    <Trans>Deny</Trans>
+                  </Button>
+                </div>
+              </form>
+              {pickableTools.length === 0 ? (
+                <ListLine density="menu">
+                  <Trans>Every tool already has a rule.</Trans>
+                </ListLine>
+              ) : (
+                <ul className="flex flex-col">
+                  {pickableTools.map((option) => (
+                    <li key={option.key}>
+                      <ListRow
+                        density="menu"
+                        title={option.label}
+                        detail={option.detail}
+                        onOpen={() => {
+                          setDraftRule(option.key);
+                          setRuleError(null);
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </ResponsivePicker>
+          </div>
+        ) : null}
 
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
