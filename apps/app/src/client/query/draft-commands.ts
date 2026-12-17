@@ -6,7 +6,12 @@ import type {
   HttpRequest,
 } from "@meridian/command-driver";
 import { type DraftId, newDraftId, type WorkId } from "@meridian/contracts";
-import type { DraftCommandResult, SetChatDraftResult, WorkDraft } from "@meridian/contracts/drafts";
+import type {
+  DraftCommandResult,
+  SetChatDraftResult,
+  WorkDraft,
+  WorkDraftsResponse,
+} from "@meridian/contracts/drafts";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import type { Work, WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -184,6 +189,16 @@ export function workDraftsQueryOptions(projectId: string, workId: string) {
     queryFn: () => listWorkDrafts(workId),
     ...HINT_BACKED_QUERY,
   };
+}
+
+export function cachedWorkDrafts(
+  queryClient: QueryClient,
+  projectId: string,
+  workId: string,
+): readonly WorkDraft[] | undefined {
+  return queryClient.getQueryData<WorkDraftsResponse>(
+    projectQueryKeys.workDrafts(projectId, workId),
+  )?.drafts;
 }
 
 export function projectWorkDrafts(

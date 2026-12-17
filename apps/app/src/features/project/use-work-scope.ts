@@ -52,7 +52,12 @@ export function useWorkScope(projectId: string) {
       if (id === workId) return;
       const state = workStateIn(works, id);
       const work = state.kind !== "unknown" && !state.work.isNoWork ? state.work : null;
-      enterScope(queryClient, accountId, projectId, work?.draftId ?? null);
+      enterScope(
+        queryClient,
+        accountId,
+        projectId,
+        work?.draftId ? { workId: work.id, draftId: work.draftId } : null,
+      );
       writeTreeVersionChoice(
         accountId,
         projectId,
@@ -99,7 +104,7 @@ export function useShowWorkDraft(projectId: string) {
     (target: ShownWorkDraft) => {
       if (target.workId === work?.id && target.draftId === shownId)
         followSidebarVersion(accountId, projectId, target.draftId);
-      else enterScope(queryClient, accountId, projectId, target.draftId);
+      else enterScope(queryClient, accountId, projectId, target);
       writeShownWorkDraft(accountId, projectId, target);
       writeTreeVersionChoice(accountId, projectId, "draft");
       writeProjectScope(accountId, projectId, target.workId);
