@@ -68,7 +68,7 @@ describe("renderWorkResult", () => {
       { command: "list", archived: true },
     );
     expect(autoApply).toContain("No archived Works.");
-    expect(autoApply).toContain("Current Work: None · Write target: auto-apply (edits land live)");
+    expect(autoApply).toContain("Current Work: None · Write target: Auto-apply (edits land live)");
   });
 });
 

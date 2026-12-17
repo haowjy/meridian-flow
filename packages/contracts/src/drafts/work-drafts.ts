@@ -77,7 +77,7 @@ export function matchDraftReference<D extends Pick<WorkDraft, "id" | "number" | 
 }
 
 export function noWorkDraftsMessage(subject: string): string {
-  return `No Work has no drafts; ${subject} writes straight to the text (auto-apply).`;
+  return `No Work has no drafts; ${subject} uses Auto-apply (edits land live).`;
 }
 
 export function ambiguousDraftMessage(

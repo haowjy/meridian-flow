@@ -1,4 +1,4 @@
-import { modelDraftLabel } from "@meridian/contracts/drafts";
+import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
@@ -175,24 +175,129 @@ async function archiving(deps: ToolWiringDeps, work: Work, archived: boolean) {
   );
 }
 
+interface TargetPlacement {
+  workId: string | null;
+  workHandle: string | null;
+  workName: string;
+  archived: boolean;
+  draftId: string | null;
+  draftLabel: string | null;
+  targetLabel: string;
+  drafts: WorkDraft[];
+}
+
+interface ReplyTargets {
+  applies: "immediate" | "next_reply";
+  current: TargetPlacement;
+  next: TargetPlacement | null;
+  nextReply?: string;
+  pinnedTarget?: string;
+}
+
+function formatTargetSummary(target: TargetPlacement, includeWork: boolean): string {
+  if (!includeWork) return target.targetLabel;
+  const work = target.workHandle
+    ? `${JSON.stringify(target.workName)} (${target.workHandle})`
+    : "No Work";
+  return `${work}, ${target.targetLabel}`;
+}
+
+async function resolveReplyTargets(
+  deps: ToolWiringDeps,
+  thread: Thread,
+  ctx: ToolHandlerContext,
+  nextOverride?: { workId: string | null; draftId: string | null },
+  knownWorks?: readonly Work[],
+): Promise<ReplyTargets> {
+  const applies = ctx.writeTargetApplies ?? "next_reply";
+  const workCache = new Map<string, Work | null>((knownWorks ?? []).map((work) => [work.id, work]));
+  const draftsCache = new Map<string, WorkDraft[]>();
+
+  async function loadWork(workId: string | null): Promise<Work | null> {
+    if (!workId) return null;
+    if (workCache.has(workId)) return workCache.get(workId) ?? null;
+    const work = await deps.works.findById(workId);
+    workCache.set(workId, work);
+    return work;
+  }
+
+  async function loadDrafts(workId: string): Promise<WorkDraft[]> {
+    const cached = draftsCache.get(workId);
+    if (cached) return cached;
+    const drafts = await deps.drafts.workDrafts.list(workId, thread.userId);
+    draftsCache.set(workId, drafts);
+    return drafts;
+  }
+
+  async function resolvePlacement(raw: {
+    workId: string | null;
+    draftId: string | null;
+  }): Promise<TargetPlacement> {
+    const work = await loadWork(raw.workId);
+    if (!work || work.isNoWork) {
+      return {
+        workId: null,
+        workHandle: null,
+        workName: "No Work",
+        archived: false,
+        draftId: null,
+        draftLabel: null,
+        targetLabel: "Auto-apply",
+        drafts: [],
+      };
+    }
+    const drafts = await loadDrafts(work.id);
+    const matched = raw.draftId ? (drafts.find((draft) => draft.id === raw.draftId) ?? null) : null;
+    const draftLabel = raw.draftId ? (matched ? modelDraftLabel(matched) : "Draft") : null;
+    return {
+      workId: work.id,
+      workHandle: work.handle,
+      workName: work.name,
+      archived: work.archivedAt !== null,
+      draftId: raw.draftId,
+      draftLabel,
+      targetLabel: draftLabel ?? "Auto-apply",
+      drafts,
+    };
+  }
+
+  const liveRaw = nextOverride ?? { workId: thread.workId, draftId: thread.draftId };
+  if (applies === "immediate" || !ctx.workBinding) {
+    const current = await resolvePlacement(liveRaw);
+    return { applies, current, next: null };
+  }
+
+  const current = await resolvePlacement({
+    workId: ctx.workBinding.workId,
+    draftId: ctx.workBinding.draftId,
+  });
+  const live = await resolvePlacement(liveRaw);
+  if (current.workId === live.workId && current.draftId === live.draftId) {
+    return { applies, current, next: null };
+  }
+  const workChanged = current.workId !== live.workId;
+  return {
+    applies,
+    current,
+    next: live,
+    nextReply: formatTargetSummary(live, workChanged),
+    pinnedTarget: formatTargetSummary(current, workChanged),
+  };
+}
+
 const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
-  async list(deps, thread, command) {
+  async list(deps, thread, command, ctx) {
     const works = await deps.works.listByProject(thread.projectId, {
       lifecycle: command.archived ? "archived" : "active",
     });
-    const currentWork =
-      works.find((work) => work.id === thread.workId) ??
-      (thread.workId ? await deps.works.findById(thread.workId) : null);
-    const currentDrafts =
-      currentWork && !currentWork.isNoWork ? await deps.drafts.workDrafts.list(currentWork.id) : [];
-    const currentDraft = thread.draftId
-      ? (currentDrafts.find((draft) => draft.id === thread.draftId) ?? null)
-      : null;
+    const targets = await resolveReplyTargets(deps, thread, ctx, undefined, works);
     return {
       works: works.map(modelWork),
-      currentDraftLabels: currentDrafts.map(modelDraftLabel),
-      currentWorkHandle: currentWork?.handle ?? null,
-      targetLabel: currentDraft ? modelDraftLabel(currentDraft) : null,
+      currentDraftLabels: targets.current.drafts.map(modelDraftLabel),
+      currentWorkHandle: targets.current.workHandle,
+      targetLabel: targets.current.draftLabel,
+      archived: targets.current.archived,
+      ...(targets.nextReply ? { nextReply: targets.nextReply } : {}),
     };
   },
   async create(deps, thread, command) {
@@ -273,58 +378,63 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       },
     };
   },
-  async switch(deps, thread, { work }) {
+  async switch(deps, thread, { work }, ctx) {
     const selection = work && work !== "none" ? { workHandle: work } : { workId: null };
     const { workId, draftId, previousWorkId } = await deps.threadWorks.setPlacement(
       thread.id,
       thread.projectId,
       selection,
     );
-    const [current, drafts] = workId
-      ? await Promise.all([deps.works.findById(workId), deps.drafts.workDrafts.list(workId)])
-      : [null, []];
-    const activeDraft = draftId ? (drafts.find((draft) => draft.id === draftId) ?? null) : null;
+    const targets = await resolveReplyTargets(deps, thread, ctx, { workId, draftId });
+    const destination = targets.next ?? targets.current;
     return {
-      handle: current?.handle ?? null,
-      name: current?.name ?? "No Work",
+      handle: destination.workHandle,
+      name: destination.workName,
       changed: workId !== previousWorkId,
-      targetLabel: activeDraft ? modelDraftLabel(activeDraft) : null,
-      draftLabels: drafts.map(modelDraftLabel),
+      targetLabel: destination.draftLabel,
+      archived: destination.archived,
+      draftLabels: destination.drafts.map(modelDraftLabel),
+      applies: targets.applies,
+      ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
     };
   },
-  async drafts(deps, thread) {
-    const currentWork = thread.workId ? await deps.works.findById(thread.workId) : null;
-    if (!currentWork || currentWork.isNoWork) {
+  async drafts(deps, thread, _command, ctx) {
+    const targets = await resolveReplyTargets(deps, thread, ctx);
+    const { current } = targets;
+    if (current.workId === null) {
       return {
         noWork: true,
         drafts: [],
         currentDraftId: null,
         targetLabel: null,
+        ...(targets.nextReply ? { nextReply: targets.nextReply } : {}),
       };
     }
-    const drafts = await deps.drafts.workDrafts.list(currentWork.id, thread.userId);
-    const currentDraft = thread.draftId
-      ? (drafts.find((draft) => draft.id === thread.draftId) ?? null)
-      : null;
     return {
       noWork: false,
-      workHandle: currentWork.handle,
-      workName: currentWork.name,
-      currentDraftId: thread.draftId,
-      targetLabel: currentDraft ? modelDraftLabel(currentDraft) : null,
-      drafts: drafts.map((draft) => ({
+      workHandle: current.workHandle,
+      workName: current.workName,
+      currentDraftId: current.draftId,
+      targetLabel: current.draftLabel,
+      archived: current.archived,
+      ...(targets.nextReply ? { nextReply: targets.nextReply } : {}),
+      drafts: current.drafts.map((draft) => ({
         id: draft.id,
         number: draft.number,
         name: draft.name,
         label: modelDraftLabel(draft),
         pendingDocumentCount: draft.pendingDocumentCount,
         pendingFolderCount: draft.pendingFolderCount,
-        current: draft.id === thread.draftId,
+        current: draft.id === current.draftId,
       })),
     };
   },
   async write_into(deps, thread, { target }, ctx) {
     const applies = ctx.writeTargetApplies ?? "next_reply";
+    const liveWork = thread.workId ? await deps.works.findById(thread.workId) : null;
+    if (liveWork?.archivedAt) {
+      return { outcome: "archived" };
+    }
     const normalized = String(target).trim().toLowerCase();
     if (
       normalized === "auto" ||
@@ -333,19 +443,28 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       normalized === "direct"
     ) {
       if (thread.draftId === null) {
+        const targets = await resolveReplyTargets(deps, thread, ctx);
         return {
           outcome: "unchanged",
           draftId: null,
           targetLabel: "Auto-apply",
           applies,
+          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
         };
       }
-      await deps.threadWorks.setPlacement(thread.id, thread.projectId, { draftId: null });
+      const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
+        draftId: null,
+      });
+      const targets = await resolveReplyTargets(deps, thread, ctx, {
+        workId: placed.workId,
+        draftId: placed.draftId,
+      });
       return {
         outcome: "switched",
         draftId: null,
         targetLabel: "Auto-apply",
         applies,
+        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
       };
     }
     const effectiveReference =
@@ -362,8 +481,26 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       reference: effectiveReference,
     });
     if (resolved.kind === "no_work") {
-      return { outcome: "no_work" };
+      const targets = await resolveReplyTargets(deps, thread, ctx);
+      return {
+        outcome: "no_work",
+        applies,
+        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+      };
     }
+    const workMovedResult = async (placed: { workId: string | null; draftId: string | null }) => {
+      const targets = await resolveReplyTargets(deps, thread, ctx, placed);
+      const destination = targets.next ?? targets.current;
+      return {
+        outcome: "work_moved",
+        workHandle: destination.workHandle,
+        workName: destination.workName,
+        currentTargetLabel: destination.targetLabel,
+        draftLabels: destination.drafts.map(modelDraftLabel),
+        applies,
+        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+      };
+    };
     if (resolved.kind === "fresh") {
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
         workId: thread.workId,
@@ -371,14 +508,16 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         create: true,
         userId: thread.userId,
       });
-      if (placed.workId === null) return { outcome: "no_work" };
-      if (placed.workId !== thread.workId) {
-        const currentDrafts = await deps.drafts.workDrafts.list(placed.workId, thread.userId);
-        const current = currentDrafts.find((draft) => draft.id === placed.draftId);
+      if (placed.workId === null) {
+        const targets = await resolveReplyTargets(deps, thread, ctx, placed);
         return {
-          outcome: "work_moved",
-          currentTargetLabel: current ? modelDraftLabel(current) : "Auto-apply",
+          outcome: "no_work",
+          applies,
+          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
         };
+      }
+      if (placed.workId !== thread.workId) {
+        return workMovedResult(placed);
       }
       const created = placed.draft;
       if (!created || placed.draftId !== created.id) {
@@ -387,36 +526,45 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
         };
       }
+      const targets = await resolveReplyTargets(deps, thread, ctx, {
+        workId: placed.workId,
+        draftId: created.id,
+      });
       return {
         outcome: "created",
         draftId: created.id,
         draftNumber: created.number,
         targetLabel: modelDraftLabel(created),
         applies,
+        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
       };
     }
     if (resolved.kind === "matched") {
       if (resolved.draft.id === thread.draftId) {
+        const targets = await resolveReplyTargets(deps, thread, ctx);
         return {
           outcome: "unchanged",
           draftId: resolved.draft.id,
           draftNumber: resolved.draft.number,
           targetLabel: resolved.draftLabel,
           applies,
+          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
         };
       }
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
         draftId: resolved.draft.id,
       });
       if (placed.draftId !== resolved.draft.id) {
-        if (placed.workId === null) return { outcome: "no_work" };
-        if (placed.workId !== thread.workId) {
-          const currentDrafts = await deps.drafts.workDrafts.list(placed.workId, thread.userId);
-          const current = currentDrafts.find((draft) => draft.id === placed.draftId);
+        if (placed.workId === null) {
+          const targets = await resolveReplyTargets(deps, thread, ctx, placed);
           return {
-            outcome: "work_moved",
-            currentTargetLabel: current ? modelDraftLabel(current) : "Auto-apply",
+            outcome: "no_work",
+            applies,
+            ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
           };
+        }
+        if (placed.workId !== thread.workId) {
+          return workMovedResult(placed);
         }
         const work = thread.workId ? await deps.works.findById(thread.workId) : null;
         if (work?.archivedAt) {
@@ -425,30 +573,39 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
             currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
           };
         }
-        const remaining = thread.workId
-          ? (await deps.drafts.workDrafts.list(thread.workId, thread.userId)).map(modelDraftLabel)
-          : [];
+        const targets = await resolveReplyTargets(deps, thread, ctx, placed);
+        const destination = targets.next ?? targets.current;
         return {
           outcome: "not_found",
           requested: String(target),
-          currentTargetLabel: "Auto-apply",
-          draftLabels: remaining,
+          currentTargetLabel: destination.targetLabel,
+          draftLabels: destination.drafts.map(modelDraftLabel),
+          applies,
+          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
         };
       }
+      const targets = await resolveReplyTargets(deps, thread, ctx, {
+        workId: placed.workId,
+        draftId: resolved.draft.id,
+      });
       return {
         outcome: "switched",
         draftId: resolved.draft.id,
         draftNumber: resolved.draft.number,
         targetLabel: resolved.draftLabel,
         applies,
+        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
       };
     }
+    const targets = await resolveReplyTargets(deps, thread, ctx);
     if (resolved.kind === "ambiguous") {
       return {
         outcome: "ambiguous",
         requested: resolved.requested,
         matches: resolved.matches,
         currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
+        applies,
+        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
       };
     }
     return {
@@ -456,6 +613,8 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       requested: resolved.requested,
       currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
       draftLabels: resolved.draftLabels,
+      applies,
+      ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
     };
   },
 };

@@ -104,11 +104,13 @@ export function formatDividerDraftLabel(
 
 export function writeTargetLine(draftLabel: string | null, archived = false): string {
   if (archived) {
-    return `Write target: ${draftLabel ?? "auto-apply"} (this Work is archived: edits wait for review in its draft and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)`;
+    return draftLabel
+      ? `Write target: ${draftLabel} (this Work is archived: edits wait for review in this draft and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)`
+      : "Write target: Auto-apply, diverted to a draft while this Work is archived (edits wait for review and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)";
   }
   return draftLabel
     ? `Write target: ${draftLabel} (edits wait in this draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)`
-    : "Write target: auto-apply (edits land live)";
+    : "Write target: Auto-apply (edits land live)";
 }
 
 function dirAddress(address: string): string {

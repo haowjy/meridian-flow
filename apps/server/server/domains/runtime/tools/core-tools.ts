@@ -98,10 +98,10 @@ const WORK_FIELDS = {
   archive: { required: ["work"], note: "chats continue; blocks switching to it" },
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files" },
-  switch: { optional: ["work"], note: "omit, null or none for no current Work" },
+  switch: { optional: ["work"], note: 'omit or "none" for No Work; lands on Auto-apply' },
   write_into: {
     required: ["target"],
-    note: '"auto" (auto-apply), "new" (new draft), or a draft number/name',
+    note: '"auto" (Auto-apply), "new" (new draft), or a draft number/name',
   },
   drafts: { optional: [], note: "list drafts in the current Work" },
 } as const;
@@ -134,7 +134,7 @@ const WorkInputSchema = z.strictObject({
     "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
   ),
   target: DraftRefSchema.optional().describe(
-    'Write target for this chat: "auto" (auto-apply), "new" (new draft), draft number (e.g. "2" or "Draft 2"), or unique draft name. Required for write_into.',
+    'Write target for this chat: "auto" (Auto-apply), "new" (new draft), draft number (e.g. "2" or "Draft 2"), or unique draft name. Required for write_into.',
   ),
   archived: z.boolean().optional().describe("List archived instead of active."),
   verbose: z.boolean().optional().describe("Add dates."),
@@ -494,7 +494,8 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "work",
-        description: "Manage the project's Works and set this chat's current Work.",
+        description:
+          "Manage this Space's Works, drafts, and this chat's write target. In a chat, switch and write_into take effect from the next reply.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
       input: WorkCommandSchema,

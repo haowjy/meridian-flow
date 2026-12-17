@@ -466,7 +466,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(openA.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
     expect(openB.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
     expect(openA.chat).not.toBe(openB.chat);
-    expect(openA.workspace).toContain("Write target: auto-apply");
+    expect(openA.workspace).toContain("Write target: Auto-apply");
 
     // Leading "@" on ref and full UUID prefixes (with or without hyphens) resolve cleanly
     const [prefixA, refA] = openA.chat.split(":") as [string, string];
@@ -504,7 +504,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       command: "list",
     });
     expect(listB.isError).toBe(false);
-    expect(listB.text).toContain("Current Work: None · Write target: auto-apply");
+    expect(listB.text).toContain("Current Work: None · Write target: Auto-apply");
 
     const threadA = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },

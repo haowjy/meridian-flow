@@ -107,7 +107,7 @@ export function returnedWriteResult(
           ? "Waiting for review in the deleted chat. Restore it to review the change."
           : `Saved in the deleted chat’s ${place}. Restore the chat from Trash to see the change.`;
       case "draft_deleted":
-        return "Saved to the deleted draft (restore it to review).";
+        return "Saved to the deleted draft; the writer can restore it to review.";
       case "purged":
         return "The draft is gone. The change could not be kept.";
       case "block_gone":

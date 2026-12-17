@@ -44,8 +44,8 @@ export function workHistorySummary(input: JsonObject, result: JsonValue): string
       : null;
     if (drafts) return `${drafts.length} ${drafts.length === 1 ? "draft" : "drafts"}`;
   }
-  if (input.command === "draft") {
-    const label = object(result)?.draftLabel;
+  if (input.command === "write_into") {
+    const label = object(result)?.targetLabel;
     return typeof label === "string" ? label : undefined;
   }
   if (input.command !== "create" && input.command !== "switch") return undefined;

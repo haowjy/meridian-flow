@@ -201,7 +201,7 @@ function statusLine(result: AgentEditResultV1): string {
 function pendingLine(result: AgentEditResultV1): string[] {
   if (!result.tree?.firstDrafted || result.destination !== "draft") return [];
   return [
-    "not applied yet: tree changes in this chat's draft stay out of live until the user applies them.",
+    "not applied yet: tree changes in this chat's draft stay out of live until the writer applies them.",
   ];
 }
 

@@ -69,7 +69,7 @@ export const SpawnInputSchema = z
       )
       .optional(),
     draft: DraftRefSchema.optional().describe(
-      'Draft in your current Work: number (e.g. "2" or "Draft 2"), unique draft name, or "new" for a fresh draft. Omit to use your current draft.',
+      'Write target in your current Work: "auto" (Auto-apply), "new" (new draft), draft number (e.g. "2" or "Draft 2"), or unique draft name. Omit to inherit your current write target.',
     ),
     prompt: z.string().min(1).describe("The child's task."),
     name: z

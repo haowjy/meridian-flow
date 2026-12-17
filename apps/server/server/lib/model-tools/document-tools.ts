@@ -858,9 +858,11 @@ function markKeptWrite(value: unknown, why: ClosedOwnerWhy | null): unknown {
   if (!why || isErrorOutput(value) || returnedOf(value)) return value;
   const answer = value as { output?: AgentEditResultV1 };
   if (!answer.output || answer.output.unchanged === true) return value;
+  const isScratch = parseToolAddress(answer.output.path ?? "")?.mount.kind === "scratch";
+  if (why === "draft_deleted" && isScratch) return value;
   const { message, returned } =
     returnedWriteResult(why, {
-      scratch: parseToolAddress(answer.output.path ?? "")?.mount.kind === "scratch",
+      scratch: isScratch,
       review: answer.output.destination === "draft",
     }).model ?? {};
   return {
