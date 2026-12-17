@@ -30,18 +30,11 @@ export type ClosedTabsPort = {
   close(projectId: string, documentIds: readonly string[]): void;
 };
 
-export type RemovalCommand =
-  | Readonly<{
-      kind: "gone";
-      projectId: string;
-      documentId: string;
-      closeMain?: boolean;
-    }>
-  | Readonly<{
-      kind: "back";
-      projectId: string;
-      documentId: string;
-    }>;
+export type RemovalCommand = Readonly<{
+  kind: "trashed" | "gone" | "back";
+  projectId: string;
+  documentId: string;
+}>;
 
 export type ContextRemovalLifetimeLease = {
   suspend(): void;
@@ -54,7 +47,7 @@ export class ContextRemovalCoordinator {
   private readonly presented: PresentedPort;
   private readonly copies: Pick<DocumentSessionRegistryPort, "clearLocalCopy"> | null;
   private readonly tabs: ClosedTabsPort | null;
-  private readonly gone = new Set<string>();
+  private readonly gone = new Map<string, "trashed" | "gone">();
   private readonly goingBack = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private disposed = false;
@@ -139,36 +132,37 @@ export class ContextRemovalCoordinator {
     if (this.unavailable()) return;
     for (const projectId of new Set(commands.map((command) => command.projectId))) {
       const mine = commands.filter((command) => command.projectId === projectId);
-      const key = (command: RemovalCommand) => `${projectId}/${command.documentId}`;
-      const removed = mine.filter(
-        (command): command is Extract<RemovalCommand, { kind: "gone" }> =>
-          command.kind === "gone" && !this.gone.has(key(command)),
-      );
-      for (const command of mine) if (command.kind === "back") this.gone.delete(key(command));
-      if (removed.length > 0) {
-        const closingMain = removed
-          .filter((command) => command.closeMain)
-          .map((command) => command.documentId);
-        const shown = this.presented.mainDocumentId(projectId);
-        if (shown && closingMain.includes(shown) && !this.isGoingBack(projectId, shown)) {
-          this.beginOwnRemoval(projectId, closingMain);
+      const key = (documentId: string) => `${projectId}/${documentId}`;
+      const newlyTrashed: string[] = [];
+      const newlyGone: string[] = [];
+      for (const command of mine) {
+        const id = key(command.documentId);
+        if (command.kind === "back") {
+          this.gone.delete(id);
+        } else if (command.kind === "trashed") {
+          if (!this.gone.has(id)) {
+            this.gone.set(id, "trashed");
+            newlyTrashed.push(command.documentId);
+          }
+        } else if (this.gone.get(id) !== "gone") {
+          this.gone.set(id, "gone");
+          newlyGone.push(command.documentId);
         }
-        this.applyGone(
-          projectId,
-          removed.map((command) => command.documentId),
-        );
       }
+      if (newlyGone.length > 0) {
+        const shown = this.presented.mainDocumentId(projectId);
+        if (shown && newlyGone.includes(shown) && !this.isGoingBack(projectId, shown)) {
+          this.beginOwnRemoval(projectId, newlyGone);
+        }
+      }
+      const toForget = [...newlyTrashed, ...newlyGone];
+      if (toForget.length > 0) this.forget(projectId, toForget);
     }
   }
 
   reconcileInstalledTab(projectId: string, tab: OpenDocument): void {
     if (tab.kind === "new" || !this.gone.has(`${projectId}/${tab.documentId}`)) return;
-    this.applyGone(projectId, [tab.documentId]);
-  }
-
-  private applyGone(projectId: string, documentIds: readonly string[]): void {
-    for (const documentId of documentIds) this.gone.add(`${projectId}/${documentId}`);
-    this.forget(projectId, documentIds);
+    this.forget(projectId, [tab.documentId]);
   }
 
   clearLocalCopies(documentIds: readonly string[]): Promise<unknown> {
