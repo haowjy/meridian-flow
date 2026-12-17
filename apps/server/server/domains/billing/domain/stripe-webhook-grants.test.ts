@@ -34,7 +34,6 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
   const planPrices = billingPlanPriceBindings(
     {
       STRIPE_PRICE_PLAN_STANDARD: "price_standard",
-      STRIPE_PRICE_PLAN_PREMIUM: "price_premium",
     },
     { requireRetired: true },
   );
@@ -134,7 +133,7 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
         metadata: { entryId: "plan_standard" },
       });
     });
-    it("uses the paid invoice line price to resolve subscription grant amount after portal plan changes", async () => {
+    it("uses the paid invoice line price rather than subscription metadata grant amounts", async () => {
       await expect(
         grantFor(
           event("invoice.paid", {
@@ -144,8 +143,8 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
                 subscription: "sub_123",
                 metadata: {
                   userId: "user_sub",
-                  grantMillicredits: "1000000",
-                  entryId: "plan_standard",
+                  grantMillicredits: "999999",
+                  entryId: "plan_stale",
                 },
               },
             },
@@ -154,7 +153,7 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
                 {
                   id: "il_period",
                   period: { start: 1782864000, end: 1785542400 },
-                  pricing: { price_details: { price: "price_premium" } },
+                  pricing: { price_details: { price: "price_standard" } },
                   parent: { subscription_item_details: { subscription: "sub_123" } },
                 },
               ],
@@ -162,8 +161,8 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
           }),
         ),
       ).resolves.toMatchObject({
-        amountMillicredits: "2875000",
-        metadata: { entryId: "plan_premium" },
+        amountMillicredits: "1150000",
+        metadata: { entryId: "plan_standard" },
       });
     });
     it("rejects subscription invoices with unknown Stripe price IDs so Stripe retries", async () => {

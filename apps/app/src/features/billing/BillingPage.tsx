@@ -67,7 +67,7 @@ export function BillingPage() {
   const stripeConfigured = products.data?.stripeConfigured ?? false;
   const entries = products.data?.entries ?? [];
 
-  const planEntries = entries.filter((entry) => entry.kind === "plan");
+  const plan = entries.find((entry) => entry.kind === "plan");
   const extraEntry = entries.find((entry) => entry.kind === "extra-usage");
 
   const checkout = useCreateCheckoutSession({
@@ -83,9 +83,7 @@ export function BillingPage() {
   });
   const checkoutReturn = useCheckoutReturn({ clearReturnParam });
   const subscription = subscriptionQuery.data?.subscription;
-  const currentEntry = subscription
-    ? planEntries.find((entry) => entry.id === subscription.entryId)
-    : undefined;
+  const subscribedToOfferedPlan = Boolean(subscription && plan && subscription.entryId === plan.id);
 
   const request = checkout.variables;
   const pendingEntryId = checkout.isPending ? request?.entryId : undefined;
@@ -129,7 +127,7 @@ export function BillingPage() {
         <section className="space-y-3">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className={role.sectionHeading}>
-              <Trans>Plans</Trans>
+              <Trans>Plan</Trans>
             </h2>
             {products.data && !stripeConfigured ? (
               <p className="text-sm text-muted-foreground">
@@ -137,42 +135,36 @@ export function BillingPage() {
               </p>
             ) : null}
             {products.isError || subscriptionQuery.isError ? (
-              <InlineErrorRow message={<Trans>Couldn’t load plans.</Trans>} onRetry={retryPlans} />
+              <InlineErrorRow message={<Trans>Couldn’t load plan.</Trans>} onRetry={retryPlans} />
             ) : null}
           </div>
-          {subscription && !currentEntry ? (
-            <article className="surface-card p-4">
+          {subscription && !subscribedToOfferedPlan ? (
+            <article className="surface-card p-5">
               <p className="font-medium">
                 <Trans>Your plan</Trans>
               </p>
               <ManagePlan subscription={subscription} />
             </article>
+          ) : plan ? (
+            <PlanCard entry={plan} current={subscribedToOfferedPlan}>
+              {subscription ? (
+                <ManagePlan subscription={subscription} />
+              ) : (
+                <SubscribeButton
+                  entry={plan}
+                  waiting={!subscriptionQuery.isSuccess}
+                  pending={pendingEntryId === plan.id}
+                  errorMessage={errorFor(plan.id)}
+                  onRetry={retry}
+                  onCheckout={(body) => checkout.mutate(body)}
+                />
+              )}
+            </PlanCard>
+          ) : products.data ? (
+            <p className={role.emptyLine}>
+              <Trans>No plan available.</Trans>
+            </p>
           ) : null}
-          <div className="grid gap-3 md:grid-cols-2">
-            {planEntries.map((entry) => (
-              <PlanCard key={entry.id} entry={entry} current={entry === currentEntry}>
-                {subscription ? (
-                  entry === currentEntry ? (
-                    <ManagePlan subscription={subscription} />
-                  ) : null
-                ) : (
-                  <SubscribeButton
-                    entry={entry}
-                    waiting={!subscriptionQuery.isSuccess}
-                    pending={pendingEntryId === entry.id}
-                    errorMessage={errorFor(entry.id)}
-                    onRetry={retry}
-                    onCheckout={(body) => checkout.mutate(body)}
-                  />
-                )}
-              </PlanCard>
-            ))}
-            {products.data && planEntries.length === 0 ? (
-              <p className={role.emptyLine}>
-                <Trans>No plans available.</Trans>
-              </p>
-            ) : null}
-          </div>
         </section>
 
         {extraEntry ? (
@@ -259,10 +251,6 @@ const PLAN_COPY: Record<
     name: msg`Standard`,
     description: msg`Monthly credits for steady serial drafting.`,
   },
-  plan_premium: {
-    name: msg`Premium`,
-    description: msg`Higher monthly credits for long drafting days.`,
-  },
 };
 
 function PlanCard({
@@ -280,31 +268,33 @@ function PlanCard({
   const credits = formatCredits(entry.monthlyCredits);
 
   return (
-    <article className="surface-card flex flex-col gap-4 p-4">
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="font-medium">{_(copy.name)}</p>
-          {current ? (
-            <p className={role.rowSecondary}>
-              <Trans>Current plan</Trans>
-            </p>
-          ) : null}
+    <article className="surface-card flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="flex items-baseline gap-2.5">
+            <p className="font-medium">{_(copy.name)}</p>
+            {current ? (
+              <p className={role.rowSecondary}>
+                <Trans>Current plan</Trans>
+              </p>
+            ) : null}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">{_(copy.description)}</p>
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">{_(copy.description)}</p>
+        <div className="sm:text-right">
+          <p className="text-2xl font-semibold tracking-tight tabular-nums">
+            {entry.interval === "year" ? (
+              <Trans>{price} / year</Trans>
+            ) : (
+              <Trans>{price} / month</Trans>
+            )}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+            <Trans>{credits} monthly credits</Trans>
+          </p>
+        </div>
       </div>
-      <div className="mt-auto">
-        <p className="text-2xl font-semibold tracking-tight">
-          {entry.interval === "year" ? (
-            <Trans>{price} / year</Trans>
-          ) : (
-            <Trans>{price} / month</Trans>
-          )}
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          <Trans>{credits} monthly credits</Trans>
-        </p>
-        {children}
-      </div>
+      <div>{children}</div>
     </article>
   );
 }
@@ -328,7 +318,7 @@ function SubscribeButton({
     <>
       <Button
         type="button"
-        className="mt-3 w-full"
+        className="w-full"
         disabled={!entry.checkoutAvailable || waiting || pending}
         aria-busy={pending || undefined}
         onClick={() => onCheckout(baseCheckoutRequest(entry))}
