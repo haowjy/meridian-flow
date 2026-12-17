@@ -46,7 +46,6 @@ async function readTree(
   return fetched;
 }
 
-type Files = Record<string, string>;
 export function createPackageImporter(deps: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
@@ -90,9 +89,8 @@ export function createPackageImporter(deps: {
       ]);
       const inAccount = account.held.get(source.name)?.record;
       const inSpace = space?.held.get(source.name)?.record;
-      const level = request.keepLevel
-        ? preferred
-        : preferred === "project" && !inSpace && inAccount
+      const level =
+        preferred === "project" && !inSpace && inAccount
           ? "user"
           : preferred === "user" && !inAccount && inSpace && canEditSpace
             ? "project"
@@ -104,7 +102,6 @@ export function createPackageImporter(deps: {
         const { plans } = await planImport(fetcher, budget, target, focus, loadBaseline);
         const [root, ...dependencies] = plans;
         return {
-          plans,
           root,
           dropped,
           dependencies,
@@ -127,7 +124,7 @@ export function createPackageImporter(deps: {
         };
       };
       const primary = await planAt(live);
-      const { plans, root, dropped, dependencies } = primary;
+      const { root, dropped, dependencies } = primary;
       const userSummary = level === "user" ? primary.summary : (await planAt(account)).summary;
       const projectSummary =
         level === "project"
@@ -135,32 +132,18 @@ export function createPackageImporter(deps: {
           : space && canEditSpace
             ? (await planAt(space)).summary
             : undefined;
-      const changes = Object.assign({}, ...plans.map(({ files }) => files)) as typeof root.files;
-      const predicted = new Map<string, Files>();
-      for (const [path, { target }] of Object.entries(changes)) {
-        const slash = path.indexOf("/", "packages/".length);
-        const folder = path.slice(0, slash + 1);
-        const name = folder.slice("packages/".length, -1);
-        let files = predicted.get(name);
-        if (!files) {
-          files = { ...live.byFolder.get(name)?.files };
-          predicted.set(name, files);
-        }
-        if (target !== undefined) files[path.slice(slash + 1)] = target;
-        else delete files[path.slice(slash + 1)];
+      const files = { ...live.byFolder.get(root.folderName)?.files };
+      for (const [path, { target }] of Object.entries(root.files)) {
+        const file = path.slice(root.folder.length);
+        if (target === undefined) delete files[file];
+        else files[file] = target;
       }
-      const filesAt = (name: string) => predicted.get(name) ?? live.byFolder.get(name)?.files ?? {};
-      const { findings, taken } = await previewImport(deps.preview, userId, {
+      const findings = await previewImport(deps.preview, userId, {
         projectId,
         level,
-        folderName: root.folderName,
-        files: filesAt(root.folderName),
-        items: source.items,
+        folder: root.folder,
+        files,
         held: new Set([...live.held.keys(), ...dependencies.map(({ record }) => record.name)]),
-        dependencies: dependencies.map(({ folderName }) => ({
-          folderName,
-          files: filesAt(folderName),
-        })),
       });
       const absent = new Set(dropped.map(({ path }) => path));
       const noted = new Set(source.leftOut.map(({ path }) => path));
@@ -187,7 +170,6 @@ export function createPackageImporter(deps: {
         findings: [...source.translationFindings, ...findings].map((finding) =>
           losesRestriction(finding) ? { ...finding, restrictionLost: true } : finding,
         ),
-        taken,
         dependencies: primary.summary.dependencies,
         levels: {
           user: userSummary,

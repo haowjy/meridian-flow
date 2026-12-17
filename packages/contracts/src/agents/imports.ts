@@ -42,7 +42,6 @@ const projectLevelError = {
 const inspectFields = {
   ...importTargetFields,
   includeTree: z.boolean().optional(),
-  keepLevel: z.boolean().optional(),
 };
 const importFields = {
   ...importTargetFields,
@@ -132,7 +131,6 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
       user: levelTargetSchema,
       project: levelTargetSchema.optional(),
     }),
-    taken: z.array(z.object({ kind: itemSchema.shape.kind, name: z.string() })),
     tree: z
       .object({
         repo: z.string(),

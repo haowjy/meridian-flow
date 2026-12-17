@@ -385,9 +385,6 @@ console.log(
   "project Import kept a hand-made folder, converged on one package, and added the second skill",
 );
 
-const other = await inspect("other");
-assert.ok(other.ok);
-assert.deepEqual(other.taken, [{ kind: "skill", name: "one" }]);
 const homeImports = await Promise.all([
   bring("tagged", tagged, "user", [one]),
   bring("tagged", tagged, "user", [two]),
@@ -530,7 +527,7 @@ const reviewDeps = async (url: string, projectId: string) => {
   const review = await catalog.inspectImport({
     fetcher: tracing,
     userId,
-    request: { projectId, url, level: "project", keepLevel: true },
+    request: { projectId, url, level: "project" },
   });
   assert.ok(review.ok);
   return review;
@@ -577,11 +574,8 @@ const recheckedHome = await catalog.inspectImport({
   request: { url: source("c"), projectId: "empty-project", level: "user" },
 });
 assert.ok(recheckedHome.ok);
-assert.deepEqual(
-  { taken: recheckedHome.taken, dependencies: recheckedHome.dependencies },
-  { taken: [], dependencies: [] },
-);
-console.log("Inspect at the user level excludes its own names and dependencies already there");
+assert.deepEqual(recheckedHome.dependencies, []);
+console.log("Inspect at the user level excludes dependencies already there");
 
 const projectFiles = async (projectId = "dependencies") =>
   (await levelFiles.read({ level: "project", userId, projectId })).files;

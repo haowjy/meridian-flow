@@ -240,7 +240,7 @@ export function setImportUrl(projectId: string, url: string) {
 export async function inspectImportSource(
   projectId: string,
   source: ImportSource,
-  options: { plugin?: string; level?: AgentsLevel; canEditSpace?: boolean } = {},
+  options: { plugin?: string; canEditSpace?: boolean } = {},
 ) {
   const url = "url" in source ? normalizeImportUrl(source.url) : "";
   if ("url" in source && !url) return;
@@ -248,14 +248,13 @@ export async function inspectImportSource(
   const previous =
     current.phase.kind === "review" && source === current.phase.source ? current.phase : undefined;
   const level = resolveImportLevel(
-    options.level ?? previous?.level ?? current.defaultLevel,
+    previous?.level ?? current.defaultLevel,
     projectId,
     options.canEditSpace ?? true,
   );
   const plugin = options.plugin ?? previous?.review.plugin ?? null;
   const fields = {
     level,
-    ...(options.level || (previous && !options.plugin) ? { keepLevel: true } : {}),
     ...(projectId ? { projectId } : {}),
     ...(plugin ? { hint: { plugin } } : {}),
   };
