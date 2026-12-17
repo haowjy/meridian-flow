@@ -338,10 +338,11 @@ function PackageItemRow({
   onSelect: () => void;
 }) {
   const Icon = item.kind === "agent" ? Bot : BookOpen;
+  const hiddenByThisSpace = item.level === "user" && item.hiddenBy === "project";
   const statusNote =
     item.unavailableReasons.length > 0
       ? t`Unavailable`
-      : item.hiddenBy
+      : item.hiddenBy && !hiddenByThisSpace
         ? t`Replaced`
         : item.change
           ? t`Unsaved`
@@ -371,6 +372,11 @@ function PackageItemRow({
           </span>
           {description ? (
             <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{description}</span>
+          ) : null}
+          {hiddenByThisSpace ? (
+            <span className="mt-1 block text-xs text-muted-foreground">
+              <Trans>Hidden here by This Space</Trans>
+            </span>
           ) : null}
         </span>
       </button>
