@@ -13,7 +13,7 @@ import { runDelete } from "./entry-drag/entry-failure";
 
 export function useDeleteContextEntries(
   projectId: string,
-  at: "sidebar" | "tree" | "main" | "packages" = "tree",
+  at: "sidebar" | "tree" | "main" | null = "tree",
   version?: TreeVersion,
   targetProjectId: string = projectId,
 ) {
@@ -28,7 +28,7 @@ export function useDeleteContextEntries(
   return useCallback(
     (entries: readonly DragEntry[]) =>
       runDelete(
-        { projectId, removal, notice: { notices, at: surface } },
+        { projectId, removal, notice: surface ? { notices, at: surface } : null },
         entries.map(({ ref, name, view }) => ({
           kind: ref.kind,
           id: ref.id,

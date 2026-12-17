@@ -1,15 +1,16 @@
 import { t } from "@lingui/core/macro";
 import type { CommandKind, CommandRecord } from "@meridian/command-driver";
-import type {
-  AgentFiles,
-  AgentPackageStatus,
-  AgentsLevel,
-  ImportCommandRequest,
-  RevertPackageRequest,
+import {
+  type AgentFiles,
+  type AgentPackageStatus,
+  type AgentsLevel,
+  type ImportCommandRequest,
+  importPackageResponseSchema,
+  type RevertPackageRequest,
 } from "@meridian/contracts/agents";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import {
   type CommandDomain,
@@ -50,18 +51,138 @@ export type AgentActionSurface =
   | `file:${string}`
   | `changes:${string}`;
 
+export type ImportPreviewItem = {
+  kind: "agent" | "skill";
+  slug: string;
+  name: string;
+  description: string;
+  path: string;
+};
+
+export type ImportPreviewPackage = {
+  folder: string;
+  title: string;
+  url: string | null;
+  version: string | null;
+  commit: string;
+  chosen: boolean;
+  uploadName?: string;
+  requiredBy: string[];
+  items: ImportPreviewItem[];
+};
+
+export type ImportPreview = {
+  packages: ImportPreviewPackage[];
+};
+
+export type PackageDeleteReceipt = {
+  lane: string;
+  projectId: string;
+  ref: Ref;
+  name: string;
+  undo: () => void;
+  dismiss: () => void;
+};
+
 type AgentCommandBody<K extends AgentCommandKind> = {
   ref: Ref;
   projectId: string;
   surface: AgentActionSurface;
   request: Request[K];
   title?: string;
+  preview?: ImportPreview;
   rooms?: readonly RoomAcknowledgement[];
 };
 
 export type AgentCommand<K extends AgentCommandKind = AgentCommandKind> = CommandRecord<
   AgentCommandBody<K>
 > & { kind: K };
+
+export const agentPackageLane = (projectId: string, ref: Ref) =>
+  `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
+
+const EMPTY_DELETE_RECEIPTS: readonly PackageDeleteReceipt[] = [];
+const deleteReceipts = new Map<string, PackageDeleteReceipt>();
+const deleteReceiptListeners = new Set<() => void>();
+let deleteReceiptSnapshot: readonly PackageDeleteReceipt[] = EMPTY_DELETE_RECEIPTS;
+
+function publishDeleteReceipts() {
+  deleteReceiptSnapshot = [...deleteReceipts.values()];
+  for (const listener of deleteReceiptListeners) listener();
+}
+
+function subscribeDeleteReceipts(listener: () => void) {
+  deleteReceiptListeners.add(listener);
+  return () => {
+    deleteReceiptListeners.delete(listener);
+  };
+}
+
+export function clearPackageDeleteReceipt(lane: string) {
+  if (!deleteReceipts.delete(lane)) return;
+  publishDeleteReceipts();
+}
+
+function clearPackageDeleteReceiptsFor(projectId: string, ref: Ref, preview?: ImportPreview) {
+  const folders = new Set<string>([ref.folder]);
+  if (preview) {
+    for (const pkg of preview.packages) folders.add(pkg.folder);
+  }
+  let changed = false;
+  for (const [lane, receipt] of deleteReceipts) {
+    if (
+      (receipt.ref.level === "user" || receipt.projectId === projectId) &&
+      folders.has(receipt.ref.folder)
+    ) {
+      deleteReceipts.delete(lane);
+      changed = true;
+    }
+  }
+  if (changed) publishDeleteReceipts();
+}
+
+function clearAllPackageDeleteReceipts() {
+  if (!deleteReceipts.size) return;
+  deleteReceipts.clear();
+  publishDeleteReceipts();
+}
+
+export function showPackageDeleteReceipt(input: {
+  projectId: string;
+  ref: Ref;
+  name: string;
+  undo: () => void;
+}): () => void {
+  const lane = agentPackageLane(input.projectId, input.ref);
+  const receipt: PackageDeleteReceipt = {
+    lane,
+    projectId: input.projectId,
+    ref: input.ref,
+    name: input.name,
+    undo: () => {
+      if (deleteReceipts.get(lane) === receipt) clearPackageDeleteReceipt(lane);
+      input.undo();
+    },
+    dismiss: () => {
+      if (deleteReceipts.get(lane) === receipt) clearPackageDeleteReceipt(lane);
+    },
+  };
+  deleteReceipts.set(lane, receipt);
+  publishDeleteReceipts();
+  return receipt.dismiss;
+}
+
+export function usePackageDeleteReceipts(projectId: string): readonly PackageDeleteReceipt[] {
+  const all = useSyncExternalStore(
+    subscribeDeleteReceipts,
+    () => deleteReceiptSnapshot,
+    () => EMPTY_DELETE_RECEIPTS,
+  );
+  return useMemo(
+    () => all.filter((receipt) => receipt.ref.level === "user" || receipt.projectId === projectId),
+    [all, projectId],
+  );
+}
 
 function isAgentCommand(record: CommandRecord): record is AgentCommand {
   return Object.hasOwn(PATHS, record.kind);
@@ -106,9 +227,11 @@ export function agentCommandDomain(
   return {
     kinds: kinds as Record<string, CommandKind>,
     bind(driver, accountId) {
+      clearAllPackageDeleteReceipts();
       const pending = new Map<string | null, AgentCommand[]>();
       const settled = (record: CommandRecord) => {
         if (!isAgentCommand(record)) return;
+        clearPackageDeleteReceiptsFor(record.body.projectId, record.body.ref, record.body.preview);
         const needsFlush = pending.size === 0;
         const scope = record.body.ref.level === "user" ? null : record.body.projectId;
         const batch = pending.get(scope);
@@ -144,6 +267,7 @@ export function agentCommandDomain(
       onSettled = settled;
       return () => {
         onSettled = undefined;
+        clearAllPackageDeleteReceipts();
       };
     },
   };
@@ -182,8 +306,9 @@ export function useAgentCommands(
     request: Request[K],
     title?: string,
     source = surface,
+    preview?: ImportPreview,
   ) {
-    const lane = `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
+    const lane = agentPackageLane(projectId, ref);
     const rooms =
       documentId && (kind === "agent_save" || kind === "agent_revert")
         ? registry.unacknowledgedRooms(
@@ -194,7 +319,7 @@ export function useAgentCommands(
     return {
       kind,
       lanes: [lane],
-      body: { ref, request, projectId, surface: source, title, rooms },
+      body: { ref, request, projectId, surface: source, title, preview, rooms },
     };
   }
   const report = (detail: unknown) =>
@@ -210,13 +335,21 @@ export function useAgentCommands(
           (!match || match(r.body.request as Request[K])),
       ) as AgentCommand<K> | undefined;
     },
-    submit<K extends AgentCommandKind>(kind: K, ref: Ref, request: Request[K], title?: string) {
-      return driver?.submit(input(kind, ref, request, title)).catch((error) => {
+    submit<K extends AgentCommandKind>(
+      kind: K,
+      ref: Ref,
+      request: Request[K],
+      title?: string,
+      preview?: ImportPreview,
+    ) {
+      clearPackageDeleteReceiptsFor(projectId, ref, preview);
+      return driver?.submit(input(kind, ref, request, title, surface, preview)).catch((error) => {
         report(error);
         return undefined;
       });
     },
     undo(record: AgentCommand) {
+      clearPackageDeleteReceiptsFor(projectId, record.body.ref);
       void driver
         ?.submit(
           input(
@@ -230,6 +363,7 @@ export function useAgentCommands(
         .catch(report);
     },
     saveAll(refs: readonly Ref[]) {
+      for (const ref of refs) clearPackageDeleteReceiptsFor(projectId, ref);
       void driver
         ?.submitMany(
           refs.map(({ level, folder }) => {
@@ -239,9 +373,108 @@ export function useAgentCommands(
         )
         .catch(report);
     },
+    recordDelete(ref: Ref, name: string, undo: () => void, onEnd?: (cb: () => void) => void) {
+      for (const r of records) {
+        if (r.body.ref.folder === ref.folder && r.state !== "sending") {
+          void driver?.dismiss(r.id).catch(report);
+        }
+      }
+      clearPackageDeleteReceiptsFor(projectId, ref);
+      const dismiss = showPackageDeleteReceipt({ projectId, ref, name, undo });
+      onEnd?.(dismiss);
+    },
     retry: (id: string) => void driver?.retry(id).catch(report),
     dismiss: (id: string) => void driver?.dismiss(id).catch(report),
   };
+}
+
+function settledImportFolder(record: Pick<CommandRecord, "state" | "outcome">): string | null {
+  if (record.state !== "done") return null;
+  const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
+  return parsed.success && parsed.data.ok ? parsed.data.folder : null;
+}
+
+function isActiveImportOverlay(
+  record: AgentCommand,
+  readStartedAt: number,
+): record is AgentCommand<"agent_import"> {
+  if (record.kind !== "agent_import" || !record.body.preview) return false;
+  if (record.state === "sending") return true;
+  if (record.state !== "done" || record.observed || readStartedAt > (record.settledAt ?? 0)) {
+    return false;
+  }
+  return settledImportFolder(record) !== null;
+}
+
+function projectImports(
+  base: AgentFiles,
+  imports: readonly AgentCommand<"agent_import">[],
+): AgentFiles {
+  const packages = [...base.packages];
+  const files = [...base.files];
+  for (const record of imports) {
+    const preview = record.body.preview;
+    if (!preview) continue;
+    const level = record.body.ref.level;
+    const settledFolder = settledImportFolder(record);
+    for (const [index, entry] of preview.packages.entries()) {
+      const folder = index === 0 && settledFolder ? settledFolder : entry.folder;
+      const existingIdx = packages.findIndex((pkg) => pkg.level === level && pkg.folder === folder);
+      const existing = existingIdx >= 0 ? packages[existingIdx] : undefined;
+      const requiredBy = existing?.import?.requiredBy.length
+        ? [...new Set([...existing.import.requiredBy, ...entry.requiredBy])]
+        : [...entry.requiredBy];
+      const projectedPkg: AgentPackageStatus = {
+        level,
+        folder,
+        state: "saved",
+        import: {
+          title: entry.title,
+          url: entry.url,
+          version: entry.version,
+          commit: entry.commit,
+          chosen: Boolean(existing?.import?.chosen) || entry.chosen,
+          ...(entry.uploadName ? { uploadName: entry.uploadName } : {}),
+          requiredBy,
+          deleted: [],
+        },
+        savedAt: existing?.savedAt ?? null,
+        saveId: existing?.saveId ?? null,
+        changes: [],
+        findings: [],
+      };
+      if (existingIdx >= 0) packages[existingIdx] = projectedPkg;
+      else packages.push(projectedPkg);
+
+      for (let i = files.length - 1; i >= 0; i--) {
+        const file = files[i];
+        if (file && file.level === level && file.path.startsWith(folder)) {
+          files.splice(i, 1);
+        }
+      }
+      for (const item of entry.items) {
+        const path =
+          index === 0 && settledFolder && item.path.startsWith(entry.folder)
+            ? `${settledFolder}${item.path.slice(entry.folder.length)}`
+            : item.path;
+        files.push({
+          kind: item.kind,
+          slug: item.slug,
+          level,
+          path,
+          unavailableReasons: [],
+          nameWarnings: [],
+          savedNameWarnings: [],
+          saved: true,
+          pickable: true,
+          shadows: [],
+          hiddenBy: null,
+          change: null,
+        });
+      }
+    }
+  }
+  return { ...base, packages, files };
 }
 
 export function projectAgentFiles(
@@ -250,7 +483,9 @@ export function projectAgentFiles(
   readStartedAt: number,
   edit?: Ref & { path: string; since: number },
 ) {
-  if (!files) return null;
+  const importOverlays = records.filter((r) => isActiveImportOverlay(r, readStartedAt));
+  if (!files && !importOverlays.length) return null;
+  const base: AgentFiles = files ?? { files: [], packages: [] };
   const overlays = records.filter(
     (r) =>
       (r.state === "sending" ||
@@ -258,10 +493,12 @@ export function projectAgentFiles(
       (r.kind === "agent_save" ||
         (r.kind === "agent_revert" && (r.body.request as Request["agent_revert"]).to === "saved")),
   );
-  if (!overlays.length && !edit) return files;
+  if (!importOverlays.length && !overlays.length && !edit) return base;
+  const withImports = importOverlays.length ? projectImports(base, importOverlays) : base;
+  if (!overlays.length && !edit) return withImports;
   return {
-    ...files,
-    packages: files.packages.map((pkg) => {
+    ...withImports,
+    packages: withImports.packages.map((pkg) => {
       if (!edit || !sameAgentPackage(pkg, edit)) return overlays.reduce(projectPackage, pkg);
       let status = pkg;
       let editApplied = false;

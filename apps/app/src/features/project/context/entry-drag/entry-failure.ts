@@ -19,7 +19,12 @@ export type EntryContext = {
   projectId: string;
   actions: EntryActions;
   removal?: Pick<ContextRemovalCoordinator, "beginOwnRemoval"> | null;
-  notice?: { notices: DraftNotices; at: "tree" | "main" | "packages" | SidebarSection } | null;
+  notice?: { notices: DraftNotices; at: "tree" | "main" | SidebarSection } | null;
+};
+
+export type DeleteHandle = {
+  undo: () => void;
+  onEnd: (callback: () => void) => void;
 };
 
 export function runMove(
@@ -41,7 +46,7 @@ export function ownRemovals(projection: TreeProjection | null, entry: EntryRef):
 export function runDelete(
   context: Omit<EntryContext, "actions">,
   requested: readonly (EntryRef & { name: string; actions: EntryActions })[],
-): void {
+): DeleteHandle | null {
   const { projectId, removal } = context;
   const held = requested.map((entry) => ({ entry, ...entry.actions.holding(entry.id) }));
   const entries = held.filter(({ entry, replay }) => {
@@ -85,6 +90,23 @@ export function runDelete(
       leaving,
       covered.flat()[0] ?? "",
     );
+  if (entries.length === 0) return null;
+  return {
+    undo: () => {
+      for (const { list, step } of steps) list.undoDelete(step);
+    },
+    onEnd: (callback) => {
+      const standing = new Set(steps.map(({ step }) => step));
+      for (const { step } of steps) {
+        const prev = step.onEnd;
+        step.onEnd = () => {
+          prev?.();
+          if (!standing.delete(step) || standing.size > 0) return;
+          callback();
+        };
+      }
+    },
+  };
 }
 
 function showDeleteNotice(
@@ -96,13 +118,11 @@ function showDeleteNotice(
   documentId: string,
 ): number | null {
   const surface: NoticeSurface =
-    at === "packages"
-      ? { kind: "packages" }
-      : at === "tree" || at === "main"
-        ? leaving
-          ? { kind: "page", documentId: leaving, draftId: null }
-          : { kind: "landing" }
-        : { kind: "sidebar", section: at };
+    at === "tree" || at === "main"
+      ? leaving
+        ? { kind: "page", documentId: leaving, draftId: null }
+        : { kind: "landing" }
+      : { kind: "sidebar", section: at };
   let id: number | null = null;
   const standing = new Set(steps.map(({ step }) => step));
   for (const { step } of steps) {

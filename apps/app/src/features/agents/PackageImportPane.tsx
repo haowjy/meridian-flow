@@ -190,8 +190,8 @@ export function PackageImportPane({
             <Button
               disabled={checking || (phase.review.items.length > 0 && phase.selected.size === 0)}
               onClick={() =>
-                void runAgentImport(projectId, (ref, request, title) =>
-                  commands.submit("agent_import", ref, request, title),
+                void runAgentImport(projectId, (ref, request, title, preview) =>
+                  commands.submit("agent_import", ref, request, title, preview),
                 )
               }
             >

@@ -16,6 +16,7 @@ import {
   canUndo,
   sameAgentPackage,
   useAgentCommands,
+  usePackageDeleteReceipts,
 } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
@@ -90,6 +91,7 @@ export function PackageActionReceipts({
   itemClassName?: string;
 }) {
   const actions = useAgentCommands(projectId, surface);
+  const allDeleteReceipts = usePackageDeleteReceipts(projectId);
   const heads = useAgentFiles(projectId)?.actionHeads;
   const { canEditSpace } = useSpaceRole(projectId);
   const latest = new Map<string, AgentCommand>();
@@ -108,9 +110,28 @@ export function PackageActionReceipts({
       (record.kind !== "agent_import" || record.state !== "never")
     );
   });
-  if (!receipts.length) return null;
+  const deleteReceipts =
+    surface === "manager"
+      ? allDeleteReceipts.filter(
+          (receipt) =>
+            (!pkg || sameAgentPackage(pkg, receipt.ref)) &&
+            (receipt.ref.level !== "project" || canEditSpace),
+        )
+      : [];
+  if (!receipts.length && !deleteReceipts.length) return null;
   return (
     <div className={className}>
+      {deleteReceipts.map((receipt) => (
+        <div key={receipt.lane} data-agent-receipt={surface} className={itemClassName}>
+          <ActionNotice
+            data-command-notice="deleted"
+            name={receipt.name}
+            sentence={(name) => t`${name} deleted.`}
+            action={{ label: <Trans>Undo</Trans>, onClick: receipt.undo }}
+            onDismiss={receipt.dismiss}
+          />
+        </div>
+      ))}
       {receipts.map((record) => {
         const { ref } = record.body;
         const target = !pkg ? (record.body.title ?? packageLabel(ref)) : null;
