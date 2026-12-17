@@ -263,7 +263,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
   }
 
-  const workspaceUpdate = assembled.pendingWorkspaceUpdate;
+  const workspaceUpdate = input.inRunContinuation ? undefined : assembled.pendingWorkspaceUpdate;
   if (workspaceUpdate && compaction.kind === "generate") {
     const connections =
       (assembled.held.connectionGrant.call || assembled.held.connectionGrant.describe) &&

@@ -348,10 +348,18 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         applies,
       };
     }
+    const effectiveReference =
+      normalized === "draft"
+        ? await (async () => {
+            if (!thread.workId) return target;
+            const existing = await deps.drafts.workDrafts.list(thread.workId, thread.userId);
+            return existing.length > 0 ? String(existing[0].number) : "new";
+          })()
+        : target;
     const resolved = await deps.resolveDraftReference({
       workId: thread.workId,
       currentDraftId: thread.draftId,
-      reference: target,
+      reference: effectiveReference,
     });
     if (resolved.kind === "no_work") {
       return { outcome: "no_work" };

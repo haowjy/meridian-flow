@@ -209,7 +209,8 @@ export function createDrizzleThreadWorksRepository(
             }
 
             let settled: DraftId | null = null;
-            if (selection.draftId !== null && !before.noWork && before.workId) {
+            if (selection.draftId !== null) {
+              if (before.noWork || !before.workId) return unchanged;
               const [living] = await tx
                 .select({ id: schema.drafts.id })
                 .from(schema.drafts)
@@ -221,7 +222,8 @@ export function createDrizzleThreadWorksRepository(
                     isNull(schema.drafts.deletedAt),
                   ),
                 );
-              settled = living?.id ?? null;
+              if (!living) return unchanged;
+              settled = living.id;
             }
             if (settled !== before.draftId) {
               await tx
