@@ -1,11 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentsLevel, SaveOutcome } from "@meridian/contracts/agents";
-import {
-  sameAgentPackage,
-  useAgentCommandRecords,
-  useAgentCommands,
-} from "@/client/query/agent-commands";
+import { useReinstallDependencies } from "@/client/query/agent-commands";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useOpenAgentFile } from "./agent-file-document";
 import { SentenceList } from "./FindingsChip";
@@ -80,16 +76,13 @@ export function SaveResult({
 }) {
   const openFile = useOpenAgentFile(projectId ?? "");
   const { canEditSpace } = useSpaceRole(projectId ?? "");
-  const managerCommands = useAgentCommands(projectId ?? "", "manager");
-  const commands = useAgentCommandRecords(projectId ?? "");
   const pkg = { level: outcome.level, folder: outcome.folder };
   const writable = outcome.level === "user" || canEditSpace;
-  const reinstallingDependencies = commands.some(
-    (record) =>
-      !record.projectionOnly &&
-      record.kind === "agent_update" &&
-      record.state === "sending" &&
-      sameAgentPackage(pkg, record.body.ref),
+  const reinstallDependencies = useReinstallDependencies(
+    projectId ?? "",
+    pkg,
+    packageLabel(pkg),
+    Boolean(projectId && outcome.folder && writable),
   );
   const { errors, missingDependencies, warnings } = groupedFindings(outcome.findings);
   const openLevelPath = projectId
@@ -143,21 +136,7 @@ export function SaveResult({
             level={outcome.level}
             label={(file) => file}
             open={open}
-            reinstallDependencies={
-              projectId && outcome.folder && writable
-                ? {
-                    pending: reinstallingDependencies,
-                    onClick: () => {
-                      void managerCommands.submit(
-                        "agent_update",
-                        pkg,
-                        { ...pkg, dependenciesOnly: true },
-                        packageLabel(pkg),
-                      );
-                    },
-                  }
-                : undefined
-            }
+            reinstallDependencies={reinstallDependencies}
           />
         </div>
       ) : null}

@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { selectAgentsManagerItem } from "./agents-manager-store";
+import { PendingLabel } from "./PendingLabel";
 import type { PackageRef } from "./package-reference";
 
 export function PackageUpdate({
@@ -54,20 +55,7 @@ export function PackageUpdate({
       }}
     >
       <RefreshCw aria-hidden className={cn("size-3.5", updating && "motion-safe:animate-spin")} />
-      <span className="grid min-w-0">
-        <span
-          aria-hidden={updating}
-          className={cn("col-start-1 row-start-1 truncate", updating && "invisible")}
-        >
-          {label}
-        </span>
-        <span
-          aria-hidden={!updating}
-          className={cn("col-start-1 row-start-1 truncate", !updating && "invisible")}
-        >
-          <Trans>Updating…</Trans>
-        </span>
-      </span>
+      <PendingLabel pending={updating} idle={label} busy={<Trans>Updating…</Trans>} />
     </Button>
   );
 }

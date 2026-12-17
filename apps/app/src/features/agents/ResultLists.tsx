@@ -7,6 +7,7 @@ import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
 import { SentenceList } from "./FindingsChip";
 import { findingSentence, findingSentenceAt, type groupedFindings } from "./findings";
+import { PendingLabel } from "./PendingLabel";
 
 export function packageRelativePath(folder: string, path: string): string {
   return folder && path.startsWith(folder) ? path.slice(folder.length) : path;
@@ -197,26 +198,11 @@ export function NoteGroups({
               className="-my-0.5 shrink-0 text-jade-text"
               onClick={reinstallDependencies.onClick}
             >
-              <span className="grid">
-                <span
-                  aria-hidden={reinstallDependencies.pending}
-                  className={cn(
-                    "col-start-1 row-start-1",
-                    reinstallDependencies.pending && "invisible",
-                  )}
-                >
-                  <Trans>Reinstall</Trans>
-                </span>
-                <span
-                  aria-hidden={!reinstallDependencies.pending}
-                  className={cn(
-                    "col-start-1 row-start-1",
-                    !reinstallDependencies.pending && "invisible",
-                  )}
-                >
-                  <Trans>Reinstalling…</Trans>
-                </span>
-              </span>
+              <PendingLabel
+                pending={reinstallDependencies.pending}
+                idle={<Trans>Reinstall</Trans>}
+                busy={<Trans>Reinstalling…</Trans>}
+              />
             </Button>
           ) : null}
         </li>
