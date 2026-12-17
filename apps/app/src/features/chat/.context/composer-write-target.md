@@ -4,7 +4,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [target choice](../composer/work-controls/WriteModeControl.tsx)
+- [target choice](../composer/work-controls/WriteTargetControl.tsx)
 - [target selector](../useChatWriteTarget.ts)
 - [Work binding](../ComposerWorkControl.tsx)
 - [placement](../ChatComposerToolbar.tsx)

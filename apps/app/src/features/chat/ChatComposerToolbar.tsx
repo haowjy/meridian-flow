@@ -9,7 +9,7 @@ import {
 import { ComposerToolbar, createComposerToolbarModel } from "@/features/chat/composer/toolbar";
 import {
   useComposerDrafts,
-  useWriteModeToolbarControl,
+  useWriteTargetToolbarControl,
 } from "@/features/chat/composer/work-controls";
 import { useComposerWorkToolbarControl } from "./ComposerWorkControl";
 import { useChatWriteTarget } from "./useChatWriteTarget";
@@ -43,7 +43,7 @@ export function ChatComposerToolbar({
       if (thread) setWriteTarget(thread, { create: true, drafts: list });
     },
   });
-  const writeModeControl = useWriteModeToolbarControl({
+  const writeTargetControl = useWriteTargetToolbarControl({
     draftId: writeTarget.draftId,
     onChoose: (draftId) => {
       if (thread) setWriteTarget(thread, { draftId });
@@ -59,7 +59,7 @@ export function ChatComposerToolbar({
     currentDraftId: writeTarget.draftId,
   });
   const model = createComposerToolbarModel(
-    [agent, work.isNoWork ? null : writeModeControl, workControl].filter(
+    [agent, work.isNoWork ? null : writeTargetControl, workControl].filter(
       (control) => control !== null,
     ),
   );

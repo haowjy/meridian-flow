@@ -328,7 +328,7 @@ function chatRow(
   if (row.response)
     out.response = { parts: row.response.parts.map((part) => part.id), stats: row.response.stats };
   if (row.kind === "compaction") out.compaction = readCompactionFacts(turn);
-  if (row.kind === "write-mode") {
+  if (row.kind === "write-target") {
     const switched = readWriteTargetSwitch(turn);
     if (switched) {
       out.writeTarget = switched.draftLabel ?? (switched.draftId === null ? "Auto-apply" : "Draft");
@@ -487,7 +487,7 @@ function rowLines(row: ChatRow): string[] {
       if (facts?.instructions) lines.push(...indent(`instructions: ${facts.instructions}`));
       break;
     }
-    case "write-mode":
+    case "write-target":
       lines.push(`write target: ${row.writeTarget ?? "?"}${tag} ${id}`);
       break;
     case "handoff-seed":

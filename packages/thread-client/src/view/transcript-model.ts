@@ -17,7 +17,7 @@ import {
 
 export type { PersistedContractFailure } from "./subagent-facts";
 
-export type TurnClass = "bubble" | "delivery" | "context" | "write-mode" | "plumbing";
+export type TurnClass = "bubble" | "delivery" | "context" | "write-target" | "plumbing";
 const emptyEvents: DeliveryEvent[] = [];
 export type DeliveryEvent = {
   turn: Turn;
@@ -69,7 +69,7 @@ export type TranscriptRow =
   | { kind: "turn"; turn: Turn; inherited: InheritedMark | null }
   | { kind: "delivery"; turn: Turn; event: DeliveryEvent; inherited: InheritedMark | null }
   | { kind: "compaction"; turn: Turn; inherited: InheritedMark | null }
-  | { kind: "write-mode"; turn: Turn; inherited: InheritedMark | null }
+  | { kind: "write-target"; turn: Turn; inherited: InheritedMark | null }
   | { kind: "handoff-seed"; turn: Turn; inherited: InheritedMark | null }
   | {
       kind: "thread-reference";
@@ -85,7 +85,7 @@ export function classifyTurn(turn: Turn): TurnClass {
       : null;
   if (turn.role === "compaction") return "plumbing";
   if (turn.role === "assistant") return "bubble";
-  if (turn.role === "system" && readWriteTargetSwitch(turn)) return "write-mode";
+  if (turn.role === "system" && readWriteTargetSwitch(turn)) return "write-target";
   if (metadata?.kind === "inbox_message" || metadata?.kind === "subagent_update") return "delivery";
   if (
     turn.role === "user" &&
@@ -112,7 +112,7 @@ function inboxMessageSender(
 }
 
 export type RowShape =
-  | { kind: "compaction" | "write-mode" | "turn" | "handoff-seed" }
+  | { kind: "compaction" | "write-target" | "turn" | "handoff-seed" }
   | { kind: "thread-reference"; references: readonly ThreadReference[] };
 
 export function rowOf(turn: Turn, successor: Turn | undefined): RowShape | null {
@@ -120,7 +120,7 @@ export function rowOf(turn: Turn, successor: Turn | undefined): RowShape | null 
   if (isHandoffSeed(turn)) return { kind: "handoff-seed" };
   if (isOverflowShell(turn, successor)) return null;
   const kind = classifyTurn(turn);
-  if (kind === "write-mode") return { kind: "write-mode" };
+  if (kind === "write-target") return { kind: "write-target" };
   if (kind === "bubble") return { kind: "turn" };
   const references = readThreadReferences(turn.blocks ?? []);
   return references.length ? { kind: "thread-reference", references } : null;
@@ -333,7 +333,7 @@ function responseGroups(rows: readonly TranscriptRow[], awaitingSubagents: boole
       case "handoff-seed":
       case "delivery":
       case "thread-reference":
-      case "write-mode":
+      case "write-target":
         if (lastPart >= 0 && parts.length) continuing[lastPart] = false;
         finish();
         continue;

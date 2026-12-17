@@ -40,7 +40,7 @@ import { DeliveryEventRows } from "./subagent/DeliveryEventRows";
 import { QueuedControlRows } from "./thread-controls/QueuedControlRows";
 import type { QueuedControl } from "./thread-controls/thread-controls";
 import type { ThreadControls } from "./thread-controls/useThreadControls";
-import { AppliedWriteModeNotice } from "./thread-controls/WriteModeNotice";
+import { AppliedWriteTargetNotice } from "./thread-controls/WriteTargetNotice";
 import { TurnCardDraftsProvider } from "./turn-card-drafts";
 import { UserTurn } from "./UserTurn";
 import { useChatFollowScroll } from "./useChatFollowScroll";
@@ -571,8 +571,8 @@ const TranscriptRow = memo(function TranscriptRow({
         onSwitchBranch={onSwitchBranch}
       />
     );
-  } else if (row.kind === "write-mode") {
-    content = <AppliedWriteModeNotice turn={turn} />;
+  } else if (row.kind === "write-target") {
+    content = <AppliedWriteTargetNotice turn={turn} />;
   } else if (row.kind === "thread-reference") {
     content = (
       <div data-thread-references className="flex flex-wrap gap-[var(--chat-space-inline)]">

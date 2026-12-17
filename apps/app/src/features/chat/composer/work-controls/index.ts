@@ -1,5 +1,5 @@
 export {
   useComposerDrafts,
-  useWriteModeToolbarControl,
-  type WriteModeDrafts,
-} from "./WriteModeControl";
+  useWriteTargetToolbarControl,
+  type WriteTargetDrafts,
+} from "./WriteTargetControl";

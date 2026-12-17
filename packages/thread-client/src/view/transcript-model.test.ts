@@ -15,7 +15,7 @@ function turn(id: string, role: Turn["role"], extra: Partial<Turn> = {}): Turn {
   } as unknown as Turn;
 }
 
-it("never groups a reply across a write-mode divider, even after a steer", () => {
+it("never groups a reply across a write-target divider, even after a steer", () => {
   const turns = [
     turn("a", "assistant"),
     turn("m", "user", { metadata: { delivery: "steer" } }),
@@ -25,7 +25,7 @@ it("never groups a reply across a write-mode divider, even after a steer", () =>
     turn("b", "assistant"),
   ];
   const model = buildTranscriptModel(turns, false);
-  expect(model.rows.map((row) => row.kind)).toEqual(["turn", "turn", "write-mode", "turn"]);
+  expect(model.rows.map((row) => row.kind)).toEqual(["turn", "turn", "write-target", "turn"]);
   expect(model.continuing).toEqual([false, false, false, false]);
   expect(model.partsByFinalTurnId.get("a")?.map((part) => part.id)).toEqual(["a"]);
   expect(model.partsByFinalTurnId.get("b")?.map((part) => part.id)).toEqual(["b"]);

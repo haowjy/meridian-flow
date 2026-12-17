@@ -16,7 +16,7 @@ import {
 } from "@/features/chat/composer/toolbar";
 import {
   useComposerDrafts,
-  useWriteModeToolbarControl,
+  useWriteTargetToolbarControl,
 } from "@/features/chat/composer/work-controls";
 import { useWorkToolbarPanel, type WorkChoice } from "@/features/project/work/WorkMenuPanel";
 
@@ -63,7 +63,7 @@ export function NewThreadComposerToolbar({
     currentId: draftId,
     onPick: onDraftChange,
   });
-  const mode = useWriteModeToolbarControl({
+  const mode = useWriteTargetToolbarControl({
     draftId,
     onChoose: onDraftChange,
     drafts,

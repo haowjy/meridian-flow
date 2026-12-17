@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { TranscriptNotice } from "../TranscriptNotice";
 import { writeTargetSwitchedCopy } from "./control-copy";
 
-export function WriteModeNotice({
+export function WriteTargetNotice({
   isDraft,
   label,
   children,
@@ -17,8 +17,8 @@ export function WriteModeNotice({
   const Icon = isDraft ? FilePen : Zap;
   return (
     <TranscriptNotice
-      data-write-mode-notice
-      data-write-mode={isDraft ? "draft" : "direct"}
+      data-write-target-notice
+      data-write-target={isDraft ? "draft" : "auto-apply"}
       mark={<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       label={label}
     >
@@ -27,11 +27,11 @@ export function WriteModeNotice({
   );
 }
 
-export function AppliedWriteModeNotice({ turn }: { turn: Turn }) {
+export function AppliedWriteTargetNotice({ turn }: { turn: Turn }) {
   const facts = readWriteTargetSwitch(turn);
   if (!facts) return null;
   return (
-    <WriteModeNotice
+    <WriteTargetNotice
       isDraft={facts.draftId !== null}
       label={writeTargetSwitchedCopy(facts.draftId, facts.draftLabel)}
     />

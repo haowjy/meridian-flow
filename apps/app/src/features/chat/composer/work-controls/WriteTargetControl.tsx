@@ -13,7 +13,7 @@ import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
 import { ComposerCurrentValueTrigger, type ComposerToolbarControl } from "../toolbar";
 
 /** The Work's drafts a chat can write into, offered beside Auto-apply. */
-export type WriteModeDrafts = {
+export type WriteTargetDrafts = {
   list: readonly WorkDraft[];
   currentId: DraftId | null;
   onPick(draftId: DraftId | null): void;
@@ -26,7 +26,7 @@ export function useComposerDrafts(input: {
   currentId: DraftId | null;
   onPick(draftId: DraftId | null): void;
   onNew?: (drafts: readonly WorkDraft[]) => void;
-}): WriteModeDrafts | null {
+}): WriteTargetDrafts | null {
   const workId = input.work && !input.work.isNoWork ? input.work.id : null;
   const workDrafts = useWorkDrafts(input.projectId, workId);
   const list = workDrafts.drafts;
@@ -46,7 +46,7 @@ export function useComposerDrafts(input: {
   };
 }
 
-export function useWriteModeToolbarControl({
+export function useWriteTargetToolbarControl({
   draftId,
   onChoose,
   drafts,
@@ -55,7 +55,7 @@ export function useWriteModeToolbarControl({
 }: {
   draftId: DraftId | null;
   onChoose(draftId: DraftId | null): void;
-  drafts?: WriteModeDrafts | null;
+  drafts?: WriteTargetDrafts | null;
   takesEffectNextReply?: boolean;
   runningTurnDraftId?: DraftId | null;
 }): ComposerToolbarControl {
@@ -77,7 +77,7 @@ export function useWriteModeToolbarControl({
       )
     : [];
   return {
-    id: "write-mode",
+    id: "write-target",
     priority: 400,
     item: {
       ariaLabel: label,

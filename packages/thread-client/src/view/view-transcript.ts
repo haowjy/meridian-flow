@@ -101,8 +101,8 @@ const compactionRowFields = commonRowFields satisfies Record<
   keyof RowOf<"compaction">,
   RowComparison
 >;
-const writeModeRowFields = commonRowFields satisfies Record<
-  keyof RowOf<"write-mode">,
+const writeTargetRowFields = commonRowFields satisfies Record<
+  keyof RowOf<"write-target">,
   RowComparison
 >;
 const handoffRowFields = commonRowFields satisfies Record<
@@ -143,8 +143,8 @@ function sameViewRow(left: ViewRow, right: ViewRow): boolean {
       return right.kind === "delivery" && sameRowFields(left, right, deliveryRowFields);
     case "compaction":
       return right.kind === "compaction" && sameRowFields(left, right, compactionRowFields);
-    case "write-mode":
-      return right.kind === "write-mode" && sameRowFields(left, right, writeModeRowFields);
+    case "write-target":
+      return right.kind === "write-target" && sameRowFields(left, right, writeTargetRowFields);
     case "handoff-seed":
       return right.kind === "handoff-seed" && sameRowFields(left, right, handoffRowFields);
     case "thread-reference":
