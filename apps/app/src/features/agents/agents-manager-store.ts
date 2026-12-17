@@ -101,8 +101,11 @@ export function sameManagerSelection(
 }
 
 export function compactSourceLabel(url: string): string {
-  const match = url.match(/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?(?:\/.*)?$/i);
-  return match?.[1] ?? url;
+  const github = url.match(/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?(?:\/.*)?$/i);
+  if (github?.[1]) return github[1];
+  const marketplace = url.match(/^https?:\/\/packages\.meridian-flow\.com\/([^/?#]+)\/?$/i);
+  if (marketplace?.[1]) return marketplace[1];
+  return url;
 }
 
 function resolveImportLevel(
@@ -118,7 +121,7 @@ const REPO_SHORTHAND = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 export function normalizeImportUrl(raw: string): string {
   const trimmed = raw.trim();
   if (REPO_SHORTHAND.test(trimmed)) return `https://github.com/${trimmed}`;
-  if (trimmed.startsWith("github.com/")) return `https://${trimmed}`;
+  if (/^(?:github\.com|packages\.meridian-flow\.com)\//i.test(trimmed)) return `https://${trimmed}`;
   return trimmed;
 }
 
@@ -153,17 +156,17 @@ export function importFetchErrorMessage(code: string): string {
     case "upload-changed":
       return t`This file changed since you chose it. Choose it again.`;
     case "not-found":
-      return t`Repository not found. Check the address, or the repository is private.`;
+      return t`Package not found. Check the address, or make sure the repository is public.`;
     case "ref-not-found":
       return t`That branch or version wasn't found. Check the address and try again.`;
     case "path-not-found":
-      return t`That folder wasn't found in the repository. Check the address and try again.`;
+      return t`That folder wasn't found in the package. Check the address and try again.`;
     case "path-refused":
-      return t`That address points outside the repository. Check the address and try again.`;
+      return t`That address points outside the package. Check the address and try again.`;
     case "bad-url":
-      return t`Enter a GitHub repository address, like https://github.com/owner/repo.`;
+      return t`Enter a package address, like https://github.com/owner/repo.`;
     case "host-refused":
-      return t`Only public GitHub repositories (https://github.com/…) can be imported.`;
+      return t`Only Meridian Flow package addresses and public GitHub repositories (https://github.com/…) can be imported.`;
     case "plugin_not_found":
       return t`This plugin is no longer in the repository.`;
     case "import_not_found":
@@ -180,9 +183,9 @@ export function importFetchErrorMessage(code: string): string {
     case "entries":
       return t`This package has too many files to import. Try a smaller folder.`;
     case "wall-time":
-      return t`Reading this repository took too long. Try again.`;
+      return t`Reading this package took too long. Try again.`;
     default:
-      return t`Couldn't reach GitHub right now. Try again.`;
+      return t`Couldn't reach the package source right now. Try again.`;
   }
 }
 
@@ -335,7 +338,7 @@ export async function inspectImportSource(
         ? error.message
         : "upload" in source
           ? t`Couldn't check the upload. Try again.`
-          : t`Couldn't reach GitHub right now. Try again.`,
+          : t`Couldn't reach the package source right now. Try again.`,
     );
   }
   if (inspectControllers.get(projectId) !== controller) return;
@@ -434,7 +437,7 @@ export async function runAgentImport(
           source: { kind: "upload", digest: review.revision.commit },
           uploadName: source.upload,
         }
-      : { ...request, source: { kind: "github", url, revision: review.revision } },
+      : { ...request, source: { kind: "url", url, revision: review.revision } },
     review.title,
     preview,
   );

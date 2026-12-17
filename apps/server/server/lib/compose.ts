@@ -114,17 +114,20 @@ import {
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
+  checkPackageUpdates,
   createAgentCommandHistory,
   createAgentCommands,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
+  createDrizzleMarketplaceStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
   createPackageLevels,
-  createPackageUpdateCheck,
+  createPackageSourceRouter,
   createPackageWorkspace,
   createWritingPackInstaller,
   type PackageAction,
+  type PackageStore,
   type PackageUpload,
   type PackageWorkspace,
   readUploadedPackage,
@@ -862,15 +865,29 @@ export async function createProductionApp(input: {
     store: agentRevisions,
   });
   const cachePackageFetches = createPackageFetchCache();
-  const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
-  const githubCredentialFor = (_userId: string) => ({
-    key: "flow",
-    token: environment.FLOW_GITHUB_TOKEN,
-  });
-  const packageFetcherFor = (userId: string) => {
-    const { key, token } = githubCredentialFor(userId);
-    return cachePackageFetches(createGithubPackageFetcher({ token }), key);
+  const marketplaceStore = createDrizzleMarketplaceStore(db);
+  // TODO lane-A merge: replace with createDrizzlePackageStore(db, objectStore) and createStoredPackageFetcher.
+  const packageStore: PackageStore = {
+    async putTree() {
+      throw new Error("PackageStore not wired before Lane A merge");
+    },
+    async getTree() {
+      return undefined;
+    },
+    async findSourceTree() {
+      return undefined;
+    },
+    async linkSourceTree() {},
   };
+  const githubPackageFetcher = cachePackageFetches(
+    createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN }),
+    "flow",
+  );
+  const packageSourceRouter = createPackageSourceRouter({
+    marketplace: marketplaceStore,
+    store: packageStore,
+    github: githubPackageFetcher,
+  });
   const agentFilesWrite =
     (label: string, userId: string, request: Pick<UpdateImportRequest, "level" | "projectId">) =>
     <T>(operation: () => Promise<T>) =>
@@ -898,10 +915,9 @@ export async function createProductionApp(input: {
       userId,
       request,
     ),
-    fetcher = packageFetcherFor(userId),
   ) =>
     packageWorkspace.importPackage({
-      fetcher,
+      fetcher: packageSourceRouter,
       userId,
       request,
       ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -910,16 +926,12 @@ export async function createProductionApp(input: {
   const agentImports: AppServices["agentImports"] = {
     async checkUpdates(userId, projectId) {
       const { packages } = await packageWorkspace.files(userId, { projectId });
-      return checkPackageUpdates(
-        packageFetcherFor(userId),
-        githubCredentialFor(userId).key,
-        packages,
-      );
+      return checkPackageUpdates(packageSourceRouter, packages);
     },
     inspect: (userId, request, upload, canEditSpace) =>
       packageWorkspace.inspectImport({
         canEditSpace,
-        fetcher: packageFetcherFor(userId),
+        fetcher: packageSourceRouter,
         userId,
         request,
         ...(upload && { uploadedTree: (budget) => readUploadedPackage(upload, budget) }),
@@ -930,20 +942,14 @@ export async function createProductionApp(input: {
       packageWorkspace.updateImport({
         userId,
         request,
-        fetcher: packageFetcherFor(userId),
+        fetcher: packageSourceRouter,
         runWrite,
       }),
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,
     importPackage: async (userId, request) => {
-      const { response, inverse } = await importAgentPackage(
-        userId,
-        request,
-        undefined,
-        undefined,
-        withCachedRelease(packageFetcherFor(userId), githubCredentialFor(userId).key),
-      );
+      const { response, inverse } = await importAgentPackage(userId, request);
       if (inverse && "publication" in inverse && inverse.publication)
         agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
