@@ -33,6 +33,7 @@ export async function reconcilePackageTrash(
   records: readonly TreeRecord[],
   before: () => TreeProjection,
   readText: (id: DocumentId) => Promise<string>,
+  options?: { cascade?: boolean },
 ): Promise<PackageTrash | undefined> {
   if (
     !records.some(({ type, draft }) => draft === null && (type === "delete" || type === "restore"))
@@ -92,6 +93,14 @@ export async function reconcilePackageTrash(
       if (folder) restoredFolders.set(id, entry.id);
       else restored.set(folder, entry.id);
     }
+  }
+
+  if (options?.cascade === false) {
+    for (const [id, entryId] of restoredFolders) {
+      const folder = folderOf(view, view.nodes.get(id));
+      if (folder !== undefined) restored.set(folder, entryId);
+    }
+    return { removed, restored };
   }
 
   const anchorId = removedFolders.keys().next().value ?? restoredFolders.keys().next().value;

@@ -436,23 +436,19 @@ export function createPackageSaver(input: {
             const saved = latest?.packageRevisionId ? latest : undefined;
             if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
-            const whole = pkg ?? savedPackage;
             let candidate = pkg;
-            if (whole && paths) {
+            if (pkg && paths) {
               const files = { ...savedPackage?.files };
               const problems: Record<string, string> = {};
               for (const path of paths) {
                 const file = path.slice(folder.length);
-                if (pkg && Object.hasOwn(pkg.files, file)) files[file] = pkg.files[file];
+                if (Object.hasOwn(pkg.files, file)) files[file] = pkg.files[file];
                 else delete files[file];
-                if (pkg && Object.hasOwn(pkg.problems, file)) problems[file] = pkg.problems[file];
+                if (Object.hasOwn(pkg.problems, file)) problems[file] = pkg.problems[file];
               }
               if (folder === "" && !Object.hasOwn(files, MANIFEST_PATH))
                 files[MANIFEST_PATH] = defaultManifest(level);
-              candidate =
-                pkg || Object.keys(files).length
-                  ? levels.compile({ coordinate: whole.coordinate, files, problems })
-                  : undefined;
+              candidate = levels.compile({ coordinate: pkg.coordinate, files, problems });
             }
             const { effective, kept, leftOut, findings, textFiles } = keepLastGood(
               candidate,
@@ -622,12 +618,20 @@ export function createPackageSaver(input: {
       const owner = levels.ownerOf(scope.level, userId, scope.projectId);
       if (owner) {
         for (const { folder, after, before } of publication ?? []) {
-          const { row } = await store.settleSave(owner, folder, async (latest) => ({
-            value: undefined,
-            publish:
-              latest?.id === after ? { packageRevisionId: before, savedBy: "writer" } : undefined,
-          }));
-          if (row) changed++;
+          const { value: alreadyDone, row } = await store.settleSave(
+            owner,
+            folder,
+            async (latest) => {
+              if (latest?.id === after) {
+                return { value: false, publish: { packageRevisionId: before, savedBy: "writer" } };
+              }
+              if (before === null && latest?.packageRevisionId === null) {
+                return { value: true };
+              }
+              return { value: false };
+            },
+          );
+          if (row || alreadyDone) changed++;
           else kept++;
         }
       }
