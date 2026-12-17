@@ -10,7 +10,6 @@ export type WorkDraft = DraftCounts & {
   workId: WorkId;
   number: number;
   name: string | null;
-  isDefault: boolean;
   createdAt: string;
 };
 
@@ -21,12 +20,16 @@ export type DraftCommandResult = {
   draft: WorkDraft | null;
 };
 
-export type ChatPlacementRequest = { draftId: DraftId } | { workId: WorkId | null };
+export type ChatPlacementRequest =
+  | { workId: WorkId | null }
+  | { draftId: DraftId | null; create?: true; workId?: WorkId };
 export type SetChatDraftResult = {
   status: "done";
   threadId: ThreadId;
   workId: WorkId | null;
+  previousWorkId: WorkId | null;
   draftId: DraftId | null;
+  draft?: WorkDraft;
 };
 
 export function workDraftName(draft: Pick<WorkDraft, "name" | "number">): string {

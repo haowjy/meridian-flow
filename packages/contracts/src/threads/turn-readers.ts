@@ -1,4 +1,3 @@
-import type { AiWriteMode } from "../works/index.js";
 import type { Block, Turn } from "./index.js";
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -56,10 +55,8 @@ export function readCompactionFacts(turn: Turn): CompactionFacts {
 export function answeredControlIds(turns: readonly Turn[]): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const turn of turns) {
-    const id =
-      turn.role === "compaction"
-        ? readCompactionFacts(turn).controlId
-        : (readWriteModeSwitch(turn)?.controlId ?? null);
+    if (turn.role !== "compaction") continue;
+    const id = readCompactionFacts(turn).controlId;
     if (id) ids.add(id);
   }
   return ids;
@@ -133,17 +130,19 @@ export function readThreadReferences(blocks: readonly Block[]): ThreadReference[
     });
 }
 
-export type WriteModeSwitchFacts = {
-  mode: AiWriteMode;
-  controlId: string | null;
+export type WriteTargetSwitchFacts = {
+  draftId: string | null;
+  draftLabel: string | null;
 };
 
-export function readWriteModeSwitch(turn: Turn): WriteModeSwitchFacts | null {
+export function readWriteTargetSwitch(turn: Turn): WriteTargetSwitchFacts | null {
   const metadata = record(turn.metadata);
   if (turn.role !== "system" || !metadata) return null;
-  if (metadata.kind !== "write_mode_switch") return null;
-  if (metadata.mode !== "draft" && metadata.mode !== "direct") return null;
-  return { mode: metadata.mode, controlId: text(metadata.controlMessageId) };
+  if (metadata.kind !== "write_target_switch") return null;
+  const draftId = metadata.draftId === null ? null : text(metadata.draftId);
+  if (metadata.draftId !== null && draftId === null) return null;
+  const draftLabel = metadata.draftLabel === null ? null : text(metadata.draftLabel);
+  return { draftId, draftLabel };
 }
 
 export function isCompactionNotesTurn(turn: Pick<Turn, "role" | "metadata">): boolean {

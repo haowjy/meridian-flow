@@ -15,7 +15,7 @@ export function goldenAssistantTurn(
     prevTurnId: null,
     role: "assistant",
     origin: "assistant",
-    writeMode: null,
+    draftId: null,
     status,
     executionId: GOLDEN_EXECUTION_ID,
     reservedForUserTurnIds,

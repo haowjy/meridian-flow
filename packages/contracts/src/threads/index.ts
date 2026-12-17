@@ -101,7 +101,6 @@ export {
   type ControlBody,
   compactControlBodySchema,
   controlBodySchema,
-  writeModeControlBodySchema,
 } from "./control-body.js";
 export type EnqueueThreadControlRequest = { id: string; control: ControlBody };
 export type EnqueueThreadControlResponse = {

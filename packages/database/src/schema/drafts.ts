@@ -1,7 +1,6 @@
 import type { DraftId, ProjectId, UserId, WorkId } from "@meridian/contracts";
 import { sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   foreignKey,
   index,
@@ -10,7 +9,6 @@ import {
   text,
   timestamp,
   unique,
-  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt } from "./_shared";
@@ -27,7 +25,6 @@ export const drafts = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     workId: uuid("work_id").$type<WorkId>().notNull(),
     number: integer("number").notNull().default(1),
-    isDefault: boolean("is_default").notNull().default(false),
     name: text("name"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     pendingDocumentCount: integer("pending_document_count").notNull().default(0),
@@ -43,7 +40,6 @@ export const drafts = pgTable(
     unique("drafts_work_number_unique").on(table.workId, table.number),
     index("drafts_project").on(table.projectId),
     index("drafts_work").on(table.workId),
-    uniqueIndex("drafts_work_default").on(table.workId).where(sql`${table.isDefault}`),
     foreignKey({
       columns: [table.projectId, table.workId],
       foreignColumns: [works.projectId, works.id],
