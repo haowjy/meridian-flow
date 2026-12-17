@@ -2,7 +2,7 @@
 
 Operator procedure to restore a Meridian Flow Postgres database (`meridian-flow-db` or `meridian-flow-db-staging`) from WAL-G backups in Cloudflare R2 onto a fresh Fly volume/machine, verify it, and point the server at it.
 
-Replace `<DB_APP>`, `<SERVER_APP>`, `<REGION>` (`iad`), and `<ENV>` with the target environment (`meridian-flow-db` / `meridian-flow-server`, or the `-staging` equivalents).
+Replace `<DB_APP>`, `<SERVER_APP>`, `<REGION>` (`iad`), and `<VOLUME_NAME>` with the target environment (`meridian-flow-db` / `meridian-flow-server`, or the `-staging` equivalents). `<VOLUME_NAME>` is the `source` under `[mounts]` in the DB app's `fly.toml`: the restored volume takes the same name so later deploys keep it attached.
 
 ---
 
@@ -28,17 +28,18 @@ Note the backup name (or use `LATEST`). For point-in-time recovery (PITR), note 
 
 ## 3. Provision a fresh volume and temporary restore machine
 
-Create a new empty volume in the same region, sized at least as large as the old volume:
+Create a new empty volume in the same region, at least as large as the old one (`fly volumes list -a <DB_APP>` shows its size), and note its ID:
 
 ```bash
-fly volumes create pg_data_restore -a <DB_APP> --region <REGION> --size 10
+fly volumes create <VOLUME_NAME> -a <DB_APP> --region <REGION> --size 10 --yes
+fly volumes list -a <DB_APP>   # the new volume is the unattached one just created
+VOL_ID=<new volume ID>
 ```
 
 Start a one-off restore machine using the same image and secrets as `<DB_APP>`, mounted on the new volume, with the entrypoint overridden to sleep so Postgres does not initialize an empty cluster:
 
 ```bash
 IMAGE="$(fly status -a <DB_APP> --json | jq -r '.Machines[0].config.image')"
-VOL_ID="$(fly volumes list -a <DB_APP> --json | jq -r '.[] | select(.name=="pg_data_restore") | .id' | head -n 1)"
 
 fly machine run "$IMAGE" \
   -a <DB_APP> \
@@ -47,8 +48,10 @@ fly machine run "$IMAGE" \
   --vm-memory 2048 \
   --volume "${VOL_ID}:/var/lib/postgresql" \
   --entrypoint "/bin/sleep" \
-  -- "3600"
+  -- infinity
 ```
+
+`fly machine run` does not apply the `[env]` section of `fly.toml`. If `AWS_ENDPOINT` or `POSTGRES_DB` live there rather than in secrets, export them in the shell in step 4 before running `wal-g` or `psql`.
 
 Note the new machine ID (`<RESTORE_MACHINE_ID>`).
 
@@ -65,7 +68,6 @@ fly ssh console -a <DB_APP> --machine <RESTORE_MACHINE_ID>
 Inside the machine:
 
 ```bash
-set -euo pipefail
 source /usr/local/lib/meridian-pg/env.sh
 
 mkdir -p "$PGDATA" /var/lib/postgresql/drill
@@ -106,6 +108,8 @@ EOF
 chown postgres:postgres "${PGDATA}/postgresql.auto.conf"
 ```
 
+A target later than the last archived WAL stops Postgres in step 5 with `FATAL: recovery ended before configured recovery target was reached` in `/tmp/restore-pg.log`: pick an earlier time, or use Option A.
+
 ---
 
 ## 5. Run WAL replay and verify before cutover
@@ -117,7 +121,7 @@ gosu postgres pg_ctl -D "$PGDATA" -l /tmp/restore-pg.log -w -t 600 \
   -o "-c listen_addresses='' -c archive_mode=off -c archive_command='' -c shared_preload_libraries=pg_bigm" \
   start
 
-# Wait for recovery to complete and promote (prints 'f' when done).
+# Wait for recovery to complete and promote. If it loops for long, read the log: tail /tmp/restore-pg.log
 until [ "$(gosu postgres psql -h /var/run/postgresql -U "$PGUSER" -d "$PGDATABASE" -Atc 'SELECT pg_is_in_recovery()')" = "f" ]; do
   sleep 2
 done
@@ -149,21 +153,22 @@ exit
 
 ## 6. Cut over and resume traffic
 
-1. Destroy the temporary restore machine (this keeps the restored volume `pg_data_restore`):
+1. Note the old DB machine's ID (`<OLD_MACHINE_ID>`), then destroy the temporary restore machine (the restored volume stays):
    ```bash
+   fly machine list -a <DB_APP>
    fly machine destroy <RESTORE_MACHINE_ID> -a <DB_APP> --force
    ```
-2. Stop and destroy the old DB machine (keep its old volume around for 24h before deleting it, in case you need to compare):
+2. Stop the old machine and clone it onto the restored volume while it still exists. The clone keeps its config, entrypoint and CMD, so archiving and supercronic start normally:
    ```bash
-   fly status -a <DB_APP>
    fly machine stop <OLD_MACHINE_ID> -a <DB_APP>
-   fly machine destroy <OLD_MACHINE_ID> -a <DB_APP>
+   fly machine clone <OLD_MACHINE_ID> -a <DB_APP> --attach-volume "${VOL_ID}:/var/lib/postgresql"
+   fly logs -a <DB_APP> --no-tail | tail -20   # expect "postgres ready; starting backup scheduler"
    ```
-3. Start the normal DB machine attached to the restored volume (`<VOL_ID>`) using the app's `fly.toml` (do **not** override entrypoint/CMD so archiving and supercronic start normally):
+3. Destroy the old machine. Keep its volume for 24 hours in case you need to compare, then delete it, so a later deploy or scale cannot attach the old data by name:
    ```bash
-   fly machine clone <OLD_MACHINE_ID> --attach-volume "${VOL_ID}" -a <DB_APP>
-   # Or, if the old machine is already destroyed, deploy the app with the volume name in fly.toml:
-   # fly deploy -a <DB_APP>
+   fly machine destroy <OLD_MACHINE_ID> -a <DB_APP> --force
+   fly volumes list -a <DB_APP>
+   # after 24h: fly volumes destroy <OLD_VOL_ID> -a <DB_APP>
    ```
 4. Take a fresh base backup on the new timeline right away and verify archiving health:
    ```bash
@@ -191,10 +196,10 @@ fly volumes list -a <DB_APP>
 fly volumes snapshots list <OLD_VOL_ID> -a <DB_APP>
 
 # 3. Create a new volume from a snapshot
-fly volumes create pg_data_from_snap -a <DB_APP> \
+fly volumes create <VOLUME_NAME> -a <DB_APP> \
   --region <REGION> \
-  --snapshot-id <SNAPSHOT_ID>
+  --snapshot-id <SNAPSHOT_ID> --yes
 
-# 4. Attach the new volume to a DB machine (same cutover as Step 6 above),
+# 4. Cut over to the new volume as in step 6 (VOL_ID = the new volume ID),
 #    verify data, push a fresh base backup (`pg-backup`), then scale server back to 1.
 ```

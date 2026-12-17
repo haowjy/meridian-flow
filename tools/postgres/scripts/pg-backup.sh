@@ -20,19 +20,20 @@ fi
 log_file="$(mktemp /tmp/pg-backup.XXXXXX.log)"
 trap 'rm -f "$log_file"' EXIT
 
+# Retention runs only after a successful push: `&&`, because set -e is off inside
+# a function called from an `if`.
 run_backup() {
-  echo "[pg-backup] pushing base backup from $PGDATA to $WALG_S3_PREFIX"
-  wal-g backup-push "$PGDATA"
-  echo "[pg-backup] enforcing retention: FULL $RETAIN_FULL"
-  wal-g delete retain FULL "$RETAIN_FULL" --confirm
+  echo "[pg-backup] pushing base backup from $PGDATA to $WALG_S3_PREFIX" &&
+    wal-g backup-push "$PGDATA" &&
+    echo "[pg-backup] enforcing retention: FULL $RETAIN_FULL" &&
+    wal-g delete retain FULL "$RETAIN_FULL" --confirm
 }
 
-if run_backup > >(tee "$log_file") 2>&1; then
+if run_backup 2>&1 | tee "$log_file"; then
   ping_healthcheck "${HEALTHCHECK_BACKUP_URL:-}" ok "backup-push and retain FULL ${RETAIN_FULL} succeeded"
   echo "[pg-backup] complete"
 else
-  err_summary="$(tail -n 20 "$log_file")"
-  ping_healthcheck "${HEALTHCHECK_BACKUP_URL:-}" fail "pg-backup failed: ${err_summary}"
+  ping_healthcheck "${HEALTHCHECK_BACKUP_URL:-}" fail "pg-backup failed: $(tail -n 20 "$log_file")"
   echo "[pg-backup] failed" >&2
   exit 1
 fi

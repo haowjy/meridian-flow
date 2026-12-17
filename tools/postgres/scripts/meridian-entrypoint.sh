@@ -24,8 +24,10 @@ source /usr/local/lib/meridian-pg/env.sh
 require_backup_env
 
 # Prepare drill scratch parent on the data volume while root, since /var/lib/postgresql
-# on a mounted Fly volume is typically owned by root.
+# on a mounted Fly volume is typically owned by root. Nothing runs yet, so any scratch
+# copy here is from a drill the last stop killed: delete it before it eats the volume.
 if [ "$(id -u)" = "0" ]; then
+  rm -rf /var/lib/postgresql/drill
   mkdir -p /var/lib/postgresql/drill
   chown postgres:postgres /var/lib/postgresql/drill
   chmod 0700 /var/lib/postgresql/drill
