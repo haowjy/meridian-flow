@@ -1,4 +1,3 @@
-import type { MarketplaceStore } from "../ports/marketplace-store.js";
 import type { MarketplacePublisher } from "./marketplace-publish.js";
 
 export type CuratedPackageEntry = {
@@ -18,32 +17,22 @@ export type CuratedPackageEntry = {
 export type SyncCuratedResult = {
   published: string[];
   upToDate: string[];
-  skipped: string[];
   failed: string[];
 };
 
-/** Syncs missing curated entries always, and refreshes existing ones when a GitHub token is set. */
+/** Publishes each curated entry's newest semver tag; failures go to onError and never throw. */
 export async function syncCuratedPackages(input: {
   entries: readonly CuratedPackageEntry[];
-  marketplaceStore: MarketplaceStore;
   publisher: MarketplacePublisher;
-  hasGithubToken: boolean;
   onError: (slug: string, error: unknown) => void;
 }): Promise<SyncCuratedResult> {
-  const { entries, marketplaceStore, publisher, hasGithubToken, onError } = input;
+  const { entries, publisher, onError } = input;
   const published: string[] = [];
   const upToDate: string[] = [];
-  const skipped: string[] = [];
   const failed: string[] = [];
 
   for (const entry of entries) {
     try {
-      const existing = await marketplaceStore.findBySlug(entry.slug);
-      if (existing && existing.versions.length > 0 && !hasGithubToken) {
-        skipped.push(entry.slug);
-        continue;
-      }
-
       const result = await publisher.syncFromGithub({
         slug: entry.slug,
         githubUrl: entry.githubUrl,
@@ -73,5 +62,5 @@ export async function syncCuratedPackages(input: {
     }
   }
 
-  return { published, upToDate, skipped, failed };
+  return { published, upToDate, failed };
 }

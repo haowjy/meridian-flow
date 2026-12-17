@@ -931,9 +931,7 @@ export async function createProductionApp(input: {
     syncCurated: () =>
       syncCuratedPackages({
         entries: curatedMarketplaceEntries as readonly CuratedPackageEntry[],
-        marketplaceStore,
         publisher: marketplacePublisher,
-        hasGithubToken: Boolean(environment.FLOW_GITHUB_TOKEN?.trim()),
         onError: (slug, error) =>
           emitEvent(eventSink, {
             level: "error",

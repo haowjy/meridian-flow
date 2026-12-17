@@ -154,7 +154,6 @@ export const seedCommand: CommandSpec = {
           unknownJsonResponse(body, request) as {
             published: string[];
             upToDate: string[];
-            skipped: string[];
             failed: string[];
           },
       });
@@ -162,7 +161,6 @@ export const seedCommand: CommandSpec = {
         [
           ...value.published.map((slug) => `published ${slug}`),
           ...value.upToDate.map((slug) => `up-to-date ${slug}`),
-          ...value.skipped.map((slug) => `skipped ${slug}`),
           ...value.failed.map((slug) => `failed ${slug}`),
         ].join("\n"),
       );
