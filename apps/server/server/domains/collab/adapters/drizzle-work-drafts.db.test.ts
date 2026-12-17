@@ -1,6 +1,6 @@
 import type { DraftId, ThreadId, WorkId } from "@meridian/contracts";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { drafts, projects, threads, users } from "@meridian/database/schema";
+import { drafts, projects, threads, threadWorks, users } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
@@ -25,7 +25,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const projectId = "00000000-0000-4000-8000-00000000d101";
     const workId = "00000000-0000-4000-8000-00000000d102" as WorkId;
     const manuscript = "00000000-0000-4000-8000-00000000d103";
-    const mainDraft = "workdraftm01" as DraftId;
+    const draft1 = "workdraftm01" as DraftId;
     const chatA = "00000000-0000-4000-8000-00000000d110" as ThreadId;
     const chatB = "00000000-0000-4000-8000-00000000d111" as ThreadId;
 
@@ -73,6 +73,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         draftId,
         createdByUserId: userId,
       });
+      await database.current.insert(threadWorks).values({
+        threadId: id,
+        workId,
+        projectId,
+        isPrimary: true,
+      });
     }
 
     beforeEach(async () => {
@@ -88,21 +94,22 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           createdByUserId: userId,
           name: "Book 1",
           handle: "w1",
-          draftId: mainDraft,
+          draftId: draft1,
         },
       ]);
     });
 
-    it("ignores stale Undo after plain restore + second Delete, after another Undo, or after purge", async () => {
+    it("restores chats on Undo and ignores stale Undo after plain restore + second Delete, another Undo, or purge", async () => {
       const store = createStore();
       const draft2 = must(await store.create({ projectId, workId, name: "Draft 2", userId }));
       await insertChat(chatA, draft2.id);
 
       const d1 = must(await store.remove({ projectId, workId, draftId: draft2.id, userId }));
-      // Plain restore leaves chatA on mainDraft.
+      expect(await chatDraft(chatA)).toBe(draft1);
+      // Plain restore leaves chatA on draft1.
       const plain = await store.restore({ projectId, workId, draftId: draft2.id });
       expect(plain?.id).toBe(draft2.id);
-      expect(await chatDraft(chatA)).toBe(mainDraft);
+      expect(await chatDraft(chatA)).toBe(draft1);
 
       // Re-delete D2 with a later deleted_at.
       await database.current
@@ -111,24 +118,28 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .where(eq(drafts.id, draft2.id));
       // Undo of D1 must not match D2's deleted_at or move chatA back.
       expect(await store.restore({ projectId, workId, draftId: draft2.id, undo: d1 })).toBeNull();
-      expect(await chatDraft(chatA)).toBe(mainDraft);
+      expect(await chatDraft(chatA)).toBe(draft1);
 
-      // Undo of an already-undone delete changes nothing.
+      // Undo puts chatB back on draft3; a second Undo of the same delete changes nothing.
       const draft3 = must(await store.create({ projectId, workId, name: "Draft 3", userId }));
       await insertChat(chatB, draft3.id);
       const d3 = must(await store.remove({ projectId, workId, draftId: draft3.id, userId }));
+      expect(await chatDraft(chatB)).toBe(draft1);
       expect((await store.restore({ projectId, workId, draftId: draft3.id, undo: d3 }))?.id).toBe(
         draft3.id,
       );
+      expect(await chatDraft(chatB)).toBe(draft3.id);
       expect(await store.restore({ projectId, workId, draftId: draft3.id, undo: d3 })).toBeNull();
+      expect(await chatDraft(chatB)).toBe(draft3.id);
 
       // Undo after purge returns null and never touches threads.
       const d3Again = must(await store.remove({ projectId, workId, draftId: draft3.id, userId }));
+      expect(await chatDraft(chatB)).toBe(draft1);
       await database.current.delete(drafts).where(eq(drafts.id, draft3.id));
       expect(
         await store.restore({ projectId, workId, draftId: draft3.id, undo: d3Again }),
       ).toBeNull();
-      expect(await chatDraft(chatB)).toBe(mainDraft);
+      expect(await chatDraft(chatB)).toBe(draft1);
     });
   });
 }
