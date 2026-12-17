@@ -142,11 +142,21 @@ export function createDrizzleThreadWorksRepository(
           if (thread?.projectId !== projectId) throw new ThreadMembershipUnavailableError(threadId);
           const before = await readPlacement(threadId);
           const previousWorkId = before.noWork ? null : before.workId;
-          const unchanged = {
-            draftId: before.draftId,
-            workId: previousWorkId,
+          const settled = (
+            workId: string | null,
+            noWork: boolean,
+            draftId: string | null,
+            reached: boolean,
+          ) => ({
+            workId: noWork ? null : workId,
+            draftId,
             previousWorkId,
-          };
+            reached,
+            binding: workId ? { workId, draftId } : null,
+          });
+          const stays = (draftId: string | null, reached: boolean) =>
+            settled(before.workId, before.noWork === true, draftId, reached);
+          const unchanged = stays(before.draftId, false);
           if (thread.deletedAt) return unchanged;
 
           if ("draftId" in selection) {
@@ -177,29 +187,20 @@ export function createDrizzleThreadWorksRepository(
                   .where(eq(schema.threads.id, threadId));
                 chatHints.publishChatRow(threadId);
               }
-              return {
-                draftId: draft.id,
-                workId: previousWorkId,
-                previousWorkId,
-                draft,
-              };
+              return { ...stays(draft.id, true), draft };
             }
 
-            const settled = before.noWork
+            const draftId = before.noWork
               ? null
               : await settleLivingWorkDraft(db, before.workId, selection.draftId);
-            if (settled !== before.draftId) {
+            if (draftId !== before.draftId) {
               await tx
                 .update(schema.threads)
-                .set({ draftId: settled })
+                .set({ draftId })
                 .where(eq(schema.threads.id, threadId));
               chatHints.publishChatRow(threadId);
             }
-            return {
-              draftId: settled,
-              workId: previousWorkId,
-              previousWorkId,
-            };
+            return stays(draftId, draftId === selection.draftId);
           }
 
           const [target] = await tx
@@ -234,11 +235,7 @@ export function createDrizzleThreadWorksRepository(
           if (target.id !== before.workId || nextDraftId !== before.draftId) {
             chatHints.publishChatRow(threadId);
           }
-          return {
-            draftId: nextDraftId,
-            workId: nextWorkId,
-            previousWorkId,
-          };
+          return settled(target.id, target.isNoWork, nextDraftId, true);
         },
       );
     },

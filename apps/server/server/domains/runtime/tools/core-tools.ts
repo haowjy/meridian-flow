@@ -502,7 +502,8 @@ export function createCoreToolRegistrations(
       execution: { type: "server", handler: handlers.work },
       historySummary: workHistorySummary,
       sequential: true,
-      timeoutMs: 30_000,
+      // No timeout: a timed-out call returns before its placement settles, and the loop would
+      // run the rest of the batch on the old target. The handler is short DB work only.
       renderResult: renderAsText(renderWorkResult),
     },
     {

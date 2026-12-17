@@ -562,6 +562,10 @@ export interface ThreadWorksRepository {
     workId: WorkId | null;
     draftId: DraftId | null;
     previousWorkId: WorkId | null;
+    /** The selection took effect, a no-op included; false when its destination is unavailable. */
+    reached: boolean;
+    /** The settled placement in the shape a reply pins (`ThreadWorkBinding`): No Work keeps its id. */
+    binding: ThreadWorkBinding | null;
     draft?: import("@meridian/contracts/drafts").WorkDraft;
   }>;
   rebindPrimaryForRestore(threadId: ThreadId, workId: WorkId): Promise<void>;

@@ -286,29 +286,53 @@ async function resolveReplyTargets(
   };
 }
 
+type Placed = Awaited<ReturnType<ToolWiringDeps["threadWorks"]["setPlacement"]>>;
+
 /**
- * Every `switch`/`write_into` outcome ends here. `live` is the chat's target after the call;
- * `requested` says the AI's request is now that target. The call moves this reply's target when
- * the live target differs from what this reply writes to (`ctx.workBinding`), not from the
- * chat's stored target: a writer may have changed that mid-reply.
+ * The one retarget decision: the placement reached what the AI asked for, and that differs from
+ * what this reply writes to (`ctx.workBinding`). It reads nothing, so no later read failure can
+ * lose a committed change.
+ */
+function settledAgainstReply(ctx: ToolHandlerContext, placed: Placed | undefined) {
+  const pin = ctx.workBinding;
+  if (!placed?.reached || !placed.binding || !pin || ctx.writeTargetApplies === "immediate") {
+    return { retargets: false, inThisReply: false };
+  }
+  const same = placed.binding.workId === pin.workId && placed.binding.draftId === pin.draftId;
+  return { retargets: !same && ctx.continuesInRun === true, inThisReply: same };
+}
+
+/**
+ * Every `switch`/`write_into` outcome ends here; `placed` is the placement's own report, absent
+ * when the call never reached `setPlacement`.
  */
 async function targetOutcome(
   deps: ToolWiringDeps,
   thread: Thread,
   ctx: ToolHandlerContext,
-  live: Placement | undefined,
-  requested: boolean,
+  placed: Placed | undefined,
   build: (targets: ReplyTargets) => Record<string, unknown>,
 ) {
-  const targets = await resolveReplyTargets(deps, thread, ctx, live);
-  const targetChanged = requested && ctx.continuesInRun === true && targets.next !== null;
-  const output = {
-    ...build(targets),
-    applies: targets.applies,
-    ...(targetChanged ? { continuesInRun: true } : {}),
-    ...(targets.pinnedTarget && !targetChanged ? { pinnedTarget: targets.pinnedTarget } : {}),
-  };
-  return targetChanged ? { output, metadata: { targetChangedTo: targets.nextReply } } : output;
+  const { retargets, inThisReply } = settledAgainstReply(ctx, placed);
+  if (!retargets) {
+    const targets = await resolveReplyTargets(deps, thread, ctx, placed);
+    return {
+      ...build(targets),
+      applies: targets.applies,
+      ...(inThisReply ? { inThisReply: true } : {}),
+      ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+    };
+  }
+  const plainLabel = placed?.draftId ? "a draft" : "Auto-apply";
+  let output: Record<string, unknown> & { nowWritesTo: string };
+  try {
+    const targets = await resolveReplyTargets(deps, thread, ctx, placed);
+    output = { ...build(targets), nowWritesTo: targets.nextReply ?? plainLabel };
+  } catch {
+    // The change is committed; only its description failed. The loop must still hear of it.
+    output = { nowWritesTo: plainLabel };
+  }
+  return { output, metadata: { targetChangedTo: output.nowWritesTo } };
 }
 
 const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
@@ -405,17 +429,24 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async switch(deps, thread, { work }, ctx) {
     const selection = work && work !== "none" ? { workHandle: work } : { workId: null };
-    const { workId, draftId, previousWorkId } = await deps.threadWorks.setPlacement(
-      thread.id,
-      thread.projectId,
-      selection,
-    );
-    return targetOutcome(deps, thread, ctx, { workId, draftId }, true, (targets) => {
+    const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, selection);
+    if (!placed.reached && work && work !== "none") {
+      const known = await deps.works.findByHandle(thread.projectId, work);
+      const why = known?.archivedAt
+        ? `Work ${work} is archived; unarchive it first.`
+        : await deps.contextPorts.chatFiles.unknownWork(thread.projectId, work);
+      return toolError({
+        code: "work_not_found",
+        message: `${why} This chat's Work didn't change.`,
+        workHandle: work,
+      });
+    }
+    return targetOutcome(deps, thread, ctx, placed, (targets) => {
       const destination = targets.next ?? targets.current;
       return {
         handle: destination.workHandle,
         name: destination.workName,
-        changed: workId !== previousWorkId,
+        changed: placed.workId !== placed.previousWorkId,
         targetLabel: destination.draftLabel,
         archived: destination.archived,
         draftLabels: destination.drafts.map(modelDraftLabel),
@@ -452,13 +483,11 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async write_into(deps, thread, { target }, ctx) {
     const outcome = (
-      live: Placement | undefined,
-      requested: boolean,
+      placed: Placed | undefined,
       build: (targets: ReplyTargets) => Record<string, unknown>,
-    ) => targetOutcome(deps, thread, ctx, live, requested, build);
-    const stays = (build: () => Record<string, unknown>) => outcome(undefined, false, build);
-    const workMoved = (placed: Placement) =>
-      outcome(placed, true, (targets) => {
+    ) => targetOutcome(deps, thread, ctx, placed, build);
+    const workMoved = (placed: Placed) =>
+      outcome(placed, (targets) => {
         const destination = targets.next ?? targets.current;
         return {
           outcome: "work_moved",
@@ -468,23 +497,27 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           draftLabels: destination.drafts.map(modelDraftLabel),
         };
       });
+    const archived = (currentLabel: string | null) =>
+      outcome(undefined, () => ({
+        outcome: "archived",
+        currentTargetLabel: currentLabel ?? "Auto-apply",
+      }));
     const resolved = await deps.resolveDraftReference({
       workId: thread.workId,
       currentDraftId: thread.draftId,
       reference: target,
     });
     if (resolved.kind === "auto") {
-      const placed =
-        thread.draftId === null
-          ? { workId: thread.workId, draftId: null }
-          : await deps.threadWorks.setPlacement(thread.id, thread.projectId, { draftId: null });
-      return outcome(placed, true, () => ({
+      const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
+        draftId: null,
+      });
+      return outcome(placed, () => ({
         outcome: thread.draftId === null ? "unchanged" : "switched",
         draftId: null,
         targetLabel: "Auto-apply",
       }));
     }
-    if (resolved.kind === "no_work") return stays(() => ({ outcome: "no_work" }));
+    if (resolved.kind === "no_work") return outcome(undefined, () => ({ outcome: "no_work" }));
     if (resolved.kind === "fresh") {
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
         workId: thread.workId,
@@ -492,16 +525,11 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         create: true,
         userId: thread.userId,
       });
-      if (placed.workId === null) return outcome(placed, false, () => ({ outcome: "no_work" }));
+      if (placed.workId === null) return outcome(placed, () => ({ outcome: "no_work" }));
       if (placed.workId !== thread.workId) return workMoved(placed);
       const created = placed.draft;
-      if (!created || placed.draftId !== created.id) {
-        return stays(() => ({
-          outcome: "archived",
-          currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
-        }));
-      }
-      return outcome({ workId: placed.workId, draftId: created.id }, true, () => ({
+      if (!placed.reached || !created) return archived(resolved.currentLabel);
+      return outcome(placed, () => ({
         outcome: "created",
         draftId: created.id,
         draftNumber: created.number,
@@ -509,23 +537,15 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       }));
     }
     if (resolved.kind === "matched") {
-      const unchanged = resolved.draft.id === thread.draftId;
-      const placed = unchanged
-        ? { workId: thread.workId, draftId: thread.draftId }
-        : await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
-            draftId: resolved.draft.id,
-          });
-      if (placed.draftId !== resolved.draft.id) {
-        if (placed.workId === null) return outcome(placed, false, () => ({ outcome: "no_work" }));
+      const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
+        draftId: resolved.draft.id,
+      });
+      if (!placed.reached) {
+        if (placed.workId === null) return outcome(placed, () => ({ outcome: "no_work" }));
         if (placed.workId !== thread.workId) return workMoved(placed);
         const work = thread.workId ? await deps.works.findById(thread.workId) : null;
-        if (work?.archivedAt) {
-          return stays(() => ({
-            outcome: "archived",
-            currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
-          }));
-        }
-        return outcome(placed, false, (targets) => {
+        if (work?.archivedAt) return archived(resolved.currentLabel);
+        return outcome(placed, (targets) => {
           const destination = targets.next ?? targets.current;
           return {
             outcome: "not_found",
@@ -535,22 +555,22 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           };
         });
       }
-      return outcome(placed, true, () => ({
-        outcome: unchanged ? "unchanged" : "switched",
+      return outcome(placed, () => ({
+        outcome: resolved.draft.id === thread.draftId ? "unchanged" : "switched",
         draftId: resolved.draft.id,
         draftNumber: resolved.draft.number,
         targetLabel: resolved.draftLabel,
       }));
     }
     if (resolved.kind === "ambiguous") {
-      return stays(() => ({
+      return outcome(undefined, () => ({
         outcome: "ambiguous",
         requested: resolved.requested,
         matches: resolved.matches,
         currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
       }));
     }
-    return stays(() => ({
+    return outcome(undefined, () => ({
       outcome: "not_found",
       requested: resolved.requested,
       currentTargetLabel: resolved.currentLabel ?? "Auto-apply",

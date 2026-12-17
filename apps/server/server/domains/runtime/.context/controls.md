@@ -39,12 +39,21 @@ If the writer changes `threads.work_id` or `threads.draft_id` mid-reply:
   side, so Undo never spans targets.
 
 If the AI itself moves the target in a loop-run primary chat (`work write_into` or
-`work switch` whose result differs from this reply's `replyBinding`, not from the
-chat's stored target, so a writer's mid-reply pick that the AI then asks for
-counts):
+`work switch` whose settled placement differs from this reply's `replyBinding`, not
+from the chat's stored target, so a writer's mid-reply pick that the AI then asks
+for counts):
+- The decision comes only from `setPlacement`'s own report: `reached` (the
+  requested destination took effect, a no-op included) and the settled `binding`.
+  An unreached call (unknown, archived or deleted Work, a gone draft) never
+  retargets, even when the writer moved the chat mid-reply. The decision is made
+  before any display read, and a failed receipt read still returns
+  `targetChangedTo`; otherwise a committed change would leave the batch running on
+  the old pin.
 - The work tool returns `targetChangedTo` only when the loop set
   `continuesInRun`; the loop skips the rest of the batch with non-error results,
-  so nothing after the change lands on the old target.
+  so nothing after the change lands on the old target. The work tool has no
+  executor timeout for the same reason: a timeout returns before the placement
+  settles.
 - At the next boundary (`retarget` on `DeliveryBoundary`) the turn completes and a
   successor assistant turn starts in the same run, pinned to the chat's live
   target, with the writer-only divider (when `draftId` changed) and the model's

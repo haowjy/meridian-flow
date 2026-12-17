@@ -25,14 +25,17 @@ export type { JsonValue };
 
 export type JsonObject = { [key: string]: JsonValue };
 
-export function isNotesStepHeldResult(result: unknown): result is { refusal: "notes_step" } {
-  return (
-    result !== null &&
-    typeof result === "object" &&
-    !Array.isArray(result) &&
-    "refusal" in result &&
-    result.refusal === "notes_step"
-  );
+/**
+ * A call the loop held back without running and without an error: `notes_step` in transcripts
+ * from before the compaction wrap-up, `write_target_changed` after an earlier call in the batch
+ * moved this reply's write target.
+ */
+export type HeldCallReason = "notes_step" | "write_target_changed";
+
+export function heldCallReason(result: unknown): HeldCallReason | null {
+  if (result === null || typeof result !== "object" || Array.isArray(result)) return null;
+  const refusal = (result as { refusal?: unknown }).refusal;
+  return refusal === "notes_step" || refusal === "write_target_changed" ? refusal : null;
 }
 
 export type ThreadPhase = "generating" | "waiting" | "compacting";

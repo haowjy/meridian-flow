@@ -1,7 +1,13 @@
 import { createReplyMutations } from "@meridian/agent-edit/integration";
 import { meridianErrorFromGateway, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
+import type {
+  Block,
+  HeldCallReason,
+  Thread,
+  ThreadWorkBinding,
+  Turn,
+} from "@meridian/contracts/threads";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
 import {
   type AgentLoopConfig,
@@ -1006,7 +1012,7 @@ export async function executeLoop({
                   text: `Skipped: the write target changed to ${retargetedTo} before this call ran. Run it again if you still need it.`,
                 },
               ],
-              result: { skipped: true, reason: "write_target_changed" },
+              result: { refusal: "write_target_changed" } satisfies { refusal: HeldCallReason },
               isError: false,
             });
             blockSeq = skipped.nextSequence;

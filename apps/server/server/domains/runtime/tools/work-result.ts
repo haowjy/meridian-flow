@@ -99,27 +99,24 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       .filter(Boolean)
       .join("\n");
   }
+  if (
+    (command === "write_into" || command === "switch") &&
+    isObject(value) &&
+    typeof value.nowWritesTo === "string"
+  ) {
+    const created =
+      value.outcome === "created" && typeof value.targetLabel === "string"
+        ? `Created ${value.targetLabel}. `
+        : "";
+    return [`${created}${carryOn(value.nowWritesTo)}`, draftLabelLine(value.draftLabels)]
+      .filter(Boolean)
+      .join("\n");
+  }
   if (command === "write_into" && isObject(value) && typeof value.outcome === "string") {
     const immediate = value.applies === "immediate";
     const pinnedTarget =
       !immediate && typeof value.pinnedTarget === "string" ? value.pinnedTarget : null;
-    const timing = immediate
-      ? "Your next edit will use it."
-      : pinnedTarget
-        ? `Applies from the next reply; this reply still writes to ${pinnedTarget}.`
-        : "Applies from the next reply.";
-    if (value.continuesInRun === true) {
-      const label =
-        value.outcome === "work_moved"
-          ? `${workDestination(value)}, ${typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply"}`
-          : typeof value.targetLabel === "string"
-            ? value.targetLabel
-            : "Auto-apply";
-      const created = value.outcome === "created" ? `Created ${label}. ` : "";
-      return [`${created}${carryOn(label)}`, draftLabelLine(value.draftLabels)]
-        .filter(Boolean)
-        .join("\n");
-    }
+    const timing = targetTiming(value, pinnedTarget);
     if (value.outcome === "no_work") {
       return pinnedTarget
         ? `${noWorkDraftsMessage("this chat")} This reply still writes to ${pinnedTarget}.`
@@ -203,11 +200,6 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
     const destTarget = targetLabel ?? "Auto-apply";
     const archived = value.archived === true;
-    if (value.continuesInRun === true) {
-      return [carryOn(`${destination}, ${destTarget}`), draftLabelLine(value.draftLabels)]
-        .filter(Boolean)
-        .join("\n");
-    }
     if (!immediate) {
       if (value.changed === false) {
         if (pinnedTarget) {
@@ -226,11 +218,8 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
           .filter(Boolean)
           .join("\n");
       }
-      const timing = pinnedTarget
-        ? `Applies from the next reply; this reply still writes to ${pinnedTarget}.`
-        : "Applies from the next reply.";
       return [
-        `Switched this chat to ${destination} on ${destTarget}. ${timing}`,
+        `Switched this chat to ${destination} on ${destTarget}. ${targetTiming(value, pinnedTarget)}`,
         draftLabelLine(value.draftLabels),
       ]
         .filter(Boolean)
@@ -253,6 +242,14 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   }
   if (isObject(value) && typeof value.message === "string") return value.message;
   return JSON.stringify(value);
+}
+
+function targetTiming(value: JsonObject, pinnedTarget: string | null): string {
+  if (value.applies === "immediate") return "Your next edit will use it.";
+  if (value.inThisReply === true) return "This reply already writes there.";
+  return pinnedTarget
+    ? `Applies from the next reply; this reply still writes to ${pinnedTarget}.`
+    : "Applies from the next reply.";
 }
 
 function carryOn(target: string): string {
