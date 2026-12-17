@@ -23,10 +23,11 @@ parent-awaits-child edge, so it cannot break the resulting deadlock.
 Flush rooms before entry and run follow-up writes after commit.
 
 Plain Send, Stop and ordinary ask answers need only the chat locks.
-Any action that also changes a Work takes the project key before those
+Any action that also changes a Work or a chat's draft target takes the project
+key before those
 [chat locks](../../domains/runtime/.context/spawn.md#lineage-cancellation).
-This includes an answer executing a stored Work mutation and withdrawing
-a control that may have set the Work's default write mode.
+This includes `PUT /threads/:id/draft`, `work write_into`, lazy draft creation,
+and Delete/Undo draft, so draft placement never races against draft deletion.
 
 Press, Undo and purge declare the draft owner's key and all affected
 Space-list keys, including Personal Space. Home configuration outside

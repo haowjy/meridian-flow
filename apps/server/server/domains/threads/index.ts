@@ -173,10 +173,11 @@ export {
   steerMetadata,
   systemNotificationMetadata,
   WorkUpdateMetadataCodec,
-  WriteModeSwitchMetadataCodec,
+  type WriteTargetSwitchMetadata,
+  WriteTargetSwitchMetadataCodec,
   workUpdateMetadata,
-  writeModeSwitchMetadata,
   writerSendMetadata,
+  writeTargetSwitchMetadata,
 } from "./domain/turn-metadata.js";
 export {
   TurnStartConflictError,

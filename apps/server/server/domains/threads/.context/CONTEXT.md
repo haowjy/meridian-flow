@@ -34,22 +34,22 @@ forks re-root; spawns and private forks copy the source root. Don't guess a
 missing root. It governs lineage visibility, message grants, restoration
 and purge, and the cascade FK could delete the chat with a different root.
 
-Every chat in a named Work names a live draft of that Work; a No Work chat names no draft
-(`draft_id` is `NULL`) and writes in Auto-apply only. Two database `CHECK` constraints hold
-the rule (`threads_no_draft_direct`, `works_no_work_direct`), and `settledWriteMode` settles
-every write path before persisting. Forks, Handoffs and subagents in a named Work inherit the
-source chat’s draft unless their creator chooses another (for a Handoff that is the chat the
-writer acted on, not the cutoff owner). A collaborator's fork of a shared chat uses the Work's
-default draft in a named Work (so the collaborator's AI edits stay out of the owner's draft),
-and writes in Auto-apply with no draft in No Work. Moving a chat from No Work into a named
-Work takes the Work's default draft (or requested draft) and its default write mode; a Work
-to Work move keeps the chat's write mode; moving to No Work clears `draft_id` to `NULL` and
-sets Auto-apply while leaving pending edits in the Work's draft.
+`threads.draft_id` is nullable everywhere: `NULL` means Auto-apply (edits land
+directly in Live) and a non-null `DraftId` names a live draft of the chat's Work.
+New Works start with zero drafts, and new chats start on Auto-apply via
+`initialWriteTargetForWork` (drafts are opt-in and Draft 1 is created lazily on
+first need). Forks, Handoffs and subagents inherit the source chat's `draft_id`
+unless their creator chooses another (for a Handoff that is the chat the writer
+acted on, not the cutoff owner). A collaborator's fork of a shared chat uses
+`initialWriteTargetForWork` so the collaborator's AI edits stay out of the owner's
+draft. Moving a chat to another Work or to No Work resets `draft_id` to `NULL`
+(`writeTargetAfterWorkMove`) while leaving pending edits in the source Work's
+draft.
 
-The Work binding stored in prompt bakes and workspace-update turns carries the settled write
-mode together with `workId` and `draftId` (`ThreadWorkBinding`), so a running reply whose chat
-moves out of a Work stays consistent with what the model was shown until the next workspace
-update.
+The Work binding stored in prompt bakes, workspace-update turns, and pinned on
+each assistant turn (`turns.{work_id,draft_id}`) carries `workId` and `draftId`
+(`ThreadWorkBinding`), so a running reply stays consistent with what the model
+was shown even if the chat's Work or write target changes mid-reply.
 
 ## Prompt lifetime
 
@@ -58,7 +58,7 @@ Agent. The declared tool array can't reconstruct held access: deferred
 definitions and connection grants are separate. Tool updates replace held
 access, not the bake; failed and stopped replies don't carry announcements
 forward. Setup sync compares the active branch's effective bake and later
-update turns against current Work and write mode so switching branches stays in
+update turns against current Work and write target so switching branches stays in
 sync without rebaking; older rows written before context hashes exist fall back
 to Work and draft identity. Keep requested
 and resolved model setup separate so previews can describe the request

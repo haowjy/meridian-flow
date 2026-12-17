@@ -12,7 +12,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 [Turn composition](turn-composition.md) covers the shared view model. See also
 [activity rows](activity-row-anatomy.md), [turn spacing and actions](turn-rhythm-and-actions.md),
 [tool expands](tool-expands.md), [edit receipts](turn-edit-receipts.md),
-[write mode](composer-write-mode.md), [failure cards](failure-cards.md),
+[write target](composer-write-mode.md), [failure cards](failure-cards.md),
 [compaction](compaction-surfaces.md), [fork and handoff](fork-and-handoff.md),
 [failed-reply Retry](failed-reply-retry.md), and [live updates](thread-live-updates.md).
 

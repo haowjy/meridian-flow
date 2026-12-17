@@ -7,7 +7,7 @@ Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](http
 - [mount addresses](src/address.ts)
 - [stored refs](src/document-ref.ts)
 - [press wire](src/drafts/press.ts)
-- [write modes](src/works/ai-write-mode.ts)
+- [write targets](src/works/write-target.ts)
 - [room wire](src/protocol/loro-ws.ts)
 - [prose names](src/protocol/document-filename.ts)
 

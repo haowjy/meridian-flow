@@ -35,11 +35,17 @@ and leaves an unchanged room open. Rejoin reads the current read-only reason.
 Read folder AI settings from Live: otherwise a draft move could escape a
 denied folder. Production doesn't supply per-folder settings. Before adding
 them, teach create placement to ask per path and resolve a setting change
-between authorization and confirmation. `ask` on a mount that cannot
-support a draft, or from a principal with no draft (a No Work chat), must not land in Live.
+between authorization and confirmation. `Principal.agent` carries `writeTarget`
+(from the turn's pinned `draftId`, or `null` for Auto-apply), `askDraft` (the
+pinned Work's lowest living draft, if any), and `workCanHoldDraft`. On `allow`,
+writes go to `writeTarget` (Live when `null`). On `ask`, reads use
+`writeTarget ?? askDraft ?? Live` (never creating a draft on read), and writes
+use `writeTarget ?? askDraft` — lazily creating Draft 1 under the project write
+key when `workCanHoldDraft` is true and no draft exists yet; in No Work or on a
+mount that cannot hold a draft, `ask` denies rather than landing in Live.
 
 A document operation gets its destination from the decision or grant, never
-from the chat's write mode. Once the destination is a draft, no fallback to
+by reading live `threads.draft_id`. Once the destination is a draft, no fallback to
 Live: absence in that draft matters. A proposed move between Scratch and
 Space changes folder ancestry but not the content's source and owner until
 Apply. A reader of a fork needs grants to the draft's origin and its document.

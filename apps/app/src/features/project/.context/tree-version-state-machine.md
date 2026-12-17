@@ -57,9 +57,9 @@ stateDiagram-v2
   row or address pins only the page.
 - A sidebar version change returns pages on Live or the scoped draft to
   following the tree, not pages pinned to other drafts. An explicit Work pick
-  takes its current default write mode and clears pins on other Works' drafts
+  enters on Live and clears pins on other Works' drafts
   except draft-only chapters; a page pinned to any draft of the picked Work
-  keeps it. Loading the saved Work or editing a chat's write mode
+  keeps it. Loading the saved Work or editing a chat's write target
   never resets the sidebar. The page chip doesn't offer Live for a draft-only
   chapter.
 - An archived or deleted Work stays picked until changed. Its draft and Scratch

@@ -2,14 +2,14 @@
 
 `MessageIntent` distinguishes directed `message`, context-only `notice`, and
 runtime `control`. A control is not model-visible chat text. Its body is
-`{ kind: "compact", instructions?: string }` or `{ kind: "write_mode", mode }`
-(`control-body.ts`). Commands are writer-only, not tools.
+`{ kind: "compact", instructions?: string }` (`control-body.ts`). Commands are
+writer-only, not tools.
 
 `PendingInboxItem.control` carries that body on control rows. `summary` shows the instructions when present. The snapshot's run-state record
 and `meridian.run_state` frames share the same schema. A queued control has no transcript
 position until a divider with `metadata.controlMessageId` starts it. See the
 [runtime controls context](../../../../apps/server/server/domains/runtime/.context/controls.md)
-for selection order and when a queued switch applies.
+for selection order.
 
 Manual dividers use role `compaction`, `trigger: "manual"`, and ordinary turn
 statuses: `pending`, `complete`, `error`, `cancelled`. A failed divider of
@@ -21,22 +21,14 @@ values. Its `turn.error` code is `context_too_large`, `context_window_exceeded`,
 `tokensAfter`. `pinnedRequestTurnIds` records every unanswered directed request
 plus the newest writer request; ids may identify user or directed system turns.
 
-### Switch clock
+### Write target divider
 
-A control answer is read in one transaction under the thread lock and carries
-the chat's `runState` record, whose `version` is the thread's journal head in the
-socket's frame space and whose `mode` is the applied write mode. A queued switch
-(which may be another request's row) is an item of that record. Every switch
-transition commits under that lock and appends its frames, so the state the
-answer reports is the server's switch state as of every frame at or below
-`runState.version`. The withdraw answer carries the record likewise, read after
-the acknowledgment, so a quiet chat's record can reach the answer.
-An applied switch also projects `meridian.write_mode.switched`
-(`{ threadId, mode, controlId, turnId, prevTurnId, position }`, the last two being
-where the switch turn sits) at its own journal `seq`, ahead of
-the `meridian.run_state` record that empties the queue; catch-up replay delivers
-it. The snapshot's `thread.aiWriteMode`, `liveState.runState` and `nextSeq` are
-one transaction; label that state `nextSeq - 1`.
+Write targets are stored directly on `threads.draft_id` (`null` = Auto-apply,
+`DraftId` = Draft N) via `PUT /api/threads/:id/draft`, never queued in the
+thread inbox. Each assistant reply pins `(workId, draftId)` on its `turns` row
+at run start; when a new reply starts on a different `draftId` than the previous
+assistant turn, run start inserts a writer-only `write_target_switch` divider
+turn (delivered via ordinary `meridian.turn.created`).
 
 ### Stop and hand-back
 

@@ -76,7 +76,7 @@ Resolves document addresses and owns live Space mounts, copies, uploads and link
 
 Read and write access checks for documents.
 
-Agent files are ordinary places: the destination grant and write mode still apply.
+Agent files are ordinary places: the destination grant and write target still apply.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/file-policy`
