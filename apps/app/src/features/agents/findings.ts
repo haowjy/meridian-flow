@@ -7,8 +7,21 @@ import {
 } from "@meridian/contracts/agents";
 
 export function findingSentence(finding: AgentFinding): string {
+  return findingSentenceAt(finding);
+}
+
+export function findingSentenceAt(finding: AgentFinding, level?: AgentsLevel): string {
   const key = finding.path.map(String).join(".");
   switch (finding.code) {
+    case "flow.dependency-missing": {
+      const name = typeof finding.path[1] === "string" ? finding.path[1] : undefined;
+      if (name) {
+        if (level === "project") return t`Needs ${name}, which isn't in This Space.`;
+        if (level === "user") return t`Needs ${name}, which isn't in All my Spaces.`;
+        return t`Needs ${name}, which isn't installed here.`;
+      }
+      break;
+    }
     case "field.unknown":
       if (key) return t`${key} isn't a known key, so it has no effect`;
       break;
@@ -63,13 +76,13 @@ export function fileTrouble(
     return { kind: "unavailable", problems: file.unavailableReasons };
   if (file?.hiddenBy) return { kind: "hidden", by: file.hiddenBy };
   const warnings = [
-    ...findings.map(findingSentence),
-    ...(file?.nameWarnings ?? []).map(findingSentence),
+    ...findings.map((finding) => findingSentenceAt(finding, file?.level)),
+    ...(file?.nameWarnings ?? []).map((finding) => findingSentenceAt(finding, file?.level)),
     ...(file?.savedNameWarnings ?? [])
       .filter(
         (finding) => !file?.nameWarnings.some((current) => current.message === finding.message),
       )
-      .map((finding) => t`Saved version: ${findingSentence(finding)}`),
+      .map((finding) => t`Saved version: ${findingSentenceAt(finding, file?.level)}`),
   ];
   return warnings.length ? { kind: "notes", notes: warnings } : null;
 }

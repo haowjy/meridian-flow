@@ -40,6 +40,7 @@ export function createVersionAction({
     runWrite,
     focusOf,
     imported,
+    refreshDependencies = true,
   }: {
     fetcher: PackageFetcher;
     budget: FetchBudget;
@@ -54,6 +55,7 @@ export function createVersionAction({
       outcomes: Awaited<ReturnType<Settle>>;
       written: FileChanges;
     }) => Imported;
+    refreshDependencies?: boolean;
   }): Promise<PackageAction<UpdateImportResponse | Imported>> {
     return writeImportLevel<PackageAction<UpdateImportResponse | Imported>>(
       levelFiles,
@@ -69,6 +71,7 @@ export function createVersionAction({
           selected.focus,
           baseline,
           selected.target,
+          refreshDependencies,
         );
         const [root] = plans;
         const group = await planVersionWrites(

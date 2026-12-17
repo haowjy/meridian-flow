@@ -56,6 +56,7 @@ export async function planImport(
   focus: SelectedRoot,
   loadBaseline: BaselineLoader,
   target?: LevelImport,
+  refreshDependencies = true,
 ) {
   const used = new Set(occupied);
   const resolved = await resolveLevel({
@@ -64,6 +65,7 @@ export async function planImport(
     baseline: ({ taken }) => loadBaseline(taken.baseline),
     held,
     focus,
+    refreshDependencies,
   });
   const plans = await Promise.all(
     resolved.packages.map(async ({ record, files, title, items }, index) => {

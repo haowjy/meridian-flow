@@ -244,20 +244,15 @@ export function backToImportSource(projectId: string) {
   });
 }
 
-export function openAgentImport(
-  projectId: string,
-  defaultLevel: AgentsLevel = "project",
-  url?: string,
-) {
+export function openAgentImport(projectId: string, defaultLevel: AgentsLevel = "project") {
   abortInspect(projectId);
   write(projectId, {
     ...read(projectId),
     open: true,
     selection: { kind: "import" },
     defaultLevel,
-    phase: { kind: "paste", url: url ?? "", error: null },
+    phase: { kind: "paste", url: "", error: null },
   });
-  if (url) void inspectImportSource(projectId, { url });
 }
 
 export function closeAgentsManager(projectId: string) {

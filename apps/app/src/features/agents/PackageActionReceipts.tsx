@@ -138,6 +138,7 @@ export function PackageActionReceipts({
   pkg,
   latestOnly = false,
   autoDismiss = false,
+  showFailedImports = false,
   look = "inline",
   onOpenFile,
   onCompareFile,
@@ -149,6 +150,7 @@ export function PackageActionReceipts({
   pkg?: PackageRef;
   latestOnly?: boolean;
   autoDismiss?: boolean;
+  showFailedImports?: boolean;
   look?: "inline" | "pill";
   onOpenFile?: OpenFile;
   onCompareFile?: CompareFile;
@@ -166,11 +168,7 @@ export function PackageActionReceipts({
       (!pkg || sameAgentPackage(pkg, ref)) &&
       (ref.level !== "project" || canEditSpace) &&
       (record.state !== "sending" || record.kind === "agent_undo") &&
-      (record.kind === "agent_undo" ||
-        record.state !== "done" ||
-        !record.observed ||
-        Boolean(actions.undoOffer(ref))) &&
-      (record.kind !== "agent_import" || record.state !== "never")
+      (showFailedImports || record.kind !== "agent_import" || record.state !== "never")
     );
   });
   const sorted = receipts.sort((a, b) => (b.settledAt ?? b.since) - (a.settledAt ?? a.since));
@@ -222,7 +220,7 @@ export function PackageActionReceipts({
                         ? t`Imported`
                         : update.status === "updated"
                           ? t`Updated`
-                          : t`Up to date`
+                          : t`Already up to date`
                       : t`No changes`);
         const detail = saved ? (
           <div className="max-h-80 overflow-y-auto">

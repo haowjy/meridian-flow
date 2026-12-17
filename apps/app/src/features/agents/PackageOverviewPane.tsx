@@ -9,11 +9,12 @@ import type {
 } from "@meridian/contracts/agents";
 import { BookOpen, Bot, ChevronRight, GitBranch } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useReinstallDependencies } from "@/client/query/agent-commands";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { type AgentKind, AgentKindToggle } from "./AgentKindToggle";
 import { scopeLabelOf } from "./agents-flat-list";
-import { compactSourceLabel, openAgentImport } from "./agents-manager-store";
+import { compactSourceLabel } from "./agents-manager-store";
 import { groupedFindings } from "./findings";
 import { PackageChanges } from "./PackageChanges";
 import { PackageRevertAction, usePackageReverts } from "./PackageRevertAction";
@@ -83,10 +84,15 @@ export function PackageOverviewPane({
   onOpenFile: (level: AgentsLevel, path: string) => void;
 }) {
   const takeUpstream = usePackageReverts(projectId, "package");
-
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
   const importInfo = packageImportOf(status);
+  const reinstallDependencies = useReinstallDependencies(
+    projectId,
+    pkg,
+    title,
+    Boolean(writable && importInfo && status?.state !== "removed"),
+  );
   const requiredBy = requiringPackageTitles(status, packages);
   const canUpdate = writable && status?.state !== "removed" && importInfo?.chosen && importInfo.url;
   const deletedUpstream = importInfo?.deleted ?? [];
@@ -193,9 +199,7 @@ export function PackageOverviewPane({
             missingDependencies={missingDependencies}
             warnings={warnings}
             onOpenFile={(file) => onOpenFile(pkg.level, `${pkg.folder}${file}`)}
-            importDependency={
-              writable ? (url) => openAgentImport(projectId, pkg.level, url) : undefined
-            }
+            reinstallDependencies={reinstallDependencies}
           />
         ) : null}
 
@@ -227,14 +231,14 @@ function CollapsiblePackageNotes({
   missingDependencies,
   warnings,
   onOpenFile,
-  importDependency,
+  reinstallDependencies,
 }: {
   level: AgentsLevel;
   count: number;
   missingDependencies: AgentFinding[];
   warnings: Map<string, Set<string>>;
   onOpenFile: (file: string) => void;
-  importDependency?: (url: string) => void;
+  reinstallDependencies?: { onClick: () => void; pending: boolean };
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -262,7 +266,7 @@ function CollapsiblePackageNotes({
             warnings={warnings}
             label={(file) => file}
             open={onOpenFile}
-            importDependency={importDependency}
+            reinstallDependencies={reinstallDependencies}
           />
         </div>
       ) : null}

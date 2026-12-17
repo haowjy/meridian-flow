@@ -194,7 +194,9 @@ Import, dependency, baseline and Update behavior lives in
   Untagged repositories check the default branch's head. Explicit Import and
   Update resolve fresh releases without this cache. Both use the same version planner; when
   the graph cannot settle, apply only the chosen import's own translated
-  files and keep the installed dependencies.
+  files and keep the installed dependencies. Update with `dependenciesOnly`
+  keeps the package and installed dependencies at their current versions and
+  installs only missing dependencies as non-chosen dependencies.
 
 
 ### Agent models

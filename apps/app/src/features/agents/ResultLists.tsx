@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
 import { SentenceList } from "./FindingsChip";
-import { findingSentence, type groupedFindings } from "./findings";
+import { findingSentence, findingSentenceAt, type groupedFindings } from "./findings";
+import { PendingLabel } from "./PendingLabel";
 
 export function packageRelativePath(folder: string, path: string): string {
   return folder && path.startsWith(folder) ? path.slice(folder.length) : path;
@@ -171,12 +172,12 @@ export function NoteGroups({
   level,
   label,
   open,
-  importDependency,
+  reinstallDependencies,
 }: Omit<FindingGroups, "errors"> & {
   level?: AgentsLevel;
   label: (file: string) => string;
   open?: (file: string) => void;
-  importDependency?: (url: string) => void;
+  reinstallDependencies?: { onClick: () => void; pending: boolean };
 }) {
   const link = (file: string) => (
     <div className="flex min-w-0">
@@ -185,25 +186,27 @@ export function NoteGroups({
   );
   return (
     <ul className="space-y-1.5 text-foreground">
-      {missingDependencies.map((finding, index) => {
-        const url = finding.dependencyUrl;
-        return (
-          <li key={`${finding.code}-${index}`} className="flex items-start justify-between gap-2">
-            <span className="min-w-0 break-words">{findingSentence(finding)}</span>
-            {importDependency && url?.startsWith("https://github.com/") ? (
-              <Button
-                type="button"
-                variant="quiet"
-                size="meta"
-                className="-my-0.5 shrink-0 text-jade-text"
-                onClick={() => importDependency(url)}
-              >
-                <Trans>Import it</Trans>
-              </Button>
-            ) : null}
-          </li>
-        );
-      })}
+      {missingDependencies.map((finding, index) => (
+        <li key={`${finding.code}-${index}`} className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words">{findingSentenceAt(finding, level)}</span>
+          {reinstallDependencies ? (
+            <Button
+              type="button"
+              variant="quiet"
+              size="meta"
+              disabled={reinstallDependencies.pending}
+              className="-my-0.5 shrink-0 text-jade-text"
+              onClick={reinstallDependencies.onClick}
+            >
+              <PendingLabel
+                pending={reinstallDependencies.pending}
+                idle={<Trans>Reinstall</Trans>}
+                busy={<Trans>Reinstalling…</Trans>}
+              />
+            </Button>
+          ) : null}
+        </li>
+      ))}
       {[...warnings].map(([sentence, fileSet]) => {
         const files = [...fileSet].filter(Boolean);
         return (

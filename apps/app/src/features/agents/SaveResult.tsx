@@ -1,8 +1,9 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, AgentsLevel, SaveOutcome } from "@meridian/contracts/agents";
+import { useReinstallDependencies } from "@/client/query/agent-commands";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useOpenAgentFile } from "./agent-file-document";
-import { openAgentImport } from "./agents-manager-store";
 import { SentenceList } from "./FindingsChip";
 import { groupedFindings } from "./findings";
 import { packageLabel } from "./package-reference";
@@ -74,6 +75,15 @@ export function SaveResult({
   onOpen?: () => void;
 }) {
   const openFile = useOpenAgentFile(projectId ?? "");
+  const { canEditSpace } = useSpaceRole(projectId ?? "");
+  const pkg = { level: outcome.level, folder: outcome.folder };
+  const writable = outcome.level === "user" || canEditSpace;
+  const reinstallDependencies = useReinstallDependencies(
+    projectId ?? "",
+    pkg,
+    packageLabel(pkg),
+    Boolean(projectId && outcome.folder && writable),
+  );
   const { errors, missingDependencies, warnings } = groupedFindings(outcome.findings);
   const openLevelPath = projectId
     ? (levelPath: string) => {
@@ -126,14 +136,7 @@ export function SaveResult({
             level={outcome.level}
             label={(file) => file}
             open={open}
-            importDependency={
-              projectId
-                ? (url) => {
-                    onOpen?.();
-                    openAgentImport(projectId, outcome.level, url);
-                  }
-                : undefined
-            }
+            reinstallDependencies={reinstallDependencies}
           />
         </div>
       ) : null}

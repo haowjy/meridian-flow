@@ -169,6 +169,7 @@ function ManagerFloatingReceipts({
         look="pill"
         latestOnly
         autoDismiss
+        showFailedImports={!overDialog}
         className="flex max-w-full flex-col items-center gap-2"
         onCompareFile={onCompareFile}
         onOpenFile={onOpenFile}

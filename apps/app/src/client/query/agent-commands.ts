@@ -44,7 +44,7 @@ type Request = {
   agent_save: Ref & { path?: string };
   agent_delete: Pick<Ref, "folder">;
   agent_revert: Pick<RevertPackageRequest, "to" | "paths">;
-  agent_update: Ref;
+  agent_update: Ref & { dependenciesOnly?: boolean };
   agent_import: Omit<ImportCommandRequest, "level" | "projectId">;
   agent_undo: { commandId: string };
 };
@@ -403,6 +403,29 @@ export function useAgentCommands(
       );
       void driver?.dismiss(record.id).catch(report);
     },
+  };
+}
+
+export function useReinstallDependencies(
+  projectId: string,
+  pkg: Ref,
+  title: string,
+  enabled: boolean,
+): { pending: boolean; onClick: () => void } | undefined {
+  const managerCommands = useAgentCommands(projectId, "manager");
+  const commands = useAgentCommandRecords(projectId);
+  if (!enabled) return undefined;
+  const pending = commands.some(
+    (record) =>
+      !record.projectionOnly &&
+      record.kind === "agent_update" &&
+      record.state === "sending" &&
+      sameAgentPackage(pkg, record.body.ref),
+  );
+  return {
+    pending,
+    onClick: () =>
+      void managerCommands.submit("agent_update", pkg, { ...pkg, dependenciesOnly: true }, title),
   };
 }
 
