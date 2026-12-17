@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
 import type { AgentFiles } from "@meridian/contracts/agents";
 import type { FieldDef, AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
@@ -38,7 +37,7 @@ import type { WriteField } from "./use-field-write";
 
 type RoleValue = "primary" | "subagent";
 type OptionalAgentField = "description" | "effort" | "skills" | "subagents" | "tools";
-const ROLE_BOTH_SENTINEL = "__both__";
+const UNSET_SENTINEL = "__unset__";
 
 export function AgentFields({
   projectId,
@@ -170,7 +169,7 @@ export function AgentFields({
           {
             id: "description",
             icon: AlignLeft,
-            label: t`Description`,
+            label: "description",
             searchText: "description",
             summary: catalogByKey.get("description")?.summary,
             onSelect: () => revealOptional("description"),
@@ -182,8 +181,8 @@ export function AgentFields({
           {
             id: "effort",
             icon: CircleDot,
-            label: t`Reasoning`,
-            searchText: "reasoning effort",
+            label: "effort",
+            searchText: "effort",
             summary: catalogByKey.get("effort")?.summary,
             onSelect: () => revealOptional("effort"),
           },
@@ -194,7 +193,7 @@ export function AgentFields({
           {
             id: "skills",
             icon: List,
-            label: t`Skills`,
+            label: "skills",
             searchText: "skills",
             summary: catalogByKey.get("skills")?.summary,
             onSelect: () => revealOptional("skills"),
@@ -206,8 +205,8 @@ export function AgentFields({
           {
             id: "subagents",
             icon: List,
-            label: t`Can call`,
-            searchText: "can call subagents",
+            label: "subagents",
+            searchText: "subagents",
             summary: catalogByKey.get("subagents")?.summary,
             onSelect: () => revealOptional("subagents"),
           },
@@ -218,7 +217,7 @@ export function AgentFields({
           {
             id: "tools",
             icon: Wrench,
-            label: t`Tools`,
+            label: "tools",
             searchText: "tools",
             summary: catalogByKey.get("tools")?.summary,
             onSelect: () => revealOptional("tools"),
@@ -256,7 +255,7 @@ export function AgentFields({
     <div className="flex flex-col gap-0.5">
       <DefinitionPropertyRow
         icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Name</Trans>}
+        label="name"
         labelDescription={catalogByKey.get("name")?.summary}
         fieldId="name"
         interactive={editable}
@@ -267,7 +266,7 @@ export function AgentFields({
         <DefinitionNameInput
           value={fields.name ?? ""}
           placeholder={slug}
-          ariaLabel={t`Name`}
+          ariaLabel="name"
           autoFocus={openFieldId === "name"}
           editable={editable}
           held={held}
@@ -278,9 +277,9 @@ export function AgentFields({
       {hasDescription ? (
         <DefinitionPropertyRow
           icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
-          label={<Trans>Description</Trans>}
+          label="description"
           labelDescription={catalogByKey.get("description")?.summary}
-          summary={fields.description?.trim() || t`Empty`}
+          summary={fields.description?.trim() || "—"}
           mutedSummary={!fields.description?.trim()}
           fieldId="description"
           open={openFieldId === "description"}
@@ -294,8 +293,8 @@ export function AgentFields({
         >
           <DefinitionDescriptionInput
             value={fields.description ?? ""}
-            placeholder={t`What it does, and when to pick it`}
-            ariaLabel={t`Description`}
+            placeholder="—"
+            ariaLabel="description"
             editable={editable}
             held={held}
             write={write}
@@ -306,8 +305,8 @@ export function AgentFields({
 
       <DefinitionPropertyRow
         icon={<CircleDot aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Role</Trans>}
-        labelDescription={catalogByKey.get("mode")?.summary}
+        label="mode"
+        labelDescription={t`primary: in the chat picker. subagent: other Agents can call it. Unset: both.`}
         fieldId="mode"
         interactive={editable}
         findings={roleFindings}
@@ -316,38 +315,23 @@ export function AgentFields({
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Select
-            value={effectiveRole ?? ROLE_BOTH_SENTINEL}
+            value={effectiveRole ?? ""}
             disabled={!editable || held}
             onValueChange={(nextValue) =>
-              handleRoleChange(nextValue === ROLE_BOTH_SENTINEL ? null : (nextValue as RoleValue))
+              handleRoleChange(nextValue === UNSET_SENTINEL ? null : (nextValue as RoleValue))
             }
           >
             <SelectTrigger
               size="sm"
-              aria-label={t`Role`}
+              aria-label="mode"
               className="max-w-full min-w-0 gap-1.5 border-border-subtle px-2 py-0 text-xs text-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9"
             >
-              <SelectValue />
+              <SelectValue placeholder="—" />
             </SelectTrigger>
             <SelectContent align="start">
-              <SelectItem
-                value={ROLE_BOTH_SENTINEL}
-                note={t`Shown in the chat picker and callable by other Agents`}
-              >
-                {t`Both`}
-              </SelectItem>
-              <SelectItem
-                value="primary"
-                note={t`Shown in the chat picker, not called by other Agents`}
-              >
-                {t`In the chat picker`}
-              </SelectItem>
-              <SelectItem
-                value="subagent"
-                note={t`Other Agents can call it, not shown in the chat picker`}
-              >
-                {t`Other Agents can call it`}
-              </SelectItem>
+              {effectiveRole !== null ? <SelectItem value={UNSET_SENTINEL}>—</SelectItem> : null}
+              <SelectItem value="primary">primary</SelectItem>
+              <SelectItem value="subagent">subagent</SelectItem>
             </SelectContent>
           </Select>
           {roleUnaddressable ? <UnaddressableRowNotice /> : null}

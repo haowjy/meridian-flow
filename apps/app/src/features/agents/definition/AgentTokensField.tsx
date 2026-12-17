@@ -6,6 +6,7 @@ import { ChevronDown, List, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
+import { FieldInfoButton } from "@/components/properties/PropertyRow";
 import { ADD_PROPERTY_CLASS, PROPERTY_LABEL_CLASS } from "@/components/properties/property-field";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
@@ -14,7 +15,6 @@ import {
   ResponsiveActionMenu,
   ResponsivePicker,
 } from "@/components/ui/responsive-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "../agent-file-document";
@@ -438,7 +438,7 @@ export function AgentSkillsField({
   return (
     <DefinitionPropertyRow
       icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
-      label={<Trans>Skills</Trans>}
+      label="skills"
       labelDescription={labelDescription}
       fieldId="skills"
       interactive={editable}
@@ -450,46 +450,31 @@ export function AgentSkillsField({
       removeDisabled={held}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1 px-2">
-        {skillLines.map(({ bucket, items, description }) => {
-          const subLabel = (
-            <span
-              className={cn(PROPERTY_LABEL_CLASS, "flex min-h-6 items-center py-1 max-md:min-h-9")}
-            >
-              {bucket}
-            </span>
-          );
-          return (
-            <div
-              key={bucket}
-              data-skills-bucket={bucket}
-              className="grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-x-2"
-            >
-              {description ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>{subLabel}</TooltipTrigger>
-                  <TooltipContent side="top" align="start" className="max-w-64">
-                    {description}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                subLabel
-              )}
-              <TokenList
-                items={items}
-                findings={findings}
-                filesBySlug={filesBySlug}
-                descriptions={descriptions}
-                editable={editable}
-                held={held}
-                addLabel={t`Add skill`}
-                pickerTitle={t`Add skill`}
-                pickableEntries={pickableSkills}
-                onOpenFile={openFile}
-                onAdd={(skillSlug) => addSkill(bucket, skillSlug)}
-              />
+        {skillLines.map(({ bucket, items, description }) => (
+          <div
+            key={bucket}
+            data-skills-bucket={bucket}
+            className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2"
+          >
+            <div className="flex min-h-6 items-center gap-1 max-md:min-h-9">
+              <span className={cn(PROPERTY_LABEL_CLASS, "py-1")}>{bucket}</span>
+              {description ? <FieldInfoButton label={bucket} description={description} /> : null}
             </div>
-          );
-        })}
+            <TokenList
+              items={items}
+              findings={findings}
+              filesBySlug={filesBySlug}
+              descriptions={descriptions}
+              editable={editable}
+              held={held}
+              addLabel={t`Add skill`}
+              pickerTitle={t`Add skill`}
+              pickableEntries={pickableSkills}
+              onOpenFile={openFile}
+              onAdd={(skillSlug) => addSkill(bucket, skillSlug)}
+            />
+          </div>
+        ))}
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
     </DefinitionPropertyRow>
@@ -599,7 +584,7 @@ export function AgentSubagentsField({
   return (
     <DefinitionPropertyRow
       icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
-      label={<Trans>Can call</Trans>}
+      label="subagents"
       labelDescription={labelDescription}
       fieldId="subagents"
       interactive={editable}
@@ -607,7 +592,7 @@ export function AgentSubagentsField({
       badgeFindings={allFindings}
       flashed={flashed}
       onRemove={onRemove}
-      removeLabel={t`Remove can call`}
+      removeLabel={t`Remove subagents`}
       removeDisabled={held}
     >
       <div className="min-w-0 flex-1">

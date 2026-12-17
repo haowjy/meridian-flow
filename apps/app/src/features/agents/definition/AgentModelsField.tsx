@@ -30,7 +30,6 @@ import {
 import { useSyncedTextField } from "@/core/properties/use-synced-text-field";
 import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
-import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
@@ -44,7 +43,7 @@ import type { ReadableDefinitionReading } from "./definition-reading";
 import { definitionFieldCatalog, flowEffortOptions, initialValueForShape } from "./field-catalog";
 import { modelEntryFlowUseOf } from "./flow-use";
 import { NestedObjectFieldsEditor } from "./GenericFieldRow";
-import { isPlainObject, summarizeModels } from "./property-summaries";
+import { agentModelsKeyName, isPlainObject, summarizeModels } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 const DEFAULT_EFFORT_SENTINEL = "__default__";
@@ -362,14 +361,14 @@ export function AgentModelsField({
     effortChoices.map((option) => [option.value, option.summary]),
   );
   const autoEffortSummary = effortSummaryByValue.get("auto");
-  const selectableEffortOptions = effortChoices.filter((option) => option.value !== "auto");
-  const agentEffortValue = !agentEffort || agentEffort === "auto" ? "" : agentEffort;
+  const agentEffortValue = agentEffort ?? "";
+  const modelsKeyLabel = agentModelsKeyName(reading);
 
   return (
     <>
       <DefinitionPropertyRow
         icon={<Cpu aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Models</Trans>}
+        label={modelsKeyLabel}
         labelDescription={modelsDescription}
         summary={modelsSummary.text}
         mutedSummary={modelsSummary.muted}
@@ -551,14 +550,14 @@ export function AgentModelsField({
                       ) : null}
                       {entry["no-fallback"] ? (
                         <span className="shrink-0 rounded-full border border-border-subtle px-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
-                          <Trans>Only when asked for</Trans>
+                          no-fallback
                         </span>
                       ) : null}
                     </div>
                   </div>
 
                   <Select
-                    value={currentEffort || DEFAULT_EFFORT_SENTINEL}
+                    value={currentEffort}
                     disabled={!canEditEffort}
                     onValueChange={(nextValue) => {
                       const nextEffort =
@@ -568,21 +567,18 @@ export function AgentModelsField({
                   >
                     <SelectTrigger
                       size="sm"
-                      aria-label={t`Reasoning for ${entry.model}`}
-                      className="max-w-36 gap-1.5 border-border-subtle px-2 py-0 text-xs text-muted-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+                      aria-label={t`effort for ${entry.model}`}
+                      className="max-w-36 gap-1.5 border-border-subtle px-2 py-0 text-xs text-muted-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9 coarse:data-[size=sm]:h-9 [&_svg:not([class*='size-'])]:size-3.5"
                     >
-                      <SelectValue />
+                      <SelectValue placeholder="—" />
                     </SelectTrigger>
                     <SelectContent align="end">
-                      <SelectItem
-                        value={DEFAULT_EFFORT_SENTINEL}
-                        note={hasAgentEffort ? undefined : autoEffortSummary}
-                      >
-                        {hasAgentEffort ? t`Same as the Agent` : t`Model default`}
-                      </SelectItem>
+                      {currentEffort ? (
+                        <SelectItem value={DEFAULT_EFFORT_SENTINEL}>—</SelectItem>
+                      ) : null}
                       {hasAgentEffort || currentEffort === "auto" ? (
                         <SelectItem value="auto" note={autoEffortSummary}>
-                          {t`Model default`}
+                          auto
                         </SelectItem>
                       ) : null}
                       {efforts.map((level) => (
@@ -591,7 +587,7 @@ export function AgentModelsField({
                           value={level}
                           note={effortSummaryByValue.get(level)}
                         >
-                          {reasoningName(level)}
+                          {level}
                         </SelectItem>
                       ))}
                       {hasUnknownEffort ? (
@@ -745,14 +741,14 @@ export function AgentModelsField({
       {effortVisible ? (
         <DefinitionPropertyRow
           icon={<CircleDot aria-hidden className={PROPERTY_ICON_CLASS} />}
-          label={<Trans>Reasoning</Trans>}
+          label="effort"
           labelDescription={effortDescription}
           fieldId="effort"
           interactive={editable}
           findings={findings.get("field:effort")}
           flashed={effortFlashed}
           onRemove={onRemoveEffort}
-          removeLabel={t`Remove reasoning`}
+          removeLabel={t`Remove effort`}
           removeDisabled={held}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -760,8 +756,7 @@ export function AgentModelsField({
               id={reasoningId}
               value={agentEffortValue}
               autoFocus={effortAutoFocus}
-              autoEffortSummary={autoEffortSummary}
-              selectableEffortOptions={selectableEffortOptions}
+              effortChoices={effortChoices}
               editable={editable}
               held={held}
               onChange={handleAgentEffortChange}
@@ -778,8 +773,7 @@ function InlineEffortSelect({
   id,
   value,
   autoFocus = false,
-  autoEffortSummary,
-  selectableEffortOptions,
+  effortChoices,
   editable,
   held,
   onChange,
@@ -787,8 +781,7 @@ function InlineEffortSelect({
   id: string;
   value: string;
   autoFocus?: boolean;
-  autoEffortSummary: string | undefined;
-  selectableEffortOptions: readonly { value: string; summary?: string }[];
+  effortChoices: readonly { value: string; summary?: string }[];
   editable: boolean;
   held: boolean;
   onChange: (next: string) => void;
@@ -802,7 +795,7 @@ function InlineEffortSelect({
 
   return (
     <Select
-      value={value || DEFAULT_EFFORT_SENTINEL}
+      value={value}
       disabled={!editable || held}
       onValueChange={(nextValue) =>
         onChange(nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue)
@@ -812,21 +805,19 @@ function InlineEffortSelect({
         ref={triggerRef}
         id={id}
         size="sm"
-        aria-label={t`Reasoning`}
+        aria-label="effort"
         className="max-w-full min-w-0 gap-1.5 border-border-subtle px-2 py-0 text-xs text-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9 [&_svg:not([class*='size-'])]:size-3.5"
       >
-        <SelectValue />
+        <SelectValue placeholder="—" />
       </SelectTrigger>
       <SelectContent align="start">
-        <SelectItem value={DEFAULT_EFFORT_SENTINEL} note={autoEffortSummary}>
-          {t`Model default`}
-        </SelectItem>
-        {selectableEffortOptions.map((option) => (
+        {value ? <SelectItem value={DEFAULT_EFFORT_SENTINEL}>—</SelectItem> : null}
+        {effortChoices.map((option) => (
           <SelectItem key={option.value} value={option.value} note={option.summary}>
-            {reasoningName(option.value)}
+            {option.value}
           </SelectItem>
         ))}
-        {value && !selectableEffortOptions.some((option) => option.value === value) ? (
+        {value && !effortChoices.some((option) => option.value === value) ? (
           <SelectItem value={value}>{value}</SelectItem>
         ) : null}
       </SelectContent>

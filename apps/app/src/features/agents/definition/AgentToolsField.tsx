@@ -175,7 +175,7 @@ export function AgentToolsField({
   return (
     <DefinitionPropertyRow
       icon={<Wrench aria-hidden className={PROPERTY_ICON_CLASS} />}
-      label={<Trans>Tools</Trans>}
+      label="tools"
       labelDescription={labelDescription}
       summary={summary.text}
       mutedSummary={summary.muted}
@@ -192,10 +192,7 @@ export function AgentToolsField({
     >
       <div className="flex flex-col">
         {rules.map(([key, action]) => {
-          const base = key.replace(/\(.*$/, "");
-          const isPlain = base === key;
           const isFlow = isFlowToolKey(key, action, nativeTools);
-          const plainLabel = isPlain ? toolLabel(key) : null;
           const showAsk = action === "ask";
           const rowFindings = findings.get(`tools:${key}`);
 
@@ -205,34 +202,21 @@ export function AgentToolsField({
                 <div className="flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap">
                   <span
                     className={cn(
-                      "truncate text-xs",
-                      !isFlow
-                        ? "font-mono font-normal text-muted-foreground"
-                        : plainLabel
-                          ? "font-medium text-foreground"
-                          : "font-mono font-medium text-foreground",
+                      "truncate font-mono text-xs",
+                      !isFlow ? "font-normal text-muted-foreground" : "font-medium text-foreground",
                     )}
                   >
-                    {plainLabel ?? key}
+                    {key}
                   </span>
-                  {!isFlow ? (
-                    <span className="truncate text-xs text-muted-foreground">
-                      <Trans>Not supported in Meridian Flow</Trans>
-                    </span>
-                  ) : plainLabel && key !== "*" ? (
-                    <span className="truncate font-mono text-xs text-muted-foreground">{key}</span>
-                  ) : null}
                 </div>
 
                 <fieldset
-                  aria-label={plainLabel ?? key}
+                  aria-label={key}
                   className="m-0 inline-flex shrink-0 items-center rounded-lg border-0 bg-ink-fill p-0.5"
                 >
                   {(["allow", "deny", ...(showAsk ? (["ask"] as const) : [])] as const).map(
                     (choice) => {
                       const active = action === choice;
-                      const label =
-                        choice === "allow" ? t`Allow` : choice === "deny" ? t`Deny` : t`Ask`;
                       return (
                         <button
                           key={choice}
@@ -250,7 +234,7 @@ export function AgentToolsField({
                             !editable && "cursor-not-allowed opacity-50",
                           )}
                         >
-                          {label}
+                          {choice}
                         </button>
                       );
                     },
@@ -274,11 +258,7 @@ export function AgentToolsField({
           );
         })}
 
-        {rules.length === 0 ? (
-          <p className="py-0.5 text-xs text-muted-foreground">
-            <Trans>All tools allowed</Trans>
-          </p>
-        ) : null}
+        {rules.length === 0 ? <p className="py-0.5 text-xs text-muted-foreground">—</p> : null}
 
         {editable ? (
           <div className="mt-1 flex items-center">

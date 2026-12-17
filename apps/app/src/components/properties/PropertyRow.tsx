@@ -1,12 +1,36 @@
 import { t } from "@lingui/core/macro";
-import { Check, Trash2 } from "lucide-react";
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { Check, Info, Trash2 } from "lucide-react";
+import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { PROPERTY_LABEL_CLASS } from "./property-field";
 
 export const PROPERTY_ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
+
+export function FieldInfoButton({ label, description }: { label: string; description: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={t`About ${label}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpen((prev) => !prev);
+          }}
+          className="focus-ring inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground/70 transition-colors hover:text-foreground"
+        >
+          <Info aria-hidden className="size-3" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="max-w-64">
+        {description}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function PropertyCheckbox({
   id,
@@ -138,7 +162,7 @@ export function PropertyRow({
           onClick={onToggle}
           className={cn(
             PROPERTY_LABEL_CLASS,
-            "focus-ring flex min-h-6 w-full cursor-pointer items-center gap-2 rounded-sm py-1 text-left transition-colors hover:text-foreground max-md:min-h-9",
+            "focus-ring flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm py-1 text-left transition-colors hover:text-foreground max-md:min-h-9",
           )}
         >
           {labelContent}
@@ -148,7 +172,7 @@ export function PropertyRow({
           htmlFor={labelHtmlFor}
           className={cn(
             PROPERTY_LABEL_CLASS,
-            "flex min-h-6 w-full cursor-pointer items-center gap-2 py-1 max-md:min-h-9",
+            "flex min-h-6 min-w-0 cursor-pointer items-center gap-2 py-1 max-md:min-h-9",
           )}
         >
           {labelContent}
@@ -157,22 +181,21 @@ export function PropertyRow({
         <span
           className={cn(
             PROPERTY_LABEL_CLASS,
-            "flex min-h-6 w-full items-center gap-2 py-1 max-md:min-h-9",
+            "flex min-h-6 min-w-0 items-center gap-2 py-1 max-md:min-h-9",
           )}
         >
           {labelContent}
         </span>
       );
 
-    labelElement = labelDescription ? (
-      <Tooltip>
-        <TooltipTrigger asChild>{baseLabel}</TooltipTrigger>
-        <TooltipContent side="top" align="start" className="max-w-64">
-          {labelDescription}
-        </TooltipContent>
-      </Tooltip>
-    ) : (
-      baseLabel
+    const infoLabel = typeof label === "string" ? label : fieldId;
+    labelElement = (
+      <div className="flex min-h-6 items-center gap-1 max-md:min-h-9">
+        {baseLabel}
+        {labelDescription ? (
+          <FieldInfoButton label={infoLabel} description={labelDescription} />
+        ) : null}
+      </div>
     );
   }
 

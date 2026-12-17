@@ -1,5 +1,3 @@
-import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
 import type { FieldDef, SkillFields as MarsSkillFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { AlignLeft, CheckSquare } from "lucide-react";
@@ -115,7 +113,7 @@ export function SkillFields({
     <div className="flex flex-col gap-0.5">
       <DefinitionPropertyRow
         icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Name</Trans>}
+        label="name"
         labelDescription={catalogByKey.get("name")?.summary}
         fieldId="name"
         interactive={editable}
@@ -126,7 +124,7 @@ export function SkillFields({
         <DefinitionNameInput
           value={fields.name ?? ""}
           placeholder={slug}
-          ariaLabel={t`Name`}
+          ariaLabel="name"
           autoFocus={openFieldId === "name"}
           editable={editable}
           held={held}
@@ -136,9 +134,9 @@ export function SkillFields({
 
       <DefinitionPropertyRow
         icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Description</Trans>}
+        label="description"
         labelDescription={catalogByKey.get("description")?.summary}
-        summary={fields.description?.trim() || t`Empty`}
+        summary={fields.description?.trim() || "—"}
         mutedSummary={!fields.description?.trim()}
         fieldId="description"
         open={openFieldId === "description"}
@@ -150,8 +148,8 @@ export function SkillFields({
       >
         <DefinitionDescriptionInput
           value={fields.description ?? ""}
-          placeholder={t`When to use this skill`}
-          ariaLabel={t`Description`}
+          placeholder="—"
+          ariaLabel="description"
           editable={editable}
           held={held}
           write={write}
@@ -161,7 +159,7 @@ export function SkillFields({
 
       <DefinitionPropertyRow
         icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Automatic</Trans>}
+        label="model-invocable"
         labelHtmlFor={modelId}
         labelDescription={catalogByKey.get("model-invocable")?.summary}
         fieldId="model-invocable"
@@ -173,7 +171,7 @@ export function SkillFields({
         <div className="flex items-center gap-2 px-2">
           <PropertyCheckbox
             id={modelId}
-            ariaLabel={t`Agents use it when it fits`}
+            ariaLabel="model-invocable"
             checked={fields["model-invocable"]}
             disabled={!editable}
             readOnly={held}
@@ -181,16 +179,13 @@ export function SkillFields({
               toggleSwitch("model-invocable", checked, setModelUnaddressable)
             }
           />
-          <label htmlFor={modelId} className="cursor-pointer leading-4 text-foreground select-none">
-            <Trans>Agents use it when it fits</Trans>
-          </label>
           {modelUnaddressable ? <UnaddressableRowNotice /> : null}
         </div>
       </DefinitionPropertyRow>
 
       <DefinitionPropertyRow
         icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
-        label={<Trans>Slash menu</Trans>}
+        label="user-invocable"
         labelHtmlFor={userId}
         labelDescription={catalogByKey.get("user-invocable")?.summary}
         fieldId="user-invocable"
@@ -202,7 +197,7 @@ export function SkillFields({
         <div className="flex items-center gap-2 px-2">
           <PropertyCheckbox
             id={userId}
-            ariaLabel={t`You can start it with /`}
+            ariaLabel="user-invocable"
             checked={fields["user-invocable"]}
             disabled={!editable}
             readOnly={held}
@@ -210,9 +205,6 @@ export function SkillFields({
               toggleSwitch("user-invocable", checked, setUserUnaddressable)
             }
           />
-          <label htmlFor={userId} className="cursor-pointer leading-4 text-foreground select-none">
-            <Trans>You can start it with /</Trans>
-          </label>
           {userUnaddressable ? <UnaddressableRowNotice /> : null}
         </div>
       </DefinitionPropertyRow>

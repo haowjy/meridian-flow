@@ -6,7 +6,6 @@ import type {
   SkillFields as MarsSkillFields,
   ModelEntry,
 } from "@meridian-flow/mars-schema";
-import { reasoningName } from "../AgentPicker";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { flowUseOf } from "./flow-use";
 
@@ -21,6 +20,12 @@ export function readAgentModelNames(reading: ReadableDefinitionReading): string[
   }
   if (fields.model) return [fields.model];
   return [];
+}
+
+export function agentModelsKeyName(reading: ReadableDefinitionReading): "model" | "models" {
+  const hasModels = reading.frontmatter.some(([key]) => key === "models");
+  const hasModel = reading.frontmatter.some(([key]) => key === "model");
+  return hasModel && !hasModels ? "model" : "models";
 }
 
 export function readAgentToolRules(reading: ReadableDefinitionReading): [string, ToolAction][] {
@@ -46,7 +51,7 @@ export function summarizeModels(
   names: readonly string[],
   modelList: ModelList | undefined,
 ): { text: string; muted: boolean } {
-  if (names.length === 0) return { text: t`Flow default`, muted: true };
+  if (names.length === 0) return { text: "—", muted: true };
   const offered: string[] = [];
   const unoffered: string[] = [];
   for (const name of names) {
@@ -63,7 +68,7 @@ export function summarizeTools(rules: readonly [string, ToolAction][]): {
   text: string;
   muted: boolean;
 } {
-  if (rules.length === 0) return { text: t`All allowed`, muted: true };
+  if (rules.length === 0) return { text: "—", muted: true };
   const allowed: string[] = [];
   const denied: string[] = [];
   const ask: string[] = [];
@@ -73,9 +78,9 @@ export function summarizeTools(rules: readonly [string, ToolAction][]): {
     else ask.push(key);
   }
   const parts: string[] = [];
-  if (allowed.length > 0) parts.push(t`${allowed.join(", ")} allowed`);
-  if (denied.length > 0) parts.push(t`${denied.join(", ")} denied`);
-  if (ask.length > 0) parts.push(t`${ask.join(", ")} ask`);
+  if (allowed.length > 0) parts.push(`${allowed.join(", ")}: allow`);
+  if (denied.length > 0) parts.push(`${denied.join(", ")}: deny`);
+  if (ask.length > 0) parts.push(`${ask.join(", ")}: ask`);
   return { text: parts.join(" · "), muted: false };
 }
 
@@ -84,17 +89,17 @@ export function isPlainObject(value: JsonValue): value is Record<string, JsonVal
 }
 
 export function summarizeGenericValue(value: JsonValue): { text: string; muted: boolean } {
-  if (value === null) return { text: t`Empty`, muted: true };
-  if (typeof value === "boolean") return { text: value ? t`Yes` : t`No`, muted: false };
+  if (value === null) return { text: "—", muted: true };
+  if (typeof value === "boolean") return { text: String(value), muted: false };
   if (typeof value === "number") return { text: String(value), muted: false };
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (!trimmed) return { text: t`Empty`, muted: true };
+    if (!trimmed) return { text: "—", muted: true };
     const firstLine = trimmed.split("\n")[0];
     return { text: firstLine, muted: false };
   }
   if (Array.isArray(value)) {
-    if (value.length === 0) return { text: t`Empty`, muted: true };
+    if (value.length === 0) return { text: "—", muted: true };
     const primitives = value.every(
       (item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean",
     );
@@ -105,7 +110,7 @@ export function summarizeGenericValue(value: JsonValue): { text: string; muted: 
     };
   }
   const entries = Object.entries(value);
-  if (entries.length === 0) return { text: t`Empty`, muted: true };
+  if (entries.length === 0) return { text: "—", muted: true };
   const preview = entries
     .slice(0, 3)
     .map(([k, v]) => `${k}: ${summarizeGenericValue(v).text}`)
@@ -121,54 +126,42 @@ export function summarizeAgentCard(
   const fields = reading.fields as MarsAgentFields;
   const parts: string[] = [];
 
-  if (fields.mode === "primary") parts.push(t`In the chat picker`);
-  else if (fields.mode === "subagent") parts.push(t`Other Agents can call it`);
+  if (fields.mode === "primary" || fields.mode === "subagent") {
+    parts.push(`mode: ${fields.mode}`);
+  }
 
   const models = readAgentModelNames(reading);
+  const modelsKey = agentModelsKeyName(reading);
   if (models.length === 1) {
     const first = models[0];
-    parts.push(isModelOffered(first, modelList) ? first : t`${first} (not in Flow)`);
-  } else if (models.length > 1) {
-    const rest = models.length - 1;
     parts.push(
-      plural(rest, {
-        one: `${models[0]} +# model`,
-        other: `${models[0]} +# models`,
-      }),
+      isModelOffered(first, modelList) ? `${modelsKey}: ${first}` : `${modelsKey}: ${first}`,
     );
+  } else if (models.length > 1) {
+    parts.push(`${modelsKey}: ${models[0]} +${models.length - 1}`);
   }
 
   if (fields.effort && fields.effort !== "auto") {
-    parts.push(reasoningName(fields.effort));
+    parts.push(`effort: ${fields.effort}`);
   }
 
   const skillCount = (fields.skills?.load?.length ?? 0) + (fields.skills?.available?.length ?? 0);
   if (skillCount > 0) {
-    parts.push(plural(skillCount, { one: "# skill", other: "# skills" }));
+    parts.push(`skills: ${skillCount}`);
   }
 
   const subagentCount = fields.subagents?.length ?? 0;
   if (subagentCount > 0) {
-    parts.push(plural(subagentCount, { one: "Calls # Agent", other: "Calls # Agents" }));
+    parts.push(`subagents: ${subagentCount}`);
   }
 
   const rules = readAgentToolRules(reading);
   if (rules.length > 0) {
-    const allowed = rules.filter(([, a]) => a === "allow").map(([k]) => k);
-    const denied = rules.filter(([, a]) => a === "deny").map(([k]) => k);
-    if (allowed.length > 0 && denied.length === 0 && allowed.length <= 2) {
-      parts.push(t`${allowed.join(", ")} allowed`);
-    } else if (denied.length > 0 && allowed.length === 0 && denied.length <= 2) {
-      parts.push(t`${denied.join(", ")} denied`);
-    } else if (allowed.length === 1 && denied.length > 0) {
-      parts.push(t`${allowed[0]} allowed`);
-    } else {
-      parts.push(plural(rules.length, { one: "# tool rule", other: "# tool rules" }));
-    }
+    parts.push(`tools: ${rules.length}`);
   }
 
   if (parts.length === 0) {
-    return fields.name || t`Default settings`;
+    return fields.name ? `name: ${fields.name}` : "—";
   }
   return parts.join(" · ");
 }
@@ -177,10 +170,8 @@ export function summarizeSkillCard(reading: ReadableDefinitionReading): string {
   const fields = reading.fields as MarsSkillFields;
   const parts: string[] = [];
 
-  if (fields["model-invocable"]) parts.push(t`Agents use it when it fits`);
-  else parts.push(t`Only when you start it`);
-
-  if (fields["user-invocable"]) parts.push(t`You can start it with /`);
+  parts.push(`model-invocable: ${String(fields["model-invocable"])}`);
+  parts.push(`user-invocable: ${String(fields["user-invocable"])}`);
 
   const extraKeys = reading.frontmatter
     .map(([k]) => k)
