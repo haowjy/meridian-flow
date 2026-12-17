@@ -31,7 +31,13 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   one document-edit capability. Scoped bash denies apply to commands (not the
   entire bash tool) and accumulate through delegation. Scoped bash grants don't
   give bash access. Scoped Bash matching is a guardrail, not a security
-  boundary; the sandbox and file grants remain the boundary. Flow can't enforce path or MCP scopes: a deny is broader
+  boundary; the sandbox and file grants remain the boundary. Named skill denies
+  remove those names, including from explicit preloads. Plain `skill: deny`
+  restricts the model to the skills bound from its profile; the tool can still
+  load listed available skills. A spawn patch cannot add names outside a
+  profile-only catalog or restore a caller's denied name. Neither deny
+  changes the writer's separate slash menu.
+  Flow can't enforce path or MCP scopes: a deny is broader
   than written, and a scoped grant doesn't widen access.
 - Save, Import, Update, and a whole-package Trash publish. Removing one file does not publish. Space and account Agent files are Live in every mode; the
   Live cut, not a Work draft, supplies unsaved changes. Preserve the last good file

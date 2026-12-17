@@ -9,6 +9,7 @@ import type {
   AgentRevisionBinding,
   AgentRevisionStore,
 } from "../ports/agent-revision-store.js";
+import { skillsForPolicy } from "./agent-configuration.js";
 import type { CompiledAgentDefinition, CompiledPackage } from "./compile-package.js";
 import { type resolveAgentNames, skillReference } from "./resolve-agent-names.js";
 
@@ -47,9 +48,14 @@ export async function bindAgentNames(
       }),
     ),
   );
-  return previous?.revision
+  const names = previous?.revision
     ? mergeNames(root, resolved, agents, previous.configuration, previous.revision.id)
     : resolved;
+  for (const [id, node] of agents) {
+    const meta = node.root.agent.definition?.metadata;
+    if (meta) names[id] = { ...names[id], skills: skillsForPolicy(names[id].skills, meta) };
+  }
+  return names;
 }
 
 function mergeNames(

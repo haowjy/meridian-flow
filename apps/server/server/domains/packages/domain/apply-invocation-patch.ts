@@ -49,7 +49,7 @@ export async function resolveInvocationConfiguration(input: {
       })
     : { configuration, warnings: [] };
   const limits = input.previous ? [caller, input.previous] : [caller];
-  limitChildConfiguration(result.configuration, ...limits);
+  limitChildConfiguration(result.configuration, baseline, ...limits);
   return result;
 }
 
@@ -62,7 +62,12 @@ export async function applyInvocationPatch(input: {
   const { baseline, patch, caller } = input;
   const warnings: string[] = [];
   const configuration = { ...baseline };
-  const { tools: denied, bashDeny } = projectSpawnDenials(patch["disallowed-tools"] ?? []);
+  const {
+    tools: denied,
+    bashDeny,
+    skillDeny,
+    skillProfileOnly,
+  } = projectSpawnDenials(patch["disallowed-tools"] ?? []);
   if (patch.permission === "read") denied.push("write");
   if (denied.length) {
     configuration["disallowed-tools"] = [
@@ -104,6 +109,10 @@ export async function applyInvocationPatch(input: {
       load: select(patch.skills.load, baseline.skills.load),
       available: select(patch.skills.available, baseline.skills.available),
     };
+  }
+  if (skillProfileOnly) configuration["skill-profile-only"] = true;
+  if (skillDeny.length) {
+    configuration["skill-deny"] = [...(baseline["skill-deny"] ?? []), ...skillDeny];
   }
   return { configuration, warnings };
 }
