@@ -582,6 +582,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       destination: next,
       itemKey: undefined,
       review: undefined,
+      compare: undefined,
       changeId: undefined,
       owner: undefined,
     };
@@ -610,7 +611,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     () => ({
       close: () => {
         const { navigation, address } = latest.current;
-        if (!navigation || !address.review) return;
+        if (!navigation || !(address.review || address.compare)) return;
         const openedFrom = reviewOpenedFrom(history.location.state);
         if (openedFrom && openedFrom === addressDocumentIdRef.current) {
           history.back();
@@ -620,7 +621,8 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       },
       focus: (changeId) => {
         const { navigation, address } = latest.current;
-        if (!navigation || !address.review || address.changeId === changeId) return;
+        if (!navigation || !(address.review || address.compare) || address.changeId === changeId)
+          return;
         void navigation.replaceIfCurrent(navigation.capture(), { ...address, changeId });
       },
     }),
@@ -726,6 +728,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
             draftItemKey={itemKey}
             draftOwner={draftOwner}
             reviewing={address.review}
+            comparing={address.compare}
             reviewChangeId={address.changeId}
             reviewControls={reviewControls}
             mainAddressDocumentId={addressDocumentId}

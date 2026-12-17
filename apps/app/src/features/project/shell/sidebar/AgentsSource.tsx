@@ -43,6 +43,7 @@ import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { AgentKindToggle } from "@/features/agents/AgentKindToggle";
+import { useShowAgentFile } from "@/features/agents/agent-compare";
 import { isRemovedImport, visibleAgentPackages } from "@/features/agents/agent-entry-actions";
 import { levelFileAt, makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
@@ -52,12 +53,7 @@ import { PackageActionReceipts } from "@/features/agents/PackageActionReceipts";
 import { usePackageReverts } from "@/features/agents/PackageRevertAction";
 import { PackageSave } from "@/features/agents/PackageSave";
 import { PackageUpdate } from "@/features/agents/PackageUpdate";
-import {
-  type PackageRef,
-  packageTitleOf,
-  requiringPackageTitles,
-} from "@/features/agents/package-reference";
-import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
+import { packageTitleOf, requiringPackageTitles } from "@/features/agents/package-reference";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
@@ -104,17 +100,12 @@ export function AgentsSource({
   const deleteEntries = useDeleteContextEntries(projectId, "sidebar");
   const entryActions = useEntryActions(projectId, LIVE_VERSION);
   const takeUpstream = usePackageReverts(projectId, "sidebar");
+  const showAgentFile = useShowAgentFile(projectId);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("agent");
   const [creating, setCreating] = useState<CreationRequest | null>(null);
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
-  const [upstreamDiff, setUpstreamDiff] = useState<{
-    pkg: PackageRef;
-    path: string;
-    documentId: string | null;
-    commit: string | null;
-  } | null>(null);
   const [pendingOpen, setPendingOpen] = useState<{ level: AgentsLevel; nodeId: string } | null>(
     null,
   );
@@ -259,12 +250,7 @@ export function AgentsSource({
           } else if (id === "open-folder" && row.treeFile) {
             revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
           } else if (id === "compare-upstream") {
-            setUpstreamDiff({
-              pkg: { level: row.level, folder: row.folder },
-              path: row.path,
-              documentId: row.treeFile?.documentId ?? null,
-              commit: row.pkgStatus?.import?.commit ?? null,
-            });
+            showAgentFile(row.level, row.path, "original");
           } else if (id === "take-upstream") {
             takeUpstream({ level: row.level, folder: row.folder }, "upstream", [row.path]).apply();
           } else if (id === "package-details") {
@@ -549,19 +535,6 @@ export function AgentsSource({
           )
         )}
       </div>
-
-      {upstreamDiff ? (
-        <SavedDiffDialog
-          projectId={projectId}
-          pkg={upstreamDiff.pkg}
-          saveId={null}
-          change={{ path: upstreamDiff.path, change: "changed" }}
-          documentId={upstreamDiff.documentId}
-          compareWith="upstream"
-          upstreamCommit={upstreamDiff.commit}
-          onClose={() => setUpstreamDiff(null)}
-        />
-      ) : null}
     </SourcePane>
   );
 }

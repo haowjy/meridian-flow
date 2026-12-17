@@ -75,6 +75,11 @@ the offer; replaying a journaled command from an older tab cannot open one.
 The editor's own Undo is separate. The AI's Save card takes its command ID
 from the chat turn, not from the tab's offers.
 
+Compare opens the file itself in the main pane, marked against its original
+or its last Save; the dock carries Use original or Discard for the whole file
+([compare](../../draft-review/.context/state-machines.md#compare-with-a-text)).
+An added file has nothing to compare with and opens plainly.
+
 Discard and Use original send one server Revert. Let the rooms and tree
 deliver the result; never also write it through the editor. A receipt belongs
 to the surface that submitted the command, not a row that may disappear. Closing the manager

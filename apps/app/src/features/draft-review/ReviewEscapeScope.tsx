@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
-import { useReviewMode } from "./review-mode";
+import { useCompareMode, useReviewMode } from "./review-mode";
 
 const OWNS_ESCAPE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 const OPEN_LAYER =
@@ -18,9 +18,10 @@ function isOtherField(target: Element): boolean {
 
 export function ReviewEscapeScope({ children }: { children: ReactNode }) {
   const mode = useReviewMode();
+  const compare = useCompareMode();
   const place = useOptionalPanePlace();
   const root = useRef<HTMLDivElement>(null);
-  const close = mode?.close;
+  const close = mode?.close ?? compare?.close;
   useEffect(() => {
     if (!close) return;
     const onKeyDown = (event: KeyboardEvent) => {
