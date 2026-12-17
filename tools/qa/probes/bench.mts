@@ -80,7 +80,7 @@ export function measure(
   return {
     warmup,
     n,
-    median: (sorted[n / 2 - 1] + sorted[n / 2]) / 2,
+    median: Number(((sorted[n / 2 - 1] + sorted[n / 2]) / 2).toFixed(3)),
     p95: sorted[Math.ceil(n * 0.95) - 1],
     min: sorted[0],
     max: sorted[n - 1],
