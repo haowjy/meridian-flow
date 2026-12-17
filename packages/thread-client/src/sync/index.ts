@@ -18,7 +18,6 @@ export {
   type InheritedHistory,
   type InheritedOwnerInfo,
   markForgotten,
-  missing,
   type OlderHistoryPage,
   type OlderTurnsState,
   type OlderTurnsStatus,

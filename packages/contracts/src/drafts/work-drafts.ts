@@ -8,28 +8,89 @@ export type DraftCounts = {
 export type WorkDraft = DraftCounts & {
   id: DraftId;
   workId: WorkId;
+  number: number;
   name: string | null;
-  isDefault: boolean;
   createdAt: string;
 };
 
 export type WorkDraftsResponse = { drafts: WorkDraft[] };
 
-export type DraftCommandResult = { status: "done"; draft: WorkDraft | null };
+export type DraftCommandResult = {
+  status: "done";
+  draft: WorkDraft | null;
+};
 
-export type ChatPlacementRequest = { draftId: DraftId } | { workId: WorkId | null };
+export type ChatPlacementRequest =
+  | { workId: WorkId | null }
+  | { draftId: DraftId | null; create?: true; workId?: WorkId };
 export type SetChatDraftResult = {
   status: "done";
   threadId: ThreadId;
   workId: WorkId | null;
-  draftId: DraftId;
+  previousWorkId: WorkId | null;
+  draftId: DraftId | null;
+  draft?: WorkDraft;
 };
 
-export type ProjectDraft = Omit<WorkDraft, "workId"> & { workId: WorkId | null };
-export type ProjectDraftsResponse = { drafts: ProjectDraft[] };
+export function workDraftName(draft: Pick<WorkDraft, "name" | "number">): string {
+  return draft.name ?? `Draft ${draft.number}`;
+}
 
-export const UNNAMED_DRAFT_LABEL = "Unnamed draft";
+/**
+ * Model-facing draft label: always includes the stable per-Work number, plus the custom name
+ * when renamed (e.g. `Draft 2` or `Draft 2 ("Alt")`).
+ */
+export function modelDraftLabel(draft: Pick<WorkDraft, "name" | "number">): string {
+  const label = workDraftName(draft);
+  return draft.name ? `Draft ${draft.number} (${JSON.stringify(label)})` : label;
+}
 
-export function workDraftName(draft: Pick<WorkDraft, "name" | "isDefault">): string {
-  return draft.name ?? (draft.isDefault ? "Main draft" : "Untitled draft");
+export type DraftReferenceMatch<D extends Pick<WorkDraft, "id" | "number" | "name">> =
+  | { kind: "auto" }
+  | { kind: "fresh" }
+  | { kind: "matched"; draft: D }
+  | { kind: "ambiguous"; matches: D[] }
+  | { kind: "not_found" };
+
+const DRAFT_NUMBER_PATTERN = /^(?:draft\s*)?#?(\d+)$/i;
+const AUTO_APPLY_ALIASES = new Set(["auto", "auto-apply", "live", "direct"]);
+
+export function matchDraftReference<D extends Pick<WorkDraft, "id" | "number" | "name">>(
+  reference: string | number,
+  drafts: readonly D[],
+): DraftReferenceMatch<D> {
+  const raw = String(reference).trim();
+  if (AUTO_APPLY_ALIASES.has(raw.toLowerCase())) return { kind: "auto" };
+  if (raw.toLowerCase() === "new") return { kind: "fresh" };
+  const numberMatch = DRAFT_NUMBER_PATTERN.exec(raw);
+  if (numberMatch) {
+    const n = Number(numberMatch[1]);
+    if (Number.isSafeInteger(n) && n >= 1) {
+      const byNumber = drafts.find((draft) => draft.number === n);
+      if (byNumber) return { kind: "matched", draft: byNumber };
+    }
+  }
+  const lowered = raw.toLowerCase();
+  const byName = drafts.filter(
+    (draft) => draft.name !== null && draft.name.trim().toLowerCase() === lowered,
+  );
+  if (byName.length === 1) return { kind: "matched", draft: byName[0] };
+  if (byName.length > 1) return { kind: "ambiguous", matches: byName };
+  return { kind: "not_found" };
+}
+
+export function noWorkDraftsMessage(subject: string): string {
+  return `No Work has no drafts; ${subject} uses Auto-apply (edits land live).`;
+}
+
+export function ambiguousDraftMessage(
+  requested: string,
+  matches: readonly string[],
+  stay: string,
+): string {
+  return `${JSON.stringify(requested)} matches more than one draft (${matches.join(", ")}); ${stay}.`;
+}
+
+export function draftNotFoundMessage(requested: string, stay: string): string {
+  return `No draft matched ${JSON.stringify(requested)}; ${stay}.`;
 }

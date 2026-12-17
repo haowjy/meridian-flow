@@ -5,6 +5,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [Space access](../project-access.ts)
+- [Space visibility](../../../shared/space-visibility.ts)
 - [account bootstrap](../adapters/drizzle-project-bootstrap.ts)
 - [membership](../adapters/drizzle-space-sharing.ts)
 - [Work access](../work-access.ts)

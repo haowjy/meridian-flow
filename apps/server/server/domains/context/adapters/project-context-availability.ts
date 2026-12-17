@@ -16,12 +16,13 @@ import {
   works,
 } from "@meridian/database/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../shared/chat-drafts.js";
 import {
   currentDrizzleDb,
   runInRootDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { memberRoleSql } from "../../../shared/space-membership.js";
+import { canViewChat } from "../../../shared/space-visibility.js";
 import { isUuid } from "../../../shared/uuid.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -209,6 +210,7 @@ type SourceFacts = {
   ownerThread: {
     visibility: typeof threads.$inferSelect.visibility;
     createdByUserId: string;
+    draftId: typeof threads.$inferSelect.draftId;
   } | null;
   lineageLive: boolean | null;
 };
@@ -225,7 +227,11 @@ async function loadSourceFacts(
       sourceProject: projects,
       work: works,
       ownerThreadRef: threads.ref,
-      ownerThread: { visibility: threads.visibility, createdByUserId: threads.createdByUserId },
+      ownerThread: {
+        visibility: threads.visibility,
+        createdByUserId: threads.createdByUserId,
+        draftId: threads.draftId,
+      },
       lineageLive: sql<boolean>`CASE WHEN ${treeLists.rootThreadId} IS NOT NULL THEN ${lineageHasLiveMember(treeLists.rootThreadId)} END`,
     })
     .from(treeLists)
@@ -367,7 +373,7 @@ async function readPlacedNodes(
           row.projectId !== input.projectId ||
           row.hidden ||
           row.contentPurgedAt ||
-          (row.visibility === "private" && row.createdByUserId !== actor.userId)
+          !canViewChat({ role: requestProject.role, userId: actor.userId }, row)
         )
           continue;
         const scope = { kind: "chat" as const, projectId: row.projectId, chatId: row.chatId };
@@ -431,8 +437,8 @@ async function readPlacedNodes(
         ? await contextSpaceMounts(tx, input.projectId, actor.userId)
         : undefined;
       const live = (row: SourceFacts) =>
-        (row.ownerThread?.visibility !== "private" ||
-          row.ownerThread.createdByUserId === actor.userId) &&
+        (!row.ownerThread ||
+          canViewChat({ role: requestProject.role, userId: actor.userId }, row.ownerThread)) &&
         row.lineageLive !== false &&
         !row.work?.deletedAt &&
         !row.sourceProject?.deletedAt;
@@ -581,7 +587,7 @@ async function resolveHeldContextNode(input: {
     if (upload) {
       if (
         upload.projectId !== input.projectId ||
-        (upload.visibility === "private" && upload.createdByUserId !== input.userId)
+        !canViewChat({ role: project.role, userId: input.userId }, upload)
       )
         return null;
       if (upload.hidden || upload.projectDeletedAt || upload.contentPurgedAt)
@@ -618,8 +624,8 @@ async function resolveHeldContextNode(input: {
         }))[0];
   if (
     !found ||
-    (found.ownerThread?.visibility === "private" &&
-      found.ownerThread.createdByUserId !== input.userId)
+    (found.ownerThread &&
+      !canViewChat({ role: project.role, userId: input.userId }, found.ownerThread))
   )
     return null;
   const foldersById = new Map(

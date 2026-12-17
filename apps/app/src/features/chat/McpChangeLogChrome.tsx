@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
+import type { DraftId } from "@meridian/contracts";
 import type { Work } from "@meridian/contracts/protocol";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { GitFork, Plug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -55,8 +55,7 @@ export function McpChangeLogFooter({
   active,
   activeWork,
   generating,
-  writeMode,
-  onWriteModeChange,
+  runningTurn,
   composerStrip,
   hasComposerCards,
   canFork,
@@ -67,8 +66,7 @@ export function McpChangeLogFooter({
   active: boolean;
   activeWork: Work | null;
   generating: boolean;
-  writeMode: AiWriteMode;
-  onWriteModeChange: (mode: AiWriteMode) => void;
+  runningTurn?: { draftId?: DraftId | null } | null;
   composerStrip?: ReactNode;
   hasComposerCards: boolean;
   canFork: boolean;
@@ -98,8 +96,7 @@ export function McpChangeLogFooter({
                 threadId={threadId}
                 work={activeWork}
                 agent={null}
-                writeMode={writeMode}
-                onWriteModeChange={onWriteModeChange}
+                runningTurn={runningTurn}
               />
             ) : null}
           </div>

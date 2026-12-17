@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { aiWriteModeSchema } from "../works/ai-write-mode.js";
 import {
   prefixCachePredictionReasonSchema,
   prefixCachePredictionStateSchema,
@@ -111,7 +110,8 @@ export const turnSchema = z.object({
   prevTurnId: z.string().nullable().optional(),
   role: turnRoleSchema,
   origin: turnOriginSchema,
-  writeMode: aiWriteModeSchema.nullable(),
+  workId: z.string().nullable().optional(),
+  draftId: z.string().nullable(),
   status: turnStatusSchema,
   executionId: z.string().nullable(),
   reservedForUserTurnIds: z.array(z.string()),

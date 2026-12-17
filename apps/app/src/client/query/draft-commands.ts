@@ -6,9 +6,14 @@ import type {
   HttpRequest,
 } from "@meridian/command-driver";
 import { type DraftId, newDraftId, type WorkId } from "@meridian/contracts";
-import type { SetChatDraftResult, WorkDraft } from "@meridian/contracts/drafts";
+import type {
+  DraftCommandResult,
+  SetChatDraftResult,
+  WorkDraft,
+  WorkDraftsResponse,
+} from "@meridian/contracts/drafts";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import type { Work, WorksSnapshot } from "@meridian/contracts/works";
+import { type Work, type WorksSnapshot, writeTargetAfterWorkMove } from "@meridian/contracts/works";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -37,6 +42,7 @@ type DraftCommandBody = {
   projectId: string;
   workId: string;
   draft: WorkDraft;
+  undoes?: string;
 };
 
 const lane = (workId: string) => `work-drafts:${workId}`;
@@ -44,14 +50,46 @@ const lane = (workId: string) => `work-drafts:${workId}`;
 const CHAT_DRAFT = "chat_draft";
 
 type ChatDraftBody =
-  | { projectId: string; threadId: string; draftId: string }
+  | {
+      projectId: string;
+      threadId: string;
+      draftId: DraftId | null;
+      create?: boolean;
+      workId?: string;
+      optimisticDraft?: WorkDraft;
+    }
   | {
       projectId: string;
       threadId: string;
       workId: string | null;
       optimisticWorkId: string;
       workName: string;
+      nextDraftId: DraftId | null;
     };
+
+export function projectChatDraftOn<
+  T extends { id: string; draftId: DraftId | null; workId: string | null },
+>(records: readonly CommandRecord[], thread: T): T {
+  let next = thread;
+  for (const record of records) {
+    if (record.kind !== CHAT_DRAFT) continue;
+    if (record.state === "never" || (record.state === "done" && record.observed)) continue;
+    const body = record.body as ChatDraftBody;
+    if (body.threadId !== next.id) continue;
+    if ("draftId" in body) {
+      if (next.draftId !== body.draftId) next = { ...next, draftId: body.draftId };
+    } else {
+      const work = { id: body.optimisticWorkId, title: body.workName };
+      next = {
+        ...next,
+        workId: body.optimisticWorkId,
+        draftId: body.nextDraftId,
+        ...("work" in next ? { work } : {}),
+      };
+    }
+  }
+  return next;
+}
 
 export function projectChatDrafts(
   records: readonly CommandRecord[],
@@ -71,7 +109,9 @@ export function projectChatDrafts(
     } else {
       const work = { id: body.optimisticWorkId, title: body.workName };
       projected = projected.map((thread) =>
-        thread.id === body.threadId ? { ...thread, workId: body.optimisticWorkId, work } : thread,
+        thread.id === body.threadId
+          ? { ...thread, workId: body.optimisticWorkId, work, draftId: body.nextDraftId }
+          : thread,
       );
     }
   }
@@ -124,18 +164,60 @@ function useSubmitChatDraft(projectId: string) {
 }
 
 /**
- * Points one chat at another draft of its Work. It goes in the Work's draft lane too, so a
- * draft made just before (`+ New draft`) exists when the server points the chat at it.
+ * Sets one chat's write target (`null` = Auto-apply, `DraftId` = Draft N, or `create: true`
+ * for `+ New draft`). Shares the Work's draft lane when inside a Work so target picks and
+ * `+ New draft` serialize against draft creation/deletion/restore.
  */
-export function useSetChatDraft(projectId: string, workId: string) {
+export function useSetChatWriteTarget(projectId: string, workId: string | null) {
+  const client = useQueryClient();
   const submit = useSubmitChatDraft(projectId);
-  return (thread: { id: string }, draftId: string) => {
+  return (
+    thread: { id: string },
+    target:
+      | { draftId: DraftId | null; create?: false }
+      | { create: true; name?: string | null; drafts?: readonly WorkDraft[] | null },
+  ) => {
+    if (target.create) {
+      if (!workId) return;
+      const draftId = newDraftId();
+      const number = Math.max(0, ...(target.drafts ?? []).map((draft) => draft.number)) + 1;
+      const optimisticDraft: WorkDraft = {
+        id: draftId,
+        workId: workId as WorkId,
+        number,
+        name: target.name ?? null,
+        pendingDocumentCount: 0,
+        pendingFolderCount: 0,
+        createdAt: new Date().toISOString(),
+      };
+      client.setQueryData(projectQueryKeys.drafts(projectId, draftId), {
+        items: [],
+        folders: [],
+        lists: [],
+        readAt: Date.now(),
+      });
+      void submit({
+        threadId: thread.id,
+        lanes: [`chat-draft:${thread.id}`, lane(workId)],
+        body: {
+          projectId,
+          threadId: thread.id,
+          draftId,
+          create: true,
+          workId,
+          optimisticDraft,
+        },
+        failureKey: `chat-draft:${thread.id}`,
+        failureTitle: t`Couldn't create draft`,
+      });
+      return;
+    }
     void submit({
       threadId: thread.id,
-      lanes: [`chat-draft:${thread.id}`, lane(workId)],
-      body: { projectId, threadId: thread.id, draftId },
+      lanes: workId ? [`chat-draft:${thread.id}`, lane(workId)] : [`chat-draft:${thread.id}`],
+      body: { projectId, threadId: thread.id, draftId: target.draftId },
       failureKey: `chat-draft:${thread.id}`,
-      failureTitle: t`Couldn't change draft`,
+      failureTitle: t`Couldn't change write target`,
     });
   };
 }
@@ -144,7 +226,11 @@ export function useSetChatDraft(projectId: string, workId: string) {
  * Moves a chat to another Work (or No Work) through the durable `PUT /threads/:id/draft` command.
  * Shares the target Work's lane so a move into an unsettled optimistic Work waits for creation.
  */
-export function useSetChatWork(projectId: string, threadId: string) {
+export function useSetChatWork(
+  projectId: string,
+  threadId: string,
+  current?: { workId: string | null; draftId: DraftId | null },
+) {
   const client = useQueryClient();
   const accountSignal = useAccountEpochSignal();
   const submit = useSubmitChatDraft(projectId);
@@ -152,6 +238,11 @@ export function useSetChatWork(projectId: string, threadId: string) {
     target: Pick<Work, "id" | "name"> & { isNoWork?: boolean },
     onSuccess?: (result: SetChatDraftResult) => void,
   ) => {
+    const nextDraftId = writeTargetAfterWorkMove({
+      currentTarget: current?.draftId ?? null,
+      fromWorkId: current?.workId ?? null,
+      toWorkId: target.id,
+    });
     void submit({
       threadId,
       lanes: target.isNoWork
@@ -163,13 +254,14 @@ export function useSetChatWork(projectId: string, threadId: string) {
         workId: target.isNoWork ? null : target.id,
         optimisticWorkId: target.id,
         workName: target.name,
+        nextDraftId,
       },
       failureKey: `thread-work:${threadId}`,
       failureTitle: t`Couldn't change Work`,
       beforeSubmit: () =>
         patchThreadWorkBinding(
           client,
-          { projectId, threadId, workId: target.id, title: target.name },
+          { projectId, threadId, workId: target.id, title: target.name, draftId: nextDraftId },
           accountSignal,
         ),
       onSuccess,
@@ -185,6 +277,16 @@ export function workDraftsQueryOptions(projectId: string, workId: string) {
   };
 }
 
+export function cachedWorkDrafts(
+  queryClient: QueryClient,
+  projectId: string,
+  workId: string,
+): readonly WorkDraft[] | undefined {
+  return queryClient.getQueryData<WorkDraftsResponse>(
+    projectQueryKeys.workDrafts(projectId, workId),
+  )?.drafts;
+}
+
 export function projectWorkDrafts(
   records: readonly CommandRecord[],
   workId: string,
@@ -192,18 +294,46 @@ export function projectWorkDrafts(
 ): WorkDraft[] {
   let drafts = [...server];
   for (const record of records) {
-    if (!Object.values(KINDS).includes(record.kind as never)) continue;
     if (record.state === "never" || (record.state === "done" && record.observed)) continue;
+    if (record.kind === CHAT_DRAFT) {
+      const body = record.body as ChatDraftBody;
+      if ("draftId" in body && body.create && body.workId === workId && body.optimisticDraft) {
+        const created =
+          record.state === "done"
+            ? ((record.outcome?.result as SetChatDraftResult | undefined)?.draft ??
+              body.optimisticDraft)
+            : body.optimisticDraft;
+        drafts = drafts.filter((draft) => draft.id !== created.id);
+        drafts.push(created);
+      }
+      continue;
+    }
+    if (!Object.values(KINDS).includes(record.kind as never)) continue;
     const body = record.body as DraftCommandBody;
     if (body.workId !== workId) continue;
-    drafts = drafts.filter((draft) => draft.id !== body.draft.id);
-    if (record.kind !== KINDS.delete) drafts.push(body.draft);
+    if (record.kind === KINDS.delete) {
+      drafts = drafts.filter((draft) => draft.id !== body.draft.id);
+    } else if (record.kind === KINDS.create) {
+      const created =
+        record.state === "done"
+          ? ((record.outcome?.result as DraftCommandResult | undefined)?.draft ?? body.draft)
+          : body.draft;
+      drafts = drafts.filter((draft) => draft.id !== created.id);
+      drafts.push(created);
+    } else if (record.kind === KINDS.restore) {
+      const restored =
+        record.state === "done"
+          ? ((record.outcome?.result as DraftCommandResult | undefined)?.draft ?? null)
+          : body.undoes
+            ? null
+            : body.draft;
+      if (restored) {
+        drafts = drafts.filter((draft) => draft.id !== restored.id);
+        drafts.push(restored);
+      }
+    }
   }
-  if (drafts.length > 0 && !drafts.some((draft) => draft.isDefault))
-    drafts = drafts.map((draft, at) => (at === 0 ? { ...draft, isDefault: true } : draft));
-  return drafts.sort(
-    (a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt.localeCompare(b.createdAt),
-  );
+  return drafts.sort((a, b) => a.number - b.number || a.createdAt.localeCompare(b.createdAt));
 }
 
 export function draftCommandsDomain(client: QueryClient): CommandDomain {
@@ -211,9 +341,13 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
   const settled = (record: CommandRecord) => {
     const { projectId, workId } = record.body as DraftCommandBody;
     const since = record.settledAt ?? Date.now();
-    rereadThenObserve(client, bound, (each) => each.id === record.id, [
+    const reads: { queryKey: readonly unknown[]; exact?: boolean }[] = [
       { queryKey: projectQueryKeys.workDrafts(projectId, workId) },
-    ]);
+    ];
+    if (record.kind === KINDS.delete || record.kind === KINDS.restore) {
+      reads.push({ queryKey: projectQueryKeys.threads(projectId), exact: true });
+    }
+    rereadThenObserve(client, bound, (each) => each.id === record.id, reads);
     void refreshDraftReads(client, projectId, new Set([undefined]), since);
   };
   const kind = (request: (body: DraftCommandBody) => HttpRequest): CommandKind => ({
@@ -231,7 +365,13 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
       return {
         method: "PUT",
         path: `/api/threads/${body.threadId}/draft`,
-        body: "draftId" in body ? { draftId: body.draftId } : { workId: body.workId },
+        body:
+          "draftId" in body
+            ? {
+                draftId: body.draftId,
+                ...(body.create ? { create: true, workId: body.workId } : {}),
+              }
+            : { workId: body.workId },
       };
     },
     onSettled: (record) => {
@@ -260,11 +400,15 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
           null,
         );
       }
-      rereadThenObserve(client, bound, (each) => each.id === record.id, [
+      const reads: { queryKey: readonly unknown[]; exact?: boolean }[] = [
         { queryKey: projectQueryKeys.threads(projectId), exact: true },
         { queryKey: projectQueryKeys.chatFeed(projectId) },
         { queryKey: threadQueryKeys.snapshot(threadId), exact: true },
-      ]);
+      ];
+      if ("draftId" in body && body.create && body.workId) {
+        reads.push({ queryKey: projectQueryKeys.workDrafts(projectId, body.workId) });
+      }
+      rereadThenObserve(client, bound, (each) => each.id === record.id, reads);
       void refreshDraftReads(
         client,
         projectId,
@@ -287,7 +431,7 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
     [KINDS.restore]: kind((body) => ({
       method: "POST",
       path: path(body, `/${body.draft.id}/restore`),
-      body: {},
+      body: body.undoes ? { undoes: body.undoes } : {},
     })),
     [CHAT_DRAFT]: chatDraft,
   };
@@ -302,11 +446,13 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
   };
 }
 
+export type RestoreDraftOutcome = "restored" | "unavailable" | "failed" | "aborted";
+
 export type WorkDraftsState = {
   drafts: readonly WorkDraft[] | null;
-  create: (name: string) => DraftId | null;
-  remove: (draft: WorkDraft) => void;
-  restore: (draft: WorkDraft) => void;
+  create: (name?: string | null) => DraftId | null;
+  remove: (draft: WorkDraft) => Promise<string | null>;
+  restore: (draft: WorkDraft, undoes?: string) => Promise<RestoreDraftOutcome>;
 };
 
 export function useWorkDrafts(projectId: string, workId: string | null): WorkDraftsState {
@@ -316,6 +462,7 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
   });
   const records = useCommands();
   const driver = useCommandDriver();
+  const accountSignal = useAccountEpochSignal();
   const queryClient = useQueryClient();
   const server = query.data?.drafts;
   const drafts = useMemo(
@@ -323,21 +470,23 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
     [records, workId, server],
   );
   return useMemo(() => {
-    const send = (kind: string, draft: WorkDraft) => {
-      if (!driver || !workId) return false;
-      const body: DraftCommandBody = { projectId, workId, draft };
-      void submitCommand(driver, { kind, lanes: [lane(workId)], body });
-      return true;
+    const send = (kind: string, draft: WorkDraft, undoes?: string) => {
+      if (!driver || !workId || accountSignal.aborted) return Promise.resolve(null);
+      const body: DraftCommandBody = undoes
+        ? { projectId, workId, draft, undoes }
+        : { projectId, workId, draft };
+      return submitCommand(driver, { kind, lanes: [lane(workId)], body });
     };
     return {
       drafts,
-      create: (name) => {
-        if (!workId) return null;
+      create: (name = null) => {
+        if (!driver || !workId || accountSignal.aborted) return null;
+        const number = Math.max(0, ...(drafts ?? []).map((draft) => draft.number)) + 1;
         const draft: WorkDraft = {
           id: newDraftId(),
           workId: workId as WorkId,
-          name,
-          isDefault: false,
+          number,
+          name: name ?? null,
           pendingDocumentCount: 0,
           pendingFolderCount: 0,
           createdAt: new Date().toISOString(),
@@ -348,10 +497,24 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
           lists: [],
           readAt: Date.now(),
         });
-        return send(KINDS.create, draft) ? draft.id : null;
+        void send(KINDS.create, draft);
+        return draft.id;
       },
-      remove: (draft) => void send(KINDS.delete, draft),
-      restore: (draft) => void send(KINDS.restore, draft),
+      remove: async (draft) => (await send(KINDS.delete, draft))?.sendId ?? null,
+      restore: async (draft, undoes) => {
+        const record = await send(KINDS.restore, draft, undoes);
+        if (accountSignal.aborted) return "aborted";
+        if (!driver || !record) return "failed";
+        const settled = await driver.whenSettled(record.id);
+        if (accountSignal.aborted) return "aborted";
+        if (!settled) return "failed";
+        if (settled.state === "done") {
+          const result = settled.outcome?.result as DraftCommandResult | undefined;
+          return result?.draft ? "restored" : "unavailable";
+        }
+        if (settled.state === "never") void driver.dismiss(record.id);
+        return "failed";
+      },
     };
-  }, [drafts, driver, workId, projectId, queryClient]);
+  }, [drafts, driver, accountSignal, workId, projectId, queryClient]);
 }

@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { documentSnapshots, drafts, type StoredFrontiers } from "@meridian/database/schema";
@@ -22,7 +23,6 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { LoroDoc } from "loro-crdt";
 import { holdsFrontiers, writeSnapshots } from "../../../shared/document-snapshots.js";
-import type { OwnerIds } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   currentWriteKeys,
@@ -110,7 +110,7 @@ export function createDrizzleTreeListStore(deps: {
     options: { cascade: boolean },
   ) => Promise<void>;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
-  recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
+  recountAtCommit?: (projectId: string, set: { drafts: readonly DraftId[] }) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   onDocumentLocationsChanged?: (documentIds: readonly DocumentId[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
@@ -273,17 +273,17 @@ export function createDrizzleTreeListStore(deps: {
         .select({
           id: drafts.id,
           projectId: drafts.projectId,
-          work: drafts.workId,
         })
         .from(drafts)
         .where(inArray(drafts.id, changedDrafts));
-      for (const { id, projectId, work } of owners)
-        if (list.kind === "project" && projectId === list.projectId)
-          deps.recountAtCommit?.(projectId, {
-            workIds: work ? [work] : [],
-            draftIds: work ? [] : [id],
-          });
-        else deps.liveChangedUnder?.([id]);
+      const toRecount: DraftId[] = [];
+      const toWake: DraftId[] = [];
+      for (const { id, projectId } of owners)
+        if (list.kind === "project" && projectId === list.projectId) toRecount.push(id);
+        else toWake.push(id);
+      if (toRecount.length > 0 && list.kind === "project")
+        deps.recountAtCommit?.(list.projectId, { drafts: toRecount });
+      if (toWake.length > 0) deps.liveChangedUnder?.(toWake);
     }
     if (draftLinkChanges.length)
       await deps.arrivals.settleDraftChanges(list, draftLinkChanges, arrivals);

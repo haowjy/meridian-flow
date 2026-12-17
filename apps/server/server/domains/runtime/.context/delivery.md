@@ -72,8 +72,9 @@ turn is already terminal), and branch-bound child notifications are retired
 whenever their caller leaves the active lineage.
 
 Check submission replay/retirement under the same chat lock as message
-and receipt insertion. Classify steer vs send there so a switch committed
-from another tab governs it. Archived Work does not freeze its chats.
+and receipt insertion. Classify steer vs send there so a Work or write-target
+change committed from another tab (compared against the active turn's pinned
+`(workId, draftId)`) governs it. Archived Work does not freeze its chats.
 
 ## Prepare and commit
 
@@ -88,13 +89,13 @@ Setup failures before adoption don't immediately wake themselves into a loop.
 Adopt existing writer turns without a second append. Activated skills add
 sibling system turns, not blocks on the writer's turn.
 
-Workspace changes (Work edits or rebinds, draft changes, write-mode switches,
+Workspace changes (Work edits or rebinds, draft changes, write-target changes,
 and attached Space changes) are not fanned out on mutation; request preparation
 appends the workspace block whenever the active branch has not been shown one or
 its fingerprint differs from the current workspace, so branch edits and linear
 sends follow one rule without rebaking the prompt (see
-[request assembly](request-assembly.md)). Tools keep the Work and draft shown in
-their request even if the writer or agent changes the binding mid-reply.
+[request assembly](request-assembly.md)). Tools keep the pinned `(workId, draftId)`
+shown in their request even if the writer or agent changes the binding mid-reply.
 
 ## References and images
 

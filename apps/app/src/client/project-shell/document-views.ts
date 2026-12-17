@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
+import { cachedWorkDrafts } from "../query/draft-commands";
 import { cachedOwnerDrafts } from "../query/useOwnerDrafts";
 import { browserRecord, isRecord } from "../storage/browser-record";
 
@@ -94,18 +95,29 @@ export function setDocumentView(
   write(accountId, projectId, next ? { ...rest, [documentId]: next } : rest);
 }
 
+/** Keeps pins on the entered Work's drafts (`draftId` and every draft of it in the cache). */
 export function enterScope(
   queryClient: QueryClient,
   accountId: string,
   projectId: string,
-  draftId: string | null,
+  scope: { workId: string; draftId: string } | null,
 ): void {
   const views = read(accountId, projectId);
+  const kept = new Set<string>(
+    scope
+      ? [
+          scope.draftId,
+          ...(cachedWorkDrafts(queryClient, projectId, scope.workId) ?? []).map(
+            (draft) => draft.id,
+          ),
+        ]
+      : [],
+  );
   let changed = false;
   const next: Record<string, DocumentView> = {};
   for (const [documentId, view] of Object.entries(views)) {
     const { pin } = view;
-    const onScope = draftId !== null && pin?.draftId === draftId;
+    const onScope = pin !== undefined && kept.has(pin.draftId);
     const created =
       pin !== undefined &&
       (cachedOwnerDrafts(queryClient, projectId, pin.draftId) ?? []).some(

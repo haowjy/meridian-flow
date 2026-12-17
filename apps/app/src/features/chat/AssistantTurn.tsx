@@ -1,15 +1,21 @@
 import { Trans } from "@lingui/react/macro";
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/protocol";
 import type { AssistantView, ViewItem, ViewRow, ViewRun } from "@meridian/thread-client";
-import { memo, useMemo } from "react";
+import { memo, type ReactNode, useContext, useMemo } from "react";
 import { useTurnLiveLineage } from "@/client/query/useTurnLiveLineage";
 import { Button } from "@/components/ui/button";
 import { AgentSavesReceipt } from "@/features/agents/AgentSavesReceipt";
+import { TranscriptLinkNavigationContext } from "@/rich-content/TranscriptReference";
 import { AssistantTurnActions } from "./AssistantTurnActions";
 import { AskReceipt } from "./ask/AskReceipt";
 import { assistantTurnCopyMarkdown } from "./assistant-turn-copy";
 import { blockRenderKey } from "./block-render-key";
 import { AnchoredCards } from "./ChatCards";
+import {
+  ChatContextNavigationProvider,
+  useChatContextNavigation,
+  useChatContextRoutability,
+} from "./ChatContextNavigation";
 import { CustomBlockRenderer } from "./CustomBlockRenderer";
 import { ProcessDisclosure } from "./ProcessDisclosure";
 import { ReportContent } from "./ReportContent";
@@ -67,48 +73,88 @@ function AssistantTurnComponent({
   const stopped = turn.status === "cancelled";
 
   return (
-    <div
-      data-assistant-turn
-      data-latest-assistant={isLatestAssistant ? "true" : undefined}
-      data-turn-id={turn.id}
-      data-turn-role="assistant"
-      data-turn-status={turn.status}
-    >
-      <div className="flex flex-col gap-[var(--chat-space-block)]">
-        {items.map((item) => (
-          <TurnItemView key={itemRenderKey(item)} item={item} threadId={resolvedThreadId} />
-        ))}
-        <AskReceipt threadId={resolvedThreadId} turnId={turn.id} />
-        {deliveries.length ? (
-          <div data-turn-item-kind="delivery">
-            <DeliveryEventRows groups={deliveries} />
-          </div>
+    <TurnLinkScope draftId={turn.draftId}>
+      <div
+        data-assistant-turn
+        data-latest-assistant={isLatestAssistant ? "true" : undefined}
+        data-turn-id={turn.id}
+        data-turn-role="assistant"
+        data-turn-status={turn.status}
+      >
+        <div className="flex flex-col gap-[var(--chat-space-block)]">
+          {items.map((item) => (
+            <TurnItemView key={itemRenderKey(item)} item={item} threadId={resolvedThreadId} />
+          ))}
+          <AskReceipt threadId={resolvedThreadId} turnId={turn.id} />
+          {deliveries.length ? (
+            <div data-turn-item-kind="delivery">
+              <DeliveryEventRows groups={deliveries} />
+            </div>
+          ) : null}
+
+          {stopped || notRun.length ? <TurnStoppedLine stopped={stopped} notRun={notRun} /> : null}
+
+          <TurnLineageReceipt
+            threadId={resolvedThreadId}
+            turn={turn}
+            view={view}
+            isLive={isLive}
+            standIn={standIn}
+          />
+          {isLive || standIn ? null : <AgentSavesReceipt outcomes={view.agentsSaved} />}
+
+          <AnchoredCards anchor={{ turn: turn.id }} />
+        </div>
+        {isSettled && !continuesResponse && !standIn && !showsOnlyCards && !stoppedEmpty ? (
+          <AssistantTurnActions
+            threadId={resolvedThreadId}
+            turn={turn}
+            response={response}
+            markdown={copyMarkdown}
+            threadUsage={threadUsage ?? null}
+          />
         ) : null}
-
-        {stopped || notRun.length ? <TurnStoppedLine stopped={stopped} notRun={notRun} /> : null}
-
-        <TurnLineageReceipt
-          threadId={resolvedThreadId}
-          turn={turn}
-          view={view}
-          isLive={isLive}
-          standIn={standIn}
-        />
-        {isLive || standIn ? null : <AgentSavesReceipt outcomes={view.agentsSaved} />}
-
-        <AnchoredCards anchor={{ turn: turn.id }} />
+        {showsInkDrop ? <InkDrop /> : null}
       </div>
-      {isSettled && !continuesResponse && !standIn && !showsOnlyCards && !stoppedEmpty ? (
-        <AssistantTurnActions
-          threadId={resolvedThreadId}
-          turn={turn}
-          response={response}
-          markdown={copyMarkdown}
-          threadUsage={threadUsage ?? null}
-        />
-      ) : null}
-      {showsInkDrop ? <InkDrop /> : null}
-    </div>
+    </TurnLinkScope>
+  );
+}
+
+function TurnLinkScope({ draftId, children }: { draftId: string | null; children: ReactNode }) {
+  const parentOpen = useChatContextNavigation();
+  const canOpen = useChatContextRoutability();
+  const parentLinks = useContext(TranscriptLinkNavigationContext);
+  const scopedOpen = useMemo(
+    () =>
+      draftId && parentOpen
+        ? (
+            uri: string,
+            passage?: Parameters<typeof parentOpen>[1],
+            overrideDraftId?: string | null,
+          ) => parentOpen(uri, passage, overrideDraftId !== undefined ? overrideDraftId : draftId)
+        : parentOpen,
+    [draftId, parentOpen],
+  );
+  const scopedLinks = useMemo(
+    () =>
+      draftId && parentLinks
+        ? {
+            ...parentLinks,
+            follow: (
+              target: Parameters<typeof parentLinks.follow>[0],
+              options?: Parameters<typeof parentLinks.follow>[1],
+            ) => parentLinks.follow(target, { ...options, draftId: options?.draftId ?? draftId }),
+          }
+        : parentLinks,
+    [draftId, parentLinks],
+  );
+  if (!draftId) return <>{children}</>;
+  return (
+    <TranscriptLinkNavigationContext.Provider value={scopedLinks}>
+      <ChatContextNavigationProvider onOpenContextUri={scopedOpen} canOpenContextUri={canOpen}>
+        {children}
+      </ChatContextNavigationProvider>
+    </TranscriptLinkNavigationContext.Provider>
   );
 }
 

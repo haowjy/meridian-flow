@@ -1,7 +1,5 @@
 import { compareSeq } from "@meridian/contracts/protocol";
 import type { RunState } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
-import type { FailedCommand, Occurrence } from "../commands";
 
 export type RunStateIntent =
   | { kind: "message"; id: string; answer: string }
@@ -11,22 +9,6 @@ export type RunStateIntent =
       candidates: readonly string[];
       failed: boolean;
       answer: string | null;
-    }
-  | ({
-      kind: "switch";
-      id: string;
-      order: number;
-      mode: AiWriteMode;
-      answer: string | null;
-      awaitingServer?: boolean;
-    } & FailedCommand)
-  | {
-      kind: "withdraw";
-      id: string;
-      order: number;
-      answer: string | null;
-      failed?: boolean;
-      occurrence: Occurrence;
     };
 
 export type RunStateView = {
@@ -67,8 +49,7 @@ function retire(view: RunStateView): RunStateView {
   const gone = view.intents.filter((intent) => covered(view.record, intent.answer));
   if (gone.length === 0) return view;
   const answers = new Map(view.answers);
-  for (const intent of gone)
-    if (intent.kind !== "switch") answers.delete(answerKey(intent.kind, intent.id));
+  for (const intent of gone) answers.delete(answerKey(intent.kind, intent.id));
   return {
     ...view,
     intents: view.intents.filter((intent) => !gone.includes(intent)),
@@ -88,10 +69,7 @@ export function addIntent(view: RunStateView, intent: RunStateIntent): RunStateV
     later(intent.answer, existing?.answer),
     view.answers.get(answerKey(intent.kind, intent.id)),
   );
-  const answers =
-    answer !== null && intent.kind === "switch"
-      ? withAnswer(view.answers, intent.kind, intent.id, answer)
-      : view.answers;
+  const answers = view.answers;
   const others = view.intents.filter((known) => known !== existing);
   if (covered(view.record, answer)) return { ...view, intents: others, answers };
   const next = { ...intent, answer } as RunStateIntent;

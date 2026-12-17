@@ -1,8 +1,9 @@
 import { t } from "@lingui/core/macro";
+import type { DraftId } from "@meridian/contracts";
 import type { AgentCatalogItem } from "@meridian/contracts/agents";
 import type { AccountSettings } from "@meridian/contracts/preferences";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import { initialWriteTargetForWork, type Work } from "@meridian/contracts/works";
 import { useCallback } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
@@ -17,9 +18,7 @@ type ComposerSetup = AccountSettings["composerSetup"];
 
 type NewChatCreationContext = {
   workId: string;
-  workAiWriteMode: AiWriteMode;
-  workDraftId: string | null;
-  aiWriteMode?: AiWriteMode;
+  draftId: DraftId | null;
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
 };
@@ -31,7 +30,7 @@ type ResolvedNewChatDefaults = {
   work: Work | null;
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
-  writeMode: AiWriteMode;
+  draftId: DraftId | null;
   context: NewChatCreationContext | undefined;
   worksReady: boolean;
   agentsReady: boolean;
@@ -88,19 +87,17 @@ function resolveNewChatDefaults(input: {
   const selectedWork = workState.kind === "unknown" ? null : workState.work;
   const endedWork = workState.kind === "ended" ? workState.work : null;
   const work = workState.kind === "active" ? workState.work : null;
-  const writeMode = choices?.aiWriteMode ?? selectedWork?.defaultAiWriteMode ?? "direct";
-  const shownDraftId = work
-    ? shell?.work?.id === work.id && shell.showing === "draft"
-      ? shell.draftId
-      : work.draftId
-    : null;
+  const draftId: DraftId | null =
+    work && !work.isNoWork
+      ? choices?.draft?.workId === work.id
+        ? choices.draft.draftId
+        : initialWriteTargetForWork()
+      : null;
 
   const context: NewChatCreationContext | undefined = work
     ? {
         workId: work.id,
-        workAiWriteMode: work.defaultAiWriteMode,
-        workDraftId: work.isNoWork ? null : shownDraftId,
-        ...(choices?.aiWriteMode ? { aiWriteMode: choices.aiWriteMode } : {}),
+        draftId,
         agent,
         overrides,
       }
@@ -129,7 +126,7 @@ function resolveNewChatDefaults(input: {
     work,
     agent,
     overrides,
-    writeMode,
+    draftId,
     context,
     worksReady,
     agentsReady,

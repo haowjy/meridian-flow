@@ -18,6 +18,7 @@ import type {
 import {
   bakedToolSurface,
   bakeIdInEffect,
+  chatWrite,
   declaredTools,
   findCutoffOwnerThreadId,
   type HeldToolSurface,
@@ -106,6 +107,7 @@ export interface AssembleNextTurnContextInput {
     input: PromptBakeContent,
   ) => Promise<{ thread: Thread; bake: PromptBake }>;
   workContext: WorkContextReader;
+  workBinding?: ThreadWorkBinding;
   connections?: ConnectionsPort;
   eventSink?: EventSink;
 }
@@ -146,7 +148,7 @@ export interface AssembledNextTurnContext {
 export async function composeLivePromptBake(
   input: Pick<
     AssembleNextTurnContextInput,
-    "thread" | "agentRevisions" | "workContext" | "connections"
+    "thread" | "agentRevisions" | "workContext" | "connections" | "workBinding"
   >,
   agentContext: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>,
 ) {
@@ -163,7 +165,7 @@ export async function composeLivePromptBake(
     thread,
     agentRevisions: input.agentRevisions,
   });
-  const current = await input.workContext.readBinding(thread.id as ThreadId);
+  const current = await input.workContext.readBinding(thread.id as ThreadId, input.workBinding);
   const { connectionGrant } = agentContext;
   const connections: ConnectionBake =
     (connectionGrant.call || connectionGrant.describe) && input.connections
@@ -304,15 +306,17 @@ export async function prepareNextTurnContext(
       bakedWorkBinding = bake.workBinding;
       tools = declaredTools(bake);
       held = heldSurfaceAt(bake, input.turns);
+      const { connectionGrant } = agentContext;
+      const [connections, currentWork] = await Promise.all([
+        input.allowPromptRebake &&
+        (connectionGrant.call || connectionGrant.describe) &&
+        input.connections
+          ? input.connections.current(thread)
+          : Promise.resolve([]),
+        input.workContext.readBinding(thread.id as ThreadId, input.workBinding),
+      ]);
+      liveWorkBinding = bindingFromCurrent(currentWork);
       if (input.allowPromptRebake) {
-        const { connectionGrant } = agentContext;
-        const [connections, currentWork] = await Promise.all([
-          (connectionGrant.call || connectionGrant.describe) && input.connections
-            ? input.connections.current(thread)
-            : Promise.resolve([]),
-          input.workContext.readBinding(thread.id as ThreadId),
-        ]);
-        liveWorkBinding = bindingFromCurrent(currentWork);
         pendingToolUpdate = compareToolSurface({
           bakeId: bake.id,
           declared: tools,
@@ -434,7 +438,12 @@ export async function prepareNextTurnContext(
     agentSlug: agentContext.agentSlug,
     ...rendered,
     declaredTools: tools,
-    workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
+    workBinding: workBindingForRequest(
+      thread,
+      bakedWorkBinding,
+      refreshedWorkBinding,
+      input.workBinding,
+    ),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, held, modelHistory),
     promptCacheKey: cacheKeyOwner,
     eventSink: input.eventSink,
@@ -474,10 +483,11 @@ function mediaModelForTurn(
 }
 
 function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {
+  const { execution, workspaceFingerprint } = current;
   return {
-    workId: current.execution.scope.workId,
-    draftId: current.execution.draftId,
-    ...(current.workspaceFingerprint ? { workspaceFingerprint: current.workspaceFingerprint } : {}),
+    workId: execution.scope.workId,
+    draftId: execution.draftId,
+    ...(workspaceFingerprint ? { workspaceFingerprint } : {}),
   };
 }
 
@@ -495,18 +505,21 @@ function workspaceChanged(
 function toToolWorkBinding(
   binding: ThreadWorkBinding | null | undefined,
 ): ThreadWorkBinding | undefined {
-  return binding ? { workId: binding.workId, draftId: binding.draftId } : undefined;
+  if (!binding) return undefined;
+  return { workId: binding.workId, draftId: binding.draftId };
 }
 
 function workBindingForRequest(
   thread: Thread,
   baked: ThreadWorkBinding | null | undefined,
   refresh: ThreadWorkBinding | undefined,
+  pinned: ThreadWorkBinding | undefined,
 ): ThreadWorkBinding | undefined {
   return (
+    toToolWorkBinding(pinned) ??
     toToolWorkBinding(refresh) ??
     toToolWorkBinding(baked) ??
-    (thread.workId ? { workId: thread.workId, draftId: thread.draftId } : undefined)
+    (thread.workId ? { workId: thread.workId, ...chatWrite(thread) } : undefined)
   );
 }
 

@@ -3,8 +3,9 @@ import { splitRendered } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents, threads, treeLists, works } from "@meridian/database/schema";
 import { compareCatalogSiblings } from "@meridian/project-tree";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { chatVisibleToSql, spaceMemberSql } from "../../../shared/space-visibility.js";
 import {
   LIVE_TREE,
   loadDocumentAddresses,
@@ -40,10 +41,19 @@ export async function loadLiveProjectExportEntries(
   accountId: string,
 ) {
   const tx = currentDrizzleDb(db);
-  const visibleSource = or(
-    isNull(treeLists.rootThreadId),
-    eq(threads.visibility, "space"),
-    eq(threads.createdByUserId, accountId),
+  const visibleSource = and(
+    or(
+      isNull(treeLists.rootThreadId),
+      chatVisibleToSql(sql`${projectId}::uuid`, accountId, {
+        visibility: threads.visibility,
+        createdByUserId: threads.createdByUserId,
+      }),
+    ),
+    or(
+      isNull(treeLists.workId),
+      eq(works.isNoWork, true),
+      spaceMemberSql(sql`${projectId}::uuid`, accountId),
+    ),
   );
   const vd = visibleDocuments(LIVE_TREE);
   const rows = await tx

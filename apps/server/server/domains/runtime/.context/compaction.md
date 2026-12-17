@@ -18,7 +18,10 @@ Reserve the placeholder before the unlocked summary call. The summary's
 reference reads belong to that placeholder; a moved leaf retries successor
 preparation, never the paid summary. Complete the placeholder, update the
 binding and bake, and reserve the successor together. Yield for a due
-write-mode switch without acknowledging the messages behind it.
+write-mode switch without acknowledging the messages behind it. A target the
+AI's own tool call moved is not a yield: that boundary may compact, and the
+placeholder and its successor pin the chat's live target and keep the task
+going ([controls](controls.md#write-target-pinning-and-boundary-yield)).
 
 Estimates are planning inputs, not provider refusals. If the minimal context
 doesn't fit, compact what can be cut or let the provider judge the request.

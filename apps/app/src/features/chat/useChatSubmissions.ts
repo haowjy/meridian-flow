@@ -1,6 +1,4 @@
 import type { HandBackResult } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
-import type { JournalSwitch } from "@meridian/thread-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { useOptionalAccountEpochSignal } from "@/client/account/account-context";
@@ -24,8 +22,6 @@ import { useOptionalThreadTransport } from "@/client/providers/TransportProvider
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import type { ThreadStoreActions } from "@/client/stores";
-
-const NO_SWITCHES: readonly JournalSwitch[] = [];
 
 export function useChatSubmissions(
   threadId: string,
@@ -185,11 +181,5 @@ export function useChatSubmissions(
     presentation: driver.current?.presentation,
     submit: (envelope: ComposerSubmitEnvelope, options?: { editOfTurnId?: string }) =>
       driver.current?.submit(envelope, options) ?? Promise.resolve(false),
-    switches: {
-      pending: driver.current?.switches ?? NO_SWITCHES,
-      submit: (id: string, mode: AiWriteMode) => driver.current?.submitSwitch(id, mode) ?? false,
-      retry: (id: string) => driver.current?.retrySwitch(id),
-      withdraw: (id: string) => driver.current?.withdrawSwitch(id) ?? Promise.resolve("admitted"),
-    },
   };
 }

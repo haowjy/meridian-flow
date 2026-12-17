@@ -1,6 +1,7 @@
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
 import type { ChatState, ProjectChatItem } from "@meridian/contracts/threads";
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { chatVisibleSql, spaceMemberSql } from "../../../../shared/space-visibility.js";
 import { activeLineageCteBodySql } from "./active-lineage-sql.js";
 
 export type ProjectChatSqlRow = {
@@ -28,10 +29,14 @@ export function readableChatSql(input: { thread: string; projectId: string; user
     -- Checked once, apart from the chats, so a feed page stays one newest-first index walk.
     AND EXISTS (
       SELECT 1 FROM projects p
-      JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
-      WHERE p.id = ${input.projectId}::uuid AND p.deleted_at IS NULL
+      WHERE p.id = ${input.projectId}::uuid
+        AND p.deleted_at IS NULL
+        AND ${spaceMemberSql(sql`p.id`, input.userId)}
     )
-    AND (${t}.visibility = 'space' OR ${t}.created_by_user_id = ${input.userId}::uuid)
+    AND ${chatVisibleSql(
+      { role: sql`1`, userId: input.userId },
+      { visibility: sql`${t}.visibility`, createdByUserId: sql`${t}.created_by_user_id` },
+    )}
     AND ${t}.deleted_at IS NULL`;
 }
 

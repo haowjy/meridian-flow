@@ -1,8 +1,17 @@
+import type { DraftId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { requireWriteKeys } from "../../shared/drizzle-transaction.js";
 import type { TreeView } from "../tree/index.js";
-import { decide, destinationFor, levelAt, personLevel } from "./domain/policy.js";
+import {
+  agentCanDraft,
+  agentDraftForAsk,
+  decide,
+  destinationFor,
+  levelAt,
+  personLevel,
+  placeAccess,
+} from "./domain/policy.js";
 import {
   type AgentChain,
   atLeast,
@@ -22,6 +31,11 @@ interface FileAccessDeps {
   facts: FileFactsPort;
   grants: FileGrantsPort;
   readAgentChain(threadId: ThreadId): Promise<AgentChain>;
+  ensureAskDraft?(input: {
+    projectId: ProjectId;
+    workId: WorkId;
+    userId: UserId;
+  }): Promise<DraftId | null>;
 }
 
 export interface FileAccess {
@@ -70,14 +84,43 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       const work = destination.kind === "draft" ? facts.draftOwner : facts.ownerWork;
       if (work?.deleted) return { closed: "work_deleted" };
       if (work?.archived) return { closed: "work_archived" };
-      const frozenLineage = destination.kind === "draft" && facts.draftOwner?.frozen === true;
-      return { closed: frozenLineage ? "chat_frozen" : null };
+      return { closed: null };
     },
     async authorize(principal, target, need) {
       const facts = await loadFor(principal, target);
       if (!facts) return notFound(target);
       const result = await decision(principal, facts);
       if (!allows(result, need)) return denied(facts, result);
+      if (
+        need !== "read" &&
+        result.destination.kind === "live" &&
+        principal.agent?.askWork &&
+        placeAccess(facts, agentCanDraft(principal.agent)) === "ask"
+      ) {
+        const lazyDraftId = await deps.ensureAskDraft?.({
+          projectId: principal.agent.projectId,
+          workId: principal.agent.askWork.workId,
+          userId: principal.accountId,
+        });
+        if (!lazyDraftId) {
+          return denied(facts, { ...result, level: "read", limitedBy: "ai_access_denied" });
+        }
+        const destination: FileDestination = {
+          kind: "draft",
+          draftId: lazyDraftId,
+          ownerHandle: principal.agent.askWork.handle,
+        };
+        const draftFacts = await deps.facts.load({
+          target,
+          accountId: principal.accountId,
+          draftOwner: lazyDraftId,
+        });
+        if (!draftFacts || !atDestination(draftFacts, destination)) return notFound(target);
+        const draftGrants = await deps.grants.forPerson(principal.accountId)(draftFacts);
+        const draftResult = levelAt(principal, draftFacts, draftGrants, destination);
+        if (!allows(draftResult, need)) return denied(draftFacts, draftResult);
+        return mint(principal, draftFacts, draftResult, need);
+      }
       return mint(principal, facts, result, need);
     },
 
@@ -177,8 +220,11 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     const request = { target, accountId: principal.accountId };
     if (!agent || target.kind === "draft" || target.kind === "restore")
       return deps.facts.load(request);
-    const draftRequest = { ...request, draftOwner: agent.draftOwner.draftId };
-    if (agent.writeMode === "draft") return deps.facts.load(draftRequest);
+    if (agent.writeTarget)
+      return deps.facts.load({ ...request, draftOwner: agent.writeTarget.draftId });
+    const askOwner = agentDraftForAsk(agent);
+    if (!askOwner) return deps.facts.load(request);
+    const draftRequest = { ...request, draftOwner: askOwner.draftId };
     const live = await deps.facts.load(request);
     if (live)
       return destinationFor(principal, live).kind === "live" ? live : deps.facts.load(draftRequest);
@@ -193,8 +239,11 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
   ): Promise<Map<DocumentId, FileFacts>> {
     const agent = principal.agent;
     if (!agent) return deps.facts.loadList(documentIds, undefined, draftViews);
-    const owner = agent.draftOwner.draftId;
-    if (agent.writeMode === "draft") return deps.facts.loadList(documentIds, owner, draftViews);
+    if (agent.writeTarget)
+      return deps.facts.loadList(documentIds, agent.writeTarget.draftId, draftViews);
+    const askOwner = agentDraftForAsk(agent);
+    if (!askOwner) return deps.facts.loadList(documentIds, undefined, draftViews);
+    const owner = askOwner.draftId;
     const facts = await deps.facts.loadList(documentIds, undefined, draftViews);
     const onlyDraft = new Set<DocumentId>();
     const toDraft: DocumentId[] = [];

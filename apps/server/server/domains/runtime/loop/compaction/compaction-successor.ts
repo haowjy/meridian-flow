@@ -291,6 +291,9 @@ export async function prepareCompactionSuccessor(args: {
       baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
       workContext: deps.workContext,
       connections: deps.connections,
+      ...(placeholder.workId
+        ? { workBinding: { workId: placeholder.workId, draftId: placeholder.draftId } }
+        : {}),
     };
     const agentContext = await resolveAgentThreadTurnContext(contextInput);
     const composition = await composeLivePromptBake(contextInput, agentContext);

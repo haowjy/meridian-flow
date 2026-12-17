@@ -148,7 +148,6 @@ it("rewrites a reminted submission in its stable key, retaining the draft and cr
       title: "Hello",
       workId: null,
       draftId: "chatdraft001",
-      workAiWriteMode: "direct",
       agentSelection: { slug: "agent", definitionRevisionId: "rev" },
       agentName: "Agent",
       agentSlug: "agent",

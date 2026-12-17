@@ -1,5 +1,4 @@
 import type { PendingInboxItem, RunState } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { InboxMessage } from "../ports.js";
 import { inboxMessageText } from "../prompt/inbox-context.js";
 
@@ -21,9 +20,7 @@ export function pendingInboxItem(
     id: message.id,
     seq: message.seq,
     intent: message.intent,
-    ...(message.body.kind === "compact" || message.body.kind === "write_mode"
-      ? { control: message.body }
-      : {}),
+    ...(message.body.kind === "compact" ? { control: message.body } : {}),
     provenance: message.provenance,
     deliveryState,
     summary: inboxMessageText(message),
@@ -42,7 +39,6 @@ export type RunStateRows = {
   } | null;
   executionOpen: boolean;
   sentThrough: number;
-  mode: AiWriteMode;
   blockedReason: "credits_exhausted" | null;
 };
 
@@ -59,7 +55,6 @@ export function projectRunState(rows: RunStateRows): RunStateBody {
       rows.lease && rows.executionOpen
         ? { executionId: rows.lease.executionId, currentTurnId: rows.lease.turnId }
         : null,
-    mode: rows.mode,
     blocked:
       rows.blockedReason &&
       rows.messages.some((message) => message.intent === "message" || message.intent === "control")

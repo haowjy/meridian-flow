@@ -9,6 +9,7 @@ import {
 } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { readSpaceRole } from "../../shared/space-membership.js";
+import { canViewChat } from "../../shared/space-visibility.js";
 import type { ProjectWorkAuthorityResolver } from "../projects/index.js";
 import {
   type ChatUploadRow,
@@ -115,18 +116,20 @@ export function createDocumentLinkResolver({
     const address = await location(input, uri);
     if (!address) return null;
     if (address.owner.kind === "chat") {
-      const row = await uploadAt?.({
-        projectId: input.projectId,
-        chatId: address.owner.chatId,
-        path: address.path,
-      });
+      const [row, role] = await Promise.all([
+        uploadAt?.({
+          projectId: input.projectId,
+          chatId: address.owner.chatId,
+          path: address.path,
+        }),
+        readSpaceRole(db, input.projectId, input.userId),
+      ]);
       if (
         !row ||
         row.hidden ||
         row.contentPurgedAt ||
         row.projectDeletedAt ||
-        (row.visibility === "private" && row.createdByUserId !== input.userId) ||
-        !(await readSpaceRole(db, input.projectId, input.userId))
+        !canViewChat({ role, userId: input.userId }, row)
       )
         return null;
       const canonical = chatUploadUri(row.chatRef, row.path);

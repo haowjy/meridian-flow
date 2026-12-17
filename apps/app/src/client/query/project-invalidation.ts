@@ -13,16 +13,6 @@ export async function invalidateProjectThreadData(
   ]);
 }
 
-export async function invalidateWriteModeReads(
-  client: QueryClient,
-  projectId: string,
-): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: projectQueryKeys.threads(projectId) }),
-    client.invalidateQueries({ queryKey: projectQueryKeys.works(projectId) }),
-  ]);
-}
-
 export async function invalidateProjectChatFeed(
   client: QueryClient,
   projectId: string,

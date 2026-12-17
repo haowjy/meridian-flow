@@ -1,4 +1,3 @@
-import { newDraftId } from "@meridian/contracts";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { CreateWorkRequest } from "@meridian/contracts/works";
 import { useCallback } from "react";
@@ -6,7 +5,7 @@ import { useCallback } from "react";
 import { useWorkCommandFailures } from "@/client/query/work-command-selectors";
 import { useWorkMutations } from "@/client/query/work-mutations";
 
-type CreateWorkInput = Omit<CreateWorkRequest, "id" | "draftId">;
+type CreateWorkInput = Omit<CreateWorkRequest, "id">;
 
 export function useCreateWork(projectId: string) {
   const { create: createCommand } = useWorkMutations(projectId);
@@ -18,7 +17,7 @@ export function useCreateWork(projectId: string) {
       if (!workId) throw new Error("Could not create Work identity");
       return new Promise((resolve) => {
         void createCommand(
-          { workId, draftId: newDraftId(), name, goal: input.goal },
+          { workId, name, goal: input.goal },
           { saved: () => resolve(workId) },
         ).then(() => resolve(null));
       });

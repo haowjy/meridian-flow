@@ -14,6 +14,7 @@ export default defineEventHandler(async (event): Promise<ThreadReportResult> => 
     { threads: app.threadRepos.threads },
     threadId,
     user.userId,
+    { read: true },
   );
   const child = await app.threadRepos.threads.findById(childThreadId);
   if (!child?.ref) throw createError({ statusCode: 404, message: "Thread not found" });

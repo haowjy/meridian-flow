@@ -1,9 +1,10 @@
 import type { Filetype, UploadOwner } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
+import { chatVisibleToSql } from "../../../shared/space-visibility.js";
 import { chatUploadUri, createTreeReader } from "../../tree/index.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import {
@@ -40,13 +41,30 @@ function mapRow(row: IntakeRow, chatRef: string | null): UploadReservation {
 
 const chatRefJoin = (id: typeof uploadIntakes.ownerThreadId) => eq(threads.id, id);
 
-async function readReservation(db: Database, projectId: string, intakeId: string) {
+async function readReservation(
+  db: Database,
+  projectId: string,
+  intakeId: string,
+  viewerUserId?: string,
+) {
   const [row] = await currentDrizzleDb(db)
     .select({ intake: uploadIntakes, chatRef: threads.ref })
     .from(uploadIntakes)
     .leftJoin(threads, chatRefJoin(uploadIntakes.ownerThreadId))
     .where(
-      and(eq(uploadIntakes.projectId, projectId as never), eq(uploadIntakes.intakeId, intakeId)),
+      and(
+        eq(uploadIntakes.projectId, projectId as never),
+        eq(uploadIntakes.intakeId, intakeId),
+        viewerUserId === undefined
+          ? undefined
+          : or(
+              isNull(uploadIntakes.ownerThreadId),
+              chatVisibleToSql(uploadIntakes.projectId, viewerUserId, {
+                visibility: sql`coalesce(${threads.visibility}, 'private')`,
+                createdByUserId: uploadIntakes.actorUserId,
+              }),
+            ),
+      ),
     )
     .limit(1);
   return row ? mapRow(row.intake, row.chatRef) : null;
@@ -185,7 +203,8 @@ export function createDrizzleUploadIntakeRepository(
         ? reservation
         : null;
     },
-    readByProject: (projectId, intakeId) => readReservation(db, projectId, intakeId),
+    readByProject: (projectId, intakeId, viewerUserId) =>
+      readReservation(db, projectId, intakeId, viewerUserId),
     async readManyByProject(projectId, intakeIds) {
       if (intakeIds.length === 0) return [];
       const rows = await currentDrizzleDb(db)

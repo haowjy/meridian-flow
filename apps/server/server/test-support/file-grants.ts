@@ -1,4 +1,4 @@
-import type { DraftOwner } from "@meridian/contracts";
+import type { ScratchOwnerId } from "@meridian/contracts";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
@@ -14,7 +14,7 @@ import { runWithEditConfirmation } from "../shared/edit-confirmation.js";
 
 export type TestDestination =
   | { kind: "live" }
-  | (Extract<FileDestination, { kind: "draft" }> & { owner: DraftOwner });
+  | (Extract<FileDestination, { kind: "draft" }> & { owner: ScratchOwnerId });
 
 export function testFileGrant(
   given: TestDestination = { kind: "live" },
@@ -33,12 +33,10 @@ export function testFileGrant(
             agent: {
               projectId: "test-project" as ProjectId,
               chain: [],
-              draftOwner: {
-                workId: given.owner?.kind === "work" ? given.owner.workId : null,
+              writeTarget: {
                 draftId: given.draftId,
                 handle: given.ownerHandle,
               },
-              writeMode: "draft" as const,
             },
           }
         : {}),
@@ -61,7 +59,6 @@ export function testFileGrant(
               archived: false,
               deleted: false,
               purged: false,
-              frozen: false,
             },
           }
         : {}),

@@ -434,7 +434,8 @@ export function createToolExecutor(
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),
-        writeModeApplies: ctx.writeModeApplies ?? "next_reply",
+        writeTargetApplies: ctx.writeTargetApplies ?? "next_reply",
+        ...(ctx.continuesInRun ? { continuesInRun: true } : {}),
         ...(ctx.model ? { model: ctx.model } : {}),
         emitOutputDelta: ctx.emitOutputDelta
           ? (chunk) => ctx.emitOutputDelta?.(call.id, chunk)

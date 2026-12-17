@@ -5,6 +5,5 @@ export const EMPTY_RUN_STATE: RunState = {
   items: [],
   sentThrough: 0,
   execution: null,
-  mode: "direct",
   blocked: null,
 };

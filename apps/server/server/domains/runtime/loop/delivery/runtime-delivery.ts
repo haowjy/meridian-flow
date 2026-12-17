@@ -71,7 +71,6 @@ export type RunLoopDelivery = Pick<
   | "storeUnderLease"
   | "blockForUsage"
   | "readPendingProjection"
-  | "yieldsAtBoundary"
   | "close"
   | "withThreadLock"
 >;
@@ -138,6 +137,10 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
 > & {
   lease: Lease;
   currentTurn: Turn;
+  completing?: boolean;
+  // The AI moved the chat's write target: complete the current turn and pin the successor to
+  // the chat's live target.
+  retarget?: boolean;
   preferredSuccessorTurnId?: TurnId;
   carriedReservedForUserTurnIds?: readonly string[];
   signal?: AbortSignal;
@@ -203,6 +206,7 @@ export type AdoptedBatch<TCurrent = undefined> = {
 export type CloseBoundaryInput = {
   lease: Lease;
   turnId: TurnId;
+  currentTurn?: Pick<Turn, "workId" | "draftId">;
   cause: TerminalCause;
   localCancellation?: () => TerminalCause | null;
   settleSummaryResponses?: () => Promise<void>;

@@ -9,7 +9,6 @@ import { useFocusWithinRow } from "../compaction/useFocusWithinRow";
 import { TranscriptNotice } from "../TranscriptNotice";
 import { controlStatusCopy, controlWithdrawLabel, controlWithdrawText } from "./control-copy";
 import type { QueuedControl } from "./thread-controls";
-import { WriteModeNotice } from "./WriteModeNotice";
 
 export type QueuedControlRowsProps = {
   controls: readonly QueuedControl[];
@@ -45,7 +44,7 @@ function QueuedControlRow({
 }) {
   const { status } = control;
   const failed = status === "failed";
-  const label = controlStatusCopy(control.control, status, control.waiting);
+  const label = controlStatusCopy(control.control, status);
   const actions = (
     <>
       {failed ? <AnchoredCards anchor={{ queuedControl: control.id }} /> : null}
@@ -65,15 +64,6 @@ function QueuedControlRow({
       ) : null}
     </>
   );
-  if (control.control.kind === "write_mode" && !failed) {
-    return (
-      <li data-queued-control="write_mode" data-queued-control-status={status} className="min-w-0">
-        <WriteModeNotice mode={control.control.mode} label={label}>
-          {actions}
-        </WriteModeNotice>
-      </li>
-    );
-  }
   const instructions =
     control.control.kind === "compact" && control.control.instructions?.trim()
       ? control.control.instructions

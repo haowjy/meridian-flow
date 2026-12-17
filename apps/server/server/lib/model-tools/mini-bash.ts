@@ -151,7 +151,7 @@ function flowTree(
       const destination = areaOfPath(to);
       return (
         source?.area === destination?.area &&
-        (call.execution.aiWriteMode !== "draft" || source?.draftable === destination?.draftable)
+        (call.execution.draftId === null || source?.draftable === destination?.draftable)
       );
     },
   };

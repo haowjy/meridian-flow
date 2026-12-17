@@ -531,7 +531,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const at =
       decided ??
       (mode === "draftable" ? view.destination : undefined) ??
-      sourceDestination(view.writeMode, mode, view.draftOwner);
+      sourceDestination(mode, view.writeTarget);
     return (decided || view.version !== "live") && at.kind === "draft"
       ? { ...reader, destination: "draft", draft: at.draftId }
       : { ...reader, destination: "live" };

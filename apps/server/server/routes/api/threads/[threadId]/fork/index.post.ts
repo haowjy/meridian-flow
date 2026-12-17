@@ -29,11 +29,9 @@ export default defineEventHandler(async (event) => {
         agentCatalog: app.agentCatalog,
         agentRevisions: app.agentRevisions,
         eventWriter: app.journalWriter,
-        effectiveWriteMode: (id) => app.delivery.effectiveWriteMode(id),
       },
       {
         id: requireRequestId(body.id, "id"),
-        ...(body.draftId ? { draftId: body.draftId } : {}),
         threadId,
         userId: user.userId,
         originTurnId: body.originTurnId,

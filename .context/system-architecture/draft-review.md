@@ -6,7 +6,7 @@ How a Work's draft changes move into Live or are discarded and undone, alongside
 
 ```mermaid
 flowchart LR
-  model["AI<br/><small>writes in Draft mode</small>"]:::context
+  model["AI<br/><small>writes into a draft</small>"]:::context
   draft["Draft<br/><small>holds edits for review</small>"]:::store
   writer["Writer<br/><small>reviews and decides</small>"]:::person
   review["Review controls<br/><small>send Apply, Discard or Undo</small>"]:::group

@@ -38,7 +38,6 @@ const record = (extra: Partial<RunState> = {}, items: PendingInboxItem[] = []): 
   items,
   sentThrough: 0,
   execution: null,
-  mode: "direct",
   blocked: null,
   ...extra,
 });
@@ -224,7 +223,7 @@ it("stacks usage before commands, keeps a writer's unsent words, and anchors a q
         },
         {
           id: "k2",
-          control: { kind: "write_mode", mode: "draft" },
+          control: { kind: "compact" },
           status: "withdraw_failed",
           failure: { requestId: "withdraw:k2", attempt: 1, kind: "lost" },
         },
@@ -236,6 +235,6 @@ it("stacks usage before commands, keeps a writer's unsent words, and anchors a q
     ["h:3", "hand-back-failed", '"composer"'],
     ["u1:1", "send-failed", '{"message":"u1"}'],
     ["k1:1", "compact-enqueue-failed", '{"queuedControl":"k1"}'],
-    ["withdraw:k2:1", "switch-withdraw-failed", '{"queuedControl":"k2"}'],
+    ["withdraw:k2:1", "compact-withdraw-failed", '{"queuedControl":"k2"}'],
   ]);
 });

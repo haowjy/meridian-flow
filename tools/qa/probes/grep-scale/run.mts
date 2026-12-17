@@ -72,7 +72,7 @@ try {
       {
         title: "Draft grep",
         work: "QA Search",
-        writeMode: "draft",
+        draft: true,
         messages: [
           {
             text: "Draft a change.",

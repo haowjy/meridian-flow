@@ -19,7 +19,7 @@ import {
   splitDocumentFile,
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
+import type { DocumentId, ScratchOwnerId, ThreadId } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
@@ -43,7 +43,7 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { scratchOwnerFor } from "../../domains/tree/index.js";
-import type { OwnerFate } from "../../shared/draft-owner.js";
+import type { OwnerFate } from "../../shared/chat-drafts.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
 import { readCopySource } from "./copy-source.js";
@@ -260,7 +260,7 @@ async function removedAnswer(
 
 async function writeUnderGrant(
   deps: ToolWiringDeps,
-  principal: Principal,
+  call: ToolCall,
   parsed: EngineWriteInput,
   address: ResolvedDocumentAddress,
   editCopies: WriteContext["editCopies"],
@@ -271,19 +271,17 @@ async function writeUnderGrant(
   | (WriteOutcome & { isError: false; evidence: ResultEvidence })
   | (WriteToolErrorOutput & { evidence?: ResultEvidence })
 > {
+  const { principal } = call;
   let grant = given;
   if (!grant) {
-    const authorized = await deps.fileAccess.authorize(
-      principal,
-      documentTarget(
-        address.documentId,
-        principal.agent && {
-          spaceId: principal.agent.projectId,
-          uri: address.filePath,
-        },
-      ),
-      "edit",
+    const target = documentTarget(
+      address.documentId,
+      principal.agent && {
+        spaceId: principal.agent.projectId,
+        uri: address.filePath,
+      },
     );
+    const authorized = await deps.fileAccess.authorize(principal, target, "edit");
     if (isFileAccessDenied(authorized))
       return deniedWrite(deps, principal, parsed, address, ctx, authorized);
     grant = authorized;
@@ -493,21 +491,40 @@ export function createWriteHandler(deps: ToolWiringDeps) {
   ) => {
     if (planned === "purged")
       return effectSettler(deps, ctx, edit, written.command, planned)(async () => ({}));
-    const call = await resolveToolCall(
-      deps,
-      written.command,
-      ctx,
-      undefined,
-      planned ? "draft" : undefined,
-    );
+    let call = await resolveToolCall(deps, written.command, ctx);
     if (isToolError(call)) return writeToolError(written.command, call.output.message);
+    if (
+      (planned === "work_archived" || planned === "work_deleted") &&
+      call.execution.draftId === null &&
+      call.context.resolution.primaryWork &&
+      !call.context.resolution.primaryWork.isNoWork &&
+      deps.resolveOrCreateWorkDraft
+    ) {
+      const lazyDraftId = await deps.resolveOrCreateWorkDraft({
+        workId: call.context.resolution.primaryWork.id,
+        projectId: call.context.resolution.thread.projectId,
+        userId: call.context.resolution.thread.userId,
+      });
+      if (lazyDraftId) {
+        const retargeted = await resolveToolCall(
+          deps,
+          written.command,
+          ctx,
+          undefined,
+          lazyDraftId,
+        );
+        if (isToolError(retargeted))
+          return writeToolError(written.command, retargeted.output.message);
+        call = retargeted;
+      }
+    }
     const scratch =
       parseToolAddress(written.path)?.mount.kind === "scratch"
         ? await threadContainerTarget(call.context.resolution, written.path)
         : null;
     const { thread, primaryWork } = call.context.resolution;
     const bound = primaryWork ? scratchOwnerFor(thread, primaryWork) : undefined;
-    const destinationOwner: DraftOwner | undefined =
+    const destinationOwner: ScratchOwnerId | undefined =
       scratch?.kind !== "container"
         ? undefined
         : scratch.owner.scope === "work" &&
@@ -633,7 +650,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
 
       let outcome = await writeUnderGrant(
         deps,
-        principal,
+        call,
         engine,
         address,
         editCopies,
@@ -746,7 +763,7 @@ function effectSettler(
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
   command: DocumentToolCommand["command"],
   planned: OwnerFate,
-  destinationOwner?: DraftOwner,
+  destinationOwner?: ScratchOwnerId,
 ): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
   // What a command's effect leaves in memory outlives its rollback. The reply's own updates are
   // the one such state an effect writes; each attempt, including the command transaction's own
@@ -841,9 +858,11 @@ function markKeptWrite(value: unknown, why: ClosedOwnerWhy | null): unknown {
   if (!why || isErrorOutput(value) || returnedOf(value)) return value;
   const answer = value as { output?: AgentEditResultV1 };
   if (!answer.output || answer.output.unchanged === true) return value;
+  const isScratch = parseToolAddress(answer.output.path ?? "")?.mount.kind === "scratch";
+  if (why === "draft_deleted" && isScratch) return value;
   const { message, returned } =
     returnedWriteResult(why, {
-      scratch: parseToolAddress(answer.output.path ?? "")?.mount.kind === "scratch",
+      scratch: isScratch,
       review: answer.output.destination === "draft",
     }).model ?? {};
   return {

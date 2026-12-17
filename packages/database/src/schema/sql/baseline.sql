@@ -257,11 +257,6 @@ ALTER TABLE ONLY public.turns
 ALTER TABLE ONLY public.tree_nodes
     ALTER CONSTRAINT tree_nodes_parent_in_list DEFERRABLE INITIALLY DEFERRED;
 
--- A Work's default draft can be inserted before the Work in one transaction, with the id the
--- client minted (`mint_work_default_draft`).
-ALTER TABLE ONLY public.drafts
-    ALTER CONSTRAINT drafts_work_same_project_fk DEFERRABLE INITIALLY DEFERRED;
-
 CREATE FUNCTION public.create_tree_list() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -328,27 +323,20 @@ DECLARE
   root_id uuid;
 BEGIN
   IF TG_OP = 'UPDATE' AND
-     (OLD.visibility, OLD.deleted_at, OLD.draft_id, OLD.created_by_user_id)
+     (OLD.visibility, OLD.deleted_at, OLD.created_by_user_id)
        IS NOT DISTINCT FROM
-     (NEW.visibility, NEW.deleted_at, NEW.draft_id, NEW.created_by_user_id) THEN
+     (NEW.visibility, NEW.deleted_at, NEW.created_by_user_id) THEN
     RETURN NULL;
   END IF;
 
   root_id := COALESCE(NEW.root_thread_id, OLD.root_thread_id);
   PERFORM pg_notify('file_access_changed', json_build_object('rootThreadId', root_id)::text);
-
-  IF OLD.draft_id IS NOT NULL THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', OLD.draft_id)::text);
-  END IF;
-  IF NEW.draft_id IS NOT NULL AND NEW.draft_id IS DISTINCT FROM OLD.draft_id THEN
-    PERFORM pg_notify('file_access_changed', json_build_object('draftId', NEW.draft_id)::text);
-  END IF;
   RETURN NULL;
 END;
 $$;
 
 CREATE TRIGGER threads_notify_file_access
-  AFTER INSERT OR DELETE OR UPDATE OF visibility, deleted_at, draft_id, created_by_user_id
+  AFTER INSERT OR DELETE OR UPDATE OF visibility, deleted_at, created_by_user_id
   ON public.threads FOR EACH ROW EXECUTE FUNCTION public.notify_thread_file_access();
 
 CREATE FUNCTION public.notify_draft_file_access() RETURNS trigger
@@ -361,29 +349,33 @@ END;
 $$;
 
 CREATE TRIGGER drafts_notify_file_access
-  AFTER UPDATE OF work_id, deleted_at ON public.drafts
-  FOR EACH ROW WHEN ((OLD.work_id, OLD.deleted_at) IS DISTINCT FROM (NEW.work_id, NEW.deleted_at))
+  AFTER UPDATE OF deleted_at ON public.drafts
+  FOR EACH ROW WHEN (OLD.deleted_at IS DISTINCT FROM NEW.deleted_at)
   EXECUTE FUNCTION public.notify_draft_file_access();
 
-CREATE FUNCTION public.mint_work_default_draft() RETURNS trigger
+CREATE FUNCTION public.assign_draft_number() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
+DECLARE
+  allocated integer;
 BEGIN
-  -- A named Work always has a default draft: what a new chat of it writes into. The server may
-  -- have inserted it first, under the id the client minted; otherwise it is minted here.
-  IF NEW.is_no_work OR EXISTS (SELECT 1 FROM drafts WHERE work_id = NEW.id AND is_default) THEN
+  -- Idempotent retries (ON CONFLICT DO NOTHING) run BEFORE INSERT before conflict detection;
+  -- don't advance the Work's counter when the draft id already exists.
+  IF EXISTS (SELECT 1 FROM drafts WHERE id = NEW.id) THEN
     RETURN NEW;
   END IF;
-  INSERT INTO drafts (id, project_id, work_id, is_default, created_by)
-    VALUES ((
-      SELECT string_agg(substr('0123456789abcdefghijklmnopqrstuvwxyz', 1 + floor(random() * 36)::int, 1), '')
-      FROM generate_series(1, 12)
-    ), NEW.project_id, NEW.id, true, NEW.created_by_user_id);
+  UPDATE works
+    SET next_draft_number = next_draft_number + 1
+    WHERE id = NEW.work_id
+    RETURNING next_draft_number - 1 INTO allocated;
+  IF allocated IS NOT NULL THEN
+    NEW.number := allocated;
+  END IF;
   RETURN NEW;
 END;
 $$;
 
-CREATE TRIGGER works_mint_default_draft AFTER INSERT ON public.works FOR EACH ROW EXECUTE FUNCTION public.mint_work_default_draft();
+CREATE TRIGGER drafts_assign_number BEFORE INSERT ON public.drafts FOR EACH ROW EXECUTE FUNCTION public.assign_draft_number();
 
 CREATE FUNCTION public.create_space_owner() RETURNS trigger
     LANGUAGE plpgsql

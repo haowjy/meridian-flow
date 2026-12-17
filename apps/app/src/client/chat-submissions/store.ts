@@ -1,23 +1,17 @@
-import { isDraftId, newDraftId } from "@meridian/contracts";
+import { type DraftId, isDraftId } from "@meridian/contracts";
 import type { AgentSelection } from "@meridian/contracts/agents";
-import {
-  readRunState,
-  type SubmittedReference,
-  type UserMessageBlock,
-} from "@meridian/contracts/protocol";
+import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
 import {
   NO_OVERRIDES,
-  type RunState,
   type ThreadOverrides,
   threadOverridesSchema,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import type { Occurrence } from "@meridian/thread-client";
 import { browserRecord } from "@/client/storage/browser-record";
 import { type ComposerDraftSnapshot, parseRestorableComposerDraft } from "./composer-document";
 
-export const CHAT_SUBMISSIONS_SCHEMA_VERSION = 3;
-export const CHAT_SUBMISSIONS_STORAGE_PREFIX = "meridian:chat-submissions:v3:";
+export const CHAT_SUBMISSIONS_SCHEMA_VERSION = 4;
+export const CHAT_SUBMISSIONS_STORAGE_PREFIX = "meridian:chat-submissions:v4:";
 /** Per-chat `seq` counters. Outside the record prefix, so enumerating records never sees them. */
 export const CHAT_SUBMISSION_SEQ_PREFIX = "meridian:chat-submission-seq:v1:";
 
@@ -28,13 +22,6 @@ export type ChatSubmissionStorage = {
   readonly length: number;
   key(index: number): string | null;
 };
-
-export type ControlAnswer = {
-  runState: RunState;
-  at: number;
-};
-
-export const ANSWER_GRACE_MS = 60_000;
 
 export type ChatSubmission = {
   recordId: string;
@@ -50,16 +37,12 @@ export type ChatSubmission = {
   activatedSkillSlugs: string[];
   editOfTurnId?: string;
   state?: "rejected";
-  control?: { kind: "write_mode"; mode: AiWriteMode };
-  answer?: ControlAnswer;
   posted?: true;
   draft?: ComposerDraftSnapshot;
   creation?: {
     title: string;
-    draftId: string;
+    draftId: DraftId | null;
     workId: string | null;
-    workAiWriteMode: AiWriteMode;
-    aiWriteMode?: AiWriteMode;
     overrides: ThreadOverrides;
     agentSelection: AgentSelection | null;
     agentName: string | null;
@@ -87,16 +70,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
-}
-
-function parseAnswer(value: unknown): ControlAnswer | undefined {
-  if (!isObject(value) || typeof value.at !== "number") return undefined;
-  const runState = readRunState(value.runState);
-  return runState ? { runState, at: value.at } : undefined;
-}
-
-function isAiWriteMode(value: unknown): value is AiWriteMode {
-  return value === "direct" || value === "draft";
 }
 
 function isAgentSelection(value: unknown): value is AgentSelection {
@@ -129,14 +102,7 @@ function parseSubmission(value: unknown): ChatSubmission | null {
     (value.editOfTurnId !== undefined &&
       (typeof value.editOfTurnId !== "string" || !value.editOfTurnId)) ||
     (value.state !== undefined && value.state !== "rejected") ||
-    (value.posted !== undefined && value.posted !== true) ||
-    (value.answer !== undefined && !parseAnswer(value.answer))
-  )
-    return null;
-  const control = value.control;
-  if (
-    control !== undefined &&
-    (!isObject(control) || control.kind !== "write_mode" || !isAiWriteMode(control.mode))
+    (value.posted !== undefined && value.posted !== true)
   )
     return null;
   const creation = value.creation;
@@ -146,8 +112,9 @@ function parseSubmission(value: unknown): ChatSubmission | null {
       typeof value.projectId !== "string" ||
       typeof creation.title !== "string" ||
       (creation.workId !== null && typeof creation.workId !== "string") ||
-      !isAiWriteMode(creation.workAiWriteMode) ||
-      (creation.aiWriteMode !== undefined && !isAiWriteMode(creation.aiWriteMode)) ||
+      (creation.draftId !== null &&
+        creation.draftId !== undefined &&
+        !isDraftId(creation.draftId)) ||
       (creation.agentSelection === null
         ? creation.agentName !== null || creation.agentSlug !== null
         : !isAgentSelection(creation.agentSelection) ||
@@ -180,16 +147,13 @@ function parseSubmission(value: unknown): ChatSubmission | null {
         }
       : {}),
     ...(value.state === "rejected" ? { state: "rejected" } : {}),
-    ...(control ? { control: { kind: "write_mode", mode: control.mode as AiWriteMode } } : {}),
-    ...(value.answer ? { answer: parseAnswer(value.answer) } : {}),
     ...(value.posted ? { posted: true as const } : {}),
     ...(draft ? { draft } : {}),
     ...(creation
       ? {
           creation: {
             ...(creation as Omit<NonNullable<ChatSubmission["creation"]>, "overrides">),
-            // A record an older build stored has no draft id: the chat it creates gets one now.
-            draftId: isDraftId(creation.draftId) ? creation.draftId : newDraftId(),
+            draftId: isDraftId(creation.draftId) ? creation.draftId : null,
             // A record from before the pair was one field parses to no overrides.
             overrides: threadOverridesSchema.safeParse(creation.overrides).data ?? NO_OVERRIDES,
           },
@@ -317,18 +281,8 @@ export class DeviceChatSubmissionJournal {
     const occurrence = entry.occurrence ??
       existing?.occurrence ?? { requestId: entry.submissionId, attempt: 1 };
     const written = stored.write({ ...entry, seq, occurrence });
-    if (written) this.pruneAnswered(accountId);
     if (written) this.notify();
     return written;
-  }
-
-  private pruneAnswered(accountId: string): void {
-    const now = Date.now();
-    for (const other of this.entries())
-      if (other.answer && now - other.answer.at > ANSWER_GRACE_MS)
-        this.recordFor(accountId, chatSubmissionStorageKey(accountId, other.recordId)).write(
-          undefined,
-        );
   }
 
   private nextSeq(accountId: string, threadId: string): number {

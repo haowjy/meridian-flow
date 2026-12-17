@@ -41,4 +41,4 @@ rendered owner.
 - Radix default return focus or unverified `.focus()`: the current owner may have
   migrated, disappeared or become nonfocusable.
 Feature-adapter behavior and mid-thread Work rebinding:
-[`composer-write-mode.md`](../../../.context/composer-write-mode.md).
+[`composer-write-target.md`](../../../.context/composer-write-target.md).

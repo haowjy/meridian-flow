@@ -253,7 +253,6 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         .where(
           and(
             inArray(schema.threadInboxMessages.intent, ["message", "control"]),
-            sql`${schema.threadInboxMessages.body}->>'kind' is distinct from 'write_mode'`,
             sql`NOT EXISTS (
               SELECT 1 FROM ${schema.asks}
               WHERE ${schema.asks.threadId} = ${schema.threadInboxMessages.threadId}
@@ -279,7 +278,6 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
             eq(schema.threads.createdByUserId, userId),
             eq(schema.threads.inboxBlockedReason, "credits_exhausted"),
             inArray(schema.threadInboxMessages.intent, ["message", "control"]),
-            sql`${schema.threadInboxMessages.body}->>'kind' is distinct from 'write_mode'`,
             sql`NOT EXISTS (
               SELECT 1 FROM ${schema.asks}
               WHERE ${schema.asks.threadId} = ${schema.threadInboxMessages.threadId}

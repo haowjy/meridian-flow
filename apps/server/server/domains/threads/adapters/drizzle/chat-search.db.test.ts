@@ -1,4 +1,3 @@
-import { newDraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -55,12 +54,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       },
     ) {
       const projectId = input.space ?? SPACE;
-      const draftId = newDraftId();
-      await db.insert(schema.drafts).values({ id: draftId, projectId, createdBy: WRITER });
       const id = crypto.randomUUID() as ThreadId;
       await db.insert(schema.threads).values({
         id,
-        draftId,
         rootThreadId: id,
         projectId,
         createdByUserId: input.owner ?? WRITER,

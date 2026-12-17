@@ -2,7 +2,7 @@ import type { DraftId } from "@meridian/contracts";
 import type { AgentSelection } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { JsonValue, ThreadOverrides } from "@meridian/contracts/threads";
-import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import { initialWriteTargetForWork, type Work } from "@meridian/contracts/works";
 import {
   type EventSink,
   emitEvent,
@@ -56,11 +56,10 @@ export interface CreateThreadForProjectArgs {
   projectId: string;
   userId: string;
   id?: string;
-  draftId?: DraftId;
+  draftId?: DraftId | null;
   title?: string | null;
   agentSelection?: AgentSelection | null;
   workId?: string | null;
-  aiWriteMode?: AiWriteMode;
   overrides: ThreadOverrides;
   metadata?: JsonValue | null;
 }
@@ -116,20 +115,17 @@ export async function createThreadForProject(
         );
         return deps.threads.create({
           id: args.id,
-          ...(args.draftId ? { draftId: args.draftId } : {}),
+          draftId: args.draftId === undefined ? initialWriteTargetForWork() : args.draftId,
           workId: work.id,
           userId: args.userId,
           projectId: args.projectId,
           title: args.title ?? null,
-          aiWriteMode: args.aiWriteMode ?? work.defaultAiWriteMode,
           overrides: args.overrides,
           ...(args.metadata !== undefined ? { metadata: args.metadata } : {}),
         });
       },
       resolveWork: async (created) => {
         await deps.threadWorks.addMembership(created.id, work.id, true, created.projectId);
-        if (args.aiWriteMode)
-          await deps.workRepo.setDefaultAiWriteMode(work.id, args.aiWriteMode, work.projectId);
         return work.id;
       },
     });

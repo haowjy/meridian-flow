@@ -1,5 +1,5 @@
+import type { DraftId } from "@meridian/contracts";
 import type { Work } from "@meridian/contracts/protocol";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { memo, type ReactNode, type Ref, useCallback, useEffect, useRef } from "react";
 import type { ComposerSubmitEnvelope } from "@/client/chat-submissions/composer-document";
 import type { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -30,8 +30,7 @@ type ChatComposerProps = {
   running: boolean;
   stopStatus: ChatStop["status"];
   generating: boolean;
-  writeMode: AiWriteMode;
-  onWriteModeChange: (mode: AiWriteMode) => void;
+  runningTurn?: { draftId?: DraftId | null } | null;
   composerStrip?: ReactNode;
   swapBanner?: ReactNode;
   availableSkills: ReturnType<typeof useThreadAvailableSkills>["skills"];
@@ -54,8 +53,7 @@ function ChatComposerComponent({
   running,
   stopStatus,
   generating,
-  writeMode,
-  onWriteModeChange,
+  runningTurn,
   composerStrip,
   swapBanner,
   availableSkills,
@@ -130,8 +128,7 @@ function ChatComposerComponent({
               threadId={threadId}
               work={activeWork}
               agent={agent}
-              writeMode={writeMode}
-              onWriteModeChange={onWriteModeChange}
+              runningTurn={runningTurn}
             />
           ) : undefined
         }

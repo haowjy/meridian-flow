@@ -30,7 +30,6 @@ const ownerFacts = (facts: FileWorkFacts): FileDraftOwnerFacts => ({
   archived: facts.archived,
   deleted: facts.deleted,
   purged: false,
-  frozen: false,
 });
 
 function file(
@@ -57,16 +56,16 @@ const link = (permission: "read" | "edit", workId: string): AgentLink => ({
   permission,
 });
 const person: Principal = { accountId: OWNER };
-const agent = (...chain: AgentLink[]) =>
-  ({
-    accountId: OWNER,
-    agent: {
-      projectId: PROJECT,
-      chain,
-      draftOwner: { draftId: draftOf("a"), handle: null },
-      writeMode: "direct",
-    },
-  }) satisfies Principal;
+const agent = (...chain: AgentLink[]): Principal => ({
+  accountId: OWNER,
+  agent: {
+    projectId: PROJECT,
+    chain,
+    writeTarget: null,
+    askDraft: { draftId: draftOf("a"), handle: null },
+    askWork: { workId: "a", handle: null },
+  },
+});
 
 describe("file policy", () => {
   const A = work("a");
@@ -110,9 +109,12 @@ describe("file policy", () => {
     [".marsx/agents/muse.md", "draft"],
     ["manuscript/.mars/muse.md", "draft"],
     ["manuscript/notes.md", "draft"],
-  ])("routes %s to %s in Draft mode", (path, destination) => {
+  ])("routes %s to %s when writing to a draft", (path, destination) => {
     const editing = agent(link("edit", A.id));
-    const principal: Principal = { ...editing, agent: { ...editing.agent, writeMode: "draft" } };
+    const principal: Principal = {
+      ...editing,
+      agent: { ...editing.agent!, writeTarget: { draftId: draftOf("a"), handle: null } },
+    };
     const mount = { kind: "space" as const };
     const facts = file("space", null, {
       mount: { ...mount, mode: mountMode({ mount, path }) },
@@ -131,11 +133,11 @@ describe("file policy", () => {
         agent: {
           projectId: PROJECT,
           chain: [link("edit", draftWork.id)],
-          draftOwner: {
+          writeTarget: {
             draftId: draftOf(draftWork.id),
             handle: draftWork.handle,
           },
-          writeMode: "draft",
+          askWork: { workId: draftWork.id, handle: draftWork.handle },
         },
       },
       file("space", null, { draftOwner: ownerFacts(draftWork) }),

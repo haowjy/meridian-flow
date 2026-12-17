@@ -1,5 +1,4 @@
 import type { MountMode } from "@meridian/contracts/address";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { matchAncestors } from "./ancestors.js";
 import {
   type AgentChain,
@@ -17,29 +16,37 @@ import {
   type SkillFacts,
 } from "./types.js";
 
-export function placeAccess(facts: FileFacts): AiAccess {
+export function placeAccess(facts: FileFacts, canDraft = true): AiAccess {
   const access = facts.aiAccessSettings?.[0]?.access ?? "auto-apply";
-  return access === "ask" && facts.mount.mode !== "draftable" ? "deny" : access;
+  return access === "ask" && (facts.mount.mode !== "draftable" || !canDraft) ? "deny" : access;
+}
+
+export function agentCanDraft(agent: NonNullable<Principal["agent"]>): boolean {
+  return agent.writeTarget !== null || agent.askDraft != null || agent.askWork != null;
+}
+
+export function agentDraftForAsk(agent: NonNullable<Principal["agent"]>): DraftOwnerRef | null {
+  return agent.writeTarget ?? agent.askDraft ?? null;
 }
 
 function destinationAt(
-  writeMode: AiWriteMode,
   access: AiAccess,
   mode: MountMode,
-  owner: DraftOwnerRef,
+  writeTarget: DraftOwnerRef | null,
+  askDraft: DraftOwnerRef | null,
 ): FileDestination {
-  const draft = access === "ask" || writeMode === "draft";
-  return draft && mode === "draftable"
+  if (mode !== "draftable") return { kind: "live" };
+  const owner = access === "ask" ? (writeTarget ?? askDraft) : writeTarget;
+  return owner
     ? { kind: "draft", draftId: owner.draftId, ownerHandle: owner.handle }
     : { kind: "live" };
 }
 
 export function sourceDestination(
-  writeMode: AiWriteMode,
   mode: MountMode,
-  owner: DraftOwnerRef,
+  writeTarget: DraftOwnerRef | null,
 ): FileDestination {
-  return destinationAt(writeMode, "auto-apply", mode, owner);
+  return destinationAt("auto-apply", mode, writeTarget, null);
 }
 
 export interface NodeGrant {
@@ -59,10 +66,10 @@ export function destinationFor(principal: Principal, facts: FileFacts): FileDest
   if (target.kind === "restore") return { kind: "live" };
   return principal.agent
     ? destinationAt(
-        principal.agent.writeMode,
-        placeAccess(facts),
+        placeAccess(facts, agentCanDraft(principal.agent)),
         facts.mount.mode,
-        principal.agent.draftOwner,
+        principal.agent.writeTarget,
+        principal.agent.askDraft ?? null,
       )
     : { kind: "live" };
 }
@@ -84,7 +91,9 @@ export function levelAt(
   at: FileDestination,
 ): FileDecision {
   const person = personLevel(facts, grants);
-  const agent = principal.agent ? agentTerms(principal.agent.chain, facts) : [];
+  const agent = principal.agent
+    ? agentTerms(principal.agent.chain, facts, agentCanDraft(principal.agent))
+    : [];
   const terms: Term[] = [{ cap: person, limit: "not_found" }];
   if (facts.mount.mode === "read")
     terms.push({
@@ -116,12 +125,13 @@ export function personLevel(facts: FileFacts, grants: readonly NodeGrant[]): Fil
   );
 }
 
-function agentTerms(chain: AgentChain, facts: FileFacts): Term[] {
+function agentTerms(chain: AgentChain, facts: FileFacts, canDraft: boolean): Term[] {
   const terms: Term[] = [];
   for (const link of chain) {
     terms.push({ cap: link.permission, limit: "agent_read_only" });
   }
-  if (placeAccess(facts) === "deny") terms.push({ cap: "read", limit: "ai_access_denied" });
+  if (placeAccess(facts, canDraft) === "deny")
+    terms.push({ cap: "read", limit: "ai_access_denied" });
   return terms;
 }
 

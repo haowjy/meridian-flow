@@ -22,7 +22,7 @@ import { convergeWorkProjection } from "./work-projection-cache";
 import { observeWorksReads, refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
 export type WorkCommandVariables = {
-  create: { workId: ParsedRequestId; draftId: string; name: string; goal?: string };
+  create: { workId: ParsedRequestId; name: string; goal?: string };
   update: { workId: string; data: UpdateWorkRequest };
   archive: { workId: string };
   unarchive: { workId: string };
@@ -69,10 +69,10 @@ const worksPath = (workId: string, action = "") => `/api/works/${workId}${action
 
 const workCommands = {
   create: {
-    request: ({ projectId, variables: { workId, draftId, name, goal } }) => ({
+    request: ({ projectId, variables: { workId, name, goal } }) => ({
       method: "POST",
       path: apiProjectWorksPath(projectId),
-      body: { id: workId, draftId, name, goal },
+      body: { id: workId, name, goal },
     }),
     project: (work) => work,
     commit: (work, _, committed) => work ?? committed,

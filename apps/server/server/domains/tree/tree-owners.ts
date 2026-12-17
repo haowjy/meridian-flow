@@ -1,5 +1,5 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { type OwnerFate, previewOwnerFate, readOwnerFate } from "../../shared/draft-owner.js";
+import { type OwnerFate, previewOwnerFate, readOwnerFate } from "../../shared/chat-drafts.js";
 import type { DrizzleDb } from "../../shared/drizzle-transaction.js";
 import type { TreeList } from "./ports/tree-list-store.js";
 

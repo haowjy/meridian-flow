@@ -1,5 +1,4 @@
 import type { UserMessageBlock } from "../protocol/user-turn-admission.js";
-import type { AiWriteMode } from "../works/index.js";
 import type { PendingInboxItem } from "./index.js";
 
 export type RunState = {
@@ -7,7 +6,6 @@ export type RunState = {
   items: PendingInboxItem[];
   sentThrough: number;
   execution: { executionId: string; currentTurnId: string | null } | null;
-  mode: AiWriteMode;
   blocked: { reason: "credits_exhausted" } | null;
 };
 

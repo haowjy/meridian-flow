@@ -1,4 +1,3 @@
-import { newDraftId } from "@meridian/contracts";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
@@ -47,14 +46,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         name: "Transcript transaction",
       });
-      const threadDraft = newDraftId();
-      await db.insert(schema.drafts).values({
-        id: threadDraft,
-        projectId: PROJECT_ID,
-        createdBy: USER_ID,
-      });
       await db.insert(schema.threads).values({
-        draftId: threadDraft,
         rootThreadId: THREAD_ID,
         id: THREAD_ID,
         projectId: PROJECT_ID,

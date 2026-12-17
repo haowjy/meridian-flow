@@ -14,7 +14,7 @@ export function placeStandIns(stored: Turn[], local: readonly Turn[]): Turn[] {
     while (
       placed[at] &&
       !local.includes(placed[at] as Turn) &&
-      classifyTurn(placed[at] as Turn) === "write-mode"
+      classifyTurn(placed[at] as Turn) === "write-target"
     )
       at++;
     while (local.includes(placed[at] as Turn) && placed[at]?.prevTurnId === standIn.prevTurnId)

@@ -176,7 +176,6 @@ function createInMemoryDraftStub(): CollabDrafts {
   return {
     presses: { press: unsupported, undo: unsupported },
     workDrafts: {
-      listProject: unsupported,
       list: async () => [],
       countReadableByWork: async () => new Map(),
       create: unsupported,

@@ -4,7 +4,11 @@ import type { FollowPolicy } from "@/features/links";
 
 export type ContextPassageAnchor = { blockId: string; term: string };
 
-export type OpenContextUri = (uri: string, passage?: ContextPassageAnchor) => void;
+export type OpenContextUri = (
+  uri: string,
+  passage?: ContextPassageAnchor,
+  draftId?: string | null,
+) => void;
 export type CanOpenContextUri = (uri: string) => boolean;
 
 const ChatContextNavigationContext = createContext<OpenContextUri | null>(null);
@@ -40,7 +44,11 @@ export type PreparedDoor = { link: LinkTarget; policy: FollowPolicy };
 
 export type ChatDoors = {
   canOpen: CanOpenContextUri;
-  prepare(uri: string, passage?: ContextPassageAnchor): PreparedDoor | null;
+  prepare(
+    uri: string,
+    passage?: ContextPassageAnchor,
+    draftId?: string | null,
+  ): PreparedDoor | null;
   retire(): void;
 };
 

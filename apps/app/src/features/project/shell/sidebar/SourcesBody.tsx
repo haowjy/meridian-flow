@@ -989,7 +989,7 @@ function TreeVersionChip({ projectId }: { projectId: string }) {
   const menu = useWorkDraftMenu(
     projectId,
     shell,
-    (draftId) => shell?.showing === "draft" && draftId === shell.draftId,
+    shell?.showing === "draft" ? shell.draftId : null,
   );
   if (!shell?.offered) return null;
   return (
