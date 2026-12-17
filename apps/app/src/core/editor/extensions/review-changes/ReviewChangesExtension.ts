@@ -9,6 +9,7 @@ import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 import { PropertiesReviewView } from "@/components/properties/PropertiesReviewView";
+import { FrontmatterReferenceView } from "../FrontmatterNodeView";
 import { nestingAttrs } from "../nesting";
 import {
   allBlocks,
@@ -407,20 +408,37 @@ function isFrontmatterParagraph(
   return pos !== undefined && doc.nodeAt(pos)?.type.name === "frontmatter";
 }
 
-const removedPropertiesViews = new WeakMap<globalThis.Node, ReactRenderer[]>();
+const mountedPropertiesViews = new WeakMap<globalThis.Node, ReactRenderer[]>();
+
+function registerPropertiesView(container: HTMLElement, renderer: ReactRenderer) {
+  const mounted = mountedPropertiesViews.get(container) ?? [];
+  mounted.push(renderer);
+  mountedPropertiesViews.set(container, mounted);
+  container.append(renderer.element);
+}
 
 function appendRemovedProperties(cell: HTMLElement, editor: Editor, paragraph: ReviewParagraph) {
   const reference = paragraph.reference;
   if (paragraph.kind !== "removed" || reference?.kind !== "text") return;
-  const renderer = new ReactRenderer(PropertiesReviewView, {
-    editor,
-    props: { beforeText: blockText(reference), afterText: null },
-    className: "meridian-review-ref",
-  });
-  const mounted = removedPropertiesViews.get(cell) ?? [];
-  mounted.push(renderer);
-  removedPropertiesViews.set(cell, mounted);
-  cell.append(renderer.element);
+  registerPropertiesView(
+    cell,
+    new ReactRenderer(PropertiesReviewView, {
+      editor,
+      props: { beforeText: blockText(reference), afterText: null },
+      className: "meridian-review-ref",
+    }),
+  );
+}
+
+function appendReferenceProperties(container: HTMLElement, editor: Editor, node: Node) {
+  registerPropertiesView(
+    container,
+    new ReactRenderer(FrontmatterReferenceView, {
+      editor,
+      props: { editor, node },
+      className: "meridian-review-ref",
+    }),
+  );
 }
 
 function canRenderInlineParagraph(
@@ -462,6 +480,8 @@ function referenceCell(
     if (side && paragraph.kind === "added") cell.classList.add("meridian-review-is-empty");
     if (frontmatter) {
       if (paragraph.kind === "removed") appendRemovedProperties(cell, editor, paragraph);
+      else if (side && paragraph.reference?.kind === "text")
+        appendReferenceProperties(cell, editor, nodeOf(schema, paragraph.reference));
       else if (side) cell.append(emptyCell());
     } else if (side) {
       cell.append(
@@ -494,6 +514,7 @@ function draftHole() {
 }
 
 function sideReference(
+  editor: Editor,
   schema: Schema,
   liveBlock: ShapeBlock | undefined,
   node: Node,
@@ -504,10 +525,7 @@ function sideReference(
     wrap.className = "meridian-review-same";
     wrap.contentEditable = "false";
     if (node.type.name === "frontmatter") {
-      const label = document.createElement("p");
-      label.className = "meridian-review-frontmatter-label";
-      label.textContent = t`Properties`;
-      wrap.append(label);
+      appendReferenceProperties(wrap, editor, liveBlock ? nodeOf(schema, liveBlock) : node);
       return wrap;
     }
     wrap.append(serializeBlock(schema, liveBlock ? nodeOf(schema, liveBlock) : node, nesting));
@@ -517,15 +535,19 @@ function sideReference(
 
 const reviewCellEvents = {
   destroy(dom: globalThis.Node) {
-    for (const renderer of removedPropertiesViews.get(dom) ?? []) renderer.destroy();
-    removedPropertiesViews.delete(dom);
+    for (const renderer of mountedPropertiesViews.get(dom) ?? []) renderer.destroy();
+    mountedPropertiesViews.delete(dom);
   },
   ignoreSelection: true,
-  stopEvent: (event: Event) =>
-    event.type !== "mousedown" &&
-    event.type !== "click" &&
-    event.target instanceof Element &&
-    event.target.closest("button") !== null,
+  stopEvent: (event: Event) => {
+    if (!(event.target instanceof Element)) return false;
+    if (event.target.closest("[data-frontmatter-block]")) return true;
+    return (
+      event.type !== "mousedown" &&
+      event.type !== "click" &&
+      event.target.closest("button") !== null
+    );
+  },
 };
 
 function hasInlineCell(
@@ -727,11 +749,11 @@ function buildDecorations(
         typeof id === "string" ? (nesting.get(id) ?? null) : null,
       ]);
       decorations.push(
-        Decoration.widget(offset, sideReference(schema, liveBlock, node, nesting), {
+        Decoration.widget(offset, sideReference(editor, schema, liveBlock, node, nesting), {
           side: -1,
           blockId: id,
           key: `same:${id}:${node.type.name}:${textHash(drawn).toString(36)}`,
-          ignoreSelection: true,
+          ...(node.type.name === "frontmatter" ? reviewCellEvents : { ignoreSelection: true }),
         }),
       );
     };

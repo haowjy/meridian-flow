@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { AgentFiles, AgentFinding } from "@meridian/contracts/agents";
-import { type NodeViewProps, useEditorState } from "@tiptap/react";
+import { useEditorState } from "@tiptap/react";
 import {
   createContext,
   type KeyboardEvent,
@@ -13,6 +13,7 @@ import {
 import { useModelOptions } from "@/client/query/useModelOptions";
 import {
   FrontmatterDisclosure,
+  type FrontmatterFormProps,
   frontmatterBodyClass,
 } from "@/core/editor/extensions/FrontmatterNodeView";
 import { frontmatterUiKey } from "@/core/editor/extensions/frontmatter-ui";
@@ -40,7 +41,11 @@ export const AgentPropertiesContext = createContext<{
   fileFindings: readonly AgentFinding[];
 } | null>(null);
 
-export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
+const EMPTY_FINDINGS: readonly AgentFinding[] = [];
+const NO_POS = () => undefined;
+const NOOP = () => {};
+
+export function DefinitionFields({ node, editor, getPos, readOnly = false }: FrontmatterFormProps) {
   const properties = useContext(AgentPropertiesContext);
   if (!properties) throw new Error("Missing Agent Properties context");
   const {
@@ -64,18 +69,23 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
       action: frontmatterUiKey.getState(editor.state),
     }),
   });
-  const editable = ui.editable && !held;
+  const editable = !readOnly && ui.editable && !held;
   const toggleRef = useRef<HTMLDivElement>(null);
   const lastAction = useRef(ui.action?.token ?? 0);
   const containerRef = useRef<HTMLFieldSetElement | null>(null);
   const [cardOpen, setCardOpen] = useState(
-    () => node.textContent === "" && ui.action?.action === "add",
+    () => !readOnly && node.textContent === "" && ui.action?.action === "add",
   );
   const [openFieldId, setOpenFieldId] = useState<string | null>(null);
   const pointerDownTargetRowRef = useRef<string | null>(null);
-  const write = useFieldWrite(editor, kind, slug, getPos);
+  const write = useFieldWrite(editor, kind, slug, getPos ?? NO_POS);
   const ownedKeys = kind === "skill" ? SKILL_OWNED_KEYS : AGENT_OWNED_KEYS;
-  const anchored = useAnchoredFindings(fileFindings, reading, kind, ownedKeys);
+  const anchored = useAnchoredFindings(
+    readOnly ? EMPTY_FINDINGS : fileFindings,
+    reading,
+    kind,
+    ownedKeys,
+  );
   const modelQuery = useModelOptions(kind === "agent");
 
   const handleJumpToField = useCallback((fieldId: string) => {
@@ -88,7 +98,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
     kind,
     slug,
     containerRef,
-    onJumpToField: handleJumpToField,
+    onJumpToField: readOnly ? NOOP : handleJumpToField,
   });
 
   useEffect(() => {
@@ -168,11 +178,11 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
   }, []);
 
   useEffect(() => {
-    if (!ui.action || ui.action.token === lastAction.current) return;
+    if (readOnly || !ui.action || ui.action.token === lastAction.current) return;
     lastAction.current = ui.action.token;
     setCardOpen(true);
     requestAnimationFrame(() => toggleRef.current?.querySelector("button")?.focus());
-  }, [ui.action]);
+  }, [readOnly, ui.action]);
 
   const cardSummary = reading
     ? kind === "skill"
@@ -215,14 +225,14 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
 
       {cardOpen ? (
         <div className={frontmatterBodyClass}>
-          {held && (
+          {held && !readOnly && getPos ? (
             <RawYamlRepair
               editor={editor}
               getPos={getPos}
               text={node.textContent}
               editable={ui.editable}
             />
-          )}
+          ) : null}
           {reading ? (
             <div className={cn(held && "mt-2 opacity-55")}>
               {kind === "skill" ? (
