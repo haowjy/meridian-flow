@@ -44,9 +44,10 @@ server's list id. Broken keeps local records; only denied is final access loss.
 
 ## Removed document standing
 
-A retained package deletion is not a purge or a Trash entry. Keep the tab's
-identity and stop showing its room. The exact tree or package action Undo can
-make it Live again; a fresh import has its own identity.
+A retained package deletion is not a purge or a Trash entry: close any open
+main or side view of it and stop showing its room, while keeping its local copy
+until purge so the exact tree or package action Undo can make the same
+placement Live again; a fresh import has its own identity.
 
 ```mermaid
 stateDiagram-v2
