@@ -143,8 +143,6 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
   );
 }
 
-const FLOATING_RECEIPT_PILL = "surface-float pointer-events-auto max-w-full rounded-full pr-1 pl-3";
-
 function ManagerFloatingReceipts({
   projectId,
   overDialog,
@@ -171,10 +169,10 @@ function ManagerFloatingReceipts({
       <PackageActionReceipts
         projectId={projectId}
         surface={["manager", "package"]}
+        look="pill"
         latestOnly
         autoDismiss
         className="flex max-w-full flex-col items-center gap-2"
-        itemClassName={FLOATING_RECEIPT_PILL}
         onCompareFile={onCompareFile}
         onOpenFile={onOpenFile}
       />

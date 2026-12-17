@@ -21,7 +21,7 @@ import {
 } from "@/client/query/agent-commands";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
-import { ActionNotice } from "@/components/app/ActionNotice";
+import { ACTION_NOTICE_PILL_CLASS, ActionNotice } from "@/components/app/ActionNotice";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -82,6 +82,7 @@ export function PackageActionReceipts({
   pkg,
   latestOnly = false,
   autoDismiss = false,
+  look = "inline",
   onOpenFile,
   onCompareFile,
   className,
@@ -92,6 +93,7 @@ export function PackageActionReceipts({
   pkg?: PackageRef;
   latestOnly?: boolean;
   autoDismiss?: boolean;
+  look?: "inline" | "pill";
   onOpenFile?: OpenFile;
   onCompareFile?: CompareFile;
   className?: string;
@@ -161,6 +163,7 @@ export function PackageActionReceipts({
           return (
             <div key={receipt.lane} data-agent-receipt={primarySurface} className={itemClassName}>
               <ActionNotice
+                look={look}
                 data-command-notice="deleted"
                 name={receipt.name}
                 sentence={(name) => t`${name} deleted.`}
@@ -246,6 +249,7 @@ export function PackageActionReceipts({
           <CommandReceiptPill
             key={record.lanes[0]}
             surface={record.body.surface}
+            look={look}
             itemClassName={itemClassName}
             target={target}
             sentence={sentence}
@@ -269,6 +273,7 @@ export function PackageActionReceipts({
 
 function CommandReceiptPill({
   surface,
+  look,
   itemClassName,
   target,
   sentence,
@@ -285,6 +290,7 @@ function CommandReceiptPill({
   onDismiss,
 }: {
   surface: AgentActionSurface;
+  look: "inline" | "pill";
   itemClassName?: string;
   target: string | null;
   sentence: string;
@@ -301,12 +307,18 @@ function CommandReceiptPill({
   onDismiss: () => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const hasDeps = dependencies.length > 0;
   return (
     <div
       data-agent-receipt={surface}
-      className={cn(itemClassName, itemClassName && dependencies.length > 0 && "rounded-2xl")}
+      className={cn(
+        itemClassName,
+        look === "pill" && hasDeps && cn(ACTION_NOTICE_PILL_CLASS, "rounded-2xl"),
+      )}
     >
       <ActionNotice
+        look={look === "pill" && !hasDeps ? "pill" : "inline"}
+        className={look === "pill" && hasDeps ? "h-9 coarse:h-11 px-0" : undefined}
         name={target}
         sentence={target ? (name) => t`${sentence}: ${name}` : sentence}
         action={canRestore ? { label: <Trans>Undo</Trans>, onClick: onUndo } : undefined}
