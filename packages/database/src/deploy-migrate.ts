@@ -12,7 +12,7 @@ try {
   const result = await runMigrations({
     databaseUrl,
     migrationsDirectory: path.join(import.meta.dirname, "migrations"),
-    requireReleased: appEnv === "production",
+    requireFrozenBaseline: appEnv === "production",
   });
   process.stdout.write(
     result.applied.length === 0

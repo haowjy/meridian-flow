@@ -20,32 +20,33 @@ repaired or wiped. All pending migrations of one run commit in a single transact
 with their ledger rows, so a failed release leaves the previous schema intact for
 rollback; statements that cannot run inside a transaction are therefore forbidden.
 
-`src/migrations/released.json` records each frozen release's migration hash, snapshot hash,
-frozen custom SQL hashes, and `src/functions/*.sql` hashes; `pnpm check:migrations`
-(part of `pnpm check`) rejects any edit to a frozen file, any mutation or removal of
-releases already frozen on `origin/main`, any ungenerated diff, and any unacknowledged
-row-loss statement in the unreleased tail (`DROP TABLE`, `DROP COLUMN`,
-`ALTER COLUMN ... TYPE`, `SET NOT NULL`, or `ADD COLUMN ... NOT NULL` without a default).
-When `APP_ENV=production`, `deploy-migrate` refuses to apply any migration not frozen in
-`released.json`. Drizzle does not diff `src/functions/` or `src/schema/sql/`:
+`src/migrations/baseline.sha256` is the one-time freeze switch (two standard `shasum -a 256`
+lines for `0000_baseline.sql` and `meta/0000_snapshot.json`; absent pre-freeze). When
+`APP_ENV=production`, `deploy-migrate` refuses to run until `baseline.sha256` is present and
+matches `0000_baseline.sql` and `meta/0000_snapshot.json`:
 
-- Before the first freeze, `db:generate` rebuilds `0000_baseline.sql` from extensions,
-  Drizzle DDL, `src/functions/*.sql`, and `src/schema/sql/baseline.sql`.
-- After a freeze, `extensions.sql`, `baseline.sql`, and any earlier release's
-  `<tag>.sql` are hash-frozen so edits or deletions there cannot be silently ignored
-  or leave old triggers behind. New custom SQL (triggers, deferrable constraints,
-  `DROP TRIGGER`, `DROP FUNCTION`, backfills, and `-- migration-lint:allow` lines)
-  goes in `src/schema/sql/<nextTag>.sql`.
-- `src/functions/*.sql` is diffed by SHA-256 against the last released entry: changed
-  or added files are emitted into the unreleased tail (requiring `CREATE OR REPLACE
-  FUNCTION` on edits so upgrades update in place), and removing a function file fails
-  generation unless `src/schema/sql/<nextTag>.sql` contains an explicit `DROP FUNCTION`
-  statement for it so a dropped function cannot silently survive on upgraded databases.
-  The migration DB test rejects any non-allowlisted overloaded function in `public` so
-  changed signatures must also drop the old signature explicitly.
-- Generation uses deterministic snapshot UUIDs and `when` timestamps derived from the
-  journal index so equivalent branches produce byte-identical files. Resolve schema
-  conflicts then regenerate, never merge generated SQL.
+- Before the freeze, `pnpm db:generate` deterministically rebuilds `0000_baseline.sql` from
+  `src/schema/sql/extensions.sql`, Drizzle DDL, `src/functions/*.sql`, and
+  `src/schema/sql/baseline.sql`.
+- `pnpm db:freeze` writes `baseline.sha256` and deletes `src/functions/` and `src/schema/sql/`
+  (`0000_baseline.sql` already contains their verbatim SQL), leaving `src/migrations/` as the
+  single history so no stale shadow files linger after later migrations update functions or
+  triggers.
+- After the freeze, immutability starts at merge to `main`: `pnpm check:migrations` reads
+  `origin/main` via git (failing closed if `origin/main` is absent) and verifies that
+  `baseline.sha256` and every merged `.sql` and snapshot file are byte-for-byte unchanged,
+  and that `meta/_journal.json`'s leading entries (`0..N-1`) match `origin/main` structurally
+  while allowing new entries appended after them. It also checks journal monotonicity and
+  linear snapshot `prevId` links, verifies in-memory schema-to-snapshot parity via
+  `drizzle-kit/api`'s `generateDrizzleJson` (no TTY, no rename prompts), and lints branch
+  migrations ahead of `origin/main` for row-loss and rename statements unless acknowledged
+  inline with `-- migration-lint:allow <rule> <target> <reason>`.
+- `tools/dev/lib/migration-runner.db.test.ts` proves Postgres catalog parity between running
+  the migration chain and a fresh Drizzle schema install across columns, enum labels and sort
+  order (`pg_enum`), indexes, and constraints (stripping `DEFERRABLE`/`INITIALLY DEFERRED`
+  flags that Drizzle cannot express); triggers, functions, and table options (`fillfactor`)
+  sit outside Drizzle's TS schema and are checked by the upgraded-vs-fresh catalog test plus
+  `assertNoUnexpectedFunctionOverloads`.
 
 ## Schema contracts
 

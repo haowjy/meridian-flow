@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,7 +7,17 @@ import { MIGRATION_ADVISORY_LOCK_ID, runMigrations } from "@meridian/database/mi
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { resolveCurrentRepoRoot } from "./dev-env";
-import { checkMigrations, freezeMigrations, generateMigrations } from "./migrations-gen";
+import {
+  BASELINE_FREEZE_FILE,
+  checkMigrations,
+  extractTopLevelSqlStatements,
+  freezeBaseline,
+  generateCustomMigration,
+  generateFreshDrizzleSql,
+  generateManualMigration,
+  generateMigrations,
+  squashBranchMigrations,
+} from "./migrations-gen";
 
 const databaseUrl = process.env.DATABASE_URL;
 const enabled = process.env.RUN_DB_TESTS === "1" && Boolean(databaseUrl);
@@ -50,7 +61,7 @@ function assertNoUnexpectedFunctionOverloads(
     throw new Error(
       `Unexpected overloaded function(s) in schema public:\n${unexpected.join("\n")}\n` +
         "Changing a function signature leaves the old overload behind. Add an explicit " +
-        "`DROP FUNCTION public.<name>(<old args>)` to src/schema/sql/<nextTag>.sql " +
+        "`DROP FUNCTION public.<name>(<old args>)` to your migration " +
         "(or add the function name to ALLOWED_FUNCTION_OVERLOADS if overloading is intentional).",
     );
   }
@@ -64,7 +75,16 @@ async function readDatabaseCatalog(sql: postgres.Sql) {
     WHERE table_schema = 'public'
     ORDER BY table_name, column_name
   `;
-  const constraints = await sql`
+  const constraints = await sql<
+    {
+      table_name: string;
+      conname: string;
+      contype: string;
+      condeferrable: boolean;
+      condeferred: boolean;
+      definition: string;
+    }[]
+  >`
     SELECT c.relname AS table_name, con.conname, con.contype, con.condeferrable, con.condeferred,
            pg_get_constraintdef(con.oid) AS definition
     FROM pg_constraint con
@@ -106,13 +126,53 @@ async function readDatabaseCatalog(sql: postgres.Sql) {
     WHERE n.nspname = 'public' AND c.relkind = 'r'
     ORDER BY c.relname
   `;
+  const enums = await sql`
+    SELECT t.typname AS enum_name, e.enumlabel AS value, e.enumsortorder AS sort_order
+    FROM pg_enum e
+    JOIN pg_type t ON t.oid = e.enumtypid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public'
+    ORDER BY t.typname, e.enumsortorder
+  `;
   const extensions = await sql`
     SELECT extname FROM pg_extension ORDER BY extname
   `;
-  const ledger = await sql`
-    SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id ASC
-  `;
-  return { columns, constraints, indexes, functions, triggers, tableOptions, extensions, ledger };
+  const [hasLedger] =
+    await sql`SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS exists`;
+  const ledger = hasLedger.exists
+    ? await sql`SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id ASC`
+    : [];
+  return {
+    columns,
+    constraints,
+    indexes,
+    enums,
+    functions,
+    triggers,
+    tableOptions,
+    extensions,
+    ledger,
+  };
+}
+
+function normalizeConstraintsForDrizzleParity(
+  constraints: Awaited<ReturnType<typeof readDatabaseCatalog>>["constraints"],
+) {
+  return constraints.map(({ table_name, conname, contype, definition }) => ({
+    table_name,
+    conname,
+    contype,
+    // Drizzle cannot express DEFERRABLE / INITIALLY DEFERRED; strip those clauses when comparing against Drizzle DDL.
+    definition: definition.replace(/\s+DEFERRABLE(?:\s+INITIALLY\s+(?:DEFERRED|IMMEDIATE))?$/i, ""),
+  }));
+}
+
+async function resetSchemas(...dbs: postgres.Sql[]): Promise<void> {
+  for (const db of dbs) {
+    await db`DROP SCHEMA public CASCADE`;
+    await db`DROP SCHEMA IF EXISTS drizzle CASCADE`;
+    await db`CREATE SCHEMA public`;
+  }
 }
 
 async function waitForAdvisoryLockWaiters(
@@ -165,11 +225,7 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
   });
 
   beforeEach(async () => {
-    for (const db of [sql, freshSql]) {
-      await db`DROP SCHEMA public CASCADE`;
-      await db`DROP SCHEMA IF EXISTS drizzle CASCADE`;
-      await db`CREATE SCHEMA public`;
-    }
+    await resetSchemas(sql, freshSql);
   });
 
   afterAll(async () => {
@@ -213,7 +269,36 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
     ]);
   });
 
-  it("upgrades a populated database from a frozen baseline and matches a fresh install catalog", async () => {
+  it("real migration chain matches Drizzle schema catalog and has no unexpected function overloads", async () => {
+    const repoRoot = resolveCurrentRepoRoot();
+    const realDatabaseDir = path.join(repoRoot, "packages/database");
+    const migrationsDir = path.join(realDatabaseDir, "src/migrations");
+
+    await runMigrations({ databaseUrl: scratchUrl, migrationsDirectory: migrationsDir });
+
+    const baselineSql = await readFile(path.join(migrationsDir, "0000_baseline.sql"), "utf8");
+    const extensionStmts = extractTopLevelSqlStatements(baselineSql).filter((stmt) =>
+      /^CREATE\s+EXTENSION\b/i.test(stmt),
+    );
+    const freshDdl = generateFreshDrizzleSql({ databaseDir: realDatabaseDir });
+    for (const stmt of [...extensionStmts, ...freshDdl]) {
+      await freshSql.unsafe(stmt);
+    }
+
+    const [migratedCatalog, drizzleCatalog] = await Promise.all([
+      readDatabaseCatalog(sql),
+      readDatabaseCatalog(freshSql),
+    ]);
+    assertNoUnexpectedFunctionOverloads(migratedCatalog.functions);
+    expect(migratedCatalog.columns).toEqual(drizzleCatalog.columns);
+    expect(migratedCatalog.enums).toEqual(drizzleCatalog.enums);
+    expect(normalizeConstraintsForDrizzleParity(migratedCatalog.constraints)).toEqual(
+      normalizeConstraintsForDrizzleParity(drizzleCatalog.constraints),
+    );
+    expect(migratedCatalog.indexes).toEqual(drizzleCatalog.indexes);
+  });
+
+  it("supports ordered add->backfill->drop, manual renames, and branch squashing on a populated database", async () => {
     const repoRoot = resolveCurrentRepoRoot();
     const realDatabaseDir = path.join(repoRoot, "packages/database");
     const tempDatabaseDir = path.join(temporaryRoot, "upgrade-package");
@@ -226,20 +311,34 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
       path.join(tempDatabaseDir, "node_modules"),
     );
 
-    // 1. Freeze the current real chain in the temp copy and derive the next synthetic release tag.
-    const frozen = freezeMigrations({ databaseDir: tempDatabaseDir, drizzleCwd: realDatabaseDir });
-    const releasedTags = frozen.manifest.released.map((entry) => entry.tag);
-    expect(releasedTags.length).toBeGreaterThanOrEqual(1);
-    const nextTag = `${String(releasedTags.length).padStart(4, "0")}_release`;
-
-    // 2. Install the real chain on `scratch`, verify no accidental function overloads, and populate rows.
     const migrationsDir = path.join(tempDatabaseDir, "src/migrations");
+    const alreadyFrozen = existsSync(path.join(migrationsDir, BASELINE_FREEZE_FILE));
+
+    if (!alreadyFrozen) {
+      // Production guard refuses unfrozen baseline.
+      await expect(
+        runMigrations({
+          databaseUrl: scratchUrl,
+          migrationsDirectory: migrationsDir,
+          requireFrozenBaseline: true,
+        }),
+      ).rejects.toThrow(/before the baseline is frozen/i);
+
+      const frozen = freezeBaseline({ databaseDir: tempDatabaseDir, drizzleCwd: realDatabaseDir });
+      expect(frozen.alreadyFrozen).toBe(false);
+      expect(existsSync(path.join(migrationsDir, BASELINE_FREEZE_FILE))).toBe(true);
+      expect(existsSync(path.join(tempDatabaseDir, "src/functions"))).toBe(false);
+      expect(existsSync(path.join(tempDatabaseDir, "src/schema/sql"))).toBe(false);
+    }
+
+    // 1. Install the frozen baseline with production guard enabled, and populate rows.
     const baselineInstall = await runMigrations({
       databaseUrl: scratchUrl,
       migrationsDirectory: migrationsDir,
+      requireFrozenBaseline: true,
     });
-    expect(baselineInstall).toEqual({ status: "applied", applied: releasedTags });
-    assertNoUnexpectedFunctionOverloads((await readDatabaseCatalog(sql)).functions);
+    expect(baselineInstall.applied.length).toBeGreaterThanOrEqual(1);
+    const baseCount = baselineInstall.applied.length;
 
     const [user] = await sql<{ id: string }[]>`
       INSERT INTO users (external_id, email, name)
@@ -271,93 +370,262 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
       VALUES (${doc.id}, 'human', ${user.id}, 'write')
     `;
 
-    // 3. Make three kinds of schema changes: add a column, update a function, add a trigger.
+    // 2. Ordered step 1: add nullable column.
     const usersSchemaPath = path.join(tempDatabaseDir, "src/schema/users.ts");
-    const usersSchema = await readFile(usersSchemaPath, "utf8");
+    const originalUsersSchema = await readFile(usersSchemaPath, "utf8");
     await writeFile(
       usersSchemaPath,
-      usersSchema.replace(
+      originalUsersSchema.replace(
         'avatarUrl: text("avatar_url"),',
-        'avatarUrl: text("avatar_url"),\n    bio: text("bio"),',
+        'avatarUrl: text("avatar_url"),\n    displayHandle: text("display_handle"),',
       ),
     );
+    const step1 = generateMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      name: "add_display_handle",
+      interactive: false,
+    });
+    expect(step1.mode).toBe("migration");
 
-    const fifoPath = path.join(tempDatabaseDir, "src/functions/consume_credit_lots_fifo.sql");
-    const fifoSql = await readFile(fifoPath, "utf8");
+    // 3. Ordered step 2: custom SQL backfill + trigger between two DDL steps.
+    const step2 = generateCustomMigration({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      name: "backfill_display_handle",
+    });
+    expect(step2.mode).toBe("custom");
+    if (!step2.filePath) throw new Error("expected custom migration filePath");
     await writeFile(
-      fifoPath,
-      fifoSql.replace(
-        "v_went_negative BOOLEAN := false;",
-        "v_went_negative BOOLEAN := false; -- release 0001 function update",
-      ),
-    );
-
-    await writeFile(
-      path.join(tempDatabaseDir, `src/schema/sql/${nextTag}.sql`),
+      step2.filePath,
       [
-        "CREATE OR REPLACE FUNCTION public.normalize_user_bio() RETURNS trigger",
+        'UPDATE "users" SET "display_handle" = COALESCE("name", "email") WHERE "display_handle" IS NULL;',
+        "--> statement-breakpoint",
+        "CREATE OR REPLACE FUNCTION public.normalize_public_handle() RETURNS trigger",
         "    LANGUAGE plpgsql",
         "    AS $$",
         "BEGIN",
-        "  IF NEW.bio IS NOT NULL THEN",
-        "    NEW.bio := btrim(NEW.bio);",
-        "  END IF;",
+        "  NEW.display_handle := btrim(NEW.display_handle);",
         "  RETURN NEW;",
         "END;",
         "$$;",
         "",
-        "CREATE TRIGGER users_normalize_bio",
-        "  BEFORE INSERT OR UPDATE OF bio ON public.users",
-        "  FOR EACH ROW EXECUTE FUNCTION public.normalize_user_bio();",
+      ].join("\n"),
+    );
+
+    // 4. Ordered step 3: make column NOT NULL and drop old avatar_url column.
+    await writeFile(
+      usersSchemaPath,
+      originalUsersSchema.replace(
+        'avatarUrl: text("avatar_url"),',
+        'displayHandle: text("display_handle").notNull(),',
+      ),
+    );
+    expect(() =>
+      generateMigrations({
+        databaseDir: tempDatabaseDir,
+        drizzleCwd: realDatabaseDir,
+        name: "finalize_display_handle",
+        interactive: false,
+      }),
+    ).toThrow(/Row-loss or breaking-change lint failed/);
+
+    const step3Tag = `${String(baseCount + 2).padStart(4, "0")}_finalize_display_handle`;
+    const step3Path = path.join(migrationsDir, `${step3Tag}.sql`);
+    const step3Sql = await readFile(step3Path, "utf8");
+    await writeFile(
+      step3Path,
+      [
+        "-- migration-lint:allow set-not-null users.display_handle backfilled in previous migration",
+        "-- migration-lint:allow drop-column users.avatar_url replaced in upgrade test",
+        step3Sql,
+      ].join("\n"),
+    );
+
+    // 5. Ordered step 4: non-TTY column rename via --manual.
+    await writeFile(
+      usersSchemaPath,
+      originalUsersSchema.replace(
+        'avatarUrl: text("avatar_url"),',
+        'publicHandle: text("public_handle").notNull(),',
+      ),
+    );
+    expect(() =>
+      generateMigrations({
+        databaseDir: tempDatabaseDir,
+        drizzleCwd: realDatabaseDir,
+        name: "rename_display_handle",
+        interactive: false,
+      }),
+    ).toThrow(/--manual --name rename_display_handle/);
+
+    const step4 = generateManualMigration({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      name: "rename_display_handle",
+    });
+    expect(step4.mode).toBe("manual");
+    if (!step4.filePath) throw new Error("expected manual migration filePath");
+    await writeFile(
+      step4.filePath,
+      'ALTER TABLE "users" RENAME COLUMN "display_handle" TO "public_handle";\n',
+    );
+    // Unacknowledged rename fails lint.
+    expect(() =>
+      checkMigrations({
+        databaseDir: tempDatabaseDir,
+        drizzleCwd: realDatabaseDir,
+        immutableCount: baseCount,
+      }),
+    ).toThrow(/rename-column users\.display_handle/);
+
+    await writeFile(
+      step4.filePath,
+      [
+        "-- migration-lint:allow rename-column users.display_handle test table rename",
+        'ALTER TABLE "users" RENAME COLUMN "display_handle" TO "public_handle";',
+        "--> statement-breakpoint",
+        "CREATE OR REPLACE FUNCTION public.normalize_public_handle() RETURNS trigger",
+        "    LANGUAGE plpgsql",
+        "    AS $$",
+        "BEGIN",
+        "  NEW.public_handle := btrim(NEW.public_handle);",
+        "  RETURN NEW;",
+        "END;",
+        "$$;",
+        "--> statement-breakpoint",
+        "CREATE TRIGGER users_normalize_public_handle",
+        "  BEFORE INSERT OR UPDATE OF public_handle ON public.users",
+        "  FOR EACH ROW EXECUTE FUNCTION public.normalize_public_handle();",
         "",
       ].join("\n"),
     );
 
-    // 4. Regenerate the unreleased tail and verify byte-stability.
-    const generated = generateMigrations({
+    checkMigrations({
       databaseDir: tempDatabaseDir,
       drizzleCwd: realDatabaseDir,
-    });
-    expect(generated.mode).toBe("release");
-    expect(generated.tag).toBe(nextTag);
-    checkMigrations({ databaseDir: tempDatabaseDir, drizzleCwd: realDatabaseDir });
-
-    // 5. Fresh install the full chain on `fresh` and incrementally upgrade `scratch`.
-    const freshInstall = await runMigrations({
-      databaseUrl: freshUrl,
-      migrationsDirectory: migrationsDir,
-    });
-    expect(freshInstall).toEqual({
-      status: "applied",
-      applied: [...releasedTags, nextTag],
+      immutableCount: baseCount,
     });
 
+    // 6. Apply all 4 ordered migrations incrementally on populated `scratch` and fresh on `fresh`.
     const upgradeInstall = await runMigrations({
       databaseUrl: scratchUrl,
       migrationsDirectory: migrationsDir,
+      requireFrozenBaseline: true,
     });
-    expect(upgradeInstall).toEqual({ status: "applied", applied: [nextTag] });
+    expect(upgradeInstall.applied).toHaveLength(4);
 
-    // 6. Verify existing rows survived and the new column + trigger work.
-    const [upgradedUser] = await sql<{ email: string; bio: string | null }[]>`
-      SELECT email, bio FROM users WHERE id = ${user.id}
+    await runMigrations({
+      databaseUrl: freshUrl,
+      migrationsDirectory: migrationsDir,
+      requireFrozenBaseline: true,
+    });
+
+    const [upgradedUser] = await sql<{ email: string; public_handle: string }[]>`
+      SELECT email, public_handle FROM users WHERE id = ${user.id}
     `;
-    expect(upgradedUser).toEqual({ email: "upgrade@example.com", bio: null });
+    expect(upgradedUser).toEqual({ email: "upgrade@example.com", public_handle: "Upgrade Writer" });
     expect(await sql`SELECT id FROM drafts WHERE id = ${draft.id}`).toHaveLength(1);
     expect(await sql`SELECT count(*)::int AS count FROM document_edits`).toEqual([{ count: 1 }]);
 
-    const [updatedUser] = await sql<{ bio: string | null }[]>`
-      UPDATE users SET bio = '  serial author  ' WHERE id = ${user.id} RETURNING bio
+    const [trimmed] = await sql<{ public_handle: string }[]>`
+      UPDATE users SET public_handle = '  serial author  ' WHERE id = ${user.id} RETURNING public_handle
     `;
-    expect(updatedUser).toEqual({ bio: "serial author" });
+    expect(trimmed).toEqual({ public_handle: "serial author" });
 
-    // 7. Prove the upgraded database catalog matches a fresh install byte-for-byte
-    //    and introduced no unexpected function overloads.
     const [freshCatalog, upgradedCatalog] = await Promise.all([
       readDatabaseCatalog(freshSql),
       readDatabaseCatalog(sql),
     ]);
     assertNoUnexpectedFunctionOverloads(freshCatalog.functions);
     expect(upgradedCatalog).toEqual(freshCatalog);
+
+    // 7. Verify db:squash refuses default regenerate on custom/rename SQL, succeeds with --combine.
+    expect(() =>
+      squashBranchMigrations({
+        databaseDir: tempDatabaseDir,
+        drizzleCwd: realDatabaseDir,
+        immutableCount: baseCount,
+        name: "combined_handle",
+        interactive: false,
+      }),
+    ).toThrow(/--combine/);
+
+    const combined = squashBranchMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      immutableCount: baseCount,
+      name: "combined_handle",
+      combine: true,
+    });
+    expect(combined.squashedCount).toBe(4);
+    expect(combined.mode).toBe("combine");
+    checkMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      immutableCount: baseCount,
+    });
+
+    // Combined single migration installs cleanly and produces the identical schema catalog.
+    await resetSchemas(freshSql);
+    await runMigrations({
+      databaseUrl: freshUrl,
+      migrationsDirectory: migrationsDir,
+      requireFrozenBaseline: true,
+    });
+    const combinedCatalog = await readDatabaseCatalog(freshSql);
+    expect(combinedCatalog.columns).toEqual(upgradedCatalog.columns);
+    expect(combinedCatalog.constraints).toEqual(upgradedCatalog.constraints);
+    expect(combinedCatalog.indexes).toEqual(upgradedCatalog.indexes);
+    expect(combinedCatalog.functions).toEqual(upgradedCatalog.functions);
+    expect(combinedCatalog.triggers).toEqual(upgradedCatalog.triggers);
+
+    // 8. Verify default db:squash cleanly regenerates two pure-DDL migrations into one.
+    const postCombineBase = baseCount + 1;
+    const afterRenameSchema = await readFile(usersSchemaPath, "utf8");
+    await writeFile(
+      usersSchemaPath,
+      afterRenameSchema.replace(
+        'publicHandle: text("public_handle").notNull(),',
+        'publicHandle: text("public_handle").notNull(),\n    penName: text("pen_name"),',
+      ),
+    );
+    generateMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      name: "add_pen_name",
+      interactive: false,
+    });
+    await writeFile(
+      usersSchemaPath,
+      afterRenameSchema.replace(
+        'publicHandle: text("public_handle").notNull(),',
+        'publicHandle: text("public_handle").notNull(),\n    penName: text("pen_name"),\n    tagline: text("tagline"),',
+      ),
+    );
+    generateMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      name: "add_tagline",
+      interactive: false,
+    });
+
+    const regened = squashBranchMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      immutableCount: postCombineBase,
+      name: "add_profile_fields",
+      interactive: false,
+    });
+    expect(regened).toEqual({
+      tag: `${String(postCombineBase).padStart(4, "0")}_add_profile_fields`,
+      squashedCount: 2,
+      mode: "regenerate",
+    });
+    checkMigrations({
+      databaseDir: tempDatabaseDir,
+      drizzleCwd: realDatabaseDir,
+      immutableCount: postCombineBase,
+    });
   });
 });
