@@ -144,7 +144,7 @@ Details: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md), [packag
 
 | Hook | Runs |
 |------|------|
-| **pre-commit** | Staged Biome, `pnpm typecheck:staged`, then `node tools/ci/check-context.mjs --remind` |
+| **pre-commit** | Staged Biome, `pnpm typecheck:staged` |
 
 `typecheck:staged` skips documentation-only changes. Otherwise, `tools/ci/workspace-graph.mjs` selects projects
 and dependent consumers from staged paths, including both ends of a rename and
@@ -173,15 +173,15 @@ Prefer separate commits per package or layer when it helps review (e.g. `package
 
 ## Checks (manual)
 
-Full gates, beyond the staged selection used at commit time:
+Local gates, beyond the staged selection used at commit time:
 
 ```bash
-pnpm lint           # all static checks (pnpm lint:biome for Biome only)
+pnpm lint               # all static checks (pnpm lint:biome for Biome only)
 pnpm typecheck
-pnpm test
-pnpm check          # static/unit gates + DB suites when local Postgres is reachable
-pnpm test:db        # force the managed Postgres-backed suite
-pnpm test:all       # unit + managed DB suites in one Vitest run (requires Postgres)
+pnpm test               # full unit suite
+pnpm check              # static/typecheck + change-selected unit and DB suites since origin/main
+CHECK_FULL=1 pnpm check # full local gate: all static/typecheck checks plus full unit and DB suites
+pnpm test:db            # force the full managed Postgres-backed suite
 ```
 
 ## Dev server
