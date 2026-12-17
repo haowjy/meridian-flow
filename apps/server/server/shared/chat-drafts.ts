@@ -14,7 +14,7 @@ import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-tr
 
 export type OwnerFate = ClosedOwnerWhy | "purged" | null;
 export type OwnerRequest = { draftId: DraftId } | { scratchOwner: ScratchOwnerId };
-type WriteOwner = { projectId: string } & (OwnerRequest | { threadId: string });
+type WriteOwner = { projectId: string } & (OwnerRequest | { threadId: string; turnId: string });
 
 export function readOwnerFate(db: DrizzleDb, input: WriteOwner): Promise<OwnerFate> {
   requireWriteKeys({ projects: [input.projectId] });
@@ -36,11 +36,13 @@ export async function previewOwnerFate(db: DrizzleDb, input: WriteOwner): Promis
       ? sql`SELECT w.archived_at, w.deleted_at AS work_deleted_at, NULL::timestamptz AS draft_deleted_at
           FROM works w WHERE w.id = ${input.scratchOwner.workId}::uuid AND w.project_id = ${project}`
       : "threadId" in input
-        ? sql`SELECT w.archived_at, w.deleted_at AS work_deleted_at, d.deleted_at AS draft_deleted_at
+        ? // A reply writes where its turn was pinned, not where the chat points now.
+          sql`SELECT w.archived_at, w.deleted_at AS work_deleted_at, d.deleted_at AS draft_deleted_at
             FROM threads chat
-            LEFT JOIN drafts d ON d.id = chat.draft_id
+            LEFT JOIN turns reply ON reply.id = ${input.turnId}::uuid AND reply.thread_id = chat.id
+            LEFT JOIN drafts d ON d.id = reply.draft_id
             LEFT JOIN thread_works tw ON tw.thread_id = chat.id AND tw.is_primary = true
-            LEFT JOIN works w ON w.id = COALESCE(d.work_id, tw.work_id)
+            LEFT JOIN works w ON w.id = COALESCE(d.work_id, reply.work_id, tw.work_id)
             WHERE chat.id = ${input.threadId}::uuid AND chat.project_id = ${project}`
         : sql`SELECT w.archived_at, w.deleted_at AS work_deleted_at, d.deleted_at AS draft_deleted_at
             FROM drafts d JOIN works w ON w.id = d.work_id

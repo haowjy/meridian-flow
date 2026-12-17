@@ -43,7 +43,7 @@ export function createDrizzleModelEdits(
     ...seams,
     lookup,
     writeOwner: (key, owner) =>
-      readOwnerFate(db, owner ? { projectId: key.projectId, scratchOwner: owner } : key),
+      readOwnerFate(db, { projectId: key.projectId, scratchOwner: owner }),
 
     async run({ key, owner, signal, effect, writesAccountFiles }) {
       const ids = modelEditIds(key);
@@ -61,7 +61,7 @@ export function createDrizzleModelEdits(
           },
           async () => {
             refusedEvidence = undefined;
-            const ownerFate = await readOwnerFate(db, key);
+            const ownerFate = await readOwnerFate(db, { ...key, turnId: owner.turnId });
             if (ownerFate === null || signal.reason?.name === "TimeoutError")
               signal.throwIfAborted();
             const done = await effect(ownerFate);

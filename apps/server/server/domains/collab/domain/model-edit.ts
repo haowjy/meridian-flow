@@ -21,7 +21,7 @@ export class ModelEditRefusal extends Error {
 }
 
 export type ModelEdits = {
-  writeOwner(key: ModelEditKey, owner?: ScratchOwnerId): Promise<OwnerFate>;
+  writeOwner(key: ModelEditKey, owner: ScratchOwnerId): Promise<OwnerFate>;
   run(input: {
     key: ModelEditKey;
     owner: { threadId: string; turnId: string };
