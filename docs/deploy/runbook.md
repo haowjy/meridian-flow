@@ -31,8 +31,11 @@ production's database:
 App configs live in [`fly/staging/`](../../fly/staging/) and [`fly/production/`](../../fly/production/).
 
 Substitute `<env>` (`staging` or `production`), `<suffix>` (`-staging` for staging, empty for
-production), `<host>` (e.g. `staging.meridian-flow.com` or `studio.meridian-flow.com`), and
-`<www host>` (e.g. `www-staging.meridian-flow.com` or `www.meridian-flow.com`).
+production), `<host>` (e.g. `staging-studio.meridian-flow.com` or `studio.meridian-flow.com`), and
+`<www host>` (e.g. `staging-www.meridian-flow.com` or `www.meridian-flow.com`). Hostnames are
+`<product>.meridian-flow.com` in production and `staging-<product>.meridian-flow.com` on staging:
+one level under the zone, because Cloudflare's free edge certificate covers only
+`*.meridian-flow.com`, and the `staging-` prefix keeps staging's hosts together in DNS.
 
 ## 1. Fly.io apps, volume, IPs, and certificate
 
@@ -228,10 +231,10 @@ never exposed unlocked.
 
 ### Landing site (Pages)
 
-Use `<www host>` (`www-staging.meridian-flow.com` for staging, `www.meridian-flow.com` for
+Use `<www host>` (`staging-www.meridian-flow.com` for staging, `www.meridian-flow.com` for
 production):
 
-1. Create a Direct Upload Pages project (`meridian-flow-www-staging` / `meridian-flow-www`)
+1. Create a Direct Upload Pages project (staging's is `meridian-www-staging`; production's `meridian-flow-www`)
    with production branch `main` and no Git connection. Upload a placeholder `index.html`.
 2. Attach `<www host>` under Custom domains and wait for TLS to become active **before**
    enabling Access (Cloudflare Pages cannot issue a cert with Access already enabled).
@@ -281,8 +284,8 @@ Settings → Environments → `staging`, with **Deployment branches** limited to
 | secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 | secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Staging Access service token (step 4) |
-| variable | `STAGING_URL` | `https://staging.meridian-flow.com` (no trailing slash) |
-| variable | `STAGING_WWW_URL` | `https://www-staging.meridian-flow.com` |
+| variable | `STAGING_URL` | `https://staging-studio.meridian-flow.com` (no trailing slash) |
+| variable | `STAGING_WWW_URL` | `https://staging-www.meridian-flow.com` |
 | variable | `STAGING_PAGES_PROJECT` | Staging Pages project name |
 
 ### `production` GitHub environment

@@ -12,7 +12,7 @@
 set -euo pipefail
 
 : "${SMOKE_URL:?SMOKE_URL is not set: the public origin of the environment, e.g. https://staging.example.com}"
-: "${SMOKE_WWW_URL:?SMOKE_WWW_URL is not set: the public origin of the landing site, e.g. https://www-staging.example.com}"
+: "${SMOKE_WWW_URL:?SMOKE_WWW_URL is not set: the public origin of the landing site, e.g. https://staging-www.example.com}"
 app_release="${SMOKE_APP_RELEASE:-${SMOKE_RELEASE:-}}"
 server_release="${SMOKE_SERVER_RELEASE:-${SMOKE_RELEASE:-}}"
 www_release="${SMOKE_WWW_RELEASE:-${SMOKE_RELEASE:-}}"
