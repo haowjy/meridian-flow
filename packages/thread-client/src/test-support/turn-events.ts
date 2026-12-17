@@ -19,7 +19,7 @@ const upsertEvent = (block: object): AGUIEvent =>
 export const TURN_FIXTURE_REWRITE_EVENT: AGUIEvent = upsertEvent(lateBlock("late-b", 7));
 
 export const TURN_FIXTURE_EVENTS: readonly AGUIEvent[] = [
-  event({ type: EventType.RUN_STARTED, runId: "turn-1", rawEvent: { writeMode: "draft" } }),
+  event({ type: EventType.RUN_STARTED, runId: "turn-1", rawEvent: { draftId: "draft1234567" } }),
   event({ type: EventType.TEXT_MESSAGE_START, messageId: "m1" }),
   event({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m1", delta: "Hello " }),
   event({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m1", delta: "world" }),

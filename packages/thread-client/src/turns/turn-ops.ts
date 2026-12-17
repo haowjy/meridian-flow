@@ -1,13 +1,12 @@
 import type { Block, Turn } from "@meridian/contracts/protocol";
 import { compareSeq } from "@meridian/contracts/protocol";
-import type { AiWriteMode } from "@meridian/contracts/works";
 import { sameBlock } from "./same-turn";
 import { baseTurnFields } from "./state-helpers";
 
 export type EnsureAssistantTurnOptions = {
   createdAt?: string;
   prevTurnId?: string | null;
-  writeMode?: Turn["writeMode"];
+  draftId?: Turn["draftId"];
   retryOf?: string;
 };
 
@@ -47,7 +46,7 @@ export function createAssistantTurn(
     prevTurnId,
     role: "assistant",
     origin: "assistant",
-    writeMode: opts?.writeMode ?? null,
+    draftId: opts?.draftId ?? null,
     status: "streaming",
     promptBakeId: null,
     finishReason: null,
@@ -82,101 +81,15 @@ export function ensureAssistantTurnIn(
   if (existingTurn) {
     if (existingTurn.role !== "assistant") return { kind: "rejected" };
     const turns =
-      opts?.writeMode !== undefined && existingTurn.writeMode !== opts.writeMode
+      opts?.draftId !== undefined && existingTurn.draftId !== opts.draftId
         ? existing.map((turn) =>
-            turn.id === turnId ? { ...turn, writeMode: opts.writeMode ?? null } : turn,
+            turn.id === turnId ? { ...turn, draftId: opts.draftId ?? null } : turn,
           )
         : existing;
     return { kind: "existing", turns };
   }
   const turn = createAssistantTurn(threadId, turnId, createdAt, existing, opts);
   return { kind: "created", turns: [...existing, turn], turn };
-}
-
-export type SwitchTurnFacts = {
-  turnId: string;
-  controlId: string;
-  mode: AiWriteMode;
-  prevTurnId: string | null;
-  position: number;
-};
-
-export type HeldDividers = ReadonlyMap<string, { turn: Turn; seq: string }>;
-
-function placedAfterAnchor(turns: readonly Turn[], turn: Turn): Turn[] | null {
-  if (turn.prevTurnId === null) return [turn, ...turns];
-  const at = turns.findIndex((candidate) => candidate.id === turn.prevTurnId);
-  if (at < 0) return null;
-  return [...turns.slice(0, at + 1), turn, ...turns.slice(at + 1)];
-}
-
-export function ensureDividerTurnIn(
-  state: { turns: Turn[]; dividers: HeldDividers },
-  turn: Turn,
-  seq: string,
-): { turns: Turn[]; dividers: HeldDividers } {
-  const { turns: existing } = state;
-  if (existing.some((candidate) => candidate.id === turn.id)) return state;
-  const held = state.dividers.get(turn.id);
-  if (held) {
-    const turns = placedAfterAnchor(existing, held.turn);
-    return turns ? { turns, dividers: state.dividers } : state;
-  }
-  return {
-    turns: placedAfterAnchor(existing, turn) ?? existing,
-    dividers: new Map(state.dividers).set(turn.id, { turn, seq }),
-  };
-}
-
-export function switchDividerTurn(
-  threadId: string,
-  facts: SwitchTurnFacts,
-  createdAt: string,
-): Turn {
-  return {
-    id: facts.turnId,
-    threadId,
-    position: facts.position,
-    prevTurnId: facts.prevTurnId,
-    role: "system",
-    origin: "system",
-    writeMode: facts.mode,
-    status: "complete",
-    promptBakeId: null,
-    finishReason: null,
-    ...baseTurnFields(),
-    error: null,
-    createdAt,
-    completedAt: createdAt,
-    blocks: [],
-    metadata: {
-      kind: "write_mode_switch",
-      mode: facts.mode,
-      controlMessageId: facts.controlId,
-    },
-    executionId: null,
-    reservedForUserTurnIds: [],
-    delivery: null,
-    forgottenBy: null,
-    siblingIds: [],
-    responses: [],
-  };
-}
-
-export type AwaitingDivider = { turnId: string; seq: string };
-
-export function dividersAwaitingAnchorIn(state: {
-  turns: readonly Turn[];
-  dividers: HeldDividers;
-}): AwaitingDivider[] {
-  const present = new Set(state.turns.map((turn) => turn.id));
-  const waiting: AwaitingDivider[] = [];
-  for (const [turnId, { turn, seq }] of state.dividers) {
-    if (present.has(turnId)) continue;
-    const anchor = turn.prevTurnId;
-    if (typeof anchor === "string" && !present.has(anchor)) waiting.push({ turnId, seq });
-  }
-  return waiting;
 }
 
 export function upsertBlockIn(turns: Turn[], turnId: string, block: Block): Turn[] | null {
@@ -278,18 +191,16 @@ export function trimTurnsAfterParent(turns: Turn[], branchParentTurnId: string |
 }
 
 export function applySnapshotTo(
-  fences: { tombstones: Tombstones; dividers: HeldDividers; forgotten?: ForgottenStamps },
+  fences: { tombstones: Tombstones; forgotten?: ForgottenStamps },
   serverTurns: readonly Turn[],
   nextSeq: string,
 ): {
   turns: Turn[];
   tombstones: Tombstones;
-  dividers: HeldDividers;
   forgotten: ForgottenStamps;
 } {
-  const { tombstones, dividers, forgotten } = fences;
+  const { tombstones, forgotten } = fences;
   const live = new Map([...tombstones].filter(([, seq]) => compareSeq(seq, nextSeq) >= 0));
-  const held = new Map([...dividers].filter(([, { seq }]) => compareSeq(seq, nextSeq) >= 0));
   const liveForgotten = forgotten
     ? new Map([...forgotten].filter(([, { seq }]) => compareSeq(seq, nextSeq) >= 0))
     : new Map<string, ForgottenStamp>();
@@ -300,15 +211,10 @@ export function applySnapshotTo(
           : turn,
       )
     : serverTurns;
-  const kept = live.size ? stamped.filter((turn) => !live.has(turn.id)) : [...stamped];
-  const present = new Set(kept.map((turn) => turn.id));
-  let turns = kept;
-  for (const [id, { turn }] of held)
-    if (!present.has(id)) turns = placedAfterAnchor(turns, turn) ?? turns;
+  const turns = live.size ? stamped.filter((turn) => !live.has(turn.id)) : [...stamped];
   return {
     turns,
     tombstones: live.size === tombstones.size ? tombstones : live,
-    dividers: held.size === dividers.size ? dividers : held,
     forgotten: forgotten && liveForgotten.size === forgotten.size ? forgotten : liveForgotten,
   };
 }

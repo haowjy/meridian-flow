@@ -32,7 +32,6 @@ const record = (version: string, items: PendingInboxItem[] = []): RunState => ({
   items,
   sentThrough: 0,
   execution: null,
-  mode: "direct",
   blocked: null,
 });
 const handedBack = (ids: string[]): HandBackResult["handedBack"] =>

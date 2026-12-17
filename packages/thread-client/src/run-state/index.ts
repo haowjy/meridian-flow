@@ -17,7 +17,6 @@ export {
   waitingWriterMessages,
   writerMessages,
 } from "./fold-messages";
-export { type SwitchRow, type SwitchRowStatus, switchState } from "./fold-switches";
 export { type MessageFate, messageFate } from "./message-fate";
 export {
   type RetryEntry,
@@ -25,16 +24,10 @@ export {
   reconcileRetries,
 } from "./retry";
 export {
-  type AppliedNews,
   INITIAL_RUN_STATE_SLICE,
-  isWriteModeControl,
-  type JournalSwitch,
-  type QueuedNews,
-  queuedSwitchKey,
   type RunStateAction,
   type RunStateSlice,
   reduceRunState,
-  switchDisplay,
 } from "./run-state-slice";
 export {
   addIntent,

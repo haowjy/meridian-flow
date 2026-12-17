@@ -8,10 +8,8 @@ import {
   readRunStartedMeta,
   readThreadBranched,
   readTurnsForgotten,
-  readWriteModeSwitched,
   THREAD_BRANCHED_EVENT,
   TURNS_FORGOTTEN_EVENT,
-  WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
 import {
   ASK_UPDATED_EVENT,
@@ -21,7 +19,7 @@ import {
 } from "@meridian/contracts/threads";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
-import { type EnsureAssistantTurnOptions, switchDividerTurn } from "./turn-ops";
+import type { EnsureAssistantTurnOptions } from "./turn-ops";
 
 type CustomBlockUpsertPayload = {
   block: {
@@ -45,7 +43,6 @@ type PositionalBlockIdentity = {
 export type TurnStore = {
   turns(threadId: string): Turn[] | undefined;
   ensureAssistantTurn(threadId: string, turnId: string, opts?: EnsureAssistantTurnOptions): void;
-  ensureDividerTurn(threadId: string, turn: Turn, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
   patchTurnStatus(
     threadId: string,
@@ -993,16 +990,6 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
           const forgotten = readTurnsForgotten(event.value);
           if (forgotten)
             store.markForgotten(threadId, forgotten.turnIds, forgotten.byTurnId, seq ?? "0");
-          return;
-        }
-        if (event.name === WRITE_MODE_SWITCHED_EVENT) {
-          const switched = readWriteModeSwitched(event.value);
-          if (switched)
-            store.ensureDividerTurn(
-              threadId,
-              switchDividerTurn(threadId, switched, now()),
-              seq ?? "0",
-            );
           return;
         }
         if (event.name === RUN_STATE_EVENT) {

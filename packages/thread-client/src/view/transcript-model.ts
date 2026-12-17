@@ -4,7 +4,7 @@ import {
   isOverflowShell,
   readCompactionFacts,
   readThreadReferences,
-  readWriteModeSwitch,
+  readWriteTargetSwitch,
   type ThreadReference,
 } from "@meridian/contracts/threads";
 import { sameJson } from "../turns/same-turn";
@@ -85,7 +85,7 @@ export function classifyTurn(turn: Turn): TurnClass {
       : null;
   if (turn.role === "compaction") return "plumbing";
   if (turn.role === "assistant") return "bubble";
-  if (turn.role === "system" && readWriteModeSwitch(turn)) return "write-mode";
+  if (turn.role === "system" && readWriteTargetSwitch(turn)) return "write-mode";
   if (metadata?.kind === "inbox_message" || metadata?.kind === "subagent_update") return "delivery";
   if (
     turn.role === "user" &&

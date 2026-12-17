@@ -19,7 +19,9 @@ it("never groups a reply across a write-mode divider, even after a steer", () =>
   const turns = [
     turn("a", "assistant"),
     turn("m", "user", { metadata: { delivery: "steer" } }),
-    turn("sw", "system", { metadata: { kind: "write_mode_switch", mode: "direct" } }),
+    turn("sw", "system", {
+      metadata: { kind: "write_target_switch", draftId: null, draftLabel: null },
+    }),
     turn("b", "assistant"),
   ];
   const model = buildTranscriptModel(turns, false);

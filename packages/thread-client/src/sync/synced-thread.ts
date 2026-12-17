@@ -19,12 +19,9 @@ import { reconcileSnapshotTurns } from "../turns/reconcile-snapshot-turns";
 import type { TurnStore } from "../turns/reduce-turn-event";
 import {
   applySnapshotTo,
-  dividersAwaitingAnchorIn,
   type EnsureAssistantTurnOptions,
   ensureAssistantTurnIn,
-  ensureDividerTurnIn,
   type ForgottenStamps,
-  type HeldDividers,
   markForgottenIn,
   patchTurnStatusIn,
   removeTurnsIn,
@@ -81,7 +78,6 @@ export type SyncedThread = {
   serverTurns: Turn[];
   optimisticTurns: readonly OptimisticTurnEntry[];
   tombstones: Tombstones;
-  dividers: HeldDividers;
   forgotten: ForgottenStamps;
   floor: string | null;
   durableCursor: string | null;
@@ -100,7 +96,6 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   serverTurns: [],
   optimisticTurns: [],
   tombstones: new Map(),
-  dividers: new Map(),
   forgotten: new Map(),
   floor: null,
   durableCursor: null,
@@ -304,7 +299,6 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     ...synced,
     serverTurns,
     tombstones: awaitingAdmission ? synced.tombstones : applied.tombstones,
-    dividers: applied.dividers,
     forgotten: applied.forgotten,
     floor: nextSeq,
     replayGapThrough: null,
@@ -365,12 +359,6 @@ export function prependOlderTurns(
   };
 }
 
-export function missing(synced: SyncedThread): boolean {
-  return (
-    dividersAwaitingAnchorIn({ turns: synced.serverTurns, dividers: synced.dividers }).length > 0
-  );
-}
-
 export function acceptDurableBlockSeq(synced: SyncedThread, seq: string): SyncedThread | null {
   if (parseSeq(seq) === null) return null;
   if (synced.durableCursor !== null && compareSeq(seq, synced.durableCursor) <= 0) return null;
@@ -422,17 +410,12 @@ export function applyBranchTrim(
     return synced;
   }
   const serverTurns = trimTurnsAfterParent(synced.serverTurns, branchParentTurnId);
-  if (
-    serverTurns === synced.serverTurns &&
-    synced.dividers.size === 0 &&
-    synced.forgotten.size === 0
-  ) {
+  if (serverTurns === synced.serverTurns && synced.forgotten.size === 0) {
     return synced;
   }
   return {
     ...synced,
     serverTurns,
-    dividers: synced.dividers.size === 0 ? synced.dividers : new Map(),
     forgotten: synced.forgotten.size === 0 ? synced.forgotten : new Map(),
   };
 }
@@ -625,14 +608,6 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
         write(threadId, { ...synced, serverTurns: result.turns });
       }
       options.onTurnEnsured?.(threadId, turnId);
-    },
-
-    ensureDividerTurn(threadId: string, turn: Turn, seq: string) {
-      const synced = read(threadId);
-      const held = { turns: synced.serverTurns, dividers: synced.dividers };
-      const next = ensureDividerTurnIn(held, turn, seq);
-      if (next === held) return;
-      write(threadId, { ...synced, serverTurns: next.turns, dividers: next.dividers });
     },
 
     upsertAssistantBlock(threadId: string, turnId: string, block: Block) {

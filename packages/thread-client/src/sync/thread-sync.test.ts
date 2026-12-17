@@ -115,7 +115,7 @@ const runStarted = (runId: string) => ({
   type: EventType.RUN_STARTED,
   threadId: THREAD,
   runId,
-  rawEvent: { writeMode: null },
+  rawEvent: { draftId: null },
 });
 const runFinished = (runId: string) => ({ type: EventType.RUN_FINISHED, threadId: THREAD, runId });
 const textStart = (messageId: string) => ({ type: EventType.TEXT_MESSAGE_START, messageId });
@@ -358,7 +358,7 @@ describe("when the sync asks for a read", () => {
       role: "user",
       origin: "writer",
       status: "complete",
-      writeMode: null,
+      draftId: null,
       executionId: null,
       reservedForUserTurnIds: [],
       delivery: null,

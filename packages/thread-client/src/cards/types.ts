@@ -20,10 +20,7 @@ export type ChatCardCopy =
   | "send-failed"
   | "send-unavailable"
   | "compact-enqueue-failed"
-  | "switch-draft-failed"
-  | "switch-direct-failed"
-  | "compact-withdraw-failed"
-  | "switch-withdraw-failed";
+  | "compact-withdraw-failed";
 
 export type ChatCardAction =
   | "reload"
