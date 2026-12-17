@@ -1,17 +1,25 @@
 name: Start Postgres
-description: Build (with GHA layer cache) and start the Meridian Flow Postgres image
+description: Load cached (or build) and start the Meridian Flow Postgres image
 
 runs:
   using: composite
   steps:
-    - uses: docker/setup-buildx-action@v3
-    - uses: docker/build-push-action@v6
+    - name: Restore Postgres image cache
+      id: pg-cache
+      uses: actions/cache@v6
       with:
-        context: tools/postgres
-        tags: meridian-postgres
-        load: true
-        cache-from: type=gha,scope=postgres
-        cache-to: type=gha,mode=max,scope=postgres
+        path: /tmp/meridian-postgres.tar.gz
+        key: meridian-postgres-v1-${{ hashFiles('tools/postgres/**') }}
+    - name: Load or build Postgres image
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${{ steps.pg-cache.outputs.cache-hit }}" = "true" ] && [ -f /tmp/meridian-postgres.tar.gz ]; then
+          docker load < /tmp/meridian-postgres.tar.gz
+        else
+          docker build -t meridian-postgres tools/postgres
+          docker save meridian-postgres | gzip -1 > /tmp/meridian-postgres.tar.gz
+        fi
     - name: Run Postgres container
       shell: bash
       run: |

@@ -144,7 +144,7 @@ Details: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md), [packag
 
 | Hook | Runs |
 |------|------|
-| **pre-commit** | Staged Biome, `pnpm typecheck:staged`, then `node tools/ci/check-context.mjs --remind` |
+| **pre-commit** | Staged Biome, `pnpm typecheck:staged` |
 
 `typecheck:staged` skips documentation-only changes. Otherwise, `tools/ci/workspace-graph.mjs` selects projects
 and dependent consumers from staged paths, including both ends of a rename and
@@ -181,7 +181,6 @@ pnpm typecheck
 pnpm test
 pnpm check          # static/unit gates + DB suites when local Postgres is reachable
 pnpm test:db        # force the managed Postgres-backed suite
-pnpm test:all       # unit + managed DB suites in one Vitest run (requires Postgres)
 ```
 
 ## Dev server
