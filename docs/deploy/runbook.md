@@ -136,7 +136,7 @@ backups and a staging key cannot touch production:
    - Confirm Email Routing is enabled on `meridian-flow.com` and your alert address is a verified
      destination (`cf email-routing addresses list`).
    - Deploy once from `tools/backup-monitor/` (`pnpm install`, then `cf deploy --no-provision --secrets-file ...`
-     with `ALERT_TO_EMAIL=<verified-email>`).
+     with `ALERT_TO_EMAIL=<verified-email>` and a random `MONITOR_TOKEN`; the README has the commands).
    - Enable `<env>` in `ENABLED_ENVIRONMENTS` in `tools/backup-monitor/cloudflare.config.ts` (and
      uncomment `BACKUPS_PRODUCTION` once `meridian-flow-backups-production` exists) **after** the
      database has backups configured and has written its initial heartbeats, then redeploy with

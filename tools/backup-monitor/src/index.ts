@@ -76,6 +76,9 @@ const JOBS: readonly JobSpec[] = [
   { name: "drill", maxAgeMs: 7 * DAY + 6 * HOUR, thresholdLabel: "7d 6h" },
 ];
 
+// One missed email must not hide a failure that lasts for days.
+const REMINDER_INTERVAL_MS = DAY;
+
 const KNOWN_ENVIRONMENTS = new Set<EnvironmentName>(["staging", "production"]);
 
 function heartbeatKey(job: JobName): string {
@@ -252,14 +255,20 @@ async function checkEnvironment(
     let transition: "none" | "alert" | "recovery" = "none";
     let emailSent = false;
 
-    if (prevStatus === "ok" && evaluation.status === "failing") {
+    const lastAlertedMs = Date.parse(prev?.lastAlertedAt ?? "");
+    const isReminder = prevStatus === "failing" && !(nowMs - lastAlertedMs < REMINDER_INTERVAL_MS);
+
+    if (evaluation.status === "failing" && (prevStatus === "ok" || isReminder)) {
       transition = "alert";
       const kind = evaluation.kind ?? "failed";
-      const subject = `[Meridian Flow] [${environment}] backup alert: ${spec.name} ${kind}`;
+      const since = isReminder && prev?.since ? prev.since : nowIso;
+      const stillFailing = isReminder ? ` (still failing since ${since})` : "";
+      const subject = `[Meridian Flow] [${environment}] backup alert: ${spec.name} ${kind}${stillFailing}`;
       const body = [
         `Environment: ${environment}`,
         `Job: ${spec.name} (threshold: ${spec.thresholdLabel})`,
         `Problem: ${kind}`,
+        `Failing since: ${since}`,
         `Detail: ${evaluation.reason}`,
         `Checked at: ${nowIso}`,
         "",
@@ -271,7 +280,7 @@ async function checkEnvironment(
       emailSent = true;
       await writeState(bucket, spec.name, {
         status: "failing",
-        since: nowIso,
+        since,
         lastAlertedAt: nowIso,
         kind,
         reason: evaluation.reason,
@@ -337,13 +346,19 @@ export default {
     }
 
     const nowMs = Date.now();
+    const errors: unknown[] = [];
     for (const environment of environments) {
       try {
         const result = await checkEnvironment(env, environment, nowMs);
         console.log(`[backup-monitor] checked ${environment}:`, JSON.stringify(result.jobs));
       } catch (err) {
         console.error(`[backup-monitor] error checking ${environment}:`, err);
+        errors.push(err);
       }
+    }
+    // Rethrow so Cloudflare records the cron run as failed instead of a silent success.
+    if (errors.length > 0) {
+      throw new AggregateError(errors, "backup-monitor check failed");
     }
   },
 

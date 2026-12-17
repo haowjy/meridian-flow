@@ -20,7 +20,7 @@ check_backup_env() {
   local issues=()
   if [ -z "${WALG_S3_PREFIX:-}" ]; then
     issues+=("WALG_S3_PREFIX unset")
-  elif [[ "${WALG_S3_PREFIX}" != s3://*/* ]] && [[ "${WALG_S3_PREFIX}" != s3://* ]]; then
+  elif [[ "${WALG_S3_PREFIX}" != s3://* ]]; then
     issues+=("WALG_S3_PREFIX must start with s3://")
   else
     local bucket="${WALG_S3_PREFIX#s3://}"
@@ -46,10 +46,6 @@ ensure_postgres_user() {
 
 _json_escape() {
   local s="${1:-}"
-  # Truncate long logs so heartbeat objects stay small.
-  if [ "${#s}" -gt 500 ]; then
-    s="${s:0:497}..."
-  fi
   s="${s//\\/\\\\}"
   s="${s//\"/\\\"}"
   s="${s//$'\r'/\\r}"
@@ -66,6 +62,10 @@ write_heartbeat() {
   local job="${1:?job name required}"
   local status="${2:-ok}"
   local detail="${3:-}"
+  # Keep the end: a failed job's log tail ends with the error the alert must show.
+  if [ "${#detail}" -gt 2000 ]; then
+    detail="...${detail: -1997}"
+  fi
 
   local timestamp
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"

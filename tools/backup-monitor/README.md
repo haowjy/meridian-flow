@@ -12,7 +12,7 @@ One Worker monitors both `staging` and `production` (`BACKUPS_STAGING` and `BACK
 | `backup` | `heartbeats/backup.json` | 26 hours |
 | `drill` | `heartbeats/drill.json` | 7 days 6 hours |
 
-Alert deduplication state is stored in the same R2 bucket at `monitor/state/<job>.json`. An email is sent only when a job transitions `ok -> failing` or `failing -> ok`, and state is updated only after `EMAIL.send()` succeeds so a transient email error retries on the next 5-minute tick.
+Alert deduplication state is stored in the same R2 bucket at `monitor/state/<job>.json`. An email is sent when a job goes from ok to failing, once a day while it stays failing, and when it recovers. State is updated only after `EMAIL.send()` succeeds, so a transient email error retries on the next 5-minute tick. A check that throws (an R2 read fails, the email can't send) marks that cron run as failed in the Worker's logs; nothing emails about the Worker itself.
 
 ## Deploy
 
