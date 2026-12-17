@@ -70,7 +70,7 @@ stateDiagram-v2
   settling --> tools: finishReason is tool_use with calls (tools)
   settling --> next_step: end_turn or first context_overflow (retry)
   settling --> stopped: error, max_tokens, credits exhausted, cancelled, or second overflow (stop)
-  tools --> next_step: tool batch finished (continue)
+  tools --> next_step: tool batch finished, return_result, or target_changed (continue)
   tools --> suspended: ask_user ended batch (suspend)
   tools --> stopped: cancelled during batch (stop)
   generating --> next_step: optional manual compaction failed (drive recovers)

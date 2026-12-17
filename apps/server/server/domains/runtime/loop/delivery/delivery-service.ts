@@ -1139,6 +1139,9 @@ export function createRuntimeDelivery(
           cause,
           receipt,
         );
+        if (input.enqueueOnSuccess && cause.kind === "success") {
+          await inbox.enqueue({ threadId, ...input.enqueueOnSuccess });
+        }
         return { kind: "completed" as const, completion };
       });
     },

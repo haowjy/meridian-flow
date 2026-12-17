@@ -38,19 +38,25 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
         .from(schema.threadRunLeases)
         .where(eq(schema.threadRunLeases.threadId, threadId))
         .for("update");
-      const executionTurnIds = lease
-        ? (
-            await db_()
-              .select({ id: schema.turns.id })
-              .from(schema.turns)
-              .where(
-                and(
-                  eq(schema.turns.threadId, threadId),
-                  sql`${schema.turns.executionId}::text = ${lease.executionId}`,
-                ),
-              )
-          ).map((turn) => turn.id as string)
+      const executionTurnsRows = lease
+        ? await db_()
+            .select({ id: schema.turns.id, metadata: schema.turns.metadata })
+            .from(schema.turns)
+            .where(
+              and(
+                eq(schema.turns.threadId, threadId),
+                sql`${schema.turns.executionId}::text = ${lease.executionId}`,
+              ),
+            )
         : [];
+      const executionTurnIds = executionTurnsRows.map((turn) => turn.id as string);
+      const continuesTargetChange = executionTurnsRows.some(
+        (turn) =>
+          typeof turn.metadata === "object" &&
+          turn.metadata !== null &&
+          !Array.isArray(turn.metadata) &&
+          typeof (turn.metadata as Record<string, unknown>).targetChangeHops === "number",
+      );
       const carried = lease !== undefined && executionTurnIds.length > 0;
       const [holderRow] = lease?.turnId
         ? await db_()
@@ -129,7 +135,7 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
         execution: carried ? { id: lease.executionId, holder } : null,
         liveLease: lease ? { executionId: lease.executionId, holder } : null,
         receipt: lease?.receipt ?? [],
-        continuesWriterAnswer: writerAnswer !== undefined,
+        continuesWriterAnswer: writerAnswer !== undefined || continuesTargetChange,
         rows: rows.map(
           (row): WriterRow => ({
             id: row.id,

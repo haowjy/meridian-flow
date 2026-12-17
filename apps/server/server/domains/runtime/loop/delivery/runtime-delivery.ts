@@ -208,4 +208,5 @@ export type CloseBoundaryInput = {
   localCancellation?: () => TerminalCause | null;
   settleSummaryResponses?: () => Promise<void>;
   continueOnPending?: boolean;
+  enqueueOnSuccess?: Omit<MessageDraft, "threadId">;
 };

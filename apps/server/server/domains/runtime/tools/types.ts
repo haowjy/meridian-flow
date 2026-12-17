@@ -80,11 +80,13 @@ export interface ToolExecutionContext {
   request?: RequestToolHandlerContext["request"];
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeTargetApplies?: "immediate" | "next_reply";
+  writeTargetApplies?: WriteTargetApplies;
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   held?: ResolvedToolSurface;
 }
+
+export type WriteTargetApplies = "immediate" | "retarget_reply" | "next_reply";
 
 export interface ToolExecutionResult {
   toolCallId: string;
@@ -122,7 +124,7 @@ export interface ToolHandlerContext {
   }) => void;
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  writeTargetApplies?: "immediate" | "next_reply";
+  writeTargetApplies?: WriteTargetApplies;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
   held?: ResolvedToolSurface;

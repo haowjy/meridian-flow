@@ -16,7 +16,12 @@ import {
 } from "../../../threads/index.js";
 import { admitRun, readContinuation } from "../../spawn/run-admission.js";
 import { localBlockFromEvent } from "../block-helpers.js";
-import { createLocalTurn, currentTurnKind, reservationTurn } from "../controls/local-turn.js";
+import {
+  createLocalTurn,
+  currentTurnKind,
+  reservationTurn,
+  withTargetChangeHops,
+} from "../controls/local-turn.js";
 import { LOOP_RUNNER } from "../controls/thread-setup.js";
 import { persistWriterTurn } from "../controls/writer-enqueue.js";
 import { executeLoop } from "../execution/execute-loop.js";
@@ -38,6 +43,7 @@ import {
 import { rebakeThread } from "./begin-prompt-epoch.js";
 import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
+import { isTargetChanged } from "./next-inbox-work.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { asPreparationFailure, RequestPreparationError } from "./run-failure.js";
 import {
@@ -104,6 +110,10 @@ async function resolveAdoptedPayer(
       const askTurn = ask ? await deps.repos.turns.findById(ask.askingTurnId) : null;
       const askPayer = readTurnPayer(askTurn);
       if (askPayer) return askPayer;
+    } else if (pending.messages.some(isTargetChanged)) {
+      const targetChanged = pending.messages.find(isTargetChanged);
+      const queuedPayer = parseTurnPayer(targetChanged?.body.payer);
+      if (queuedPayer) return queuedPayer;
     } else if (thread.kind === "subagent") {
       const latestMessage = [...pending.messages]
         .reverse()
@@ -241,10 +251,11 @@ async function runDrainTurn(
       const read = hint ? await readContinuation(deps.repos.asks, input.threadId, hint) : null;
       if (read === "retire" && control) return { retire: [control.id] };
       const continuation = read === "retire" ? null : read;
+      const targetChangedControl = control && isTargetChanged(control) ? control : null;
       const requestControl =
-        control?.body.kind === "ask_resolved"
-          ? null
-          : (control as import("./next-inbox-work.js").ControlMessage | null);
+        control?.body.kind === "compact"
+          ? (control as import("./next-inbox-work.js").ControlMessage)
+          : null;
       if (selection.next.kind === "none" && !input.replyTurnId) return null;
       const [ctx, selectedBinding] = await Promise.all([
         loadRunStartContext(deps, setupThread),
@@ -539,6 +550,12 @@ async function runDrainTurn(
         };
       }
       reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, adoptedPayer);
+      if (targetChangedControl && !batch.some((message) => message.provenance.kind === "writer")) {
+        reservedTurn.metadata = withTargetChangeHops(
+          reservedTurn.metadata,
+          targetChangedControl.body.hops,
+        );
+      }
       const pendingBake = preflight?.assembled.pendingBake;
       const rebake = pendingBake?.kind === "swap" ? pendingBake : undefined;
       const epochBoundary =
@@ -592,7 +609,9 @@ async function runDrainTurn(
         value,
         turnId: reservedTurn.id,
         completedControlIds:
-          control && (control.body.kind === "compact" || continuation) ? [control.id] : [],
+          control && (control.body.kind === "compact" || continuation || targetChangedControl)
+            ? [control.id]
+            : [],
         turnKind: currentTurnKind(reservedTurn),
         messageIds: anchoredCompact ? [] : [...batch.map(({ id }) => id)],
         ...(preparationError === null ? {} : { preparationFailure: preparationError }),

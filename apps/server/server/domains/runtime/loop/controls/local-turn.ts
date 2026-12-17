@@ -93,6 +93,28 @@ export function readCompactionTrigger(metadata: Turn["metadata"]): "auto" | "man
   return "auto";
 }
 
+export function readTargetChangeHops(metadata: Turn["metadata"]): number {
+  if (
+    isRecord(metadata) &&
+    typeof metadata.targetChangeHops === "number" &&
+    Number.isInteger(metadata.targetChangeHops) &&
+    metadata.targetChangeHops > 0
+  ) {
+    return metadata.targetChangeHops;
+  }
+  return 0;
+}
+
+export function withTargetChangeHops(
+  metadata: Turn["metadata"],
+  hops: number,
+): Record<string, JsonValue> {
+  return {
+    ...(isRecord(metadata) ? metadata : {}),
+    targetChangeHops: hops,
+  };
+}
+
 export type ReservationIdentity = {
   executionId: string;
   reservedForUserTurnIds: readonly string[];

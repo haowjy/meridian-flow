@@ -26,11 +26,22 @@ export type { ThreadPhase, ThreadStatus };
 
 export type ContextPart = { source: string; text: string };
 
+export const MAX_TARGET_CHANGE_CONTINUATIONS = 3;
+
 export type AskResolvedBody = { kind: "ask_resolved"; askId: string; payer?: TurnPayer };
+
+export type TargetChangedBody = {
+  kind: "target_changed";
+  fromTurnId: TurnId;
+  fromExecutionId: ExecutionId;
+  hops: number;
+  payer?: TurnPayer;
+};
 
 export type MessageBody =
   | ControlBody
   | AskResolvedBody
+  | TargetChangedBody
   | { kind: "text"; text: string; payer?: TurnPayer }
   | { kind: "context"; parts: ContextPart[] };
 

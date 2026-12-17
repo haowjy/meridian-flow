@@ -298,6 +298,7 @@ export function inboxMessageText(message: InboxMessage): string {
     case "context":
       return message.body.parts.map((part) => part.text).join("\n\n");
     case "ask_resolved":
+    case "target_changed":
       return "";
   }
 }

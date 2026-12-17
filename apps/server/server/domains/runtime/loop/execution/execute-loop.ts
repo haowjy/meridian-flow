@@ -31,7 +31,11 @@ import {
 import { failCompactionSuccessor } from "../compaction/compaction-successor.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import { hasUncompactedCompactionNotes } from "../compaction/notes-step.js";
-import { currentTurnKind, readCompactionTrigger } from "../controls/local-turn.js";
+import {
+  currentTurnKind,
+  readCompactionTrigger,
+  readTargetChangeHops,
+} from "../controls/local-turn.js";
 import {
   byoCachePartition,
   FLOW_CACHE_PARTITION,
@@ -59,7 +63,7 @@ import {
 } from "../lifecycle/runner-selection.js";
 import { settleSummaryResponses } from "../lifecycle/settle-summary-responses.js";
 import { toolPolicyDenial } from "../permissions/index.js";
-import type { ThreadPhase } from "../ports.js";
+import { MAX_TARGET_CHANGE_CONTINUATIONS, type ThreadPhase } from "../ports.js";
 import {
   createPrefixCacheStateService,
   linkWindowSeconds,
@@ -80,6 +84,7 @@ import {
 import {
   persistModelResponse,
   persistToolOutcome,
+  persistToolResult,
   publishLeasePhase,
 } from "./request-settlement.js";
 import { mapStreamEvent } from "./streaming.js";
@@ -228,7 +233,9 @@ export async function executeLoop({
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
-  let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
+  let pendingCompletion:
+    | { cause: TerminalCause; compactIfWarned: boolean; continueOnTarget?: boolean }
+    | undefined;
   let compactionOverflow = false;
   let retriedContextOverflow = false;
 
@@ -546,6 +553,7 @@ export async function executeLoop({
         thread.kind !== "subagent" &&
         hasUncompactedCompactionNotes(allTurns);
       if (completion && !postReplyCompaction) {
+        const targetChangeHops = readTargetChangeHops(currentTurn.metadata);
         const closed = await deps.delivery.close({
           lease: input.lease,
           turnId: currentTurn.id,
@@ -553,7 +561,23 @@ export async function executeLoop({
           cause: completion.cause,
           localCancellation: () => (isCancelled() ? abortTerminal(input.signal) : null),
           settleSummaryResponses: () => settlePendingSummary(),
-          continueOnPending: true,
+          continueOnPending: !completion.continueOnTarget,
+          ...(completion.continueOnTarget
+            ? {
+                enqueueOnSuccess: {
+                  intent: "control" as const,
+                  provenance: { kind: "system" as const, source: "target_changed" },
+                  body: {
+                    kind: "target_changed" as const,
+                    fromTurnId: currentTurn.id,
+                    fromExecutionId: input.lease.executionId,
+                    hops: targetChangeHops + 1,
+                    payer: activePayer(),
+                  },
+                  idempotencyKey: `target-changed:${currentTurn.id}`,
+                },
+              }
+            : {}),
         });
         if (closed.kind === "completed") {
           currentTurn = closed.completion.turn;
@@ -940,9 +964,43 @@ export async function executeLoop({
         if (isCancelled()) return cancelled();
 
         const modelRoute = { model: result.model, provider: result.provider };
+        const canRetargetReply =
+          thread.kind !== "subagent" &&
+          readTargetChangeHops(currentTurn.metadata) < MAX_TARGET_CHANGE_CONTINUATIONS;
+        let targetChangedTriggered = false;
         const batchOutcomes: ToolDispatchOutcome[] = [];
         for (const { response: _, ...call } of calls) {
           if (isCancelled()) return cancelled();
+
+          if (targetChangedTriggered) {
+            const persistedSkip = await persistToolResult({
+              deps,
+              delivery: deps.delivery,
+              lease: input.lease,
+              threadId: input.threadId,
+              turnId: currentTurn.id,
+              sequence: blockSeq,
+              toolCallId: call.id,
+              content: [
+                {
+                  type: "text",
+                  text: "Skipped because the write target just changed; this reply is ending and a new reply is starting on the new target so you can carry on there.",
+                },
+              ],
+              result: { skipped: true, reason: "target_changed" },
+              isError: false,
+            });
+            blockSeq = persistedSkip.nextSequence;
+            allBlocks.push(persistedSkip.block);
+            await ctx.emit({
+              type: "tool.start",
+              callId: call.id,
+              name: call.name,
+              input: call.arguments,
+            });
+            await ctx.emit({ type: "tool.end", callId: call.id, name: call.name, isError: false });
+            continue;
+          }
 
           if (!held.builtins.has(call.name)) {
             const ownName = held.connections.grant.call
@@ -1008,6 +1066,7 @@ export async function executeLoop({
               workBinding: currentTurn.workId
                 ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
                 : built.workBinding,
+              writeTargetApplies: canRetargetReply ? "retarget_reply" : "next_reply",
               responseId,
               threadId: input.threadId,
               currentTurn,
@@ -1034,6 +1093,9 @@ export async function executeLoop({
             isError: dispatched.kind === "completed" && isErrorResult(dispatched.block),
           });
           batchOutcomes.push(dispatched);
+          if (dispatched.kind === "completed" && dispatched.end?.cause === "target_changed") {
+            targetChangedTriggered = true;
+          }
         }
         const batchDisposition = reduceToolBatch(batchOutcomes);
         if (isCancelled()) return cancelled();
@@ -1043,7 +1105,15 @@ export async function executeLoop({
             await closeRun({ kind: "asked", askId: batchDisposition.askId });
             return { kind: "suspend", outcome: undefined };
           }
-          pendingCompletion = { cause: completeTerminal(result), compactIfWarned: false };
+          if (batchDisposition.cause === "target_changed") {
+            pendingCompletion = {
+              cause: { kind: "success", finishReason: "end_turn" },
+              compactIfWarned: false,
+              continueOnTarget: true,
+            };
+          } else {
+            pendingCompletion = { cause: completeTerminal(result), compactIfWarned: false };
+          }
         }
         return { kind: "continue" };
       } finally {

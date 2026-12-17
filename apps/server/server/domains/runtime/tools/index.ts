@@ -61,6 +61,7 @@ export type {
   ToolHandlerContext,
   ToolRegistration,
   ToolRegistry,
+  WriteTargetApplies,
 } from "./types.js";
 export { createWebToolRegistrations } from "./web-tools.js";
 export type { ModelWork, WorkShowResult } from "./work-result.js";

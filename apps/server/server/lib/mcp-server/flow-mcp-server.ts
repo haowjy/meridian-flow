@@ -558,6 +558,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           threadId: scope.threadId,
           turnId: scope.turnId,
           ...(scope.workBinding ? { workBinding: scope.workBinding } : {}),
+          ...(scope.writeTargetApplies ? { writeTargetApplies: scope.writeTargetApplies } : {}),
           responseIdentity: { modelResponseId: flowMcpResponseId(scope.turnId) },
           commandOwner: { accountId: scope.userId, projectId: scope.projectId },
           agentSlug,

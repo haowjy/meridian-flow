@@ -187,7 +187,7 @@ interface TargetPlacement {
 }
 
 interface ReplyTargets {
-  applies: "immediate" | "next_reply";
+  applies: "immediate" | "retarget_reply" | "next_reply";
   current: TargetPlacement;
   next: TargetPlacement | null;
   nextReply?: string;
@@ -296,7 +296,6 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const targets = await resolveReplyTargets(deps, thread, ctx);
     return {
       works: works.map(modelWork),
-      currentDraftLabels: (targets.next ?? targets.current).drafts.map(modelDraftLabel),
       currentWorkHandle: targets.current.workHandle,
       targetLabel: targets.current.draftLabel,
       archived: targets.current.archived,
@@ -390,16 +389,22 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     );
     const targets = await resolveReplyTargets(deps, thread, ctx, { workId, draftId });
     const destination = targets.next ?? targets.current;
-    return {
+    const changed = workId !== previousWorkId;
+    const retargeting = changed && targets.applies === "retarget_reply" && targets.next !== null;
+    const output = {
       handle: destination.workHandle,
       name: destination.workName,
-      changed: workId !== previousWorkId,
+      changed,
       targetLabel: destination.draftLabel,
       archived: destination.archived,
       draftLabels: destination.drafts.map(modelDraftLabel),
-      applies: targets.applies,
+      applies:
+        changed && targets.applies === "retarget_reply" && targets.next === null
+          ? "immediate"
+          : targets.applies,
       ...pinned(targets),
     };
+    return retargeting ? { output, metadata: { targetChanged: true } } : output;
   },
   async drafts(deps, thread, _command, ctx) {
     const targets = await resolveReplyTargets(deps, thread, ctx);
@@ -455,26 +460,20 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         workId: placed.workId,
         draftId: placed.draftId,
       });
-      return {
+      const retargeting = applies === "retarget_reply" && targets.next !== null;
+      const output = {
         outcome: "switched",
         draftId: null,
         targetLabel: "Auto-apply",
-        applies,
+        applies: applies === "retarget_reply" && targets.next === null ? "immediate" : applies,
         ...pinned(targets),
       };
+      return retargeting ? { output, metadata: { targetChanged: true } } : output;
     }
-    const effectiveReference =
-      normalized === "draft"
-        ? await (async () => {
-            if (!thread.workId) return target;
-            const existing = await deps.drafts.workDrafts.list(thread.workId, thread.userId);
-            return existing.length > 0 ? String(existing[0].number) : "new";
-          })()
-        : target;
     const resolved = await deps.resolveDraftReference({
       workId: thread.workId,
       currentDraftId: thread.draftId,
-      reference: effectiveReference,
+      reference: target,
     });
     if (resolved.kind === "no_work") {
       const targets = await resolveReplyTargets(deps, thread, ctx);
@@ -526,7 +525,8 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         workId: placed.workId,
         draftId: created.id,
       });
-      return {
+      const retargeting = applies === "retarget_reply" && targets.next !== null;
+      const output = {
         outcome: "created",
         draftId: created.id,
         draftNumber: created.number,
@@ -534,6 +534,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         applies,
         ...pinned(targets),
       };
+      return retargeting ? { output, metadata: { targetChanged: true } } : output;
     }
     if (resolved.kind === "matched") {
       if (resolved.draft.id === thread.draftId) {
@@ -584,14 +585,16 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         workId: placed.workId,
         draftId: resolved.draft.id,
       });
-      return {
+      const retargeting = applies === "retarget_reply" && targets.next !== null;
+      const output = {
         outcome: "switched",
         draftId: resolved.draft.id,
         draftNumber: resolved.draft.number,
         targetLabel: resolved.draftLabel,
-        applies,
+        applies: applies === "retarget_reply" && targets.next === null ? "immediate" : applies,
         ...pinned(targets),
       };
+      return retargeting ? { output, metadata: { targetChanged: true } } : output;
     }
     const targets = await resolveReplyTargets(deps, thread, ctx);
     if (resolved.kind === "ambiguous") {

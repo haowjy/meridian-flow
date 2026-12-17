@@ -21,6 +21,7 @@ import type { ComputedModelCost } from "../../costing/pricing.js";
 import type { CommandResolver } from "../../ports/command-resolver.js";
 import type { ChatLease, SandboxHost } from "../../sandbox/sandbox-host.js";
 import { formatFlowToolReceipt, toCanonicalTurns } from "../canonical-history.js";
+import { readTargetChangeHops } from "../controls/local-turn.js";
 import { resolvedEffort } from "../controls/thread-setup.js";
 import { LostRunError } from "../delivery/runtime-delivery.js";
 import type { OrchestratorDeps } from "../lifecycle/orchestrator.js";
@@ -28,9 +29,11 @@ import { abortTerminal, errorTerminal } from "../lifecycle/run-failure.js";
 import {
   type EffectiveModelRoute,
   type ResolveClaudeModelEndpoint,
+  readTurnPayer,
   resolveEffectiveModelRoute,
   runnerStartFor,
 } from "../lifecycle/runner-selection.js";
+import { MAX_TARGET_CHANGE_CONTINUATIONS } from "../ports.js";
 import {
   createPrefixCacheStateService,
   type PrefixCacheState,
@@ -66,6 +69,7 @@ export interface ClaudeHarnessDeps {
       threadId: ThreadId;
       turnId: TurnId;
       workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
+      writeTargetApplies?: import("../../tools/types.js").WriteTargetApplies;
     },
     ttlMs: number,
   ) => string;
@@ -128,12 +132,33 @@ export async function executeClaudeHarness(
   let currentTurn = initialTurn;
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos: deps.repos });
 
-  async function closeRun(cause: TerminalCause): Promise<Turn> {
+  const targetChangeHops = readTargetChangeHops(currentTurn.metadata);
+  const canRetargetReply =
+    thread.kind !== "subagent" && targetChangeHops < MAX_TARGET_CHANGE_CONTINUATIONS;
+
+  async function closeRun(cause: TerminalCause, continueOnTarget = false): Promise<Turn> {
+    const payer = readTurnPayer(currentTurn);
     const outcome = await deps.delivery.close({
       lease: input.lease,
       turnId: currentTurn.id,
       cause,
       localCancellation: () => (input.signal?.aborted ? abortTerminal(input.signal) : null),
+      ...(continueOnTarget
+        ? {
+            enqueueOnSuccess: {
+              intent: "control" as const,
+              provenance: { kind: "system" as const, source: "target_changed" },
+              body: {
+                kind: "target_changed" as const,
+                fromTurnId: currentTurn.id,
+                fromExecutionId: input.lease.executionId,
+                hops: targetChangeHops + 1,
+                ...(payer ? { payer } : {}),
+              },
+              idempotencyKey: `target-changed:${currentTurn.id}`,
+            },
+          }
+        : {}),
     });
     if (outcome.kind === "continue") throw new Error("Terminal close cannot continue");
     currentTurn = outcome.completion.turn;
@@ -240,6 +265,7 @@ export async function executeClaudeHarness(
           threadId: input.threadId,
           turnId: currentTurn.id,
           ...(replyBinding ? { workBinding: replyBinding } : {}),
+          writeTargetApplies: canRetargetReply ? "retarget_reply" : "next_reply",
         },
         timeoutSeconds * 1000 + 60_000,
       );
@@ -282,8 +308,12 @@ export async function executeClaudeHarness(
     deps.agentPresence?.requested(input.threadId, { agentName: thread.agentName });
 
     let outcome: ClaudeRunOutcome | undefined;
+    let targetChangedExit = false;
+    let targetChangedAborted = false;
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      targetChangedExit = false;
+      targetChangedAborted = false;
       const inFlightTools = new Set<string>();
       const persistedToolCallIds = new Set<string>();
       const toolNameByCallId = new Map<string, string>();
@@ -346,6 +376,13 @@ export async function executeClaudeHarness(
           ...(isRecord(flowMeta?.metadata) ? { metadata: flowMeta.metadata as JsonObject } : {}),
         });
         blockSeq = persisted.nextSequence;
+        if (
+          canRetargetReply &&
+          isRecord(flowMeta?.metadata) &&
+          flowMeta.metadata.targetChanged === true
+        ) {
+          targetChangedExit = true;
+        }
       };
 
       const sink: RuntimeEventSink = {
@@ -360,6 +397,11 @@ export async function executeClaudeHarness(
               return;
             }
             case "tool.start": {
+              if (targetChangedExit) {
+                targetChangedAborted = true;
+                claudeAbort.abort();
+                return;
+              }
               const toolName = stripFlowMcpPrefix(event.name);
               toolNameByCallId.set(event.callId, toolName);
               inFlightTools.add(event.callId);
@@ -515,13 +557,19 @@ export async function executeClaudeHarness(
     if (outcome.status === "ok") {
       if (outcome.sessionId) lease.recordSession(outcome.sessionId);
       const finishReason = parseFinishReason(outcome.finishReason);
-      return await closeRun({
-        kind: "success",
-        finishReason,
-        ...(outcome.externalSessionRef ? { externalSessionRef: outcome.externalSessionRef } : {}),
-      });
+      return await closeRun(
+        {
+          kind: "success",
+          finishReason,
+          ...(outcome.externalSessionRef ? { externalSessionRef: outcome.externalSessionRef } : {}),
+        },
+        targetChangedExit,
+      );
     }
     if (outcome.status === "cancelled") {
+      if (targetChangedAborted && !input.signal?.aborted) {
+        return await closeRun({ kind: "success", finishReason: "end_turn" }, true);
+      }
       return await closeRun({ kind: "cancelled", reason: "cancelled" });
     }
     return await closeRun(
