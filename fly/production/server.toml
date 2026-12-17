@@ -13,6 +13,15 @@ kill_timeout = "20s"
   PORT = "4000"
   API_REPLICA_COUNT = "1"
 
+# Private Flycast service only (no public IPs; deploy with --no-public-ips).
+# force_https must stay false: Flycast is HTTP-only, including WebSocket upgrades.
+[http_service]
+  internal_port = 4000
+  force_https = false
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
 [checks.health]
   type = "http"
   port = 4000

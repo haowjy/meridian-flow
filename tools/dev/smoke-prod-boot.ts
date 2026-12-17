@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { APP_BOOT_ROUTES } from "./lib/app-boot-contract";
 import { reserveEphemeralPort, runAppBootSmoke } from "./lib/app-boot-smoke";
+import { buildServerImportGraph, checkAppSsrBundles } from "./lib/app-ssr-bundles";
 import { dropDatabaseForUrl, ensureDatabaseForUrl } from "./lib/dev-db";
 import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
 
@@ -32,6 +33,7 @@ const PROD_BOOT_ENV: NodeJS.ProcessEnv = {
   WORKOS_REDIRECT_URI: "https://app.prod-boot.invalid/api/auth/callback",
   SECRETS_SEALING_KEY: Buffer.alloc(32, "prod-boot-smoke-sealing-key").toString("base64"),
   FLOW_DEEPINFRA_API_KEY: "prod-boot-smoke-deepinfra-key-not-real",
+  FLOW_GITHUB_TOKEN: "prod-boot-smoke-github-token-not-real",
   NO_COLOR: "1",
   LIVE_TEST_MODEL: undefined,
 };
@@ -50,30 +52,14 @@ const serverEnv = (
 
 // A chunk cycle lets Node evaluate a chunk before the one it needs has run its top level ("__exportAll is not a function"), and booting reaches only startup's chunks, so walk every chunk's static imports
 function chunkCycles(serverDir: string): string[] {
-  const graph = new Map<string, string[]>();
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "node_modules") continue;
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (file.endsWith(".mjs")) {
-        const staticImports =
-          /^(?:import|export)\s[^"'\n]*?from\s*["'](\.[^"']+)["']|^import\s*["'](\.[^"']+)["']/gm;
-        const deps = [...readFileSync(file, "utf8").matchAll(staticImports)].map((m) =>
-          path.resolve(path.dirname(file), m[1] ?? m[2] ?? ""),
-        );
-        graph.set(file, deps);
-      }
-    }
-  };
-  walk(serverDir);
+  const graph = buildServerImportGraph(serverDir);
 
   const cycles: string[] = [];
   const state = new Map<string, "open" | "done">();
   const visit = (node: string, stack: string[]): void => {
     state.set(node, "open");
     stack.push(node);
-    for (const dep of graph.get(node) ?? []) {
+    for (const dep of graph.get(node)?.staticImports ?? []) {
       if (state.get(dep) === "open") {
         const cycle = stack.slice(stack.indexOf(dep)).map((f) => path.relative(serverDir, f));
         cycles.push(cycle.join(" -> "));
@@ -98,12 +84,36 @@ function waitForSuccess(child: ChildProcess, description: string): Promise<void>
 
 async function main(): Promise<void> {
   const repoRoot = resolveCurrentRepoRoot();
+  const ssrOnlyIdx = process.argv.indexOf("--ssr-bundles-only");
+  if (ssrOnlyIdx !== -1) {
+    const targetArg = process.argv[ssrOnlyIdx + 1];
+    const outputDir = path.resolve(
+      targetArg && !targetArg.startsWith("-") ? targetArg : path.join(repoRoot, "apps/app/.output"),
+    );
+    const result = await checkAppSsrBundles({
+      outputDir,
+      env: { ...inheritedEnv(), ...PROD_BOOT_ENV },
+    });
+    console.log(
+      `App SSR bundle import smoke passed (${result.chunkCount} chunks in ${result.durationMs}ms).`,
+    );
+    return;
+  }
+
   const build = spawn("pnpm", ["--filter", "@meridian/app", "build"], {
     cwd: repoRoot,
     env: { ...process.env, NO_COLOR: "1" },
     stdio: "inherit",
   });
   await waitForSuccess(build, "@meridian/app production build");
+
+  const ssrResult = await checkAppSsrBundles({
+    outputDir: path.join(repoRoot, "apps/app/.output"),
+    env: { ...inheritedEnv(), ...PROD_BOOT_ENV },
+  });
+  console.log(
+    `App SSR bundle import smoke passed (${ssrResult.chunkCount} chunks in ${ssrResult.durationMs}ms).`,
+  );
 
   await runAppBootSmoke({
     command: "pnpm",

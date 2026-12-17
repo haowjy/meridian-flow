@@ -135,10 +135,16 @@ Import, dependency, baseline and Update behavior lives in
   inverse. An emptied folder's Trash ID restores the tree it removed.
 - The account and Space reviews plan independently but share in-flight GitHub
   reads on the same fetch budget, so one Check charges each read once.
-- Fetch cache keys must include credential scope and the reviewed revision; a shared budget
-  covers downloads and inflation across dependencies. Never send GitHub API
-  credentials to codeload or another host, and never let rejected paths or links
-  become files. See [package-fetch probes](qa/package-fetch.md).
+- Public GitHub trees persist permanently in `package_trees`, `package_source_trees`, and
+  the object store, keyed by lowercase `owner/repo`, commit SHA, and subpath without credential
+  scope: `codeload.github.com` stays strictly unauthenticated, and private repos must never enter
+  these public tables. Write the `.tar.gz` object before `package_trees`, and `package_trees`
+  before `package_source_trees`; never delete rows or objects. Store failures fall back to
+  upstream without refusing an import (`FetchBudgetError` still propagates, and negative results
+  are never stored). A shared budget covers
+  downloads and inflation across dependencies; never send GitHub API credentials to codeload or
+  another host, and never let rejected paths or links become files. See
+  [package-fetch probes](qa/package-fetch.md).
 - Folder picks travel as ZIPs so local folders and archives share one path
   validator, archive reader, and import plan. ZIPs are bounded before parsing
   multipart, and accepted entries count against the same budget as dependency
@@ -189,15 +195,28 @@ Import, dependency, baseline and Update behavior lives in
   retry per request would spend the GitHub rate limit every Import shares.
   A chat with No Agent does not depend on the grant.
 - Release checks run separately from the Agent files read and never write.
-  Notices and automatic signup grants share release lookups by repository and
-  credential scope: three hours after success, one hour after a failed lookup.
-  Untagged repositories check the default branch's head. Explicit Import and
-  Update resolve fresh releases without this cache. Both use the same version planner; when
-  the graph cannot settle, apply only the chosen import's own translated
-  files and keep the installed dependencies. Update with `dependenciesOnly`
-  keeps the package and installed dependencies at their current versions and
-  installs only missing dependencies as non-chosen dependencies.
+  Route every URL caller (Inspect, Import, Update, signup, `checkUpdates`) by lowercase
+  canonical ID (`github.com/<owner>/<repo>` or `packages.meridian-flow.com/<slug>`).
+  Active marketplace/mirror entries resolve latest version by highest semver (never
+  `published_at`) and root trees from the store with zero GitHub calls; archived packages and
+  yanked versions are hidden from new lookups but stay fetchable so retained installs keep
+  resolving. Non-empty subpaths on `packages.meridian-flow.com/<slug>` fail with
+  `path-not-found`. Every `github.com` tree, mirrored or not, is read through the stored
+  fetcher; a mirror costs no GitHub download only because the curated sync fetched its commit
+  through that same fetcher, which recorded the commit's tree. Wiring the publisher to the bare
+  GitHub fetcher would make every mirror install download from GitHub. `checkUpdates` covers only Flow-served packages (zero GitHub calls; skips unmirrored
+  GitHub imports). Explicit Import and Update use the same version planner; when the graph
+  cannot settle, apply only the chosen import's own translated files and keep the installed
+  dependencies. Update with `dependenciesOnly` keeps the package and installed dependencies at
+  their current versions and installs only missing dependencies as non-chosen dependencies.
 
+
+### Curated marketplace publishing
+
+- Every published marketplace version's tree must install with no hint: refuse multi-package
+  marketplace trees at publish/sync time rather than letting installs guess.
+- Manifest `[dependencies]` whose `canonicalPackageId` matches an existing curated package are refused at publish/sync time if Mars's `canonicalize_git_url` would treat the URL as a different source (for example, different path casing or extra path segments); uncurated GitHub dependencies warn only.
+- Admin routes return `404` when `FLOW_MARKETPLACE_ADMIN_TOKEN` is unset. Flow keeps curated packs at their newest semver tag itself, through the `curated-sync` recovery lane (at startup and every 30 minutes); several instances each run it, and publishing is idempotent. Failures emit error events without throwing.
 
 ### Agent models
 

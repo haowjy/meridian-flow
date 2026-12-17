@@ -1,20 +1,31 @@
 app = "meridian-flow-app-staging"
 primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "15s"
 
 [env]
   APP_ENV = "staging"
-  HOST = "::"
+  HOST = "127.0.0.1"
   PORT = "3000"
-  MERIDIAN_API_ORIGIN = "http://meridian-flow-server-staging.internal:4000"
+  INGRESS_PORT = "8080"
+  MERIDIAN_API_ORIGIN = "http://meridian-flow-server-staging.flycast"
 
-[checks.health]
-  type = "http"
-  port = 3000
-  path = "/healthz"
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+# TCP check rather than HTTP: Caddy rejects any request without X-Meridian-Origin-Auth with 403,
+# and the app entrypoint only starts Caddy once the local Node app accepts connections.
+[checks.ingress]
+  type = "tcp"
+  port = 8080
   interval = "15s"
   timeout = "5s"
-  grace_period = "15s"
+  grace_period = "20s"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  memory = "512mb"

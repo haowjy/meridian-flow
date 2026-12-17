@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import rootPackageJson from "../../../../package.json?raw";
-import caddyfile from "../../../../tools/deploy/ingress/Caddyfile?raw";
 import serverDockerfile from "../../../server/Dockerfile?raw";
+import caddyfile from "../../Caddyfile?raw";
 import appDockerfile from "../../Dockerfile?raw";
 import { API_ROUTE_OWNERSHIP } from "./api-route-ownership";
 

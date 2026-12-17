@@ -14,8 +14,6 @@ const WORKSPACE_SERVICES = [
   { name: "www", project: "@meridian/www" },
 ];
 
-const INGRESS_PREFIX = "tools/deploy/ingress/";
-
 // Files no service build reads. `.txt` is not here: apps/www/public ships robots.txt and llms.txt.
 // The tools/ and dot directories listed are owned by no workspace project and stay out of every image.
 const NON_DEPLOYED_RE =
@@ -25,7 +23,7 @@ function parseArgs(argv) {
   const opts = {
     head: "HEAD",
     base: "",
-    bases: { server: "", app: "", www: "", ingress: "" },
+    bases: { server: "", app: "", www: "" },
     all: false,
     json: false,
     githubOutput: "",
@@ -41,7 +39,6 @@ function parseArgs(argv) {
     else if (arg === "--server-base") opts.bases.server = next();
     else if (arg === "--app-base") opts.bases.app = next();
     else if (arg === "--www-base") opts.bases.www = next();
-    else if (arg === "--ingress-base") opts.bases.ingress = next();
     else if (arg === "--all") opts.all = true;
     else if (arg === "--json") opts.json = true;
     else if (arg === "--github-output") opts.githubOutput = next();
@@ -82,7 +79,7 @@ function planDeploy(opts) {
 
   if (opts.all) {
     const services = Object.fromEntries(
-      ["server", "app", "ingress", "www"].map((name) => [
+      ["server", "app", "www"].map((name) => [
         name,
         { deploy: true, base: null, release: headRelease, reason: "forced (--all)" },
       ]),
@@ -190,42 +187,12 @@ function planDeploy(opts) {
     }
   }
 
-  // Ingress is a Caddy config container with no workspace project; select by path.
-  const ingressBaseFull = resolveCommit(opts.bases.ingress);
-  if (!ingressBaseFull) {
-    services.ingress = {
-      deploy: true,
-      base: null,
-      release: headRelease,
-      reason: opts.bases.ingress ? `unknown base (${opts.bases.ingress})` : "no deployed release",
-    };
-  } else if (ingressBaseFull === headFull) {
-    const baseRelease = ingressBaseFull.slice(0, 12);
-    services.ingress = {
-      deploy: false,
-      base: baseRelease,
-      release: baseRelease,
-      reason: "already at head",
-    };
-  } else {
-    const baseRelease = ingressBaseFull.slice(0, 12);
-    const changed = getDiff(ingressBaseFull).some(
-      (file) => file.startsWith(INGRESS_PREFIX) || file === "fly/staging/ingress.toml",
-    );
-    services.ingress = {
-      deploy: changed,
-      base: baseRelease,
-      release: changed ? headRelease : baseRelease,
-      reason: changed ? "ingress inputs changed" : "unaffected",
-    };
-  }
-
   return { head: headRelease, services };
 }
 
 const opts = parseArgs(process.argv.slice(2));
 const plan = planDeploy(opts);
-const flyServices = ["server", "app", "ingress"].filter((name) => plan.services[name].deploy);
+const flyServices = ["server", "app"].filter((name) => plan.services[name].deploy);
 const any = flyServices.length > 0 || plan.services.www.deploy;
 
 if (opts.githubOutput) {
@@ -234,7 +201,6 @@ if (opts.githubOutput) {
     `has_fly=${flyServices.length > 0}`,
     `server=${plan.services.server.deploy}`,
     `app=${plan.services.app.deploy}`,
-    `ingress=${plan.services.ingress.deploy}`,
     `www=${plan.services.www.deploy}`,
     `any=${any}`,
     `server_release=${plan.services.server.release}`,
@@ -248,7 +214,7 @@ if (opts.json) {
   console.log(JSON.stringify({ ...plan, flyServices, any }, null, 2));
 } else {
   console.log(`Deploy plan for ${plan.head}:`);
-  for (const name of ["server", "app", "ingress", "www"]) {
+  for (const name of ["server", "app", "www"]) {
     const s = plan.services[name];
     console.log(
       `  ${name.padEnd(8)} ${s.deploy ? "DEPLOY" : "skip  "}  base=${s.base ?? "-"}  target=${s.release}  (${s.reason})`,

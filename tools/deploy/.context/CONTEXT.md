@@ -4,15 +4,21 @@
 
 - [staging smoke](../smoke-check.sh)
 - [deploy workflow](../../../.github/workflows/deploy.yml)
-- [public routes](../ingress/Caddyfile)
+- [public routes](../../../apps/app/Caddyfile)
 - [Fly configs](../../../fly/)
 
 Use the [runbook](../../../docs/deploy/runbook.md) to set up Fly.io apps and
 [deployment contract](../../../docs/deploy/README.md) before retaining data.
 
-- Fly app settings (`kill_timeout`, `release_command`, mounts, health checks, VM sizes, `.internal`
-  upstreams) live in `fly/<env>/<app>.toml`. Only `meridian-flow-ingress[-staging]` gets public
-  IPs; `app`, `server`, and `db` stay private on 6PN.
+- Three Fly apps per environment (`app`, `server`, `db`), each environment on its own private
+  network so staging cannot reach production's database. Only `app` gets public IPs; `server`
+  gets only a private Flycast IPv6 (deployed with `--no-public-ips`, `force_https = false` because
+  Flycast is HTTP-only including WebSockets); `db` has no IPs and stays on `.internal` so Postgres
+  `LISTEN` uses plain TCP and never auto-stops.
+- Caddy runs inside the `app` machine as its entry so there is no separate ingress app to deploy or
+  pay for. Node binds localhost only so callers cannot bypass Caddy; Caddy proxies server paths and
+  Node SSR calls `MERIDIAN_API_ORIGIN`, both pointing at the server's `.flycast` address so Fly's
+  proxy wakes an auto-stopped staging server.
 - A push to `main` deploys only the services whose inputs changed, so staging routinely runs mixed
   releases: smoke each origin against its own expected release. Smoke both the app redirect and
   Pages HTML with Access credentials, and check anonymous requests cannot reach either. `/healthz`,
@@ -24,19 +30,23 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up Fly.io apps and
   `fly/staging/<service>.toml` triggers only its own service; `fly/production/**` and `db.toml`
   never trigger staging app deploys.
 - Images are built once in GitHub Actions, pushed to `registry.fly.io`, and deployed by digest.
-  Production promotes staging's verified digest refs via manual dispatch behind the `production`
-  GitHub environment gate, never rebuilding from source.
+  Production promotes staging's verified refs via manual dispatch behind the `production` GitHub
+  environment gate, never rebuilding `server` or `app` from source (and verifies the live release
+  ids match).
 - A failed deploy must not advance that service's baseline release: `app`, `server`, and `www`
-  baselines come from live origins, and `ingress` records `MERIDIAN_RELEASE` on its running Fly
-  machine config atomically during `fly deploy`.
+  baselines are read from live origins.
 - The app and API must share one origin for WorkOS. Fly keeps `*.fly.dev` reachable while an app
-  has public IPs, so the ingress origin lock (`X-Meridian-Origin-Auth`) must fail closed
-  independently of Cloudflare Access. Overwrite `X-Meridian-Client-IP` from `CF-Connecting-IP` for
-  the public comment quota and keep the app private so callers can't forge it.
-- `server` runs a single machine (`--ha=false`, `API_REPLICA_COUNT=1`, no autostop) with
-  `kill_timeout = "20s"` (shutdown deadline is 12 s; Fly defaults to 5 s).
-- `db` runs `tools/postgres/Dockerfile` with `pg_data` mounted at `/var/lib/postgresql` and no CMD
-  override so `shared_preload_libraries=pg_bigm` and the WAL-G backup scheduler stay active.
+  has public IPs, so Caddy's origin lock (`X-Meridian-Origin-Auth`) must fail closed independently
+  of Cloudflare Access. Overwrite `X-Meridian-Client-IP` from `CF-Connecting-IP` for the public
+  comment quota.
+- `server` runs a single machine (`--ha=false`, `API_REPLICA_COUNT=1`) because live rooms are
+  in-memory; its kill timeout must stay above its graceful shutdown deadline so in-flight turns
+  drain cleanly.
+- `db` runs `tools/postgres/Dockerfile` with no CMD or entrypoint override so `pg_bigm` and the
+  WAL-G backup scheduler stay active, uses `SIGINT` (Postgres fast shutdown; `SIGTERM` waits for
+  pooled connections and hits the kill timeout), and keeps a long kill timeout so a shutdown
+  checkpoint or hung `wal-push` finishes before `SIGKILL`. Keep `db.toml` self-contained so it can
+  be deleted cleanly if Postgres moves to a managed host.
 
 ## Putting the landing page live
 

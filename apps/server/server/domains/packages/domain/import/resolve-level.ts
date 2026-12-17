@@ -23,6 +23,7 @@ import { latestRelease } from "./fetch-import.js";
 import { chosenImport, type ImportRecord, type ImportTaken } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { dependenciesOf, type LevelImport, reachableDependencies } from "./level-imports.js";
+import { canonicalHttpsUrl } from "./package-source.js";
 
 type Files = Record<string, string>;
 
@@ -47,9 +48,8 @@ type Resolved = SelectedRoot & { title: string; items?: ResolvedItem[] };
 type TreeNeed = Extract<Need, { kind: "tree" }>;
 type LevelResolution = { packages: Resolved[]; reachable?: Set<string> };
 
-const githubUrl = (url: string) => (url.startsWith("https://") ? url : `https://${url}`);
 const treeKey = (url: string, commit: string, path: string | null) =>
-  JSON.stringify([githubUrl(url), commit, path || null]);
+  JSON.stringify([canonicalHttpsUrl(url), commit, path || null]);
 
 function sameTree(taken: ImportTaken, row: ResolvedDependency) {
   const content = taken.content;
@@ -169,14 +169,14 @@ export async function resolveLevel({
     const uploaded = uploadUrl(entry);
     if (uploaded) {
       const commit = uploadCommit(entry);
-      uploads.set(githubUrl(uploaded), entry);
+      uploads.set(canonicalHttpsUrl(uploaded), entry);
       locked.set(entry.name, { url: uploaded, commit });
       localTrees.set(treeKey(uploaded, commit, null), files);
       return;
     }
     if (!url) return;
     locked.set(entry.name, { url, version, subpath, commit, plugin, content });
-    if (plugin) listingRepos.set(githubUrl(url), entry.name);
+    if (plugin) listingRepos.set(canonicalHttpsUrl(url), entry.name);
     if (plugin && !content) return;
     const tree = content ?? { url, commit, subpath };
     localTrees.set(treeKey(tree.url, tree.commit, tree.subpath ?? null), files);
@@ -193,7 +193,7 @@ export async function resolveLevel({
   const trees = new Map<string, FetchedTree>();
   const releases = new Map<string, ReturnType<typeof latestRelease>>();
   const releaseFor = (url: string) => {
-    const repo = githubUrl(url);
+    const repo = canonicalHttpsUrl(url);
     const existing = releases.get(repo);
     if (existing) return existing;
     const found = latestRelease(fetcher, repo, budget);
@@ -202,7 +202,7 @@ export async function resolveLevel({
   };
   const answer = async (need: Need): Promise<Answer> => {
     try {
-      const localRoot = uploads.get(githubUrl(need.url));
+      const localRoot = uploads.get(canonicalHttpsUrl(need.url));
       if (localRoot) {
         const commit = uploadCommit(localRoot);
         if (need.kind === "tags") return { need, tags: [] };
@@ -223,7 +223,7 @@ export async function resolveLevel({
       const at = treeKey(need.url, need.commit, need.path);
       // A listing and a root plugin can share a tree key. Answer with the listing
       // when Mars may need to locate a refreshed or previously unrecorded plugin.
-      const listing = listingRepos.get(githubUrl(need.url));
+      const listing = listingRepos.get(canonicalHttpsUrl(need.url));
       const local =
         need.path === null && listing && refresh.has(listing) ? undefined : localTrees.get(at);
       const baseline = local && (await local());
@@ -286,7 +286,7 @@ export async function resolveLevel({
   const rootEntry = ({ record, files }: SelectedRoot): DependencyEntry => ({
     url:
       record.url ??
-      (record.taken.url ? githubUrl(record.taken.url) : undefined) ??
+      (record.taken.url ? canonicalHttpsUrl(record.taken.url) : undefined) ??
       uploadUrl(record),
     subpath: record.subpath ?? record.taken.subpath,
     dialect: record.dialect,
@@ -369,7 +369,7 @@ export async function resolveLevel({
     const sources = await Promise.all(
       rows.map(async ([name, row]) => {
         if (name === record.name) return { name, files: focus.files };
-        const uploaded = uploads.get(githubUrl(row.url));
+        const uploaded = uploads.get(canonicalHttpsUrl(row.url));
         if (uploaded) return { name, files: held.get(name)?.files ?? {} };
         const prior = held.get(name);
         const lock = resolved.lock[name];
@@ -383,11 +383,16 @@ export async function resolveLevel({
         const plugin = current?.url && current.plugin;
         const from = plugin ? row : (row.content ?? row);
         const tree = await fetchAt(
-          { kind: "tree", url: githubUrl(from.url), commit: from.commit, path: from.subpath },
+          {
+            kind: "tree",
+            url: canonicalHttpsUrl(from.url),
+            commit: from.commit,
+            path: from.subpath,
+          },
           row.version,
         );
         const source = importSource(tree, {
-          url: githubUrl(from.url),
+          url: canonicalHttpsUrl(from.url),
           hint: current?.dialect ? { dialect: current.dialect } : plugin ? { plugin } : undefined,
         });
         return {

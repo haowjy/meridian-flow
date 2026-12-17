@@ -1,0 +1,46 @@
+[
+  {
+    "slug": "meridian-base",
+    "githubUrl": "https://github.com/haowjy/meridian-base",
+    "title": "Meridian Base",
+    "summary": "Core coordination agents and skills for exploration, knowledge maintenance, and session context.",
+    "description": "Shared execution, exploration, and knowledge-maintenance agents and runtime-independent skills used as a dependency by Meridian packs.",
+    "category": "tools",
+    "authorName": "Meridian",
+    "listed": false,
+    "sortOrder": 100
+  },
+  {
+    "slug": "writing-sync",
+    "githubUrl": "https://github.com/haowjy/writing-sync",
+    "title": "Writing Sync",
+    "summary": "Sync local Markdown drafts with external reading copies such as Google Docs.",
+    "description": "Destination sync skills for writing projects. Keeps selected local Markdown files in sync with Google Docs reading copies and brings edits back.",
+    "category": "tools",
+    "authorName": "Meridian",
+    "listed": false,
+    "sortOrder": 110
+  },
+  {
+    "slug": "ai-checker",
+    "githubUrl": "https://github.com/haowjy/ai-checker",
+    "title": "AI Checker",
+    "summary": "Static AI-cadence checker for Markdown drafts, flagging high-scoring paragraphs and phrases.",
+    "description": "Static AI-cadence checking skills for writing projects. Strips non-prose Markdown and reports the highest-scoring paragraphs with line numbers and flagged phrases.",
+    "category": "tools",
+    "authorName": "Meridian",
+    "listed": false,
+    "sortOrder": 120
+  },
+  {
+    "slug": "creative-writing-skills",
+    "githubUrl": "https://github.com/haowjy/creative-writing-skills",
+    "title": "Creative Writing",
+    "summary": "Creative writing partner, critique, continuity, and story knowledge-base agents and skills.",
+    "description": "Composable agents and skills for fiction projects. Muse talks through your story, drafts and revises in your voice, and coordinates critique, continuity, and reader-reaction passes while keeping your story knowledge base in sync.",
+    "category": "writing",
+    "authorName": "Meridian",
+    "listed": true,
+    "sortOrder": 10
+  }
+]

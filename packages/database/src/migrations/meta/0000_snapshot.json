@@ -7569,6 +7569,279 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.marketplace_package_versions": {
+      "name": "marketplace_package_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "package_id": {
+          "name": "package_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tree_digest": {
+          "name": "tree_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "items_summary": {
+          "name": "items_summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "release_notes": {
+          "name": "release_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "yanked_at": {
+          "name": "yanked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "marketplace_package_versions_pkg_rev_idx": {
+          "name": "marketplace_package_versions_pkg_rev_idx",
+          "columns": [
+            {
+              "expression": "package_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "revision",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "marketplace_package_versions_package_id_marketplace_packages_id_fk": {
+          "name": "marketplace_package_versions_package_id_marketplace_packages_id_fk",
+          "tableFrom": "marketplace_package_versions",
+          "tableTo": "marketplace_packages",
+          "columnsFrom": [
+            "package_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "marketplace_package_versions_tree_digest_package_trees_digest_fk": {
+          "name": "marketplace_package_versions_tree_digest_package_trees_digest_fk",
+          "tableFrom": "marketplace_package_versions",
+          "tableTo": "package_trees",
+          "columnsFrom": [
+            "tree_digest"
+          ],
+          "columnsTo": [
+            "digest"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "marketplace_package_versions_package_version": {
+          "name": "marketplace_package_versions_package_version",
+          "nullsNotDistinct": false,
+          "columns": [
+            "package_id",
+            "version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "marketplace_package_versions_revision_shape": {
+          "name": "marketplace_package_versions_revision_shape",
+          "value": "\"marketplace_package_versions\".\"revision\" ~ '^[0-9a-f]{40}$' OR \"marketplace_package_versions\".\"revision\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.marketplace_packages": {
+      "name": "marketplace_packages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "canonical_id": {
+          "name": "canonical_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_name": {
+          "name": "author_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "listed": {
+          "name": "listed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 100
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "marketplace_packages_discover_idx": {
+          "name": "marketplace_packages_discover_idx",
+          "columns": [
+            {
+              "expression": "sort_order",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "title",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"marketplace_packages\".\"listed\" = true AND \"marketplace_packages\".\"archived_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "marketplace_packages_slug_unique": {
+          "name": "marketplace_packages_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        },
+        "marketplace_packages_canonical_id_unique": {
+          "name": "marketplace_packages_canonical_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "canonical_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "marketplace_packages_slug_shape": {
+          "name": "marketplace_packages_slug_shape",
+          "value": "\"marketplace_packages\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{0,63}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.connected_apps": {
       "name": "connected_apps",
       "schema": "",
@@ -8471,6 +8744,184 @@
         "thread_shown_links_digest_valid": {
           "name": "thread_shown_links_digest_valid",
           "value": "\"thread_shown_links\".\"showing_digest\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.package_source_trees": {
+      "name": "package_source_trees",
+      "schema": "",
+      "columns": {
+        "source_kind": {
+          "name": "source_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_key": {
+          "name": "source_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subpath": {
+          "name": "subpath",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "tree_digest": {
+          "name": "tree_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fetched_at": {
+          "name": "fetched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "package_source_trees_tree_digest_idx": {
+          "name": "package_source_trees_tree_digest_idx",
+          "columns": [
+            {
+              "expression": "tree_digest",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "package_source_trees_tree_digest_package_trees_digest_fk": {
+          "name": "package_source_trees_tree_digest_package_trees_digest_fk",
+          "tableFrom": "package_source_trees",
+          "tableTo": "package_trees",
+          "columnsFrom": [
+            "tree_digest"
+          ],
+          "columnsTo": [
+            "digest"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "package_source_trees_source_kind_source_key_revision_subpath_pk": {
+          "name": "package_source_trees_source_kind_source_key_revision_subpath_pk",
+          "columns": [
+            "source_kind",
+            "source_key",
+            "revision",
+            "subpath"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "package_source_trees_source_kind_present": {
+          "name": "package_source_trees_source_kind_present",
+          "value": "\"package_source_trees\".\"source_kind\" <> ''"
+        },
+        "package_source_trees_source_key_present": {
+          "name": "package_source_trees_source_key_present",
+          "value": "\"package_source_trees\".\"source_key\" <> ''"
+        },
+        "package_source_trees_revision_present": {
+          "name": "package_source_trees_revision_present",
+          "value": "\"package_source_trees\".\"revision\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.package_trees": {
+      "name": "package_trees",
+      "schema": "",
+      "columns": {
+        "digest": {
+          "name": "digest",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "files": {
+          "name": "files",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dropped": {
+          "name": "dropped",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "file_count": {
+          "name": "file_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_bytes": {
+          "name": "total_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "archive_bytes": {
+          "name": "archive_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "package_trees_digest_hex": {
+          "name": "package_trees_digest_hex",
+          "value": "\"package_trees\".\"digest\" ~ '^[0-9a-f]{64}$'"
+        },
+        "package_trees_file_count_nonnegative": {
+          "name": "package_trees_file_count_nonnegative",
+          "value": "\"package_trees\".\"file_count\" >= 0"
+        },
+        "package_trees_total_bytes_nonnegative": {
+          "name": "package_trees_total_bytes_nonnegative",
+          "value": "\"package_trees\".\"total_bytes\" >= 0"
+        },
+        "package_trees_archive_bytes_nonnegative": {
+          "name": "package_trees_archive_bytes_nonnegative",
+          "value": "\"package_trees\".\"archive_bytes\" >= 0"
         }
       },
       "isRLSEnabled": false
