@@ -42,11 +42,7 @@ async function publicRequest<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function publicOutputItemUrl(
-  slugOrToken: string,
-  itemKey: string,
-  snapshotId?: string,
-): string {
+function publicOutputItemUrl(slugOrToken: string, itemKey: string, snapshotId?: string): string {
   const base = `${publicBase(slugOrToken)}/items/${encodeItemKeyPath(itemKey)}`;
   return snapshotId ? `${base}?snapshotId=${encodeURIComponent(snapshotId)}` : base;
 }
@@ -90,16 +86,6 @@ export function getPublicOutputItem(
       signal: options?.signal,
     },
   );
-}
-
-export function fetchPublicItemByUrl(
-  url: string,
-  options?: RequestOptions,
-): Promise<PublicOutputItem> {
-  return publicRequest<PublicOutputItem>(url, {
-    method: "GET",
-    signal: options?.signal,
-  });
 }
 
 export async function listPublicOutputComments(

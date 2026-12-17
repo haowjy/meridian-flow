@@ -6,7 +6,7 @@ import type { SnapshotDependencies } from "./snapshot-builder.js";
 import { createVideoBundles } from "./video-bundle.js";
 
 export { OUTPUT_COMMENT_ANCHOR_BYTES, OUTPUT_COMMENT_BODY_BYTES } from "./comments.js";
-export { hashOutputToken, outputNotFound } from "./publication.js";
+export { outputNotFound } from "./publication.js";
 export type { SnapshotDependencies } from "./snapshot-builder.js";
 
 export function createOutputs(

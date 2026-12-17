@@ -28,7 +28,6 @@
 | Snapshot | 快照 | 一次发布。 |
 | Output | 发布项 | 向读者、审阅者或玩家交付内容的对象。 |
 | Release | 版本 | 一次发布留下的快照。 |
-| Play Session | 游玩会话 | 网页游戏或角色扮演中一名玩家的状态。 |
 | Trash | 回收站 | |
 | Archive | 归档 | |
 | Member | 成员 | |
