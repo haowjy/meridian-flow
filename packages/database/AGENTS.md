@@ -51,6 +51,16 @@ database whose data is kept). Generation and CI checks behave according to wheth
     `set-not-null <table>.<column>`, `add-column-not-null <table>.<column>`).
   - Run `pnpm db:generate`, then `pnpm db:migrate` (or `pnpm db:reset` if your local
     dev database already ran an earlier version of the same unreleased tail).
+- **How many migrations a change adds:** usually one. A PR or integration branch that
+  changes the schema should end with a single migration, squashed before it merges, so
+  the history a release ships is short and readable; several are fine when there's a
+  reason, such as a data backfill that has to run between two schema steps. Generation
+  already gives this by default: every unreleased schema change, from every merged PR,
+  is regenerated into the one tail migration, so squashing is automatic until
+  `pnpm db:freeze`. Released migrations can't be regenerated or squashed. Generation
+  can't yet split one release into several migrations, and a release's custom SQL runs
+  after its generated DDL; until that exists, put a step that must follow a backfill in
+  the next release.
 - **Parallel branches:** Resolve conflicts in `src/schema/`, `src/functions/`, and
   `src/schema/sql/`, discard conflicts in generated migration files, and run
   `pnpm db:generate`. Never hand-merge generated SQL. A second `pnpm db:generate`
