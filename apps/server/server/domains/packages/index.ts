@@ -6,13 +6,22 @@ export {
 } from "./adapters/drizzle-agent-command-history.js";
 export { type AgentCommand, createAgentCommands } from "./adapters/drizzle-agent-commands.js";
 export { createDrizzleAgentRevisionStore } from "./adapters/drizzle-agent-revision-store.js";
+export {
+  createDrizzlePackageStore,
+  packageTreeObjectKey,
+} from "./adapters/drizzle-package-store.js";
 export { createWritingPackInstaller } from "./adapters/drizzle-writing-pack.js";
 export { createGithubPackageFetcher } from "./adapters/github-package-fetcher.js";
 export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
+export { createInMemoryPackageStore } from "./adapters/in-memory-package-store.js";
 export { reconcilePackageTrash } from "./adapters/package-trash.js";
+export {
+  decodePackageTreeArchive,
+  encodePackageTreeArchive,
+} from "./adapters/package-tree-archive.js";
 export { type PackageUpload, readUploadedPackage } from "./adapters/upload-package-archive.js";
 export { canStartChat, listedForSpawn } from "./domain/agent-invocation.js";
 export type { AgentModels, OfferedModel } from "./domain/agent-model.js";
@@ -26,7 +35,6 @@ export {
   type CatalogSkill,
   createBoundAgentCatalog,
 } from "./domain/bound-agent-catalog.js";
-export { createPackageFetchCache } from "./domain/cached-package-fetcher.js";
 export {
   type AgentSourceSnapshot,
   type CompiledAgentDefinition,
@@ -38,8 +46,18 @@ export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetc
 export { createPackageUpdateCheck } from "./domain/import/package-updates.js";
 export type { PackageAction } from "./domain/package-inverse.js";
 export { createPackageLevels } from "./domain/package-levels.js";
+export {
+  buildTreeManifest,
+  compareUtf8Bytes,
+  computeTreeDigest,
+} from "./domain/package-tree-digest.js";
 export { createPackageWorkspace, type PackageWorkspace } from "./domain/package-workspace.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
+export {
+  createStoredPackageFetcher,
+  type PackageStoreEvent,
+  type StoredPackageFetcherOptions,
+} from "./domain/stored-package-fetcher.js";
 export type { SkillFiles } from "./domain/types.js";
 export {
   type AgentLevelFiles,
@@ -63,3 +81,12 @@ export {
   type FetchRequest,
   type PackageFetcher,
 } from "./ports/package-fetcher.js";
+export type {
+  PackageStore,
+  PublicSourceKind,
+  SourceTreeLocator,
+  StoredDroppedEntry,
+  StoredTree,
+  StoredTreeFile,
+  StoredTreeSummary,
+} from "./ports/package-store.js";
