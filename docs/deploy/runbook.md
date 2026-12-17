@@ -269,6 +269,9 @@ production):
   `WORKOS_AUTHKIT_DOMAIN` (required for `/mcp` OAuth), and turn on client registration for MCP
   clients in AuthKit's configuration (Dynamic Client Registration, and Client ID Metadata
   Documents where offered): Claude Code registers itself there before the sign-in opens.
+  Also add `https://<host>/mcp` to the environment's allowed MCP resources (resource
+  indicators): AuthKit answers an authorize request for any other resource with `invalid_target`,
+  and the client gives up before the sign-in page opens. Changing `<host>` means updating this.
 - **Stripe**: test mode on staging, live mode on production. Follow the
   [Stripe webhook setup](./README.md#stripe-webhook) to bind Prices, create the endpoint on
   `https://<host>/api/billing/webhooks/stripe` (API version `2026-11-18.endive`), and set
