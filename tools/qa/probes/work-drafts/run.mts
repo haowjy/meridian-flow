@@ -95,21 +95,37 @@ try {
     (await setChatDraft(second.id)) === second.id,
     "setChatDraft names one of the Work's drafts",
   );
-  await drafts.remove({ ...work, draftId: second.id, userId: h.ids.user });
+  const undo = await drafts.remove({ ...work, draftId: second.id, userId: h.ids.user });
   check(
     !(await drafts.list(a.workId)).some((draft) => draft.id === second.id),
     "Delete draft lists the draft nowhere",
   );
-  check((await chatDraft(a.threadId)) === a.draftId, "a chat on a deleted draft names the default");
   check(
-    (await setChatDraft(second.id)) === a.draftId,
+    (await chatDraft(a.threadId)) === a.draftId,
+    "a chat on a deleted draft moves to the lowest-numbered draft left",
+  );
+  const stalePick = await threadWorks.setPlacement(a.threadId as ThreadId, h.ids.project, {
+    draftId: second.id,
+  });
+  check(
+    stalePick.draftId === a.draftId &&
+      !stalePick.reached &&
+      (await chatDraft(a.threadId)) === a.draftId,
     "setChatDraft does not name a deleted draft",
   );
-  const back = await drafts.restore({ ...work, draftId: second.id });
+  const back = await drafts.restore({ ...work, draftId: second.id, undo: undo ?? undefined });
   check(back?.id === second.id, "its Undo lists the draft again");
-  check((await chatDraft(a.threadId)) === a.draftId, "the Undo leaves the chat where it is");
+  check(
+    (await chatDraft(a.threadId)) === second.id,
+    "the Undo brings the chat back to the restored draft",
+  );
+  check(
+    (await drafts.restore({ ...work, draftId: second.id, undo: undo ?? undefined })) === null &&
+      (await chatDraft(a.threadId)) === second.id,
+    "a stale Undo changes nothing",
+  );
 
-  let named = 0;
+  let bad = 0;
   for (let round = 0; round < 25; round++) {
     await drafts.restore({ ...work, draftId: second.id });
     await raw`update threads set draft_id = ${a.draftId} where id = ${a.threadId}`;
@@ -117,14 +133,17 @@ try {
       setChatDraft(second.id),
       drafts.remove({ ...work, draftId: second.id, userId: h.ids.user }),
     ]);
-    const [row] = await raw<{ deleted: boolean }[]>`
-      select d.deleted_at is not null as deleted from threads t join drafts d on d.id = t.draft_id
+    const [row] = await raw<{ bad: boolean }[]>`
+      select t.draft_id is null or d.deleted_at is not null as bad
+      from threads t left join drafts d on d.id = t.draft_id
       where t.id = ${a.threadId}`;
-    if (row?.deleted) named++;
+    if (row?.bad) bad++;
   }
-  check(named === 0, "25 races of setChatDraft and Delete draft: no chat names a deleted draft", {
-    named,
-  });
+  check(
+    bad === 0,
+    "25 races of setChatDraft and Delete draft: no chat names a deleted draft or drops to Auto-apply",
+    { bad },
+  );
 
   const fork = await typeInFork(second.id, documentId, "Typed before the purge.");
   await rooms.flush(fork);

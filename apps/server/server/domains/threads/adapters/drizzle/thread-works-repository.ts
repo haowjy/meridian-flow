@@ -190,17 +190,29 @@ export function createDrizzleThreadWorksRepository(
               return { ...stays(draft.id, true), draft };
             }
 
-            const draftId = before.noWork
-              ? null
-              : await settleLivingWorkDraft(db, before.workId, selection.draftId);
-            if (draftId !== before.draftId) {
+            if (selection.draftId !== null) {
+              const living = before.noWork
+                ? null
+                : await settleLivingWorkDraft(db, before.workId, selection.draftId);
+              if (!living) return unchanged;
+              if (living !== before.draftId) {
+                await tx
+                  .update(schema.threads)
+                  .set({ draftId: living })
+                  .where(eq(schema.threads.id, threadId));
+                chatHints.publishChatRow(threadId);
+              }
+              return stays(living, true);
+            }
+
+            if (before.draftId !== null) {
               await tx
                 .update(schema.threads)
-                .set({ draftId })
+                .set({ draftId: null })
                 .where(eq(schema.threads.id, threadId));
               chatHints.publishChatRow(threadId);
             }
-            return stays(draftId, draftId === selection.draftId);
+            return stays(null, true);
           }
 
           const [target] = await tx
