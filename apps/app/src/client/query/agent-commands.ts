@@ -24,12 +24,12 @@ import type {
   DocumentSessionRegistryPort,
   RoomAcknowledgement,
 } from "@/core/editor/document-session-registry";
-import type { TreeDeletion } from "@/core/project-tree/tree-undo";
 import { agentFilesKey, invalidateAgentReads } from "./agent-files-cache";
 import { whenRead } from "./when-read";
 
 const PATHS = {
   agent_save: "/save",
+  agent_delete: "/delete",
   agent_revert: "/revert",
   agent_update: "/imports/update",
   agent_import: "/imports",
@@ -37,10 +37,11 @@ const PATHS = {
 } as const;
 
 export type AgentCommandKind = keyof typeof PATHS;
-export type AgentUndoneAction = "save" | "import" | "update" | "discard" | "restore";
+export type AgentUndoneAction = "save" | "import" | "update" | "discard" | "restore" | "delete";
 type Ref = { level: AgentsLevel; folder: string };
 type Request = {
   agent_save: Ref & { path?: string };
+  agent_delete: Pick<Ref, "folder">;
   agent_revert: Pick<RevertPackageRequest, "to" | "paths">;
   agent_update: Ref;
   agent_import: Omit<ImportCommandRequest, "level" | "projectId">;
@@ -103,28 +104,9 @@ function isAgentCommand(record: CommandRecord): record is AgentCommand {
 let sessionId: string | undefined;
 const isLocal = (record: AgentCommand) =>
   sessionId !== undefined && record.body.sessionId === sessionId;
-type TreeOffer = {
-  kind: "tree";
-  since: number;
-  ref: Ref;
-  projectId: string;
-  title: string;
-  undo(): void;
-  dismiss(): void;
-};
-type UndoOffer = TreeOffer | { kind: "command"; since: number; record: AgentCommand };
-type Offers = Readonly<Record<string, UndoOffer>>;
+type Offers = Readonly<Record<string, AgentCommand>>;
 const NO_OFFERS: Offers = {};
 const offersKey = (accountId: string) => ["agent-undo-offers", accountId] as const;
-
-export type PendingPackageDelete = {
-  ref: Ref;
-  projectId: string;
-  since: number;
-};
-type PendingDeletes = Readonly<Record<string, PendingPackageDelete>>;
-const NO_PENDING_DELETES: PendingDeletes = {};
-const pendingDeletesKey = (accountId: string) => ["agent-pending-deletes", accountId] as const;
 
 const chatUndoKey = (accountId: string, commandId?: string) =>
   ["agent-chat-undo", accountId, commandId] as const;
@@ -133,7 +115,7 @@ function updateOffer(
   client: QueryClient,
   accountId: string,
   lane: string,
-  update: (previous: UndoOffer | undefined) => UndoOffer | undefined,
+  update: (previous: AgentCommand | undefined) => AgentCommand | undefined,
 ) {
   client.setQueryData<Offers>(offersKey(accountId), (offers = NO_OFFERS) => {
     const next = update(offers[lane]);
@@ -142,62 +124,6 @@ function updateOffer(
     const { [lane]: _, ...rest } = offers;
     return rest;
   });
-}
-
-function updatePendingDelete(
-  client: QueryClient,
-  accountId: string,
-  lane: string,
-  update: (previous: PendingPackageDelete | undefined) => PendingPackageDelete | undefined,
-) {
-  client.setQueryData<PendingDeletes>(
-    pendingDeletesKey(accountId),
-    (pending = NO_PENDING_DELETES) => {
-      const next = update(pending[lane]);
-      if (next === pending[lane]) return pending;
-      if (next) return { ...pending, [lane]: next };
-      const { [lane]: _, ...rest } = pending;
-      return rest;
-    },
-  );
-}
-
-function clearTreeOffersFor(
-  client: QueryClient,
-  accountId: string,
-  projectId: string,
-  ref: Ref,
-  preview?: ImportPreview,
-) {
-  const lanes = new Set<string>([packageLane(ref, projectId)]);
-  if (preview) {
-    for (const pkg of preview.packages) {
-      lanes.add(packageLane({ level: ref.level, folder: pkg.folder }, projectId));
-    }
-  }
-  client.setQueryData<Offers>(offersKey(accountId), (offers = NO_OFFERS) => {
-    let next: Record<string, UndoOffer> | null = null;
-    for (const lane of lanes) {
-      if (offers[lane]?.kind === "tree") {
-        next ??= { ...offers };
-        delete next[lane];
-      }
-    }
-    return next ?? offers;
-  });
-  client.setQueryData<PendingDeletes>(
-    pendingDeletesKey(accountId),
-    (pending = NO_PENDING_DELETES) => {
-      let next: Record<string, PendingPackageDelete> | null = null;
-      for (const lane of lanes) {
-        if (pending[lane]) {
-          next ??= { ...pending };
-          delete next[lane];
-        }
-      }
-      return next ?? pending;
-    },
-  );
 }
 
 export function useChatSaveUndo(commandId: string | undefined, enabled: boolean) {
@@ -259,19 +185,10 @@ export function agentCommandDomain(
       const settled = (record: CommandRecord) => {
         if (!isAgentCommand(record)) return;
         if (isLocal(record) && record.state === "done") {
-          clearTreeOffersFor(
-            client,
-            accountId,
-            record.body.projectId,
-            record.body.ref,
-            record.body.preview,
-          );
           if (record.body.surface !== "chat")
             updateOffer(client, accountId, record.lanes[0], (previous) => {
-              if (previous && previous.since > record.since) return previous;
-              return canUndo(record.outcome?.result)
-                ? { kind: "command", since: record.since, record }
-                : undefined;
+              if (previous && previous.seq > record.seq) return previous;
+              return canUndo(record.outcome?.result) ? record : undefined;
             });
           else if (record.kind === "agent_undo")
             void client.invalidateQueries({
@@ -338,26 +255,6 @@ export const sameAgentPackage = (a: Ref, b: Ref) => a.level === b.level && a.fol
 
 const packageLane = (ref: Ref, projectId: string) =>
   `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
-
-export function usePendingPackageDeletes(projectId: string): readonly PendingPackageDelete[] {
-  const client = useQueryClient();
-  const accountId = useAccountId();
-  const { data: pendingDeletes } = useQuery({
-    queryKey: pendingDeletesKey(accountId),
-    queryFn: () =>
-      client.getQueryData<PendingDeletes>(pendingDeletesKey(accountId)) ?? NO_PENDING_DELETES,
-    initialData: NO_PENDING_DELETES,
-    enabled: false,
-    gcTime: Number.POSITIVE_INFINITY,
-  });
-  return useMemo(
-    () =>
-      Object.values(pendingDeletes).filter(
-        (entry) => entry.ref.level === "user" || entry.projectId === projectId,
-      ),
-    [pendingDeletes, projectId],
-  );
-}
 
 export function useAgentCommands(
   projectId: string,
@@ -429,56 +326,12 @@ export function useAgentCommands(
   function offerOn(lane: string) {
     const record = latest.get(lane);
     const offer = offers[lane];
-    if (offer?.kind === "tree") return !record || record.since <= offer.since ? offer : undefined;
-    return offer?.record.id === record?.id ? offer : undefined;
+    return offer?.id === record?.id ? offer : undefined;
   }
   return {
     records,
     receipts,
     undoOffer: (ref: Ref) => offerOn(packageLane(ref, projectId)),
-    treeOffers: Object.entries(offers).flatMap(([lane, offer]) =>
-      offer.kind === "tree" &&
-      (offer.ref.level === "user" || offer.projectId === projectId) &&
-      offerOn(lane)
-        ? [{ lane, offer }]
-        : [],
-    ),
-    rememberDelete(ref: Ref, title: string, deletion: TreeDeletion) {
-      const lane = packageLane(ref, projectId);
-      for (const r of records) {
-        if (r.lanes[0] === lane && r.state !== "sending") {
-          void driver?.dismiss(r.id).catch(report);
-        }
-      }
-      const since = Date.now();
-      const clearPendingDelete = () =>
-        updatePendingDelete(client, accountId, lane, (previous) =>
-          previous?.since === since ? undefined : previous,
-        );
-      const closeOffer = () =>
-        updateOffer(client, accountId, lane, (previous) =>
-          previous?.kind === "tree" && previous.dismiss === closeOffer ? undefined : previous,
-        );
-      const end = () => {
-        closeOffer();
-        clearPendingDelete();
-      };
-      const offer: TreeOffer = {
-        kind: "tree",
-        since,
-        ref,
-        projectId,
-        title,
-        undo: () => {
-          end();
-          deletion.undo();
-        },
-        dismiss: closeOffer,
-      };
-      updatePendingDelete(client, accountId, lane, () => ({ ref, projectId, since }));
-      updateOffer(client, accountId, lane, () => offer);
-      deletion.onEnd(end);
-    },
     record<K extends AgentCommandKind>(kind: K, ref: Ref, match?: (body: Request[K]) => boolean) {
       return commands.findLast(
         (r) =>
@@ -496,7 +349,6 @@ export function useAgentCommands(
       title?: string,
       preview?: ImportPreview,
     ) {
-      clearTreeOffersFor(client, accountId, projectId, ref, preview);
       return driver
         ?.submit(input(kind, ref, request, title, surface, { preview }))
         .catch((error) => {
@@ -505,7 +357,6 @@ export function useAgentCommands(
         });
     },
     undo(record: AgentCommand) {
-      clearTreeOffersFor(client, accountId, projectId, record.body.ref);
       const undoes: AgentUndoneAction | undefined =
         record.kind === "agent_save"
           ? "save"
@@ -517,7 +368,9 @@ export function useAgentCommands(
                 ? (record as AgentCommand<"agent_revert">).body.request.to === "saved"
                   ? "discard"
                   : "restore"
-                : undefined;
+                : record.kind === "agent_delete"
+                  ? "delete"
+                  : undefined;
       const removes = removedByUndo(record);
       void driver
         ?.submit(
@@ -533,7 +386,6 @@ export function useAgentCommands(
         .catch(report);
     },
     saveAll(refs: readonly Ref[]) {
-      for (const ref of refs) clearTreeOffersFor(client, accountId, projectId, ref);
       void driver
         ?.submitMany(
           refs.map(({ level, folder }) => {
@@ -546,7 +398,7 @@ export function useAgentCommands(
     retry: (id: string) => void driver?.retry(id).catch(report),
     dismiss(record: AgentCommand) {
       updateOffer(client, accountId, record.lanes[0], (previous) =>
-        previous?.kind === "command" && previous.record.id === record.id ? undefined : previous,
+        previous?.id === record.id ? undefined : previous,
       );
       void driver?.dismiss(record.id).catch(report);
     },
@@ -720,7 +572,6 @@ export function projectAgentFiles(
   records: readonly AgentCommand[],
   readStartedAt: number,
   edit?: Ref & { path: string; since: number },
-  pendingDeletes: readonly PendingPackageDelete[] = [],
 ) {
   const importOverlays = records.filter((r) => isActiveImportOverlay(r, readStartedAt));
   if (!files && !importOverlays.length) return null;
@@ -730,9 +581,13 @@ export function projectAgentFiles(
       ? r.body.removes
       : [],
   );
-  const deleteRemovals = pendingDeletes
-    .filter((entry) => readStartedAt <= entry.since)
-    .map((entry) => entry.ref);
+  const deleteRemovals = records.flatMap((record) =>
+    record.kind === "agent_delete" &&
+    isActiveOverlayRecord(record, readStartedAt) &&
+    (record.state === "sending" || canUndo(record.outcome?.result))
+      ? [record.body.ref]
+      : [],
+  );
   const overlays = records.filter(
     (r) =>
       isActiveOverlayRecord(r, readStartedAt) &&

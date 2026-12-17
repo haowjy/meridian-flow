@@ -7,7 +7,7 @@ import {
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
 import type { SidebarSection } from "@/client/project-shell/store";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
-import type { DeleteStep, TreeDeletion } from "@/core/project-tree/tree-undo";
+import type { DeleteStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
 import type { EntryActions } from "./entry-actions";
@@ -38,10 +38,11 @@ export function ownRemovals(projection: TreeProjection | null, entry: EntryRef):
   );
 }
 
+type TreeDeletion = { undo(): void; onEnd(listener: () => void): void };
+
 export function runDelete(
   context: Omit<EntryContext, "actions">,
   requested: readonly (EntryRef & { name: string; actions: EntryActions })[],
-  onDeleted?: (deletion: TreeDeletion) => void,
 ): void {
   const { projectId, removal } = context;
   const held = requested.map((entry) => ({ entry, ...entry.actions.holding(entry.id) }));
@@ -92,8 +93,7 @@ export function runDelete(
         };
     },
   };
-  if (onDeleted) onDeleted(deletion);
-  else if (context.notice && (leaving || context.notice.at !== "tree"))
+  if (context.notice && (leaving || context.notice.at !== "tree"))
     shown = showDeleteNotice(
       context.notice,
       projectId,

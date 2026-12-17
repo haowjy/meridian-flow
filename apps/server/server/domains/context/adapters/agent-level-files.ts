@@ -1,6 +1,7 @@
 import { agentsFileOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { documents } from "@meridian/database/schema";
+import { childrenOf, LIVE, ROOT, userActor } from "@meridian/project-tree";
 import { inArray } from "drizzle-orm";
 import { chunks } from "../../../shared/chunks.js";
 import {
@@ -9,7 +10,7 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../../collab/index.js";
-import type { AgentLevelFiles, LevelFiles } from "../../packages/index.js";
+import type { AgentLevelFiles, LevelFiles, PackageFolderTrash } from "../../packages/index.js";
 import { createProjectContextDocumentStore } from "../context-document-store.js";
 import type { ContextDocument } from "../ports/context-document-store.js";
 import { type ApplyLevelFilesDeps, prepareLevelFiles } from "./apply-level-files.js";
@@ -23,7 +24,7 @@ export function createAgentLevelFiles(
   deps: ApplyLevelFilesDeps & {
     documentSync: Pick<CollabDomain, "hasBufferedLiveWrites">;
   },
-): AgentLevelFiles {
+): AgentLevelFiles & PackageFolderTrash {
   const texts = new Map<string, { version: bigint; text: string }>();
 
   async function versionsOf(ids: string[]): Promise<Map<string, bigint>> {
@@ -53,6 +54,43 @@ export function createAgentLevelFiles(
   }
 
   return {
+    async deleteFolder({ level, userId, projectId, folder }) {
+      const list =
+        level === "project"
+          ? { kind: "project" as const, projectId: projectId as string }
+          : { kind: "account" as const, userId };
+      const segments = [agentsRootOf(level).path, ...folder.slice(0, -1).split("/")];
+      const { result } = await deps.treeLists.submit({
+        lists: [list],
+        make: ([{ writer }]) => {
+          const view = writer.view(LIVE);
+          let parent = ROOT;
+          for (const segment of segments) {
+            const node = childrenOf(view, parent).find(
+              (node) => node.kind === "folder" && node.name === segment,
+            );
+            if (!node) return;
+            parent = node.id;
+          }
+          return writer.delete(LIVE, userActor(userId), parent).id;
+        },
+      });
+      return result;
+    },
+
+    async restoreFolder({ level, userId, projectId, deleteId }) {
+      const { result } = await deps.treeLists.submit({
+        lists: [
+          level === "project"
+            ? { kind: "project", projectId: projectId as string }
+            : { kind: "account", userId },
+        ],
+        make: ([{ writer }]) =>
+          writer.restoreEntry(LIVE, userActor(userId), deleteId) !== "unknown",
+      });
+      return result;
+    },
+
     prepareFiles: (input) => prepareLevelFiles(deps, input),
 
     read(input): Promise<LevelFiles> {

@@ -38,6 +38,8 @@ export {
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
 export { createPackageUpdateCheck } from "./domain/import/package-updates.js";
 export type { PackageAction } from "./domain/package-inverse.js";
+export { createPackageLevels } from "./domain/package-levels.js";
+export { createPackageWorkspace, type PackageWorkspace } from "./domain/package-workspace.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export type { SkillFiles } from "./domain/types.js";
 export {
@@ -47,6 +49,7 @@ export {
   type FileChanges,
   type LevelFiles,
   noLevelFiles,
+  type PackageFolderTrash,
 } from "./ports/agent-level-files.js";
 export type {
   AgentRevision,

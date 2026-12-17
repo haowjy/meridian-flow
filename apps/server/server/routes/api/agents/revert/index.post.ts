@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
     "agent_revert",
     commandId as CommandId,
     request,
-    async (write) => write(await auth.app.agentCatalog.prepareRevert(auth.user.userId, request)),
+    async (write) =>
+      write(await auth.app.packageWorkspace.prepareRevert(auth.user.userId, request)),
   );
 });

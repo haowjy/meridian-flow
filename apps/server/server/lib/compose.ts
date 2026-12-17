@@ -121,10 +121,13 @@ import {
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
+  createPackageLevels,
   createPackageUpdateCheck,
+  createPackageWorkspace,
   createWritingPackInstaller,
   type PackageAction,
   type PackageUpload,
+  type PackageWorkspace,
   readUploadedPackage,
   reconcilePackageTrash,
 } from "../domains/packages/index.js";
@@ -372,6 +375,7 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  packageWorkspace: PackageWorkspace;
   agentCommands: ReturnType<typeof createAgentCommands>;
   agentUploadStaging: ReturnType<typeof createAgentUploadStaging>;
   agentCommandHistory: ReturnType<typeof createAgentCommandHistory>;
@@ -832,13 +836,27 @@ export async function createProductionApp(input: {
         }));
       }
     });
-  const agentCatalog = createBoundAgentCatalog({
-    store: agentRevisions,
-    levelFiles: createAgentLevelFiles({ db, documentSync, treeLists }),
+  const levelFiles = createAgentLevelFiles({ db, documentSync, treeLists });
+  const levels = createPackageLevels({ store: agentRevisions, levelFiles });
+  const models = {
     modelFor: modelFor(gateway),
     offeredModels: offeredModelRows(gateway, flowBackedProviders),
-    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
-    modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
+    modelUnavailable: (model: string) =>
+      agentModelUnavailableReasons(gateway, model, flowBackedProviders),
+  };
+  const modelsForUser = (userId: string) => modelAvailability.forUser(userId as UserId);
+  const agentCatalog = createBoundAgentCatalog({
+    ...models,
+    modelsForUser,
+    levels,
+    store: agentRevisions,
+  });
+  const packageWorkspace = createPackageWorkspace({
+    models,
+    modelsForUser,
+    levels,
+    levelFiles,
+    store: agentRevisions,
   });
   const cachePackageFetches = createPackageFetchCache();
   const { checkPackageUpdates, withCachedRelease } = createPackageUpdateCheck();
@@ -879,7 +897,7 @@ export async function createProductionApp(input: {
     ),
     fetcher = packageFetcherFor(userId),
   ) =>
-    agentCatalog.importPackage({
+    packageWorkspace.importPackage({
       fetcher,
       userId,
       request,
@@ -888,7 +906,7 @@ export async function createProductionApp(input: {
     });
   const agentImports: AppServices["agentImports"] = {
     async checkUpdates(userId, projectId) {
-      const { packages } = await agentCatalog.files(userId, { projectId });
+      const { packages } = await packageWorkspace.files(userId, { projectId });
       return checkPackageUpdates(
         packageFetcherFor(userId),
         githubCredentialFor(userId).key,
@@ -896,7 +914,7 @@ export async function createProductionApp(input: {
       );
     },
     inspect: (userId, request, upload, canEditSpace) =>
-      agentCatalog.inspectImport({
+      packageWorkspace.inspectImport({
         canEditSpace,
         fetcher: packageFetcherFor(userId),
         userId,
@@ -906,7 +924,7 @@ export async function createProductionApp(input: {
     import: (userId, request, upload, runWrite) =>
       importAgentPackage(userId, request, upload, runWrite),
     update: (userId, request, runWrite) =>
-      agentCatalog.updateImport({
+      packageWorkspace.updateImport({
         userId,
         request,
         fetcher: packageFetcherFor(userId),
@@ -923,7 +941,8 @@ export async function createProductionApp(input: {
         undefined,
         withCachedRelease(packageFetcherFor(userId), githubCredentialFor(userId).key),
       );
-      if (inverse?.publication) agentFilesHint(userId as UserId, request.projectId, request.level);
+      if (inverse && "publication" in inverse && inverse.publication)
+        agentFilesHint(userId as UserId, request.projectId, request.level);
       return response;
     },
     onFailure: (userId, error, code) =>
@@ -1249,7 +1268,7 @@ export async function createProductionApp(input: {
     documentRemovals,
     chatUploads,
     documentTrash,
-    agentCatalog,
+    packageWorkspace,
     agentCommands,
   };
   const asks = createAskService({
@@ -1656,10 +1675,11 @@ export async function createProductionApp(input: {
     workContext,
     billing,
     agentRevisions,
-    agentCatalog,
+    packageWorkspace,
     agentCommands,
+    agentCatalog,
     agentUploadStaging: createAgentUploadStaging(objectStore),
-    agentCommandHistory: createAgentCommandHistory(db, agentCatalog),
+    agentCommandHistory: createAgentCommandHistory(db, packageWorkspace),
     previewThreadSwap: (thread, candidate, actorId) => {
       const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
       const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;

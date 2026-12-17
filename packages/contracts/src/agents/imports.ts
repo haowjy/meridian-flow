@@ -192,7 +192,7 @@ export type InspectImportResponse = z.infer<typeof inspectImportResponseSchema>;
 export type ImportPackageRequest = z.infer<typeof importPackageRequestSchema>;
 export type ImportPackageResponse = z.infer<typeof importPackageResponseSchema>;
 
-export const updateImportRequestSchema = z
+export const packageFolderRequestSchema = z
   .strictObject({
     level: agentsLevelSchema,
     projectId: agentsProjectIdSchema.optional(),
@@ -200,7 +200,7 @@ export const updateImportRequestSchema = z
   })
   .refine(({ level, projectId }) => level !== "project" || projectId !== undefined, {
     path: ["projectId"],
-    message: "A project update needs a projectId",
+    message: "A project package needs a projectId",
   });
 
 export const agentPackageUpdatesSchema = z.array(
@@ -221,7 +221,7 @@ export const upstreamFileResponseSchema = z.object({
   version: z.string().nullable(),
 });
 
-export type UpdateImportRequest = z.infer<typeof updateImportRequestSchema>;
+export type UpdateImportRequest = z.infer<typeof packageFolderRequestSchema>;
 export type UpdateImportResponse = z.infer<typeof updateImportResponseSchema>;
 export type UpstreamFileResponse = z.infer<typeof upstreamFileResponseSchema>;
 

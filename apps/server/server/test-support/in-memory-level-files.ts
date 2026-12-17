@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentsLevel } from "@meridian/contracts/agents";
 import { mergeCodeText } from "../domains/collab/domain/code-merge.js";
-import type { AgentLevelFiles, FileChange } from "../domains/packages/index.js";
+import type { AgentLevelFiles, FileChange, PackageFolderTrash } from "../domains/packages/index.js";
 
-export interface InMemoryLevelFiles extends AgentLevelFiles {
+export interface InMemoryLevelFiles extends AgentLevelFiles, PackageFolderTrash {
   write(level: AgentsLevel, path: string, text: string): void;
   remove(level: AgentsLevel, path: string): void;
 }
@@ -25,6 +25,12 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
   };
 
   return {
+    async deleteFolder() {
+      throw new Error("Folder Delete needs a tree-backed fixture");
+    },
+    async restoreFolder() {
+      throw new Error("Folder Undo needs a tree-backed fixture");
+    },
     async read({ level }) {
       return {
         files: Object.fromEntries(levels[level]),

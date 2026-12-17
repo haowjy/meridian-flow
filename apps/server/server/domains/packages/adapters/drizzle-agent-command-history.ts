@@ -6,13 +6,14 @@ import { and, eq } from "drizzle-orm";
 import { createCommandStore } from "../../../shared/commands/drizzle-commands.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { PackageAction } from "../domain/package-inverse.js";
-import type { PackageSaver } from "../domain/save-packages.js";
+import type { PackageWorkspace } from "../domain/package-workspace.js";
 import type { StoredAgentCommand } from "./drizzle-agent-commands.js";
 
 export type StoredPackageAction = StoredAgentCommand<PackageAction<object>>;
 
 export const isPackageAction = (kind: string) =>
   kind === "agent_save" ||
+  kind === "agent_delete" ||
   kind === "agent_revert" ||
   kind === "agent_import" ||
   kind === "agent_update";
@@ -21,7 +22,10 @@ export function publicPackageAction<R extends object>({ response, inverse }: Pac
   return { ...response, undoable: inverse !== undefined };
 }
 
-export function createAgentCommandHistory(db: Database, saver: Pick<PackageSaver, "undoPackage">) {
+export function createAgentCommandHistory(
+  db: Database,
+  workspace: Pick<PackageWorkspace, "undoPackage">,
+) {
   const store = createCommandStore(db);
   async function read(
     accountId: UserId,
@@ -46,7 +50,7 @@ export function createAgentCommandHistory(db: Database, saver: Pick<PackageSaver
       const original = await read(accountId, commandId);
       if (!original?.result.inverse) return { changed: 0, kept: 0 };
       const { inverse, ...consumed } = original.result;
-      const result = await saver.undoPackage(accountId, original.scope, inverse);
+      const result = await workspace.undoPackage(accountId, original.scope, inverse);
       await currentDrizzleDb(db)
         .update(commands)
         .set({

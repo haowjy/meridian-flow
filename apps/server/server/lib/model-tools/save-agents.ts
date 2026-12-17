@@ -100,7 +100,7 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
 const SAVE_NAMESPACE = "807ac796-d144-4b27-b1f3-cdb8a9c05c25";
 
 export function createSaveAgentsRegistration(
-  deps: Pick<ToolWiringDeps, "threads" | "agentCatalog" | "agentCommands">,
+  deps: Pick<ToolWiringDeps, "threads" | "packageWorkspace" | "agentCommands">,
 ): ToolRegistration {
   return {
     source: "core",
@@ -166,9 +166,9 @@ export function createSaveAgentsRegistration(
             JSON.stringify([ctx.threadId, ctx.turnId, callId, ref.level, ref.folder]),
           ) as CommandId;
           const action = await deps.agentCommands<
-            Awaited<ReturnType<typeof deps.agentCatalog.savePackage>>
+            Awaited<ReturnType<typeof deps.packageWorkspace.savePackage>>
           >({ accountId: thread.userId, commandId, scope, kind: "agent_save", body }, (write) =>
-            write(() => deps.agentCatalog.savePackage(thread.userId, body)),
+            write(() => deps.packageWorkspace.savePackage(thread.userId, body)),
           );
           for (const outcome of action.response.outcomes)
             outcomes.push(

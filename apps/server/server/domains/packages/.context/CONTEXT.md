@@ -5,12 +5,15 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [compile boundary](../domain/compile-package.ts)
+- [package workspace](../domain/package-workspace.ts)
 - [bound selection](../domain/bound-agent-catalog.ts)
 - [retained revisions](../adapters/drizzle-agent-revision-store.ts)
 - [import contract](../domain/import/import-package.ts)
 
 This domain is the boundary between editable Mars files and saved Agent
-definitions that chats can bind. See [Agent definitions and availability][definitions].
+definitions that chats can bind. The catalog resolves only saved versions; the
+workspace owns Live reads, statuses, and package writes. Share the level
+reader so both interpret the same saves and retained sources. See [Agent definitions and availability][definitions].
 
 ## Compile and Save
 
@@ -166,7 +169,10 @@ Import, dependency, baseline and Update behavior lives in
   action. A chosen import stays unless explicitly deleted. The tree write
   unpublishes the entire group in the same transaction. A restore reverses only
   the publication still pointing at that Trash entry so later Saves stay put.
-  Existing chat bindings keep their retained revision.
+  Manager Delete records the root tree delete ID as its command inverse; no
+  separate publication rewrite is needed on Undo because the same tree entry
+  owns the attached dependency deletes and their publication pointers. Package
+  deletes never appear in writer Trash. Existing chat bindings keep their retained revision.
   Version commands instead reconcile only the paths they planned; their
   inverse must not trash a dependency file the writer changed later.
   The reviewed commit identifies exactly what the writer saw; the taken

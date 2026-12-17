@@ -9,9 +9,13 @@ import * as schema from "@meridian/database/schema";
 import postgres from "postgres";
 import { createDrizzleAgentRevisionStore } from "../../../../apps/server/server/domains/packages/adapters/drizzle-agent-revision-store.ts";
 import { resolveAgentConfiguration } from "../../../../apps/server/server/domains/packages/domain/agent-configuration.ts";
-import { createBoundAgentCatalog } from "../../../../apps/server/server/domains/packages/domain/bound-agent-catalog.ts";
 import { compilePackage } from "../../../../apps/server/server/domains/packages/domain/compile-package.ts";
 import { GRAMMAR_VERSION } from "../../../../apps/server/server/domains/packages/domain/mars.ts";
+import {
+  createBoundAgentCatalog,
+  createPackageLevels,
+  createPackageWorkspace,
+} from "../../../../apps/server/server/domains/packages/index.js";
 import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.ts";
 import { createInMemoryLevelFiles } from "../../../../apps/server/server/test-support/in-memory-level-files.ts";
 import {
@@ -58,12 +62,19 @@ const db = createDb(scratch.url, { max: 4 });
 const raw = postgres(scratch.url, { max: 1 });
 const store = createDrizzleAgentRevisionStore(db);
 const levels = createInMemoryLevelFiles();
-const catalog = createBoundAgentCatalog({
+const packageLevels = createPackageLevels({ store, levelFiles: levels });
+const models = {
   offeredModels: [],
-  store,
-  levelFiles: levels,
-  modelFor: (name) => name ?? "fixture-model",
+  modelFor: (name?: string) => name ?? "fixture-model",
   modelUnavailable: () => [],
+};
+const catalog = createBoundAgentCatalog({ ...models, store, levels: packageLevels });
+const workspace = createPackageWorkspace({
+  models,
+  modelsForUser: async () => models,
+  store,
+  levels: packageLevels,
+  levelFiles: levels,
 });
 
 const failures: string[] = [];
@@ -89,7 +100,7 @@ const savePackage = async (folder: string) => {
     response: {
       outcomes: [outcome],
     },
-  } = await catalog.savePackage(USER, { level: "user", folder });
+  } = await workspace.savePackage(USER, { level: "user", folder });
   assert.ok(outcome, "nothing to save");
   return outcome;
 };
@@ -277,7 +288,7 @@ try {
       const slug = `u${index}`;
       const name = publish(entry.files(slug));
       const outcome = await savePackage(`packages/${name}/`);
-      const files = await catalog.files(USER, {});
+      const files = await workspace.files(USER, {});
       const file = files.files.find((item) => item.slug === slug && item.level === "user");
       const status = files.packages.find(
         (item) => item.level === "user" && item.folder === `packages/${name}/`,
@@ -491,7 +502,7 @@ try {
       assert.equal(outcome.outcome, "saved");
       assert.deepEqual(outcome.kept, ["mars.toml"]);
       assert.equal((await resolved("mf1")).model, "edited-model");
-      const status = (await catalog.files(USER, {})).packages.find(
+      const status = (await workspace.files(USER, {})).packages.find(
         (item) => item.folder === `packages/${name}/`,
       );
       assert.equal(status?.state, "unsaved");
@@ -585,7 +596,7 @@ try {
       assert.deepEqual(kept.kept, ["agents/general.md"]);
       assert.deepEqual(kept.leftOut, []);
       assert.equal(kept.outcome, "unchanged");
-      const edited = await catalog.files(USER, {});
+      const edited = await workspace.files(USER, {});
       assert.equal(
         edited.packages.find((item) => item.level === "user" && !item.folder)?.state,
         "unsaved",
