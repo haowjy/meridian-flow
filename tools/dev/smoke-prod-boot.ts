@@ -1,10 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { APP_BOOT_ROUTES } from "./lib/app-boot-contract";
 import { reserveEphemeralPort, runAppBootSmoke } from "./lib/app-boot-smoke";
-import { checkAppSsrBundles } from "./lib/app-ssr-bundles";
+import { buildServerImportGraph, checkAppSsrBundles } from "./lib/app-ssr-bundles";
 import { dropDatabaseForUrl, ensureDatabaseForUrl } from "./lib/dev-db";
 import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
 
@@ -51,30 +51,14 @@ const serverEnv = (
 
 // A chunk cycle lets Node evaluate a chunk before the one it needs has run its top level ("__exportAll is not a function"), and booting reaches only startup's chunks, so walk every chunk's static imports
 function chunkCycles(serverDir: string): string[] {
-  const graph = new Map<string, string[]>();
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "node_modules") continue;
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (file.endsWith(".mjs")) {
-        const staticImports =
-          /^(?:import|export)\s[^"'\n]*?from\s*["'](\.[^"']+)["']|^import\s*["'](\.[^"']+)["']/gm;
-        const deps = [...readFileSync(file, "utf8").matchAll(staticImports)].map((m) =>
-          path.resolve(path.dirname(file), m[1] ?? m[2] ?? ""),
-        );
-        graph.set(file, deps);
-      }
-    }
-  };
-  walk(serverDir);
+  const graph = buildServerImportGraph(serverDir);
 
   const cycles: string[] = [];
   const state = new Map<string, "open" | "done">();
   const visit = (node: string, stack: string[]): void => {
     state.set(node, "open");
     stack.push(node);
-    for (const dep of graph.get(node) ?? []) {
+    for (const dep of graph.get(node)?.staticImports ?? []) {
       if (state.get(dep) === "open") {
         const cycle = stack.slice(stack.indexOf(dep)).map((f) => path.relative(serverDir, f));
         cycles.push(cycle.join(" -> "));

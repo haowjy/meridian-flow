@@ -6,11 +6,17 @@ import { fileURLToPath } from "node:url";
 export type CheckAppSsrBundlesOptions = {
   readonly outputDir: string;
   readonly env?: NodeJS.ProcessEnv;
+  readonly timeoutMs?: number;
 };
 
 export type CheckAppSsrBundlesResult = {
   readonly chunkCount: number;
   readonly durationMs: number;
+};
+
+export type ServerModuleEdges = {
+  readonly staticImports: readonly string[];
+  readonly dynamicImports: readonly string[];
 };
 
 type MissingImport = {
@@ -23,39 +29,56 @@ type ChildImportReport = {
   readonly failures: readonly { readonly file: string; readonly error: string }[];
 };
 
+const DEFAULT_IMPORT_TIMEOUT_MS = 60_000;
+
 const STATIC_IMPORT_RE =
   /(?:^|\n)\s*(?:import|export)\s+[^"'\n;]*?from\s*["'](\.[^"']+)["']|(?:^|\n)\s*import\s*["'](\.[^"']+)["']/g;
 const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g;
 
-function findRelativeImports(file: string): string[] {
+function readModuleEdges(file: string): ServerModuleEdges {
   const code = readFileSync(file, "utf8");
-  const specifiers = new Set<string>();
+  const staticSpecifiers = new Set<string>();
   for (const match of code.matchAll(STATIC_IMPORT_RE)) {
     const spec = match[1] ?? match[2];
-    if (spec) specifiers.add(spec);
+    if (spec) staticSpecifiers.add(spec);
   }
+  const dynamicSpecifiers = new Set<string>();
   for (const line of code.split("\n")) {
     if (/^\s*(?:\*|\/\/|\/\*)/.test(line) || line.includes("@typedef")) continue;
     for (const match of line.matchAll(DYNAMIC_IMPORT_RE)) {
       const spec = match[1];
-      if (spec) specifiers.add(spec);
+      if (spec) dynamicSpecifiers.add(spec);
     }
   }
-  return [...specifiers].map((spec) => path.resolve(path.dirname(file), spec));
+  const dir = path.dirname(file);
+  return {
+    staticImports: [...staticSpecifiers].map((spec) => path.resolve(dir, spec)),
+    dynamicImports: [...dynamicSpecifiers].map((spec) => path.resolve(dir, spec)),
+  };
 }
 
-function collectNonLibServerModules(serverDir: string): string[] {
-  const out: string[] = [];
+/**
+ * Walks all `.mjs` modules under a built `.output/server` directory (skipping
+ * `node_modules`) and maps each module to its resolved static and dynamic
+ * relative imports.
+ */
+export function buildServerImportGraph(serverDir: string): Map<string, ServerModuleEdges> {
+  const graph = new Map<string, ServerModuleEdges>();
+  const files: string[] = [];
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "node_modules" || entry.name === "_libs") continue;
+      if (entry.name === "node_modules") continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(fullPath);
-      else if (fullPath.endsWith(".mjs")) out.push(fullPath);
+      else if (fullPath.endsWith(".mjs")) files.push(fullPath);
     }
   };
   walk(serverDir);
-  return out.sort();
+  files.sort();
+  for (const file of files) {
+    graph.set(file, readModuleEdges(file));
+  }
+  return graph;
 }
 
 function collectReachableServerChunks(serverDir: string): {
@@ -67,6 +90,7 @@ function collectReachableServerChunks(serverDir: string): {
     throw new Error(`Built app server entry not found: ${entry}`);
   }
 
+  const graph = buildServerImportGraph(serverDir);
   const libsPrefix = `${path.join(serverDir, "_libs")}${path.sep}`;
   const visited = new Set<string>();
   const missing: MissingImport[] = [];
@@ -79,30 +103,35 @@ function collectReachableServerChunks(serverDir: string): {
       const next = queue.shift();
       if (!next) continue;
       if (visited.has(next.target)) continue;
-      if (!existsSync(next.target)) {
-        missing.push({
-          from: path.relative(serverDir, next.from),
-          target: path.relative(serverDir, next.target),
-        });
+      const edges = graph.get(next.target);
+      if (!edges) {
+        if (!existsSync(next.target)) {
+          missing.push({
+            from: path.relative(serverDir, next.from),
+            target: path.relative(serverDir, next.target),
+          });
+          continue;
+        }
+        visited.add(next.target);
         continue;
       }
       visited.add(next.target);
-      for (const dep of findRelativeImports(next.target)) {
+      for (const dep of [...edges.staticImports, ...edges.dynamicImports]) {
         if (!visited.has(dep)) queue.push({ from: next.target, target: dep });
       }
     }
   };
 
   drainQueue();
-  for (const mod of collectNonLibServerModules(serverDir)) {
-    if (!visited.has(mod)) {
+  for (const mod of graph.keys()) {
+    if (!mod.startsWith(libsPrefix) && !visited.has(mod)) {
       queue.push({ from: mod, target: mod });
       drainQueue();
     }
   }
 
   const chunksToImport = [...visited]
-    .filter((file) => file !== entry && !file.startsWith(libsPrefix))
+    .filter((file) => file !== entry && !file.startsWith(libsPrefix) && file.endsWith(".mjs"))
     .sort();
   return { chunksToImport, missing };
 }
@@ -115,6 +144,7 @@ import { pathToFileURL } from "node:url";
 const { serverDir, files } = JSON.parse(fs.readFileSync(0, "utf8"));
 const failures = [];
 for (const file of files) {
+  process.send({ importing: path.relative(serverDir, file) });
   try {
     await import(pathToFileURL(file).href);
   } catch (error) {
@@ -124,13 +154,14 @@ for (const file of files) {
     });
   }
 }
-process.send({ imported: files.length, failures });
+process.send({ imported: files.length, failures }, () => process.exit(0));
 `;
 
 function importChunksInChild(
   serverDir: string,
   files: readonly string[],
   env: NodeJS.ProcessEnv,
+  timeoutMs: number,
 ): Promise<ChildImportReport> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", CHILD_IMPORT_SCRIPT], {
@@ -141,6 +172,28 @@ function importChunksInChild(
     let stdout = "";
     let stderr = "";
     let report: ChildImportReport | undefined;
+    let currentFile: string | undefined;
+    let settled = false;
+
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      const detail = currentFile ? ` while importing ${currentFile}` : "";
+      const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
+      finish(() =>
+        reject(
+          new Error(
+            `SSR bundle import worker timed out after ${timeoutMs}ms${detail}.${output ? `\n${output}` : ""}`,
+          ),
+        ),
+      );
+    }, timeoutMs);
 
     child.stdout?.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
@@ -149,22 +202,32 @@ function importChunksInChild(
       stderr += chunk.toString();
     });
     child.on("message", (msg: unknown) => {
-      if (msg && typeof msg === "object" && "failures" in msg && "imported" in msg) {
+      if (!msg || typeof msg !== "object") return;
+      if ("importing" in msg && typeof msg.importing === "string") {
+        currentFile = msg.importing;
+        return;
+      }
+      if ("failures" in msg && "imported" in msg) {
         report = msg as ChildImportReport;
       }
     });
-    child.once("error", reject);
+    child.once("error", (error) => {
+      finish(() => reject(error));
+    });
     child.once("exit", (code, signal) => {
       if (code !== 0 || !report) {
         const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
-        reject(
-          new Error(
-            `SSR bundle import worker failed (code=${code}, signal=${signal}).${output ? `\n${output}` : ""}`,
+        finish(() =>
+          reject(
+            new Error(
+              `SSR bundle import worker failed (code=${code}, signal=${signal}).${output ? `\n${output}` : ""}`,
+            ),
           ),
         );
         return;
       }
-      resolve(report);
+      const finalReport = report;
+      finish(() => resolve(finalReport));
     });
 
     child.stdin?.end(JSON.stringify({ serverDir, files }));
@@ -191,7 +254,8 @@ export async function checkAppSsrBundles(
     NODE_ENV: "production",
     ...options.env,
   };
-  const report = await importChunksInChild(serverDir, chunksToImport, env);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_IMPORT_TIMEOUT_MS;
+  const report = await importChunksInChild(serverDir, chunksToImport, env, timeoutMs);
   if (report.failures.length > 0) {
     const lines = report.failures.map((f) => `  - ${f.file}: ${f.error}`);
     throw new Error(`App SSR bundle import check failed:\n${lines.join("\n")}`);
