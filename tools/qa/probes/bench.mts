@@ -95,14 +95,23 @@ export function press(key: string) {
   browser("press", key);
 }
 export async function run(
-  scenario: string,
-  version: number,
-  layouts: string[],
+  {
+    scenario,
+    version,
+    layouts,
+    server,
+  }: {
+    scenario: string;
+    version: number;
+    layouts: string[];
+    server: "dev" | "excluded";
+  },
   test: (size: number, layout: string) => Record<string, ReturnType<typeof measure>>,
 ) {
   verify();
   const others = listCheckoutPaths(root).filter((path) => path !== root && runningStack(path));
   if (others.length) console.warn("Other running stacks:", others);
+  if (os.loadavg()[0] > os.cpus().length / 2) console.warn("High load average:", os.loadavg());
   const host = os.hostname();
   const date = new Date().toISOString();
   const machine = {
@@ -146,7 +155,7 @@ export async function run(
             ...stats,
             ...stack.source,
             client: stack.clientBuild,
-            server: scenario === "open-chapter" ? "dev" : "excluded",
+            server,
             browserVersion,
             mode: ua.includes("Headless") ? "headless" : "headed",
             ...machine,

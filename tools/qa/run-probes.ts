@@ -6,9 +6,6 @@ import { fileURLToPath } from "node:url";
 import { loopbackOrigin } from "../dev/lib/dev-ports";
 import { requireRunningStack, runningStack } from "../dev/lib/dev-stack";
 
-const bench = (name: string) => existsSync(join(probesDir, name, "bench"));
-const timeoutMs = (name: string) =>
-  Number(process.env.PROBE_TIMEOUT_MS ?? (bench(name) ? 1_800_000 : 300_000));
 const TWO_EDITORS_DEFAULT_SEEDS = 20;
 const TWO_EDITORS_DEFAULT_STEPS = 400;
 const TWO_EDITORS_MAX_SLICES = 4;
@@ -16,6 +13,9 @@ const TWO_EDITORS_MAX_SLICES = 4;
 const probesDir = join(dirname(fileURLToPath(import.meta.url)), "probes");
 const checkout = join(probesDir, "../../..");
 const needsStack = (name: string) => existsSync(join(probesDir, name, "stack"));
+const bench = (name: string) => existsSync(join(probesDir, name, "bench"));
+const timeoutMs = (name: string) =>
+  Number(process.env.PROBE_TIMEOUT_MS ?? (bench(name) ? 1_800_000 : 300_000));
 const envFile = (name: string) => join(probesDir, name, "requires-env");
 const onDemand = (name: string) =>
   needsStack(name) || existsSync(envFile(name)) || existsSync(join(probesDir, name, "on-demand"));

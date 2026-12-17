@@ -109,6 +109,12 @@ source = "git"
 remote = "git@github.com:haowjy/docs.git"
 path = "personal/research/ux-references"
 
+# Benchmark timing history (TSV rows written by `pnpm test:probes <bench>`).
+[context.benchmarks]
+source = "git"
+remote = "git@github.com:haowjy/meridian-flow-docs.git"
+path = "benchmarks"
+
 # -- Workspace root examples -------------------------------------------------
 # Named workspace entries live in meridian.toml / meridian.local.toml.
 
@@ -118,8 +124,3 @@ path = "../"
 # managed by meridian — do not edit
 [project]
 id = "orange-channel-vale"
-
-[context.benchmarks]
-source = "git"
-remote = "git@github.com:haowjy/meridian-flow-docs.git"
-path = "benchmarks"
