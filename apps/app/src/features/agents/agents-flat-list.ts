@@ -175,7 +175,7 @@ function allUnique(values: readonly string[]): boolean {
 function assignCollisionLabels(rows: FlatAgentRow[]): void {
   const groups = new Map<string, FlatAgentRow[]>();
   for (const row of rows) {
-    const key = row.slug.toLowerCase();
+    const key = `${row.kind}:${row.slug.toLowerCase()}`;
     const list = groups.get(key);
     if (list) list.push(row);
     else groups.set(key, [row]);
