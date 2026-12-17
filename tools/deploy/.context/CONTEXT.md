@@ -28,7 +28,7 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
   must fail closed independently of Cloudflare Access. Overwrite the
   client-IP header for the public comment quota and keep the app private so
   callers can't forge it.
-- Pre-deploy can reset only [opted-in staging](../../../docs/deploy/runbook.md#3-service-variables).
+- Pre-deploy never resets a deployed database; a history mismatch fails the deploy.
   Require backup and schema readiness before retaining deployed data.
 
 ## Putting the landing page live

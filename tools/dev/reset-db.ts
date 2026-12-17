@@ -39,7 +39,7 @@ async function main(): Promise<void> {
     console.log(`▸ ${db.label} schema reset in "${resetDb}"`);
   }
 
-  console.log("▸ Installing database baseline…");
+  console.log("▸ Applying database migrations…");
   await prepareDevDatabases(repoRoot);
 }
 

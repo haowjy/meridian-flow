@@ -6019,6 +6019,21 @@
         }
       },
       "indexes": {
+        "works_created_by_user_idx": {
+          "name": "works_created_by_user_idx",
+          "columns": [
+            {
+              "expression": "created_by_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "works_project_updated_active": {
           "name": "works_project_updated_active",
           "columns": [
@@ -6386,6 +6401,22 @@
           ],
           "isUnique": false,
           "where": "\"document_edits\".\"command_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_edits_actor_user_idx": {
+          "name": "document_edits_actor_user_idx",
+          "columns": [
+            {
+              "expression": "actor_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"document_edits\".\"actor_user_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6895,6 +6926,21 @@
           "columns": [
             {
               "expression": "work_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "drafts_created_by": {
+          "name": "drafts_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
