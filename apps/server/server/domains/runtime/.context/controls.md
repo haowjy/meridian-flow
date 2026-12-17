@@ -12,11 +12,11 @@ See [transcript commands][commands] and [chat write target][mode].
 
 ## Queue order
 
-Only `compact` is queued as a writer-facing thread control (`ask_resolved` and
-`target_changed` are internal continuation controls). Messages beat ordinary
-commands; commands only run between replies. Manual compact needs a completed
-reply in the effective transcript (inherited replies count), but short or
-already summarized history is not a reason to skip an accepted compact.
+Only `compact` is queued as a writer-facing thread control (`ask_resolved` is an
+internal continuation control). Messages beat ordinary commands; commands only
+run between replies. Manual compact needs a completed reply in the effective
+transcript (inherited replies count), but short or already summarized history
+is not a reason to skip an accepted compact.
 
 ## Write target pinning and boundary yield
 
@@ -38,22 +38,26 @@ If the writer changes `threads.work_id` or `threads.draft_id` mid-reply:
 - Ending the reply on its pinned target keeps every write and its receipt on one
   side, so Undo never spans targets.
 
-If the AI itself changes `(workId, draftId)` in a primary chat reply (`work write_into`
-or `work switch` with a real target change, up to `MAX_TARGET_CHANGE_CONTINUATIONS`
-chained continuations without writer input):
-- The current reply ends at that tool call (skipping any remaining calls in the
-  same tool batch so none land on the old target) and atomically enqueues an
-  internal `target_changed` control row under the thread lock when closing with
-  `cause.kind === "success"`.
-- Release wake (`wakeIfRunnable`) immediately starts the next reply via
-  `run-start` on the new `(workId, draftId)`, emitting one writer-only
-  `write_target_switch` divider (when `draftId` changed) and one model workspace
-  update, with the full conversation and tool result in context.
-- Stop cancels both an in-flight continuation (`continuesWriterAnswer` in
-  `stop-rule.ts`) and any unclaimed `target_changed` control row.
-- No-change outcomes (`unchanged`, `not_found`, `no_work`, `archived`), external
-  MCP calls (`writeTargetApplies: "immediate"`), spawned subagent threads, and
-  calls past the continuation cap do not end the reply or enqueue a continuation.
+If the AI itself moves the target in a loop-run primary chat (`work write_into` or
+`work switch` whose result differs from this reply's `replyBinding`, not from the
+chat's stored target, so a writer's mid-reply pick that the AI then asks for
+counts):
+- The work tool returns `targetChangedTo` only when the loop set
+  `continuesInRun`; the loop skips the rest of the batch with non-error results,
+  so nothing after the change lands on the old target.
+- At the next boundary (`retarget` on `DeliveryBoundary`) the turn completes and a
+  successor assistant turn starts in the same run, pinned to the chat's live
+  target, with the writer-only divider (when `draftId` changed) and the model's
+  workspace update. It is the boundary compaction uses, so Stop, payer and
+  mid-run compaction need nothing extra; writer messages waiting at that
+  boundary join the successor, since it writes where the chat now does.
+- An `ask_user` in the same batch ends the run as usual; the answer resumes
+  through run start, which pins the live target.
+- No bound beyond the run's own: each change costs a model step, like any other
+  tool loop.
+- Hosted Claude runs every MCP call on its token's binding and can't honour a
+  mid-reply boundary, and subagents keep their reply whole, so both get "applies
+  from the next reply" text and no successor.
 
 [commands]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#only-history-rewriting-work-waits-between-replies
 [mode]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/write-mode.md
