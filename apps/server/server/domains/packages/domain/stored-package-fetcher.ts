@@ -12,8 +12,6 @@ import { parseGithubUrl } from "./import/github-source.js";
 import { normalizeSegments } from "./package-tree-digest.js";
 
 const SHA = /^[0-9a-f]{40}$/;
-const RELEASE_TTL_MS = 5 * 60 * 1000;
-const MAX_RELEASE_ENTRIES = 512;
 
 export type PackageStoreEvent = {
   name: "read.failed" | "write.failed";
@@ -57,75 +55,6 @@ function raceWithBudget<T>(promise: Promise<T>, budget: FetchBudget): Promise<T>
       },
     );
   });
-}
-
-/**
- * Caches `listTags` and `HEAD` per repository for five minutes, sharing one upstream call
- * between concurrent callers. Check and Import read through it; explicit Update does not.
- */
-export function cacheReleases(inner: PackageFetcher, now: () => number = Date.now): PackageFetcher {
-  const entries = new Map<string, { value: unknown; expiresAt: number }>();
-  const inFlight = new Map<string, Promise<{ value: unknown; downloadBytes: number }>>();
-
-  function remember(key: string, value: unknown): void {
-    entries.delete(key);
-    // Every entry lives the same TTL, so the first key is the one that expires soonest.
-    const oldest = entries.keys().next();
-    if (entries.size >= MAX_RELEASE_ENTRIES && !oldest.done) entries.delete(oldest.value);
-    entries.set(key, { value, expiresAt: now() + RELEASE_TTL_MS });
-  }
-
-  async function cached<T>(
-    key: string,
-    budget: FetchBudget,
-    load: (sharedBudget: FetchBudget) => Promise<T>,
-  ): Promise<T> {
-    const hit = entries.get(key);
-    if (hit && hit.expiresAt > now()) {
-      budget.checkTime();
-      return hit.value as T;
-    }
-    let pending = inFlight.get(key);
-    if (!pending) {
-      const sharedBudget = createFetchBudget();
-      const started = (async () => {
-        const value = await load(sharedBudget);
-        remember(key, value);
-        return { value: value as unknown, downloadBytes: sharedBudget.used().downloadBytes };
-      })().finally(() => {
-        if (inFlight.get(key) === started) inFlight.delete(key);
-      });
-      // Prevent unhandled rejection when every waiter aborts before upstream settles.
-      started.catch(() => {});
-      inFlight.set(key, started);
-      pending = started;
-    }
-    const result = await raceWithBudget(pending, budget);
-    budget.download(result.downloadBytes);
-    return result.value as T;
-  }
-
-  const repoKey = (url: string) => {
-    const { owner, repo } = parseGithubUrl(url);
-    return `${owner}/${repo}`.toLowerCase();
-  };
-
-  return {
-    resolveSubpath: (url, budget) => inner.resolveSubpath(url, budget),
-    async listTags(url, budget) {
-      const rows = await cached(`tags:${repoKey(url)}`, budget, (shared) =>
-        inner.listTags(url, shared),
-      );
-      return rows.map((row) => ({ ...row }));
-    },
-    resolveRef(url, ref, budget) {
-      if (ref !== "HEAD") return inner.resolveRef(url, ref, budget);
-      return cached(`head:${repoKey(url)}`, budget, (shared) =>
-        inner.resolveRef(url, "HEAD", shared),
-      );
-    },
-    fetchTree: (request, budget) => inner.fetchTree(request, budget),
-  };
 }
 
 export function createStoredPackageFetcher(options: StoredPackageFetcherOptions): PackageFetcher {

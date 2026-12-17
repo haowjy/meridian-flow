@@ -141,7 +141,7 @@ Import, dependency, baseline and Update behavior lives in
   these public tables. Write the `.tar.gz` object before `package_trees`, and `package_trees`
   before `package_source_trees`; never delete rows or objects. Store failures fall back to
   upstream without refusing an import (`FetchBudgetError` still propagates, and negative results
-  are never stored). Explicit Update reads `listTags` and `HEAD` fresh. A shared budget covers
+  are never stored). A shared budget covers
   downloads and inflation across dependencies; never send GitHub API credentials to codeload or
   another host, and never let rejected paths or links become files. See
   [package-fetch probes](qa/package-fetch.md).

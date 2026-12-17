@@ -37,7 +37,6 @@ export { createPackageSourceRouter } from "./domain/package-source-router.js";
 export { createPackageWorkspace, type PackageWorkspace } from "./domain/package-workspace.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export {
-  cacheReleases,
   createStoredPackageFetcher,
   type PackageStoreEvent,
 } from "./domain/stored-package-fetcher.js";

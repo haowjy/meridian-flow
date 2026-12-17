@@ -116,7 +116,6 @@ import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
   type CuratedPackageEntry,
-  cacheReleases,
   checkPackageUpdates,
   createAgentCommandHistory,
   createAgentCommands,
@@ -918,11 +917,6 @@ export async function createProductionApp(input: {
   const packageSourceRouter = createPackageSourceRouter({
     marketplace: marketplaceStore,
     store: packageStore,
-    github: cacheReleases(storedPackageFetcher),
-  });
-  const updatePackageSourceRouter = createPackageSourceRouter({
-    marketplace: marketplaceStore,
-    store: packageStore,
     github: storedPackageFetcher,
   });
   const marketplacePublisher = createMarketplacePublisher({
@@ -1001,7 +995,7 @@ export async function createProductionApp(input: {
       packageWorkspace.updateImport({
         userId,
         request,
-        fetcher: updatePackageSourceRouter,
+        fetcher: packageSourceRouter,
         runWrite,
       }),
   };
