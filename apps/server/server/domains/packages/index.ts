@@ -87,9 +87,9 @@ export {
 } from "./domain/seed-curated-packages.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
 export {
+  cacheReleases,
   createStoredPackageFetcher,
   type PackageStoreEvent,
-  type StoredPackageFetcherOptions,
 } from "./domain/stored-package-fetcher.js";
 export type { SkillFiles } from "./domain/types.js";
 export {

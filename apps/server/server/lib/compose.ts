@@ -118,6 +118,7 @@ import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
   type CuratedSeedEntry,
+  cacheReleases,
   checkPackageUpdates,
   createAgentCommandHistory,
   createAgentCommands,
@@ -137,7 +138,6 @@ import {
   type MarketplacePublisher,
   type MarketplaceStore,
   type PackageAction,
-  type PackageFetcher,
   type PackageStoreEvent,
   type PackageUpload,
   type PackageWorkspace,
@@ -906,27 +906,22 @@ export async function createProductionApp(input: {
     upstream: githubPackageFetcher,
     onEvent: emitPackageStoreEvent,
   });
-  const updatePackageFetcher: PackageFetcher = {
-    ...storedPackageFetcher,
-    listTags: (url, budget) => githubPackageFetcher.listTags(url, budget),
-    resolveRef: (url, ref, budget) => githubPackageFetcher.resolveRef(url, ref, budget),
-  };
   const marketplaceStore = createDrizzleMarketplaceStore(db);
   const packageSourceRouter = createPackageSourceRouter({
     marketplace: marketplaceStore,
     store: packageStore,
-    github: storedPackageFetcher,
+    github: cacheReleases(storedPackageFetcher),
   });
   const updatePackageSourceRouter = createPackageSourceRouter({
     marketplace: marketplaceStore,
     store: packageStore,
-    github: updatePackageFetcher,
+    github: storedPackageFetcher,
   });
   const marketplaceCatalog = createMarketplaceCatalog(marketplaceStore);
   const marketplacePublisher = createMarketplacePublisher({
     packageStore,
     marketplaceStore,
-    githubFetcher: updatePackageFetcher,
+    githubFetcher: storedPackageFetcher,
   });
   const marketplace: AppServices["marketplace"] = {
     adminToken: environment.FLOW_MARKETPLACE_ADMIN_TOKEN,

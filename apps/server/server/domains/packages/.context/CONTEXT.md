@@ -142,8 +142,8 @@ Import, dependency, baseline and Update behavior lives in
   public tables). `DrizzlePackageStore` queries `database` directly outside write-key
   transactions, writes the `.tar.gz` object before `package_trees` (and `package_trees` before
   `package_source_trees`), and never deletes rows or objects. `StoredPackageFetcher` shares its
-  single-flight map, 5-minute release TTL map (`listTags` and `HEAD` for Check/Import; bypassed
-  on explicit Update), and store LRU across requests; store failures emit `agent.package-store`
+  single-flight map and the store LRU across requests, and `cacheReleases` keeps `listTags` and
+  `HEAD` for 5 minutes for Check, Import and signup (explicit Update reads them fresh); store failures emit `agent.package-store`
   warnings and fall back without refusing an import (while `FetchBudgetError` propagates and
   negative results are never stored). A shared budget covers downloads and inflation across
   dependencies. Never send GitHub API credentials to codeload or another host, and never let

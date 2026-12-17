@@ -24,9 +24,7 @@ export type PackageStoreEvent = {
 export type StoredPackageFetcherOptions = {
   store: PackageStore;
   upstream: PackageFetcher;
-  cacheReleases?: boolean;
   onEvent?: (event: PackageStoreEvent) => void;
-  now?: () => number;
 };
 
 type SharedTreeResult = {
@@ -34,11 +32,6 @@ type SharedTreeResult = {
   downloadBytes: number;
   totalBytes: number;
   fileCount: number;
-};
-
-type SharedReleaseResult<T> = {
-  value: T;
-  downloadBytes: number;
 };
 
 function raceWithBudget<T>(promise: Promise<T>, budget: FetchBudget): Promise<T> {
@@ -66,90 +59,83 @@ function raceWithBudget<T>(promise: Promise<T>, budget: FetchBudget): Promise<T>
   });
 }
 
-function createReleaseCache<T>(now: () => number) {
-  const entries = new Map<string, { value: T; expiresAt: number }>();
-  const inFlight = new Map<string, Promise<SharedReleaseResult<T>>>();
+/**
+ * Caches `listTags` and `HEAD` per repository for five minutes, sharing one upstream call
+ * between concurrent callers. Check and Import read through it; explicit Update does not.
+ */
+export function cacheReleases(inner: PackageFetcher, now: () => number = Date.now): PackageFetcher {
+  const entries = new Map<string, { value: unknown; expiresAt: number }>();
+  const inFlight = new Map<string, Promise<{ value: unknown; downloadBytes: number }>>();
 
-  function set(key: string, value: T): void {
-    const currentTime = now();
-    if (entries.size >= MAX_RELEASE_ENTRIES) {
-      for (const [k, entry] of entries) {
-        if (entry.expiresAt <= currentTime) entries.delete(k);
-      }
-      while (entries.size >= MAX_RELEASE_ENTRIES) {
-        const oldest = entries.keys().next().value;
-        if (oldest === undefined) break;
-        entries.delete(oldest);
-      }
-    }
+  function remember(key: string, value: unknown): void {
     entries.delete(key);
-    entries.set(key, { value, expiresAt: currentTime + RELEASE_TTL_MS });
+    // Every entry lives the same TTL, so the first key is the one that expires soonest.
+    const oldest = entries.keys().next();
+    if (entries.size >= MAX_RELEASE_ENTRIES && !oldest.done) entries.delete(oldest.value);
+    entries.set(key, { value, expiresAt: now() + RELEASE_TTL_MS });
   }
 
-  async function getOrFetch(
+  async function cached<T>(
     key: string,
     budget: FetchBudget,
     load: (sharedBudget: FetchBudget) => Promise<T>,
   ): Promise<T> {
-    const cached = entries.get(key);
-    if (cached && cached.expiresAt > now()) {
+    const hit = entries.get(key);
+    if (hit && hit.expiresAt > now()) {
       budget.checkTime();
-      return cached.value;
+      return hit.value as T;
     }
-
     let pending = inFlight.get(key);
     if (!pending) {
       const sharedBudget = createFetchBudget();
-      pending = (async (): Promise<SharedReleaseResult<T>> => {
+      const started = (async () => {
         const value = await load(sharedBudget);
-        set(key, value);
-        return { value, downloadBytes: sharedBudget.used().downloadBytes };
+        remember(key, value);
+        return { value: value as unknown, downloadBytes: sharedBudget.used().downloadBytes };
       })().finally(() => {
-        if (inFlight.get(key) === pending) inFlight.delete(key);
+        if (inFlight.get(key) === started) inFlight.delete(key);
       });
       // Prevent unhandled rejection when every waiter aborts before upstream settles.
-      pending.catch(() => {});
-      inFlight.set(key, pending);
+      started.catch(() => {});
+      inFlight.set(key, started);
+      pending = started;
     }
-
     const result = await raceWithBudget(pending, budget);
     budget.download(result.downloadBytes);
-    return result.value;
+    return result.value as T;
   }
 
-  return { getOrFetch };
+  const repoKey = (url: string) => {
+    const { owner, repo } = parseGithubUrl(url);
+    return `${owner}/${repo}`.toLowerCase();
+  };
+
+  return {
+    resolveSubpath: (url, budget) => inner.resolveSubpath(url, budget),
+    async listTags(url, budget) {
+      const rows = await cached(`tags:${repoKey(url)}`, budget, (shared) =>
+        inner.listTags(url, shared),
+      );
+      return rows.map((row) => ({ ...row }));
+    },
+    resolveRef(url, ref, budget) {
+      if (ref !== "HEAD") return inner.resolveRef(url, ref, budget);
+      return cached(`head:${repoKey(url)}`, budget, (shared) =>
+        inner.resolveRef(url, "HEAD", shared),
+      );
+    },
+    fetchTree: (request, budget) => inner.fetchTree(request, budget),
+  };
 }
 
 export function createStoredPackageFetcher(options: StoredPackageFetcherOptions): PackageFetcher {
   const { store, upstream, onEvent } = options;
-  const cacheReleases = options.cacheReleases ?? true;
-  const now = options.now ?? Date.now;
-
   const inFlightTrees = new Map<string, Promise<SharedTreeResult>>();
-  const tagsCache = createReleaseCache<{ tag: string; commit: string }[]>(now);
-  const headCache = createReleaseCache<string>(now);
 
   return {
     resolveSubpath: (url, budget) => upstream.resolveSubpath(url, budget),
-
-    async listTags(url, budget) {
-      if (!cacheReleases) return upstream.listTags(url, budget);
-      const parsed = parseGithubUrl(url);
-      const key = `${parsed.owner}/${parsed.repo}`.toLowerCase();
-      const rows = await tagsCache.getOrFetch(key, budget, (sharedBudget) =>
-        upstream.listTags(url, sharedBudget),
-      );
-      return rows.map((row) => ({ ...row }));
-    },
-
-    async resolveRef(url, ref, budget) {
-      if (!cacheReleases || ref !== "HEAD") return upstream.resolveRef(url, ref, budget);
-      const parsed = parseGithubUrl(url);
-      const key = `${parsed.owner}/${parsed.repo}`.toLowerCase();
-      return headCache.getOrFetch(key, budget, (sharedBudget) =>
-        upstream.resolveRef(url, "HEAD", sharedBudget),
-      );
-    },
+    listTags: (url, budget) => upstream.listTags(url, budget),
+    resolveRef: (url, ref, budget) => upstream.resolveRef(url, ref, budget),
 
     async fetchTree(request: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
       const parsed = parseGithubUrl(request.url);
