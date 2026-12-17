@@ -7,17 +7,28 @@ digests by manual dispatch ([`deploy.yml`](../../.github/workflows/deploy.yml)).
 
 ```text
 browser ─▶ Cloudflare (SSL Full strict, adds X-Meridian-Origin-Auth; Access on staging)
-             └─▶ meridian-flow-ingress[-staging] (Caddy, only public app)
-                   ├─▶ meridian-flow-app[-staging].internal:3000     /, /api/auth/callback
-                   └─▶ meridian-flow-server[-staging].internal:4000  /api/*, /ws/*, /mcp, /.well-known/oauth-protected-resource*
-                         └─▶ meridian-flow-db[-staging].internal:5432  (Postgres 19 + pg_bigm + WAL-G → R2 backups bucket)
+             └─▶ meridian-flow-app[-staging] (only public app; Caddy on :8080)
+                   ├─▶ 127.0.0.1:3000                                     /, /api/auth/callback (Node SSR)
+                   └─▶ meridian-flow-server[-staging].flycast:80          /api/*, /ws/*, /mcp, /.well-known/oauth-protected-resource*
+                         └─▶ meridian-flow-db[-staging].internal:5432     (Postgres 19 + pg_bigm + WAL-G → R2 backups bucket)
 browser ─▶ Cloudflare Pages (www)
 browser, model providers ─▶ R2 uploads bucket (signed links the server issues)
 ```
 
-Only `meridian-flow-ingress[-staging]` gets public IP addresses. `app`, `server`, and `db` have
-no public IPs and are reachable only over Fly's 6PN private network (`.internal`). App configs
-live in [`fly/staging/`](../../fly/staging/) and [`fly/production/`](../../fly/production/).
+Three Fly machines per environment (`app`, `server`, `db`) on an environment-specific private
+network (`meridian-flow-staging` or `meridian-flow-production`), so staging cannot reach
+production's database:
+
+- Only `meridian-flow-app[-staging]` gets public IP addresses. Caddy runs inside the app machine as
+  its entry, enforces the origin lock, serves app routes from localhost (`127.0.0.1:3000`), and
+  proxies server routes to `meridian-flow-server[-staging].flycast`.
+- `meridian-flow-server[-staging]` has only a private Flycast IPv6 address (no public IPs). Both
+  Caddy and the app's SSR calls (`MERIDIAN_API_ORIGIN`) reach it at `.flycast`, so Fly's proxy
+  automatically wakes a stopped staging server on demand.
+- `meridian-flow-db[-staging]` has no IPs at all (`.internal:5432` only) and never auto-stops, so
+  WAL archiving, daily backups, and weekly restore drills keep running.
+
+App configs live in [`fly/staging/`](../../fly/staging/) and [`fly/production/`](../../fly/production/).
 
 Substitute `<env>` (`staging` or `production`), `<suffix>` (`-staging` for staging, empty for
 production), `<host>` (e.g. `staging.meridian-flow.com` or `studio.meridian-flow.com`), and
@@ -25,51 +36,62 @@ production), `<host>` (e.g. `staging.meridian-flow.com` or `studio.meridian-flow
 
 ## 1. Fly.io apps, volume, IPs, and certificate
 
-All apps live in Fly org `personal`, region `iad`.
+All apps live in Fly org `personal`, region `iad`, on an isolated private network per environment:
 
 ```bash
-for svc in db server app ingress; do
-  fly apps create "meridian-flow-${svc}<suffix>" --org personal
+for svc in db server app; do
+  fly apps create "meridian-flow-${svc}<suffix>" --org personal --network "meridian-flow-<env>"
 done
 ```
 
+Because the apps live on a custom private network (`meridian-flow-<env>`), always pass
+`--app <name>` when running `fly ssh console` or `fly proxy` (for example,
+`fly proxy 5432 --app meridian-flow-db-staging`); without `--app`, `fly proxy` defaults to the
+org's default network and cannot resolve apps on the custom network.
+
 ### Database volume
 
-Create one 10 GB volume in `iad` with daily snapshots retained for 5 days (Fly keeps the first
-10 GB of snapshots free; auto-extend is configured in `fly/<env>/db.toml`):
+Create one volume in `iad` with daily snapshots retained for 5 days (3 GB for staging, 10 GB for
+production; Fly keeps the first 10 GB of snapshots free, and auto-extend is configured in
+`fly/<env>/db.toml`):
 
 ```bash
+# Use --size 3 for staging, --size 10 for production.
 fly volumes create pg_data \
   --app "meridian-flow-db<suffix>" \
   --region iad \
-  --size 10 \
+  --size 3 \
   --snapshot-retention 5 \
   --yes
 ```
 
-### Public IPs and TLS certificate (ingress only)
+### Public IPs and TLS certificate (`app` only) and Flycast IP (`server` only)
 
-Allocate a shared IPv4 (free) and a dedicated IPv6 (free) on `ingress` only, then register the
-custom hostname:
+Allocate a shared IPv4 (free) and a dedicated IPv6 (free) on `app` only, register the custom
+hostname, and allocate a **private** Flycast IPv6 on `server` inside the environment's custom
+network:
 
 ```bash
-fly ips allocate-v4 --shared --app "meridian-flow-ingress<suffix>"
-fly ips allocate-v6 --app "meridian-flow-ingress<suffix>"
-fly certs add "<host>" --app "meridian-flow-ingress<suffix>"
-fly certs setup "<host>" --app "meridian-flow-ingress<suffix>"
+fly ips allocate-v4 --shared --app "meridian-flow-app<suffix>"
+fly ips allocate-v6 --app "meridian-flow-app<suffix>"
+fly certs add "<host>" --app "meridian-flow-app<suffix>"
+fly certs setup "<host>" --app "meridian-flow-app<suffix>"
+
+fly ips allocate-v6 --private --network "meridian-flow-<env>" --app "meridian-flow-server<suffix>"
 ```
 
 Note the IPv4, IPv6, and every validation record `fly certs setup` prints (the
 `_fly-ownership.<host>` TXT, and an `_acme-challenge.<host>` CNAME if it lists one) for step 4
-(Cloudflare DNS). Verify that `db`, `server`, and `app` have **no** public IPs:
+(Cloudflare DNS). Verify IP isolation:
 
 ```bash
-for svc in db server app; do
-  fly ips list --app "meridian-flow-${svc}<suffix>"
-done
+fly ips list --app "meridian-flow-db<suffix>"
+fly ips list --app "meridian-flow-server<suffix>"
 ```
 
-Each must print no allocated addresses.
+`db` must print no allocated addresses; `server` must print **only** its `private_v6` Flycast
+address (no public IPv4 or IPv6). CI always deploys `server` with `--no-public-ips` so flyctl
+never allocates public IPs for its `[http_service]`.
 
 ## 2. R2 buckets and Healthchecks.io
 
@@ -109,10 +131,10 @@ backups and a staging key cannot touch production:
 
 ## 3. Secrets per Fly app
 
-Non-secret configuration (`PORT`, `HOST=::`, `APP_ENV`, `.internal` upstreams, `POSTGRES_DB`,
-R2 SDK flags, `API_REPLICA_COUNT=1`, and staging's `DB_RESET_ON_BASELINE_CHANGE=1`) lives in
-`fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before the
-first deploy (so the first deploy boots with all secrets present).
+Non-secret configuration (`PORT`, `INGRESS_PORT`, `HOST`, `APP_ENV`, `.flycast` API origin,
+`POSTGRES_DB`, R2 SDK flags, `API_REPLICA_COUNT=1`, and staging's `DB_RESET_ON_BASELINE_CHANGE=1`)
+lives in `fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before
+the first deploy (so the first deploy boots with all secrets present).
 
 ### `meridian-flow-db<suffix>`
 
@@ -167,19 +189,10 @@ their keys and reconnect MCP.
 
 | Secret | Value / notes |
 |---|---|
+| `INGRESS_ORIGIN_SECRET` | `openssl rand -base64 32` — keep for the Cloudflare Transform Rule in step 4. While unset, Caddy answers 503 to every request |
 | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI` | Same values as `server` |
 | `OBJECT_STORE_PROVIDER`, `S3_ENDPOINT`, `S3_REGION` | Same values as `server` (no keys): builds the page's `Content-Security-Policy: img-src` header ([why](./README.md#object-store-variables-on-the-app-service-too)) |
 | `MERIDIAN_WWW_ORIGIN` | Leave unset until the landing page is live ([order](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live)) |
-
-### `meridian-flow-ingress<suffix>`
-
-```bash
-fly secrets set --stage --app "meridian-flow-ingress<suffix>" \
-  INGRESS_ORIGIN_SECRET="$(openssl rand -base64 32)"
-```
-
-Keep this value for the Cloudflare Transform Rule in step 4. While `INGRESS_ORIGIN_SECRET` is
-unset, Caddy answers 503 to every request.
 
 ## 4. Cloudflare
 
@@ -201,13 +214,13 @@ never exposed unlocked.
    - `<host>/.well-known/oauth-protected-resource*`: **Bypass** Everyone (OAuth PRM discovery for
      MCP clients like Claude Code).
 3. **DNS and TLS (staging and production).** In Cloudflare DNS for `<host>`:
-   - `A` record → ingress shared IPv4 (step 1), **Proxied** (orange cloud).
-   - `AAAA` record → ingress IPv6 (step 1), **Proxied** (orange cloud).
+   - `A` record → `app` shared IPv4 (step 1), **Proxied** (orange cloud).
+   - `AAAA` record → `app` IPv6 (step 1), **Proxied** (orange cloud).
    - `TXT` record `_fly-ownership.<host>` → value from `fly certs setup` (DNS only), and any
      `_acme-challenge.<host>` CNAME it printed, also **DNS only** (grey cloud): proxied, Fly can't
      validate it and the certificate never issues, so Full (strict) fails with a 526.
    - Rules → Configuration Rules → SSL/TLS encryption mode **Full (strict)** for `<host>`.
-   - Wait for `fly certs show "<host>" --app "meridian-flow-ingress<suffix>"` to report the
+   - Wait for `fly certs show "<host>" --app "meridian-flow-app<suffix>"` to report the
      certificate issued.
 4. **Production legacy redirect (production only).** Add a Cloudflare Redirect Rule sending
    `https://app.meridian-flow.com/*` → `https://studio.meridian-flow.com/$1` (301). No Fly app is
@@ -242,16 +255,21 @@ production):
 
 ## 6. GitHub environments and deploy tokens
 
-Create a scoped Fly deploy token covering only the apps that CI deploys (`server`, `app`,
-`ingress` — never `db`, which is deployed manually when `tools/postgres/` changes). Combine the
-three app deploy tokens under one `FlyV1 ` prefix:
-
-```bash
-t_server="$(fly tokens create deploy --app "meridian-flow-server<suffix>" --name "gh-actions-<env>-server" | sed 's/^FlyV1 //')"
-t_app="$(fly tokens create deploy --app "meridian-flow-app<suffix>" --name "gh-actions-<env>-app" | sed 's/^FlyV1 //')"
-t_ingress="$(fly tokens create deploy --app "meridian-flow-ingress<suffix>" --name "gh-actions-<env>-ingress" | sed 's/^FlyV1 //')"
-echo "FlyV1 ${t_server},${t_app},${t_ingress}"
-```
+- **Staging** uses a combined app-scoped deploy token covering only `server` and `app` (never `db`,
+  which is deployed manually when `tools/postgres/` changes):
+  ```bash
+  t_server="$(fly tokens create deploy --app meridian-flow-server-staging --name gh-actions-staging-server | sed 's/^FlyV1 //')"
+  t_app="$(fly tokens create deploy --app meridian-flow-app-staging --name gh-actions-staging-app | sed 's/^FlyV1 //')"
+  echo "FlyV1 ${t_server},${t_app}"
+  ```
+- **Production** promotes digest-pinned images from staging's Fly registry repos
+  (`registry.fly.io/meridian-flow-{server,app}-staging:...`). App-scoped deploy tokens for the
+  production apps alone cannot pull another app's registry images, so production uses an org-scoped
+  deploy token (with an expiry, behind the `production` GitHub environment's required reviewers):
+  ```bash
+  fly tokens create org --org personal --name gh-actions-production --expiry 8760h
+  ```
+  The first production promotion confirms cross-app registry pulls with this token.
 
 ### `staging` GitHub environment
 
@@ -259,7 +277,7 @@ Settings → Environments → `staging`, with **Deployment branches** limited to
 
 | Kind | Name | Value |
 |---|---|---|
-| secret | `FLY_API_TOKEN` | Combined `FlyV1 ...` token for the 3 staging apps above |
+| secret | `FLY_API_TOKEN` | Combined `FlyV1 ...` token for `meridian-flow-server-staging` and `meridian-flow-app-staging` |
 | secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 | secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Staging Access service token (step 4) |
@@ -274,10 +292,10 @@ Settings → Environments → `production`, with **Deployment branches** limited
 
 | Kind | Name | Value |
 |---|---|---|
-| secret | `FLY_API_TOKEN` | Combined `FlyV1 ...` token for the 3 production apps |
+| secret | `FLY_API_TOKEN` | Org-scoped `FlyV1 ...` token (`fly tokens create org`) so production can pull staging's images |
 | secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
-| variable | `PRODUCTION_URL` | `https://studio.meridian-flow.com` |
+| variable | `PRODUCTION_URL` | `https://studio.meridian-flow.com` (required: post-deploy probe fails if unset) |
 | variable | `PRODUCTION_WWW_URL` | `https://www.meridian-flow.com` |
 | variable | `PRODUCTION_PAGES_PROJECT` | Production Pages project name |
 
@@ -291,7 +309,8 @@ Pushes to `main` skip staging deploys until the **repository** variable `STAGING
    fly deploy tools/postgres --config "$PWD/fly/<env>/db.toml" --ha=false --yes
    ```
    The config path is absolute because flyctl resolves `--config` against the
-   `tools/postgres` working directory. Verify `pg_bigm` and WAL archiving from `fly ssh console --app "meridian-flow-db<suffix>"`:
+   `tools/postgres` working directory. Verify `pg_bigm` and WAL archiving from
+   `fly ssh console --app "meridian-flow-db<suffix>"`:
    ```sql
    select name, default_version from pg_available_extensions
    where name in ('pg_bigm', 'btree_gin', 'pg_trgm');
@@ -301,16 +320,19 @@ Pushes to `main` skip staging deploys until the **repository** variable `STAGING
    All three extensions must appear, `shared_preload_libraries` must include `pg_bigm`, and
    `archive_mode` must be `on`.
 2. **Staging deploy via GitHub Actions:** dispatch **Deploy** (`target=staging`) on `main`. It
-   runs full CI, builds `server`, `app`, and `ingress` once, pushes them to `registry.fly.io`,
-   deploys by digest (`server`'s `release_command` runs `node /app/migrate.mjs` before the new
-   server starts), uploads `www` to Pages, and runs `tools/deploy/smoke-check.sh`.
+   runs full CI, builds `server` and `app` once, pushes them to `registry.fly.io`, deploys by
+   digest (`server`'s `release_command` runs `node /app/migrate.mjs` before the new server starts,
+   with `--no-public-ips`), uploads `www` to Pages, and runs `tools/deploy/smoke-check.sh`.
 3. **Enable push deploys (staging):** once the manual dispatch and acceptance checks pass, set
    repository variable `STAGING_DEPLOY_ENABLED=true`.
-4. **Promote to production (only after staging passes acceptance):** copy the verified digest refs
-   (`registry.fly.io/meridian-flow-{server,app,ingress}-staging@sha256:...`) from the staging
-   workflow run's summary and dispatch **Deploy** with `target=production` and those exact refs.
-   The workflow deploys `server` first (running migrations), then `app`, then `ingress`, and
-   verifies `/healthz`, `/api/models`, and `/ws/loro`.
+4. **Promote to production (only after staging passes acceptance):** copy the verified promotion
+   refs (`registry.fly.io/meridian-flow-{server,app}-staging:<release>@sha256:...`) from the
+   staging workflow run's summary and dispatch **Deploy** with `target=production` and those exact
+   refs. The workflow deploys `server` first (running migrations), then `app`, and verifies
+   `/healthz` (status and release), `/api/models` (status and release), and `/ws/loro` (101).
+   Because `www` bakes `MERIDIAN_APP_ORIGIN` into its prerendered HTML, `deploy_www=true` rebuilds
+   the landing site from the commit you dispatch rather than copying staging's HTML — dispatch from
+   the commit staging proved.
 
 ## 8. Acceptance checks
 
@@ -318,7 +340,7 @@ Run these on staging before enabling production, and again on production right a
 deploy:
 
 1. **Origin lock and Access (staging):**
-   - `curl -i https://meridian-flow-ingress-staging.fly.dev/` returns `403 Not through Cloudflare`.
+   - `curl -i https://meridian-flow-app-staging.fly.dev/` returns `403 Not through Cloudflare`.
    - `curl -i https://<host>/` without Access headers redirects (`302`) to `cloudflareaccess.com`.
    - `curl -i https://<host>/healthz` returns `200` with the expected release JSON.
 2. **MCP end to end with real Claude Code OAuth:**
@@ -337,20 +359,20 @@ deploy:
      `SECRETS_SEALING_KEY` persists across restarts and decrypts sealed rows).
 4. **Backups and restore drill:**
    - Trigger a manual base backup and restore drill inside `meridian-flow-db<suffix>` (see
-     `tools/postgres/` backup docs) and confirm all three Healthchecks.io checks turn green.
+     [`tools/postgres/README.md`](../../tools/postgres/README.md)) and confirm all three
+     Healthchecks.io checks turn green.
 
 ## 9. Cost
 
 Fly.io `iad` list prices (read 2026-12-17):
 
-| App | Staging | Production |
+| App | Staging (auto-stop on `app` and `server`) | Production (always on) |
 |---|---|---|
-| `meridian-flow-ingress` (`shared-cpu-1x`, 256 MB) | $2.19/mo | $2.19/mo |
-| `meridian-flow-app` (`shared-cpu-1x`, 1 GB) | $6.70/mo | $6.70/mo |
-| `meridian-flow-server` (`shared-cpu-2x`, 2 GB) | $13.39/mo | $13.39/mo |
-| `meridian-flow-db` (`shared-cpu-2x`, 1 GB staging / 2 GB prod) | ~$8/mo | $13.39/mo |
-| Volume `pg_data` (10 GB, $0.15/GB-mo; first 10 GB snapshots free) | $1.50/mo | $1.50/mo |
-| **Total** | **~$25–32/mo** | **~$37/mo + volume** |
+| `meridian-flow-app` (includes Caddy) | `shared-cpu-1x`, 512 MB (~$4/mo busy; $0 idle) | `shared-cpu-1x`, 1 GB ($6.70/mo) |
+| `meridian-flow-server` | `shared-cpu-1x`, 1 GB ($6.70/mo busy; $0 idle) | `shared-cpu-2x`, 2 GB ($13.39/mo) |
+| `meridian-flow-db` (never auto-stops) | `shared-cpu-1x`, 512 MB (~$4/mo) | `shared-cpu-2x`, 2 GB ($13.39/mo) |
+| Volume `pg_data` ($0.15/GB-mo; first 10 GB snapshots free) | 3 GB ($0.45/mo) | 10 GB ($1.50/mo) |
+| **Total** | **~$5/mo idle, ~$17/mo busy** | **~$33.50/mo + volume (~$35/mo)** |
 
 Cloudflare R2 (first 10 GB-mo storage, 1M writes, 10M reads free; zero egress), Cloudflare Pages
 (Free plan), and Healthchecks.io (Free plan, up to 20 checks) add $0 at launch scale. Shared

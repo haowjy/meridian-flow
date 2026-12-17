@@ -15,6 +15,15 @@ kill_timeout = "20s"
   # Staging-only until the baseline freezes at production's first deploy.
   DB_RESET_ON_BASELINE_CHANGE = "1"
 
+# Private Flycast service only (no public IPs; deploy with --no-public-ips).
+# force_https must stay false: Flycast is HTTP-only, including WebSocket upgrades.
+[http_service]
+  internal_port = 4000
+  force_https = false
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
 [checks.health]
   type = "http"
   port = 4000
@@ -24,5 +33,5 @@ kill_timeout = "20s"
   grace_period = "20s"
 
 [[vm]]
-  size = "shared-cpu-2x"
-  memory = "2gb"
+  size = "shared-cpu-1x"
+  memory = "1gb"

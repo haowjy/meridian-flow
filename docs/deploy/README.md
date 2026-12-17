@@ -5,7 +5,7 @@ This folder documents the first deployment shape for Meridian Flow's v3 stack:
 
 ## Route ownership
 
-One ingress ([`tools/deploy/ingress/Caddyfile`](../../tools/deploy/ingress/Caddyfile)) gives the app and API one
+One ingress ([`apps/app/Caddyfile`](../../apps/app/Caddyfile), running inside the app machine) gives the app and API one
 public origin.
 
 | Public route | Owner |
@@ -121,7 +121,7 @@ Required baseline:
 | `WORKOS_REDIRECT_URI` | AuthKit callback URL registered in WorkOS |
 | `SECRETS_SEALING_KEY` | Seals every stored secret: writers' MCP connection tokens, own provider API keys (via a derived subkey), and Flow MCP bearer signing. 32 random bytes, base64 (`openssl rand -base64 32`). Keep a copy outside Fly and R2: losing or rotating it makes every writer re-enter API keys and reconnect MCP |
 | `MERIDIAN_APP_ORIGIN` or `WORKOS_REDIRECT_URI` | The server accepts billing return URLs only on `MERIDIAN_APP_ORIGIN` or on the origin of `WORKOS_REDIRECT_URI`; with neither set, checkout and the billing portal are refused |
-| `MERIDIAN_API_ORIGIN` | Public server/API origin used by app SSR when the app and server are not same-process |
+| `MERIDIAN_API_ORIGIN` | Server origin used by Caddy and app SSR when the app and server are not same-process (`.flycast` on Fly.io so stopped staging servers wake on demand) |
 | `APP_ENV` | Set to `production` for production deploys and `staging` for staging; with `NODE_ENV=production` and `APP_ENV` unset, the server counts as production |
 
 Provider-conditioned model variables:

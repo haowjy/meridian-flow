@@ -1,4 +1,7 @@
 # Build context is the repository root. Deployed via fly/<env>/app.toml (docs/deploy/runbook.md).
+# Runs Caddy (public ingress on INGRESS_PORT=8080) and the Node app (127.0.0.1:3000) together.
+FROM caddy:2.10 AS caddy
+
 FROM node:26-bookworm-slim AS build
 RUN npm install --global pnpm
 WORKDIR /repo
@@ -31,8 +34,12 @@ ENV MERIDIAN_RELEASE=$MERIDIAN_RELEASE
 RUN pnpm --filter @meridian/app build
 
 FROM node:26-bookworm-slim
-ENV NODE_ENV=production HOST=:: PORT=3000
+ENV NODE_ENV=production HOST=127.0.0.1 PORT=3000 INGRESS_PORT=8080
 WORKDIR /app
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY --from=build /repo/apps/app/.output /app/.output
 COPY --from=build /repo/apps/app/scripts/validate-start-env.mjs /app/scripts/validate-start-env.mjs
-CMD ["sh", "-c", "node scripts/validate-start-env.mjs && node .output/server/index.mjs"]
+COPY --from=build /repo/apps/app/scripts/entrypoint.sh /app/scripts/entrypoint.sh
+COPY --from=build /repo/apps/app/Caddyfile /etc/caddy/Caddyfile
+RUN chmod 0755 /app/scripts/entrypoint.sh
+ENTRYPOINT ["/app/scripts/entrypoint.sh"]

@@ -21,19 +21,15 @@ on:
           - staging
           - production
       server_image:
-        description: "Production only: server image digest (registry.fly.io/meridian-flow-server-staging@sha256:...)"
+        description: "Production only: server image ref (registry.fly.io/meridian-flow-server-staging:<release>@sha256:...)"
         type: string
         required: false
       app_image:
-        description: "Production only: app image digest (registry.fly.io/meridian-flow-app-staging@sha256:...)"
-        type: string
-        required: false
-      ingress_image:
-        description: "Production only: ingress image digest (registry.fly.io/meridian-flow-ingress-staging@sha256:...)"
+        description: "Production only: app image ref (registry.fly.io/meridian-flow-app-staging:<release>@sha256:...)"
         type: string
         required: false
       deploy_www:
-        description: "Production only: also build and deploy the landing site to Cloudflare Pages"
+        description: "Production only: also rebuild and deploy the landing site to Cloudflare Pages from the dispatched commit"
         type: boolean
         default: false
 
@@ -78,13 +74,10 @@ jobs:
           cache: pnpm
       - if: github.event_name != 'workflow_dispatch'
         run: pnpm install --frozen-lockfile
-      - if: github.event_name != 'workflow_dispatch'
-        uses: superfly/flyctl-actions/setup-flyctl@v1
       - id: plan
         name: Select changed services
         env:
           EVENT_NAME: ${{ github.event_name }}
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           STAGING_URL: ${{ vars.STAGING_URL }}
           STAGING_WWW_URL: ${{ vars.STAGING_WWW_URL }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
@@ -96,8 +89,7 @@ jobs:
           fi
 
           # Probe live origins for app, server and www so a failed deploy (which left the old release
-          # serving) is always retried on the next push. Ingress records MERIDIAN_RELEASE on its
-          # running Fly machine config atomically during `fly deploy`.
+          # serving) is always retried on the next push.
           auth=()
           if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
             auth=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
@@ -108,16 +100,12 @@ jobs:
           app_base=""
           server_base=""
           www_base=""
-          ingress_base=""
           if [[ -n "$url" ]]; then
-            app_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
-            server_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} -D - -o /dev/null "${url}/api/models" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' || true)"
+            app_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
+            server_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} -D - -o /dev/null "${url}/api/models" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' || true)"
           fi
           if [[ -n "$www_url" ]]; then
             www_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} "${www_url}/" | sed -n 's/.*<meta name="meridian-release" content="\([^"]*\)".*/\1/p' | head -n 1 || true)"
-          fi
-          if [[ -n "${FLY_API_TOKEN:-}" ]]; then
-            ingress_base="$(flyctl machines list --json -a meridian-flow-ingress-staging 2>/dev/null | jq -er '[.[] | select(.state == "started")][0].config.env.MERIDIAN_RELEASE // empty' 2>/dev/null || true)"
           fi
 
           node tools/deploy/plan-deploy.mjs \
@@ -125,7 +113,6 @@ jobs:
             --server-base "$server_base" \
             --app-base "$app_base" \
             --www-base "$www_base" \
-            --ingress-base "$ingress_base" \
             --github-output "$GITHUB_OUTPUT"
 
   ci:
@@ -164,15 +151,9 @@ jobs:
           case "${{ matrix.service }}" in
             server)
               dockerfile="apps/server/Dockerfile"
-              build_args="MERIDIAN_RELEASE=${release}"
               ;;
             app)
               dockerfile="apps/app/Dockerfile"
-              build_args="MERIDIAN_RELEASE=${release}"
-              ;;
-            ingress)
-              dockerfile="tools/deploy/ingress/Dockerfile"
-              build_args=""
               ;;
             *)
               echo "::error::Unknown Fly service: ${{ matrix.service }}"
@@ -182,7 +163,6 @@ jobs:
           {
             echo "release=${release}"
             echo "dockerfile=${dockerfile}"
-            echo "build_args=${build_args}"
             echo "repo=registry.fly.io/meridian-flow-${{ matrix.service }}-staging"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
@@ -199,24 +179,25 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.release }}
-          build-args: ${{ steps.meta.outputs.build_args }}
+          build-args: MERIDIAN_RELEASE=${{ steps.meta.outputs.release }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       - name: Deploy ${{ matrix.service }} to staging by digest
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          IMAGE_REF: ${{ steps.meta.outputs.repo }}@${{ steps.build.outputs.digest }}
+          IMAGE_REF: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.release }}@${{ steps.build.outputs.digest }}
           RELEASE: ${{ steps.meta.outputs.release }}
         run: |
-          if [[ "${{ matrix.service }}" == "ingress" ]]; then
-            flyctl deploy --config fly/staging/ingress.toml --image "$IMAGE_REF" --ha=false --env "MERIDIAN_RELEASE=${RELEASE}" --yes
-          else
-            flyctl deploy --config "fly/staging/${{ matrix.service }}.toml" --image "$IMAGE_REF" --ha=false --yes
+          extra=()
+          # server uses Flycast (private IPv6 only); --no-public-ips prevents flyctl from allocating public IPs on first deploy.
+          if [[ "${{ matrix.service }}" == "server" ]]; then
+            extra+=(--no-public-ips)
           fi
+          flyctl deploy --config "fly/staging/${{ matrix.service }}.toml" --image "$IMAGE_REF" --ha=false "${extra[@]}" --yes
           {
             echo "### Staging image (${{ matrix.service }})"
             echo "- Release: \`${RELEASE}\`"
-            echo "- Digest ref (promote to production with this): \`${IMAGE_REF}\`"
+            echo "- Promotion ref: \`${IMAGE_REF}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-staging-www:
@@ -290,72 +271,84 @@ jobs:
       url: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@v7
-      - name: Validate production promotion inputs
+      - id: validate
+        name: Validate production promotion inputs
         env:
           SERVER_IMAGE: ${{ inputs.server_image }}
           APP_IMAGE: ${{ inputs.app_image }}
-          INGRESS_IMAGE: ${{ inputs.ingress_image }}
           DEPLOY_WWW: ${{ inputs.deploy_www }}
         run: |
-          if [[ -z "$SERVER_IMAGE" && -z "$APP_IMAGE" && -z "$INGRESS_IMAGE" && "$DEPLOY_WWW" != "true" ]]; then
-            echo "::error::Provide at least one image digest (server_image, app_image, ingress_image) or set deploy_www=true."
+          if [[ -z "$SERVER_IMAGE" && -z "$APP_IMAGE" && "$DEPLOY_WWW" != "true" ]]; then
+            echo "::error::Provide at least one image ref (server_image, app_image) or set deploy_www=true."
             exit 1
           fi
-          check_digest() {
+          check_ref() {
             local svc="$1" ref="$2"
             [[ -z "$ref" ]] && return 0
-            if [[ ! "$ref" =~ ^registry\.fly\.io/meridian-flow-${svc}-staging@sha256:[0-9a-f]{64}$ ]]; then
-              echo "::error::${svc}_image must be a digest-pinned staging image: registry.fly.io/meridian-flow-${svc}-staging@sha256:<64 hex chars>"
+            if [[ ! "$ref" =~ ^registry\.fly\.io/meridian-flow-${svc}-staging:([0-9a-f]{12})@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::${svc}_image must be a staging promotion ref: registry.fly.io/meridian-flow-${svc}-staging:<12-hex-release>@sha256:<64-hex>"
               exit 1
             fi
+            echo "${svc}_release=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
           }
-          check_digest server "$SERVER_IMAGE"
-          check_digest app "$APP_IMAGE"
-          check_digest ingress "$INGRESS_IMAGE"
-      - if: inputs.server_image != '' || inputs.app_image != '' || inputs.ingress_image != ''
+          check_ref server "$SERVER_IMAGE"
+          check_ref app "$APP_IMAGE"
+      - if: inputs.server_image != '' || inputs.app_image != ''
         uses: superfly/flyctl-actions/setup-flyctl@v1
       - name: Deploy digest-pinned images to production
-        if: inputs.server_image != '' || inputs.app_image != '' || inputs.ingress_image != ''
+        if: inputs.server_image != '' || inputs.app_image != ''
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           SERVER_IMAGE: ${{ inputs.server_image }}
           APP_IMAGE: ${{ inputs.app_image }}
-          INGRESS_IMAGE: ${{ inputs.ingress_image }}
         run: |
           if [[ -z "$FLY_API_TOKEN" ]]; then
-            echo "::error title=FLY_API_TOKEN missing::Add a Fly deploy token scoped to the production apps as the FLY_API_TOKEN secret of the production GitHub environment."
+            echo "::error title=FLY_API_TOKEN missing::Add a Fly org deploy token as the FLY_API_TOKEN secret of the production GitHub environment."
             exit 1
           fi
-          # Deploy server first so release_command migrations land before app or ingress traffic shifts.
+          # Deploy server first so release_command migrations land before app traffic shifts.
           if [[ -n "$SERVER_IMAGE" ]]; then
-            flyctl deploy --config fly/production/server.toml --image "$SERVER_IMAGE" --ha=false --yes
+            flyctl deploy --config fly/production/server.toml --image "$SERVER_IMAGE" --ha=false --no-public-ips --yes
           fi
           if [[ -n "$APP_IMAGE" ]]; then
             flyctl deploy --config fly/production/app.toml --image "$APP_IMAGE" --ha=false --yes
           fi
-          if [[ -n "$INGRESS_IMAGE" ]]; then
-            flyctl deploy --config fly/production/ingress.toml --image "$INGRESS_IMAGE" --ha=false --yes
-          fi
       - name: Verify production origin
-        if: inputs.server_image != '' || inputs.app_image != '' || inputs.ingress_image != ''
+        if: inputs.server_image != '' || inputs.app_image != ''
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECTED_APP_RELEASE: ${{ steps.validate.outputs.app_release }}
+          EXPECTED_SERVER_RELEASE: ${{ steps.validate.outputs.server_release }}
         run: |
-          if [[ -z "$PRODUCTION_URL" ]]; then
-            echo "PRODUCTION_URL is unset; skipping post-deploy probe."
-            exit 0
-          fi
+          : "${PRODUCTION_URL:?Set PRODUCTION_URL in the production GitHub environment}"
           url="${PRODUCTION_URL%/}"
-          app_status="$(curl --disable --silent --max-time 20 -o /dev/null -w '%{http_code}' "${url}/healthz")"
-          server_status="$(curl --disable --silent --max-time 20 -o /dev/null -w '%{http_code}' "${url}/api/models")"
-          ws_status="$(curl --disable --silent --http1.1 --max-time 10 -o /dev/null -w '%{http_code}' \
-            -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
-            -H "Sec-WebSocket-Key: $(head -c 16 /dev/urandom | base64)" "${url}/ws/loro")"
-          echo "Production probe: /healthz=${app_status}, /api/models=${server_status}, /ws/loro=${ws_status}"
-          if [[ "$app_status" != 200 || "$server_status" != 401 || "$ws_status" != 101 ]]; then
-            echo "::error::Production probe failed (expected 200, 401, 101)"
-            exit 1
-          fi
+          deadline=$((SECONDS + 120))
+          while true; do
+            app_status="$(curl --disable --silent --max-time 20 -o /dev/null -w '%{http_code}' "${url}/healthz" || true)"
+            app_release="$(curl --disable --silent --max-time 20 "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
+            server_headers="$(curl --disable --silent --max-time 20 -D - -o /dev/null "${url}/api/models" | tr -d '\r' || true)"
+            server_status="$(awk 'NR==1{print $2}' <<<"$server_headers")"
+            server_release="$(awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' <<<"$server_headers")"
+            ws_status="$(curl --disable --silent --http1.1 --max-time 10 -o /dev/null -w '%{http_code}' \
+              -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+              -H "Sec-WebSocket-Key: $(head -c 16 /dev/urandom | base64)" "${url}/ws/loro" || true)"
+
+            ok=1
+            [[ "$app_status" == 200 ]] || ok=0
+            [[ -z "$EXPECTED_APP_RELEASE" || "$app_release" == "$EXPECTED_APP_RELEASE" ]] || ok=0
+            [[ "$server_status" == 401 ]] || ok=0
+            [[ -z "$EXPECTED_SERVER_RELEASE" || "$server_release" == "$EXPECTED_SERVER_RELEASE" ]] || ok=0
+            [[ "$ws_status" == 101 ]] || ok=0
+            if [[ "$ok" == 1 ]]; then
+              echo "Production probe passed: /healthz=200 (release=${app_release}), /api/models=401 (release=${server_release}), /ws/loro=101"
+              break
+            fi
+            if ((SECONDS >= deadline)); then
+              echo "::error::Production probe failed: /healthz=${app_status} (got '${app_release}', want '${EXPECTED_APP_RELEASE:-any}'), /api/models=${server_status} (got '${server_release}', want '${EXPECTED_SERVER_RELEASE:-any}'), /ws/loro=${ws_status}"
+              exit 1
+            fi
+            sleep 5
+          done
 
   deploy-production-www:
     name: deploy production www
