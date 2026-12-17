@@ -68,9 +68,7 @@ export type PublishMarketplaceVersionResult =
       message: string;
     };
 
-export type UpdateMarketplacePackageInput = Partial<
-  Omit<MarketplaceCatalogFields, "authorName"> & { authorName: string }
-> & {
+export type UpdateMarketplacePackageInput = Partial<MarketplaceCatalogFields> & {
   archivedAt?: string | null;
   yankVersion?: string;
 };

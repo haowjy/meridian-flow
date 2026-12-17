@@ -3,8 +3,6 @@ import type { MarketplacePublisher } from "./marketplace-publish.js";
 export type CuratedPackageEntry = {
   slug: string;
   githubUrl: string;
-  ref?: string;
-  subpath?: string;
   title: string;
   summary: string;
   description?: string;
@@ -36,8 +34,6 @@ export async function syncCuratedPackages(input: {
       const result = await publisher.syncFromGithub({
         slug: entry.slug,
         githubUrl: entry.githubUrl,
-        ...(entry.ref !== undefined ? { ref: entry.ref } : {}),
-        ...(entry.subpath !== undefined ? { subpath: entry.subpath } : {}),
         catalog: {
           title: entry.title,
           summary: entry.summary,
