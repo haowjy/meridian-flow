@@ -10,6 +10,12 @@ ensure_postgres_user "$@"
 
 STALE_SECONDS="${ARCHIVE_STALE_SECONDS:-900}"
 
+reasons=()
+env_err=""
+if ! env_err="$(check_backup_env 2>&1)"; then
+  reasons+=("${env_err#\[meridian-pg\] }")
+fi
+
 query_out=""
 if ! query_out="$(psql -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 -At -F '|' -c "
   SELECT
@@ -29,13 +35,12 @@ if ! query_out="$(psql -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_ST
 " 2>&1)"; then
   msg="pg-archive-check failed to query postgres: ${query_out}"
   echo "[pg-archive-check] $msg" >&2
-  ping_healthcheck "${HEALTHCHECK_ARCHIVE_URL:-}" fail "$msg"
+  write_heartbeat archive fail "$msg"
   exit 1
 fi
 
 IFS='|' read -r archive_mode has_recent_failure last_failed_wal last_failed_time last_archived_wal last_archived_time stale_ready_count <<< "$query_out"
 
-reasons=()
 if [ "$archive_mode" != "on" ] && [ "$archive_mode" != "always" ]; then
   reasons+=("archive_mode=${archive_mode}")
 fi
@@ -49,10 +54,10 @@ fi
 if [ "${#reasons[@]}" -gt 0 ]; then
   msg="archive unhealthy: $(IFS='; '; echo "${reasons[*]}")"
   echo "[pg-archive-check] FAIL: $msg" >&2
-  ping_healthcheck "${HEALTHCHECK_ARCHIVE_URL:-}" fail "$msg"
+  write_heartbeat archive fail "$msg"
   exit 1
 fi
 
 msg="archive ok (last_archived=${last_archived_wal:-none} at ${last_archived_time:-idle}, stale_ready=0)"
 echo "[pg-archive-check] $msg"
-ping_healthcheck "${HEALTHCHECK_ARCHIVE_URL:-}" ok "$msg"
+write_heartbeat archive ok "$msg"

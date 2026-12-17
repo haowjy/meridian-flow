@@ -21,7 +21,11 @@ fi
 
 # shellcheck source=/usr/local/lib/meridian-pg/env.sh
 source /usr/local/lib/meridian-pg/env.sh
-require_backup_env
+# Never refuse to start Postgres on bad backup config: archiving and backup checks
+# will fail and the backup-monitor Worker will alert, while the database stays up.
+if ! check_backup_env; then
+  echo "[meridian-pg] ERROR: starting Postgres despite invalid backup config; WAL archiving and backups will fail until fixed" >&2
+fi
 
 # Prepare drill scratch parent on the data volume while root, since /var/lib/postgresql
 # on a mounted Fly volume is typically owned by root. Nothing runs yet, so any scratch

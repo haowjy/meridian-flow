@@ -47,6 +47,12 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up Fly.io apps and
   pooled connections and hits the kill timeout), and keeps a long kill timeout so a shutdown
   checkpoint or hung `wal-push` finishes before `SIGKILL`. Keep `db.toml` self-contained so it can
   be deleted cleanly if Postgres moves to a managed host.
+- Postgres must always start even when backup credentials or `WALG_S3_PREFIX` are incomplete or
+  wrong: a typo in `fly secrets set` must never crash-loop the database. The database talks only to
+  R2 (no external healthcheck vendor or extra egress credentials); each backup job writes
+  `heartbeats/<job>.json` to its backups bucket, and the `meridian-flow-backup-monitor` Cloudflare
+  Worker (`tools/backup-monitor/`) checks those heartbeats every 5 minutes and emails on state
+  changes via Cloudflare Email Routing.
 
 ## Putting the landing page live
 

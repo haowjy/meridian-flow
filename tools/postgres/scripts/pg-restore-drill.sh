@@ -3,13 +3,17 @@
 # volume, replays archived WAL up to a marker written to live WAL at the start of the
 # run, starts a throwaway Postgres on another port (private Unix socket,
 # archive_mode=off), compares core table row counts, deletes the scratch dir whatever
-# happens, and pings HEALTHCHECK_DRILL_URL.
+# happens, and writes the drill heartbeat to R2.
 set -euo pipefail
 
 # shellcheck source=/usr/local/lib/meridian-pg/env.sh
 source /usr/local/lib/meridian-pg/env.sh
 ensure_postgres_user "$@"
-require_backup_env
+if ! env_err="$(check_backup_env 2>&1)"; then
+  echo "[pg-restore-drill] FAIL: $env_err" >&2
+  write_heartbeat drill fail "$env_err"
+  exit 1
+fi
 
 DRILL_BASE="/var/lib/postgresql/drill"
 DRILL_PORT="${DRILL_PGPORT:-5433}"
@@ -35,7 +39,7 @@ fail_drill() {
     echo "[pg-restore-drill] --- throwaway postgres log tail ---" >&2
     tail -n 20 "$drill_log" >&2 || true
   fi
-  ping_healthcheck "${HEALTHCHECK_DRILL_URL:-}" fail "pg-restore-drill failed: ${reason}"
+  write_heartbeat drill fail "pg-restore-drill failed: ${reason}"
   exit 1
 }
 
@@ -163,4 +167,4 @@ done
 
 summary="drill ok at ${target_lsn} (restored/live: ${summary_parts[*]})"
 echo "[pg-restore-drill] $summary"
-ping_healthcheck "${HEALTHCHECK_DRILL_URL:-}" ok "$summary"
+write_heartbeat drill ok "$summary"

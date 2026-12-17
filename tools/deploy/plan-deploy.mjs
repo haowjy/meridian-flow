@@ -17,7 +17,7 @@ const WORKSPACE_SERVICES = [
 // Files no service build reads. `.txt` is not here: apps/www/public ships robots.txt and llms.txt.
 // The tools/ and dot directories listed are owned by no workspace project and stay out of every image.
 const NON_DEPLOYED_RE =
-  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|^fly\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres)\/|^(\.github|\.githooks|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
+  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|^fly\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres|backup-monitor)\/|^(\.github|\.githooks|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
 
 function parseArgs(argv) {
   const opts = {
