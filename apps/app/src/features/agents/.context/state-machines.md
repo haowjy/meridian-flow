@@ -70,7 +70,7 @@ stateDiagram-v2
     Same --> Same: Update advances text and baseline
     Edited --> Edited: Update advances baseline, keeps the edit
     Same --> Absent: Update removes an untouched upstream deletion
-    Absent --> Same: Undo Update restores Trash
+    Absent --> Same: Undo Update restores the retained placement
   }
 ```
 

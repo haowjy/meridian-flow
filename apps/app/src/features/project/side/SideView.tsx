@@ -215,7 +215,7 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
       pinOf: shownOf,
       read: (document) => {
         const standing = document.mount ? null : standingOf(document.documentId);
-        if (standing?.kind === "in-trash") {
+        if (standing?.kind === "in-trash" || standing?.kind === "deleted") {
           return { status: "trashed", documentId: document.documentId };
         }
         const mounted = shown.find((tab) => tab.documentId === document.documentId);

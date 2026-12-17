@@ -41,3 +41,19 @@ Waiting isn't evidence that a node is absent. A Join naming another list
 replaces the copy because the old records name gone nodes. A still-unnamed
 copy is not a different list: keep its pre-Join local writes and take the
 server's list id. Broken keeps local records; only denied is final access loss.
+
+## Removed document standing
+
+A retained package deletion is not a purge or a Trash entry. Keep the tab's
+identity and stop showing its room. The exact tree or package action Undo can
+make it Live again; a fresh import has its own identity.
+
+```mermaid
+stateDiagram-v2
+  Live --> Deleted: package path removed
+  Deleted --> Live: Undo returns the same placement
+  Deleted --> Purged: retention ends
+  Live --> Trash: ordinary path removed
+  Trash --> Live: Restore or Undo
+  Trash --> Purged: retention ends or Delete forever
+```
