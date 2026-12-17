@@ -678,22 +678,20 @@ function projectRemovals(
 ): AgentFiles {
   const removed = [...directRemovals, ...cascadeRemovals];
   if (cascadeRemovals.length) {
-    const deletedTitlesByLevel = new Map<AgentsLevel, Set<string>>();
+    const deletedFoldersByLevel = new Map<AgentsLevel, Set<string>>();
     for (const ref of cascadeRemovals) {
-      const pkg = base.packages.find((candidate) => sameAgentPackage(candidate, ref));
-      const title = pkg?.import?.title;
-      if (!title) continue;
-      let titles = deletedTitlesByLevel.get(ref.level);
-      if (!titles) {
-        titles = new Set();
-        deletedTitlesByLevel.set(ref.level, titles);
+      if (!ref.folder) continue;
+      let folders = deletedFoldersByLevel.get(ref.level);
+      if (!folders) {
+        folders = new Set();
+        deletedFoldersByLevel.set(ref.level, folders);
       }
-      titles.add(title);
+      folders.add(ref.folder);
     }
     for (const pkg of base.packages) {
-      const deletedTitles = deletedTitlesByLevel.get(pkg.level);
+      const deletedFolders = deletedFoldersByLevel.get(pkg.level);
       if (
-        !deletedTitles ||
+        !deletedFolders ||
         !pkg.folder ||
         !pkg.import ||
         pkg.import.chosen ||
@@ -701,7 +699,7 @@ function projectRemovals(
       ) {
         continue;
       }
-      if (pkg.import.requiredBy.every((title) => deletedTitles.has(title))) {
+      if (pkg.import.requiredBy.every((folder) => deletedFolders.has(folder))) {
         removed.push({ level: pkg.level, folder: pkg.folder });
       }
     }
