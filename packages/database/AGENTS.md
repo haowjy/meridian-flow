@@ -29,7 +29,10 @@ database whose data is kept). Generation and CI checks behave according to wheth
   Each upcoming release has one unreleased tail migration (`0001_release.sql`, etc.),
   which `pnpm db:generate` regenerates freely from the last released snapshot until
   that release ships:
-  - Edit `src/schema/` for tables, columns, indexes, and constraints.
+  - Edit `src/schema/` for tables, columns, indexes, and constraints. Don't rename a
+    table or column, or drop one and add another on the same table, in one release:
+    drizzle-kit would have to ask which it was, and generation fails. Add the new one
+    in this release and drop the old one in a later release.
   - Edit `src/functions/*.sql` using `CREATE OR REPLACE FUNCTION` so upgrades update
     functions in place. Deleting a function file requires an explicit `DROP FUNCTION`
     in `src/schema/sql/<nextTag>.sql`.

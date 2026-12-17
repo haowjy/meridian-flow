@@ -88,9 +88,10 @@ may be IPv6-only).
 | | `SERVER_UPSTREAM` | `server.railway.internal:4000` |
 | | `INGRESS_ORIGIN_SECRET` | **required**: `openssl rand -base64 32` (step 4). While it is unset, every request gets a 503 naming it |
 
-Deployments never wipe a database automatically. Until the baseline is frozen with
-`pnpm db:freeze`, a baseline change on `main` causes staging's pre-deploy migration
-to fail with a history mismatch. To reset staging explicitly before the freeze, connect
+Deployments never wipe a database automatically. Staging's pre-deploy migration fails
+with a history mismatch when `main` rewrites a migration staging already ran: the baseline
+before it is frozen with `pnpm db:freeze`, or the next release's migration after that.
+Staging data is disposable, so a person resets it explicitly: connect
 to staging Postgres (e.g. `railway connect postgres` or `psql "$DATABASE_URL"`), run
 `DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;`,
 then redeploy `server` (uploaded files in the bucket for wiped rows stay as orphans,

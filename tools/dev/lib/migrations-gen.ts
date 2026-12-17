@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -202,35 +202,38 @@ function runDrizzleGenerate(input: {
   // which breaks on absolute paths (`.//var/...`) while still exiting 0.
   const relSchema = path.relative(input.drizzleCwd, input.schemaPath);
   const relOut = path.relative(input.drizzleCwd, input.outDir);
-  let output: string;
-  try {
-    output = execFileSync(
-      "pnpm",
-      [
-        "exec",
-        "drizzle-kit",
-        "generate",
-        "--dialect=postgresql",
-        `--schema=${relSchema}`,
-        `--name=${input.name}`,
-        `--out=${relOut}`,
-      ],
-      { cwd: input.drizzleCwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  const result = spawnSync(
+    "pnpm",
+    [
+      "exec",
+      "drizzle-kit",
+      "generate",
+      "--dialect=postgresql",
+      `--schema=${relSchema}`,
+      `--name=${input.name}`,
+      `--out=${relOut}`,
+    ],
+    { cwd: input.drizzleCwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  if (result.error) throw result.error;
+  const output = `${result.stdout}\n${result.stderr}`;
+  // drizzle-kit exits 0 on many failures, printing the error to stdout or stderr, so only
+  // its success lines count as success.
+  if (
+    result.status === 0 &&
+    !/^Error:/m.test(output) &&
+    /Your SQL migration file|No schema changes, nothing to migrate/.test(result.stdout)
+  ) {
+    return;
+  }
+  if (/Interactive prompts require a TTY/.test(output)) {
+    throw new Error(
+      "drizzle-kit needs to ask whether a table or column was renamed, and generation cannot answer. " +
+        "Do not rename, or drop one and add another of the same kind on one table, in a single release: " +
+        "add the new table or column in this release and drop the old one in a later release.",
     );
-  } catch (error) {
-    const execError = error as {
-      stdout?: Buffer | string;
-      stderr?: Buffer | string;
-      message?: string;
-    };
-    const detail = [execError.stdout?.toString(), execError.stderr?.toString()]
-      .filter((part) => part && part.trim().length > 0)
-      .join("\n");
-    throw new Error(`drizzle-kit generate failed:\n${detail || execError.message}`);
   }
-  if (/^Error:/m.test(output)) {
-    throw new Error(`drizzle-kit generate reported an error:\n${output}`);
-  }
+  throw new Error(`drizzle-kit generate failed (exit ${result.status}):\n${output.trim()}`);
 }
 
 function buildExpectedMigrations(input: {
