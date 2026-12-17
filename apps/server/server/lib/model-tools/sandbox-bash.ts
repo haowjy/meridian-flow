@@ -177,10 +177,9 @@ async function saveManifest(
 /**
  * Runs inside the sandbox `space/` directory after pulling files from Space:
  * 1. Touches `../.last-used` and prunes oldest inactive chat directories under `/workspaces/` beyond MAX_CHAT_WORKSPACES.
- * 2. `lstat`s every newly pulled file so `.flow-sync.json` records its exact `{ size, mtimeNs, ino }`.
- * 3. For files deleted externally in Space, removes them from `space/` ONLY if their disk stat still matches the manifest (preserving unsynced local edits).
+ * 2. For files deleted externally in Space, removes them from `space/` ONLY if their disk stat still matches the manifest (preserving unsynced local edits).
  */
-const PULL_FINALIZE_SCRIPT = `
+const PULL_CLEANUP_SCRIPT = `
 const fs = require("node:fs");
 const path = require("node:path");
 const root = process.cwd();
@@ -219,16 +218,6 @@ try {
   }
 } catch {}
 
-const stats = [];
-for (const rel of payload.written || []) {
-  try {
-    const st = fs.lstatSync(path.join(root, rel), { bigint: true });
-    if (st.isFile()) {
-      stats.push([rel, Number(st.size), st.mtimeNs.toString(), st.ino.toString()]);
-    }
-  } catch {}
-}
-
 for (const item of payload.removed || []) {
   const full = path.join(root, item.path);
   try {
@@ -243,8 +232,6 @@ for (const item of payload.removed || []) {
     }
   } catch {}
 }
-
-process.stdout.write(JSON.stringify(stats));
 `.trim();
 
 /**
@@ -424,6 +411,22 @@ async function execNodeScriptWithJson(
   return execNodeScript(lease, script, arg, signal);
 }
 
+async function statSandboxPaths(
+  lease: ChatLease,
+  relPaths: readonly string[],
+  signal?: AbortSignal,
+): Promise<Record<string, [number, string, string] | null>> {
+  if (relPaths.length === 0) return {};
+  const raw = await execNodeScriptWithJson(
+    lease,
+    STAT_CHECK_SCRIPT,
+    relPaths,
+    ".flow-stat-req.json",
+    signal,
+  );
+  return JSON.parse(raw || "{}") as Record<string, [number, string, string] | null>;
+}
+
 async function scanAfterExec(lease: ChatLease, signal?: AbortSignal): Promise<AfterExecScan> {
   const stdout = await execNodeScript(lease, AFTER_EXEC_SCAN_SCRIPT, undefined, signal);
   const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[],"missingPackages":[]}') as {
@@ -555,7 +558,6 @@ async function pullSpaceIntoSandbox(
   const { port } = call.context;
   const { principal } = call;
   const seenPaths = new Set<string>();
-  const writtenPaths: string[] = [];
 
   interface PullCandidate {
     relPath: string;
@@ -630,20 +632,7 @@ async function pullSpaceIntoSandbox(
 
   // Check disk stats for tracked files whose Space metadata changed so we never clobber unsynced local edits.
   const trackedToCheck = candidates.filter((c) => c.prev !== undefined).map((c) => c.relPath);
-  const diskStats: Record<string, [number, string, string] | null> = {};
-  if (trackedToCheck.length > 0) {
-    const raw = await execNodeScriptWithJson(
-      lease,
-      STAT_CHECK_SCRIPT,
-      trackedToCheck,
-      ".flow-stat-req.json",
-      ctx.signal,
-    );
-    Object.assign(
-      diskStats,
-      JSON.parse(raw || "{}") as Record<string, [number, string, string] | null>,
-    );
-  }
+  const diskStats = await statSandboxPaths(lease, trackedToCheck, ctx.signal);
 
   const toPull: PullCandidate[] = [];
   for (const candidate of candidates) {
@@ -774,13 +763,26 @@ async function pullSpaceIntoSandbox(
       );
     }
 
+    // Stat and save the manifest after each batch so a later unpack failure or crash cannot leave
+    // updated files on disk paired with stale manifest stats (which would push them back as edits).
+    const batchStats = await statSandboxPaths(
+      lease,
+      landedFiles.map((item) => item.relPath),
+      ctx.signal,
+    );
     for (const item of landedFiles) {
       if (item.base) {
         bases.set(item.base.documentId, item.base.base);
       }
+      const st = batchStats[item.relPath];
+      if (st) {
+        item.manifestEntry.size = st[0];
+        item.manifestEntry.mtimeNs = st[1];
+        item.manifestEntry.ino = st[2];
+      }
       manifest.entries[item.relPath] = item.manifestEntry;
-      writtenPaths.push(item.relPath);
     }
+    await saveManifest(lease, manifest, ctx.signal);
   }
 
   const removedFromSpace: { path: string; size: number; mtimeNs: string; ino: string }[] = [];
@@ -797,29 +799,21 @@ async function pullSpaceIntoSandbox(
   }
 
   const active = [...new Set([chatId, ...lease.activeChatIds()])];
-  const statsJson = await execNodeScriptWithJson(
+  await execNodeScriptWithJson(
     lease,
-    PULL_FINALIZE_SCRIPT,
+    PULL_CLEANUP_SCRIPT,
     {
       active,
       maxWorkspaces: MAX_CHAT_WORKSPACES,
-      written: writtenPaths,
       removed: removedFromSpace,
     },
     ".flow-pull-req.json",
     ctx.signal,
   );
-  const rows = JSON.parse(statsJson || "[]") as [string, number, string, string][];
-  for (const [relPath, size, mtimeNs, ino] of rows) {
-    const entry = manifest.entries[relPath];
-    if (entry) {
-      entry.size = size;
-      entry.mtimeNs = mtimeNs;
-      entry.ino = ino;
-    }
-  }
 
-  await saveManifest(lease, manifest, ctx.signal);
+  if (removedFromSpace.length > 0) {
+    await saveManifest(lease, manifest, ctx.signal);
+  }
 }
 
 interface PendingMove {

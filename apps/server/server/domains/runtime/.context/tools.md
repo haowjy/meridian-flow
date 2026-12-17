@@ -100,7 +100,8 @@ Node-free for it.
 **Sandbox-bash (subscribed writers with a sandbox backend).** Runs inside a
 disposable per-writer Linux sandbox (`SandboxHost`, deleted after idle with a
 startup orphan reaper) with Writer Distro tools baked into its container image.
-Space files are pulled concurrently and unpacked as one `.tar.gz` archive; if a
+Space files are pulled concurrently in ~32 MiB `.tar.gz` batches, with each batch
+statted and saved to `.flow-sync.json` before the next; if a
 sandbox ends (`SandboxEndedError`) before a command produces output, the lease
 is invalidated and the call retries once on a fresh sandbox.
 Task tuning lives in `sandbox/task-policy.ts` (`SandboxTaskPolicy`) and

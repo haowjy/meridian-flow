@@ -3,15 +3,19 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import writerDistro from "./writer-distro/version.json" with { type: "json" };
 
-const DEFAULT_CPU = 2;
-const DEFAULT_MEMORY_MIB = 2048;
-const DEFAULT_KEEP_GOLDENS = 2;
 const SMOKE_COMMAND = "command -v node typst uv pandoc >/dev/null";
 
 async function loadFlyModule() {
   try {
     return await import("@meridian-flow/runtime/sandbox/fly");
-  } catch {
+  } catch (error) {
+    const isDirectMissing =
+      error?.code === "ERR_MODULE_NOT_FOUND" &&
+      typeof error.message === "string" &&
+      error.message.includes("'@meridian-flow/runtime");
+    if (!isDirectMissing) {
+      throw error;
+    }
     const requireFromServer = createRequire(
       new URL("../../apps/server/package.json", import.meta.url),
     );
@@ -22,7 +26,7 @@ async function loadFlyModule() {
 }
 
 function parseArgs(argv) {
-  const args = {};
+  const args = { keep: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === "--prefix" && argv[i + 1]) {
@@ -35,8 +39,13 @@ function parseArgs(argv) {
       args.cpu = Number(argv[++i]);
     } else if (token === "--memory-mib" && argv[i + 1]) {
       args.memoryMiB = Number(argv[++i]);
+    } else if (token === "--prune") {
+      args.prune = true;
     } else if (token === "--keep" && argv[i + 1]) {
-      args.keep = Number(argv[++i]);
+      for (const item of argv[++i].split(",")) {
+        const trimmed = item.trim();
+        if (trimmed) args.keep.push(trimmed);
+      }
     } else if (token === "--base-url" && argv[i + 1]) {
       args.baseUrl = argv[++i];
     } else if (token === "-h" || token === "--help") {
@@ -51,10 +60,17 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log(
-    "Usage: node tools/sandbox/prepare-fly-image.mjs --prefix <prefix> [--env <env>] [--image <ref>] [--cpu <n>] [--memory-mib <n>] [--keep <n>] [--base-url <url>]\n" +
+    "Usage:\n" +
+      "  Prepare: node tools/sandbox/prepare-fly-image.mjs --prefix <prefix> [--env <env>] [--image <ref>] [--cpu <n>] [--memory-mib <n>] [--base-url <url>]\n" +
+      "  Prune:   node tools/sandbox/prepare-fly-image.mjs --prune --prefix <prefix> [--keep <golden-name-or-image>]... [--cpu <n>] [--memory-mib <n>] [--base-url <url>]\n" +
       "Requires FLY_SPRITES_ADMIN_TOKEN in the environment.",
   );
   process.exit(0);
+}
+
+if (!args.prune && args.keep.length > 0) {
+  console.error("--keep is only valid with --prune");
+  process.exit(1);
 }
 
 const token = process.env.FLY_SPRITES_ADMIN_TOKEN?.trim();
@@ -75,28 +91,45 @@ const image = (
   process.env.SANDBOX_IMAGE ||
   `${writerDistro.image}:${writerDistro.version}`
 ).trim();
-const cpu = Number.isFinite(args.cpu) && args.cpu > 0 ? args.cpu : DEFAULT_CPU;
+const cpu = Number.isFinite(args.cpu) && args.cpu > 0 ? args.cpu : writerDistro.cpu;
 const memoryMiB =
-  Number.isFinite(args.memoryMiB) && args.memoryMiB > 0 ? args.memoryMiB : DEFAULT_MEMORY_MIB;
-const keepGoldens = Number.isFinite(args.keep) && args.keep > 0 ? args.keep : DEFAULT_KEEP_GOLDENS;
+  Number.isFinite(args.memoryMiB) && args.memoryMiB > 0 ? args.memoryMiB : writerDistro.memoryMiB;
 const baseUrl = (args.baseUrl || process.env.FLY_SPRITES_BASE_URL || "").trim() || undefined;
 
-const { prepareImage } = await loadFlyModule();
+const { prepareImage, pruneGoldens } = await loadFlyModule();
 
-console.log(
-  `Preparing golden Fly Sprite for ${image} (prefix=${namePrefix}, env=${env}, cpu=${cpu}, memoryMiB=${memoryMiB}, keep=${keepGoldens})...`,
-);
-const result = await prepareImage({
-  image,
-  cpu,
-  memoryMiB,
-  namePrefix,
-  labels: { app: "meridian-flow", env },
-  smokeCommand: SMOKE_COMMAND,
-  keepGoldens,
-  token,
-  ...(baseUrl ? { baseUrl } : {}),
-});
-console.log(
-  `Golden Fly Sprite ready: ${result.goldenName} (checkpoint=${result.checkpointId}, created=${result.created}, pruned=${result.pruned.length})`,
-);
+if (args.prune) {
+  const goldenPrefix = `${namePrefix}g-`;
+  const keep =
+    args.keep.length > 0
+      ? args.keep.map((entry) =>
+          entry.startsWith(goldenPrefix) ? entry : { image: entry, cpu, memoryMiB },
+        )
+      : [{ image, cpu, memoryMiB }];
+
+  console.log(`Pruning golden Fly Sprites under ${namePrefix} (keeping ${keep.length} spec(s))...`);
+  const result = await pruneGoldens({
+    namePrefix,
+    keep,
+    token,
+    ...(baseUrl ? { baseUrl } : {}),
+  });
+  console.log(
+    `Pruned ${result.pruned.length} golden Fly Sprite(s)${result.pruned.length > 0 ? `: ${result.pruned.join(", ")}` : "."}`,
+  );
+} else {
+  console.log(
+    `Preparing golden Fly Sprite for ${image} (prefix=${namePrefix}, env=${env}, cpu=${cpu}, memoryMiB=${memoryMiB})...`,
+  );
+  const result = await prepareImage({
+    image,
+    cpu,
+    memoryMiB,
+    namePrefix,
+    labels: { app: "meridian-flow", env },
+    smokeCommand: SMOKE_COMMAND,
+    token,
+    ...(baseUrl ? { baseUrl } : {}),
+  });
+  console.log(`Golden Fly Sprite ready: ${result.goldenName} (created=${result.created})`);
+}

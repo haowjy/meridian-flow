@@ -63,7 +63,7 @@ stateDiagram-v2
   [*] --> leasing: subscribed writer with sandbox backend
   leasing --> pulling: chat lease acquired (per-chat sync lock), load .flow-sync.json
   pulling --> leasing: SandboxEndedError on first attempt (invalidate lease, retry once)
-  pulling --> executing: Space docs read concurrently, unpacked via one tar.gz, LRU pruned, manifest saved
+  pulling --> executing: Space docs read concurrently, unpacked in ~32 MiB tar.gz batches (manifest saved per batch), LRU pruned
   executing --> leasing: SandboxEndedError before any output on first attempt (invalidate lease, retry once)
   executing --> aborted: Stop before detach (manifest untouched, nothing flushed)
   executing --> detached: background=true or sync wait (detachAfterMs..maxSyncWaitMs) elapses

@@ -1,4 +1,6 @@
 {
   "image": "ghcr.io/haowjy/meridian-writer-distro",
-  "version": "1"
+  "version": "2",
+  "cpu": 2,
+  "memoryMiB": 2048
 }

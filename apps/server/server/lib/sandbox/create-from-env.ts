@@ -27,8 +27,8 @@ import {
 } from "../../domains/runtime/index.js";
 
 const DEFAULT_SANDBOX_IMAGE = `${writerDistro.image}:${writerDistro.version}`;
-const DEFAULT_SANDBOX_CPU = 2;
-const DEFAULT_SANDBOX_MEMORY_MIB = 2048;
+const DEFAULT_SANDBOX_CPU = writerDistro.cpu;
+const DEFAULT_SANDBOX_MEMORY_MIB = writerDistro.memoryMiB;
 // 4 millicredits/s ≈ $0.144/hr active compute (100,000 millicredits = $1.00).
 const DEFAULT_FLY_MILLICREDITS_PER_SECOND = 4;
 
@@ -226,11 +226,14 @@ function selectBackend(
       ),
       nameForWriter: (writerId) => writerId,
       checkStartupImage: (image, signal) =>
-        flyBackend.checkImage(image, {
-          cpu: DEFAULT_SANDBOX_CPU,
-          memoryMiB: DEFAULT_SANDBOX_MEMORY_MIB,
+        flyBackend.checkImage(
+          {
+            image,
+            cpu: DEFAULT_SANDBOX_CPU,
+            memoryMiB: DEFAULT_SANDBOX_MEMORY_MIB,
+          },
           signal,
-        }),
+        ),
     };
   }
 

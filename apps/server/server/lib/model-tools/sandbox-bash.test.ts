@@ -136,7 +136,7 @@ interface BinaryDocRecord {
 function testSpecForWriter(writerId: UserId): SandboxSpec {
   return {
     name: `test-${writerId}`,
-    image: "ghcr.io/haowjy/meridian-writer-distro:1",
+    image: "ghcr.io/haowjy/meridian-writer-distro:2",
     cpu: 2,
     memoryMiB: 2048,
     network: { kind: "internet" },
