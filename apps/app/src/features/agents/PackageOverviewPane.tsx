@@ -51,7 +51,8 @@ export function PaneScrollBody({
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] @[40rem]/agents-manager:px-9 @[40rem]/agents-manager:py-7",
+        // Bottom room keeps the last row clear of the manager's floating receipt.
+        "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] @[40rem]/agents-manager:px-9 @[40rem]/agents-manager:pt-7",
         className,
       )}
     >

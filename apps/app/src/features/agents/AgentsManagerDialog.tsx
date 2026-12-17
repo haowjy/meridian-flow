@@ -118,17 +118,25 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
     },
     [openFile, projectId],
   );
+  const portalContainer = usePortalContainer();
+  const receipts = (placement: ReceiptsPlacement) => (
+    <ManagerFloatingReceipts
+      projectId={projectId}
+      placement={placement}
+      onCompareFile={(pkg, path) =>
+        setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
+      }
+      onOpenFile={openManagerFile}
+    />
+  );
   return (
     <>
-      {state.open ? <AgentsManagerDialog projectId={projectId} /> : null}
-      <ManagerFloatingReceipts
-        projectId={projectId}
-        overDialog={state.open}
-        onCompareFile={(pkg, path) =>
-          setDiffTarget({ pkg, change: { path, change: "changed" }, compareWith: "upstream" })
-        }
-        onOpenFile={openManagerFile}
-      />
+      {state.open ? (
+        <AgentsManagerDialog projectId={projectId} receipts={receipts("manager")} />
+      ) : (
+        typeof document !== "undefined" &&
+        createPortal(receipts("page"), portalContainer ?? document.body)
+      )}
       {diffTarget ? (
         <ManagerDiffDialogHost
           projectId={projectId}
@@ -140,27 +148,30 @@ export function AgentsManagerDialogHost({ projectId }: { projectId: string }) {
   );
 }
 
+type ReceiptsPlacement = "manager" | "page";
+
+// Inside the manager the receipts render within the dialog, so its focus trap and aria-hidden
+// siblings don't hide Undo; on the page they sit below popovers and menus (z-50), so a picker
+// opened over the composer isn't covered by a lingering receipt.
 function ManagerFloatingReceipts({
   projectId,
-  overDialog,
+  placement,
   onCompareFile,
   onOpenFile,
 }: {
   projectId: string;
-  overDialog: boolean;
+  placement: ReceiptsPlacement;
   onCompareFile: (pkg: PackageRef, path: string) => void;
   onOpenFile: (level: PackageRef["level"], path: string) => void;
 }) {
-  const portalContainer = usePortalContainer();
-  if (typeof document === "undefined") return null;
-  return createPortal(
+  return (
     <div
       data-floating-notice
-      // Above the manager dialog while it is open; otherwise below popovers and menus (z-50),
-      // so a picker opened over the composer isn't covered by a lingering receipt.
       className={cn(
-        "pointer-events-none fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 empty:hidden",
-        overDialog ? "z-[60]" : "z-40",
+        "pointer-events-none inset-x-3 flex flex-col items-center gap-2 empty:hidden",
+        placement === "manager"
+          ? "absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10"
+          : "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40",
       )}
     >
       <PackageActionReceipts
@@ -169,13 +180,12 @@ function ManagerFloatingReceipts({
         look="pill"
         latestOnly
         autoDismiss
-        showFailedImports={!overDialog}
+        showFailedImports={placement === "page"}
         className="flex max-w-full flex-col items-center gap-2"
         onCompareFile={onCompareFile}
         onOpenFile={onOpenFile}
       />
-    </div>,
-    portalContainer ?? document.body,
+    </div>
   );
 }
 
@@ -206,7 +216,7 @@ function ManagerDiffDialogHost({
   );
 }
 
-function AgentsManagerDialog({ projectId }: { projectId: string }) {
+function AgentsManagerDialog({ projectId, receipts }: { projectId: string; receipts: ReactNode }) {
   const state = useAgentsManagerState(projectId);
   const commands = useAgentCommandRecords(projectId);
   const managerCommands = useAgentCommands(projectId, "manager");
@@ -579,8 +589,11 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
             {phoneDetail ? (
               rightPane
             ) : (
-              <div className="app-scroll flex min-h-0 flex-1 flex-col gap-4 px-3 py-4">{rail}</div>
+              <div className="app-scroll flex min-h-0 flex-1 flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+                {rail}
+              </div>
             )}
+            {receipts}
           </PhoneTakeover>
         ) : (
           <DialogContent
@@ -600,7 +613,10 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
                 {rail}
               </aside>
 
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper">{rightPane}</div>
+              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper">
+                {rightPane}
+                {receipts}
+              </div>
             </div>
           </DialogContent>
         )}
