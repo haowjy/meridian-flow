@@ -59,7 +59,7 @@ export function ChatComposerToolbar({
     currentDraftId: writeTarget.draftId,
   });
   const model = createComposerToolbarModel(
-    [agent, work.isNoWork ? null : writeTargetControl, workControl].filter(
+    [agent, workControl, work.isNoWork ? null : writeTargetControl].filter(
       (control) => control !== null,
     ),
   );
