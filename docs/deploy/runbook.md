@@ -153,16 +153,16 @@ Non-secret configuration (`PORT`, `INGRESS_PORT`, `HOST`, `APP_ENV`, `.flycast` 
 lives in `fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before
 the first deploy (so the first deploy boots with all secrets present).
 
-Deployments never wipe a database automatically. Before the one-time baseline freeze
-(`pnpm db:freeze`), staging's pre-deploy migration fails with a history mismatch whenever
-`main` regenerates `0000_baseline.sql`. While staging is still pre-freeze and disposable, an
-operator resets it explicitly: connect to staging Postgres (for example via
-`fly proxy 5432 --app meridian-flow-db-staging` and `psql`, or
-`fly ssh console --app meridian-flow-db-staging`), run
-`DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;`,
-then redeploy `server` (uploaded files in the R2 bucket for wiped rows stay as orphans, and
-testers should clear staging browser storage before reopening it). Once `pnpm db:freeze`
-lands on `main`, merged migrations are append-only and staging keeps its data across deploys.
+<<<<<<< HEAD
+Deployments never wipe a database. The baseline was frozen on 2026-12-17 (`pnpm db:freeze`), so
+migrations merged to `main` only add, and staging and production keep their data across deploys.
+The `server` release step applies pending migrations; a migration that fails leaves the previous
+schema in place and the release stops.
+=======
+Deployed databases are never reset. Merged migrations are append-only, and staging and
+production keep their data across deploys. If pre-deploy stops with a migration history
+mismatch, investigate and repair it manually rather than wiping the schema.
+>>>>>>> origin/main
 
 ### `meridian-flow-db<suffix>`
 

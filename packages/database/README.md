@@ -11,15 +11,14 @@ From repo root. Follow [development setup](../../DEVELOPMENT.md) for the main
 `.env` and checkout-scoped database; `db:generate` itself needs no database connection:
 
 ```bash
-pnpm db:migrate          # install the baseline (refuses a different installed baseline)
-pnpm db:generate         # regenerate the baseline from schema and SQL inputs
+pnpm db:migrate                   # apply pending migrations (refuses a history mismatch)
+pnpm db:generate --name <slug>    # generate a forward migration from src/schema/
 pnpm db:studio
 ```
 
-`db:migrate` never changes an installed database: it installs the baseline into one
-that has none, in one transaction, does nothing when the baseline is current, and stops
-with the next step when it differs. So it runs the same in the main checkout as in a
-worktree.
+`db:migrate` applies any pending migrations in one transaction under an advisory lock,
+does nothing when the database is current, and stops on a history mismatch without
+wiping or repairing. So it runs the same in the main checkout as in a worktree.
 
 From this package:
 
@@ -28,7 +27,7 @@ pnpm typecheck
 pnpm test   # non-DB tests; use pnpm test:db from the repo root for DB coverage
 ```
 
-**Fresh clone:** `pnpm dev` starts Postgres, creates the database and installs the baseline before it starts the stack. `pnpm bootstrap` does the same without starting a stack.
+**Fresh clone:** `pnpm dev` starts Postgres, creates the database and applies migrations before it starts the stack. `pnpm bootstrap` does the same without starting a stack.
 
 ## Auth boundary
 
@@ -57,4 +56,4 @@ pnpm test   # non-DB tests; use pnpm test:db from the repo root for DB coverage
 - **User-facing UX (app layer):** show **included usage %** (grant + subscription pool), not raw millicredits. `canStartTurn` = `total_balance_millicredits >= 0`. Overage shown as **>100%** when balance is negative.
 - **Tests:** `pnpm test:db` creates owned temporary databases, runs the DB suites and cleans them up. It never uses your dev database as a fixture.
 
-Schema changes before the first deploy with retained data follow [the baseline rule](AGENTS.md).
+Schema changes follow the add-only migration rules in [AGENTS.md](AGENTS.md).

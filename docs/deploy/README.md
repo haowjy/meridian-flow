@@ -102,6 +102,7 @@ verifies that the database's installed ledger matches a prefix of the image's ch
 applies any pending migrations in one transaction under a session advisory lock. A history
 mismatch always stops the deploy; deployments never wipe or repair a database automatically.
 
+<<<<<<< HEAD
 Until the first deploy that retains data (Fly staging's first live deploy),
 `src/migrations/baseline.sha256` is absent and `0000_baseline.sql` is still regenerated in
 place. If a baseline change reaches staging before the freeze, pre-deploy stops with a
@@ -119,6 +120,13 @@ When `APP_ENV=production`, pre-deploy refuses to migrate until `baseline.sha256`
 matches `0000_baseline.sql` and `meta/0000_snapshot.json`. From that commit on, every
 migration merged to `main` is immutable (checked against `origin/main` by `pnpm check`), so
 staging keeps its data across merges. See [database guidance](../../packages/database/AGENTS.md).
+=======
+The baseline is frozen (`packages/database/src/migrations/baseline.sha256`). When
+`APP_ENV=production`, pre-deploy refuses to migrate unless `baseline.sha256` exists and
+matches `0000_baseline.sql` and `meta/0000_snapshot.json`. Every migration merged to `main`
+is immutable (checked against `origin/main` by `pnpm check`), so staging and production keep
+their data across deploys. See [database guidance](../../packages/database/AGENTS.md).
+>>>>>>> origin/main
 
 ## Environment variables
 
