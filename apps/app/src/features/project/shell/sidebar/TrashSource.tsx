@@ -253,17 +253,11 @@ export function TrashSource({
       ) : null}
       {query.isError ? (
         <InlineErrorRow message={t`Couldn't load Trash.`} onRetry={() => void query.refetch()} />
-      ) : entries.length > 0 ? null : (
+      ) : entries.length > 0 || !query.isPending ? null : (
         <div className="px-2">
-          {query.isPending ? (
-            <ListLine iconSlot status>
-              <Trans>Loading Trash…</Trans>
-            </ListLine>
-          ) : (
-            <ListLine iconSlot>
-              <Trans>Nothing in the trash.</Trans>
-            </ListLine>
-          )}
+          <ListLine iconSlot status>
+            <Trans>Loading Trash…</Trans>
+          </ListLine>
         </div>
       )}
     </SourcePane>
