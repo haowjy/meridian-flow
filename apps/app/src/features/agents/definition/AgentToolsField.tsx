@@ -17,6 +17,7 @@ import {
   DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
+  SummaryParts,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
@@ -173,7 +174,7 @@ export function AgentToolsField({
       icon={<Wrench aria-hidden className={PROPERTY_ICON_CLASS} />}
       label="tools"
       labelDescription={labelDescription}
-      summary={summary.text}
+      summary={<SummaryParts parts={summary.parts} />}
       mutedSummary={summary.muted}
       fieldId="tools"
       open={open}

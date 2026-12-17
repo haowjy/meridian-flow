@@ -23,6 +23,7 @@ import {
   DefinitionPropertyRow,
   fieldIconForValue,
   PropertyCheckbox,
+  SummaryParts,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import {
@@ -125,7 +126,7 @@ export function GenericFieldRow({
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [unaddressable, setUnaddressable] = useState(false);
   const resolvedShape = shape ?? inferFieldShape(value);
-  const { text, muted } = summarizeGenericValue(value);
+  const { parts, muted } = summarizeGenericValue(value);
 
   const handleClose: CloseField = (options) => {
     if (onClose) {
@@ -313,7 +314,7 @@ export function GenericFieldRow({
       ))}
     </span>
   ) : (
-    text
+    <SummaryParts parts={parts} />
   );
 
   return (

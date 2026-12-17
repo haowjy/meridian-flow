@@ -36,6 +36,7 @@ import {
   DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
+  SummaryParts,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
@@ -370,7 +371,7 @@ export function AgentModelsField({
         icon={<Cpu aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={modelsKeyLabel}
         labelDescription={modelsDescription}
-        summary={modelsSummary.text}
+        summary={<SummaryParts parts={modelsSummary.parts} />}
         mutedSummary={modelsSummary.muted}
         fieldId="models"
         open={modelsOpen}

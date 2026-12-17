@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
+import { Fragment } from "react";
 import {
   PROPERTY_ICON_CLASS,
   PropertyCheckbox,
@@ -23,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
+import type { SummaryPart } from "./property-summaries";
 
 export { PROPERTY_ICON_CLASS, PropertyCheckbox };
 
@@ -201,6 +203,21 @@ export function FieldFindings({
         </p>
       ))}
     </div>
+  );
+}
+
+export function SummaryParts({ parts }: { parts: readonly SummaryPart[] }) {
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={`${index}:${part.text}`}>
+          {index > 0 ? " " : null}
+          <span className={cn(index > 0 && "ml-2", part.muted && "text-muted-foreground")}>
+            {part.text}
+          </span>
+        </Fragment>
+      ))}
+    </>
   );
 }
 
