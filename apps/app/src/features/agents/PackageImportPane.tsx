@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { linkChipAttributes } from "@/core/editor/links";
 import { cn } from "@/lib/utils";
+import { type AgentKind, AgentKindToggle } from "./AgentKindToggle";
 import { scopeLabelOf } from "./agents-flat-list";
 import {
   type AgentImportPhase,
@@ -374,6 +375,9 @@ function ImportReviewPage({
     importName(review.levels[phase.level]?.folder ?? review.folder) || review.title;
   const agents = review.items.filter((item) => item.kind === "agent");
   const skills = review.items.filter((item) => item.kind === "skill");
+  const [kind, setKind] = useState<AgentKind>("agent");
+  const shownKind: AgentKind = agents.length === 0 ? "skill" : skills.length === 0 ? "agent" : kind;
+  const shownItems = shownKind === "agent" ? agents : skills;
   const showSource = !("upload" in source) || source.upload !== review.title;
 
   return (
@@ -456,20 +460,21 @@ function ImportReviewPage({
       ) : null}
 
       {review.items.length > 0 ? (
-        <div className="flex flex-col gap-6">
-          {agents.length > 0 ? (
-            <ReviewItemGroup
-              label={<Trans>Agents</Trans>}
-              items={agents}
-              selected={selected}
-              disabled={Boolean(phase.checking)}
-              onToggle={onToggle}
+        <div className="flex flex-col gap-3">
+          {agents.length > 0 && skills.length > 0 ? (
+            <AgentKindToggle
+              value={kind}
+              onChange={setKind}
+              agentCount={selectedCountLabel(agents, selected)}
+              skillCount={selectedCountLabel(skills, selected)}
+              className="max-w-xs"
             />
           ) : null}
-          {skills.length > 0 ? (
+          {shownItems.length > 0 ? (
             <ReviewItemGroup
-              label={<Trans>Skills</Trans>}
-              items={skills}
+              label={shownKind === "agent" ? <Trans>Agents</Trans> : <Trans>Skills</Trans>}
+              showLabel={!(agents.length > 0 && skills.length > 0)}
+              items={shownItems}
               selected={selected}
               disabled={Boolean(phase.checking)}
               onToggle={onToggle}
@@ -646,10 +651,12 @@ function AlsoInstallsRow({
   const [open, setOpen] = useState(false);
   const name = dependency.title || dependency.name;
   const summary = dependencyCountSummary(dependency.items);
-  const orderedItems = [
-    ...dependency.items.filter((item) => item.kind === "agent"),
-    ...dependency.items.filter((item) => item.kind === "skill"),
-  ];
+  const orderedItems = dependency.items;
+  const agents = dependency.items.filter((item) => item.kind === "agent");
+  const skills = dependency.items.filter((item) => item.kind === "skill");
+  const [kind, setKind] = useState<AgentKind>("agent");
+  const shownKind: AgentKind = agents.length === 0 ? "skill" : skills.length === 0 ? "agent" : kind;
+  const shownItems = shownKind === "agent" ? agents : skills;
   const headerContent = (
     <>
       {orderedItems.length > 0 ? (
@@ -695,51 +702,71 @@ function AlsoInstallsRow({
         </div>
       )}
       {open && orderedItems.length > 0 ? (
-        <ul className="-mt-0.5 flex flex-col gap-2 pr-3.5 pb-2.5 pl-[4.125rem]">
-          {orderedItems.map((item) => {
-            const Icon = item.kind === "agent" ? Bot : BookOpen;
-            return (
-              <li key={`${item.kind}:${item.name}`} className="flex min-w-0 items-start gap-2">
-                <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block wrap-anywhere text-sm text-foreground">{item.name}</span>
-                  {item.description ? (
-                    <span className="mt-0.5 block wrap-anywhere text-xs text-muted-foreground">
-                      {item.description}
-                    </span>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="-mt-0.5 flex flex-col gap-2 pr-3.5 pb-2.5 pl-[4.125rem]">
+          {agents.length > 0 && skills.length > 0 ? (
+            <AgentKindToggle
+              value={kind}
+              onChange={setKind}
+              agentCount={agents.length}
+              skillCount={skills.length}
+              className="max-w-xs"
+            />
+          ) : null}
+          <ul className="flex flex-col gap-2">
+            {shownItems.map((item) => {
+              const Icon = item.kind === "agent" ? Bot : BookOpen;
+              return (
+                <li key={`${item.kind}:${item.name}`} className="flex min-w-0 items-start gap-2">
+                  <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block wrap-anywhere text-sm text-foreground">{item.name}</span>
+                    {item.description ? (
+                      <span className="mt-0.5 block wrap-anywhere text-xs text-muted-foreground">
+                        {item.description}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : null}
     </li>
   );
 }
 
+function selectedCountLabel(
+  items: readonly InspectSuccess["items"][number][],
+  selected: ReadonlySet<string>,
+): string {
+  const count = items.filter((item) => selected.has(item.sourcePath)).length;
+  return count === items.length ? String(items.length) : t`${count} of ${items.length}`;
+}
+
 function ReviewItemGroup({
   label,
+  showLabel,
   items,
   selected,
   disabled,
   onToggle,
 }: {
   label: ReactNode;
+  showLabel: boolean;
   items: readonly InspectSuccess["items"][number][];
   selected: ReadonlySet<string>;
   disabled: boolean;
   onToggle: (path: string) => void;
 }) {
-  const selectedCount = items.filter((item) => selected.has(item.sourcePath)).length;
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
-        <span>{label}</span>
-        <span className="tabular-nums">
-          {selectedCount === items.length ? items.length : t`${selectedCount} of ${items.length}`}
-        </span>
-      </h3>
+      {showLabel ? (
+        <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+          <span>{label}</span>
+          <span className="tabular-nums">{selectedCountLabel(items, selected)}</span>
+        </h3>
+      ) : null}
       <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-paper">
         {items.map((item) => {
           const Icon = item.kind === "agent" ? Bot : BookOpen;

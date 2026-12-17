@@ -204,10 +204,6 @@ export function GenericFieldRow({
     );
   }
 
-  const isMultilineString =
-    (resolvedShape.type === "string" && resolvedShape.multiline) ||
-    (typeof value === "string" && value.includes("\n"));
-
   const chipItems =
     Array.isArray(value) && value.length > 0 && isPrimitiveList(value)
       ? value.map((item) => String(item))
