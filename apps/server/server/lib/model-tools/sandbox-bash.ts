@@ -40,6 +40,8 @@ const MAX_CHAT_WORKSPACES = 10;
 const NUL_SNIFF_BYTES = 8 * 1024;
 const INLINE_PAYLOAD_LIMIT = 32 * 1024;
 const PULL_READ_CONCURRENCY = 16;
+const PULL_BATCH_BYTES = 32 * 1024 * 1024;
+const PULL_UNKNOWN_SIZE_BYTES = 64 * 1024;
 
 const encoder = new TextEncoder();
 const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
@@ -525,6 +527,22 @@ function largestTopLevelFolder(
   return best;
 }
 
+function* batchBySize<T extends { sizeBytes?: number }>(items: readonly T[]): Generator<T[]> {
+  let batch: T[] = [];
+  let batchBytes = 0;
+  for (const item of items) {
+    const size = item.sizeBytes ?? PULL_UNKNOWN_SIZE_BYTES;
+    if (batch.length > 0 && batchBytes + size > PULL_BATCH_BYTES) {
+      yield batch;
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(item);
+    batchBytes += size;
+  }
+  if (batch.length > 0) yield batch;
+}
+
 async function pullSpaceIntoSandbox(
   deps: ToolWiringDeps,
   call: ToolCall,
@@ -659,90 +677,84 @@ async function pullSpaceIntoSandbox(
     manifestEntry: ManifestEntry;
   }
 
-  const fetched = new Array<FetchedFile | null>(toPull.length).fill(null);
-  let nextIndex = 0;
-  const workerCount = Math.min(PULL_READ_CONCURRENCY, toPull.length);
+  async function fetchCandidate(candidate: PullCandidate): Promise<FetchedFile | null> {
+    const { relPath } = candidate;
+    if (candidate.editable) {
+      const resolved = await resolveDocumentAddress(call.context, "read", relPath);
+      if (isToolError(resolved)) return null;
+      const grant = await documentGrant(deps, principal, "read", resolved, "read");
+      if (isToolError(grant)) return null;
+      const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
+      if (outcome.isError || outcome.text === undefined) return null;
 
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (true) {
-        const index = nextIndex;
-        nextIndex += 1;
-        if (index >= toPull.length) return;
-        ctx.signal.throwIfAborted();
+      const bytes = encoder.encode(outcome.text);
+      const base: Base = {
+        ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
+        ...(outcome.showing ? { showing: outcome.showing } : {}),
+      };
+      return {
+        relPath,
+        bytes,
+        ...(base.frontier || base.showing
+          ? { base: { documentId: resolved.documentId, base } }
+          : {}),
+        manifestEntry: {
+          documentId: resolved.documentId,
+          kind: "text",
+          ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
+          ...(outcome.showing ? { showing: outcome.showing } : {}),
+          ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
+          size: bytes.byteLength,
+          mtimeNs: "0",
+          ino: "0",
+        },
+      };
+    }
 
-        const candidate = toPull[index];
-        if (!candidate) return;
-        const { relPath } = candidate;
-
-        if (candidate.editable) {
-          const resolved = await resolveDocumentAddress(call.context, "read", relPath);
-          if (isToolError(resolved)) continue;
-          const grant = await documentGrant(deps, principal, "read", resolved, "read");
-          if (isToolError(grant)) continue;
-          const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
-          if (outcome.isError || outcome.text === undefined) continue;
-
-          const bytes = encoder.encode(outcome.text);
-          const base: Base = {
-            ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
-            ...(outcome.showing ? { showing: outcome.showing } : {}),
-          };
-          fetched[index] = {
-            relPath,
-            bytes,
-            ...(base.frontier || base.showing
-              ? { base: { documentId: resolved.documentId, base } }
-              : {}),
-            manifestEntry: {
-              documentId: resolved.documentId,
-              kind: "text",
-              ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
-              ...(outcome.showing ? { showing: outcome.showing } : {}),
-              ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
-              size: bytes.byteLength,
-              mtimeNs: "0",
-              ino: "0",
-            },
-          };
-        } else {
-          const ref = await port.stat(relPath);
-          if (!ref.ok || ref.value.kind !== "binary") continue;
-          const storageUrl = ref.value.storageUrl;
-
-          const key = objectStoreKeyFromStorageUrl(storageUrl);
-          if (!key) continue;
-          const stored = await deps.objectStore.get(key);
-          if (!stored.ok) continue;
-
-          fetched[index] = {
-            relPath,
-            bytes: stored.value.bytes,
-            manifestEntry: {
-              documentId: candidate.documentId,
-              kind: "binary",
-              storageUrl,
-              ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
-              size: stored.value.bytes.byteLength,
-              mtimeNs: "0",
-              ino: "0",
-            },
-          };
-        }
-      }
-    }),
-  );
-
-  const tarEntries: TarEntry[] = [];
-  const landedFiles: FetchedFile[] = [];
-  for (const item of fetched) {
-    if (!item) continue;
-    tarEntries.push({ path: item.relPath, bytes: item.bytes });
-    landedFiles.push(item);
+    const ref = await port.stat(relPath);
+    if (!ref.ok || ref.value.kind !== "binary") return null;
+    const storageUrl = ref.value.storageUrl;
+    const key = objectStoreKeyFromStorageUrl(storageUrl);
+    if (!key) return null;
+    const stored = await deps.objectStore.get(key);
+    if (!stored.ok) return null;
+    return {
+      relPath,
+      bytes: stored.value.bytes,
+      manifestEntry: {
+        documentId: candidate.documentId,
+        kind: "binary",
+        storageUrl,
+        ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
+        size: stored.value.bytes.byteLength,
+        mtimeNs: "0",
+        ino: "0",
+      },
+    };
   }
 
-  if (tarEntries.length > 0) {
-    const archive = await packTarGz(tarEntries);
+  // Batches bound server memory: a Space's binaries can far exceed what one archive should hold.
+  for (const batch of batchBySize(toPull)) {
+    const fetched = new Array<FetchedFile | null>(batch.length).fill(null);
+    let nextIndex = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(PULL_READ_CONCURRENCY, batch.length) }, async () => {
+        while (nextIndex < batch.length) {
+          const index = nextIndex;
+          nextIndex += 1;
+          ctx.signal.throwIfAborted();
+          const candidate = batch[index];
+          if (candidate) fetched[index] = await fetchCandidate(candidate);
+        }
+      }),
+    );
+
+    const landedFiles = fetched.filter((item): item is FetchedFile => item !== null);
+    if (landedFiles.length === 0) continue;
+
+    const archive = await packTarGz(
+      landedFiles.map((item): TarEntry => ({ path: item.relPath, bytes: item.bytes })),
+    );
     let stderr = "";
     let exitCode = 1;
     for await (const chunk of lease.sandbox.exec(

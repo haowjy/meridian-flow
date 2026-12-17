@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,6 +87,14 @@ function envTag(environment: SandboxEnvInput): string {
   return sanitizeSlug(environment.APP_ENV || environment.NODE_ENV || "dev", "dev");
 }
 
+// The boot reaper deletes every sandbox in its scope, and checkouts on one machine share a Docker
+// daemon and a Sprites org, so a dev scope names the checkout too.
+function devStackSlug(): string {
+  const host = sanitizeSlug(hostname().split(".")[0] ?? "", "local", 16);
+  const checkout = createHash("sha256").update(process.cwd()).digest("hex").slice(0, 8);
+  return `${host}-${checkout}`;
+}
+
 function defaultSpecForWriter(image: string, nameForWriter: (writerId: UserId) => string) {
   return (writerId: UserId): SandboxSpec => ({
     name: nameForWriter(writerId),
@@ -163,7 +172,7 @@ function selectBackend(
 
     return {
       backend: createDockerSandboxBackend({
-        scope: { app: "meridian-flow", env },
+        scope: { app: "meridian-flow", env, stack: devStackSlug() },
       }),
       millicreditsPerSecond: parseRate(environment.SANDBOX_MILLICREDITS_PER_SECOND, 0),
       nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
@@ -200,8 +209,7 @@ function selectBackend(
     }
 
     const baseUrl = environment.FLY_SPRITES_BASE_URL?.trim() || undefined;
-    const hostSlug = sanitizeSlug(hostname().split(".")[0] ?? "", "local", 16);
-    const rawPrefix = explicitPrefix || `flow-writer-${env}-${hostSlug}-`;
+    const rawPrefix = explicitPrefix || `flow-writer-${env}-${devStackSlug()}-`;
     const namePrefix = rawPrefix.endsWith("-") ? rawPrefix : `${rawPrefix}-`;
 
     const flyBackend = createFlySpritesSandboxBackend({

@@ -66,16 +66,21 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           DISTRO_CHANGED: ${{ steps.meta.outputs.distro_changed }}
         run: |
-          if docker buildx imagetools inspect "$IMAGE_REF" >/dev/null 2>&1; then
+          # Only "not found" (or "denied": GHCR's answer before the package exists, and a token that
+          # can't read can't push) may lead to a push; a network or registry error must not overwrite a tag.
+          if inspect_err="$(docker buildx imagetools inspect "$IMAGE_REF" 2>&1 >/dev/null)"; then
             if [[ "$DISTRO_CHANGED" == "true" ]]; then
               echo "::error::tools/sandbox/writer-distro changed, but tag ${IMAGE_REF} already exists in GHCR. Image tags are immutable: bump tools/sandbox/writer-distro/version.json."
               exit 1
             fi
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "Tag ${IMAGE_REF} already exists and distro did not change; skipping build."
-          else
+          elif grep -qiE "not found|manifest unknown|denied|403 Forbidden" <<<"$inspect_err"; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "Tag ${IMAGE_REF} not found."
+          else
+            echo "::error::Could not check whether ${IMAGE_REF} exists: ${inspect_err}"
+            exit 1
           fi
 
       - if: steps.check.outputs.exists == 'false' && github.event_name != 'pull_request'
