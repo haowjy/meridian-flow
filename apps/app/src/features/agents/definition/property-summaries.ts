@@ -42,12 +42,6 @@ export function isModelOffered(written: string, modelList: ModelList | undefined
   return Boolean(option?.available);
 }
 
-export function summarizeRole(mode: string | null | undefined): { text: string; muted: boolean } {
-  if (mode === "primary") return { text: t`In the chat picker`, muted: false };
-  if (mode === "subagent") return { text: t`Other Agents can call it`, muted: false };
-  return { text: t`Both`, muted: true };
-}
-
 export function summarizeModels(
   names: readonly string[],
   modelList: ModelList | undefined,
@@ -63,45 +57,6 @@ export function summarizeModels(
   if (offered.length > 0) parts.push(offered.join(", "));
   if (unoffered.length > 0) parts.push(t`${unoffered.join(", ")} not in Flow`);
   return { text: parts.join(" · "), muted: false };
-}
-
-export function summarizeReasoning(effort: string | null | undefined): {
-  text: string;
-  muted: boolean;
-} {
-  if (!effort || effort === "auto") return { text: t`Auto`, muted: true };
-  return { text: reasoningName(effort), muted: false };
-}
-
-export function summarizeSkills(
-  load: readonly string[],
-  available: readonly string[],
-): { text: string; muted: boolean } {
-  if (load.length === 0 && available.length === 0) return { text: t`None`, muted: true };
-  const parts: string[] = [];
-  if (load.length > 0) {
-    parts.push(
-      load.length <= 3
-        ? t`${load.join(", ")} (loaded)`
-        : plural(load.length, { one: "# loaded", other: "# loaded" }),
-    );
-  }
-  if (available.length > 0) {
-    parts.push(
-      available.length <= 3
-        ? t`${available.join(", ")} (available)`
-        : plural(available.length, { one: "# available", other: "# available" }),
-    );
-  }
-  return { text: parts.join(" · "), muted: false };
-}
-
-export function summarizeSubagents(subagents: readonly string[]): {
-  text: string;
-  muted: boolean;
-} {
-  if (subagents.length === 0) return { text: t`Nobody`, muted: true };
-  return { text: subagents.join(", "), muted: false };
 }
 
 export function summarizeTools(rules: readonly [string, ToolAction][]): {

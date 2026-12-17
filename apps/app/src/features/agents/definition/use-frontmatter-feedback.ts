@@ -14,7 +14,6 @@ function fieldIdForKey(key: string, kind: DefinitionKind): string {
     return key;
   }
   if (!AGENT_OWNED_KEYS.has(key)) return key;
-  if (key === "user-invocable") return "mode";
   if (key === "model") return "models";
   return key;
 }
