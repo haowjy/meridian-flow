@@ -8,8 +8,11 @@ import {
 import { ArrowLeft, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
-import { type AgentCommand, useAgentCommandRecords } from "@/client/query/agent-commands";
+import {
+  type AgentCommand,
+  useAgentCommandRecords,
+  useAgentCommands,
+} from "@/client/query/agent-commands";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useAgentFiles, useAgentPackageUpdates } from "@/client/query/useAgentFiles";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -23,7 +26,6 @@ import { usePortalContainer } from "@/components/ui/portal-container";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { DraftNoticeLine, useDraftNotice } from "@/features/draft-review/CommandNotice";
 import { dragEntry } from "@/features/project/context/entry-drag/entry";
 import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
@@ -40,7 +42,7 @@ import {
   useAgentsManagerState,
 } from "./agents-manager-store";
 import { ImportJobPane } from "./ImportJobPane";
-import { PackageActionReceipts } from "./PackageActionReceipts";
+import { PackageActionReceipts, PackageDeleteReceipts } from "./PackageActionReceipts";
 import { PackageImportPane } from "./PackageImportPane";
 import { type DiffTarget, type PackageFiles, PackageOverviewPane } from "./PackageOverviewPane";
 import {
@@ -154,7 +156,6 @@ function ManagerFloatingReceipts({
   onCompareFile: (pkg: PackageRef, path: string) => void;
   onOpenFile: (level: PackageRef["level"], path: string) => void;
 }) {
-  const deleteNotice = useDraftNotice(deleteNoticeKey(projectId));
   const portalContainer = usePortalContainer();
   if (typeof document === "undefined") return null;
   return createPortal(
@@ -167,9 +168,7 @@ function ManagerFloatingReceipts({
         overDialog ? "z-[60]" : "z-40",
       )}
     >
-      {deleteNotice?.surface.kind === "packages" ? (
-        <DraftNoticeLine notice={deleteNotice} className={FLOATING_RECEIPT_PILL} />
-      ) : null}
+      <PackageDeleteReceipts projectId={projectId} itemClassName={FLOATING_RECEIPT_PILL} />
       <PackageActionReceipts
         projectId={projectId}
         surface="manager"
@@ -237,7 +236,8 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
   const userTree = trees.home.tree;
   const catalog = useAgentCatalog(true, projectId);
   const skillsQuery = useSelectionAvailableSkills(Boolean(projectId), projectId);
-  const deleteEntries = useDeleteContextEntries(projectId, "packages", LIVE_VERSION);
+  const deleteEntries = useDeleteContextEntries(projectId, "tree", LIVE_VERSION);
+  const packageActions = useAgentCommands(projectId, "manager");
   const openFile = useOpenAgentFile(projectId);
 
   const visiblePackages = useMemo(
@@ -426,14 +426,28 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
 
   function deleteMenu(selection: AgentsManagerSelection): RowMenu | undefined {
     if (selection.kind !== "package" || !selection.pkg.folder) return;
-    const { level, folder } = selection.pkg;
+    const pkg = selection.pkg;
+    const { level, folder } = pkg;
     const tree = level === "project" ? projectTree : userTree;
     if (level === "project" && !canEditSpace) return;
     const entry = tree?.findFolder(`/${agentsRootOf(level).path}/${folder.slice(0, -1)}`);
     if (!entry) return;
     return {
       groups: [[{ id: "delete", label: <Trans>Delete</Trans>, icon: Trash2, destructive: true }]],
-      onSelect: () => deleteEntries([dragEntry(entry)]),
+      onSelect: () =>
+        deleteEntries([dragEntry(entry)], (deletion) => {
+          if (
+            !state.selection &&
+            activeSelection &&
+            sameManagerSelection(activeSelection, selection)
+          )
+            select(selection);
+          packageActions.rememberDelete(
+            pkg,
+            railPackageTitle(pkg, statusOf(visiblePackages, pkg)),
+            deletion,
+          );
+        }),
     };
   }
 

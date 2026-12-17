@@ -16,14 +16,6 @@ CREATE TABLE "agent_definition_revisions" (
 	CONSTRAINT "agent_definition_revisions_unavailable_says_why" CHECK ("agent_definition_revisions"."definition" IS NOT NULL OR jsonb_array_length("agent_definition_revisions"."diagnostics") > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "agent_package_action_heads" (
-	"user_id" uuid,
-	"project_id" uuid,
-	"folder" text NOT NULL,
-	"command_id" uuid NOT NULL,
-	CONSTRAINT "agent_package_action_heads_one_owner" CHECK (("agent_package_action_heads"."user_id" IS NULL) <> ("agent_package_action_heads"."project_id" IS NULL))
-);
---> statement-breakpoint
 CREATE TABLE "agent_package_revisions" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"coordinate" text NOT NULL,
@@ -1129,9 +1121,6 @@ CREATE TABLE "users" (
 );
 --> statement-breakpoint
 ALTER TABLE "agent_definition_revisions" ADD CONSTRAINT "agent_definition_revisions_package_revision_id_agent_package_revisions_id_fk" FOREIGN KEY ("package_revision_id") REFERENCES "public"."agent_package_revisions"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "agent_package_action_heads" ADD CONSTRAINT "agent_package_action_heads_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "agent_package_action_heads" ADD CONSTRAINT "agent_package_action_heads_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "agent_package_action_heads" ADD CONSTRAINT "agent_package_action_heads_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_package_saves" ADD CONSTRAINT "agent_package_saves_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_package_saves" ADD CONSTRAINT "agent_package_saves_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_package_saves" ADD CONSTRAINT "agent_package_saves_package_revision_id_agent_package_revisions_id_fk" FOREIGN KEY ("package_revision_id") REFERENCES "public"."agent_package_revisions"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -1277,9 +1266,6 @@ ALTER TABLE "tree_nodes" ADD CONSTRAINT "tree_nodes_claimed_by_list" FOREIGN KEY
 ALTER TABLE "tree_nodes" ADD CONSTRAINT "tree_nodes_parent_in_list" FOREIGN KEY ("parent_id","list_id") REFERENCES "public"."tree_nodes"("id","list_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_preferences" ADD CONSTRAINT "user_preferences_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "agent_definition_revisions_package_slug_grammar" ON "agent_definition_revisions" USING btree ("package_revision_id","slug","grammar_version");--> statement-breakpoint
-CREATE UNIQUE INDEX "agent_package_action_heads_user_folder" ON "agent_package_action_heads" USING btree ("user_id","folder");--> statement-breakpoint
-CREATE UNIQUE INDEX "agent_package_action_heads_project_folder" ON "agent_package_action_heads" USING btree ("project_id","folder");--> statement-breakpoint
-CREATE INDEX "agent_package_action_heads_command" ON "agent_package_action_heads" USING btree ("command_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "agent_package_revisions_coordinate_digest" ON "agent_package_revisions" USING btree ("coordinate","content_digest");--> statement-breakpoint
 CREATE INDEX "agent_package_saves_user_folder_seq" ON "agent_package_saves" USING btree ("user_id","folder","seq" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "agent_package_saves_project_folder_seq" ON "agent_package_saves" USING btree ("project_id","folder","seq" DESC NULLS LAST);--> statement-breakpoint

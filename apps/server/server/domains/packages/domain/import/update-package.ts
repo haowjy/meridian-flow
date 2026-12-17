@@ -124,7 +124,6 @@ export function createPackageUpdater({
               const publications = await group.publish(settlePackages, scope, result);
               return {
                 response: { ok: true, status: "updated", folder, packages },
-                affectedFolders: packages.map(({ folder }) => folder),
                 inverse: packageInverse(result, publications),
               };
             },

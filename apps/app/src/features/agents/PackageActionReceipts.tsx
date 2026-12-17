@@ -13,13 +13,13 @@ import { useAccountId } from "@/client/account/account-context";
 import {
   type AgentActionSurface,
   type AgentCommand,
-  canUndo,
   sameAgentPackage,
   useAgentCommands,
+  useChatSaveUndo,
 } from "@/client/query/agent-commands";
-import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { ActionNotice } from "@/components/app/ActionNotice";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -90,11 +90,8 @@ export function PackageActionReceipts({
   itemClassName?: string;
 }) {
   const actions = useAgentCommands(projectId, surface);
-  const heads = useAgentFiles(projectId)?.actionHeads;
   const { canEditSpace } = useSpaceRole(projectId);
-  const latest = new Map<string, AgentCommand>();
-  for (const record of actions.records) latest.set(record.lanes[0], record);
-  const receipts = [...latest.values()].reverse().filter((record) => {
+  const receipts = actions.receipts.toReversed().filter((record) => {
     const { ref } = record.body;
     return (
       record.body.surface === surface &&
@@ -104,7 +101,7 @@ export function PackageActionReceipts({
       (record.kind === "agent_undo" ||
         record.state !== "done" ||
         !record.observed ||
-        heads?.some((head) => head.commandId === record.sendId && sameAgentPackage(head, ref))) &&
+        actions.undoOffer(ref)?.kind === "command") &&
       (record.kind !== "agent_import" || record.state !== "never")
     );
   });
@@ -121,7 +118,7 @@ export function PackageActionReceipts({
           (record.kind === "agent_import" || record.kind === "agent_update")
             ? importPackageResponseSchema.parse(record.outcome?.result)
             : undefined;
-        const canRestore = canUndo(record);
+        const canRestore = actions.undoOffer(ref)?.kind === "command";
         const failure = record.state === "never" ? failureOf(record) : undefined;
         const pending = record.state === "sending";
         const sentence =
@@ -177,7 +174,7 @@ export function PackageActionReceipts({
           update?.ok && update.status === "updated"
             ? update.packages.filter(({ folder }) => folder !== update.folder)
             : [];
-        const dismiss = () => actions.dismiss(record.id);
+        const dismiss = () => actions.dismiss(record);
         return (
           <div
             key={record.lanes[0]}
@@ -246,6 +243,44 @@ export function PackageActionReceipts({
   );
 }
 
+export function PackageDeleteReceipts({
+  projectId,
+  itemClassName,
+}: {
+  projectId: string;
+  itemClassName: string;
+}) {
+  const actions = useAgentCommands(projectId, "manager");
+  const { canEditSpace } = useSpaceRole(projectId);
+  return actions.treeOffers
+    .filter(({ offer }) => offer.ref.level !== "project" || canEditSpace)
+    .map(({ lane, offer }) => (
+      <ActionNotice
+        key={lane}
+        className={itemClassName}
+        name={offer.title}
+        sentence={(name) => t`Deleted: ${name}`}
+        action={{ label: <Trans>Undo</Trans>, onClick: offer.undo }}
+        onDismiss={offer.dismiss}
+      />
+    ));
+}
+
+export function PackageUndo({ projectId, pkg }: { projectId: string; pkg: PackageRef }) {
+  const actions = useAgentCommands(projectId, "package");
+  const offer = actions.undoOffer(pkg);
+  if (!offer) return null;
+  return (
+    <Button
+      size="xs"
+      variant="quiet"
+      onClick={offer.kind === "tree" ? offer.undo : () => actions.undo(offer.record)}
+    >
+      <Trans>Undo</Trans>
+    </Button>
+  );
+}
+
 export function PublishedPackageReceipt({
   projectId,
   outcome,
@@ -253,23 +288,19 @@ export function PublishedPackageReceipt({
   projectId: string;
   outcome: SaveOutcome;
 }) {
-  const heads = useAgentFiles(projectId)?.actionHeads;
   const accountId = useAccountId();
   const { canEditSpace } = useSpaceRole(projectId);
   const actions = useAgentCommands(projectId, "chat");
   const commandId = outcome.undo?.commandId;
-  if (
-    !commandId ||
-    outcome.undo?.actorId !== accountId ||
-    (outcome.level === "project" && !canEditSpace)
-  )
-    return null;
-  const latest = actions.records.findLast((record) => sameAgentPackage(record.body.ref, outcome));
-  const undo =
-    latest?.kind === "agent_undo" &&
-    (latest as AgentCommand<"agent_undo">).body.request.commandId === commandId
-      ? latest
-      : undefined;
+  const canEdit =
+    outcome.undo?.actorId === accountId && (outcome.level !== "project" || canEditSpace);
+  const undoable = useChatSaveUndo(commandId, canEdit);
+  if (!commandId || !canEdit) return null;
+  const undo = actions.records.findLast(
+    (record) =>
+      record.kind === "agent_undo" &&
+      (record as AgentCommand<"agent_undo">).body.request.commandId === commandId,
+  );
   if (undo?.state === "never")
     return (
       <ActionNotice
@@ -277,17 +308,13 @@ export function PublishedPackageReceipt({
         failure={{
           message: t`Couldn't undo`,
           onRetry: () => actions.retry(undo.id),
-          onDismiss: () => actions.dismiss(undo.id),
+          onDismiss: () => actions.dismiss(undo),
         }}
       />
     );
   if (undo?.state === "done") return <ActionNotice sentence={undoSentence(undo)} />;
   if (undo?.state === "sending") return <ActionNotice sentence={t`Undoing…`} />;
-  if (
-    !heads?.some((head) => head.commandId === commandId && sameAgentPackage(head, outcome)) ||
-    latest?.state === "sending"
-  )
-    return null;
+  if (!undoable) return null;
   return (
     <ActionNotice
       sentence=""

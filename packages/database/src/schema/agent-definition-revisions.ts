@@ -7,7 +7,6 @@ import { sql } from "drizzle-orm";
 import { bigint, check, index, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, idColumn } from "./_shared";
 import { threads } from "./agent-threads";
-import { commands } from "./collab";
 import { projects } from "./content";
 import { users } from "./users";
 
@@ -86,27 +85,6 @@ export const agentPackageSaves = pgTable(
       table.seq.desc(),
     ),
     index("agent_package_saves_package_revision").on(table.packageRevisionId),
-  ],
-);
-
-export const agentPackageActionHeads = pgTable(
-  "agent_package_action_heads",
-  {
-    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
-    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
-    folder: text("folder").notNull(),
-    commandId: uuid("command_id")
-      .notNull()
-      .references(() => commands.id, { onDelete: "cascade" }),
-  },
-  (table) => [
-    check(
-      "agent_package_action_heads_one_owner",
-      sql`(${table.userId} IS NULL) <> (${table.projectId} IS NULL)`,
-    ),
-    uniqueIndex("agent_package_action_heads_user_folder").on(table.userId, table.folder),
-    uniqueIndex("agent_package_action_heads_project_folder").on(table.projectId, table.folder),
-    index("agent_package_action_heads_command").on(table.commandId),
   ],
 );
 

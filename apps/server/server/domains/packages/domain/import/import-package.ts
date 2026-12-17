@@ -252,7 +252,6 @@ export function createPackageImporter(deps: {
             ...group,
             finish: async (written) => {
               const packages = await group.finish(store, written);
-              const affectedFolders = [root.folder, ...packages.map(({ folder }) => folder)];
               const outcomes = await group.publish(settlePackages, scope, written);
               const inverse = packageInverse(written, outcomes);
               if (!root.newFolder) {
@@ -264,7 +263,6 @@ export function createPackageImporter(deps: {
                     packages,
                   },
                   inverse,
-                  affectedFolders,
                 };
               }
               for (const saved of outcomes) {
@@ -306,7 +304,7 @@ export function createPackageImporter(deps: {
                   },
                 ),
               };
-              return { response, inverse, affectedFolders };
+              return { response, inverse };
             },
           };
         },
