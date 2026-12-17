@@ -497,6 +497,7 @@ function ActiveSessionEditorView({
     draftId,
     holderUri,
     active,
+    enabled: showCommentsBar,
     roomHydrated,
     schemaType: identity.schemaType,
     hasReferences: hasReferencesSurface,
