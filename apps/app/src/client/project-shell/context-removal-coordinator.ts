@@ -30,11 +30,18 @@ export type ClosedTabsPort = {
   close(projectId: string, documentIds: readonly string[]): void;
 };
 
-export type RemovalCommand = Readonly<{
-  kind: "gone" | "back";
-  projectId: string;
-  documentId: string;
-}>;
+export type RemovalCommand =
+  | Readonly<{
+      kind: "gone";
+      projectId: string;
+      documentId: string;
+      closeMain?: boolean;
+    }>
+  | Readonly<{
+      kind: "back";
+      projectId: string;
+      documentId: string;
+    }>;
 
 export type ContextRemovalLifetimeLease = {
   suspend(): void;
@@ -134,14 +141,23 @@ export class ContextRemovalCoordinator {
       const mine = commands.filter((command) => command.projectId === projectId);
       const key = (command: RemovalCommand) => `${projectId}/${command.documentId}`;
       const removed = mine.filter(
-        (command) => command.kind === "gone" && !this.gone.has(key(command)),
+        (command): command is Extract<RemovalCommand, { kind: "gone" }> =>
+          command.kind === "gone" && !this.gone.has(key(command)),
       );
       for (const command of mine) if (command.kind === "back") this.gone.delete(key(command));
-      if (removed.length > 0)
+      if (removed.length > 0) {
+        const closingMain = removed
+          .filter((command) => command.closeMain)
+          .map((command) => command.documentId);
+        const shown = this.presented.mainDocumentId(projectId);
+        if (shown && closingMain.includes(shown) && !this.isGoingBack(projectId, shown)) {
+          this.beginOwnRemoval(projectId, closingMain);
+        }
         this.applyGone(
           projectId,
           removed.map((command) => command.documentId),
         );
+      }
     }
   }
 

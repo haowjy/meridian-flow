@@ -68,7 +68,12 @@ export function observeListRemovals(input: {
         standing.kind === "purged" ||
         (status === "denied" && standings.inProjectList(projectId, documentId))
       )
-        commands.push({ kind: "gone", projectId, documentId });
+        commands.push({
+          kind: "gone",
+          projectId,
+          documentId,
+          ...(standing.kind === "deleted" || standing.kind === "purged" ? { closeMain: true } : {}),
+        });
       else if (standing.kind === "in-tree") commands.push({ kind: "back", projectId, documentId });
     }
     removal.applyRemovals(commands);

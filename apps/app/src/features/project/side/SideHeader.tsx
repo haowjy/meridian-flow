@@ -115,8 +115,7 @@ export function SideTrashedDocumentHeader({
 }) {
   const accountId = useAccountId();
   const standing = useDocumentStanding(projectId, documentId);
-  const name =
-    standing.kind === "in-trash" || standing.kind === "deleted" ? standing.node.name : t`Trash`;
+  const name = standing.kind === "in-trash" ? standing.node.name : t`Trash`;
   return (
     <SideBand
       projectId={projectId}

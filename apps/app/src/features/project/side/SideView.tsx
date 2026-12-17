@@ -214,14 +214,17 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
       pinOf: shownOf,
       read: (document) => {
         const standing = document.mount ? null : standingOf(document.documentId);
-        if (standing?.kind === "in-trash" || standing?.kind === "deleted") {
+        if (standing?.kind === "in-trash") {
           return { status: "trashed", documentId: document.documentId };
         }
         const mounted = shown.find((tab) => tab.documentId === document.documentId);
         const opens = (tab: OpenDocument | null): Described => {
           if (!tab) return { status: "ready", document: null };
           if (tab.kind === "new" || tab.mountAlias) return { status: "ready", document: tab };
-          const gone = standing?.kind === "purged" || standing?.kind === "not-in-list";
+          const gone =
+            standing?.kind === "deleted" ||
+            standing?.kind === "purged" ||
+            standing?.kind === "not-in-list";
           return { status: "ready", document: gone ? null : tab };
         };
         if (mounted) return opens(mounted);

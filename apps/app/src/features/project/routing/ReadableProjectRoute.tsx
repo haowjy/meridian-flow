@@ -434,13 +434,11 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     ? null
     : movedTo
       ? "follow"
-      : standing.kind === "purged" || standing.kind === "deleted"
-        ? "trash"
-        : standing.kind === "in-trash"
-          ? retained
-            ? "wait"
-            : "trash"
-          : "wait";
+      : standing.kind === "in-trash" || standing.kind === "purged" || standing.kind === "deleted"
+        ? retained
+          ? "wait"
+          : "trash"
+        : "wait";
   const routeTrashed = heldOutcome === "trash" ? holding : null;
   const heldAttempt =
     heldOutcome === "follow" && documentDestination && movedTo
