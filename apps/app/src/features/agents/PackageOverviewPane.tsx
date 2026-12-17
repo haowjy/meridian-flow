@@ -4,11 +4,14 @@ import type {
   AgentFileChange,
   AgentFileStatus,
   AgentFinding,
+  AgentPackageActionHead,
   AgentPackageStatus,
   AgentsLevel,
 } from "@meridian/contracts/agents";
-import { BookOpen, Bot, ChevronRight, GitBranch } from "lucide-react";
+import { BookOpen, Bot, ChevronRight, GitBranch, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { sameAgentPackage, useAgentCommands } from "@/client/query/agent-commands";
+import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { scopeLabelOf } from "./agents-flat-list";
@@ -57,6 +60,7 @@ export function PackageOverviewPane({
   projectId,
   pkg,
   status,
+  actionHead,
   files,
   writable,
   updateVersion,
@@ -67,6 +71,7 @@ export function PackageOverviewPane({
   projectId: string;
   pkg: PackageRef;
   status: AgentPackageStatus | undefined;
+  actionHead?: AgentPackageActionHead;
   files: PackageFiles;
   writable: boolean;
   updateVersion?: string | null;
@@ -75,6 +80,10 @@ export function PackageOverviewPane({
   onOpenFile: (level: AgentsLevel, path: string) => void;
 }) {
   const takeUpstream = usePackageReverts(projectId, "package");
+  const packageActions = useAgentCommands(projectId, "package");
+  const packageBusy = packageActions.records.some(
+    (record) => sameAgentPackage(record.body.ref, pkg) && record.state === "sending",
+  );
 
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
   const scopeLabel = scopeLabelOf(pkg.level);
@@ -123,6 +132,25 @@ export function PackageOverviewPane({
             />
           ) : status && status.changes.length > 0 ? (
             <PackageChanges projectId={projectId} pkg={pkg} status={status} showLabel />
+          ) : null}
+
+          {writable && actionHead && !packageBusy ? (
+            <Button
+              type="button"
+              variant="quiet"
+              size="sm"
+              onClick={() =>
+                void packageActions.submit(
+                  "agent_undo",
+                  pkg,
+                  { commandId: actionHead.commandId },
+                  title,
+                )
+              }
+            >
+              <Undo2 aria-hidden className="size-3.5" />
+              <Trans>Undo</Trans>
+            </Button>
           ) : null}
 
           {canUpdate ? (

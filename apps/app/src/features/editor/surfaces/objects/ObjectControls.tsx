@@ -68,7 +68,7 @@ const SURFACE_SPECS = EDITOR_OBJECT_TYPES.filter(
 
 export function ObjectControls({ editor }: { editor: Editor }) {
   const chrome = useEditorChrome(editor);
-  const { notice, run } = useVerbFeedback();
+  const { notice, dismiss: dismissNotice, run } = useVerbFeedback();
 
   const [rowMenu, holdRowMenu] = useNodeHold(editor);
   const [contextMenu, holdContextMenu] = useNodeHold(editor);
@@ -182,7 +182,12 @@ export function ObjectControls({ editor }: { editor: Editor }) {
 
   return (
     <>
-      <ObjectVerbNotice editor={editor} anchor={target?.element ?? null} notice={notice} />
+      <ObjectVerbNotice
+        editor={editor}
+        anchor={target?.element ?? null}
+        notice={notice}
+        onDismiss={dismissNotice}
+      />
 
       {target?.kind === "code" ? (
         <CodeBlockChips

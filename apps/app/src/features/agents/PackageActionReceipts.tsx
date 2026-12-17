@@ -9,6 +9,7 @@ import {
   undoAgentPackageResponseSchema,
 } from "@meridian/contracts/agents";
 import { Info } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import {
   type AgentActionSurface,
@@ -73,24 +74,32 @@ function revertName(record: AgentCommand) {
     : t`Took upstream's version`;
 }
 
+type ReceiptSurface = Exclude<AgentActionSurface, "chat">;
+
 export function PackageActionReceipts({
   projectId,
   surface,
   pkg,
+  latestOnly = false,
+  autoDismiss = false,
   onOpenFile,
   onCompareFile,
   className,
   itemClassName,
 }: {
   projectId: string;
-  surface: Exclude<AgentActionSurface, "chat">;
+  surface: ReceiptSurface | readonly ReceiptSurface[];
   pkg?: PackageRef;
+  latestOnly?: boolean;
+  autoDismiss?: boolean;
   onOpenFile?: OpenFile;
   onCompareFile?: CompareFile;
   className?: string;
   itemClassName?: string;
 }) {
-  const actions = useAgentCommands(projectId, surface);
+  const surfaces: readonly ReceiptSurface[] = Array.isArray(surface) ? surface : [surface];
+  const primarySurface = surfaces[0] ?? "manager";
+  const actions = useAgentCommands(projectId, primarySurface);
   const allDeleteReceipts = usePackageDeleteReceipts(projectId);
   const heads = useAgentFiles(projectId)?.actionHeads;
   const { canEditSpace } = useSpaceRole(projectId);
@@ -99,7 +108,7 @@ export function PackageActionReceipts({
   const receipts = [...latest.values()].reverse().filter((record) => {
     const { ref } = record.body;
     return (
-      record.body.surface === surface &&
+      surfaces.includes(record.body.surface as ReceiptSurface) &&
       (!pkg || sameAgentPackage(pkg, ref)) &&
       (ref.level !== "project" || canEditSpace) &&
       (record.state !== "sending" || record.kind === "agent_undo") &&
@@ -110,29 +119,60 @@ export function PackageActionReceipts({
       (record.kind !== "agent_import" || record.state !== "never")
     );
   });
-  const deleteReceipts =
-    surface === "manager"
-      ? allDeleteReceipts.filter(
-          (receipt) =>
-            (!pkg || sameAgentPackage(pkg, receipt.ref)) &&
-            (receipt.ref.level !== "project" || canEditSpace),
-        )
-      : [];
-  if (!receipts.length && !deleteReceipts.length) return null;
+  const deleteReceipts = surfaces.includes("manager")
+    ? allDeleteReceipts.filter(
+        (receipt) =>
+          (!pkg || sameAgentPackage(pkg, receipt.ref)) &&
+          (receipt.ref.level !== "project" || canEditSpace),
+      )
+    : [];
+  const entries = [
+    ...deleteReceipts.map((receipt) => ({
+      kind: "delete" as const,
+      at: receipt.at,
+      key: `delete:${receipt.lane}:${receipt.at}`,
+      receipt,
+    })),
+    ...receipts.map((record) => ({
+      kind: "command" as const,
+      at: record.settledAt ?? record.since,
+      key: `${record.id}:${record.state}`,
+      record,
+    })),
+  ].sort((a, b) => b.at - a.at);
+  const shown = latestOnly ? entries.slice(0, 1) : entries;
+  if (!shown.length) return null;
+  const dismissAllOlder = (keepId?: string) => {
+    if (!latestOnly) return;
+    for (const receipt of deleteReceipts) receipt.dismiss();
+    for (const record of receipts) {
+      if (record.id !== keepId && record.state !== "sending") actions.dismiss(record.id);
+    }
+  };
   return (
     <div className={className}>
-      {deleteReceipts.map((receipt) => (
-        <div key={receipt.lane} data-agent-receipt={surface} className={itemClassName}>
-          <ActionNotice
-            data-command-notice="deleted"
-            name={receipt.name}
-            sentence={(name) => t`${name} deleted.`}
-            action={{ label: <Trans>Undo</Trans>, onClick: receipt.undo }}
-            onDismiss={receipt.dismiss}
-          />
-        </div>
-      ))}
-      {receipts.map((record) => {
+      {shown.map((entry) => {
+        if (entry.kind === "delete") {
+          const { receipt } = entry;
+          const dismiss = () => {
+            receipt.dismiss();
+            dismissAllOlder();
+          };
+          return (
+            <div key={receipt.lane} data-agent-receipt={primarySurface} className={itemClassName}>
+              <ActionNotice
+                data-command-notice="deleted"
+                name={receipt.name}
+                sentence={(name) => t`${name} deleted.`}
+                action={{ label: <Trans>Undo</Trans>, onClick: receipt.undo }}
+                onDismiss={dismiss}
+                autoDismiss={autoDismiss}
+                autoDismissKey={entry.key}
+              />
+            </div>
+          );
+        }
+        const { record } = entry;
         const { ref } = record.body;
         const target = !pkg ? (record.body.title ?? packageLabel(ref)) : null;
         const saved =
@@ -172,7 +212,7 @@ export function PackageActionReceipts({
               outcome={saved}
               projectId={projectId}
               onOpen={
-                surface === "manager" || surface === "package"
+                record.body.surface === "manager" || record.body.surface === "package"
                   ? () => closeAgentsManager(projectId)
                   : undefined
               }
@@ -198,71 +238,127 @@ export function PackageActionReceipts({
           update?.ok && update.status === "updated"
             ? update.packages.filter(({ folder }) => folder !== update.folder)
             : [];
-        const dismiss = () => actions.dismiss(record.id);
+        const dismiss = () => {
+          actions.dismiss(record.id);
+          dismissAllOlder(record.id);
+        };
         return (
-          <div
+          <CommandReceiptPill
             key={record.lanes[0]}
-            data-agent-receipt={surface}
-            className={cn(itemClassName, itemClassName && dependencies.length > 0 && "rounded-2xl")}
-          >
-            <ActionNotice
-              name={target}
-              sentence={target ? (name) => t`${sentence}: ${name}` : sentence}
-              action={
-                canRestore
-                  ? { label: <Trans>Undo</Trans>, onClick: () => actions.undo(record) }
-                  : undefined
-              }
-              failure={
-                failure
-                  ? {
-                      message: target ? t`${failure}: ${target}` : failure,
-                      onRetry: () => actions.retry(record.id),
-                      onDismiss: dismiss,
-                    }
-                  : null
-              }
-              onDismiss={pending ? undefined : dismiss}
-            >
-              {detail ? (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <IconButton label={t`Details`} className="shrink-0">
-                      <Info aria-hidden />
-                    </IconButton>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    align="end"
-                    className="z-[60] w-96 max-w-[calc(100vw-1rem)] p-2.5"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    {detail}
-                  </PopoverContent>
-                </Popover>
-              ) : null}
-            </ActionNotice>
-            {dependencies.length > 0 ? (
-              <ul
-                className="flex flex-wrap gap-x-4 gap-y-0.5 px-2 pb-2 text-xs text-muted-foreground"
-                aria-label={t`Dependency changes`}
-              >
-                {dependencies.map(({ folder, change }) => {
-                  const name = packageLabel({ ...ref, folder });
-                  return (
-                    <li key={folder} className="wrap-anywhere">
-                      {change === "added"
-                        ? t`Added dependency: ${name}`
-                        : change === "removed"
-                          ? t`Removed dependency: ${name}`
-                          : t`Updated dependency: ${name}`}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </div>
+            surface={record.body.surface}
+            itemClassName={itemClassName}
+            target={target}
+            sentence={sentence}
+            canRestore={canRestore}
+            failure={failure}
+            pending={pending}
+            autoDismiss={autoDismiss}
+            autoDismissKey={entry.key}
+            detail={detail}
+            dependencies={dependencies}
+            refPkg={ref}
+            onUndo={() => actions.undo(record)}
+            onRetry={() => actions.retry(record.id)}
+            onDismiss={dismiss}
+          />
         );
       })}
+    </div>
+  );
+}
+
+function CommandReceiptPill({
+  surface,
+  itemClassName,
+  target,
+  sentence,
+  canRestore,
+  failure,
+  pending,
+  autoDismiss,
+  autoDismissKey,
+  detail,
+  dependencies,
+  refPkg,
+  onUndo,
+  onRetry,
+  onDismiss,
+}: {
+  surface: AgentActionSurface;
+  itemClassName?: string;
+  target: string | null;
+  sentence: string;
+  canRestore: boolean;
+  failure?: string;
+  pending: boolean;
+  autoDismiss: boolean;
+  autoDismissKey: string;
+  detail: ReactNode;
+  dependencies: readonly { folder: string; change: "added" | "updated" | "removed" }[];
+  refPkg: PackageRef;
+  onUndo: () => void;
+  onRetry: () => void;
+  onDismiss: () => void;
+}) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  return (
+    <div
+      data-agent-receipt={surface}
+      className={cn(itemClassName, itemClassName && dependencies.length > 0 && "rounded-2xl")}
+    >
+      <ActionNotice
+        name={target}
+        sentence={target ? (name) => t`${sentence}: ${name}` : sentence}
+        action={canRestore ? { label: <Trans>Undo</Trans>, onClick: onUndo } : undefined}
+        failure={
+          failure
+            ? {
+                message: target ? t`${failure}: ${target}` : failure,
+                onRetry,
+                onDismiss,
+              }
+            : null
+        }
+        onDismiss={pending ? undefined : onDismiss}
+        autoDismiss={autoDismiss && !detailsOpen}
+        autoDismissKey={autoDismissKey}
+      >
+        {detail ? (
+          <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
+            <PopoverTrigger asChild>
+              <IconButton label={t`Details`} className="shrink-0">
+                <Info aria-hidden />
+              </IconButton>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              className="z-[60] w-96 max-w-[calc(100vw-1rem)] p-2.5"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {detail}
+            </PopoverContent>
+          </Popover>
+        ) : null}
+      </ActionNotice>
+      {dependencies.length > 0 ? (
+        <ul
+          className="flex flex-wrap gap-x-4 gap-y-0.5 px-2 pb-2 text-xs text-muted-foreground"
+          aria-label={t`Dependency changes`}
+        >
+          {dependencies.map(({ folder, change }) => {
+            const name = packageLabel({ ...refPkg, folder });
+            return (
+              <li key={folder} className="wrap-anywhere">
+                {change === "added"
+                  ? t`Added dependency: ${name}`
+                  : change === "removed"
+                    ? t`Removed dependency: ${name}`
+                    : t`Updated dependency: ${name}`}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </div>
   );
 }

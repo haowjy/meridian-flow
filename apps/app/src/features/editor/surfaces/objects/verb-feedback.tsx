@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -9,8 +9,6 @@ import {
   manuscriptOverlay,
   useAnchorRect,
 } from "@/features/editor/chrome";
-
-const NOTICE_LIFETIME_MS = 2600;
 
 export type RunVerb = (work: Promise<unknown>, verb: Verb) => void;
 
@@ -22,38 +20,42 @@ const ANSWER = {
 } satisfies Record<Verb, { done: () => string; failed: () => string }>;
 
 export function useVerbFeedback(): {
-  notice: EditorNotice | null;
+  notice: (EditorNotice & { token: number }) | null;
+  dismiss: () => void;
   run: RunVerb;
 } {
-  const [notice, setNotice] = useState<EditorNotice | null>(null);
+  const [notice, setNotice] = useState<(EditorNotice & { token: number }) | null>(null);
+  const nextToken = useRef(0);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_LIFETIME_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  const dismiss = useCallback(() => setNotice(null), []);
 
   const run = useCallback((work: Promise<unknown>, verb: Verb) => {
     work.then(
-      () => setNotice({ tone: "done", message: ANSWER[verb].done() }),
+      () => {
+        nextToken.current += 1;
+        setNotice({ tone: "done", message: ANSWER[verb].done(), token: nextToken.current });
+      },
       (error: unknown) => {
         console.warn(`[${verb}] failed`, error);
-        setNotice({ tone: "failed", message: ANSWER[verb].failed() });
+        nextToken.current += 1;
+        setNotice({ tone: "failed", message: ANSWER[verb].failed(), token: nextToken.current });
       },
     );
   }, []);
 
-  return { notice, run };
+  return { notice, dismiss, run };
 }
 
 export function ObjectVerbNotice({
   editor,
   anchor,
   notice,
+  onDismiss,
 }: {
   editor: Editor;
   anchor: HTMLElement | null;
-  notice: EditorNotice | null;
+  notice: (EditorNotice & { token?: number }) | null;
+  onDismiss: () => void;
 }) {
   const rect = useAnchorRect(editor, anchor);
   const overlay = manuscriptOverlay(editor);
@@ -64,7 +66,7 @@ export function ObjectVerbNotice({
       className="meridian-verb-notice"
       style={{ top: rect.top + NOTICE_OFFSET_PX, left: rect.right - NOTICE_OFFSET_PX }}
     >
-      <EditorNoticePill notice={notice} />
+      <EditorNoticePill notice={notice} noticeKey={notice.token} onDismiss={onDismiss} />
     </div>,
     overlay,
   );

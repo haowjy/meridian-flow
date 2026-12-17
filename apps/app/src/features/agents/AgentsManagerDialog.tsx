@@ -170,17 +170,13 @@ function ManagerFloatingReceipts({
     >
       <PackageActionReceipts
         projectId={projectId}
-        surface="manager"
+        surface={["manager", "package"]}
+        latestOnly
+        autoDismiss
         className="flex max-w-full flex-col items-center gap-2"
         itemClassName={FLOATING_RECEIPT_PILL}
         onCompareFile={onCompareFile}
         onOpenFile={onOpenFile}
-      />
-      <PackageActionReceipts
-        projectId={projectId}
-        surface="package"
-        className="flex max-w-full flex-col items-center gap-2"
-        itemClassName={FLOATING_RECEIPT_PILL}
       />
     </div>,
     portalContainer ?? document.body,
@@ -479,6 +475,10 @@ function AgentsManagerDialog({ projectId }: { projectId: string }) {
         projectId={projectId}
         pkg={activeSelection.pkg}
         status={activePackageStatus}
+        actionHead={files?.actionHeads?.find(
+          (head) =>
+            head.level === activeSelection.pkg.level && head.folder === activeSelection.pkg.folder,
+        )}
         updateVersion={updateVersionOf(activePackageStatus)}
         files={filesByPackageKey.get(packageKey(activeSelection.pkg)) ?? EMPTY_PACKAGE_FILES}
         writable={activeSelection.pkg.level === "user" || canEditSpace}

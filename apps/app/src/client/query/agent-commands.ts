@@ -80,6 +80,7 @@ export type PackageDeleteReceipt = {
   projectId: string;
   ref: Ref;
   name: string;
+  at: number;
   undo: () => void;
   dismiss: () => void;
 };
@@ -159,6 +160,7 @@ export function showPackageDeleteReceipt(input: {
     projectId: input.projectId,
     ref: input.ref,
     name: input.name,
+    at: Date.now(),
     undo: () => {
       if (deleteReceipts.get(lane) === receipt) clearPackageDeleteReceipt(lane);
       input.undo();
