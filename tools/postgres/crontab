@@ -1,0 +1,10 @@
+# Meridian Flow Postgres backup schedule (UTC), run by supercronic when WALG_S3_PREFIX is set.
+
+# Every 5 minutes: verify WAL archiving health and ping HEALTHCHECK_ARCHIVE_URL.
+*/5 * * * * /usr/local/bin/pg-archive-check
+
+# Daily at 03:00 UTC: full base backup + retain 7 full backups, ping HEALTHCHECK_BACKUP_URL.
+0 3 * * * /usr/local/bin/pg-backup
+
+# Weekly Sunday at 04:00 UTC: restore drill into scratch dir on volume, ping HEALTHCHECK_DRILL_URL.
+0 4 * * 0 /usr/local/bin/pg-restore-drill
