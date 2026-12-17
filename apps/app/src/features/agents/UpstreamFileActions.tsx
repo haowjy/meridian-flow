@@ -39,7 +39,7 @@ export function UpstreamFileActions({
       {!touch ? (
         <span className="hidden items-center gap-1 sm:inline-flex">
           <Button type="button" variant="quiet" size="xs" onClick={() => setCompareOpen(true)}>
-            <Trans>Compare with upstream</Trans>
+            <Trans>Compare with original</Trans>
           </Button>
           {writable ? <PackageRevertAction action={action} /> : null}
         </span>
@@ -48,16 +48,16 @@ export function UpstreamFileActions({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Chip asChild tone="neutral" interactive>
-              <button type="button" aria-label={t`Upstream actions`}>
+              <button type="button" aria-label={t`Original version actions`}>
                 <FileDiff aria-hidden className="size-3" />
-                <Trans>Upstream</Trans>
+                <Trans>Original</Trans>
               </button>
             </Chip>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setCompareOpen(true)}>
               <FileDiff aria-hidden />
-              <Trans>Compare with upstream</Trans>
+              <Trans>Compare with original</Trans>
             </DropdownMenuItem>
             {writable ? (
               <DropdownMenuItem disabled={action.pending} onSelect={action.apply}>

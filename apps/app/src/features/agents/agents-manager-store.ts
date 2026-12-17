@@ -124,28 +124,28 @@ export function normalizeImportUrl(raw: string): string {
 export function importFetchErrorMessage(code: string): string {
   switch (code) {
     case "bad-archive":
-      return t`Couldn't read the ZIP file.`;
+      return t`Couldn't read the .zip file. Choose a valid .zip archive.`;
     case "upload-changed":
-      return t`The upload no longer matches the reviewed file.`;
+      return t`This file changed since you chose it. Choose it again.`;
     case "not-found":
-      return t`GitHub has no repository at that address.`;
+      return t`Repository not found. Check the address, or the repository is private.`;
     case "ref-not-found":
-      return t`That branch or version wasn't found in the repository.`;
+      return t`That branch or version wasn't found. Check the address and try again.`;
     case "path-not-found":
-      return t`That folder wasn't found in the repository.`;
+      return t`That folder wasn't found in the repository. Check the address and try again.`;
     case "path-refused":
-      return t`That address points outside the repository.`;
+      return t`That address points outside the repository. Check the address and try again.`;
     case "bad-url":
       return t`Enter a GitHub repository address, like https://github.com/owner/repo.`;
     case "host-refused":
       return t`Only public GitHub repositories (https://github.com/…) can be imported.`;
     case "rate-limited":
-      return t`GitHub's rate limit is full right now. Try again in a few minutes.`;
+      return t`GitHub is busy. Try again in a few minutes.`;
     case "download":
     case "expanded":
-      return t`This package is too large to import.`;
+      return t`This package is too large to import. Remove large files and try again.`;
     case "entries":
-      return t`This package has too many files to import.`;
+      return t`This package has too many files to import. Try a smaller folder.`;
     case "wall-time":
       return t`Reading this repository took too long. Try again.`;
     default:
@@ -156,19 +156,19 @@ export function importFetchErrorMessage(code: string): string {
 export function leftOutReason(reason: string): string {
   switch (reason) {
     case "command-not-run":
-      return t`Commands aren't run in Flow`;
+      return t`A slash command for other apps. Flow doesn't run it.`;
     case "hooks-not-run":
-      return t`Hooks aren't run in Flow`;
+      return t`Runs automatically in other apps. Flow doesn't run it; the Agents and skills still work.`;
     case "mcp-not-run":
-      return t`MCP servers aren't imported`;
+      return t`Connects to an outside service. Add services in Settings → Connections.`;
     case "non-text":
       return t`Not a text file`;
     case "too-large":
       return t`Over 2 MB`;
     case "link":
-      return t`Symbolic link`;
+      return t`A shortcut to another file, not a file`;
     case "unstable-path":
-      return t`Path name isn't supported`;
+      return t`Its name has characters Flow can't use`;
     case "plugin-not-in-tree":
       return t`Not in this repository`;
     case "unowned":
@@ -309,8 +309,8 @@ export async function inspectImportSource(
       error instanceof ImportUploadError
         ? error.message
         : "upload" in source
-          ? t`Couldn't check the upload.`
-          : t`Couldn't reach GitHub right now.`,
+          ? t`Couldn't check the upload. Try again.`
+          : t`Couldn't reach GitHub right now. Try again.`,
     );
   }
   if (inspectControllers.get(projectId) !== controller) return;

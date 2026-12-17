@@ -14,7 +14,7 @@ reuses the command identity for an unanswered request. A files read retires
 projection, not the Undo receipt. Save and Discard project their selected
 paths against the last Save; Import projects its reviewed packages, dependencies,
 and items until the post-settle files read completes; the server alone edits shared rooms. Update
-and Take upstream's wait for the files read: only the server knows what
+and Use original wait for the files read: only the server knows what
 the version plan wrote or kept. File commands record
 the active room's unacknowledged writes and wait for their acknowledgement, not
 publication. Apply new typing after an earlier command's optimistic projection.
@@ -65,8 +65,8 @@ stateDiagram-v2
   state Upstream {
     [*] --> Same: Import
     Same --> Edited: Live edit
-    Edited --> Same: Take upstream's
-    Same --> Edited: Undo Take upstream's
+    Edited --> Same: Use original
+    Same --> Edited: Undo Use original
     Same --> Same: Update advances text and baseline
     Edited --> Edited: Update advances baseline, keeps the edit
     Same --> Absent: Update removes an untouched upstream deletion

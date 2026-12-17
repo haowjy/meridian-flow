@@ -485,14 +485,14 @@ function InlineRoleField({
         options={[
           {
             value: "primary",
-            label: t`Primary`,
-            tooltip: t`Listed in the chat picker (not in other Agents' subagent roster). Click again to clear.`,
+            label: t`In the chat picker`,
+            tooltip: t`Shown in the chat picker, not called by other Agents. Click again to allow both.`,
             disabled: !editable,
           },
           {
             value: "subagent",
-            label: t`Subagent`,
-            tooltip: t`Listed in other Agents' subagent roster (not in the chat picker). Click again to clear.`,
+            label: t`Other Agents can call it`,
+            tooltip: t`Other Agents can call it, not shown in the chat picker. Click again to allow both.`,
             disabled: !editable,
           },
         ]}

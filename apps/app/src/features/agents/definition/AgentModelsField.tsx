@@ -570,11 +570,11 @@ export function AgentModelsField({
                         value={DEFAULT_EFFORT_SENTINEL}
                         note={hasAgentEffort ? undefined : autoEffortSummary}
                       >
-                        {hasAgentEffort ? t`Same as the Agent` : t`The model's own`}
+                        {hasAgentEffort ? t`Same as the Agent` : t`Model default`}
                       </SelectItem>
                       {hasAgentEffort || currentEffort === "auto" ? (
                         <SelectItem value="auto" note={autoEffortSummary}>
-                          {t`The model's own`}
+                          {t`Model default`}
                         </SelectItem>
                       ) : null}
                       {efforts.map((level) => (
@@ -817,7 +817,7 @@ function InlineEffortSelect({
       </SelectTrigger>
       <SelectContent align="start">
         <SelectItem value={DEFAULT_EFFORT_SENTINEL} note={autoEffortSummary}>
-          {t`The model's own`}
+          {t`Model default`}
         </SelectItem>
         {selectableEffortOptions.map((option) => (
           <SelectItem key={option.value} value={option.value} note={option.summary}>

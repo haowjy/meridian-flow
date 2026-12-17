@@ -96,7 +96,6 @@ export function GenericFieldRow({
   shape,
   helpSummary,
   flowUse,
-  ignoredTooltip,
   unknownMark,
   open,
   onToggle,
@@ -115,7 +114,6 @@ export function GenericFieldRow({
   shape?: FieldShape;
   helpSummary?: string;
   flowUse?: FlowUse;
-  ignoredTooltip?: string;
   unknownMark?: string;
   open: boolean;
   onToggle: () => void;
@@ -176,7 +174,6 @@ export function GenericFieldRow({
         fieldId={fieldId}
         findings={findings}
         flowUse={flowUse}
-        ignoredTooltip={ignoredTooltip}
         unknownMark={unknownMark}
         flashed={flashed}
         indent={indent}
@@ -245,7 +242,6 @@ export function GenericFieldRow({
       onToggle={onToggle}
       findings={findings}
       flowUse={flowUse}
-      ignoredTooltip={ignoredTooltip}
       unknownMark={unknownMark}
       flashed={flashed}
       indent={indent}

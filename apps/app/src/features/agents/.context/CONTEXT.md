@@ -49,7 +49,7 @@ rather than local lists. Unknown and retired keys take their marks from Mars's
 live diagnostics (`field.unknown` is Info, so it comes from
 `reading.diagnostics` rather than `shownFindings`). `flow-use.ts` classifies
 every Mars field (and `ModelEntry` field) as `uses`, `ignores` (shown muted and
-editable with "Flow doesn't use this") or `describes`, typed against Mars's
+editable with "Flow ignores this. Other apps that read this file may use it.") or `describes`, typed against Mars's
 field interfaces so a Mars bump with a new field fails typecheck until
 classified. `PropertyPath` accepts numeric sequence indices so edits to nested
 keys and sequence items splice only the changed range at any depth without
@@ -75,7 +75,7 @@ the offer; replaying a journaled command from an older tab cannot open one.
 The editor's own Undo is separate. The AI's Save card takes its command ID
 from the chat turn, not from the tab's offers.
 
-Discard and Take upstream's send one server Revert. Let the rooms and tree
+Discard and Use original send one server Revert. Let the rooms and tree
 deliver the result; never also write it through the editor. A receipt belongs
 to the surface that submitted the command, not a row that may disappear. Closing the manager
 does not dismiss or cancel it. [State machines](state-machines.md) cover command

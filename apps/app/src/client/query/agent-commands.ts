@@ -37,6 +37,7 @@ const PATHS = {
 } as const;
 
 export type AgentCommandKind = keyof typeof PATHS;
+export type AgentUndoneAction = "save" | "import" | "update" | "discard" | "restore";
 type Ref = { level: AgentsLevel; folder: string };
 type Request = {
   agent_save: Ref & { path?: string };
@@ -86,6 +87,7 @@ type AgentCommandBody<K extends AgentCommandKind> = {
   request: Request[K];
   title?: string;
   preview?: ImportPreview;
+  undoes?: AgentUndoneAction;
   rooms?: readonly RoomAcknowledgement[];
 };
 
@@ -355,7 +357,7 @@ export function useAgentCommands(
     request: Request[K],
     title?: string,
     source = surface,
-    preview?: ImportPreview,
+    options?: { preview?: ImportPreview; undoes?: AgentUndoneAction },
   ) {
     sessionId ??= crypto.randomUUID();
     const rooms =
@@ -368,7 +370,17 @@ export function useAgentCommands(
     return {
       kind,
       lanes: [packageLane(ref, projectId)],
-      body: { ref, request, projectId, surface: source, title, preview, rooms, sessionId },
+      body: {
+        ref,
+        request,
+        projectId,
+        surface: source,
+        title,
+        preview: options?.preview,
+        undoes: options?.undoes,
+        rooms,
+        sessionId,
+      },
     };
   }
   const report = (detail: unknown) =>
@@ -443,13 +455,27 @@ export function useAgentCommands(
       preview?: ImportPreview,
     ) {
       clearTreeOffersFor(client, accountId, projectId, ref, preview);
-      return driver?.submit(input(kind, ref, request, title, surface, preview)).catch((error) => {
-        report(error);
-        return undefined;
-      });
+      return driver
+        ?.submit(input(kind, ref, request, title, surface, { preview }))
+        .catch((error) => {
+          report(error);
+          return undefined;
+        });
     },
     undo(record: AgentCommand) {
       clearTreeOffersFor(client, accountId, projectId, record.body.ref);
+      const undoes: AgentUndoneAction | undefined =
+        record.kind === "agent_save"
+          ? "save"
+          : record.kind === "agent_import"
+            ? "import"
+            : record.kind === "agent_update"
+              ? "update"
+              : record.kind === "agent_revert"
+                ? (record as AgentCommand<"agent_revert">).body.request.to === "saved"
+                  ? "discard"
+                  : "restore"
+                : undefined;
       void driver
         ?.submit(
           input(
@@ -458,6 +484,7 @@ export function useAgentCommands(
             { commandId: record.sendId },
             record.body.title,
             record.body.surface,
+            { undoes },
           ),
         )
         .catch(report);
