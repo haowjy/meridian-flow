@@ -350,15 +350,7 @@ export function useContextTree({
   };
 }
 
-export function ContextTreeBody({
-  tree,
-  label,
-  emptyLine = <Trans>No files yet.</Trans>,
-}: {
-  tree: ContextTree;
-  label?: string;
-  emptyLine?: ReactNode;
-}) {
+export function ContextTreeBody({ tree, label }: { tree: ContextTree; label?: string }) {
   const { env, rootFolder, rootPath } = tree;
   const creatingAtMissingRoot =
     rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
@@ -398,10 +390,6 @@ export function ContextTreeBody({
           <ListLine iconSlot status>
             <Trans>Loading files…</Trans>
           </ListLine>
-        </div>
-      ) : tree.empty && !tree.creating ? (
-        <div className="px-2">
-          <ListLine iconSlot>{emptyLine}</ListLine>
         </div>
       ) : null}
     </>

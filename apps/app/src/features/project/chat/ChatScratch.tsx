@@ -27,7 +27,7 @@ function useOpenDocumentId(): string | undefined {
   return item?.kind === "document" ? item.documentId : undefined;
 }
 
-function useChatScratch(projectId: string, threadId: string | null) {
+export function useChatScratch(projectId: string, threadId: string | null) {
   const source = useChatScratchSource(projectId, threadId);
   const { primary, earlier } = useScratchTrees(projectId, source);
   const editable =
@@ -74,18 +74,21 @@ function useChatScratch(projectId: string, threadId: string | null) {
   };
 }
 
-type ChatScratch = ReturnType<typeof useChatScratch>;
+export type ChatScratch = ReturnType<typeof useChatScratch>;
 
 export function MenuScratchSection({
   projectId,
   threadId,
+  scratch: providedScratch,
   onPicked,
 }: {
   projectId: string;
   threadId: string | null;
+  scratch?: ChatScratch;
   onPicked?: () => void;
 }) {
-  const scratch = useChatScratch(projectId, threadId);
+  const loadedScratch = useChatScratch(projectId, providedScratch ? null : threadId);
+  const scratch = providedScratch ?? loadedScratch;
   const list = useEntryList({ projectId, areas: scratch.areas });
   if (!scratch.source) return null;
   return (

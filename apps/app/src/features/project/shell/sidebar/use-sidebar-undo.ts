@@ -28,14 +28,12 @@ function isTextField(target: EventTarget | null): boolean {
 export function useSidebarUndo(
   projectId: string,
   version: TreeVersion,
-  scratchRef: TreeListRef | null,
   personalRef: TreeListRef | null = null,
 ) {
   const accountId = useAccountId();
   const project = useTreeList({ kind: "project", projectId });
   const personal = useTreeList(personalRef);
   const account = useTreeList({ kind: "account", userId: accountId });
-  const scratch = useTreeList(scratchRef);
   const pressing = useRef(false);
   return useMemo(
     () => ({
@@ -44,8 +42,8 @@ export function useSidebarUndo(
         event.preventDefault();
         return true;
       },
-      press(list: "project" | "personal" | "scratch" | "account") {
-        const { session, snapshot } = { project, personal, scratch, account }[list];
+      press(list: "project" | "personal" | "account") {
+        const { session, snapshot } = { project, personal, account }[list];
         if (!session || snapshot?.readOnly || pressing.current) return;
         pressing.current = true;
         const from = document.activeElement;
@@ -61,6 +59,6 @@ export function useSidebarUndo(
           });
       },
     }),
-    [personal, project, scratch, account, version, accountId],
+    [personal, project, account, version, accountId],
   );
 }
