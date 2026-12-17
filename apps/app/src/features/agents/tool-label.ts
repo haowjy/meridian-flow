@@ -59,7 +59,7 @@ export function toolLabel(toolKey: string): string | null {
       return t`Fetch a web page`;
     case "bash":
     case "bash_task":
-      return t`Run commands on Flow's server workspace`;
+      return t`Run shell commands`;
     default:
       return null;
   }

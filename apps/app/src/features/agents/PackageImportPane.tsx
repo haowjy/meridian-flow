@@ -66,7 +66,10 @@ function restrictionReason(finding: AgentFinding): { key: string; label: string 
     first === "tools" &&
     (second === "bash" || second === "bash_task" || second.startsWith("bash("))
   ) {
-    return { key: "restriction:bash", label: t`Its limit on shell commands won't apply in Flow` };
+    return {
+      key: "restriction:bash",
+      label: t`Meridian Flow does not currently support allowing only some shell commands`,
+    };
   }
   if (
     first === "tools" &&
@@ -74,20 +77,26 @@ function restrictionReason(finding: AgentFinding): { key: string; label: string 
   ) {
     return {
       key: "restriction:mcp",
-      label: t`Its limit on connected services won't apply in Flow`,
+      label: t`Meridian Flow does not currently support limits on connected services`,
     };
   }
   if (first === "tools") {
-    return { key: "restriction:tools", label: t`Its tool limits won't apply in Flow` };
+    return {
+      key: "restriction:tools",
+      label: t`Meridian Flow does not currently support these tool limits`,
+    };
   }
   if (first === "disallowed-tools") {
     return {
       key: "restriction:disallowed-tools",
-      label: t`Its blocked-tool list won't apply in Flow`,
+      label: t`Meridian Flow does not currently support disallowed-tools`,
     };
   }
   if (first === "permission") {
-    return { key: "restriction:permission", label: t`Its permission limits won't apply in Flow` };
+    return {
+      key: "restriction:permission",
+      label: t`Meridian Flow does not currently support permission settings`,
+    };
   }
   if (
     first === "network" ||
@@ -95,15 +104,27 @@ function restrictionReason(finding: AgentFinding): { key: string; label: string 
     first === "network-allow" ||
     finding.path.includes("network")
   ) {
-    return { key: "restriction:network", label: t`Its network limit won't apply in Flow` };
+    return {
+      key: "restriction:network",
+      label: t`Meridian Flow does not currently support network limits`,
+    };
   }
   if (first === "sandbox" || finding.path.includes("sandbox")) {
-    return { key: "restriction:sandbox", label: t`Its workspace limit won't apply in Flow` };
+    return {
+      key: "restriction:sandbox",
+      label: t`Meridian Flow does not currently support sandbox settings`,
+    };
   }
   if (first === "approval" || finding.path.includes("approval")) {
-    return { key: "restriction:approval", label: t`Its approval limit won't apply in Flow` };
+    return {
+      key: "restriction:approval",
+      label: t`Meridian Flow does not currently support approval settings`,
+    };
   }
-  return { key: "restriction:other", label: t`One of its limits won't apply in Flow` };
+  return {
+    key: "restriction:other",
+    label: t`Meridian Flow does not currently support one of its limits`,
+  };
 }
 
 export function PackageImportPane({
