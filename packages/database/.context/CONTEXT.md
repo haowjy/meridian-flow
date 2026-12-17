@@ -18,7 +18,7 @@ taking the session advisory lock and compare the installed ledger under it.
 Generation is byte-stable across equivalent schema branches. Resolve schema
 conflicts then regenerate, never merge the SQL.
 
-Only [opted-in staging](../../../docs/deploy/runbook.md#3-service-variables)
+Only [opted-in staging](../../../docs/deploy/runbook.md#3-secrets-per-fly-app)
 may replace a baseline in deployment. Reset, baseline and ledger commit under
 one lock; object bytes on the volume are not erased with their rows. Remove the
 reset path when data must be retained.

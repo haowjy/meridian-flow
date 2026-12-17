@@ -19,8 +19,8 @@ export interface FlowMcpTokens {
 const PREFIX = "fmcp1";
 
 // The MCP connection key also encrypts stored OAuth tokens; derive a separate signing key so one key never serves two purposes
-export function createFlowMcpTokens(mcpTokenKey: Buffer, now = Date.now): FlowMcpTokens {
-  const key = Buffer.from(hkdfSync("sha256", mcpTokenKey, "", "flow-mcp-bearer-v1", 32));
+export function createFlowMcpTokens(sealingKey: Buffer, now = Date.now): FlowMcpTokens {
+  const key = Buffer.from(hkdfSync("sha256", sealingKey, "", "flow-mcp-bearer-v1", 32));
   const sign = (payload: string) => createHmac("sha256", key).update(payload).digest();
 
   return {

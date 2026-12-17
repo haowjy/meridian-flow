@@ -27,7 +27,7 @@ change never carries a backfill or a repair of old rows.
 - Run `pnpm db:reset` to wipe and rebuild this checkout's dev database.
   Clear this app origin's browser storage too: old IndexedDB state can restore
   documents from before the reset. Never use this command on another checkout or
-  a deployment. Only the [opted-in staging deploy](../../docs/deploy/runbook.md#3-service-variables)
+  a deployment. Only the [opted-in staging deploy](../../docs/deploy/runbook.md#3-secrets-per-fly-app)
   can reset its own database on a baseline change.
 - At the first deploy with data worth keeping, remove the staging reset and
   freeze the baseline. Restore append-only migration generation, history checks

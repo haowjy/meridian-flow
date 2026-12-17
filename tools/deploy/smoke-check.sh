@@ -54,7 +54,7 @@ while true; do
   probe_server
   if [[ "$app_status" == 200 && "$app" == "$app_release" && "$server_status" == 401 && "$server" == "$server_release" ]]; then break; fi
   if ((SECONDS >= deadline)); then
-    fail "${url} did not answer as expected releases within ${timeout}s (app /healthz: status ${app_status:-000}, release '${app:-none}', want '${app_release}'; server /api/models: status ${server_status:-000}, release '${server:-none}', want '${server_release}'; wanted statuses 200 and 401). Check the deploys in Railway and that Cloudflare Access lets the service token in."
+    fail "${url} did not answer as expected releases within ${timeout}s (app /healthz: status ${app_status:-000}, release '${app:-none}', want '${app_release}'; server /api/models: status ${server_status:-000}, release '${server:-none}', want '${server_release}'; wanted statuses 200 and 401). Check the deploys on Fly.io and that Cloudflare Access lets the service token in."
   fi
   sleep 10
 done

@@ -17,7 +17,7 @@ because a port clash fails to bind. Keep database credentials out of argv and
 the stack record. Do not run the env loader at build time.
 
 Migration installs a missing baseline; a changed hash takes an explicit
-reset, except in [opted-in staging deployment](../../../docs/deploy/runbook.md#3-service-variables).
+reset, except in [opted-in staging deployment](../../../docs/deploy/runbook.md#3-secrets-per-fly-app).
 Admin tools use checkout resolution and protect main. Schema reset is not
 an infrastructure wipe.
 

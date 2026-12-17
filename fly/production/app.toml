@@ -1,0 +1,20 @@
+app = "meridian-flow-app"
+primary_region = "iad"
+
+[env]
+  APP_ENV = "production"
+  HOST = "::"
+  PORT = "3000"
+  MERIDIAN_API_ORIGIN = "http://meridian-flow-server.internal:4000"
+
+[checks.health]
+  type = "http"
+  port = 3000
+  path = "/healthz"
+  interval = "15s"
+  timeout = "5s"
+  grace_period = "15s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
