@@ -11,28 +11,78 @@
 The Drizzle schema, baseline SQL and Postgres connection factory. Domain persistence
 and transaction propagation live in the server, not here.
 
-## Before the first deploy with retained data
+## Changing the schema
 
-No stored data is kept until the first deploy with data worth keeping, so a schema
-change never carries a backfill or a repair of old rows.
+`src/migrations/baseline.sha256` marks whether the baseline has been frozen (absent before
+freeze, created once by `pnpm db:freeze`). Generation and CI checks follow which phase the
+repository is in:
 
-- There is one migration: `src/migrations/0000_baseline.sql`. Edit
-  `src/schema/` and regenerate with `pnpm db:generate`; never edit generated SQL,
-  its journal or snapshot by hand. SQL Drizzle cannot model lives in
-  `src/schema/sql/`; reusable function definitions live in `src/functions/`.
-  The generator includes both in the baseline.
-- When parallel branches change the schema, resolve the schema files, discard
-  conflicts in the three generated migration files, and run `pnpm db:generate`
-  again. Do not combine migration SQL. A second generation must leave no diff.
-- Run `pnpm db:reset` to wipe and rebuild this checkout's dev database.
-  Clear this app origin's browser storage too: old IndexedDB state can restore
-  documents from before the reset. Never use this command on another checkout or
-  a deployment. Only the [opted-in staging deploy](../../docs/deploy/runbook.md#3-secrets-per-fly-app)
-  can reset its own database on a baseline change.
-- At the first deploy with data worth keeping, remove the staging reset and
-  freeze the baseline. Restore append-only migration generation, history checks
-  and populated-table migration lint before the next schema change. The
-  deployment owner follows [the deployment transition](../../docs/deploy/README.md).
+- **Before the one-time freeze (`baseline.sha256` absent):** There is one migration,
+  `src/migrations/0000_baseline.sql`. Edit `src/schema/`, `src/functions/`, or
+  `src/schema/sql/` (`extensions.sql`, `baseline.sql`) and run `pnpm db:generate`.
+  Never edit generated SQL, snapshots, or the journal by hand. After a baseline
+  change, reset this checkout's dev database with `pnpm db:reset` and clear this
+  app origin's browser storage (old IndexedDB state can restore pre-reset documents).
+- **After the one-time freeze (`baseline.sha256` present):** Every migration already on
+  `origin/main` (SQL, snapshot, journal entry) and `baseline.sha256` are immutable;
+  `pnpm check` rejects edits to them. Migrations added on your feature or integration
+  branch stay editable and squashable until merge:
+  - **Normal Drizzle schema change:** Edit `src/schema/` and run
+    `pnpm db:generate --name <slug>`. In an interactive terminal, Drizzle prompts directly
+    for renames vs. drop+add.
+  - **Custom SQL (backfills, triggers, functions, deferrable constraints, `DROP TRIGGER` / `DROP FUNCTION`):**
+    Run `pnpm db:generate --custom --name <slug>`, then write your SQL in the new
+    `src/migrations/NNNN_<slug>.sql`. Interleave generated and `--custom` migrations freely
+    in one PR (for example: add nullable column -> `--custom` `UPDATE` backfill -> set
+    `NOT NULL` and drop old column). Use `CREATE OR REPLACE FUNCTION` when updating a
+    function; changing a function's parameter signature creates a second overload in Postgres,
+    so include `DROP FUNCTION public.<name>(<old args>)` in the same migration (the DB test
+    suite fails on unexpected overloads).
+  - **Non-TTY renames or drop+add on one table (AI agents / scripts):** `drizzle-kit`
+    requires a TTY for rename prompts. Run `pnpm db:generate --manual --name <slug>` to
+    update `meta/NNNN_snapshot.json` from `src/schema/` and create a stub `.sql` file
+    listing the detected diff; write the exact `ALTER TABLE ... RENAME ...` or `DROP`+`ADD`
+    SQL in that file and verify catalog parity with `pnpm test:db`. On live tables with
+    rolling traffic, prefer expand/contract across PRs (add new + dual-write + backfill,
+    switch reads, drop old later).
+  - **Row-loss and breaking-change lint (branch migrations only):** `pnpm db:generate` and
+    `pnpm check:migrations` fail on `DROP TABLE`, `DROP COLUMN` (including `DROP <col>`
+    without `COLUMN`), `ALTER COLUMN ... TYPE`, `SET NOT NULL`, `ADD COLUMN ... NOT NULL`
+    without a default, `RENAME TABLE`, and `RENAME COLUMN`. When `pnpm db:generate` hits
+    this lint, it leaves the new `src/migrations/<tag>.sql` file on disk so you can edit it.
+    When the change is intentional on populated tables (or after expand/contract), add a
+    comment inside that migration file (at the top or above the statement) and re-run
+    `pnpm check:migrations`:
+    `-- migration-lint:allow <rule> <target> <reason>`
+    (for example: `-- migration-lint:allow drop-column users.avatar_url replaced by profile_image`;
+    rules: `drop-table <table>`, `drop-column <table>.<column>`,
+    `alter-column-type <table>.<column>`, `set-not-null <table>.<column>`,
+    `add-column-not-null <table>.<column>`, `rename-table <table>`,
+    `rename-column <table>.<column>`).
+  - **How many migrations a PR adds:** one by default. If you generated several intermediate
+    migrations while iterating on a branch, run `pnpm db:squash --name <slug>` before
+    merging to collapse them into one (or `pnpm db:squash --name <slug> --combine` to
+    concatenate ordered custom/rename migrations into one file). Several migrations in one
+    PR are fine when there is a reason, such as a data backfill between two schema steps.
+  - **Apply locally:** Run `pnpm db:migrate` (or `pnpm db:reset` if your checkout already
+    ran an earlier version of a branch migration you edited or squashed).
+- **Parallel branches:** Pre-freeze, resolve conflicts in `src/schema/`, `src/functions/`,
+  and `src/schema/sql/`, discard generated conflicts, and run `pnpm db:generate`.
+  Post-freeze, keep your `src/schema/` changes, reset `src/migrations/` to `origin/main`
+  (`git checkout origin/main -- packages/database/src/migrations`), and regenerate your
+  branch migration with `pnpm db:generate --name <slug>`. If your branch also had custom
+  SQL or manual rename files, save their SQL first and replay your branch steps
+  (`db:generate`, `--custom`, `--manual`) in order on top of `origin/main`'s last entry.
+  Never hand-merge `meta/_journal.json` or snapshot files.
+- **One-time baseline freeze (at Fly staging's first live deploy):** Once the final
+  pre-freeze baseline is on `main`, the owner resets staging's pre-freeze database once,
+  runs `pnpm db:freeze`, commits `src/migrations/baseline.sha256` plus the removal of
+  `src/functions/` and `src/schema/sql/` (`0000_baseline.sql` already contains them
+  verbatim), merges that commit to `main`, and deploys the frozen image. Once frozen,
+  every migration merged to `main` is immutable and deployable to both staging and
+  production (`APP_ENV=production` refuses to migrate until `baseline.sha256` exists).
+  Never run `pnpm db:reset` on another checkout or a deployment. See
+  [the deployment runbook](../../docs/deploy/runbook.md).
 
 Identity is app-owned `public.users`, keyed by WorkOS `external_id`.
 Provider-specific auth stays at the adapter and composition boundary.

@@ -180,7 +180,6 @@
 | Billing | 计费 | |
 | Plan | 套餐 | |
 | Standard | 标准版 | 套餐名称。 |
-| Premium | 高级版 | 套餐名称。 |
 | Subscription | 订阅 | |
 | Credits | 额度 | |
 | Refund | 退款 | 计费记录中的退款。 |

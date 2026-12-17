@@ -32,7 +32,6 @@ function deps(input: Partial<BillingDomainDeps> = {}): BillingDomainDeps {
     env: input.env ?? {
       MERIDIAN_APP_ORIGIN: "https://app.test",
       STRIPE_PRICE_PLAN_STANDARD: "price_standard",
-      STRIPE_PRICE_PLAN_PREMIUM: "price_premium",
     },
   };
 }
@@ -265,14 +264,13 @@ describe("billing service", () => {
         deps({
           env: {
             MERIDIAN_APP_ORIGIN: "https://app.test",
-            STRIPE_PRICE_PLAN_STANDARD: "price_standard",
           },
           stripeCustomers,
         }),
       ).service.createCheckoutSession({
         userId: "user-1",
         body: {
-          entryId: "plan_premium",
+          entryId: "plan_standard",
           successUrl: "https://app.test/ok",
           cancelUrl: "https://app.test/ok",
         },

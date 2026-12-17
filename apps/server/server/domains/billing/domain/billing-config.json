@@ -15,13 +15,6 @@
       "grantMillicredits": "1150000",
       "interval": "month",
       "stripePriceEnv": "STRIPE_PRICE_PLAN_STANDARD"
-    },
-    {
-      "id": "plan_premium",
-      "priceUsd": "25.00",
-      "grantMillicredits": "2875000",
-      "interval": "month",
-      "stripePriceEnv": "STRIPE_PRICE_PLAN_PREMIUM"
     }
   ],
   "extraUsage": {

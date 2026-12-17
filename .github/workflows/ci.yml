@@ -150,10 +150,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @meridian/database exec drizzle-kit check
-      - name: Check generated baseline
-        run: |
-          pnpm db:generate
-          git diff --exit-code -- packages/database/src/migrations
 
   db-tests:
     name: db-tests

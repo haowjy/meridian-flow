@@ -61,9 +61,15 @@ Staging and production use Postgres. Dev uses a Docker container built from `too
 Postgres only; the app schema remains Drizzle-owned in `@meridian/database`.
 Auth is WorkOS AuthKit with `public.users` as the identity table.
 
+Local checkouts apply pending migrations against their own dev database with:
+
 ```bash
 pnpm --filter @meridian/database db:migrate
 ```
+
+Staging and production deploys apply migrations automatically via `node /app/migrate.mjs`
+in the server image's pre-deploy/release command (never run the local command against a
+deployed database).
 
 ### Production Postgres needs the pg_bigm image
 
@@ -90,20 +96,29 @@ an existing dev container onto a new tag within a major).
 `pnpm db:check-extensions` checks that `pg_bigm` is preloaded and that a `gin_bigm_ops` index
 serves a 1-character Han `LIKE` query.
 
-Before the first deploy with retained data, the baseline installs only where
-there is no installed baseline. A mismatch stops the deploy, except on
-[opted-in staging](./runbook.md#3-secrets-per-fly-app). In that case pre-deploy
-replaces the `public` and `drizzle` schemas and installs the new baseline in
-one transaction. This deletes staging rows, including documents and chats.
+Migrations are an ordered chain starting at `0000_baseline.sql`, listed in
+`packages/database/src/migrations/meta/_journal.json`. Pre-deploy (`node /app/migrate.mjs`)
+verifies that the database's installed ledger matches a prefix of the image's chain and
+applies any pending migrations in one transaction under a session advisory lock. A history
+mismatch always stops the deploy; deployments never wipe or repair a database automatically.
 
-At the first deploy with data worth keeping, remove the staging reset code and
-its opt-in variable, freeze the baseline and restore incremental migration
-generation, history checks and populated-table lint before any later schema
-change. “Freeze” means no deployed SQL or metadata may be rewritten: generation
-must append a new migration and CI must reject edits to applied history.
-The deployment owner makes that transition and proves an incremental upgrade
-against a populated fixture before accepting data worth keeping. See
-[database guidance](../../packages/database/AGENTS.md).
+Until the first deploy that retains data (Fly staging's first live deploy),
+`src/migrations/baseline.sha256` is absent and `0000_baseline.sql` is still regenerated in
+place. If a baseline change reaches staging before the freeze, pre-deploy stops with a
+history mismatch on `0000_baseline`, and an operator resets staging explicitly (discarding
+all pre-freeze staging rows; [runbook](./runbook.md#3-secrets-per-fly-app)).
+
+To switch to permanent append-only migrations at Fly staging's first live deploy:
+1. Merge the final pre-freeze baseline to `main` and reset staging's pre-freeze DB once.
+2. Run `pnpm db:freeze`, commit `src/migrations/baseline.sha256` and the removal of
+   `src/functions/` and `src/schema/sql/`, and merge that commit to `main`.
+3. Deploy the resulting server image to staging (which builds and tags it with `baseline.sha256`
+   present); that exact digest can then be promoted straight to production.
+
+When `APP_ENV=production`, pre-deploy refuses to migrate until `baseline.sha256` exists and
+matches `0000_baseline.sql` and `meta/0000_snapshot.json`. From that commit on, every
+migration merged to `main` is immutable (checked against `origin/main` by `pnpm check`), so
+staging keeps its data across merges. See [database guidance](../../packages/database/AGENTS.md).
 
 ## Environment variables
 

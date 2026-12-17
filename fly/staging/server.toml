@@ -12,8 +12,6 @@ kill_timeout = "20s"
   HOST = "::"
   PORT = "4000"
   API_REPLICA_COUNT = "1"
-  # Staging-only until the baseline freezes at production's first deploy.
-  DB_RESET_ON_BASELINE_CHANGE = "1"
 
 # Private Flycast service only (no public IPs; deploy with --no-public-ips).
 # force_https must stay false: Flycast is HTTP-only, including WebSocket upgrades.

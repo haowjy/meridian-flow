@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { resetApplicationSchemas, runMigrations } from "@meridian/database/migration-runner";
+import { runMigrations } from "@meridian/database/migration-runner";
 import postgres from "postgres";
 import {
   isLocalHostname,
@@ -72,7 +72,7 @@ export function isLocalManagedPostgres(databaseUrl: string): boolean {
   return isLocalDevPostgres(databaseUrl) || isLocalTestPostgres(databaseUrl);
 }
 
-export function devBaselineHint(databaseUrl: string): string | undefined {
+export function devHistoryMismatchHint(databaseUrl: string): string | undefined {
   return isLocalDevPostgres(databaseUrl)
     ? "Run `pnpm db:reset` from the checkout that owns this dev database."
     : undefined;
@@ -311,7 +311,11 @@ export async function resetSchemaForUrl(databaseUrl: string): Promise<{ targetDb
   validateDbName(targetDb);
   const sql = postgres(databaseUrl, { max: 1 });
   try {
-    await sql.begin(resetApplicationSchemas);
+    await sql.begin(async (tx) => {
+      await tx`DROP SCHEMA IF EXISTS public CASCADE`;
+      await tx`CREATE SCHEMA public`;
+      await tx`DROP SCHEMA IF EXISTS drizzle CASCADE`;
+    });
   } finally {
     await sql.end();
   }

@@ -53,6 +53,8 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up Fly.io apps and
   `heartbeats/<job>.json` to its backups bucket, and the `meridian-flow-backup-monitor` Cloudflare
   Worker (`tools/backup-monitor/`) checks those heartbeats every 5 minutes and emails on state
   changes via Cloudflare Email Routing.
+- Pre-deploy never resets a deployed database; a history mismatch fails the deploy.
+  Require backup and schema readiness before retaining deployed data.
 
 ## Putting the landing page live
 

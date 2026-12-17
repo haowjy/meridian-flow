@@ -149,9 +149,20 @@ backups and a staging key cannot touch production:
 ## 3. Secrets per Fly app
 
 Non-secret configuration (`PORT`, `INGRESS_PORT`, `HOST`, `APP_ENV`, `.flycast` API origin,
-`POSTGRES_DB`, R2 SDK flags, `API_REPLICA_COUNT=1`, and staging's `DB_RESET_ON_BASELINE_CHANGE=1`)
+`POSTGRES_DB`, R2 SDK flags, and `API_REPLICA_COUNT=1`)
 lives in `fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before
 the first deploy (so the first deploy boots with all secrets present).
+
+Deployments never wipe a database automatically. Before the one-time baseline freeze
+(`pnpm db:freeze`), staging's pre-deploy migration fails with a history mismatch whenever
+`main` regenerates `0000_baseline.sql`. While staging is still pre-freeze and disposable, an
+operator resets it explicitly: connect to staging Postgres (for example via
+`fly proxy 5432 --app meridian-flow-db-staging` and `psql`, or
+`fly ssh console --app meridian-flow-db-staging`), run
+`DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;`,
+then redeploy `server` (uploaded files in the R2 bucket for wiped rows stay as orphans, and
+testers should clear staging browser storage before reopening it). Once `pnpm db:freeze`
+lands on `main`, merged migrations are append-only and staging keeps its data across deploys.
 
 ### `meridian-flow-db<suffix>`
 
@@ -197,7 +208,7 @@ their keys and reconnect MCP.
 | `S3_BUCKET` | `meridian-flow-<env>` |
 | `S3_REGION` | `auto` |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Uploads bucket R2 token (step 2) |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe test mode for staging, live mode for production (step 5) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD` | Stripe test mode for staging, live mode for production (step 5) |
 | `LIVE_TEST_MODEL` | Staging only, optional (e.g. `deepseek-flash`). Production refuses to start with it set |
 
 ### `meridian-flow-app<suffix>`
