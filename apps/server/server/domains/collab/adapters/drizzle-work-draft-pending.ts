@@ -9,43 +9,47 @@ import { isPersonalSpaceFor } from "../../../shared/personal-space.js";
 import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
 
+export async function countPendingDrafts(db: Database, named: ReturnType<typeof sql>) {
+  const rows = await currentDrizzleDb(db).execute<{
+    draft_id: string;
+    project_id: string;
+    work_id: string;
+    documents: number;
+    folders: number;
+  }>(sql`
+    SELECT b.id AS draft_id, b.project_id::text AS project_id,
+           b.work_id::text AS work_id,
+           coalesce(d.count, 0)::int AS documents, coalesce(f.count, 0)::int AS folders
+    FROM drafts b
+    LEFT JOIN (
+      SELECT p.draft_id, count(DISTINCT p.document_id) AS count
+      FROM (${pendingDocuments(named)}) p
+      JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
+      WHERE l.project_id = origin.project_id GROUP BY p.draft_id
+    ) d ON d.draft_id = b.id
+    LEFT JOIN (
+      SELECT p.draft_id, count(DISTINCT p.folder_id) AS count
+      FROM (${pendingFolders(named)}) p
+      JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
+      WHERE l.project_id = origin.project_id GROUP BY p.draft_id
+    ) f ON f.draft_id = b.id
+    WHERE b.id IN (${named})`);
+  return rows.map((row) => ({
+    draftId: row.draft_id,
+    projectId: row.project_id,
+    workId: row.work_id,
+    documents: Number(row.documents),
+    folders: Number(row.folders),
+  }));
+}
+
 export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendingStore {
   return {
     async countPendingByOwners(workIds) {
       if (workIds.length === 0) return [];
       const named = sql`SELECT d.id FROM drafts d WHERE d.deleted_at IS NULL AND
         d.work_id = ANY(${sql.param(workIds)}::uuid[])`;
-      const rows = await currentDrizzleDb(db).execute<{
-        draft_id: string;
-        project_id: string;
-        work_id: string;
-        documents: number;
-        folders: number;
-      }>(sql`
-        SELECT b.id AS draft_id, b.project_id::text AS project_id,
-               b.work_id::text AS work_id,
-               coalesce(d.count, 0)::int AS documents, coalesce(f.count, 0)::int AS folders
-        FROM drafts b
-        LEFT JOIN (
-          SELECT p.draft_id, count(DISTINCT p.document_id) AS count
-          FROM (${pendingDocuments(named)}) p
-          JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
-          WHERE l.project_id = origin.project_id GROUP BY p.draft_id
-        ) d ON d.draft_id = b.id
-        LEFT JOIN (
-          SELECT p.draft_id, count(DISTINCT p.folder_id) AS count
-          FROM (${pendingFolders(named)}) p
-          JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
-          WHERE l.project_id = origin.project_id GROUP BY p.draft_id
-        ) f ON f.draft_id = b.id
-        WHERE b.id IN (${named})`);
-      return rows.map((row) => ({
-        draftId: row.draft_id,
-        projectId: row.project_id,
-        workId: row.work_id,
-        documents: Number(row.documents),
-        folders: Number(row.folders),
-      }));
+      return countPendingDrafts(db, named);
     },
     async countPendingInProject(projectId) {
       const [row] = await currentDrizzleDb(db)

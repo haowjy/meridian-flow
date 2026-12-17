@@ -20,7 +20,7 @@ import {
   lockDraftForPurge,
   planDraftDisposal,
 } from "./drizzle-draft-tree-lists.js";
-import { readableDraftCounts } from "./drizzle-work-draft-pending.js";
+import { countPendingDrafts, readableDraftCounts } from "./drizzle-work-draft-pending.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 const DRAFT_PURGE_BATCH = 100;
@@ -226,7 +226,15 @@ export function createDrizzleWorkDrafts(
         }
         deps.workProjection.recountAtCommit(projectId, { works: [workId] });
         deps.workProjection.liveChangedUnder([draftId]);
-        return answer(restored);
+        const [counts] = await countPendingDrafts(
+          db,
+          sql`SELECT d.id FROM drafts d WHERE d.id = ${draftId} AND d.deleted_at IS NULL`,
+        );
+        return answer({
+          ...restored,
+          pendingDocumentCount: counts?.documents ?? restored.pendingDocumentCount,
+          pendingFolderCount: counts?.folders ?? restored.pendingFolderCount,
+        });
       }),
 
     async purgeDeleted(now = new Date()) {
