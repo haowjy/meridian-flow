@@ -11,6 +11,7 @@ export function isNewerRelease(
 ): boolean {
   if (latest.commit === installed.commit) return false;
   if (!installed.version) return true;
+  if (installed.version.replace(/^v/, "") === latest.version.replace(/^v/, "")) return false;
   const choice = selectVersion({ available: [latest.version, installed.version], constraints: [] });
   return "tag" in choice && choice.tag === latest.version;
 }
