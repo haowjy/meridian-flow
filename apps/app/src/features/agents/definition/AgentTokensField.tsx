@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "../agent-file-document";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
-  PropertyFieldRow,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
@@ -285,6 +285,8 @@ export function AgentSkillsField({
   held,
   open,
   onToggle,
+  labelDescription,
+  onRemove,
   flashed,
   write,
 }: {
@@ -296,6 +298,8 @@ export function AgentSkillsField({
   held: boolean;
   open: boolean;
   onToggle: () => void;
+  labelDescription?: string;
+  onRemove?: () => void;
   flashed: boolean;
   write: WriteField;
 }) {
@@ -420,17 +424,22 @@ export function AgentSkillsField({
     );
 
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
       label={<Trans>Skills</Trans>}
+      labelDescription={labelDescription}
       summary={skillSummaryNode}
       mutedSummary={summary.muted}
       fieldId="skills"
       open={open}
+      interactive={editable}
       onToggle={onToggle}
       findings={fieldFindings}
       badgeFindings={allFindings}
       flashed={flashed}
+      onRemove={onRemove}
+      removeLabel={t`Remove skills`}
+      removeDisabled={held}
     >
       <div>
         <div className="mb-0.5 text-xs text-muted-foreground">
@@ -477,7 +486,7 @@ export function AgentSkillsField({
 
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
-    </PropertyFieldRow>
+    </DefinitionPropertyRow>
   );
 }
 
@@ -491,6 +500,8 @@ export function AgentSubagentsField({
   held,
   open,
   onToggle,
+  labelDescription,
+  onRemove,
   flashed,
   write,
 }: {
@@ -503,6 +514,8 @@ export function AgentSubagentsField({
   held: boolean;
   open: boolean;
   onToggle: () => void;
+  labelDescription?: string;
+  onRemove?: () => void;
   flashed: boolean;
   write: WriteField;
 }) {
@@ -593,17 +606,22 @@ export function AgentSubagentsField({
     );
 
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
       label={<Trans>Can call</Trans>}
+      labelDescription={labelDescription}
       summary={subagentSummaryNode}
       mutedSummary={summary.muted}
       fieldId="subagents"
       open={open}
+      interactive={editable}
       onToggle={onToggle}
       findings={fieldFindings}
       badgeFindings={allFindings}
       flashed={flashed}
+      onRemove={onRemove}
+      removeLabel={t`Remove can call`}
+      removeDisabled={held}
     >
       <TokenList
         names={fields.subagents}
@@ -621,6 +639,6 @@ export function AgentSubagentsField({
         onRemove={removeAgent}
       />
       {unaddressable ? <UnaddressableRowNotice /> : null}
-    </PropertyFieldRow>
+    </DefinitionPropertyRow>
   );
 }

@@ -147,7 +147,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
     if (options?.restoreFocus) {
       requestAnimationFrame(() => {
         const trigger = containerRef.current?.querySelector<HTMLButtonElement>(
-          `[data-definition-field="${CSS.escape(id)}"] > button`,
+          `[data-definition-field="${CSS.escape(id)}"] [data-property-trigger]`,
         );
         trigger?.focus();
       });

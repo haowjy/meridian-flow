@@ -1,6 +1,7 @@
 import {
   type FocusEvent,
   type KeyboardEvent,
+  type Ref,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,11 +10,17 @@ import {
 } from "react";
 import { isEditorUndoKey } from "@/core/properties/use-synced-text-field";
 import { cn } from "@/lib/utils";
+import { PROPERTY_FIELD_CLASS } from "./property-field";
 
 export type CloseField = (options?: { restoreFocus?: boolean }) => void;
 
 export const PROPERTY_INLINE_INPUT_CLASS =
   "focus-ring block w-full rounded-md border border-border-subtle bg-ink-fill px-2 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors focus:border-focus read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60";
+
+export const PROPERTY_DIRECT_INPUT_CLASS = cn(
+  PROPERTY_FIELD_CLASS,
+  "block min-h-6 w-full rounded-md px-2 py-1 leading-4 text-foreground read-only:opacity-80 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-10 coarse:min-h-10",
+);
 
 export function isStayingInFieldRow(
   currentTarget: HTMLElement,
@@ -24,35 +31,51 @@ export function isStayingInFieldRow(
   return Boolean(row?.contains(relatedTarget));
 }
 
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (!ref) return;
+  if (typeof ref === "function") ref(value);
+  else ref.current = value;
+}
+
 export function InlineTextField({
   value,
   multiline = false,
+  autoFocus = true,
+  variant = "expanded",
   placeholder,
   ariaLabel,
   editable,
   held,
   spellCheck,
   className,
+  inputRef: externalRef,
   onCommit,
   onClose,
   onUnaddressable,
 }: {
   value: string;
   multiline?: boolean;
+  autoFocus?: boolean;
+  variant?: "inline" | "expanded";
   placeholder?: string;
   ariaLabel: string;
   editable: boolean;
   held: boolean;
   spellCheck?: boolean;
   className?: string;
+  inputRef?: Ref<HTMLInputElement | HTMLTextAreaElement>;
   onCommit: (next: string) => boolean;
-  onClose: CloseField;
+  onClose?: CloseField;
   onUnaddressable?: (unaddressable: boolean) => void;
 }) {
   const [draft, setDraft] = useState(value);
   const doneRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
 
   const syncHeight = useCallback(() => {
     const el = textareaRef.current;
@@ -62,12 +85,13 @@ export function InlineTextField({
   }, []);
 
   useEffect(() => {
+    if (!autoFocus) return;
     const el = multiline ? textareaRef.current : inputRef.current;
     if (!el) return;
     el.focus({ preventScroll: true });
     const end = el.value.length;
     el.setSelectionRange(end, end);
-  }, [multiline]);
+  }, [autoFocus, multiline]);
 
   useLayoutEffect(() => {
     if (multiline) syncHeight();
@@ -90,11 +114,16 @@ export function InlineTextField({
     return ok;
   };
 
-  const commitAndClose = (restoreFocus: boolean) => {
-    if (doneRef.current) return;
+  const commitAndClose = (restoreFocus: boolean, target?: HTMLElement) => {
+    if (onClose) {
+      if (doneRef.current) return;
+      if (!commitDraft()) return;
+      doneRef.current = true;
+      onClose({ restoreFocus });
+      return;
+    }
     if (!commitDraft()) return;
-    doneRef.current = true;
-    onClose({ restoreFocus });
+    target?.blur();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -102,14 +131,18 @@ export function InlineTextField({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      doneRef.current = true;
       setDraft(value);
-      onClose({ restoreFocus: true });
+      if (onClose) {
+        doneRef.current = true;
+        onClose({ restoreFocus: true });
+      } else {
+        event.currentTarget.blur();
+      }
       return;
     }
     if (event.key === "Enter" && (!multiline || !event.shiftKey)) {
       event.preventDefault();
-      commitAndClose(true);
+      commitAndClose(true, event.currentTarget);
       return;
     }
     if (draft !== value && isEditorUndoKey(event)) {
@@ -118,19 +151,29 @@ export function InlineTextField({
   };
 
   const handleBlur = (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (doneRef.current) return;
-    const staying = isStayingInFieldRow(event.currentTarget, event.relatedTarget);
-    if (!commitDraft()) return;
-    if (!staying) {
-      doneRef.current = true;
-      onClose({ restoreFocus: false });
+    if (onClose) {
+      if (doneRef.current) return;
+      const staying = isStayingInFieldRow(event.currentTarget, event.relatedTarget);
+      if (!commitDraft()) return;
+      if (!staying) {
+        doneRef.current = true;
+        onClose({ restoreFocus: false });
+      }
+      return;
     }
+    commitDraft();
   };
+
+  const baseClass =
+    variant === "inline" ? PROPERTY_DIRECT_INPUT_CLASS : PROPERTY_INLINE_INPUT_CLASS;
 
   if (multiline) {
     return (
       <textarea
-        ref={textareaRef}
+        ref={(el) => {
+          textareaRef.current = el;
+          assignRef(externalRef, el);
+        }}
         rows={1}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
@@ -141,14 +184,17 @@ export function InlineTextField({
         spellCheck={spellCheck}
         readOnly={held}
         disabled={!editable}
-        className={cn(PROPERTY_INLINE_INPUT_CLASS, "resize-none overflow-hidden", className)}
+        className={cn(baseClass, "resize-none overflow-hidden", className)}
       />
     );
   }
 
   return (
     <input
-      ref={inputRef}
+      ref={(el) => {
+        inputRef.current = el;
+        assignRef(externalRef, el);
+      }}
       type="text"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
@@ -159,31 +205,41 @@ export function InlineTextField({
       spellCheck={spellCheck}
       readOnly={held}
       disabled={!editable}
-      className={cn(PROPERTY_INLINE_INPUT_CLASS, "max-md:min-h-10 coarse:min-h-10", className)}
+      className={cn(
+        baseClass,
+        variant === "expanded" && "max-md:min-h-10 coarse:min-h-10",
+        className,
+      )}
     />
   );
 }
 
 export function InlineNumberField({
   value,
+  autoFocus = true,
+  variant = "expanded",
   ariaLabel,
   editable,
   held,
   allowClear = false,
   className,
+  inputRef: externalRef,
   onCommit,
   onClear,
   onClose,
 }: {
   value: number;
+  autoFocus?: boolean;
+  variant?: "inline" | "expanded";
   ariaLabel: string;
   editable: boolean;
   held: boolean;
   allowClear?: boolean;
   className?: string;
+  inputRef?: Ref<HTMLInputElement>;
   onCommit: (next: number) => boolean;
   onClear?: () => boolean;
-  onClose: CloseField;
+  onClose?: CloseField;
 }) {
   const formatted = String(value);
   const [draft, setDraft] = useState(formatted);
@@ -192,11 +248,17 @@ export function InlineNumberField({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setDraft(formatted);
+    setInvalid(false);
+  }, [formatted]);
+
+  useEffect(() => {
+    if (!autoFocus) return;
     const el = inputRef.current;
     if (!el) return;
     el.focus({ preventScroll: true });
     el.select();
-  }, []);
+  }, [autoFocus]);
 
   const commitDraft = (): boolean => {
     if (held || !editable) return true;
@@ -229,18 +291,26 @@ export function InlineNumberField({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      doneRef.current = true;
       setDraft(formatted);
       setInvalid(false);
-      onClose({ restoreFocus: true });
+      if (onClose) {
+        doneRef.current = true;
+        onClose({ restoreFocus: true });
+      } else {
+        event.currentTarget.blur();
+      }
       return;
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      if (doneRef.current) return;
-      if (!commitDraft()) return;
-      doneRef.current = true;
-      onClose({ restoreFocus: true });
+      if (onClose) {
+        if (doneRef.current) return;
+        if (!commitDraft()) return;
+        doneRef.current = true;
+        onClose({ restoreFocus: true });
+      } else if (commitDraft()) {
+        event.currentTarget.blur();
+      }
       return;
     }
     if (draft !== formatted && isEditorUndoKey(event)) {
@@ -249,18 +319,28 @@ export function InlineNumberField({
   };
 
   const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
-    if (doneRef.current) return;
-    const staying = isStayingInFieldRow(event.currentTarget, event.relatedTarget);
-    if (!commitDraft()) return;
-    if (!staying) {
-      doneRef.current = true;
-      onClose({ restoreFocus: false });
+    if (onClose) {
+      if (doneRef.current) return;
+      const staying = isStayingInFieldRow(event.currentTarget, event.relatedTarget);
+      if (!commitDraft()) return;
+      if (!staying) {
+        doneRef.current = true;
+        onClose({ restoreFocus: false });
+      }
+      return;
     }
+    commitDraft();
   };
+
+  const baseClass =
+    variant === "inline" ? PROPERTY_DIRECT_INPUT_CLASS : PROPERTY_INLINE_INPUT_CLASS;
 
   return (
     <input
-      ref={inputRef}
+      ref={(el) => {
+        inputRef.current = el;
+        assignRef(externalRef, el);
+      }}
       type="text"
       inputMode="decimal"
       value={draft}
@@ -275,8 +355,9 @@ export function InlineNumberField({
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
       className={cn(
-        PROPERTY_INLINE_INPUT_CLASS,
-        "max-w-44 tabular-nums aria-invalid:border-warning-ink max-md:min-h-10 coarse:min-h-10",
+        baseClass,
+        "max-w-44 tabular-nums aria-invalid:border-warning-ink",
+        variant === "expanded" && "max-md:min-h-10 coarse:min-h-10",
         className,
       )}
     />

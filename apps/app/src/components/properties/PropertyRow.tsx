@@ -1,5 +1,8 @@
-import { Check } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Check, Trash2 } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
+import { IconButton } from "@/components/ui/icon-button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export const PROPERTY_ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
@@ -53,22 +56,28 @@ export function PropertyCheckbox({
 }
 
 /**
- * Shared Notion-style two-column property row for both ordinary documents and Agent/skill files.
- * When `labelSlot` is provided (ordinary documents with editable key + type menu), only the value
- * cell acts as the open trigger; otherwise the entire closed row toggles open.
+ * Shared one-line property row for both ordinary documents and Agent/skill files.
+ * Short fields render their control directly on the row with no expand toggle.
+ * Multi-line values and lists pass `summary` + `onToggle` to keep a collapsed preview and expand in place.
  */
-export function PropertyFieldRow({
+export function PropertyRow({
   icon,
   label,
+  labelHtmlFor,
+  labelDescription,
   labelSlot,
   summary,
   mutedSummary = false,
   fieldId,
-  open,
+  open = false,
   interactive = true,
   onToggle,
   statusMark,
   trailingBadge,
+  onRemove,
+  removeLabel,
+  removeDisabled = false,
+  reserveRemoveSlot = false,
   footer,
   rowRef,
   indent = false,
@@ -81,15 +90,21 @@ export function PropertyFieldRow({
 }: {
   icon?: ReactNode;
   label?: ReactNode;
+  labelHtmlFor?: string;
+  labelDescription?: string;
   labelSlot?: ReactNode;
-  summary: ReactNode;
+  summary?: ReactNode;
   mutedSummary?: boolean;
   fieldId: string;
-  open: boolean;
+  open?: boolean;
   interactive?: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
   statusMark?: ReactNode;
   trailingBadge?: ReactNode;
+  onRemove?: () => void;
+  removeLabel?: string;
+  removeDisabled?: boolean;
+  reserveRemoveSlot?: boolean;
   footer?: ReactNode;
   rowRef?: Ref<HTMLDivElement>;
   indent?: boolean;
@@ -100,66 +115,54 @@ export function PropertyFieldRow({
   dataExitDown?: boolean;
   children: ReactNode;
 }) {
-  const expanded = interactive && open;
+  const expandable = Boolean(onToggle);
+  const expanded = expandable && interactive && open;
+  const hasTrailing = Boolean(statusMark || trailingBadge || onRemove || reserveRemoveSlot);
+
+  let labelElement: ReactNode;
   if (labelSlot) {
-    return (
-      <div
-        ref={rowRef}
-        data-definition-field={fieldId}
-        data-property-row={fieldId}
-        data-field-open={expanded || undefined}
-        data-exit-down={dataExitDown ? "" : undefined}
-        style={style}
-        className={cn("rounded-sm", indent && "pl-3", className)}
-      >
-        <div
-          data-definition-field-editor={expanded ? fieldId : undefined}
-          className={cn(
-            "flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors",
-            interactive && !expanded && "hover:bg-ink-fill/70",
-            expanded &&
-              "@max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1",
-          )}
+    labelElement = (
+      <div className="flex min-h-6 items-center gap-1.5 max-md:min-h-9">{labelSlot}</div>
+    );
+  } else {
+    const labelContent = (
+      <>
+        {icon}
+        <span className="min-w-0 truncate">{label}</span>
+      </>
+    );
+    const baseLabel =
+      expandable && interactive ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onToggle}
+          className="focus-ring flex min-h-6 w-full cursor-pointer items-center gap-2 rounded-sm py-1 text-left leading-4 text-muted-foreground transition-colors hover:text-foreground max-md:min-h-9"
         >
-          <div className="flex w-36 shrink-0 items-center gap-1.5 py-0.5 @max-sm/frontmatter:w-28">
-            {labelSlot}
-          </div>
-          <div className="min-w-0 flex-1">
-            {expanded ? (
-              <>
-                {children}
-                {statusMark ? <div className="mt-1 px-2">{statusMark}</div> : null}
-                {footer}
-              </>
-            ) : interactive ? (
-              <button
-                ref={valueButtonRef}
-                type="button"
-                aria-expanded={false}
-                aria-label={valueAriaLabel}
-                onClick={onToggle}
-                className={cn(
-                  "focus-ring block w-full cursor-pointer truncate rounded-md border border-transparent px-2 py-1 text-left leading-4 transition-colors max-md:min-h-10 coarse:min-h-10",
-                  mutedSummary ? "text-muted-foreground" : "text-foreground",
-                )}
-              >
-                {summary}
-              </button>
-            ) : (
-              <div
-                className={cn(
-                  "block w-full break-words rounded-md border border-transparent px-2 py-1 text-left leading-4",
-                  mutedSummary ? "text-muted-foreground" : "text-foreground",
-                )}
-              >
-                {summary}
-              </div>
-            )}
-          </div>
-          {!expanded ? statusMark : null}
-          {!expanded ? trailingBadge : null}
-        </div>
-      </div>
+          {labelContent}
+        </button>
+      ) : labelHtmlFor && interactive ? (
+        <label
+          htmlFor={labelHtmlFor}
+          className="flex min-h-6 w-full cursor-pointer items-center gap-2 py-1 leading-4 text-muted-foreground max-md:min-h-9"
+        >
+          {labelContent}
+        </label>
+      ) : (
+        <span className="flex min-h-6 w-full items-center gap-2 py-1 leading-4 text-muted-foreground max-md:min-h-9">
+          {labelContent}
+        </span>
+      );
+
+    labelElement = labelDescription ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{baseLabel}</TooltipTrigger>
+        <TooltipContent side="top" align="start" className="max-w-64">
+          {labelDescription}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      baseLabel
     );
   }
 
@@ -173,143 +176,93 @@ export function PropertyFieldRow({
       style={style}
       className={cn("rounded-sm", indent && "pl-3", className)}
     >
-      {expanded ? (
-        <div
-          data-definition-field-editor={fieldId}
-          className="flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-xs @max-sm/frontmatter:flex-col @max-sm/frontmatter:items-stretch @max-sm/frontmatter:gap-1"
-        >
-          <button
-            type="button"
-            aria-expanded={true}
-            onClick={onToggle}
-            className="focus-ring flex w-36 shrink-0 cursor-pointer items-center gap-2 rounded-sm py-1 text-left leading-4 text-muted-foreground transition-colors hover:text-foreground @max-sm/frontmatter:w-auto @max-sm/frontmatter:py-0"
-          >
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </button>
-          <div className="min-w-0 flex-1">
-            {children}
-            {statusMark ? <div className="mt-1 px-2">{statusMark}</div> : null}
-            {footer}
-          </div>
-        </div>
-      ) : interactive ? (
-        <button
-          ref={valueButtonRef}
-          type="button"
-          aria-expanded={false}
-          onClick={onToggle}
-          className="focus-ring flex w-full cursor-pointer items-start gap-2 rounded-sm px-1.5 py-0.5 text-left text-xs transition-colors hover:bg-ink-fill/70 max-md:min-h-10 max-md:items-center coarse:min-h-10 coarse:items-center"
-        >
-          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </span>
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate rounded-md border border-transparent px-2 py-1 leading-4",
-              mutedSummary ? "text-muted-foreground" : "text-foreground",
-            )}
-          >
-            {summary}
-          </span>
-          {statusMark}
-          {trailingBadge}
-        </button>
-      ) : (
-        <div className="flex w-full items-start gap-2 rounded-sm px-1.5 py-0.5 text-left text-xs">
-          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </span>
-          <span
-            className={cn(
-              "min-w-0 flex-1 break-words rounded-md border border-transparent px-2 py-1 leading-4",
-              mutedSummary ? "text-muted-foreground" : "text-foreground",
-            )}
-          >
-            {summary}
-          </span>
-          {statusMark}
-          {trailingBadge}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Direct two-column property row with no open/closed editor state (used for checkboxes and read-only values).
- */
-export function PropertyInlineRow({
-  icon,
-  label,
-  labelHtmlFor,
-  labelSlot,
-  fieldId,
-  interactive = true,
-  statusMark,
-  trailing,
-  footer,
-  rowRef,
-  indent = false,
-  className,
-  style,
-  dataExitDown,
-  children,
-}: {
-  icon?: ReactNode;
-  label?: ReactNode;
-  labelHtmlFor?: string;
-  labelSlot?: ReactNode;
-  fieldId: string;
-  interactive?: boolean;
-  statusMark?: ReactNode;
-  trailing?: ReactNode;
-  footer?: ReactNode;
-  rowRef?: Ref<HTMLDivElement>;
-  indent?: boolean;
-  className?: string;
-  style?: CSSProperties;
-  dataExitDown?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      ref={rowRef}
-      data-definition-field={fieldId}
-      data-property-row={fieldId}
-      data-exit-down={dataExitDown ? "" : undefined}
-      style={style}
-      className={cn("group rounded-sm", indent && "pl-3", className)}
-    >
       <div
+        data-definition-field-editor={expanded ? fieldId : undefined}
         className={cn(
-          "flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors max-md:min-h-10 coarse:min-h-10",
-          interactive && "hover:bg-ink-fill/70",
+          "grid w-full items-start gap-x-2 rounded-sm px-1.5 py-0.5 text-xs transition-colors @max-sm/frontmatter:gap-x-1.5",
+          hasTrailing
+            ? "grid-cols-[9rem_minmax(0,1fr)_auto] @max-sm/frontmatter:grid-cols-[5.75rem_minmax(0,1fr)_auto]"
+            : "grid-cols-[9rem_minmax(0,1fr)] @max-sm/frontmatter:grid-cols-[5.75rem_minmax(0,1fr)]",
+          expanded &&
+            (hasTrailing
+              ? "@max-sm/frontmatter:grid-cols-[minmax(0,1fr)_auto] @max-sm/frontmatter:gap-y-1"
+              : "@max-sm/frontmatter:grid-cols-1 @max-sm/frontmatter:gap-y-1"),
+          interactive && !expanded && "hover:bg-ink-fill/70",
         )}
       >
-        {labelSlot ? (
-          <div className="flex w-36 shrink-0 items-center gap-1.5 py-0.5 @max-sm/frontmatter:w-28">
-            {labelSlot}
-          </div>
-        ) : labelHtmlFor && interactive ? (
-          <label
-            htmlFor={labelHtmlFor}
-            className="flex w-36 shrink-0 cursor-pointer items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28"
+        <div
+          className={cn(
+            "min-w-0",
+            expanded && "@max-sm/frontmatter:col-start-1 @max-sm/frontmatter:row-start-1",
+          )}
+        >
+          {labelElement}
+        </div>
+
+        <div
+          className={cn(
+            "min-w-0",
+            expanded &&
+              (hasTrailing
+                ? "@max-sm/frontmatter:col-span-2 @max-sm/frontmatter:row-start-2"
+                : "@max-sm/frontmatter:col-span-1 @max-sm/frontmatter:row-start-2"),
+          )}
+        >
+          {!expandable ? (
+            <div className="flex min-h-6 min-w-0 items-center gap-2 max-md:min-h-9">{children}</div>
+          ) : expanded ? (
+            children
+          ) : interactive ? (
+            <button
+              ref={valueButtonRef}
+              type="button"
+              data-property-trigger=""
+              aria-expanded={false}
+              aria-label={valueAriaLabel}
+              onClick={onToggle}
+              className={cn(
+                "focus-ring block min-h-6 w-full cursor-pointer truncate rounded-md border border-transparent px-2 py-1 text-left leading-4 transition-colors max-md:min-h-9 coarse:min-h-9",
+                mutedSummary ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {summary}
+            </button>
+          ) : (
+            <div
+              className={cn(
+                "block min-h-6 w-full break-words rounded-md border border-transparent px-2 py-1 text-left leading-4 max-md:min-h-9",
+                mutedSummary ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {summary}
+            </div>
+          )}
+        </div>
+
+        {hasTrailing ? (
+          <div
+            className={cn(
+              "flex min-h-6 shrink-0 items-center gap-1.5 max-md:min-h-9",
+              expanded && "@max-sm/frontmatter:col-start-2 @max-sm/frontmatter:row-start-1",
+            )}
           >
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </label>
-        ) : (
-          <span className="flex w-36 shrink-0 items-center gap-2 py-1 leading-4 text-muted-foreground @max-sm/frontmatter:w-28">
-            {icon}
-            <span className="min-w-0 truncate">{label}</span>
-          </span>
-        )}
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1">{children}</div>
-        {statusMark}
-        {trailing}
+            {statusMark}
+            {trailingBadge}
+            {onRemove ? (
+              <IconButton
+                label={removeLabel ?? t`Remove ${fieldId}`}
+                dense
+                disabled={removeDisabled}
+                onClick={onRemove}
+                className="shrink-0 text-muted-foreground/70 hover:bg-destructive-tint hover:text-destructive"
+              >
+                <Trash2 aria-hidden className="size-3.5" />
+              </IconButton>
+            ) : reserveRemoveSlot ? (
+              <span aria-hidden className="size-(--control-dense) shrink-0" />
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {footer}
     </div>

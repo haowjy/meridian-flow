@@ -33,17 +33,17 @@ import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
-  PropertyFieldRow,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
-import { type CloseField, DEFINITION_INPUT_BASE } from "./DefinitionTextField";
+import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import { definitionFieldCatalog, flowEffortOptions, initialValueForShape } from "./field-catalog";
 import { modelEntryFlowUseOf } from "./flow-use";
 import { NestedObjectFieldsEditor } from "./GenericFieldRow";
-import { isPlainObject, summarizeModels, summarizeReasoning } from "./property-summaries";
+import { isPlainObject, summarizeModels } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 const DEFAULT_EFFORT_SENTINEL = "__default__";
@@ -201,10 +201,11 @@ export function AgentModelsField({
   held,
   modelsOpen,
   onToggleModels,
+  modelsDescription,
   effortVisible,
-  effortOpen,
-  onToggleEffort,
-  onCloseEffort,
+  effortAutoFocus,
+  effortDescription,
+  onRemoveEffort,
   modelsFlashed,
   effortFlashed,
   write,
@@ -216,10 +217,11 @@ export function AgentModelsField({
   held: boolean;
   modelsOpen: boolean;
   onToggleModels: () => void;
+  modelsDescription?: string;
   effortVisible: boolean;
-  effortOpen: boolean;
-  onToggleEffort: () => void;
-  onCloseEffort?: CloseField;
+  effortAutoFocus: boolean;
+  effortDescription?: string;
+  onRemoveEffort?: () => void;
   modelsFlashed: boolean;
   effortFlashed: boolean;
   write: WriteField;
@@ -250,7 +252,6 @@ export function AgentModelsField({
     entries.map((entry) => entry.model),
     modelList,
   );
-  const reasoningSummary = summarizeReasoning(agentEffort);
 
   const mutateModels = useCallback(
     (
@@ -362,17 +363,20 @@ export function AgentModelsField({
 
   return (
     <>
-      <PropertyFieldRow
+      <DefinitionPropertyRow
         icon={<Cpu aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Models</Trans>}
+        labelDescription={modelsDescription}
         summary={modelsSummary.text}
         mutedSummary={modelsSummary.muted}
         fieldId="models"
         open={modelsOpen}
+        interactive={editable}
         onToggle={onToggleModels}
         findings={modelsFieldFindings}
         badgeFindings={allModelsFindings}
         flashed={modelsFlashed}
+        reserveRemoveSlot={editable}
       >
         <div className="flex flex-col">
           {keyed.map(({ entry, occurrence, rowKey }, index) => {
@@ -733,32 +737,35 @@ export function AgentModelsField({
         ) : null}
 
         {modelsUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyFieldRow>
+      </DefinitionPropertyRow>
 
       {effortVisible ? (
-        <PropertyFieldRow
+        <DefinitionPropertyRow
           icon={<CircleChevronDown aria-hidden className={PROPERTY_ICON_CLASS} />}
           label={<Trans>Reasoning</Trans>}
-          summary={reasoningSummary.text}
-          mutedSummary={reasoningSummary.muted}
+          labelDescription={effortDescription}
           fieldId="effort"
-          open={effortOpen}
-          onToggle={onToggleEffort}
+          interactive={editable}
           findings={findings.get("field:effort")}
           flashed={effortFlashed}
+          onRemove={onRemoveEffort}
+          removeLabel={t`Remove reasoning`}
+          removeDisabled={held}
         >
-          <InlineEffortSelect
-            id={reasoningId}
-            value={agentEffortValue}
-            autoEffortSummary={autoEffortSummary}
-            selectableEffortOptions={selectableEffortOptions}
-            editable={editable}
-            held={held}
-            onChange={handleAgentEffortChange}
-            onClose={onCloseEffort ?? (() => onToggleEffort())}
-          />
-          {effortUnaddressable ? <UnaddressableRowNotice /> : null}
-        </PropertyFieldRow>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <InlineEffortSelect
+              id={reasoningId}
+              value={agentEffortValue}
+              autoFocus={effortAutoFocus}
+              autoEffortSummary={autoEffortSummary}
+              selectableEffortOptions={selectableEffortOptions}
+              editable={editable}
+              held={held}
+              onChange={handleAgentEffortChange}
+            />
+            {effortUnaddressable ? <UnaddressableRowNotice /> : null}
+          </div>
+        </DefinitionPropertyRow>
       ) : null}
     </>
   );
@@ -767,28 +774,28 @@ export function AgentModelsField({
 function InlineEffortSelect({
   id,
   value,
+  autoFocus = false,
   autoEffortSummary,
   selectableEffortOptions,
   editable,
   held,
   onChange,
-  onClose,
 }: {
   id: string;
   value: string;
+  autoFocus?: boolean;
   autoEffortSummary: string | undefined;
   selectableEffortOptions: readonly { value: string; summary?: string }[];
   editable: boolean;
   held: boolean;
   onChange: (next: string) => void;
-  onClose: CloseField;
 }) {
-  const initialRef = useRef(value);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    if (!autoFocus) return;
     triggerRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [autoFocus]);
 
   return (
     <Select
@@ -803,15 +810,7 @@ function InlineEffortSelect({
         id={id}
         size="sm"
         aria-label={t`Reasoning`}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            if (value !== initialRef.current) onChange(initialRef.current);
-            onClose({ restoreFocus: true });
-          }
-        }}
-        className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+        className="max-w-full min-w-0 gap-1.5 border-border-subtle px-2 py-0 text-xs text-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-9 [&_svg:not([class*='size-'])]:size-3.5"
       >
         <SelectValue />
       </SelectTrigger>

@@ -7,11 +7,10 @@ import { useId, useState } from "react";
 import { AddFieldControl, type AddFieldOption } from "./AddFieldControl";
 import { type AnchoredFindings, SKILL_OWNED_KEYS } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   fieldIconComponentForShape,
   PROPERTY_ICON_CLASS,
   PropertyCheckbox,
-  PropertyFieldRow,
-  PropertyInlineRow,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
@@ -70,7 +69,7 @@ export function SkillFields({
     return ok;
   };
 
-  const { catalog, catalogRows, unknownRows } = partitionExtraFrontmatter(
+  const { catalog, catalogByKey, catalogRows, unknownRows } = partitionExtraFrontmatter(
     "skill",
     reading,
     SKILL_OWNED_KEYS,
@@ -112,38 +111,40 @@ export function SkillFields({
 
   return (
     <div className="flex flex-col gap-0.5">
-      <PropertyFieldRow
+      <DefinitionPropertyRow
         icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Name</Trans>}
-        summary={fields.name?.trim() || slug}
-        mutedSummary={!fields.name?.trim()}
+        labelDescription={catalogByKey.get("name")?.summary}
         fieldId="name"
-        open={openFieldId === "name"}
-        onToggle={() => onToggleField("name")}
+        interactive={editable}
         findings={findings.get("field:name")}
         flashed={flashedFields.has("name")}
+        reserveRemoveSlot={editable}
       >
         <DefinitionNameInput
           value={fields.name ?? ""}
           placeholder={slug}
           ariaLabel={t`Name`}
+          autoFocus={openFieldId === "name"}
           editable={editable}
           held={held}
           write={write}
-          onClose={(opts) => onCloseField("name", opts)}
         />
-      </PropertyFieldRow>
+      </DefinitionPropertyRow>
 
-      <PropertyFieldRow
+      <DefinitionPropertyRow
         icon={<AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Description</Trans>}
+        labelDescription={catalogByKey.get("description")?.summary}
         summary={fields.description?.trim() || t`Empty`}
         mutedSummary={!fields.description?.trim()}
         fieldId="description"
         open={openFieldId === "description"}
+        interactive={editable}
         onToggle={() => onToggleField("description")}
         findings={findings.get("field:description")}
         flashed={flashedFields.has("description")}
+        reserveRemoveSlot={editable}
       >
         <DefinitionDescriptionInput
           value={fields.description ?? ""}
@@ -154,57 +155,65 @@ export function SkillFields({
           write={write}
           onClose={(opts) => onCloseField("description", opts)}
         />
-      </PropertyFieldRow>
+      </DefinitionPropertyRow>
 
-      <PropertyInlineRow
+      <DefinitionPropertyRow
         icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Automatic</Trans>}
         labelHtmlFor={modelId}
+        labelDescription={catalogByKey.get("model-invocable")?.summary}
         fieldId="model-invocable"
         interactive={editable}
         findings={findings.get("field:model-invocable")}
         flashed={flashedFields.has("model-invocable")}
+        reserveRemoveSlot={editable}
       >
-        <PropertyCheckbox
-          id={modelId}
-          ariaLabel={t`Agents use it when it fits`}
-          checked={fields["model-invocable"]}
-          disabled={!editable}
-          readOnly={held}
-          onCheckedChange={(checked) =>
-            toggleSwitch("model-invocable", checked, setModelUnaddressable)
-          }
-        />
-        <label htmlFor={modelId} className="cursor-pointer leading-4 text-foreground select-none">
-          <Trans>Agents use it when it fits</Trans>
-        </label>
-        {modelUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyInlineRow>
+        <div className="flex items-center gap-2 px-2">
+          <PropertyCheckbox
+            id={modelId}
+            ariaLabel={t`Agents use it when it fits`}
+            checked={fields["model-invocable"]}
+            disabled={!editable}
+            readOnly={held}
+            onCheckedChange={(checked) =>
+              toggleSwitch("model-invocable", checked, setModelUnaddressable)
+            }
+          />
+          <label htmlFor={modelId} className="cursor-pointer leading-4 text-foreground select-none">
+            <Trans>Agents use it when it fits</Trans>
+          </label>
+          {modelUnaddressable ? <UnaddressableRowNotice /> : null}
+        </div>
+      </DefinitionPropertyRow>
 
-      <PropertyInlineRow
+      <DefinitionPropertyRow
         icon={<CheckSquare aria-hidden className={PROPERTY_ICON_CLASS} />}
         label={<Trans>Slash menu</Trans>}
         labelHtmlFor={userId}
+        labelDescription={catalogByKey.get("user-invocable")?.summary}
         fieldId="user-invocable"
         interactive={editable}
         findings={findings.get("field:user-invocable")}
         flashed={flashedFields.has("user-invocable")}
+        reserveRemoveSlot={editable}
       >
-        <PropertyCheckbox
-          id={userId}
-          ariaLabel={t`You can start it with /`}
-          checked={fields["user-invocable"]}
-          disabled={!editable}
-          readOnly={held}
-          onCheckedChange={(checked) =>
-            toggleSwitch("user-invocable", checked, setUserUnaddressable)
-          }
-        />
-        <label htmlFor={userId} className="cursor-pointer leading-4 text-foreground select-none">
-          <Trans>You can start it with /</Trans>
-        </label>
-        {userUnaddressable ? <UnaddressableRowNotice /> : null}
-      </PropertyInlineRow>
+        <div className="flex items-center gap-2 px-2">
+          <PropertyCheckbox
+            id={userId}
+            ariaLabel={t`You can start it with /`}
+            checked={fields["user-invocable"]}
+            disabled={!editable}
+            readOnly={held}
+            onCheckedChange={(checked) =>
+              toggleSwitch("user-invocable", checked, setUserUnaddressable)
+            }
+          />
+          <label htmlFor={userId} className="cursor-pointer leading-4 text-foreground select-none">
+            <Trans>You can start it with /</Trans>
+          </label>
+          {userUnaddressable ? <UnaddressableRowNotice /> : null}
+        </div>
+      </DefinitionPropertyRow>
 
       {catalogRows.map(({ def, value }) => (
         <GenericFieldRow

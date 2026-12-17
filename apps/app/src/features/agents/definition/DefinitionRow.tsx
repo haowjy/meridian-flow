@@ -15,11 +15,11 @@ import {
 } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import {
-  PropertyFieldRow as BasePropertyFieldRow,
-  PropertyInlineRow as BasePropertyInlineRow,
   PROPERTY_ICON_CLASS,
   PropertyCheckbox,
+  PropertyRow,
 } from "@/components/properties/PropertyRow";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
@@ -69,53 +69,68 @@ export function fieldIconForValue(value: unknown, shape?: FieldShape): ReactNode
   return <AlignLeft aria-hidden className={PROPERTY_ICON_CLASS} />;
 }
 
-function buildStatusMark(flowUse?: FlowUse, unknownMark?: string, expanded = false): ReactNode {
+function buildStatusMark(flowUse?: FlowUse, unknownMark?: string): ReactNode {
   if (flowUse === "ignores" || unknownMark) {
     const full = t`Meridian Flow does not currently support this property`;
     return (
-      <span
-        title={expanded ? undefined : full}
-        className={cn(
-          "py-1 text-[0.6875rem] leading-4 text-muted-foreground",
-          expanded ? "block" : "shrink-0",
-        )}
-      >
-        {expanded ? full : t`Not supported`}
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="shrink-0 whitespace-nowrap py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+            <Trans>Not supported</Trans>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-64">
+          {full}
+        </TooltipContent>
+      </Tooltip>
     );
   }
   return null;
 }
 
-export function PropertyFieldRow({
+export function DefinitionPropertyRow({
   icon,
   label,
+  labelHtmlFor,
+  labelDescription,
   summary,
   mutedSummary = false,
   fieldId,
-  open,
+  open = false,
+  interactive = true,
   onToggle,
   findings,
   badgeFindings,
   flowUse,
   unknownMark,
   flashed = false,
+  onRemove,
+  removeLabel,
+  removeDisabled = false,
+  reserveRemoveSlot = false,
   rowRef,
   indent = false,
   children,
 }: {
   icon?: ReactNode;
   label: ReactNode;
-  summary: ReactNode;
+  labelHtmlFor?: string;
+  labelDescription?: string;
+  summary?: ReactNode;
   mutedSummary?: boolean;
   fieldId: string;
-  open: boolean;
-  onToggle: () => void;
+  open?: boolean;
+  interactive?: boolean;
+  onToggle?: () => void;
   findings?: readonly AgentFinding[];
   badgeFindings?: readonly AgentFinding[];
   flowUse?: FlowUse;
   unknownMark?: string;
   flashed?: boolean;
+  onRemove?: () => void;
+  removeLabel?: string;
+  removeDisabled?: boolean;
+  reserveRemoveSlot?: boolean;
   rowRef?: Ref<HTMLDivElement>;
   indent?: boolean;
   children: ReactNode;
@@ -126,12 +141,11 @@ export function PropertyFieldRow({
   const hasWarning = !hasError && (indicator?.some((f) => f.severity === "warning") ?? false);
   const firstSentence = indicator?.[0] ? findingSentence(indicator[0]) : undefined;
 
-  const trailingBadge =
+  const badgeIcon =
     hasError || hasWarning ? (
       <span
-        title={firstSentence}
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 self-center text-[0.6875rem] font-medium",
+          "inline-flex shrink-0 items-center gap-1 text-[0.6875rem] font-medium",
           hasError ? "text-destructive" : "text-warning-ink",
         )}
       >
@@ -146,74 +160,44 @@ export function PropertyFieldRow({
       </span>
     ) : null;
 
-  return (
-    <BasePropertyFieldRow
-      rowRef={rowRef}
-      icon={icon}
-      label={label}
-      summary={summary}
-      mutedSummary={mutedSummary || ignored || Boolean(unknownMark)}
-      fieldId={fieldId}
-      open={open}
-      onToggle={onToggle}
-      statusMark={buildStatusMark(flowUse, unknownMark, open)}
-      trailingBadge={trailingBadge}
-      footer={<FieldFindings findings={findings} className="px-2" />}
-      indent={indent}
-      style={flashed ? FLASH_STYLE : undefined}
-      className={flashed ? "meridian-agent-flash" : undefined}
-    >
-      {children}
-    </BasePropertyFieldRow>
-  );
-}
+  const trailingBadge =
+    badgeIcon && firstSentence ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{badgeIcon}</TooltipTrigger>
+        <TooltipContent side="top" className="max-w-64">
+          {firstSentence}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      badgeIcon
+    );
 
-export function PropertyInlineRow({
-  icon,
-  label,
-  labelHtmlFor,
-  fieldId,
-  interactive = true,
-  findings,
-  flowUse,
-  unknownMark,
-  flashed = false,
-  rowRef,
-  indent = false,
-  trailing,
-  children,
-}: {
-  icon?: ReactNode;
-  label: ReactNode;
-  labelHtmlFor?: string;
-  fieldId: string;
-  interactive?: boolean;
-  findings?: readonly AgentFinding[];
-  flowUse?: FlowUse;
-  unknownMark?: string;
-  flashed?: boolean;
-  rowRef?: Ref<HTMLDivElement>;
-  indent?: boolean;
-  trailing?: ReactNode;
-  children: ReactNode;
-}) {
   return (
-    <BasePropertyInlineRow
+    <PropertyRow
       rowRef={rowRef}
       icon={icon}
       label={label}
       labelHtmlFor={labelHtmlFor}
+      labelDescription={labelDescription}
+      summary={summary}
+      mutedSummary={mutedSummary || ignored || Boolean(unknownMark)}
       fieldId={fieldId}
+      open={open}
       interactive={interactive}
-      statusMark={buildStatusMark(flowUse, unknownMark, false)}
-      trailing={trailing}
-      footer={<FieldFindings findings={findings} className="px-1.5 pb-1" />}
+      onToggle={onToggle}
+      statusMark={buildStatusMark(flowUse, unknownMark)}
+      trailingBadge={trailingBadge}
+      onRemove={onRemove}
+      removeLabel={removeLabel}
+      removeDisabled={removeDisabled}
+      reserveRemoveSlot={reserveRemoveSlot}
+      footer={<FieldFindings findings={findings} className="px-2 pb-1" />}
       indent={indent}
       style={flashed ? FLASH_STYLE : undefined}
       className={flashed ? "meridian-agent-flash" : undefined}
     >
       {children}
-    </BasePropertyInlineRow>
+    </PropertyRow>
   );
 }
 
@@ -226,7 +210,7 @@ export function FieldFindings({
 }) {
   if (!findings?.length) return null;
   return (
-    <div className={cn("mt-1.5 space-y-0.5", className)}>
+    <div className={cn("mt-1 space-y-0.5", className)}>
       {findings.map((finding, index) => (
         <p
           key={`${finding.code}:${finding.path.join(".")}:${index}`}

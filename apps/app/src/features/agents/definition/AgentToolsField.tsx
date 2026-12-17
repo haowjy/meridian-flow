@@ -13,9 +13,9 @@ import { cn } from "@/lib/utils";
 import { toolLabel } from "../tool-label";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
-  PropertyFieldRow,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
@@ -66,6 +66,8 @@ export function AgentToolsField({
   held,
   open,
   onToggle,
+  labelDescription,
+  onRemove,
   flashed,
   write,
 }: {
@@ -75,6 +77,8 @@ export function AgentToolsField({
   held: boolean;
   open: boolean;
   onToggle: () => void;
+  labelDescription?: string;
+  onRemove?: () => void;
   flashed: boolean;
   write: WriteField;
 }) {
@@ -168,17 +172,22 @@ export function AgentToolsField({
   };
 
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       icon={<Wrench aria-hidden className={PROPERTY_ICON_CLASS} />}
       label={<Trans>Tools</Trans>}
+      labelDescription={labelDescription}
       summary={summary.text}
       mutedSummary={summary.muted}
       fieldId="tools"
       open={open}
+      interactive={editable}
       onToggle={onToggle}
       findings={fieldFindings}
       badgeFindings={allFindings}
       flashed={flashed}
+      onRemove={onRemove}
+      removeLabel={t`Remove tools`}
+      removeDisabled={held}
     >
       <div className="flex flex-col">
         {rules.map(([key, action]) => {
@@ -363,6 +372,6 @@ export function AgentToolsField({
 
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
-    </PropertyFieldRow>
+    </DefinitionPropertyRow>
   );
 }
