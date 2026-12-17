@@ -70,7 +70,7 @@ the typing the writer just saw.
 The file toolbar saves or discards only the open file. The package page and
 sidebar apply those actions to the whole package. Save changes publication;
 Undo Save leaves Live alone. The tab's query cache keeps one Undo offer per
-package, shared by the package page and the source receipt. Reloading drops
+package for its visible receipt; dismissing the receipt ends the offer. Reloading drops
 the offer; replaying a journaled command from an older tab cannot open one.
 The editor's own Undo is separate. The AI's Save card takes its command ID
 from the chat turn, not from the tab's offers.

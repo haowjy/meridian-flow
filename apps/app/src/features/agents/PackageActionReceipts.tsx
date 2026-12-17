@@ -21,7 +21,6 @@ import {
 } from "@/client/query/agent-commands";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { ACTION_NOTICE_PILL_CLASS, ActionNotice } from "@/components/app/ActionNotice";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -175,7 +174,7 @@ export function PackageActionReceipts({
   if (!shown.length) return null;
   const dismissAllOlder = (keepId?: string) => {
     if (!latestOnly) return;
-    for (const { offer } of deleteReceipts) offer.dismissReceipt();
+    for (const { offer } of deleteReceipts) offer.dismiss();
     for (const record of receipts) {
       if (record.id !== keepId && record.state !== "sending") actions.dismiss(record);
     }
@@ -186,7 +185,7 @@ export function PackageActionReceipts({
         if (entry.kind === "delete") {
           const { lane, offer } = entry;
           const dismiss = () => {
-            offer.dismissReceipt();
+            offer.dismiss();
             dismissAllOlder();
           };
           return (
@@ -299,21 +298,6 @@ export function PackageActionReceipts({
         );
       })}
     </div>
-  );
-}
-
-export function PackageUndo({ projectId, pkg }: { projectId: string; pkg: PackageRef }) {
-  const actions = useAgentCommands(projectId, "package");
-  const offer = actions.undoOffer(pkg);
-  if (!offer) return null;
-  return (
-    <Button
-      size="xs"
-      variant="quiet"
-      onClick={offer.kind === "tree" ? offer.undo : () => actions.undo(offer.record)}
-    >
-      <Trans>Undo</Trans>
-    </Button>
   );
 }
 

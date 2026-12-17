@@ -88,6 +88,7 @@ type AgentCommandBody<K extends AgentCommandKind> = {
   title?: string;
   preview?: ImportPreview;
   undoes?: AgentUndoneAction;
+  removes?: readonly Ref[];
   rooms?: readonly RoomAcknowledgement[];
 };
 
@@ -108,16 +109,23 @@ type TreeOffer = {
   ref: Ref;
   projectId: string;
   title: string;
-  receiptDismissed?: boolean;
   undo(): void;
-  dismissReceipt(): void;
+  dismiss(): void;
 };
-type UndoOffer =
-  | TreeOffer
-  | { kind: "command"; since: number; record: AgentCommand; receiptDismissed?: boolean };
+type UndoOffer = TreeOffer | { kind: "command"; since: number; record: AgentCommand };
 type Offers = Readonly<Record<string, UndoOffer>>;
 const NO_OFFERS: Offers = {};
 const offersKey = (accountId: string) => ["agent-undo-offers", accountId] as const;
+
+export type PendingPackageDelete = {
+  ref: Ref;
+  projectId: string;
+  since: number;
+};
+type PendingDeletes = Readonly<Record<string, PendingPackageDelete>>;
+const NO_PENDING_DELETES: PendingDeletes = {};
+const pendingDeletesKey = (accountId: string) => ["agent-pending-deletes", accountId] as const;
+
 const chatUndoKey = (accountId: string, commandId?: string) =>
   ["agent-chat-undo", accountId, commandId] as const;
 
@@ -134,6 +142,24 @@ function updateOffer(
     const { [lane]: _, ...rest } = offers;
     return rest;
   });
+}
+
+function updatePendingDelete(
+  client: QueryClient,
+  accountId: string,
+  lane: string,
+  update: (previous: PendingPackageDelete | undefined) => PendingPackageDelete | undefined,
+) {
+  client.setQueryData<PendingDeletes>(
+    pendingDeletesKey(accountId),
+    (pending = NO_PENDING_DELETES) => {
+      const next = update(pending[lane]);
+      if (next === pending[lane]) return pending;
+      if (next) return { ...pending, [lane]: next };
+      const { [lane]: _, ...rest } = pending;
+      return rest;
+    },
+  );
 }
 
 function clearTreeOffersFor(
@@ -159,6 +185,19 @@ function clearTreeOffersFor(
     }
     return next ?? offers;
   });
+  client.setQueryData<PendingDeletes>(
+    pendingDeletesKey(accountId),
+    (pending = NO_PENDING_DELETES) => {
+      let next: Record<string, PendingPackageDelete> | null = null;
+      for (const lane of lanes) {
+        if (pending[lane]) {
+          next ??= { ...pending };
+          delete next[lane];
+        }
+      }
+      return next ?? pending;
+    },
+  );
 }
 
 export function useChatSaveUndo(commandId: string | undefined, enabled: boolean) {
@@ -300,6 +339,26 @@ export const sameAgentPackage = (a: Ref, b: Ref) => a.level === b.level && a.fol
 const packageLane = (ref: Ref, projectId: string) =>
   `agents:${ref.level}:${ref.level === "user" ? "account" : projectId}:${ref.folder}`;
 
+export function usePendingPackageDeletes(projectId: string): readonly PendingPackageDelete[] {
+  const client = useQueryClient();
+  const accountId = useAccountId();
+  const { data: pendingDeletes } = useQuery({
+    queryKey: pendingDeletesKey(accountId),
+    queryFn: () =>
+      client.getQueryData<PendingDeletes>(pendingDeletesKey(accountId)) ?? NO_PENDING_DELETES,
+    initialData: NO_PENDING_DELETES,
+    enabled: false,
+    gcTime: Number.POSITIVE_INFINITY,
+  });
+  return useMemo(
+    () =>
+      Object.values(pendingDeletes).filter(
+        (entry) => entry.ref.level === "user" || entry.projectId === projectId,
+      ),
+    [pendingDeletes, projectId],
+  );
+}
+
 export function useAgentCommands(
   projectId: string,
   surface: AgentActionSurface,
@@ -318,18 +377,9 @@ export function useAgentCommands(
     gcTime: Number.POSITIVE_INFINITY,
   });
   const { records, latest, receipts } = useMemo(() => {
-    const records = commands.filter((record) => !record.projectionOnly && isLocal(record));
-    const ids = new Set(records.map(({ id }) => id));
-    for (const offer of Object.values(offers))
-      if (offer.kind === "command") {
-        const { record } = offer;
-        if (
-          !ids.has(record.id) &&
-          (record.body.ref.level === "user" || record.body.projectId === projectId)
-        )
-          records.push(record);
-      }
-    records.sort((a, b) => a.seq - b.seq);
+    const records = commands
+      .filter((record) => !record.projectionOnly && isLocal(record))
+      .sort((a, b) => a.seq - b.seq);
     const latest = new Map(records.map((record) => [record.lanes[0], record]));
     const unfinished = new Map<string, AgentCommand>();
     for (const record of commands)
@@ -338,26 +388,16 @@ export function useAgentCommands(
     return {
       records,
       latest,
-      receipts: [
-        ...unfinished.values(),
-        ...[...latest.values()].filter((record) => {
-          const offer = offers[record.lanes[0]];
-          return !(
-            offer?.kind === "command" &&
-            offer.record.id === record.id &&
-            offer.receiptDismissed
-          );
-        }),
-      ],
+      receipts: [...unfinished.values(), ...latest.values()],
     };
-  }, [commands, offers, projectId]);
+  }, [commands]);
   function input<K extends AgentCommandKind>(
     kind: K,
     ref: Ref,
     request: Request[K],
     title?: string,
     source = surface,
-    options?: { preview?: ImportPreview; undoes?: AgentUndoneAction },
+    options?: { preview?: ImportPreview; undoes?: AgentUndoneAction; removes?: readonly Ref[] },
   ) {
     sessionId ??= crypto.randomUUID();
     const rooms =
@@ -378,6 +418,7 @@ export function useAgentCommands(
         title,
         preview: options?.preview,
         undoes: options?.undoes,
+        removes: options?.removes,
         rooms,
         sessionId,
       },
@@ -397,7 +438,6 @@ export function useAgentCommands(
     undoOffer: (ref: Ref) => offerOn(packageLane(ref, projectId)),
     treeOffers: Object.entries(offers).flatMap(([lane, offer]) =>
       offer.kind === "tree" &&
-      !offer.receiptDismissed &&
       (offer.ref.level === "user" || offer.projectId === projectId) &&
       offerOn(lane)
         ? [{ lane, offer }]
@@ -410,32 +450,34 @@ export function useAgentCommands(
           void driver?.dismiss(r.id).catch(report);
         }
       }
-      const close = () =>
-        updateOffer(client, accountId, lane, (previous) =>
-          previous?.kind === "tree" && previous.dismissReceipt === dismissReceipt
-            ? undefined
-            : previous,
+      const since = Date.now();
+      const clearPendingDelete = () =>
+        updatePendingDelete(client, accountId, lane, (previous) =>
+          previous?.since === since ? undefined : previous,
         );
-      const dismissReceipt = () =>
+      const closeOffer = () =>
         updateOffer(client, accountId, lane, (previous) =>
-          previous?.kind === "tree" && previous.dismissReceipt === dismissReceipt
-            ? { ...previous, receiptDismissed: true }
-            : previous,
+          previous?.kind === "tree" && previous.dismiss === closeOffer ? undefined : previous,
         );
+      const end = () => {
+        closeOffer();
+        clearPendingDelete();
+      };
       const offer: TreeOffer = {
         kind: "tree",
-        since: Date.now(),
+        since,
         ref,
         projectId,
         title,
         undo: () => {
-          close();
+          end();
           deletion.undo();
         },
-        dismissReceipt,
+        dismiss: closeOffer,
       };
+      updatePendingDelete(client, accountId, lane, () => ({ ref, projectId, since }));
       updateOffer(client, accountId, lane, () => offer);
-      deletion.onEnd(close);
+      deletion.onEnd(end);
     },
     record<K extends AgentCommandKind>(kind: K, ref: Ref, match?: (body: Request[K]) => boolean) {
       return commands.findLast(
@@ -476,6 +518,7 @@ export function useAgentCommands(
                   ? "discard"
                   : "restore"
                 : undefined;
+      const removes = removedByUndo(record);
       void driver
         ?.submit(
           input(
@@ -484,7 +527,7 @@ export function useAgentCommands(
             { commandId: record.sendId },
             record.body.title,
             record.body.surface,
-            { undoes },
+            { undoes, removes },
           ),
         )
         .catch(report);
@@ -503,9 +546,7 @@ export function useAgentCommands(
     retry: (id: string) => void driver?.retry(id).catch(report),
     dismiss(record: AgentCommand) {
       updateOffer(client, accountId, record.lanes[0], (previous) =>
-        previous?.kind === "command" && previous.record.id === record.id
-          ? { ...previous, receiptDismissed: true }
-          : previous,
+        previous?.kind === "command" && previous.record.id === record.id ? undefined : previous,
       );
       void driver?.dismiss(record.id).catch(report);
     },
@@ -601,47 +642,161 @@ function projectImports(
   return { ...base, packages, files };
 }
 
+function removedByUndo(record: AgentCommand): Ref[] | undefined {
+  if (
+    (record.kind !== "agent_import" && record.kind !== "agent_update") ||
+    record.state !== "done"
+  ) {
+    return undefined;
+  }
+  const parsed = importPackageResponseSchema.safeParse(record.outcome?.result);
+  if (!parsed.success || !parsed.data.ok) return undefined;
+  if (parsed.data.status === "imported") {
+    return parsed.data.packages.map(({ level, folder }) => ({ level, folder }));
+  }
+  if (parsed.data.status === "updated") {
+    const level = record.body.ref.level;
+    const added = parsed.data.packages
+      .filter(({ change }) => change === "added")
+      .map(({ folder }) => ({ level, folder }));
+    return added.length ? added : undefined;
+  }
+  return undefined;
+}
+
+function isActiveOverlayRecord(record: AgentCommand, readStartedAt: number): boolean {
+  return (
+    record.state === "sending" ||
+    (record.state === "done" && !record.observed && readStartedAt <= (record.settledAt ?? 0))
+  );
+}
+
+function projectRemovals(
+  base: AgentFiles,
+  directRemovals: readonly Ref[],
+  cascadeRemovals: readonly Ref[],
+): AgentFiles {
+  const removed = [...directRemovals, ...cascadeRemovals];
+  if (cascadeRemovals.length) {
+    const deletedTitlesByLevel = new Map<AgentsLevel, Set<string>>();
+    for (const ref of cascadeRemovals) {
+      const pkg = base.packages.find((candidate) => sameAgentPackage(candidate, ref));
+      const title = pkg?.import?.title;
+      if (!title) continue;
+      let titles = deletedTitlesByLevel.get(ref.level);
+      if (!titles) {
+        titles = new Set();
+        deletedTitlesByLevel.set(ref.level, titles);
+      }
+      titles.add(title);
+    }
+    for (const pkg of base.packages) {
+      const deletedTitles = deletedTitlesByLevel.get(pkg.level);
+      if (
+        !deletedTitles ||
+        !pkg.folder ||
+        !pkg.import ||
+        pkg.import.chosen ||
+        pkg.import.requiredBy.length === 0
+      ) {
+        continue;
+      }
+      if (pkg.import.requiredBy.every((title) => deletedTitles.has(title))) {
+        removed.push({ level: pkg.level, folder: pkg.folder });
+      }
+    }
+  }
+  const isRemoved = (ref: Ref) => removed.some((target) => sameAgentPackage(target, ref));
+  return {
+    ...base,
+    packages: base.packages.filter((pkg) => !isRemoved(pkg)),
+    files: base.files.filter(
+      (file) =>
+        !removed.some((ref) => file.level === ref.level && file.path.startsWith(ref.folder)),
+    ),
+  };
+}
+
 export function projectAgentFiles(
   files: AgentFiles | null,
   records: readonly AgentCommand[],
   readStartedAt: number,
   edit?: Ref & { path: string; since: number },
+  pendingDeletes: readonly PendingPackageDelete[] = [],
 ) {
   const importOverlays = records.filter((r) => isActiveImportOverlay(r, readStartedAt));
   if (!files && !importOverlays.length) return null;
   const base: AgentFiles = files ?? { files: [], packages: [] };
+  const undoRemovals = records.flatMap((r) =>
+    r.kind === "agent_undo" && r.body.removes?.length && isActiveOverlayRecord(r, readStartedAt)
+      ? r.body.removes
+      : [],
+  );
+  const deleteRemovals = pendingDeletes
+    .filter((entry) => readStartedAt <= entry.since)
+    .map((entry) => entry.ref);
   const overlays = records.filter(
     (r) =>
-      (r.state === "sending" ||
-        (r.state === "done" && !r.observed && readStartedAt <= (r.settledAt ?? 0))) &&
+      isActiveOverlayRecord(r, readStartedAt) &&
       (r.kind === "agent_save" ||
         (r.kind === "agent_revert" && (r.body.request as Request["agent_revert"]).to === "saved")),
   );
-  if (!importOverlays.length && !overlays.length && !edit) return base;
+  if (
+    !importOverlays.length &&
+    !undoRemovals.length &&
+    !deleteRemovals.length &&
+    !overlays.length &&
+    !edit
+  ) {
+    return base;
+  }
   const withImports = importOverlays.length ? projectImports(base, importOverlays) : base;
-  if (!overlays.length && !edit) return withImports;
+  const withRemovals =
+    undoRemovals.length || deleteRemovals.length
+      ? projectRemovals(withImports, undoRemovals, deleteRemovals)
+      : withImports;
+  if (!overlays.length && !edit) return withRemovals;
+  const savedRemovals: Ref[] = [];
+  const packages = withRemovals.packages.flatMap((pkg) => {
+    const next =
+      !edit || !sameAgentPackage(pkg, edit)
+        ? overlays.reduce(projectPackage, pkg)
+        : (() => {
+            let status = pkg;
+            let editApplied = false;
+            const applyEdit = () => {
+              editApplied = true;
+              if (status.changes.some(({ path }) => path === edit.path)) return;
+              status = {
+                ...status,
+                state: "unsaved",
+                changes: [...status.changes, { path: edit.path, change: "changed" }],
+              };
+            };
+            for (const command of overlays) {
+              if (!editApplied && command.since >= edit.since) applyEdit();
+              status = projectPackage(status, command);
+            }
+            if (!editApplied) applyEdit();
+            return status;
+          })();
+    if (pkg.state === "removed" && next.state === "saved") {
+      savedRemovals.push({ level: pkg.level, folder: pkg.folder });
+      return [];
+    }
+    return [next];
+  });
   return {
-    ...withImports,
-    packages: withImports.packages.map((pkg) => {
-      if (!edit || !sameAgentPackage(pkg, edit)) return overlays.reduce(projectPackage, pkg);
-      let status = pkg;
-      let editApplied = false;
-      const applyEdit = () => {
-        editApplied = true;
-        if (status.changes.some(({ path }) => path === edit.path)) return;
-        status = {
-          ...status,
-          state: "unsaved",
-          changes: [...status.changes, { path: edit.path, change: "changed" }],
-        };
-      };
-      for (const command of overlays) {
-        if (!editApplied && command.since >= edit.since) applyEdit();
-        status = projectPackage(status, command);
-      }
-      if (!editApplied) applyEdit();
-      return status;
-    }),
+    ...withRemovals,
+    packages,
+    files: savedRemovals.length
+      ? withRemovals.files.filter(
+          (file) =>
+            !savedRemovals.some(
+              (ref) => file.level === ref.level && file.path.startsWith(ref.folder),
+            ),
+        )
+      : withRemovals.files,
   };
 }
 
