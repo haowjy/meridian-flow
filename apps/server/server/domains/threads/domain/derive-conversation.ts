@@ -6,7 +6,7 @@ import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { NO_OVERRIDES, readMcpChangeLog } from "@meridian/contracts/threads";
-import { inheritedWriteTarget } from "@meridian/contracts/works";
+import { inheritedPlacement } from "@meridian/contracts/works";
 import { canViewChat } from "../../../shared/space-visibility.js";
 import type {
   AgentRevisionBinding,
@@ -137,6 +137,14 @@ export async function handoffThreadAgent(
         lockedSource.id,
         lockedSource.projectId,
       );
+      const placement = inheritedPlacement({
+        source: { workId, draftId: lockedSource.draftId, inNamedWork },
+        actor: {
+          isOwner: lockedSource.userId === input.userId,
+          canWriteDraft: role === "edit" || role === "owner",
+        },
+        kind: "handoff",
+      });
       const binding = await resolveDerivedBinding(
         deps,
         lockedSource,
@@ -150,15 +158,11 @@ export async function handoffThreadAgent(
         id: input.id as ThreadId,
         userId: lockedSource.userId,
         projectId: lockedSource.projectId,
-        workId,
+        workId: placement.workId,
         source: owner,
         initialPromptBakeId: inheritedBake?.id ?? null,
         originType: "handoff",
-        draftIntent: inheritedWriteTarget({
-          sourceDraftId: lockedSource.draftId,
-          inNamedWork,
-          canWriteDraft: role === "edit" || role === "owner",
-        }),
+        draftIntent: placement.draftId,
         overrides: input.overrides,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Handoff from ${lockedSource.title ?? "thread"}`,
@@ -270,6 +274,11 @@ export async function forkThreadAgent(
         lockedSource.id,
         lockedSource.projectId,
       );
+      const placement = inheritedPlacement({
+        source: { workId: sourceWorkId, draftId: lockedSource.draftId, inNamedWork },
+        actor: { isOwner: own, canWriteDraft: role === "edit" || role === "owner" },
+        kind: "fork",
+      });
       const binding =
         own && !isMcpLog
           ? await resolveDerivedBinding(deps, lockedSource, input.userId)
@@ -283,15 +292,11 @@ export async function forkThreadAgent(
         id: input.id as ThreadId,
         userId: input.userId,
         projectId: lockedSource.projectId,
-        workId: sourceWorkId,
+        workId: placement.workId,
         source: lockedSource,
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
-        draftIntent: inheritedWriteTarget({
-          sourceDraftId: lockedSource.draftId,
-          inNamedWork,
-          canWriteDraft: role === "edit" || role === "owner",
-        }),
+        draftIntent: placement.draftId,
         overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,

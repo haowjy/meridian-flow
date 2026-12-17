@@ -21,7 +21,11 @@ import type {
   ThreadRepository,
   TurnRepository,
 } from "../../threads/index.js";
-import { createBoundConversation, TurnStartConflictError } from "../../threads/index.js";
+import {
+  createBoundConversation,
+  inheritedPlacement,
+  TurnStartConflictError,
+} from "../../threads/index.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { readTurnPayer } from "../loop/lifecycle/runner-selection.js";
 import type { RunClaim, WakeRefusal } from "../loop/ports.js";
@@ -213,7 +217,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               ? parentTurn.draftId
               : parent.draftId
         ) as DraftId | null;
-        let draftIntent: ChatDraftIntent = parentDraftId;
+        let explicitDraft: ChatDraftIntent | undefined;
+        let inNamedWork = parentWorkId !== undefined;
         if (input.draft !== undefined) {
           const rawDraft = String(input.draft).trim().toLowerCase();
           if (
@@ -222,7 +227,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
             rawDraft === "live" ||
             rawDraft === "direct"
           ) {
-            draftIntent = null;
+            explicitDraft = null;
           } else {
             const resolved = await deps.resolveDraftReference({
               workId: parentWorkId,
@@ -230,13 +235,14 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               reference: input.draft,
             });
             if (resolved.kind === "no_work") {
-              draftIntent = null;
+              inNamedWork = false;
+              explicitDraft = null;
               draftWarning = noWorkDraftsMessage("the subagent");
             } else if (resolved.kind === "fresh") {
-              draftIntent = resolved.intent;
+              explicitDraft = resolved.intent;
               createdFreshDraft = true;
             } else if (resolved.kind === "matched") {
-              draftIntent = resolved.intent;
+              explicitDraft = resolved.intent;
             } else if (resolved.kind === "ambiguous") {
               const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
               draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
@@ -246,6 +252,12 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
             }
           }
         }
+        const placement = inheritedPlacement({
+          source: { workId: parentWorkId ?? null, draftId: parentDraftId, inNamedWork },
+          actor: { isOwner: true, canWriteDraft: true },
+          kind: "spawn",
+          explicitDraft,
+        });
         const created = await createBoundConversation({
           transaction: deps.repos.transaction,
           agentRevisions: deps.agentRevisions,
@@ -257,8 +269,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               id: crypto.randomUUID() as ThreadId,
               userId: input.parentThread.userId,
               projectId: input.parentThread.projectId,
-              workId: parentWorkId,
-              draftIntent,
+              workId: placement.workId ?? undefined,
+              draftIntent: placement.draftId,
               parentThreadId: input.parentThread.id as ThreadId,
               rootThreadId: input.parentThread.rootThreadId as ThreadId,
               originTurnId: input.parentTurnId,
@@ -271,7 +283,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               threadId: created.id as ThreadId,
               projectId: input.parentThread.projectId,
               parentThreadId: input.parentThread.id as ThreadId,
-              parentWorkId,
+              parentWorkId: placement.workId ?? undefined,
             }),
         });
 

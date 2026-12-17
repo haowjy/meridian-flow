@@ -1,5 +1,8 @@
 export {
-  inheritedWriteTarget,
+  type DerivationKind,
+  type DraftIntentOverride,
+  type InheritedPlacement,
+  inheritedPlacement,
   initialWriteTargetForWork,
   type WriteTarget,
   writeTargetAfterWorkMove,

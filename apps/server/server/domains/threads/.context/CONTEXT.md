@@ -39,10 +39,11 @@ directly in Live) and a non-null `DraftId` names a live draft of the chat's Work
 New Works start with zero drafts, and new chats start on Auto-apply via
 `initialWriteTargetForWork` (drafts are opt-in and Draft 1 is created lazily on
 first need). Forks (including collaborator forks), Handoffs, and subagents keep
-the source chat's draft via `inheritedWriteTarget` when the source is in a named
+the source chat's Work and draft via `inheritedPlacement` when the source is in a named
 Work, the draft is still living, and the caller can write it (`edit`/`owner`),
 falling back to Auto-apply otherwise (for a Handoff the source is the chat the
-writer acted on, not the cutoff owner). Moving a chat to another Work or to No
+writer acted on, not the cutoff owner; for a spawn an explicit `draft` arg
+overrides). Moving a chat to another Work or to No
 Work resets `draft_id` to `NULL` (`writeTargetAfterWorkMove`) while leaving
 pending edits in the source Work's draft.
 

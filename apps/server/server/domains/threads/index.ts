@@ -1,3 +1,4 @@
+export { inheritedPlacement } from "@meridian/contracts/works";
 export type { DrizzleDatabase } from "../../shared/drizzle-transaction.js";
 export {
   activeLineageCteBodySql,

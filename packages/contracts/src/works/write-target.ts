@@ -14,19 +14,42 @@ export function initialWriteTargetForWork(_work: { isNoWork: boolean } | null): 
   return null;
 }
 
+export type DerivationKind = "handoff" | "fork" | "spawn";
+
+export type DraftIntentOverride = WriteTarget | { kind: "fresh" };
+
+export type InheritedPlacement = {
+  workId: WorkId | null;
+  draftId: DraftIntentOverride;
+};
+
 /**
- * Single rule for an explicit derivation (fork, handoff, or spawn):
- * keeps the source chat's draft when the source is in a named Work and the caller
- * can write it (`edit`/`owner`); otherwise starts on Auto-apply.
- * Callers still validate the draft is living in that Work at persistence time.
+ * Single rule for every derived chat's inherited placement (handoff, fork, spawn):
+ * - Keeps the source chat's Work (`source.workId`).
+ * - In No Work (`!source.inNamedWork`), target is always Auto-apply (`null`).
+ * - For `spawn`, an explicit resolved `explicitDraft` overrides the source target
+ *   (`null` = Auto-apply, `DraftId` = matched draft, `{ kind: "fresh" }` = new draft).
+ * - For a collaborator `fork` (`!actor.isOwner`), keeps the source's draft only when
+ *   `actor.canWriteDraft` (`edit`/`owner` role); otherwise Auto-apply (`null`).
+ * - Otherwise keeps `source.draftId` (validated as living in that Work at persistence time).
  */
-export function inheritedWriteTarget(input: {
-  sourceDraftId: WriteTarget;
-  inNamedWork: boolean;
-  canWriteDraft: boolean;
-}): WriteTarget {
-  if (!input.inNamedWork || !input.canWriteDraft) return null;
-  return input.sourceDraftId;
+export function inheritedPlacement(input: {
+  source: { workId: WorkId | null; draftId: WriteTarget; inNamedWork: boolean };
+  actor: { isOwner: boolean; canWriteDraft: boolean };
+  kind: DerivationKind;
+  explicitDraft?: DraftIntentOverride;
+}): InheritedPlacement {
+  const { source, actor, kind, explicitDraft } = input;
+  if (!source.inNamedWork) {
+    return { workId: source.workId, draftId: null };
+  }
+  if (kind === "spawn" && explicitDraft !== undefined) {
+    return { workId: source.workId, draftId: explicitDraft };
+  }
+  if (kind === "fork" && !actor.isOwner && !actor.canWriteDraft) {
+    return { workId: source.workId, draftId: null };
+  }
+  return { workId: source.workId, draftId: source.draftId };
 }
 
 export function writeTargetAfterWorkMove(input: {
