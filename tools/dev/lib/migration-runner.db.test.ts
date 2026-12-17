@@ -126,6 +126,14 @@ async function readDatabaseCatalog(sql: postgres.Sql) {
     WHERE n.nspname = 'public' AND c.relkind = 'r'
     ORDER BY c.relname
   `;
+  const enums = await sql`
+    SELECT t.typname AS enum_name, e.enumlabel AS value, e.enumsortorder AS sort_order
+    FROM pg_enum e
+    JOIN pg_type t ON t.oid = e.enumtypid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public'
+    ORDER BY t.typname, e.enumsortorder
+  `;
   const extensions = await sql`
     SELECT extname FROM pg_extension ORDER BY extname
   `;
@@ -134,7 +142,17 @@ async function readDatabaseCatalog(sql: postgres.Sql) {
   const ledger = hasLedger.exists
     ? await sql`SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id ASC`
     : [];
-  return { columns, constraints, indexes, functions, triggers, tableOptions, extensions, ledger };
+  return {
+    columns,
+    constraints,
+    indexes,
+    enums,
+    functions,
+    triggers,
+    tableOptions,
+    extensions,
+    ledger,
+  };
 }
 
 function normalizeConstraintsForDrizzleParity(
@@ -273,6 +291,7 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
     ]);
     assertNoUnexpectedFunctionOverloads(migratedCatalog.functions);
     expect(migratedCatalog.columns).toEqual(drizzleCatalog.columns);
+    expect(migratedCatalog.enums).toEqual(drizzleCatalog.enums);
     expect(normalizeConstraintsForDrizzleParity(migratedCatalog.constraints)).toEqual(
       normalizeConstraintsForDrizzleParity(drizzleCatalog.constraints),
     );
