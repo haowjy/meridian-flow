@@ -207,10 +207,9 @@ async function resolveReplyTargets(
   thread: Thread,
   ctx: ToolHandlerContext,
   nextOverride?: { workId: string | null; draftId: string | null },
-  knownWorks?: readonly Work[],
 ): Promise<ReplyTargets> {
   const applies = ctx.writeTargetApplies ?? "next_reply";
-  const workCache = new Map<string, Work | null>((knownWorks ?? []).map((work) => [work.id, work]));
+  const workCache = new Map<string, Work | null>();
   const draftsCache = new Map<string, WorkDraft[]>();
 
   async function loadWork(workId: string | null): Promise<Work | null> {
@@ -285,15 +284,19 @@ async function resolveReplyTargets(
   };
 }
 
+function pinned(targets: ReplyTargets): { pinnedTarget?: string } {
+  return targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {};
+}
+
 const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   async list(deps, thread, command, ctx) {
     const works = await deps.works.listByProject(thread.projectId, {
       lifecycle: command.archived ? "archived" : "active",
     });
-    const targets = await resolveReplyTargets(deps, thread, ctx, undefined, works);
+    const targets = await resolveReplyTargets(deps, thread, ctx);
     return {
       works: works.map(modelWork),
-      currentDraftLabels: targets.current.drafts.map(modelDraftLabel),
+      currentDraftLabels: (targets.next ?? targets.current).drafts.map(modelDraftLabel),
       currentWorkHandle: targets.current.workHandle,
       targetLabel: targets.current.draftLabel,
       archived: targets.current.archived,
@@ -395,30 +398,27 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       archived: destination.archived,
       draftLabels: destination.drafts.map(modelDraftLabel),
       applies: targets.applies,
-      ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+      ...pinned(targets),
     };
   },
   async drafts(deps, thread, _command, ctx) {
     const targets = await resolveReplyTargets(deps, thread, ctx);
     const { current } = targets;
-    if (current.workId === null) {
-      return {
-        noWork: true,
-        drafts: [],
-        currentDraftId: null,
-        targetLabel: null,
-        ...(targets.nextReply ? { nextReply: targets.nextReply } : {}),
-      };
+    // List the Work write_into acts on: after a mid-reply switch, that's the next reply's.
+    const listed = targets.next ?? current;
+    const nextReply = targets.nextReply ? { nextReply: targets.nextReply } : {};
+    if (listed.workId === null) {
+      return { noWork: true, drafts: [], currentDraftId: null, targetLabel: null, ...nextReply };
     }
     return {
       noWork: false,
-      workHandle: current.workHandle,
-      workName: current.workName,
+      workHandle: listed.workHandle,
+      workName: listed.workName,
       currentDraftId: current.draftId,
       targetLabel: current.draftLabel,
       archived: current.archived,
-      ...(targets.nextReply ? { nextReply: targets.nextReply } : {}),
-      drafts: current.drafts.map((draft) => ({
+      ...nextReply,
+      drafts: listed.drafts.map((draft) => ({
         id: draft.id,
         number: draft.number,
         name: draft.name,
@@ -431,10 +431,6 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async write_into(deps, thread, { target }, ctx) {
     const applies = ctx.writeTargetApplies ?? "next_reply";
-    const liveWork = thread.workId ? await deps.works.findById(thread.workId) : null;
-    if (liveWork?.archivedAt) {
-      return { outcome: "archived" };
-    }
     const normalized = String(target).trim().toLowerCase();
     if (
       normalized === "auto" ||
@@ -449,7 +445,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           draftId: null,
           targetLabel: "Auto-apply",
           applies,
-          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+          ...pinned(targets),
         };
       }
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
@@ -464,7 +460,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         draftId: null,
         targetLabel: "Auto-apply",
         applies,
-        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+        ...pinned(targets),
       };
     }
     const effectiveReference =
@@ -485,7 +481,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       return {
         outcome: "no_work",
         applies,
-        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+        ...pinned(targets),
       };
     }
     const workMovedResult = async (placed: { workId: string | null; draftId: string | null }) => {
@@ -498,7 +494,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         currentTargetLabel: destination.targetLabel,
         draftLabels: destination.drafts.map(modelDraftLabel),
         applies,
-        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+        ...pinned(targets),
       };
     };
     if (resolved.kind === "fresh") {
@@ -513,7 +509,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         return {
           outcome: "no_work",
           applies,
-          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+          ...pinned(targets),
         };
       }
       if (placed.workId !== thread.workId) {
@@ -536,7 +532,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         draftNumber: created.number,
         targetLabel: modelDraftLabel(created),
         applies,
-        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+        ...pinned(targets),
       };
     }
     if (resolved.kind === "matched") {
@@ -548,7 +544,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           draftNumber: resolved.draft.number,
           targetLabel: resolved.draftLabel,
           applies,
-          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+          ...pinned(targets),
         };
       }
       const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, {
@@ -560,7 +556,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           return {
             outcome: "no_work",
             applies,
-            ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+            ...pinned(targets),
           };
         }
         if (placed.workId !== thread.workId) {
@@ -581,7 +577,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           currentTargetLabel: destination.targetLabel,
           draftLabels: destination.drafts.map(modelDraftLabel),
           applies,
-          ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+          ...pinned(targets),
         };
       }
       const targets = await resolveReplyTargets(deps, thread, ctx, {
@@ -594,7 +590,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         draftNumber: resolved.draft.number,
         targetLabel: resolved.draftLabel,
         applies,
-        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+        ...pinned(targets),
       };
     }
     const targets = await resolveReplyTargets(deps, thread, ctx);
@@ -605,7 +601,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         matches: resolved.matches,
         currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
         applies,
-        ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+        ...pinned(targets),
       };
     }
     return {
@@ -614,7 +610,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       currentTargetLabel: resolved.currentLabel ?? "Auto-apply",
       draftLabels: resolved.draftLabels,
       applies,
-      ...(targets.pinnedTarget ? { pinnedTarget: targets.pinnedTarget } : {}),
+      ...pinned(targets),
     };
   },
 };

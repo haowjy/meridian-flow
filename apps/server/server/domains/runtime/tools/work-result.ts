@@ -130,7 +130,11 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         : `This chat is already writing to ${value.targetLabel}.`;
     }
     if (value.outcome === "archived") {
-      return "This Work is archived, so its write target cannot change (edits wait in a draft for review until the writer unarchives it).";
+      const current =
+        typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
+      const diverted =
+        current === "Auto-apply" ? ", diverted to a draft until the writer unarchives it" : "";
+      return `This Work is archived, so this chat stays on ${current}${diverted}.`;
     }
     if (value.outcome === "work_moved") {
       const destination =
@@ -171,7 +175,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         : `this chat stays on ${current}`;
       const emptyNote =
         Array.isArray(value.draftLabels) && value.draftLabels.length === 0
-          ? 'This Work has no drafts yet; pass target: "new" to create Draft 1.'
+          ? 'This Work has no drafts yet; pass target: "new" to create one.'
           : undefined;
       return [
         draftNotFoundMessage(value.requested, stay),
