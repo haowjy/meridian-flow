@@ -229,6 +229,11 @@ managed through the `cf` CLI (`cf cli search "<task>"`) or the Cloudflare dashbo
      hosted Flow MCP token).
    - `<host>/.well-known/oauth-protected-resource*`: **Bypass** Everyone (OAuth PRM discovery for
      MCP clients like Claude Code).
+   - `<host>/.well-known/oauth-authorization-server` and `<host>/.well-known/openid-configuration`:
+     **Bypass** Everyone. Some MCP clients (Claude's custom connectors) look for authorization-server
+     metadata on the MCP host before reading PRM; behind Access they get Access's login page and
+     report "Couldn't detect the sign-in method". Bypassed, the app answers 404 and the client
+     follows PRM to AuthKit.
 3. **DNS and TLS (staging and production).** In Cloudflare DNS for `<host>`:
    - `A` record → `app` shared IPv4 (step 1), **Proxied** (orange cloud).
    - `AAAA` record → `app` IPv6 (step 1), **Proxied** (orange cloud).
