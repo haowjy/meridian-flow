@@ -49,10 +49,6 @@ export function DefinitionEditorView({
     [target.level, target.levelPath],
   );
   const status = statusOf(filesQuery?.packages, pkg);
-  const file = filesQuery?.files.find(
-    ({ level, path }) => level === target.level && path === target.levelPath,
-  );
-  const editedFromUpstream = file?.upstream === "edited";
   const fileFindings = useMemo(
     () => findingsOfFile(status?.findings ?? [], target.levelPath.slice(pkg.folder.length)),
     [pkg.folder.length, status?.findings, target.levelPath],
@@ -63,27 +59,13 @@ export function DefinitionEditorView({
   );
 
   const lead = useCallback(
-    (_editor: Editor, editable: boolean) =>
+    () =>
       status?.import ? (
-        <ImportedFileHeader
-          projectId={projectId}
-          status={status}
-          documentId={editorProps.documentId}
-          upstreamPath={target.levelPath}
-          editedFromUpstream={editedFromUpstream}
-          pkg={pkg}
-          editable={editable}
-        />
+        <ImportedFileHeader projectId={projectId} status={status} pkg={pkg} />
       ) : null,
-    [projectId, status, editorProps.documentId, target.levelPath, editedFromUpstream, pkg],
+    [projectId, status, pkg],
   );
 
-  const extraNotices = useCallback(
-    (editor: Editor, editable: boolean) => (
-      <MissingProperties editor={editor} editable={editable} target={target} />
-    ),
-    [target],
-  );
   if (failure) throw failure.error;
   return (
     <AgentPropertiesContext.Provider value={properties}>
@@ -91,13 +73,13 @@ export function DefinitionEditorView({
         {editor && editorProps.active ? (
           <DocumentToolbarLeadingPortal>
             <RawDocument editor={editor} />
+            <MissingProperties editor={editor} target={target} />
           </DocumentToolbarLeadingPortal>
         ) : null}
         <EditorView
           {...editorProps}
           paintPending={!ready}
           lead={status?.import ? lead : null}
-          extraNotices={extraNotices}
           onEditor={setEditor}
         />
       </FrontmatterFormContext.Provider>
@@ -105,20 +87,13 @@ export function DefinitionEditorView({
   );
 }
 
-function MissingProperties({
-  editor,
-  editable,
-  target,
-}: {
-  editor: Editor;
-  editable: boolean;
-  target: DefinitionTarget;
-}) {
-  const hasBlock = useEditorState({
+function MissingProperties({ editor, target }: { editor: Editor; target: DefinitionTarget }) {
+  const show = useEditorState({
     editor,
-    selector: ({ editor }) => editor.state.doc.firstChild?.type.name === "frontmatter",
+    selector: ({ editor }) =>
+      editor.isEditable && editor.state.doc.firstChild?.type.name !== "frontmatter",
   });
-  if (hasBlock || !editable) return null;
+  if (!show) return null;
   return (
     <Button
       variant="quiet"

@@ -99,7 +99,6 @@ export type EditorSurfaceOptions = {
   held?: boolean;
   paintPending?: boolean;
   lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
-  extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   onEditor?: (editor: Editor | null) => void;
 };
 
@@ -211,7 +210,6 @@ function ActiveSessionEditorView({
     held = false,
     paintPending = false,
     lead = null,
-    extraNotices = null,
     onEditor,
   } = surfaceOptions;
   const active = hostActive && !held;
@@ -614,12 +612,7 @@ function ActiveSessionEditorView({
             active={active}
             commentMargin={editorComments.rightColumnOpen}
             hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
-            notices={
-              <>
-                <SchemaNotices fence={snapshot.schemaFence} />
-                {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
-              </>
-            }
+            notices={<SchemaNotices fence={snapshot.schemaFence} />}
             lead={editor && lead ? lead(editor, effectiveEditable) : null}
             toolbar={
               showToolbar ? (

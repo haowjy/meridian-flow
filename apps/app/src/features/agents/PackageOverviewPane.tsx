@@ -10,6 +10,7 @@ import type {
 import { BookOpen, Bot, ChevronRight, GitBranch } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useReinstallDependencies } from "@/client/query/agent-commands";
+import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { type AgentKind, AgentKindToggle } from "./AgentKindToggle";
@@ -72,6 +73,7 @@ export function PackageOverviewPane({
   agentMetaByKey,
   skillMetaBySlug,
   onOpenFile,
+  onCompareFile,
 }: {
   projectId: string;
   pkg: PackageRef;
@@ -83,6 +85,7 @@ export function PackageOverviewPane({
   agentMetaByKey: ItemMetaMap;
   skillMetaBySlug: ItemMetaMap;
   onOpenFile: (level: AgentsLevel, path: string) => void;
+  onCompareFile: (pkg: PackageRef, path: string) => void;
 }) {
   const takeUpstream = usePackageReverts(projectId, "package");
   const title = pkg.folder ? packageTitleOf(pkg, status) : t`Custom Agents & skills`;
@@ -210,7 +213,11 @@ export function PackageOverviewPane({
             skills={files.skills}
             agentMetaByKey={agentMetaByKey}
             skillMetaBySlug={skillMetaBySlug}
+            hasImport={Boolean(importInfo)}
+            writable={writable}
             onSelect={(file) => onOpenFile(file.level, file.path)}
+            onCompare={(file) => onCompareFile(pkg, file.path)}
+            revertAction={(file) => takeUpstream(pkg, "upstream", [file.path])}
           />
         ) : status ? (
           <p className="text-sm text-muted-foreground">
@@ -280,13 +287,21 @@ function PackageItemsList({
   skills,
   agentMetaByKey,
   skillMetaBySlug,
+  hasImport,
+  writable,
   onSelect,
+  onCompare,
+  revertAction,
 }: {
   agents: readonly AgentFileStatus[];
   skills: readonly AgentFileStatus[];
   agentMetaByKey: ItemMetaMap;
   skillMetaBySlug: ItemMetaMap;
+  hasImport: boolean;
+  writable: boolean;
   onSelect: (file: AgentFileStatus) => void;
+  onCompare: (file: AgentFileStatus) => void;
+  revertAction: (file: AgentFileStatus) => ReturnType<ReturnType<typeof usePackageReverts>>;
 }) {
   const [kind, setKind] = useState<AgentKind>("agent");
   const both = agents.length > 0 && skills.length > 0;
@@ -316,13 +331,18 @@ function PackageItemsList({
               ? (agentMetaByKey.get(`${item.level}:${item.path}`) ??
                 agentMetaByKey.get(`${item.level}:slug:${item.slug}`))
               : skillMetaBySlug.get(item.slug);
+          const editedFromUpstream = hasImport && item.upstream === "edited";
           return (
             <PackageItemRow
               key={`${item.level}:${item.path}`}
               item={item}
               displayName={meta?.name || item.slug}
               description={meta?.description || ""}
+              editedFromUpstream={editedFromUpstream}
+              writable={writable}
               onSelect={() => onSelect(item)}
+              onCompare={() => onCompare(item)}
+              revertAction={editedFromUpstream ? revertAction(item) : undefined}
             />
           );
         })}
@@ -335,12 +355,20 @@ function PackageItemRow({
   item,
   displayName,
   description,
+  editedFromUpstream,
+  writable,
   onSelect,
+  onCompare,
+  revertAction,
 }: {
   item: AgentFileStatus;
   displayName: string;
   description: string;
+  editedFromUpstream: boolean;
+  writable: boolean;
   onSelect: () => void;
+  onCompare: () => void;
+  revertAction?: ReturnType<ReturnType<typeof usePackageReverts>>;
 }) {
   const Icon = item.kind === "agent" ? Bot : BookOpen;
   const hiddenByThisSpace = item.level === "user" && item.hiddenBy === "project";
@@ -354,11 +382,11 @@ function PackageItemRow({
           : null;
 
   return (
-    <li>
+    <li className="flex flex-col gap-1.5 px-3.5 py-2.5 transition-colors hover:bg-ink-fill @[36rem]/agents-manager:flex-row @[36rem]/agents-manager:items-start @[36rem]/agents-manager:gap-3">
       <button
         type="button"
         onClick={onSelect}
-        className="focus-ring flex w-full items-start gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-ink-fill"
+        className="focus-ring flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-sm text-left"
       >
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1">
@@ -385,6 +413,14 @@ function PackageItemRow({
           ) : null}
         </span>
       </button>
+      {editedFromUpstream ? (
+        <span className="flex shrink-0 items-center gap-1 pl-7 @[36rem]/agents-manager:self-center @[36rem]/agents-manager:pl-0">
+          <Button type="button" variant="quiet" size="xs" onClick={onCompare}>
+            <Trans>Compare with original</Trans>
+          </Button>
+          {writable && revertAction ? <PackageRevertAction action={revertAction} /> : null}
+        </span>
+      ) : null}
     </li>
   );
 }

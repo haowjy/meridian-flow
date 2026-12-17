@@ -64,7 +64,7 @@ stateDiagram-v2
   }
   state Upstream {
     [*] --> Same: Import
-    Same --> Edited: Live edit
+    Same --> Edited: Save edit differing from original
     Edited --> Same: Use original
     Same --> Edited: Undo Use original
     Same --> Same: Update advances text and baseline
@@ -76,7 +76,7 @@ stateDiagram-v2
 
 ## Package navigation
 
-At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back returns to the source page from Import review, and to the installed list from there, without closing the manager. On desktop, Import review also drills in from the source page with Back. Leaving Import cancels only the read-only check. When the selected package stops existing (Undo of an import or dependency add, delete, or any other removal), the manager derives its fallback from the optimistic package list at once: Import on desktop, the installed list on phone. File actions use the editor subheader, separate from the formatting toolbar. The result uses the editor's floating action notice dock: typing can bring back Save and Discard without moving the prose or hiding the latest Undo.
+At the phone sheet breakpoint, regardless of pointer type, entering a package or Import replaces the installed list. Back returns to the source page from Import review, and to the installed list from there, without closing the manager. On desktop, Import review also drills in from the source page with Back. Leaving Import cancels only the read-only check. When the selected package stops existing (Undo of an import or dependency add, delete, or any other removal), the manager derives its fallback from the optimistic package list at once: Import on desktop, the installed list on phone. File actions sit on the trailing side of the editor toolbar (`DocumentStatePortal`), shrinking on narrow panes without wrapping or changing the toolbar's height. The result uses the editor's floating action notice dock: typing can bring back Save and Discard without moving the prose or hiding the latest Undo.
 
 ## Agent import review
 

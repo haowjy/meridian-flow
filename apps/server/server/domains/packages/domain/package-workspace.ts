@@ -129,11 +129,16 @@ export function createPackageWorkspace(input: {
         folder: string,
         file: string,
         files: Record<string, string>,
+        savedFiles: Record<string, string> | undefined,
       ): AgentFileStatus["upstream"] => {
         const baseline = baselines.get(`${level}:${folder}`);
         if (!baseline || !Object.hasOwn(files, file)) return;
         const upstream = fileAt(baseline, file);
-        return upstream === undefined ? "added" : upstream === files[file] ? "same" : "edited";
+        if (upstream === undefined) return "added";
+        if (upstream === files[file]) return "same";
+        return savedFiles && Object.hasOwn(savedFiles, file) && savedFiles[file] !== upstream
+          ? "edited"
+          : "same";
       };
       const currentNames = nameCatalog(live);
       const savedNames = nameCatalog(savedLevels);
@@ -161,7 +166,13 @@ export function createPackageWorkspace(input: {
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
             change: changeOf(entry.level, path),
-            upstream: upstreamOf(entry.level, entry.value.folder, file, entry.value.package.files),
+            upstream: upstreamOf(
+              entry.level,
+              entry.value.folder,
+              file,
+              entry.value.package.files,
+              saved?.value?.package.files,
+            ),
           },
         ];
       });
@@ -184,7 +195,13 @@ export function createPackageWorkspace(input: {
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
             change: changeOf(entry.level, path),
-            upstream: upstreamOf(entry.level, entry.value.folder, file, entry.value.package.files),
+            upstream: upstreamOf(
+              entry.level,
+              entry.value.folder,
+              file,
+              entry.value.package.files,
+              saved?.value?.package.files,
+            ),
           },
         ];
       });
