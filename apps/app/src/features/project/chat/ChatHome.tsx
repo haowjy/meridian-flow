@@ -88,7 +88,7 @@ function ChatHomeContent({ projectId }: { projectId: string }) {
 
         {canEditSpace ? (
           <>
-            <h1 className="mb-5 shrink-0 truncate px-(--chat-card-pad-x) text-center text-2xl font-medium tracking-tight text-foreground">
+            <h1 className="mb-5 shrink-0 px-(--chat-card-pad-x) text-center text-balance text-2xl font-medium tracking-tight text-foreground">
               <Trans>Ready to help you write</Trans>
             </h1>
             <div className="shrink-0">
