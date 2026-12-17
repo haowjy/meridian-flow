@@ -12,7 +12,10 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 
 The codec owns syntax and stable wire spelling. Hosts own identity, access
 and storage. A canonical round trip preserves structure and spelling, not
-CRDT history, IDs, stored refs, or ephemeral upload tokens.
+CRDT history, IDs, stored refs, or ephemeral upload tokens. Empty paragraphs
+round-trip as an NBSP line, except trailing ones: those are caret lines the
+editor adds after a final fence, so they are not file text. Agent-file status
+compares serialized text, and a click must not mark a file Changed.
 
 ## Presentation source map
 
