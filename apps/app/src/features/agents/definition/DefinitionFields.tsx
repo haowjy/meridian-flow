@@ -21,6 +21,7 @@ import { handleEditorUndoKeyDown } from "@/core/properties/use-synced-text-field
 import { cn } from "@/lib/utils";
 import { AgentFields } from "./AgentFields";
 import { AGENT_OWNED_KEYS, SKILL_OWNED_KEYS, useAnchoredFindings } from "./anchored-findings";
+import { SummaryParts } from "./DefinitionRow";
 import {
   definitionReading,
   isReadableReading,
@@ -147,7 +148,7 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
     if (options?.restoreFocus) {
       requestAnimationFrame(() => {
         const trigger = containerRef.current?.querySelector<HTMLButtonElement>(
-          `[data-definition-field="${CSS.escape(id)}"] > button`,
+          `[data-definition-field="${CSS.escape(id)}"] [data-property-trigger]`,
         );
         trigger?.focus();
       });
@@ -201,9 +202,9 @@ export function DefinitionFields({ node, editor, getPos }: NodeViewProps) {
           summary={
             held ? (
               <span className="truncate text-destructive">{t`Can't read properties`}</span>
-            ) : (
-              <span className="truncate">{cardSummary}</span>
-            )
+            ) : cardSummary ? (
+              <SummaryParts parts={cardSummary} />
+            ) : null
           }
           onToggle={() => {
             if (cardOpen) setOpenFieldId(null);

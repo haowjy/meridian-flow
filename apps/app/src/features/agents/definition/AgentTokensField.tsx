@@ -6,7 +6,8 @@ import { ChevronDown, List, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
-import { Chip } from "@/components/ui/chip";
+import { FieldInfoButton } from "@/components/properties/PropertyRow";
+import { ADD_PROPERTY_CLASS, PROPERTY_LABEL_CLASS } from "@/components/properties/property-field";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
 import {
@@ -19,13 +20,12 @@ import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "../agent-file-document";
 import type { AnchoredFindings } from "./anchored-findings";
 import {
+  DefinitionPropertyRow,
   FieldFindings,
   PROPERTY_ICON_CLASS,
-  PropertyFieldRow,
   UnaddressableRowNotice,
 } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import { summarizeSkills, summarizeSubagents } from "./property-summaries";
 import type { WriteField } from "./use-field-write";
 
 type PickableEntry = {
@@ -73,9 +73,18 @@ function removeNameAtOccurrence(
   });
 }
 
+type TokenItem = {
+  key: string;
+  name: string;
+  occurrence: number;
+  findingKey: string;
+  moveLabel?: string;
+  onMove?: () => void;
+  onRemove: () => void;
+};
+
 function TokenList({
-  names,
-  findingPrefix,
+  items,
   findings,
   filesBySlug,
   descriptions,
@@ -84,14 +93,11 @@ function TokenList({
   addLabel,
   pickerTitle,
   pickableEntries,
-  moveLabel,
+  className,
   onOpenFile,
   onAdd,
-  onMove,
-  onRemove,
 }: {
-  names: readonly string[];
-  findingPrefix: string;
+  items: readonly TokenItem[];
   findings: AnchoredFindings;
   filesBySlug: ReadonlyMap<string, AgentFileStatus>;
   descriptions: ReadonlyMap<string, string>;
@@ -100,37 +106,34 @@ function TokenList({
   addLabel: string;
   pickerTitle: string;
   pickableEntries: readonly PickableEntry[];
-  moveLabel?: string;
+  className?: string;
   onOpenFile: (file: AgentFileStatus) => void;
   onAdd: (slug: string) => void;
-  onMove?: (name: string, occurrence: number) => void;
-  onRemove: (name: string, occurrence: number) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const keyed = keyNames(names);
 
   const groupFindings: AgentFinding[] = [];
-  const seenFindingNames = new Set<string>();
-  for (const { name } of keyed) {
-    if (seenFindingNames.has(name)) continue;
-    seenFindingNames.add(name);
-    const matched = findings.get(`${findingPrefix}:${name}`);
+  const seenFindingKeys = new Set<string>();
+  for (const item of items) {
+    if (seenFindingKeys.has(item.findingKey)) continue;
+    seenFindingKeys.add(item.findingKey);
+    const matched = findings.get(item.findingKey);
     if (matched) groupFindings.push(...matched);
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-1 pt-0.5">
-        {keyed.map(({ name, occurrence, key }) => {
-          const tokenFindings = findings.get(`${findingPrefix}:${name}`);
+    <div className={cn("min-w-0 flex-1", className)}>
+      <div className="flex flex-wrap items-center gap-1">
+        {items.map((item) => {
+          const tokenFindings = findings.get(item.findingKey);
           const severity = tokenFindings?.some((f) => f.severity === "error")
             ? "error"
             : tokenFindings?.some((f) => f.severity === "warning")
               ? "warning"
               : null;
-          const file = filesBySlug.get(name);
+          const file = filesBySlug.get(item.name);
           const canOpen = Boolean(file);
-          const description = descriptions.get(name);
+          const description = descriptions.get(item.name);
 
           const menuItems: ActionMenuItem[] = [
             ...(canOpen && file
@@ -142,12 +145,12 @@ function TokenList({
                   },
                 ]
               : []),
-            ...(moveLabel && onMove
+            ...(item.moveLabel && item.onMove
               ? [
                   {
                     id: "move",
-                    label: moveLabel,
-                    onSelect: () => onMove(name, occurrence),
+                    label: item.moveLabel,
+                    onSelect: item.onMove,
                   },
                 ]
               : []),
@@ -155,18 +158,18 @@ function TokenList({
               id: "remove",
               label: t`Remove`,
               tone: "destructive",
-              separatorBefore: canOpen || Boolean(moveLabel),
-              onSelect: () => onRemove(name, occurrence),
+              separatorBefore: canOpen || Boolean(item.moveLabel),
+              onSelect: item.onRemove,
             },
           ];
 
           return (
             <span
-              key={key}
-              data-token={name}
+              key={item.key}
+              data-token={item.name}
               className={cn(
-                "inline-flex h-6 items-center gap-0.5 rounded-md pl-2 text-[0.8125rem] max-md:min-h-11 max-md:pl-3 coarse:min-h-11 coarse:pl-3",
-                editable ? "pr-0.5 max-md:pr-1 coarse:pr-1" : "pr-2 max-md:pr-3 coarse:pr-3",
+                "inline-flex h-6 max-w-full items-center gap-0.5 rounded-md pl-2 text-xs leading-4 whitespace-nowrap max-md:h-9 max-md:pl-2.5 coarse:h-9 coarse:pl-2.5",
+                editable ? "pr-0.5 max-md:pr-1 coarse:pr-1" : "pr-2 max-md:pr-2.5 coarse:pr-2.5",
                 severity === "error"
                   ? "bg-destructive-tint text-destructive ring-1 ring-inset ring-destructive-border"
                   : severity === "warning"
@@ -179,22 +182,24 @@ function TokenList({
                   type="button"
                   title={description || undefined}
                   onClick={() => onOpenFile(file)}
-                  className="focus-ring rounded-sm hover:underline"
+                  className="focus-ring min-w-0 truncate rounded-sm hover:underline"
                 >
-                  {name}
+                  {item.name}
                 </button>
               ) : (
-                <span title={description || undefined}>{name}</span>
+                <span title={description || undefined} className="min-w-0 truncate">
+                  {item.name}
+                </span>
               )}
               {editable ? (
                 <ResponsiveActionMenu
-                  title={name}
+                  title={item.name}
                   disabled={held}
                   items={menuItems}
                   trigger={
                     <button
                       type="button"
-                      aria-label={t`${name}: more`}
+                      aria-label={t`${item.name}: more`}
                       className="focus-ring grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:size-9 coarse:size-9"
                     >
                       <ChevronDown aria-hidden className="size-3" />
@@ -212,11 +217,7 @@ function TokenList({
             open={pickerOpen}
             onOpenChange={setPickerOpen}
             trigger={
-              <button
-                type="button"
-                disabled={held}
-                className="focus-ring inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
-              >
+              <button type="button" disabled={held} className={ADD_PROPERTY_CLASS}>
                 <Plus aria-hidden className="size-3" />
                 <span>{addLabel}</span>
               </button>
@@ -278,24 +279,28 @@ function writeSkillsChanges(
 
 export function AgentSkillsField({
   projectId,
+  labelDescription,
+  loadDescription,
+  availableDescription,
   reading,
   filesQuery,
   findings,
   editable,
   held,
-  open,
-  onToggle,
+  onRemove,
   flashed,
   write,
 }: {
   projectId: string;
+  labelDescription?: string;
+  loadDescription?: string;
+  availableDescription?: string;
   reading: ReadableDefinitionReading;
   filesQuery: AgentFiles | null;
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
-  open: boolean;
-  onToggle: () => void;
+  onRemove?: () => void;
   flashed: boolean;
   write: WriteField;
 }) {
@@ -392,7 +397,37 @@ export function AgentSkillsField({
     setUnaddressable(!ok);
   };
 
-  const summary = summarizeSkills(fields.skills.load, fields.skills.available);
+  const loadItems: TokenItem[] = keyNames(fields.skills.load).map(({ name, occurrence, key }) => ({
+    key: `load:${key}`,
+    name,
+    occurrence,
+    findingKey: `skills.load:${name}`,
+    moveLabel: t`Move to available`,
+    onMove: () => moveSkill("load", name, occurrence),
+    onRemove: () => removeSkill("load", name, occurrence),
+  }));
+
+  const availableItems: TokenItem[] = keyNames(fields.skills.available).map(
+    ({ name, occurrence, key }) => ({
+      key: `available:${key}`,
+      name,
+      occurrence,
+      findingKey: `skills.available:${name}`,
+      moveLabel: t`Move to load`,
+      onMove: () => moveSkill("available", name, occurrence),
+      onRemove: () => removeSkill("available", name, occurrence),
+    }),
+  );
+
+  const skillLines: readonly {
+    bucket: "load" | "available";
+    items: readonly TokenItem[];
+    description?: string;
+  }[] = [
+    { bucket: "load", items: loadItems, description: loadDescription },
+    { bucket: "available", items: availableItems, description: availableDescription },
+  ];
+
   const fieldFindings = findings.get("field:skills");
   const allFindings: AgentFinding[] = [
     ...(fieldFindings ?? []),
@@ -400,84 +435,49 @@ export function AgentSkillsField({
     ...fields.skills.available.flatMap((name) => findings.get(`skills.available:${name}`) ?? []),
   ];
 
-  const allSkillNames = [...fields.skills.load, ...fields.skills.available];
-  const skillSummaryNode =
-    allSkillNames.length > 0 ? (
-      <span className="flex flex-wrap items-center gap-1">
-        {allSkillNames.map((name, idx) => (
-          <Chip
-            key={`${name}#${idx}`}
-            kind="label"
-            tone="neutral"
-            className="max-w-full py-0 font-normal"
-          >
-            <span className="truncate">{name}</span>
-          </Chip>
-        ))}
-      </span>
-    ) : (
-      summary.text
-    );
-
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
-      label={<Trans>Skills</Trans>}
-      summary={skillSummaryNode}
-      mutedSummary={summary.muted}
+      label="skills"
+      labelDescription={labelDescription}
       fieldId="skills"
-      open={open}
-      onToggle={onToggle}
+      interactive={editable}
       findings={fieldFindings}
       badgeFindings={allFindings}
       flashed={flashed}
+      onRemove={onRemove}
+      removeLabel={t`Remove skills`}
+      removeDisabled={held}
     >
-      <div>
-        <div className="mb-0.5 text-xs text-muted-foreground">
-          <Trans>Loaded at the start</Trans>
-        </div>
-        <TokenList
-          names={fields.skills.load}
-          findingPrefix="skills.load"
-          findings={findings}
-          filesBySlug={filesBySlug}
-          descriptions={descriptions}
-          editable={editable}
-          held={held}
-          addLabel={t`Add skill`}
-          pickerTitle={t`Add skill`}
-          pickableEntries={pickableSkills}
-          moveLabel={t`Move to Available`}
-          onOpenFile={openFile}
-          onAdd={(skillSlug) => addSkill("load", skillSlug)}
-          onMove={(name, occ) => moveSkill("load", name, occ)}
-          onRemove={(name, occ) => removeSkill("load", name, occ)}
-        />
-
-        <div className="mt-2 mb-0.5 text-xs text-muted-foreground">
-          <Trans>Available</Trans>
-        </div>
-        <TokenList
-          names={fields.skills.available}
-          findingPrefix="skills.available"
-          findings={findings}
-          filesBySlug={filesBySlug}
-          descriptions={descriptions}
-          editable={editable}
-          held={held}
-          addLabel={t`Add skill`}
-          pickerTitle={t`Add skill`}
-          pickableEntries={pickableSkills}
-          moveLabel={t`Move to Loaded at the start`}
-          onOpenFile={openFile}
-          onAdd={(skillSlug) => addSkill("available", skillSlug)}
-          onMove={(name, occ) => moveSkill("available", name, occ)}
-          onRemove={(name, occ) => removeSkill("available", name, occ)}
-        />
-
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-2 @max-md/frontmatter:gap-2 @max-md/frontmatter:px-0 @max-md/frontmatter:pt-1">
+        {skillLines.map(({ bucket, items, description }) => (
+          <div
+            key={bucket}
+            data-skills-bucket={bucket}
+            className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 @max-md/frontmatter:grid-cols-1 @max-md/frontmatter:gap-y-1"
+          >
+            <div className="flex min-h-6 items-center gap-1 max-md:min-h-9 @max-md/frontmatter:min-h-6">
+              <span className={cn(PROPERTY_LABEL_CLASS, "py-1")}>{bucket}</span>
+              {description ? <FieldInfoButton label={bucket} description={description} /> : null}
+            </div>
+            <TokenList
+              items={items}
+              findings={findings}
+              filesBySlug={filesBySlug}
+              descriptions={descriptions}
+              editable={editable}
+              held={held}
+              addLabel={t`Add skill`}
+              pickerTitle={t`Add skill`}
+              pickableEntries={pickableSkills}
+              onOpenFile={openFile}
+              onAdd={(skillSlug) => addSkill(bucket, skillSlug)}
+            />
+          </div>
+        ))}
         {unaddressable ? <UnaddressableRowNotice /> : null}
       </div>
-    </PropertyFieldRow>
+    </DefinitionPropertyRow>
   );
 }
 
@@ -489,8 +489,8 @@ export function AgentSubagentsField({
   findings,
   editable,
   held,
-  open,
-  onToggle,
+  labelDescription,
+  onRemove,
   flashed,
   write,
 }: {
@@ -501,8 +501,8 @@ export function AgentSubagentsField({
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
-  open: boolean;
-  onToggle: () => void;
+  labelDescription?: string;
+  onRemove?: () => void;
   flashed: boolean;
   write: WriteField;
 }) {
@@ -567,60 +567,51 @@ export function AgentSubagentsField({
     setUnaddressable(!ok);
   };
 
-  const summary = summarizeSubagents(fields.subagents);
   const fieldFindings = findings.get("field:subagents");
   const allFindings: AgentFinding[] = [
     ...(fieldFindings ?? []),
     ...fields.subagents.flatMap((name) => findings.get(`subagents:${name}`) ?? []),
   ];
 
-  const subagentSummaryNode =
-    fields.subagents.length > 0 ? (
-      <span className="flex flex-wrap items-center gap-1">
-        {fields.subagents.map((name, idx) => (
-          <Chip
-            key={`${name}#${idx}`}
-            kind="label"
-            tone="neutral"
-            className="max-w-full py-0 font-normal"
-          >
-            <span className="truncate">{name}</span>
-          </Chip>
-        ))}
-      </span>
-    ) : (
-      summary.text
-    );
+  const tokenItems: TokenItem[] = keyNames(fields.subagents).map(({ name, occurrence, key }) => ({
+    key,
+    name,
+    occurrence,
+    findingKey: `subagents:${name}`,
+    onRemove: () => removeAgent(name, occurrence),
+  }));
 
   return (
-    <PropertyFieldRow
+    <DefinitionPropertyRow
       icon={<List aria-hidden className={PROPERTY_ICON_CLASS} />}
-      label={<Trans>Can call</Trans>}
-      summary={subagentSummaryNode}
-      mutedSummary={summary.muted}
+      label="subagents"
+      labelDescription={labelDescription}
       fieldId="subagents"
-      open={open}
-      onToggle={onToggle}
+      interactive={editable}
       findings={fieldFindings}
       badgeFindings={allFindings}
       flashed={flashed}
+      onRemove={onRemove}
+      removeLabel={t`Remove subagents`}
+      removeDisabled={held}
     >
-      <TokenList
-        names={fields.subagents}
-        findingPrefix="subagents"
-        findings={findings}
-        filesBySlug={filesBySlug}
-        descriptions={descriptions}
-        editable={editable}
-        held={held}
-        addLabel={t`Add Agent`}
-        pickerTitle={t`Add Agent`}
-        pickableEntries={pickableAgents}
-        onOpenFile={openFile}
-        onAdd={addAgent}
-        onRemove={removeAgent}
-      />
-      {unaddressable ? <UnaddressableRowNotice /> : null}
-    </PropertyFieldRow>
+      <div className="min-w-0 flex-1">
+        <TokenList
+          items={tokenItems}
+          findings={findings}
+          filesBySlug={filesBySlug}
+          descriptions={descriptions}
+          editable={editable}
+          held={held}
+          addLabel={t`Add Agent`}
+          pickerTitle={t`Add Agent`}
+          pickableEntries={pickableAgents}
+          className="px-2 @max-md/frontmatter:px-0"
+          onOpenFile={openFile}
+          onAdd={addAgent}
+        />
+        {unaddressable ? <UnaddressableRowNotice /> : null}
+      </div>
+    </DefinitionPropertyRow>
   );
 }

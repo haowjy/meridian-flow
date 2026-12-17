@@ -17,7 +17,6 @@ export const AGENT_OWNED_KEYS = new Set([
   "name",
   "description",
   "mode",
-  "user-invocable",
   "model",
   "models",
   "effort",

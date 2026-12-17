@@ -35,14 +35,14 @@ import {
   InlineNumberField,
   InlineTextField,
   isStayingInFieldRow,
-  PROPERTY_INLINE_INPUT_CLASS,
+  PROPERTY_DIRECT_INPUT_CLASS,
 } from "./InlinePropertyInputs";
 import { PROPERTY_KIND_ICONS, PropertyKindIcon, propertyIcon } from "./PropertyKindIcon";
 import { PropertyListField } from "./PropertyListField";
 import { PropertyMenu } from "./PropertyMenu";
-import { PropertyCheckbox, PropertyFieldRow, PropertyInlineRow } from "./PropertyRow";
+import { PropertyCheckbox, PropertyRow as SharedPropertyRow } from "./PropertyRow";
 import { PropertySuggestionInput } from "./PropertySuggestionPopover";
-import { PROPERTY_FIELD_CLASS } from "./property-field";
+import { PROPERTY_FIELD_CLASS, PROPERTY_LABEL_CLASS } from "./property-field";
 
 export type PropertyEntry = readonly [key: string, value: JsonValue];
 
@@ -58,7 +58,8 @@ export type PropertiesFormHandle = {
 
 const KEY_INPUT_CLASS = cn(
   PROPERTY_FIELD_CLASS,
-  "min-h-6 w-full truncate py-0.5 leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-9",
+  PROPERTY_LABEL_CLASS,
+  "min-h-6 w-full truncate py-[3px] hover:text-foreground focus:text-foreground max-md:min-h-9",
 );
 
 const PICKABLE_KINDS: readonly PickableKind[] = [
@@ -149,6 +150,7 @@ export function PropertiesForm({
   const [selectedKind, setSelectedKind] = useState<PickableKind | null>(null);
   const [openFieldKey, setOpenFieldKey] = useState<string | null>(null);
   const containerRef = useRef<HTMLFieldSetElement | null>(null);
+  const justAddedRef = useRef(false);
   const pointerDownTargetRowRef = useRef<string | null>(null);
   const firstFocusElRef = useRef<HTMLElement | null>(null);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -253,6 +255,7 @@ export function PropertiesForm({
       discrete: true,
     });
     if (!ok) return false;
+    justAddedRef.current = true;
     setSelectedKind(null);
     if (inferPropertyKind(initialValue) !== "boolean") {
       setOpenFieldKey(trimmed);
@@ -264,6 +267,10 @@ export function PropertiesForm({
     setAddMenuOpen(nextOpen);
     if (!nextOpen) {
       setSelectedKind(null);
+      if (justAddedRef.current) {
+        justAddedRef.current = false;
+        return;
+      }
       if (entries.length === 0) {
         onCancelEmptyAdd?.();
       }
@@ -512,7 +519,7 @@ function PropertyRow({
           onCommit={commitRename}
         />
       ) : (
-        <span className="min-w-0 truncate px-1 text-xs text-muted-foreground">{fieldKey}</span>
+        <span className={cn(PROPERTY_LABEL_CLASS, "min-w-0 truncate px-1")}>{fieldKey}</span>
       )}
     </>
   );
@@ -523,40 +530,52 @@ function PropertyRow({
     </p>
   ) : null;
 
+  const removeProps = editable
+    ? {
+        onRemove,
+        removeLabel: t`Remove ${fieldKey}`,
+        removeDisabled: held,
+      }
+    : {};
+
   if (kind === "boolean" && typeof value === "boolean") {
     return (
-      <PropertyInlineRow
+      <SharedPropertyRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
         interactive={editable}
         footer={duplicateFooter}
         dataExitDown={isLast}
+        {...removeProps}
       >
-        <PropertyCheckbox
-          inputRef={bindValueRef}
-          ariaLabel={t`Value of ${fieldKey}`}
-          checked={value}
-          disabled={!editable}
-          readOnly={held}
-          onCheckedChange={(checked) => commitValue(checked)}
-        />
-      </PropertyInlineRow>
+        <div className="flex items-center px-2">
+          <PropertyCheckbox
+            inputRef={bindValueRef}
+            ariaLabel={t`Value of ${fieldKey}`}
+            checked={value}
+            disabled={!editable}
+            readOnly={held}
+            onCheckedChange={(checked) => commitValue(checked)}
+          />
+        </div>
+      </SharedPropertyRow>
     );
   }
 
   if (kind === "complex") {
     return (
-      <PropertyInlineRow
+      <SharedPropertyRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
         interactive={false}
         footer={duplicateFooter}
         dataExitDown={isLast}
+        {...removeProps}
       >
-        <span className="truncate text-xs text-muted-foreground">
+        <span className="truncate px-2 text-xs text-muted-foreground">
           <Trans>An Agent can change this</Trans>
         </span>
-      </PropertyInlineRow>
+      </SharedPropertyRow>
     );
   }
 
@@ -581,7 +600,7 @@ function PropertyRow({
       );
 
     return (
-      <PropertyFieldRow
+      <SharedPropertyRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
         summary={summaryNode}
@@ -595,6 +614,7 @@ function PropertyRow({
         valueButtonRef={bindValueRef}
         footer={duplicateFooter}
         dataExitDown={isLast}
+        {...removeProps}
       >
         <InlineDocumentListField
           editor={editor}
@@ -606,75 +626,103 @@ function PropertyRow({
           onCommit={commitValue}
           onClose={onClose}
         />
-      </PropertyFieldRow>
+      </SharedPropertyRow>
     );
   }
 
   if ((kind === "date" || kind === "datetime") && typeof value === "string") {
     const formatted = kind === "datetime" ? formatIsoDateTime(value) : formatIsoDate(value);
     return (
-      <PropertyFieldRow
+      <SharedPropertyRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
-        summary={<span className="tabular-nums">{formatted}</span>}
-        open={open}
         interactive={editable}
-        onToggle={() => {
-          if (editable) onToggle();
-        }}
-        valueAriaLabel={t`Value of ${fieldKey}`}
-        valueButtonRef={bindValueRef}
         footer={duplicateFooter}
         dataExitDown={isLast}
+        {...removeProps}
       >
-        <InlineDateField
-          withTime={kind === "datetime"}
-          fieldKey={fieldKey}
-          value={value}
-          editable={editable}
-          held={held}
-          onCommit={commitValue}
-          onClose={onClose}
-        />
-      </PropertyFieldRow>
+        {editable ? (
+          <InlineDateField
+            withTime={kind === "datetime"}
+            fieldKey={fieldKey}
+            value={value}
+            autoFocus={open}
+            editable={editable}
+            held={held}
+            inputRef={bindValueRef}
+            onCommit={commitValue}
+            onClearOpen={() => {
+              if (open) onClose({ restoreFocus: false });
+            }}
+          />
+        ) : (
+          <span className="px-2 tabular-nums text-foreground">{formatted}</span>
+        )}
+      </SharedPropertyRow>
     );
   }
 
   if (kind === "number" && typeof value === "number") {
     return (
-      <PropertyFieldRow
+      <SharedPropertyRow
         fieldId={fieldKey}
         labelSlot={labelSlot}
-        summary={<span className="tabular-nums">{String(value)}</span>}
-        open={open}
         interactive={editable}
-        onToggle={() => {
-          if (editable) onToggle();
-        }}
-        valueAriaLabel={t`Value of ${fieldKey}`}
-        valueButtonRef={bindValueRef}
         footer={duplicateFooter}
         dataExitDown={isLast}
+        {...removeProps}
       >
         <InlineNumberField
           value={value}
+          autoFocus={open}
+          variant="inline"
           ariaLabel={t`Value of ${fieldKey}`}
           editable={editable}
           held={held}
           allowClear
+          inputRef={bindValueRef}
           onCommit={(next) => commitValue(next)}
           onClear={() => commitValue("")}
-          onClose={onClose}
         />
-      </PropertyFieldRow>
+      </SharedPropertyRow>
     );
   }
 
   const stringValue = typeof value === "string" ? value : "";
   const startedEmpty = value === null || stringValue === "";
+  const isLongText = stringValue.includes("\n") || stringValue.length > 80;
+
+  if (!isLongText) {
+    return (
+      <SharedPropertyRow
+        fieldId={fieldKey}
+        labelSlot={labelSlot}
+        interactive={editable}
+        footer={duplicateFooter}
+        dataExitDown={isLast}
+        {...removeProps}
+      >
+        <InlineTextField
+          value={stringValue}
+          autoFocus={open}
+          variant="inline"
+          placeholder={t`Empty`}
+          ariaLabel={t`Value of ${fieldKey}`}
+          editable={editable}
+          held={held}
+          inputRef={bindValueRef}
+          onCommit={(next) => {
+            if (value === null && next === "") return true;
+            const coerced = startedEmpty ? valueFromFirstText(next) : next;
+            return commitValue(coerced);
+          }}
+        />
+      </SharedPropertyRow>
+    );
+  }
 
   return (
-    <PropertyFieldRow
+    <SharedPropertyRow
       fieldId={fieldKey}
       labelSlot={labelSlot}
       summary={stringValue.trim() || t`Empty`}
@@ -688,6 +736,7 @@ function PropertyRow({
       valueButtonRef={bindValueRef}
       footer={duplicateFooter}
       dataExitDown={isLast}
+      {...removeProps}
     >
       <InlineTextField
         value={stringValue}
@@ -703,7 +752,7 @@ function PropertyRow({
         }}
         onClose={onClose}
       />
-    </PropertyFieldRow>
+    </SharedPropertyRow>
   );
 }
 
@@ -779,34 +828,45 @@ function InlineDateField({
   withTime,
   fieldKey,
   value,
+  autoFocus = false,
   editable,
   held,
+  inputRef: externalRef,
   onCommit,
-  onClose,
+  onClearOpen,
 }: {
   withTime: boolean;
   fieldKey: string;
   value: string;
+  autoFocus?: boolean;
   editable: boolean;
   held: boolean;
+  inputRef?: (el: HTMLElement | null) => void;
   onCommit: (next: JsonValue) => boolean;
-  onClose: CloseField;
+  onClearOpen?: () => void;
 }) {
   const initialRef = useRef(value);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (!autoFocus) return;
     inputRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [autoFocus]);
 
   return (
     <input
-      ref={inputRef}
+      ref={(el) => {
+        inputRef.current = el;
+        externalRef?.(el);
+      }}
       type={withTime ? "datetime-local" : "date"}
       value={value}
       aria-label={t`Value of ${fieldKey}`}
       readOnly={held}
       disabled={!editable}
+      onFocus={() => {
+        initialRef.current = value;
+      }}
       onChange={(event) => {
         if (!editable || held) return;
         onCommit(event.target.value);
@@ -816,21 +876,16 @@ function InlineDateField({
           event.preventDefault();
           event.stopPropagation();
           if (value !== initialRef.current) onCommit(initialRef.current);
-          onClose({ restoreFocus: true });
+          event.currentTarget.blur();
         } else if (event.key === "Enter") {
           event.preventDefault();
-          onClose({ restoreFocus: true });
+          event.currentTarget.blur();
         }
       }}
-      onBlur={(event) => {
-        if (!isStayingInFieldRow(event.currentTarget, event.relatedTarget)) {
-          onClose({ restoreFocus: false });
-        }
+      onBlur={() => {
+        onClearOpen?.();
       }}
-      className={cn(
-        PROPERTY_INLINE_INPUT_CLASS,
-        "w-auto max-w-full tabular-nums max-md:min-h-10 coarse:min-h-10",
-      )}
+      className={cn(PROPERTY_DIRECT_INPUT_CLASS, "w-auto max-w-full tabular-nums")}
     />
   );
 }
