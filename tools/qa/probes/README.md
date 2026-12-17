@@ -34,16 +34,25 @@ development mode. Each setup **replaces manuscript/Long Chapter** in the default
 derivation and browser startup are outside the measurements.
 
 - `pnpm test:probes review-typing`: real x and Enter keydown to the next frame in the
-  first changed paragraph, inline and side by side. Four warm-ups per key. Backspace
+  first changed paragraph, inline and side by side. Six warm-ups then 60 samples per key. Backspace
   rejoins the split outside the measurement. Does not wait for server persistence.
 - `pnpm test:probes open-chapter`: click the chapter in the chat's change list to the
   first frame with its draft text and all paragraphs in the side panel. Warm browser
-  profile (two opens discarded); includes local server work on the critical path,
+  profile (12 opens discarded, then 40 samples); includes local server work on the critical path,
   not page navigation, switching layout or subsequent background sync.
 
-The page records event timestamps to a MessageChannel task posted from requestAnimationFrame
-(a paint estimate, not display hardware timing). Each row keeps 20 samples in order, median,
-nearest-rank p95 and range. No threshold. Set `MERIDIAN_CONTEXT_BENCHMARKS_DIR` to the
+In v2 compare **workMedian** for small changes, **median** for responsiveness. Both are ms.
+The total (median, p95, samples) runs from the input timestamp to entry into the first
+eligible requestAnimationFrame callback, including frame alignment. Work (workMedian,
+workP95, workSamples) uses Chromium trace thread CPU timestamps from capture through a
+MessageChannel task posted by that callback. It includes main-thread style, layout and
+paint but not the idle wait, compositor or GPU. It can include unrelated tasks and extend
+past the total endpoint. Neither clock measures display presentation. Unlike long-frame
+entries, thread timestamps cover even sub-frame edits.
+
+Samples and paths align by index. Percentiles interpolate between sorted values at
+(n − 1) × p. A last-quarter median more than 10% below the first warns of possible
+warm-up drift; inspect the ordered samples. No pass threshold. Set `MERIDIAN_CONTEXT_BENCHMARKS_DIR` to the
 directory from `meridian context benchmarks` outside Meridian. Without it, rows only print.
 Otherwise each named run adds one TSV under `timings/<name>/`.
 

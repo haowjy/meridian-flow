@@ -7,12 +7,12 @@
     editor().querySelector("p.meridian-review-draft")?.textContent.includes("west");
   let pending;
   channel.port1.onmessage = () => {
-    const elapsed = performance.now() - pending.start;
+    performance.mark("bench:end");
     const marks = performance
       .getEntriesByType("mark")
       .filter((m) => m.name.startsWith("review:") && m.startTime >= pending.start);
     samples.push({
-      ms: Number(elapsed.toFixed(2)),
+      ms: pending.ms,
       path: pending.open ? "open" : marks.map((m) => m.name.slice(7)).join("+"),
     });
     pending = null;
@@ -38,9 +38,11 @@
         open ? "click" : "keydown",
         (event) => {
           if (!event.isTrusted || (!open && event.key !== key)) throw Error("Unexpected input");
+          performance.mark("bench:start");
           pending = { start: event.timeStamp, open };
           const frame = () => {
             if (open && !ready(size)) return requestAnimationFrame(frame);
+            pending.ms = Number((performance.now() - event.timeStamp).toFixed(2));
             channel.port2.postMessage(null);
           };
           requestAnimationFrame(frame);

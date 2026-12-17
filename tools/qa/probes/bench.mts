@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
@@ -55,15 +55,70 @@ async function seed(size: number) {
 }
 
 type Sample = { ms: number; path: string };
+type Mark = { name: string; pid: number; tid: number; ts: number; tts: number };
+
+function threadTimes(count: number) {
+  const tmp = mkdtempSync(join(os.tmpdir(), "flow-bench-"));
+  try {
+    const file = join(tmp, "trace.json");
+    browser("profiler", "stop", file);
+    const { traceEvents }: { traceEvents: Mark[] } = JSON.parse(readFileSync(file, "utf8"));
+    const marks = traceEvents
+      .filter((m) => m.name === "bench:start" || m.name === "bench:end")
+      .sort((a, b) => a.ts - b.ts);
+    assert.equal(marks.length, count * 2);
+    return Array.from({ length: count }, (_, i) => {
+      const start = marks[2 * i];
+      const end = marks[2 * i + 1];
+      assert(
+        start.name === "bench:start" &&
+          end.name === "bench:end" &&
+          start.pid === end.pid &&
+          start.tid === end.tid,
+      );
+      // Chromium trace thread timestamps are CPU microseconds, excluding idle frame waits.
+      const work = (end.tts - start.tts) / 1000;
+      assert(Number.isFinite(work) && work > 0, "Missing Chromium thread clock");
+      return work;
+    });
+  } finally {
+    rmSync(tmp, { recursive: true });
+  }
+}
+
+function percentile(samples: number[], p: number) {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const index = (sorted.length - 1) * p;
+  const low = sorted[Math.floor(index)];
+  return low + (sorted[Math.ceil(index)] - low) * (index % 1);
+}
+
+function summarize(label: string, samples: number[]) {
+  const q = Math.floor(samples.length / 4);
+  const first = percentile(samples.slice(0, q), 0.5);
+  const last = percentile(samples.slice(-q), 0.5);
+  if (q && last < first * 0.9)
+    console.warn(label, "still warming? Quarter medians (ms):", first, last);
+  return {
+    median: Number(percentile(samples, 0.5).toFixed(3)),
+    p95: Number(percentile(samples, 0.95).toFixed(3)),
+    min: Math.min(...samples),
+    max: Math.max(...samples),
+    samples: JSON.stringify(samples),
+  };
+}
+
 export function measure(
   key: string,
   size: number,
   warmup: number,
+  n: number,
   act: () => void,
   reset?: () => void,
 ) {
   evaluate("__flowBench.samples.length=0");
-  for (let i = 0; i < warmup + 20; i++) {
+  browser("profiler", "start", "--categories", "blink.user_timing");
+  for (let i = 0; i < warmup + n; i++) {
     evaluate(`__flowBench.arm("${key}",${size})`);
     act();
     wait(`__flowBench.samples.length===${i + 1}`);
@@ -74,21 +129,21 @@ export function measure(
     readings.every((s) => s.ms > 0 && s.path),
     JSON.stringify(readings),
   );
-  const samples = readings.slice(warmup).map((s) => s.ms);
-  const sorted = [...samples].sort((a, b) => a - b);
-  const n = sorted.length;
+  const kept = readings.slice(warmup);
+  const work = summarize(`${key} ${size} work`, threadTimes(warmup + n).slice(warmup));
   return {
     warmup,
     n,
-    median: Number(((sorted[n / 2 - 1] + sorted[n / 2]) / 2).toFixed(3)),
-    p95: sorted[Math.ceil(n * 0.95) - 1],
-    min: sorted[0],
-    max: sorted[n - 1],
-    samples: JSON.stringify(samples),
-    paths: readings
-      .slice(warmup)
-      .map((s) => s.path)
-      .join(","),
+    ...summarize(
+      `${key} ${size} total`,
+      kept.map((s) => s.ms),
+    ),
+    workMedian: work.median,
+    workP95: work.p95,
+    workMin: work.min,
+    workMax: work.max,
+    workSamples: work.samples,
+    paths: kept.map((s) => s.path).join(","),
   };
 }
 export function press(key: string) {
