@@ -1,5 +1,5 @@
 import { assertOutsideTransaction } from "../../../shared/drizzle-transaction.js";
-import type { ModelUsageOwner, ThreadUsageOwner } from "../../../shared/usage-owner.js";
+import type { ThreadUsageOwner } from "../../../shared/usage-owner.js";
 import { WEB_SEARCH_MILLICREDITS } from "./billing-config.js";
 import type { CreditLedger } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
@@ -15,9 +15,9 @@ export interface BillingUsagePolicy {
   ): Promise<((succeeded: boolean) => Promise<void>) | null>;
   canStartTurn(userId: string): Promise<boolean>;
   isSubscribed(userId: string): Promise<boolean>;
-  debit(owner: ModelUsageOwner & { usageEventId: string }, millicredits: string): Promise<void>;
+  debit(owner: ThreadUsageOwner & { usageEventId: string }, millicredits: string): Promise<void>;
   reserve(
-    owner: ModelUsageOwner & { usageEventId: string },
+    owner: ThreadUsageOwner & { usageEventId: string },
     estimate: bigint,
     signal?: AbortSignal,
   ): Promise<((millicredits: string) => Promise<void>) | null>;

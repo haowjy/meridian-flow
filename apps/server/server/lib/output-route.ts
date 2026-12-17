@@ -1,12 +1,6 @@
 import { isIP } from "node:net";
 import type { Readable } from "node:stream";
-import {
-  createOutputCommentInput,
-  PLAY_SESSION_STATE_BYTES,
-  type PlaySessionKind,
-  playSessionStatePayload,
-  roleplayTurnRequest,
-} from "@meridian/contracts/outputs";
+import { createOutputCommentInput } from "@meridian/contracts/outputs";
 import {
   assertBodySize,
   createError,
@@ -17,26 +11,18 @@ import {
   readBody,
   sendRedirect,
   setHeader,
-  setResponseStatus,
 } from "nitro/h3";
 import type { z } from "zod";
 import {
-  hashOutputToken,
   OUTPUT_COMMENT_ANCHOR_BYTES,
   OUTPUT_COMMENT_BODY_BYTES,
   outputNotFound,
-  playTokenPattern,
 } from "../domains/outputs/index.js";
 import { getApp } from "./app.js";
 import { attachmentDisposition } from "./attachment-disposition.js";
 import { requireAppUser, resolveAppUserFromRequest } from "./auth-gate.js";
 import { env } from "./env.js";
-import {
-  limitOutputCommentIp,
-  limitOutputCommentToken,
-  limitOutputPlay,
-  type PlayAction,
-} from "./rate-limit.js";
+import { limitOutputCommentIp, limitOutputCommentToken } from "./rate-limit.js";
 import { sharingId } from "./space-sharing-route.js";
 
 export async function authorOutputScope(event: H3Event) {
@@ -124,68 +110,6 @@ export async function postOutputComment(event: H3Event) {
       user ? { userId: user.userId, name: user.name ?? "" } : null,
     ),
   };
-}
-
-async function publicPlayScope(event: H3Event, kind: PlaySessionKind, action: PlayAction) {
-  const credential = readerCredential(event);
-  limitOutputPlay(action, "ip", readerClientIp(event) ?? "unknown");
-  const signedIn =
-    kind === "roleplay"
-      ? await requireAppUser(event, action === "turn" ? "spend" : undefined)
-      : await resolveAppUserFromRequest(event.req);
-  const userId = signedIn?.user.userId;
-  const { outputs } = signedIn?.app ?? (await getApp());
-  const published = await outputs.publication.resolve(credential);
-  if (published.target.kind !== kind) return outputNotFound();
-  if (published.token) limitOutputPlay(action, "output", published.token.id);
-  const token =
-    action !== "create" && kind === "web-game"
-      ? (event.req.headers.get("x-play-session-token") ?? undefined)
-      : undefined;
-  if (token && playTokenPattern.test(token))
-    limitOutputPlay(action, "player", hashOutputToken(token));
-  if (userId) limitOutputPlay(action, "player", userId);
-  return { outputs, published, player: { userId, token } };
-}
-
-export async function createPublicPlaySession(event: H3Event, kind: PlaySessionKind) {
-  const { outputs, published, player } = await publicPlayScope(event, kind, "create");
-  const result = await outputs.sessions.create(published, kind, player.userId);
-  setResponseStatus(event, 201);
-  return result;
-}
-
-export async function readPublicPlaySession(event: H3Event, kind: PlaySessionKind) {
-  const { outputs, published, player } = await publicPlayScope(event, kind, "read");
-  return {
-    session: await outputs.sessions.get(published, kind, sharingId(event, "sessionId"), player),
-  };
-}
-
-export async function savePublicWebGame(event: H3Event) {
-  const { outputs, published, player } = await publicPlayScope(event, "web-game", "write");
-  assertBodySize(event, PLAY_SESSION_STATE_BYTES * 6 + 4096);
-  const { state } = await outputBody(event, playSessionStatePayload);
-  return {
-    session: await outputs.sessions.saveGame(
-      published,
-      sharingId(event, "sessionId"),
-      player,
-      state,
-    ),
-  };
-}
-
-export async function runPublicRoleplayTurn(event: H3Event) {
-  const { outputs, published, player } = await publicPlayScope(event, "roleplay", "turn");
-  assertBodySize(event, 28 * 1024);
-  return outputs.roleplayTurn(
-    published,
-    sharingId(event, "sessionId"),
-    player.userId,
-    await outputBody(event, roleplayTurnRequest),
-    event.req.signal,
-  );
 }
 
 function sendVideoBundle(

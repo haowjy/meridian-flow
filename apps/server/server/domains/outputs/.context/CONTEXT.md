@@ -6,13 +6,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [publish](../publication.ts)
 - [snapshot inventory and content](../snapshot-builder.ts)
-- [player state](../interactive/play-sessions.ts)
-- [roleplay execution](../interactive/roleplay-runner.ts)
 - [video output](../video-bundle.ts)
 
 Output Target and Release rules live in
-[Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md)
-and [Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md).
+[Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md).
 
 ## Publish
 
@@ -35,7 +32,7 @@ publication; for browser-rendered outputs, copy the stored preview of images
 the browser cannot draw natively (e.g. HEIC, TIFF) so readers can render them,
 while downloadable bundles (`video-export`) copy the original bytes.
 
-## Reader and interactive clients
+## Reader clients
 
 Resolve relative item and asset links against the item's API URL, not the
 browser page. Copy a mounted item once, however often navigation lists it. Text
@@ -52,25 +49,6 @@ Treat frozen Markdown as untrusted: the asset route redirects (`302`, `private, 
 `Referrer-Policy: no-referrer`) to a signed object-store URL and does not sanitize Markdown
 rendered elsewhere. The reader uses the shared Markdown parser so escaped URL text doesn't turn
 back into a link.
-
-## Play Sessions
-
-The game manifest pins one release; include its ID in file requests to
-prevent mixing releases across a republish. Frozen filetype distinguishes
-code from a stored HTML attachment. Run game code in an iframe with
-`allow-scripts` but without `allow-same-origin`. Keep bearer links, session
-credentials and auth cookies in the host; the frame saves via a message bridge.
-
-A save stays pinned to its original release; compare IDs before loading it
-in a newer game. A Play Session credential never replaces the Output
-credential. Check session ownership and active access to the same target and
-kind on every request. An account deletion doesn't turn its session into a
-guest session.
-
-Roleplay reads only its pinned snapshot, even after republish; the runner checks
-that a turn can fit before charging, and has no Chat, Work, drafts or tools that
-change canon (billing in [billing](../../billing/.context/CONTEXT.md)). See the
-[turn lifecycle](state-machines.md).
 
 ## Video bundle
 

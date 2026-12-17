@@ -7,7 +7,7 @@ flowchart LR
   home["home<br/><small>Spaces list and invites</small>"]:::feature
   creation["creation<br/><small>the new-Space dialog</small>"]:::feature
   outputs["outputs<br/><small>publishing, releases, links, comments</small>"]:::feature
-  public-outputs["public-outputs<br/><small>reader, web game, roleplay, video</small>"]:::feature
+  public-outputs["public-outputs<br/><small>reader, video</small>"]:::feature
   import["import<br/><small>pick files, upload, follow the import</small>"]:::feature
   export["export<br/><small>the project ZIP dialog</small>"]:::feature
   account["account<br/><small>the account menu and settings</small>"]:::feature
@@ -77,7 +77,7 @@ Authoring and managing published Outputs for a Space (`/spaces/$projectId/output
 
 Public, unlisted, and invite-only consumption routes (`/o/$slugOrToken`, `/r/$token`).
 
-Web Games use a sandbox without same-origin authority. Bearer-token pages must not send referrers.
+Bearer-token pages must not send referrers.
 
 - Kind: feature
 - Paths: `apps/app/src/features/public-outputs`

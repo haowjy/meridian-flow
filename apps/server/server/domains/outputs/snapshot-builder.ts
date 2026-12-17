@@ -173,7 +173,6 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
             createdBy: actor,
             manifest: {
               ...captured.manifest,
-              entryPath: output.kind === "web-game" ? output.config.entryPath : undefined,
               documentVersions,
               excludedLinkCount,
             },

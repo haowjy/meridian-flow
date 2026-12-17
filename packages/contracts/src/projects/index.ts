@@ -38,8 +38,6 @@ export const PROJECT_TEMPLATES = {
   blank: [],
   world: ["characters", "places", "factions", "timeline", "rules"],
   blog: ["posts", "pages", "assets"],
-  "web-game": ["scenes", "app", "assets"],
-  roleplay: ["scenarios", "personas", "rules"],
   "video-series": ["episodes", "scripts", "storyboards", "assets"],
 } as const;
 

@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { PublicOutput } from "@meridian/contracts/outputs";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
-import { BookOpen, Download, FolderOpen, Menu, MessageSquare, RotateCcw, Rss } from "lucide-react";
+import { Download, Menu, MessageSquare, Rss } from "lucide-react";
 import { useEffect, useState } from "react";
 import { httpErrorStatus } from "@/client/api/http-client";
 import {
@@ -17,9 +17,7 @@ import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { ReadOnlyViewerFrame } from "@/features/project/context/viewers/ReadOnlyViewerFrame";
 import { EditorialReader } from "./EditorialReader";
-import { RoleplayPlayer } from "./RoleplayPlayer";
 import { VideoExportView } from "./VideoExportView";
-import { type GameSaveStatus, WebGamePlayer } from "./WebGamePlayer";
 
 type LoadState =
   | { status: "loading" }
@@ -45,16 +43,10 @@ export function PublicOutputRoute({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [openCommentsCount, setOpenCommentsCount] = useState(0);
-  const [filesOpen, setFilesOpen] = useState(false);
-  const [canonOpen, setCanonOpen] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
-  const [resetSignal, setResetSignal] = useState(0);
-  const [gameSaveStatus, setGameSaveStatus] = useState<GameSaveStatus>("idle");
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: "loading" });
-    setConfirmingReset(false);
     void getPublicOutput(slugOrToken, { signal: controller.signal })
       .then((data) => {
         setState({ status: "ready", data });
@@ -120,22 +112,19 @@ export function PublicOutputRoute({
   const publicOutput = state.data;
   const kind = publicOutput.output.kind;
   const isEditorial = kind === "review" || kind === "serial" || kind === "blog";
-  const hasSidebarNav = isEditorial || kind === "video-export";
 
   return (
     <main className="flex h-svh max-h-svh flex-col overflow-hidden bg-chrome">
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-chrome px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          {hasSidebarNav ? (
-            <IconButton
-              size="xs"
-              label={t`Contents`}
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden"
-            >
-              <Menu aria-hidden />
-            </IconButton>
-          ) : null}
+          <IconButton
+            size="xs"
+            label={t`Contents`}
+            onClick={() => setMobileNavOpen(true)}
+            className="lg:hidden"
+          >
+            <Menu aria-hidden />
+          </IconButton>
           <MeridianMark className="size-5 shrink-0 text-primary" />
           <span className="truncate text-sm font-semibold text-foreground">
             {publicOutput.output.title}
@@ -184,105 +173,6 @@ export function PublicOutputRoute({
               ) : null}
             </Button>
           ) : null}
-
-          {kind === "web-game" ? (
-            <>
-              {gameSaveStatus !== "idle" ? (
-                <span className="text-xs text-muted-foreground" role="status">
-                  {gameSaveStatus === "saving" ? (
-                    <Trans>Saving…</Trans>
-                  ) : gameSaveStatus === "saved" ? (
-                    <Trans>Saved</Trans>
-                  ) : (
-                    <Trans>Couldn't save</Trans>
-                  )}
-                </span>
-              ) : null}
-              {publicOutput.snapshot.navTree.length > 0 ? (
-                <Button type="button" size="xs" variant="quiet" onClick={() => setFilesOpen(true)}>
-                  <FolderOpen className="size-3.5" aria-hidden />
-                  <Trans>Files</Trans>
-                </Button>
-              ) : null}
-              {confirmingReset ? (
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="destructive"
-                    onClick={() => {
-                      setConfirmingReset(false);
-                      setResetSignal((n) => n + 1);
-                    }}
-                  >
-                    <Trans>Reset</Trans>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="quiet"
-                    onClick={() => setConfirmingReset(false)}
-                  >
-                    <Trans>Cancel</Trans>
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  onClick={() => setConfirmingReset(true)}
-                >
-                  <RotateCcw className="size-3.5" aria-hidden />
-                  <Trans>New game</Trans>
-                </Button>
-              )}
-            </>
-          ) : null}
-
-          {kind === "roleplay" && isSignedIn ? (
-            <>
-              {publicOutput.snapshot.navTree.length > 0 ? (
-                <Button type="button" size="xs" variant="quiet" onClick={() => setCanonOpen(true)}>
-                  <BookOpen className="size-3.5" aria-hidden />
-                  <Trans>Canon</Trans>
-                </Button>
-              ) : null}
-              {confirmingReset ? (
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="destructive"
-                    onClick={() => {
-                      setConfirmingReset(false);
-                      setResetSignal((n) => n + 1);
-                    }}
-                  >
-                    <Trans>Start new</Trans>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="quiet"
-                    onClick={() => setConfirmingReset(false)}
-                  >
-                    <Trans>Cancel</Trans>
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  onClick={() => setConfirmingReset(true)}
-                >
-                  <RotateCcw className="size-3.5" aria-hidden />
-                  <Trans>New session</Trans>
-                </Button>
-              )}
-            </>
-          ) : null}
         </div>
       </header>
 
@@ -298,24 +188,6 @@ export function PublicOutputRoute({
           commentsOpen={commentsOpen}
           onCommentsOpenChange={setCommentsOpen}
           onOpenCommentsCountChange={setOpenCommentsCount}
-        />
-      ) : kind === "web-game" ? (
-        <WebGamePlayer
-          slugOrToken={slugOrToken}
-          publicOutput={publicOutput}
-          filesOpen={filesOpen}
-          onFilesOpenChange={setFilesOpen}
-          resetSignal={resetSignal}
-          onSaveStatusChange={setGameSaveStatus}
-        />
-      ) : kind === "roleplay" ? (
-        <RoleplayPlayer
-          slugOrToken={slugOrToken}
-          publicOutput={publicOutput}
-          isSignedIn={isSignedIn}
-          canonOpen={canonOpen}
-          onCanonOpenChange={setCanonOpen}
-          resetSignal={resetSignal}
         />
       ) : (
         <VideoExportView
