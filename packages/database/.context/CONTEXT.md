@@ -32,16 +32,21 @@ matches `0000_baseline.sql` and `meta/0000_snapshot.json`:
   (`0000_baseline.sql` already contains their verbatim SQL), leaving `src/migrations/` as the
   single history so no stale shadow files linger after later migrations update functions or
   triggers.
-- After the freeze, immutability starts at merge to `main`: `pnpm check:migrations` verifies
-  via `git show origin/main:...` that `baseline.sha256` and every migration `.sql`, snapshot,
-  and journal entry already on `origin/main` is byte-for-byte untouched, checks journal
-  monotonicity and linear snapshot `prevId` links, verifies in-memory schema-to-snapshot parity
-  via `drizzle-kit/api`'s `generateDrizzleJson` (no TTY, no rename prompts), and lints branch
+- After the freeze, immutability starts at merge to `main`: `pnpm check:migrations` reads
+  `origin/main` via git (failing closed if `origin/main` is absent) and verifies that
+  `baseline.sha256` and every merged `.sql` and snapshot file are byte-for-byte unchanged,
+  and that `meta/_journal.json`'s leading entries (`0..N-1`) match `origin/main` structurally
+  while allowing new entries appended after them. It also checks journal monotonicity and
+  linear snapshot `prevId` links, verifies in-memory schema-to-snapshot parity via
+  `drizzle-kit/api`'s `generateDrizzleJson` (no TTY, no rename prompts), and lints branch
   migrations ahead of `origin/main` for row-loss and rename statements unless acknowledged
   inline with `-- migration-lint:allow <rule> <target> <reason>`.
 - `tools/dev/lib/migration-runner.db.test.ts` proves Postgres catalog parity between running
-  the migration chain and a fresh Drizzle schema install (ignoring `DEFERRABLE` flags that
-  Drizzle cannot express) and rejects unexpected overloaded functions in `public`.
+  the migration chain and a fresh Drizzle schema install across columns, enum labels and sort
+  order (`pg_enum`), indexes, and constraints (stripping `DEFERRABLE`/`INITIALLY DEFERRED`
+  flags that Drizzle cannot express); triggers, functions, and table options (`fillfactor`)
+  sit outside Drizzle's TS schema and are checked by the upgraded-vs-fresh catalog test plus
+  `assertNoUnexpectedFunctionOverloads`.
 
 ## Schema contracts
 

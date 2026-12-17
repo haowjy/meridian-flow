@@ -46,14 +46,19 @@ repository is in:
     rolling traffic, prefer expand/contract across PRs (add new + dual-write + backfill,
     switch reads, drop old later).
   - **Row-loss and breaking-change lint (branch migrations only):** `pnpm db:generate` and
-    `pnpm check:migrations` fail on `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN ... TYPE`,
-    `SET NOT NULL`, `ADD COLUMN ... NOT NULL` without a default, `RENAME TABLE`, and
-    `RENAME COLUMN`. When intentional on populated tables (or after expand/contract),
-    acknowledge each statement inline in `src/migrations/<tag>.sql`:
-    `-- migration-lint:allow <rule> <target> <reason>` (rules: `drop-table <table>`,
-    `drop-column <table>.<column>`, `alter-column-type <table>.<column>`,
-    `set-not-null <table>.<column>`, `add-column-not-null <table>.<column>`,
-    `rename-table <table>`, `rename-column <table>.<column>`).
+    `pnpm check:migrations` fail on `DROP TABLE`, `DROP COLUMN` (including `DROP <col>`
+    without `COLUMN`), `ALTER COLUMN ... TYPE`, `SET NOT NULL`, `ADD COLUMN ... NOT NULL`
+    without a default, `RENAME TABLE`, and `RENAME COLUMN`. When `pnpm db:generate` hits
+    this lint, it leaves the new `src/migrations/<tag>.sql` file on disk so you can edit it.
+    When the change is intentional on populated tables (or after expand/contract), add a
+    comment inside that migration file (at the top or above the statement) and re-run
+    `pnpm check:migrations`:
+    `-- migration-lint:allow <rule> <target> <reason>`
+    (for example: `-- migration-lint:allow drop-column users.avatar_url replaced by profile_image`;
+    rules: `drop-table <table>`, `drop-column <table>.<column>`,
+    `alter-column-type <table>.<column>`, `set-not-null <table>.<column>`,
+    `add-column-not-null <table>.<column>`, `rename-table <table>`,
+    `rename-column <table>.<column>`).
   - **How many migrations a PR adds:** one by default. If you generated several intermediate
     migrations while iterating on a branch, run `pnpm db:squash --name <slug>` before
     merging to collapse them into one (or `pnpm db:squash --name <slug> --combine` to
@@ -63,12 +68,17 @@ repository is in:
     ran an earlier version of a branch migration you edited or squashed).
 - **Parallel branches:** Pre-freeze, resolve conflicts in `src/schema/`, `src/functions/`,
   and `src/schema/sql/`, discard generated conflicts, and run `pnpm db:generate`.
-  Post-freeze, keep `origin/main`'s `src/migrations/` untouched, keep your `src/schema/`
-  changes, and regenerate (or replay) your branch's migration(s) after `origin/main`'s last
-  entry. Never hand-merge `meta/_journal.json` or snapshot files.
-- **One-time baseline freeze (at Fly staging's first live deploy):** Run `pnpm db:freeze`
-  and commit `src/migrations/baseline.sha256` plus the removal of `src/functions/` and
-  `src/schema/sql/` (`0000_baseline.sql` already contains them verbatim). Once frozen,
+  Post-freeze, keep your `src/schema/` changes, reset `src/migrations/` to `origin/main`
+  (`git checkout origin/main -- packages/database/src/migrations`), and regenerate your
+  branch migration with `pnpm db:generate --name <slug>`. If your branch also had custom
+  SQL or manual rename files, save their SQL first and replay your branch steps
+  (`db:generate`, `--custom`, `--manual`) in order on top of `origin/main`'s last entry.
+  Never hand-merge `meta/_journal.json` or snapshot files.
+- **One-time baseline freeze (at Fly staging's first live deploy):** Once the final
+  pre-freeze baseline is on `main`, the owner resets staging's pre-freeze database once,
+  runs `pnpm db:freeze`, commits `src/migrations/baseline.sha256` plus the removal of
+  `src/functions/` and `src/schema/sql/` (`0000_baseline.sql` already contains them
+  verbatim), merges that commit to `main`, and deploys the frozen image. Once frozen,
   every migration merged to `main` is immutable and deployable to both staging and
   production (`APP_ENV=production` refuses to migrate until `baseline.sha256` exists).
   Never run `pnpm db:reset` on another checkout or a deployment. See
