@@ -20,19 +20,15 @@ repaired or wiped. All pending migrations of one run commit in a single transact
 with their ledger rows, so a failed release leaves the previous schema intact for
 rollback; statements that cannot run inside a transaction are therefore forbidden.
 
-`src/migrations/baseline.sha256` is the one-time freeze switch (two standard `shasum -a 256`
-lines for `0000_baseline.sql` and `meta/0000_snapshot.json`; absent pre-freeze). When
+`src/migrations/baseline.sha256` records the one-time freeze of 2026-12-17 (two standard
+`shasum -a 256` lines for `0000_baseline.sql` and `meta/0000_snapshot.json`). When
 `APP_ENV=production`, `deploy-migrate` refuses to run until `baseline.sha256` is present and
 matches `0000_baseline.sql` and `meta/0000_snapshot.json`:
 
-- Before the freeze, `pnpm db:generate` deterministically rebuilds `0000_baseline.sql` from
-  `src/schema/sql/extensions.sql`, Drizzle DDL, `src/functions/*.sql`, and
-  `src/schema/sql/baseline.sql`.
-- `pnpm db:freeze` writes `baseline.sha256` and deletes `src/functions/` and `src/schema/sql/`
-  (`0000_baseline.sql` already contains their verbatim SQL), leaving `src/migrations/` as the
-  single history so no stale shadow files linger after later migrations update functions or
-  triggers.
-- After the freeze, immutability starts at merge to `main`: `pnpm check:migrations` reads
+- The freeze deleted the pre-freeze sources the baseline was generated from (extension,
+  function and trigger SQL); `0000_baseline.sql` holds them verbatim, so `src/migrations/` is the
+  only history and a later migration that replaces a function leaves no stale copy behind.
+- Immutability starts at merge to `main`: `pnpm check:migrations` reads
   `origin/main` via git (failing closed if `origin/main` is absent) and verifies that
   `baseline.sha256` and every merged `.sql` and snapshot file are byte-for-byte unchanged,
   and that `meta/_journal.json`'s leading entries (`0..N-1`) match `origin/main` structurally
@@ -67,7 +63,7 @@ matches `0000_baseline.sql` and `meta/0000_snapshot.json`:
 - Snapshots have no FK so import can seed rooms before placement. Owner
   deletion triggers clean them up. Persist fork counts on save so Changes
   does not load rooms to count them. Pack schema versions only at the DB
-  edge with the shared packer; bump the column default and regenerate.
+  edge with the shared packer; bump the column default and generate a migration.
 - A stored object needs a MIME type; text documents do not. Export picks an
   output format, not a guessed MIME type for a purported original binary.
 - Write descending index columns as `.desc().nullsFirst()`: Drizzle's bare `.desc()`

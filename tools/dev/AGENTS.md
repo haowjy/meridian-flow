@@ -16,7 +16,8 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
 - Derive database URLs through `applyDevEnvToProcess`; administer through
   `lib/dev-db.ts`. Never guess a mangled URL or fall back to shared data.
   Tests use owned databases with rollback or FK-ordered reset, not per-case
-  truncation. Change dev schema with `pnpm db:generate` then `pnpm db:reset`.
+  truncation. Change dev schema with `pnpm db:generate --name <slug>` then
+  `pnpm db:migrate` (`pnpm db:reset` only when re-running an edited branch migration).
 - The dev Postgres container is shared between checkouts. Test Compose
   changes under another project name and port. Within a major, only
   `pnpm dev:infra:upgrade` from merged main may replace the shared image.
