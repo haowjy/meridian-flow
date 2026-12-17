@@ -27,10 +27,6 @@ export { type AgentSourceSnapshot, compilePackage } from "./domain/compile-packa
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
 export { checkPackageUpdates } from "./domain/import/package-updates.js";
 export {
-  createMarketplaceCatalog,
-  type MarketplaceCatalog,
-} from "./domain/marketplace-catalog.js";
-export {
   createMarketplacePublisher,
   type MarketplacePublisher,
   type MarketplacePublishResult,
@@ -64,5 +60,4 @@ export type {
   AgentRevisionBinding,
   AgentRevisionStore,
 } from "./ports/agent-revision-store.js";
-export type { MarketplaceStore } from "./ports/marketplace-store.js";
 export { FetchBudgetError } from "./ports/package-fetcher.js";

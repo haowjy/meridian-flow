@@ -9,7 +9,6 @@ import type {
   MarketplaceVersion,
   PublishMarketplaceVersionInput,
   PublishMarketplaceVersionResult,
-  UpdateMarketplacePackageInput,
 } from "../ports/marketplace-store.js";
 
 type PackageRow = typeof marketplacePackages.$inferSelect;
@@ -95,23 +94,6 @@ async function loadVersionsByPackage(
 
 export function createDrizzleMarketplaceStore(database: Database): MarketplaceStore {
   return {
-    async listListed(): Promise<MarketplacePackageWithVersions[]> {
-      const rows = await database
-        .select()
-        .from(marketplacePackages)
-        .where(and(eq(marketplacePackages.listed, true), isNull(marketplacePackages.archivedAt)))
-        .orderBy(asc(marketplacePackages.sortOrder), asc(marketplacePackages.title));
-      const versions = await loadVersionsByPackage(
-        database,
-        rows.map((row) => row.id),
-        false,
-      );
-      return rows.map((row) => ({
-        ...toPackage(row),
-        versions: versions.get(row.id) ?? [],
-      }));
-    },
-
     async findBySlug(slug: string): Promise<MarketplacePackageWithVersions | undefined> {
       const [row] = await database
         .select()
@@ -290,52 +272,6 @@ export function createDrizzleMarketplaceStore(database: Database): MarketplaceSt
         if (error instanceof RollbackPublish) return error.result;
         throw error;
       }
-    },
-
-    async updatePackage(
-      slug: string,
-      patch: UpdateMarketplacePackageInput,
-    ): Promise<MarketplacePackageWithVersions | undefined> {
-      return database.transaction(async (tx) => {
-        const [existing] = await tx
-          .select()
-          .from(marketplacePackages)
-          .where(eq(marketplacePackages.slug, slug))
-          .limit(1);
-        if (!existing) return undefined;
-
-        let pkg = existing;
-        const updates = {
-          ...catalogUpdatePatch(patch),
-          ...(patch.archivedAt !== undefined && {
-            archivedAt: patch.archivedAt === null ? null : new Date(patch.archivedAt),
-          }),
-        };
-        if (Object.keys(updates).length > 0) {
-          const [updated] = await tx
-            .update(marketplacePackages)
-            .set({ ...updates, updatedAt: new Date() })
-            .where(eq(marketplacePackages.id, pkg.id))
-            .returning();
-          if (updated) pkg = updated;
-        }
-
-        if (patch.yankVersion !== undefined) {
-          await tx
-            .update(marketplacePackageVersions)
-            .set({ yankedAt: new Date() })
-            .where(
-              and(
-                eq(marketplacePackageVersions.packageId, pkg.id),
-                eq(marketplacePackageVersions.version, patch.yankVersion),
-                isNull(marketplacePackageVersions.yankedAt),
-              ),
-            );
-        }
-
-        const versions = await loadVersionsByPackage(tx, [pkg.id], true);
-        return { ...toPackage(pkg), versions: versions.get(pkg.id) ?? [] };
-      });
     },
   };
 }

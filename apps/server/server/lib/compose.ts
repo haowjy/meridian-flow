@@ -125,16 +125,13 @@ import {
   createDrizzleMarketplaceStore,
   createDrizzlePackageStore,
   createGithubPackageFetcher,
-  createMarketplaceCatalog,
   createMarketplacePublisher,
   createPackageLevels,
   createPackageSourceRouter,
   createPackageWorkspace,
   createStoredPackageFetcher,
   createWritingPackInstaller,
-  type MarketplaceCatalog,
   type MarketplacePublisher,
-  type MarketplaceStore,
   type PackageAction,
   type PackageStoreEvent,
   type PackageUpload,
@@ -422,11 +419,8 @@ export type AppServices = {
   };
   marketplace: {
     adminToken: string | undefined;
-    listCatalog: MarketplaceCatalog["listCatalog"];
-    getPackageDetail: MarketplaceCatalog["getPackageDetail"];
     publishTree: MarketplacePublisher["publishTree"];
     syncFromGithub: MarketplacePublisher["syncFromGithub"];
-    updatePackage: MarketplaceStore["updatePackage"];
     syncCurated(): Promise<SyncCuratedResult>;
   };
   eventSink: EventSink;
@@ -931,7 +925,6 @@ export async function createProductionApp(input: {
     store: packageStore,
     github: storedPackageFetcher,
   });
-  const marketplaceCatalog = createMarketplaceCatalog(marketplaceStore);
   const marketplacePublisher = createMarketplacePublisher({
     packageStore,
     marketplaceStore,
@@ -939,11 +932,8 @@ export async function createProductionApp(input: {
   });
   const marketplace: AppServices["marketplace"] = {
     adminToken: environment.FLOW_MARKETPLACE_ADMIN_TOKEN,
-    listCatalog: marketplaceCatalog.listCatalog,
-    getPackageDetail: marketplaceCatalog.getPackageDetail,
     publishTree: marketplacePublisher.publishTree,
     syncFromGithub: marketplacePublisher.syncFromGithub,
-    updatePackage: (slug, patch) => marketplaceStore.updatePackage(slug, patch),
     syncCurated: () =>
       syncCuratedPackages({
         entries: curatedMarketplaceEntries as readonly CuratedPackageEntry[],

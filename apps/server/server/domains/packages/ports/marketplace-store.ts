@@ -68,16 +68,8 @@ export type PublishMarketplaceVersionResult =
       message: string;
     };
 
-export type UpdateMarketplacePackageInput = Partial<MarketplaceCatalogFields> & {
-  archivedAt?: string | null;
-  yankVersion?: string;
-};
-
 export interface MarketplaceStore {
-  /** Listed, non-archived packages with their non-yanked versions. */
-  listListed(): Promise<MarketplacePackageWithVersions[]>;
-
-  /** Any package by slug, with every version (yanked included) for detail and admin views. */
+  /** Any package by slug, with every version (yanked included) for publish checks. */
   findBySlug(slug: string): Promise<MarketplacePackageWithVersions | undefined>;
 
   /** The non-archived package at this address, with its non-yanked versions. */
@@ -88,9 +80,4 @@ export interface MarketplaceStore {
 
   /** The same (slug, version, treeDigest) is a no-op; the same (slug, version) with another digest is a conflict. */
   publishVersion(input: PublishMarketplaceVersionInput): Promise<PublishMarketplaceVersionResult>;
-
-  updatePackage(
-    slug: string,
-    patch: UpdateMarketplacePackageInput,
-  ): Promise<MarketplacePackageWithVersions | undefined>;
 }

@@ -22,10 +22,8 @@ function createFakeMarketplaceStore(packages: FakePackage[] = []): MarketplaceSt
     throw new Error("not used by package-source-router");
   };
   return {
-    listListed: unused,
     findBySlug: unused,
     publishVersion: unused,
-    updatePackage: unused,
     async findByCanonicalId(canonicalId) {
       const pkg = packages.find((p) => p.canonicalId === canonicalId && !p.archived);
       if (!pkg) return undefined;
