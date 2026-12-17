@@ -49,6 +49,7 @@ export async function syncCuratedPackages(input: {
         },
         stop,
       );
+      if (stop.aborted) break;
 
       if (result.status === "published") {
         if (result.created) published.push(entry.slug);

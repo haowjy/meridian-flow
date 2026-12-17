@@ -120,8 +120,8 @@ const REPO_SHORTHAND = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
 export function normalizeImportUrl(raw: string): string {
   const trimmed = raw.trim();
-  if (REPO_SHORTHAND.test(trimmed)) return `https://github.com/${trimmed}`;
   if (/^(?:github\.com|packages\.meridian-flow\.com)\//i.test(trimmed)) return `https://${trimmed}`;
+  if (REPO_SHORTHAND.test(trimmed)) return `https://github.com/${trimmed}`;
   return trimmed;
 }
 
