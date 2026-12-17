@@ -3,7 +3,6 @@ import { createInMemoryMarketplaceStore } from "../adapters/in-memory-marketplac
 import { createInMemoryPackageStore } from "../adapters/in-memory-package-store.js";
 import {
   type FetchedTree,
-  type FetchRequest,
   PackageFetchError,
   type PackageFetcher,
 } from "../ports/package-fetcher.js";
@@ -46,7 +45,7 @@ function createGithubStub(overrides: Partial<PackageFetcher> = {}) {
 }
 
 describe("createPackageSourceRouter", () => {
-  it("serves a github.com/haowjy/x mirror without GitHub calls and picks highest semver on HEAD", async () => {
+  it("serves a github.com/haowjy/x mirror's tags from the catalog and delegates fetchTree to the GitHub fetcher", async () => {
     const marketplace = createInMemoryMarketplaceStore();
     const store = createInMemoryPackageStore();
     const github = createGithubStub();
@@ -101,18 +100,19 @@ describe("createPackageSourceRouter", () => {
     const headCommit = await router.resolveRef(url, "HEAD", budget);
     expect(headCommit).toBe(commit120);
 
-    const fetched = await router.fetchTree(
-      { url, revision: { commit: commit120, version: "1.2.0", path: "" } },
-      budget,
-    );
-    expect(Buffer.from(fetched.files["mars.toml"] as Uint8Array).toString("utf8")).toBe(
-      'name = "x"\nversion = "1.2.0"\n',
-    );
     expect(await router.latestFlowServedRevision(url)).toEqual({
       commit: commit120,
       version: "1.2.0",
     });
     expect(github.calls).toEqual([]);
+
+    // In production, `github` is the stored fetcher, which serves the mirrored commit from `package_source_trees`.
+    const fetched = await router.fetchTree(
+      { url, revision: { commit: commit120, version: "1.2.0", path: "" } },
+      budget,
+    );
+    expect(fetched.repo).toBe("stub/repo");
+    expect(github.calls.map((c) => c.method)).toEqual(["fetchTree"]);
   });
 
   it("delegates unmirrored GitHub URLs and returns undefined for latestFlowServedRevision", async () => {
@@ -242,63 +242,5 @@ describe("createPackageSourceRouter", () => {
       'version = "1.1.0"\n',
     );
     expect(github.calls).toEqual([]);
-  });
-
-  it("falls back to GitHub when a mirror's stored tree cannot be read", async () => {
-    const marketplace = createInMemoryMarketplaceStore();
-    const baseStore = createInMemoryPackageStore();
-    const brokenStore = {
-      ...baseStore,
-      async getTree(): Promise<never> {
-        throw new PackageFetchError("upstream", "corrupt stored archive");
-      },
-    };
-    const github = createGithubStub({
-      async fetchTree(request: FetchRequest): Promise<FetchedTree> {
-        return {
-          commit: request.revision.commit,
-          repo: "haowjy/broken-mirror",
-          version: request.revision.version,
-          path: "",
-          files: { "mars.toml": enc('name = "github-fallback"\n') },
-          dropped: [],
-        };
-      },
-    });
-    const router = createPackageSourceRouter({
-      marketplace,
-      store: brokenStore,
-      github: github.fetcher,
-    });
-    const budget = createFetchBudget();
-
-    const commit = "d".repeat(40);
-    await marketplace.publishVersion({
-      slug: "broken-mirror",
-      canonicalId: "github.com/haowjy/broken-mirror",
-      version: "1.0.0",
-      revision: commit,
-      treeDigest: "e".repeat(64),
-      itemsSummary: [],
-      catalog: {
-        title: "Broken Mirror",
-        summary: "Test fallback",
-        category: "writing",
-        authorName: "haowjy",
-      },
-    });
-
-    const fetched = await router.fetchTree(
-      {
-        url: "https://github.com/haowjy/broken-mirror",
-        revision: { commit, version: "1.0.0", path: "" },
-      },
-      budget,
-    );
-
-    expect(Buffer.from(fetched.files["mars.toml"] as Uint8Array).toString("utf8")).toBe(
-      'name = "github-fallback"\n',
-    );
-    expect(github.calls.map((c) => c.method)).toEqual(["fetchTree"]);
   });
 });

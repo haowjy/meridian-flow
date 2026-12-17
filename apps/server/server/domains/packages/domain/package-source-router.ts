@@ -1,7 +1,6 @@
 import type { MarketplaceStore, MarketplaceVersion } from "../ports/marketplace-store.js";
 import {
   type FetchBudget,
-  FetchBudgetError,
   type FetchedTree,
   type FetchRequest,
   PackageFetchError,
@@ -71,34 +70,27 @@ export function createPackageSourceRouter({
     async fetchTree(request: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
       const parsed = parsePackageSource(request.url);
       budget.checkTime();
-      if (request.revision.path === "") {
-        try {
-          const treeDigest = await marketplace.findVersionTreeDigest(
-            parsed.canonical,
-            request.revision.commit,
-          );
-          const stored = treeDigest ? await store.getTree(treeDigest, budget) : undefined;
-          if (stored) {
-            return {
-              commit: request.revision.commit,
-              repo: parsed.kind === "github" ? `${parsed.owner}/${parsed.repo}` : parsed.canonical,
-              version: request.revision.version,
-              path: "",
-              files: stored.filesMap,
-              dropped: stored.dropped,
-            };
-          }
-        } catch (error) {
-          // A mirror that can't be read falls back to GitHub, which reports its own store failure.
-          if (parsed.kind !== "github" || error instanceof FetchBudgetError) throw error;
-        }
-      }
       if (parsed.kind === "github") return github.fetchTree(request, budget);
       if (request.revision.path !== "") {
         throw new PackageFetchError(
           "path-not-found",
           `Subpaths are not supported for ${parsed.canonical}`,
         );
+      }
+      const treeDigest = await marketplace.findVersionTreeDigest(
+        parsed.canonical,
+        request.revision.commit,
+      );
+      const stored = treeDigest ? await store.getTree(treeDigest, budget) : undefined;
+      if (stored) {
+        return {
+          commit: request.revision.commit,
+          repo: parsed.canonical,
+          version: request.revision.version,
+          path: "",
+          files: stored.filesMap,
+          dropped: stored.dropped,
+        };
       }
       throw new PackageFetchError(
         "not-found",
