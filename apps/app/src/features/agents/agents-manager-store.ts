@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
-import type {
-  AgentsLevel,
-  ImportCommandRequest,
-  ImportPackageResponse,
-  InspectImportRequest,
-  InspectImportResponse,
+import {
+  type AgentsLevel,
+  agentFilePath,
+  type ImportCommandRequest,
+  type ImportPackageResponse,
+  type InspectImportRequest,
+  type InspectImportResponse,
 } from "@meridian/contracts/agents";
 import { useSyncExternalStore } from "react";
 import { inspectAgentImport } from "@/client/api/agents-api";
@@ -379,34 +380,25 @@ export async function runAgentImport(
           slug: item.name,
           name: item.name,
           description: item.description,
-          path:
-            item.kind === "agent"
-              ? `${folder}agents/${item.name}.md`
-              : `${folder}skills/${item.name}/SKILL.md`,
+          path: agentFilePath(folder, item.kind, item.name),
         })),
       },
-      ...dependencies.map((dep) => {
-        const depFolder = `packages/${dep.name}/`;
-        return {
-          folder: depFolder,
-          title: dep.title,
-          url: dep.url ?? null,
-          version: dep.version ?? null,
-          commit: "",
-          chosen: false,
-          requiredBy: [review.title],
-          items: dep.items.map((item) => ({
-            kind: item.kind,
-            slug: item.name,
-            name: item.name,
-            description: item.description,
-            path:
-              item.kind === "agent"
-                ? `${depFolder}agents/${item.name}.md`
-                : `${depFolder}skills/${item.name}/SKILL.md`,
-          })),
-        };
-      }),
+      ...dependencies.map((dep) => ({
+        folder: dep.folder,
+        title: dep.title,
+        url: dep.url ?? null,
+        version: dep.version ?? null,
+        commit: "",
+        chosen: false,
+        requiredBy: [folder],
+        items: dep.items.map((item) => ({
+          kind: item.kind,
+          slug: item.name,
+          name: item.name,
+          description: item.description,
+          path: agentFilePath(dep.folder, item.kind, item.name),
+        })),
+      })),
     ],
   };
   const record = await submit(

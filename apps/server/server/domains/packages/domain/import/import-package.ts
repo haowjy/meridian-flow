@@ -11,7 +11,6 @@ import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/packa
 import { losesRestriction } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { type PackageAction, packageInverse } from "../package-inverse.js";
-import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
 import type { BaselineLoader } from "./import-baseline.js";
@@ -106,11 +105,11 @@ export function createPackageImporter(deps: {
           dropped,
           dependencies,
           summary: {
-            folder: folderOf(root.folderName),
+            folder: root.folder,
             dependencies: dependencies
               .filter(({ record }) => !target.held.has(record.name))
-              .map(({ record, title, items }) => ({
-                name: record.name,
+              .map(({ folder, record, title, items }) => ({
+                folder,
                 title,
                 ...(record.taken.url ? { url: record.taken.url } : {}),
                 ...(record.taken.version ? { version: record.taken.version } : {}),
@@ -132,7 +131,7 @@ export function createPackageImporter(deps: {
           : space && canEditSpace
             ? (await planAt(space)).summary
             : undefined;
-      const files = { ...live.byFolder.get(root.folderName)?.files };
+      const files = { ...live.byFolder.get(root.folder)?.files };
       for (const [path, { target }] of Object.entries(root.files)) {
         const file = path.slice(root.folder.length);
         if (target === undefined) delete files[file];

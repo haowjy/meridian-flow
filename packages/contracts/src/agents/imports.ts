@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentPackageOf } from "./location.js";
 import {
   agentFindingSchema,
   agentsLevelSchema,
@@ -93,7 +94,7 @@ const itemSchema = z.object({
   sourcePath: z.string(),
 });
 const dependencySchema = z.object({
-  name: z.string(),
+  folder: z.string(),
   title: z.string(),
   url: z.string().optional(),
   version: z.string().optional(),
@@ -195,7 +196,7 @@ export const updateImportRequestSchema = z
   .strictObject({
     level: agentsLevelSchema,
     projectId: agentsProjectIdSchema.optional(),
-    folder: z.string().regex(/^packages\/[^/]+\/$/),
+    folder: z.string().refine((folder) => agentPackageOf(folder)?.folder === folder),
   })
   .refine(({ level, projectId }) => level !== "project" || projectId !== undefined, {
     path: ["projectId"],

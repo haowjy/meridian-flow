@@ -33,7 +33,6 @@ import {
 } from "./package-inverse.js";
 import {
   agentsOf,
-  folderOf,
   type LivePackageLevel,
   type PackageLevel,
   type PackageLevels,
@@ -114,7 +113,7 @@ function orderedFindings(findings: readonly PackageDiagnostic[]): PackageDiagnos
 function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackage> {
   const packages = new Map<string, CompiledPackage>();
   if (level?.root) packages.set("", level.root);
-  for (const item of level?.imports ?? []) packages.set(folderOf(item.name), item.package);
+  for (const item of level?.imports ?? []) packages.set(item.folder, item.package);
   return packages;
 }
 
@@ -328,7 +327,7 @@ export function createPackageSaver(input: {
           const saved = save?.packageRevisionId ? save : undefined;
           const liveRecord = pkg?.importRecord;
           const owner = liveRecord && imports.get(liveRecord.name);
-          const owns = owner && folderOf(owner.folderName) === folder;
+          const owns = owner && owner.folder === folder;
           const [savedPackage, baseline] = await Promise.all([
             savedPackageOf(saved),
             load(liveRecord?.taken.baseline),
@@ -372,7 +371,10 @@ export function createPackageSaver(input: {
                   commit: record.taken.commit,
                   chosen: chosenImport(record),
                   ...(record.upload ? { uploadName: record.upload.name } : {}),
-                  requiredBy: requiredBy.get(record.name) ?? [],
+                  requiredBy: (requiredBy.get(record.name) ?? []).flatMap((name) => {
+                    const parent = imports.get(name);
+                    return parent ? [parent.folder] : [];
+                  }),
                   deleted: baseline
                     ? Object.keys(baseline)
                         .filter(
@@ -546,9 +548,7 @@ export function createPackageSaver(input: {
       ]);
       const split = splitLevel(level, live);
       const source =
-        folder === ""
-          ? split.root
-          : split.imports.find(({ name }) => folderOf(name) === folder)?.source;
+        folder === "" ? split.root : split.imports.find((entry) => entry.folder === folder)?.source;
       const pkg = source ? levels.compile(source) : undefined;
       const saved = await savedPackageOf(saves.find((save) => save.folder === folder));
       const target =

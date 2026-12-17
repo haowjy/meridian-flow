@@ -1,3 +1,4 @@
+import { agentFilePath } from "@meridian/contracts/agents";
 import {
   type AgentFields,
   type Check,
@@ -45,8 +46,8 @@ const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
 
 export const MANIFEST_PATH = "mars.toml";
-export const agentPath = (slug: string): `agents/${string}.md` => `agents/${slug}.md`;
-export const skillPath = (slug: string): `skills/${string}/SKILL.md` => `skills/${slug}/SKILL.md`;
+export const agentPath = (slug: string) => agentFilePath("", "agent", slug);
+export const skillPath = (slug: string) => agentFilePath("", "skill", slug);
 export const agentSlugOf = (path: string): string | undefined => AGENT_PATH.exec(path)?.[1];
 export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec(path)?.[1];
 

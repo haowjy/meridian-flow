@@ -5,6 +5,7 @@ import {
   type AgentFiles,
   type AgentSelection,
   type AgentsLevel,
+  agentPackageOf,
   type ResolvedAgentConfiguration,
   type RetainedSkillReference,
   sameAgent,
@@ -566,13 +567,12 @@ export function createBoundAgentCatalog(
     },
 
     async savedFile(userId, { projectId, level, path }) {
-      const folder = /^packages\/[^/]+\//.exec(path)?.[0] ?? "";
+      const { folder, file } = agentPackageOf(path) ?? { folder: "", file: path };
       const owner = levels.ownerOf(level, userId, projectId);
       const save = owner && (await store.readSaved(owner)).find((row) => row.folder === folder);
       const pkg = save?.packageRevisionId
         ? await levels.savedPackage(save.packageRevisionId)
         : undefined;
-      const file = path.slice(folder.length);
       return pkg && Object.hasOwn(pkg.files, file) ? pkg.files[file] : undefined;
     },
 

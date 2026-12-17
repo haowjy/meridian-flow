@@ -549,7 +549,7 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
 const userReview = await reviewDeps(source("c"), "empty-project");
 assert.deepEqual(userReview.dependencies, [
   {
-    name: "spare",
+    folder: "packages/spare/",
     title: "spare",
     url: "github.com/example/spare",
     items: [{ kind: "skill", name: "third", description: "Use third." }],
@@ -583,7 +583,7 @@ const firstDeps = await depsImport("a");
 assert.equal(firstDeps.status, "imported");
 assert.deepEqual(firstDeps.review.dependencies, [
   {
-    name: "base",
+    folder: "packages/base/",
     title: "base",
     url: "github.com/example/base",
     version: "v2.0.0",
@@ -612,8 +612,8 @@ assert.equal((await projectFiles())[`packages/base/${two}`], skill("two"));
 assert.ok(requests.every((url) => !url.includes("/example/a/")));
 const statuses = (await catalog.files(userId, { projectId: "dependencies" })).packages;
 assert.deepEqual(statuses.find(({ folder }) => folder === "packages/base/")?.import?.requiredBy, [
-  "a",
-  "b",
+  "packages/a/",
+  "packages/b/",
 ]);
 assert.equal(statuses.find(({ folder }) => folder === "packages/base/")?.import?.chosen, false);
 assert.equal(statuses.filter(({ import: item }) => item?.title === "base").length, 1);
@@ -1074,8 +1074,8 @@ assert.deepEqual(sharedUpdate.packages.map(({ folder }) => folder).sort(), [
 const sharedRecord = await recordAt("packages/shared/");
 assert.equal(sharedRecord.taken.commit, latest);
 assert.deepEqual((await packageStatus("packages/shared/"))?.import?.requiredBy, [
-  "requester-a",
-  "requester-b",
+  "packages/requester-a/",
+  "packages/requester-b/",
 ]);
 assert.equal((await read())["packages/old-dep/import.toml"], undefined);
 assert.equal((await read())["packages/old-dep/README.md"], "Writer's notes");

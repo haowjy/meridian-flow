@@ -93,7 +93,9 @@ stateDiagram-v2
 
 Closing cancels inspection, not a journaled Import. Local review stages the ZIP
 under the account and byte digest. The review chooses an existing copy when the
-preferred level is empty; switching levels uses the plans already in the review.
+preferred level is empty; switching levels uses the plans already in the review. The optimistic rail uses
+the planned folders, not display names: an occupied path can change the
+destination without changing a package title.
 Updating an existing copy through Import writes and publishes the same scoped paths as Update.
 
 ## Definition Properties

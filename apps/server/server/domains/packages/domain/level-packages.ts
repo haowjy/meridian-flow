@@ -1,17 +1,15 @@
-import type { AgentsLevel } from "@meridian/contracts/agents";
+import { type AgentsLevel, agentPackageOf } from "@meridian/contracts/agents";
 import type { LevelFiles } from "../ports/agent-level-files.js";
 import { type AgentSourceSnapshot, isPackagePath } from "./compile-package.js";
 import { MANIFEST_PATH } from "./mars.js";
 import type { SkillFiles } from "./types.js";
-
-export const PACKAGES_DIR = "packages/";
 
 export const defaultManifest = (level: AgentsLevel): string =>
   `[package]\nname = "${level}"\nversion = "0.0.0"\nschema = 1\n`;
 
 export interface LevelPackages {
   root: AgentSourceSnapshot | null;
-  imports: Array<{ name: string; source: AgentSourceSnapshot }>;
+  imports: Array<{ folder: string; source: AgentSourceSnapshot }>;
 }
 
 export function splitLevel(level: AgentsLevel, read: LevelFiles): LevelPackages {
@@ -22,17 +20,16 @@ export function splitLevel(level: AgentsLevel, read: LevelFiles): LevelPackages 
     path: string,
     put: (files: SkillFiles, problems: Record<string, string>, rest: string) => void,
   ) => {
-    if (!path.startsWith(PACKAGES_DIR)) return put(rootFiles, rootProblems, path);
-    const inside = path.slice(PACKAGES_DIR.length);
-    const slash = inside.indexOf("/");
-    if (slash <= 0) return;
-    const name = inside.slice(0, slash);
-    const entry = imports.get(name) ?? {
+    const pkg = agentPackageOf(path);
+    if (!pkg) return put(rootFiles, rootProblems, path);
+    const { folder, file } = pkg;
+    if (!file) return;
+    const entry = imports.get(folder) ?? {
       files: Object.create(null),
       problems: Object.create(null),
     };
-    imports.set(name, entry);
-    put(entry.files, entry.problems, inside.slice(slash + 1));
+    imports.set(folder, entry);
+    put(entry.files, entry.problems, file);
   };
   for (const [path, text] of Object.entries(read.files)) {
     place(path, (files, _problems, rest) => {
@@ -52,9 +49,9 @@ export function splitLevel(level: AgentsLevel, read: LevelFiles): LevelPackages 
     root: rootPresent ? { coordinate: level, files: rootFiles, problems: rootProblems } : null,
     imports: [...imports]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([name, { files, problems }]) => ({
-        name,
-        source: { coordinate: `${level}/${PACKAGES_DIR}${name}`, files, problems },
+      .map(([folder, { files, problems }]) => ({
+        folder,
+        source: { coordinate: `${level}/${folder.slice(0, -1)}`, files, problems },
       })),
   };
 }
