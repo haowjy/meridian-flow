@@ -1,6 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { ONBOARDING_OPEN_PROMPT, onboardingTemplateFor } from "@meridian/contracts/protocol";
-import { type AskAnswer, NO_OVERRIDES } from "@meridian/contracts/threads";
+import { type AskAnswer, NO_OVERRIDES, type QuestionAnswer } from "@meridian/contracts/threads";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { UploadCloud } from "lucide-react";
@@ -27,7 +27,12 @@ import { MeridianMark } from "@/components/app/MeridianMark";
 import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { AskReceiptView } from "@/features/chat/ask/AskReceipt";
-import { AskBar, AskTakeover, type QuestionDraft } from "@/features/chat/ask/AskTakeover";
+import {
+  AskBar,
+  AskTakeover,
+  type QuestionDraft,
+  type QuestionEntry,
+} from "@/features/chat/ask/AskTakeover";
 import { ChatColumn } from "@/features/chat/ChatColumn";
 import { ChatSurface, useChatSurfaceBottomInset } from "@/features/chat/ChatSurface";
 import { Composer } from "@/features/chat/composer";
@@ -104,24 +109,75 @@ export function WelcomeView() {
     [accountId],
   );
 
+  // Changing an earlier answer returns the writer to where they were, not through every later question
+  const changingRef = useRef<{ index: number; returnTo: number; from: WelcomeDraftState } | null>(
+    null,
+  );
+
+  const finishQuestions = useCallback(
+    (current: WelcomeDraftState, draft: QuestionDraft, answers: readonly QuestionAnswer[]) => {
+      const underway = isUnderwayAnswer(answers);
+      const settledUploads =
+        current.stage === "idea" && isUnderwayAnswer(current.answers) && underway;
+      return {
+        ...current,
+        draft,
+        answers,
+        stage: underway && !settledUploads ? ("upload" as const) : ("idea" as const),
+      };
+    },
+    [],
+  );
+
   const handleDraftChange = useCallback(
     (nextDraft: QuestionDraft) => {
+      const changing = changingRef.current;
+      if (changing && nextDraft.step !== changing.index) {
+        changingRef.current = null;
+        if (nextDraft.step > changing.index) {
+          if (changing.returnTo >= QUESTION_COUNT) {
+            const answers = nextDraft.entries.map(entryAnswer);
+            updateState(() =>
+              finishQuestions(changing.from, { ...nextDraft, step: QUESTION_COUNT - 1 }, answers),
+            );
+            return;
+          }
+          updateState((current) => ({
+            ...current,
+            draft: { ...nextDraft, step: Math.max(nextDraft.step, changing.returnTo) },
+          }));
+          return;
+        }
+      }
       updateState((current) => ({ ...current, draft: nextDraft }));
     },
-    [updateState],
+    [finishQuestions, updateState],
   );
 
   const handleAskAnswer = useCallback(
     (answer: AskAnswer, sent?: QuestionDraft) => {
       if (answer.kind !== "answers") return;
-      const underway = isUnderwayAnswer(answer.answers);
+      const from = changingRef.current?.from;
+      changingRef.current = null;
       setMinimized(false);
-      updateState((current) => ({
-        ...current,
-        draft: sent ?? current.draft,
-        answers: answer.answers,
-        stage: underway ? "upload" : "idea",
-      }));
+      updateState((current) =>
+        finishQuestions(from ?? current, sent ?? current.draft, answer.answers),
+      );
+    },
+    [finishQuestions, updateState],
+  );
+
+  const handleChangeAnswer = useCallback(
+    (index: number) => {
+      setMinimized(false);
+      updateState((current) => {
+        changingRef.current = {
+          index,
+          returnTo: current.stage === "questions" ? current.draft.step : QUESTION_COUNT,
+          from: current,
+        };
+        return { ...current, stage: "questions", draft: { ...current.draft, step: index } };
+      });
     },
     [updateState],
   );
@@ -298,12 +354,21 @@ export function WelcomeView() {
               onRemoveUpload={handleRemoveUpload}
               onUploadContinue={handleUploadContinue}
               onReopenUploads={handleReopenUploads}
+              onChangeAnswer={handleChangeAnswer}
             />
           </ChatSurface>
         </div>
       </main>
     </div>
   );
+}
+
+const QUESTION_COUNT = WELCOME_OPEN_ASK.ask.payload.questions.length;
+
+function entryAnswer(entry: QuestionEntry): QuestionAnswer {
+  if (entry.choice) return entry.choice;
+  const words = entry.words.trim();
+  return words ? { kind: "text", text: words } : { kind: "skipped" };
 }
 
 function WelcomeTranscript({
@@ -319,6 +384,7 @@ function WelcomeTranscript({
   onRemoveUpload,
   onUploadContinue,
   onReopenUploads,
+  onChangeAnswer,
 }: {
   state: WelcomeDraftState;
   minimized: boolean;
@@ -332,6 +398,7 @@ function WelcomeTranscript({
   onRemoveUpload: (id: string) => void;
   onUploadContinue: () => void;
   onReopenUploads: () => void;
+  onChangeAnswer: (index: number) => void;
 }) {
   const bottomInset = useChatSurfaceBottomInset();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -357,6 +424,27 @@ function WelcomeTranscript({
             </Markdown>
           </div>
 
+          {state.stage === "questions" && state.draft.step > 0 ? (
+            <AskReceiptView
+              key={`answered-${state.draft.step}`}
+              defaultOpen
+              onChange={onChangeAnswer}
+              receipt={{
+                ask: {
+                  ...WELCOME_OPEN_ASK.ask,
+                  payload: {
+                    questions: WELCOME_OPEN_ASK.ask.payload.questions.slice(0, state.draft.step),
+                  },
+                },
+                resolution: {
+                  kind: "answers",
+                  answers: state.draft.entries.slice(0, state.draft.step).map(entryAnswer),
+                },
+                pending: false,
+              }}
+            />
+          ) : null}
+
           {state.stage === "questions" ? (
             minimized ? (
               <AskBar
@@ -379,6 +467,8 @@ function WelcomeTranscript({
             )
           ) : state.answers ? (
             <AskReceiptView
+              defaultOpen
+              onChange={onChangeAnswer}
               receipt={{
                 ask: WELCOME_OPEN_ASK.ask,
                 resolution: { kind: "answers", answers: [...state.answers] },

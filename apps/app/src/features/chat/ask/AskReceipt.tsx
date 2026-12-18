@@ -4,6 +4,7 @@ import type { AskReceipt as AskReceiptFacts } from "@meridian/thread-client";
 import { MessageCircleQuestion } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useAskReceipt } from "@/client/stores";
+import { Button } from "@/components/ui/button";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
 
@@ -13,10 +14,25 @@ export function AskReceipt({ threadId, turnId }: { threadId: string; turnId: str
   return <AskReceiptView receipt={receipt} />;
 }
 
-export function AskReceiptView({ receipt }: { receipt: AskReceiptFacts }) {
+export function AskReceiptView({
+  receipt,
+  defaultOpen = false,
+  onChange,
+}: {
+  receipt: AskReceiptFacts;
+  defaultOpen?: boolean;
+  onChange?: (index: number) => void;
+}) {
   const { ask } = receipt;
-  if (ask.payload.questions.length > 1)
-    return <QuestionsReceipt receipt={receipt} questions={ask.payload.questions} />;
+  if (ask.payload.questions.length > 1 || onChange)
+    return (
+      <QuestionsReceipt
+        receipt={receipt}
+        questions={ask.payload.questions}
+        defaultOpen={defaultOpen}
+        onChange={onChange}
+      />
+    );
   return (
     <ReceiptLine receipt={receipt}>
       <span className="flex min-w-0 flex-col gap-0.5">
@@ -65,11 +81,15 @@ function Sending({ pending }: { pending: boolean }) {
 function QuestionsReceipt({
   receipt,
   questions,
+  defaultOpen,
+  onChange,
 }: {
   receipt: AskReceiptFacts;
   questions: QuestionAskPayload["questions"];
+  defaultOpen: boolean;
+  onChange?: (index: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const count = questions.length;
   const panelId = useId();
   const { resolution, pending } = receipt;
@@ -101,13 +121,27 @@ function QuestionsReceipt({
           className="mt-[var(--chat-space-inline)] flex flex-col gap-[var(--chat-space-inline)] pl-4"
         >
           {questions.map((item, index) => (
-            <li key={index}>
-              <span className="text-muted-foreground">{item.question}</span>
-              {answers?.[index] ? (
-                <>
-                  {" "}
-                  <Answer pending={pending}>{questionAnswerText(answers[index])}</Answer>
-                </>
+            <li key={index} className="group/answer flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0">
+                <span className="text-muted-foreground">{item.question}</span>
+                {answers?.[index] ? (
+                  <>
+                    {" "}
+                    <Answer pending={pending}>{questionAnswerText(answers[index])}</Answer>
+                  </>
+                ) : null}
+              </span>
+              {onChange ? (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="xs"
+                  className="ml-auto shrink-0"
+                  onClick={() => onChange(index)}
+                  aria-label={t`Change answer: ${item.question}`}
+                >
+                  {t`Change`}
+                </Button>
               ) : null}
             </li>
           ))}
