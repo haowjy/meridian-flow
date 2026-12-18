@@ -67,7 +67,7 @@ export function unpackCollabSchemaVersion(packed: number): CollabSchemaVersion {
   };
 }
 
-export function cmpMajorMinor(a: CollabSchemaVersion, b: CollabSchemaVersion): number {
+function cmpMajorMinor(a: CollabSchemaVersion, b: CollabSchemaVersion): number {
   return a.major - b.major || a.minor - b.minor;
 }
 

@@ -329,7 +329,7 @@ export function writeText(
 }
 
 /** Rewrites `doc` to `inline` with the smallest text splice, so concurrent edits elsewhere in it still merge. */
-export function spliceInline(doc: LoroDoc, inline: readonly InlineItem[], rules: TextRules): void {
+function spliceInline(doc: LoroDoc, inline: readonly InlineItem[], rules: TextRules): void {
   const target = wantedUnits(inline);
   const shown = shownUnits(doc, rules.rule, rules.shape);
   const splice = spliceOf(
