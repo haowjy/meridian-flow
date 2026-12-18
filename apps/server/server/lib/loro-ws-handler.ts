@@ -71,7 +71,6 @@ type LoroGatewayServices = {
   documents: {
     roomRemoval(documentId: DocumentId): Promise<{ documentId: DocumentId } | null>;
     schemaVersion(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
-    upgradeSchema(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
     onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
   };
   eventSink: EventSink;
@@ -226,7 +225,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
           : LORO_JOIN_ERROR.PERMISSION_DENIED,
       );
     }
-    const stored = await services.documents.upgradeSchema(documentId);
+    const stored = await services.documents.schemaVersion(documentId);
     if (stored && !serverServesHead(stored, COLLAB_SCHEMA_VERSION))
       throw new JoinRefused(LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE);
     if (stored && !headAdmitsClient(clientSchema, stored))

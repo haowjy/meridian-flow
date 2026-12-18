@@ -47,7 +47,7 @@ const CONNECTED_APP_INSTRUCTION = [
 // Only add static or session-lifetime data (and certify any new field in
 // CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS in context-builder.test.ts). Anything dynamic
 // (live state, timestamps, per-turn changes) belongs in appended <system_update> turns,
-// tool results, or loaded skills.
+// tool results, or invoked skills.
 export function assembleComposedSystemPrompt(input: AssembleComposedSystemPromptInput): string {
   const connectedApp = input.surface === "connectedApp";
   return [
@@ -62,7 +62,7 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
     RUNTIME_URI_SYSTEM_INSTRUCTION,
     DOCUMENT_DIALECT_CORE_INSTRUCTION,
     input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
-    inventorySection("# Skills", input.availableSkills, "Load one with the `skill` tool."),
+    inventorySection("# Skills", input.availableSkills, "Invoke one with the `skill` tool."),
     inventorySection(
       "# Subagents",
       input.namedSubagents,
