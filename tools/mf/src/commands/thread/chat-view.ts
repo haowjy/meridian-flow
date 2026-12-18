@@ -585,6 +585,8 @@ function answerLine(answer: QuestionAnswer): string {
   switch (answer.kind) {
     case "option":
       return answer.label;
+    case "options":
+      return (answer.text ? [...answer.labels, oneLine(answer.text)] : answer.labels).join(", ");
     case "text":
       return `text: ${oneLine(answer.text)}`;
     case "skipped":
@@ -596,8 +598,8 @@ function openAskLines(ask: OpenAsk["ask"]): string[] {
   const { questions } = ask.payload;
   return [
     `  open question ${ask.id}: ${questions.length} question${questions.length === 1 ? "" : "s"}`,
-    ...questions.flatMap(({ question, options }, index) => [
-      `    ${index + 1}. ${oneLine(question)}`,
+    ...questions.flatMap(({ question, options, multiSelect }, index) => [
+      `    ${index + 1}. ${oneLine(question)}${multiSelect ? " (multi-select)" : ""}`,
       ...options.map(
         (option) =>
           `      - ${option.label}${option.recommended ? " (recommended)" : ""}${option.description ? `: ${oneLine(option.description)}` : ""}`,

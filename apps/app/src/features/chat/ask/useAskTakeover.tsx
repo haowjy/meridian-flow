@@ -204,7 +204,10 @@ function unsettledWords(draft: QuestionDraft, ask: ThreadAsk | undefined): strin
     .flatMap((entry, index) => {
       const words = entry.words.trim();
       const kept = outcome[index];
-      return words && !(kept?.kind === "text" && kept.text === words) ? [words] : [];
+      const saved =
+        (kept?.kind === "text" && kept.text === words) ||
+        (kept?.kind === "options" && kept.text === words);
+      return words && !saved ? [words] : [];
     })
     .join("\n");
 }

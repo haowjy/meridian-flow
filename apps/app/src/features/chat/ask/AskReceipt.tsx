@@ -116,7 +116,7 @@ function QuestionsReceipt({
 function outcomeSummary(answers: readonly QuestionAnswer[]): string {
   const count = (kinds: QuestionAnswer["kind"][]) =>
     answers.filter((answer) => kinds.includes(answer.kind)).length;
-  const answered = count(["option", "text"]);
+  const answered = count(["option", "options", "text"]);
   const skipped = count(["skipped"]);
   return [
     answered ? plural(answered, { one: "# answered", other: "# answered" }) : null,
@@ -141,6 +141,8 @@ function questionAnswerText(answer: QuestionAnswer): string {
   switch (answer.kind) {
     case "option":
       return answer.label;
+    case "options":
+      return (answer.text ? [...answer.labels, answer.text] : answer.labels).join(t`, `);
     case "text":
       return answer.text;
     case "skipped":
