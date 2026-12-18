@@ -40,7 +40,7 @@ export function schemeLocation(scheme: ProjectContextTreeScheme, folders: readon
 
 export function mountLabel(
   mountAlias: string | undefined,
-  resolveMount?: (alias: string | null | undefined) => { targetName: string; name: string } | null,
+  resolveMount?: (alias: string | null | undefined) => { targetName: string; name?: string } | null,
 ): string | null {
   if (!mountAlias) return null;
   if (mountAlias === PERSONAL_SPACE_ALIAS) return t`Your files`;

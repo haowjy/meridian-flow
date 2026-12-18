@@ -39,6 +39,7 @@ import {
 } from "@/features/editor/document-state-slot";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { projectAddressHref } from "../routing/project-address";
+import { mountLabel } from "./context-schemes";
 import { ChooseHomeChip, DeviceOnlyChip } from "./IdentityChips";
 import { IdentityPlacementField } from "./IdentityPlacementField";
 import { tabLocation } from "./identity-location";
@@ -199,7 +200,7 @@ function MountedSpaceChip({
   mounted: SpaceMountSummary;
   documentId: string | null;
 }) {
-  const spaceName = mounted.targetName.trim() || mounted.name;
+  const spaceName = mountLabel(mounted.alias, () => mounted) ?? mounted.name;
   const liveTree = useProjectTreeView(mounted.targetSpaceId, "space", {
     enabled: documentId !== null,
     version: LIVE_VERSION,
