@@ -40,6 +40,7 @@ export {
   newId,
   type PurgeRecord,
   type RenameRecord,
+  type ReplaceRecord,
   type RestoreRecord,
   ROOT,
   readActor,
@@ -106,6 +107,7 @@ export {
   readRecords,
   replayView,
   settlementsOf,
+  storedKeysOf,
   type View,
   viewRecords,
 } from "./view.js";

@@ -31,6 +31,11 @@ Code-side assumptions:
   and names the owner in `node`. It takes the named members without requiring
   them to sit under the delete root. Its members share the original delete's
   Restore and purge; the supplemental record does not open a second Trash entry.
+- A stored file's bytes are a third stack beside place and label: a server-written `replace`
+  holds the blob, its Apply fact is `content:<node>` and its Undo is a `replace` with `undoes`
+  and no blob, so a browser can author it. Keep it off the label stack: a rename and a replace
+  must not supersede each other on Apply, and undoing one must not turn back the other. Like a
+  rename, a replace touches a trashed node out of Trash, and its Undo puts it back.
 - Undo's preview (`undoReports`) and write (`takeBackAll`) must use the same
   ordered steps. Never append a trial record and retract it: other replicas can
   read append-only history. After changing Live, reevaluate the Work view

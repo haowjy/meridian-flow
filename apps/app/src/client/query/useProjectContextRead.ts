@@ -13,6 +13,8 @@ export type ContextReadStatus = {
 };
 
 export type ProjectContextReadOptions = {
+  /** Reads again when it changes, such as a stored file's object after its bytes are replaced. */
+  revision?: string;
   staleTime?: number;
   gcTime?: number;
   refetchOnWindowFocus?: boolean;
@@ -24,7 +26,7 @@ export function useProjectContextRead(
   options?: ProjectContextReadOptions,
 ): ContextReadStatus {
   const result = useQuery({
-    queryKey: ["projects", projectId, "context", "read", documentId] as const,
+    queryKey: ["projects", projectId, "context", "read", documentId, options?.revision] as const,
     queryFn: ({ signal }) => getProjectDocumentRead(projectId, documentId ?? "", { signal }),
     enabled: projectReadEnabled(Boolean(projectId && documentId)),
     // Signed URLs are short-lived. Re-fetch on focus / remount unless caller opts into caching.

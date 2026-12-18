@@ -4,8 +4,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 The [list store](tree-list-store.md) owns the tree's durable record and its SQL views. Readers compose
 [`tree-relations.ts`](../tree-relations.ts) with a `TreeView`: a draft's rows replace their Live counterparts, including
-when the draft removes a node. Placement comes from the view; content facts and ownership come
-from the document.
+when the draft removes a node. Placement and a stored file's bytes (`storage_url`, MIME type,
+size, preview) come from the view, because a Work's draft can replace them; text content and
+ownership come from the document. Only a document no tree holds (a chat upload) keeps its bytes
+on its `documents` row.
 
 ## Trash and unviewed content
 
@@ -38,7 +40,9 @@ membership, not current links. Shared notes never join the batch through a link.
 - Only `releaseDocumentContent` ends content. Keep the document identity so links can follow an
   extraction's successor. The purge and snapshot writers share the owner's key and the writers
   check `content_purged_at`: a queued save cannot resurrect released text. End loaded rooms and
-  delete storage objects after commit.
+  delete storage objects after commit. A file's objects are every one its `create` and `replace`
+  records name (`storedKeysOf`), discarded and dropped ones included: replaced bytes stay
+  restorable by Undo until the node is purged.
 
 ## Import
 

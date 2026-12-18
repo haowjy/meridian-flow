@@ -55,16 +55,21 @@ function turn(
 ): TreeRecord | NotUndone {
   let place = history.place;
   let label = history.label;
+  let content = history.content;
   for (const each of flips)
     if (each.sets && each.node === node.id) {
       place = withTurned(place, each.sets.place, !each.inForce);
       label = withTurned(label, each.sets.label, !each.inForce);
+      content = withTurned(content, each.sets.content, !each.inForce);
     }
   const placed = place.at(-1) !== history.place.at(-1);
   const named = label.at(-1) !== history.label.at(-1);
-  if (flips.length > 0 && !placed && !named) return "changed_since";
-  const shows = labelOf(node.kind, history.born, label);
+  const replaced = content.at(-1) !== history.content.at(-1);
+  if (flips.length > 0 && !placed && !named && !replaced) return "changed_since";
   const extra = { undoes };
+  if (base.sets.content)
+    return writer.prepare(view, actor, { type: "replace", node: node.id }, extra);
+  const shows = labelOf(node.kind, history.born, label);
   if (!placed && (named || !base.sets.place))
     return writer.prepare(
       view,

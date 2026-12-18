@@ -11,6 +11,7 @@ import {
   newId,
   type PurgeRecord,
   type RenameRecord,
+  type ReplaceRecord,
   type RestoreRecord,
   ROOT,
   type SettleRecord,
@@ -234,6 +235,10 @@ export class TreeWriter {
       fromName: current?.name ?? "",
       ...(filetype ? { filetype } : {}),
     }) as RenameRecord;
+  }
+
+  replace(view: View, actor: Actor, node: string, blob: BlobRef): ReplaceRecord {
+    return this.author(view, actor, { type: "replace", node, blob }) as ReplaceRecord;
   }
 
   delete(view: View, actor: Actor, node: string): DeleteRecord {

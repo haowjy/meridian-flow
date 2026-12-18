@@ -69,7 +69,7 @@ export function fingerprint(projection: TreeProjection, marks = true): string {
   const walk = (parent: string, depth: number) => {
     for (const child of childrenOf(projection, parent, true)) {
       lines.push(
-        `${"  ".repeat(depth)}${child.trashed ? "~" : ""}${marks && child.keptByChild ? "!" : ""}${child.kind[0]}:${segmentOf(child)}#${child.id}@${child.rank}`,
+        `${"  ".repeat(depth)}${child.trashed ? "~" : ""}${marks && child.keptByChild ? "!" : ""}${child.kind[0]}:${segmentOf(child)}#${child.id}@${child.rank}${child.blob ? `$${child.blob.storageKey}` : ""}`,
       );
       walk(child.id, depth + 1);
     }

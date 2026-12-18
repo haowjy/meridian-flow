@@ -49,8 +49,10 @@ function factsIn(records: readonly TreeRecord[]): Facts {
       base = next;
       up = next.undoes;
     }
-    const sets = base.type === "move" || base.type === "rename" ? base : record;
+    const sets =
+      base.type === "move" || base.type === "rename" || base.type === "replace" ? base : record;
     if (sets.type === "rename") return [`name:${sets.node}`];
+    if (sets.type === "replace") return [`content:${sets.node}`];
     if (sets.type === "move") return [`place:${sets.node}`];
     if (sets.type === "delete" || sets.type === "restore") return [`presence:${sets.node}`];
     return [`create:${sets.node}`];
@@ -186,7 +188,7 @@ export function applyDraft(
   const liveNow = writer.view(LIVE);
   const waiting = new Set(
     pending.flatMap((record) =>
-      (record.type === "move" || record.type === "rename") &&
+      (record.type === "move" || record.type === "rename" || record.type === "replace") &&
       view.nodes.get(record.node)?.trashed &&
       liveNow.nodes.get(record.node)?.trashed
         ? [record.id]
@@ -528,7 +530,7 @@ export function restoreDiscard(
       ? pending.type === "delete" &&
         lifts(copy, { id: pending.id, node: pending.node, from: pending.carries })
       : copy.node === pending.node &&
-        (copy.type === "rename" || copy.type === "move") &&
+        (copy.type === "rename" || copy.type === "move" || copy.type === "replace") &&
         pending.type === copy.type;
   const overridden = pendingRecords(doc, draft)
     .filter((pending) => copies.some((copy) => overrides(copy, pending)))

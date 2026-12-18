@@ -33,6 +33,7 @@ import {
   pathOf,
   SYSTEM_ACTOR,
   settlementsOf,
+  storedKeysOf,
   type TreeWriter,
 } from "@meridian/project-tree";
 import {
@@ -445,19 +446,27 @@ export function createDrizzleDocumentTrash(deps: {
         if ((await keptDrafts(deps.db, taken.unsettled)).size) return "held";
         if ((await deps.purges.settle(taken.documentIds)) === "pending") return "held";
         const originals = await originalsOf(taken.documentIds);
-        const { result: purgedOriginals } = await deps.tree.submit({
+        const {
+          result: { purgedOriginals, stored },
+        } = await deps.tree.submit({
           lists: [list],
           make: ([{ writer }]) => {
             // The records admitted since the first submission may have put a node inside:
             // the purge names exactly what this one found, and the replay rescues the rest.
             writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
-            return purgeOriginals(writer, originals);
+            const purgedOriginals = purgeOriginals(writer, originals);
+            return {
+              purgedOriginals,
+              stored: storedKeysOf(writer.doc, [...taken.documentIds, ...purgedOriginals]),
+            };
           },
         });
-        return releaseDocumentContent(deps.db, deps.collab, [
-          ...taken.documentIds,
-          ...purgedOriginals,
-        ]);
+        return releaseDocumentContent(
+          deps.db,
+          deps.collab,
+          [...taken.documentIds, ...purgedOriginals],
+          stored,
+        );
       },
     );
   }
@@ -572,10 +581,13 @@ export function createDrizzleDocumentTrash(deps: {
         const originals = await originalsOf([documentId]);
         // The list that holds its create says the content is gone: the browsers keeping a copy
         // of a Discarded document delete it on this record, the one fact they can trust.
-        const { result: purgedOriginals } = await deps.tree.submit({
+        const {
+          result: { purgedOriginals, stored },
+        } = await deps.tree.submit({
           lists: [list],
           make: (copies) => {
             const purged = new Set<DocumentId>();
+            const stored = new Set<string>();
             for (const { writer } of copies) {
               const create = listRecords(writer.doc).find(
                 (record) => record.type === "create" && record.node === documentId,
@@ -589,12 +601,20 @@ export function createDrizzleDocumentTrash(deps: {
                   },
                   [documentId],
                 );
-              for (const id of purgeOriginals(writer, originals)) purged.add(id);
+              const originalsPurged = purgeOriginals(writer, originals);
+              for (const id of originalsPurged) purged.add(id);
+              for (const key of storedKeysOf(writer.doc, [documentId, ...originalsPurged]))
+                stored.add(key);
             }
-            return [...purged];
+            return { purgedOriginals: [...purged], stored: [...stored] };
           },
         });
-        return releaseDocumentContent(deps.db, deps.collab, [documentId, ...purgedOriginals]);
+        return releaseDocumentContent(
+          deps.db,
+          deps.collab,
+          [documentId, ...purgedOriginals],
+          [...stored],
+        );
       },
     );
   }

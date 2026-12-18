@@ -174,6 +174,12 @@ export interface SourceTree {
       metadata?: DocumentCreationMetadata;
     },
   ): Promise<Result<CreatedNode, AdapterFault>>;
+  /** Null when the view holds no stored file with this id: the caller creates one instead. */
+  replace(
+    target: TreeWriteTarget,
+    id: string,
+    blob: BlobRef,
+  ): Promise<Result<{ id: string; path: string } | null, AdapterFault>>;
   find(
     target: TreeWriteTarget,
     dir: readonly string[],
@@ -283,6 +289,15 @@ export function createSourceTree(deps: {
           .where(eq(documents.id, result.value.id as DocumentId));
       }
       return result;
+    },
+
+    replace(target, id, blob) {
+      return write(lists, ([{ writer }]) => {
+        const node = writer.view(target.view).nodes.get(id);
+        if (node?.kind !== "file" || node.purged) return Ok(null);
+        writer.replace(target.view, target.actor, id, blob);
+        return Ok({ id, path: pathOf(writer.view(target.view), id).join("/") });
+      });
     },
 
     async find(target, dir, leaf, into) {

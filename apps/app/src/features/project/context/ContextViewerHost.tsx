@@ -2,6 +2,7 @@ import { Trans } from "@lingui/react/macro";
 import { AlertCircle } from "lucide-react";
 import { documentDownloadUrl } from "@/client/api/figures-api";
 import { useProjectContextRead } from "@/client/query/useProjectContextRead";
+import { useProjectTrees } from "@/client/query/useProjectTrees";
 import type { ServerOpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { MainSurface } from "@/features/editor/MainSurface";
@@ -19,7 +20,10 @@ export type ContextViewerHostProps = {
 };
 
 export function ContextViewerHost({ projectId, document, inMain = false }: ContextViewerHostProps) {
-  const read = useProjectContextRead(projectId, document.documentId);
+  const file = useProjectTrees(projectId).find(document.documentId)?.file;
+  const read = useProjectContextRead(projectId, document.documentId, {
+    revision: file && !file.editable ? file.storageKey : undefined,
+  });
   return (
     <MainSurface
       joined={inMain && read.status !== "loading"}

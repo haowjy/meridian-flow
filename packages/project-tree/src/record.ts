@@ -73,6 +73,8 @@ export type RenameRecord = RecordBase & {
   fromName: string;
   filetype?: string;
 };
+// A record that undoes a replace carries no blob: replay brings back the bytes that stood before.
+export type ReplaceRecord = RecordBase & { type: "replace"; blob?: BlobRef };
 export type DeleteRecord = RecordBase & {
   type: "delete";
   cascade: string[];
@@ -86,6 +88,7 @@ export type TreeRecord =
   | CreateRecord
   | MoveRecord
   | RenameRecord
+  | ReplaceRecord
   | DeleteRecord
   | RestoreRecord
   | PurgeRecord;
@@ -95,6 +98,7 @@ export type TreeRecordInput =
   | WithoutBase<CreateRecord>
   | WithoutBase<MoveRecord>
   | WithoutBase<RenameRecord>
+  | WithoutBase<ReplaceRecord>
   | WithoutBase<DeleteRecord>
   | WithoutBase<RestoreRecord>
   | WithoutBase<PurgeRecord>;

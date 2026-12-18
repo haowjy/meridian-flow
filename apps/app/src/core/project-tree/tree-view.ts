@@ -49,6 +49,8 @@ export type TreeFile =
       disposition: "binary" | "custom";
       fileType: DocumentFileType;
       mimeType?: string;
+      // Changes when the file's bytes are replaced in place.
+      storageKey?: string;
       filetype?: Filetype;
     });
 
@@ -116,6 +118,7 @@ function classification(node: TreeNode) {
       disposition: "binary" as const,
       fileType: documentFileTypeFor({ filetype: null, mimeType }) ?? ("binary" as const),
       mimeType,
+      ...(node.blob ? { storageKey: node.blob.storageKey } : {}),
     };
   }
   const classified = classifyFiletype(node.filetype);

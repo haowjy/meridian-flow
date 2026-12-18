@@ -1,6 +1,6 @@
 import { classifyTreeEntry, type TreeEntryKind } from "@meridian/contracts/address";
 import { entryExtension, entrySegment } from "@meridian/contracts/protocol";
-import { ROOT, type TreeRecord } from "./record.js";
+import { type BlobRef, ROOT, type TreeRecord } from "./record.js";
 import type { TreeNode, TreeProjection } from "./replay.js";
 
 export type ProjectedRow = {
@@ -14,6 +14,7 @@ export type ProjectedRow = {
   kindInTree: TreeEntryKind;
   rank: string;
   deleted: boolean;
+  blob: BlobRef | null;
 };
 
 export type DraftRow = ProjectedRow & { existsOnlyInDraft: boolean; changed: boolean };
@@ -30,6 +31,7 @@ function toRow(node: TreeNode): ProjectedRow {
     kindInTree: "normal",
     rank: node.rank,
     deleted: node.trashed,
+    blob: node.blob ?? null,
   };
 }
 
@@ -57,9 +59,23 @@ function sameFacts(a: ProjectedRow, b: ProjectedRow): boolean {
     a.extension === b.extension &&
     a.filetype === b.filetype &&
     a.rank === b.rank &&
-    a.deleted === b.deleted
+    a.deleted === b.deleted &&
+    sameBlob(a.blob, b.blob)
   );
 }
+
+const sameBlob = (a: BlobRef | null, b: BlobRef | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.storageKey === b.storageKey &&
+    a.mime === b.mime &&
+    a.size === b.size &&
+    (a.hasPreview ?? false) === (b.hasPreview ?? false) &&
+    a.imageDimensions?.width === b.imageDimensions?.width &&
+    a.imageDimensions?.height === b.imageDimensions?.height &&
+    a.previewDimensions?.width === b.previewDimensions?.width &&
+    a.previewDimensions?.height === b.previewDimensions?.height);
 
 function same(a: ProjectedRow, b: ProjectedRow): boolean {
   const draft = (row: ProjectedRow) => row as Partial<DraftRow>;
