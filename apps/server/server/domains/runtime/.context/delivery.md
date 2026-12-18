@@ -23,24 +23,24 @@ commits; the sweep recovers enqueues a dead process didn't wake.
 
 ## Who runs a chat
 
-A chat is **client-run** when an outside client drives its turns (an MCP
-change log: `isClientRunChat`, SQL `clientRunChatSql`) and **Flow-run**
-otherwise; a fork drops the change-log metadata and is Flow-run. Every
+A chat is a **connected-app chat** when an outside connected app drives its turns over `/mcp`
+(`isConnectedAppChat`, SQL `connectedAppChatSql`) and **Flow-run**
+otherwise; a fork drops the connected-app metadata and is Flow-run. Every
 incoming item lands in the chat's inbox whoever sent it; only the wake
 differs. Every wake goes through the `InboxWaker`, which starts a Flow run
 only on a Flow-run chat. The wake sweep and the credit unblock skip
-client-run chats, and run preparation refuses one as "nothing pending", so a
-Retry or any other start path never runs Flow's model on a change log. Add a
+connected-app chats, and run preparation refuses one as "nothing pending", so a
+Retry or any other start path never runs Flow's model on a connected-app chat. Add a
 wake path through the waker, never a receiver check in a sender. A
-client-run chat's rows stay pending, not Working, until its client's next
+connected-app chat's rows stay pending, not Working, until its client's next
 tool call: `deliverToClient` drains them under the chat lock with the same
 `drainInbox` a run uses, so they become the same turns as in-app, acks them
 and consumes notices. It takes only the chat lock; a mutating call runs it
 after `runExternalTurn` releases the run claim. It leaves `control` rows
 alone, since `drainInbox` acks its whole batch and nothing produces a control
-on a change log. A client-run chat can also send: its MCP call's
+on a connected-app chat. A connected-app chat can also send: its MCP call's
 external turn is the parent turn for spawn and message
-([MCP chats as spawn parents](../../../lib/mcp-server/.context/CONTEXT.md#mcp-chats-as-spawn-parents)), and a child's report to it
+([Connected-app chats as spawn parents](../../../lib/mcp-server/.context/CONTEXT.md#connected-app-chats-as-spawn-parents)), and a child's report to it
 waits in its inbox like any other item.
 
 ## Run state
