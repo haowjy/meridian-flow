@@ -13,6 +13,12 @@ export function writerMessages(record: { items: readonly PendingInboxItem[] }): 
   return record.items.filter(isWriterMessage);
 }
 
+export function messagesFromOthers(view: RunStateView): PendingInboxItem[] {
+  return (view.record?.items ?? []).filter(
+    (item) => item.intent === "message" && item.provenance.kind !== "writer",
+  );
+}
+
 export function hiddenWriterTurns(view: RunStateView): ReadonlySet<string> {
   const hidden = new Set<string>();
   for (const intent of view.intents)

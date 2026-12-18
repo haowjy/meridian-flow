@@ -21,6 +21,7 @@ import {
   hiddenWriterTurns,
   isAwaitingExecution,
   isBusy,
+  messagesFromOthers,
   normalizeTurns,
   refusedReplyEditableBatch,
   type TurnFacts,
@@ -99,7 +100,7 @@ import {
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
 import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
 import { InlineEditComposer } from "./InlineEditComposer";
-import { McpChangeLogFooter, McpChangeLogHeader } from "./McpChangeLogChrome";
+import { McpChangeLogFooter, McpChangeLogHeader, McpWaitingMessages } from "./McpChangeLogChrome";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
 import { SubagentDisclosureProvider } from "./subagent/DisclosureStore";
@@ -213,6 +214,14 @@ export function ChatView({
     [queuedWriterItems],
   );
   const hiddenTurnIds = useMemo(() => hiddenWriterTurns(runState), [runState]);
+  const mcpWaitingItems = useMemo(
+    () => (isMcpChangeLog ? messagesFromOthers(runState) : []),
+    [isMcpChangeLog, runState],
+  );
+  const mcpWaiting =
+    mcpChangeLog && mcpWaitingItems.length > 0 ? (
+      <McpWaitingMessages clientLabel={mcpChangeLog.clientLabel} items={mcpWaitingItems} />
+    ) : null;
   const usageBlocked = usageBlockedMessages(runState).length > 0;
   const inheritedTranscript = inheritedView?.transcript ?? null;
   const opening = useMemo(
@@ -985,6 +994,7 @@ export function ChatView({
                           controls={readOnlyChat ? null : controls}
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
+                          waitingTail={mcpWaiting}
                           inlineEdit={inlineEdit}
                           onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
                           onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}

@@ -92,25 +92,28 @@ function DeliveryGroupRow({ group }: { group: DeliveryGroup }) {
   );
 }
 
+export function MessageActivityRow({
+  sender,
+  message,
+}: {
+  sender: { ref: string | null; title: string | null } | null | undefined;
+  message: string;
+}) {
+  const title = sender?.title?.trim();
+  const senderName = title ? (sender?.ref ? `${title} (${sender.ref})` : title) : sender?.ref;
+  return (
+    <ActivityRow Icon={MessageSquareText}>
+      <span className="whitespace-pre-wrap text-foreground">
+        {senderName ? <Trans>From {senderName}: </Trans> : null}
+        {message || <Trans>Shared an attachment</Trans>}
+      </span>
+    </ActivityRow>
+  );
+}
+
 function DeliveryEventRow(event: DeliveryEvent) {
-  if (!event.subagentUpdate) {
-    const sender = event.sender;
-    const senderName = sender
-      ? sender.title?.trim()
-        ? sender.ref
-          ? `${sender.title.trim()} (${sender.ref})`
-          : sender.title.trim()
-        : sender.ref
-      : null;
-    return (
-      <ActivityRow Icon={MessageSquareText}>
-        <span className="whitespace-pre-wrap text-foreground">
-          {senderName ? <Trans>From {senderName}: </Trans> : null}
-          {event.message || <Trans>Shared an attachment</Trans>}
-        </span>
-      </ActivityRow>
-    );
-  }
+  if (!event.subagentUpdate)
+    return <MessageActivityRow sender={event.sender} message={event.message} />;
   const run = deliveryRun(event);
   const completed = event.subagentUpdate.outcome === "succeeded";
   return (

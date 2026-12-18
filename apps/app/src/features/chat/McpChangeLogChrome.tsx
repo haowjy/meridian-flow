@@ -1,7 +1,9 @@
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { DraftId } from "@meridian/contracts";
 import type { Work } from "@meridian/contracts/protocol";
-import { GitFork, Plug } from "lucide-react";
+import type { PendingInboxItem } from "@meridian/contracts/threads";
+import { Clock, GitFork, Plug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,11 +12,56 @@ import { AnchoredCards } from "./ChatCards";
 import { ChatColumn } from "./ChatColumn";
 import { ChatComposerToolbar } from "./ChatComposerToolbar";
 import { DraftDock } from "./DraftDock";
+import { MessageActivityRow } from "./subagent/DeliveryEventRows";
+import { TranscriptNotice } from "./TranscriptNotice";
 import { useDraftDock } from "./useDraftDock";
+
+function namedClient(clientLabel: string): string | null {
+  return clientLabel.trim().length > 0 && clientLabel !== "Local" ? clientLabel : null;
+}
+
+function itemSender(item: PendingInboxItem) {
+  const { provenance } = item;
+  if (provenance.kind === "agent") return provenance.sender;
+  if (provenance.kind === "child") return { ref: provenance.handle, title: provenance.agentName };
+  return null;
+}
+
+export function McpWaitingMessages({
+  clientLabel,
+  items,
+}: {
+  clientLabel: string;
+  items: readonly PendingInboxItem[];
+}) {
+  const client = namedClient(clientLabel);
+  return (
+    <section
+      aria-label={t`Messages waiting for the client`}
+      data-mcp-waiting=""
+      className="flex flex-col gap-[var(--chat-space-inline)] py-[var(--chat-space-block)] opacity-80"
+    >
+      {items.map((item) => (
+        <MessageActivityRow key={item.id} sender={itemSender(item)} message={item.summary} />
+      ))}
+      <TranscriptNotice
+        className="min-h-0 py-0"
+        mark={<Clock aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+        label={
+          client ? (
+            <Trans>Waiting for {client} to check in</Trans>
+          ) : (
+            <Trans>Waiting for your local tool to check in</Trans>
+          )
+        }
+      />
+    </section>
+  );
+}
 
 export function McpChangeLogHeader({ clientLabel }: { clientLabel: string }) {
   const { open: openSettings } = useSettingsNavigation();
-  const hasNamedClient = clientLabel.trim().length > 0 && clientLabel !== "Local";
+  const hasNamedClient = namedClient(clientLabel) !== null;
   return (
     <div className="shrink-0 border-b border-border-subtle bg-paper" data-mcp-changelog-header="">
       <ChatColumn>
