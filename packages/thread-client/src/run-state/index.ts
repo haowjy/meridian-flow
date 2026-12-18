@@ -1,5 +1,7 @@
 export { durableControls } from "./durable-controls";
 export {
+  type ChatRunner,
+  chatRunnerOf,
   type FailedStop,
   failedStopIsMoot,
   handBackCandidates,

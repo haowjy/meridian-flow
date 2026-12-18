@@ -37,6 +37,9 @@ type ChatComposerProps = {
   referenceCatalog: ReturnType<typeof useReferenceBrowserCatalog>;
   chatCommands: readonly ComposerChatCommand[];
   hasComposerCards: boolean;
+  /** The recipient reads only message text: no references, skills, commands or attachments. */
+  plainText?: boolean;
+  placeholder?: string;
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onStop: () => void;
 };
@@ -60,6 +63,8 @@ function ChatComposerComponent({
   referenceCatalog,
   chatCommands,
   hasComposerCards,
+  plainText = false,
+  placeholder,
   onSubmit,
   onStop,
 }: ChatComposerProps) {
@@ -111,14 +116,19 @@ function ChatComposerComponent({
         }
         running={running}
         stopStatus={stopStatus}
-        referenceCatalog={referenceCatalog}
-        availableSkills={availableSkills}
-        commands={chatCommands}
-        uploads={{
-          port: chatUploadPort,
-          scope: { kind: "chat", projectId, chatId },
-          holder: draft.key,
-        }}
+        placeholder={placeholder}
+        referenceCatalog={plainText ? null : referenceCatalog}
+        availableSkills={plainText ? null : availableSkills}
+        commands={plainText ? null : chatCommands}
+        uploads={
+          plainText
+            ? undefined
+            : {
+                port: chatUploadPort,
+                scope: { kind: "chat", projectId, chatId },
+                holder: draft.key,
+              }
+        }
         onSubmit={onSubmit}
         onStop={onStop}
         toolbarLeft={
