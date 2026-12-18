@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { AskReceiptView } from "@/features/chat/ask/AskReceipt";
 import {
-  AskBar,
   AskTakeover,
   type QuestionDraft,
   type QuestionEntry,
@@ -74,7 +73,6 @@ export function WelcomeView() {
       selection: { anchor: number; head: number };
     };
   } | null>(null);
-  const [minimized, setMinimized] = useState(false);
   const [stagedUploads, setStagedUploads] = useState<readonly StagedUploadItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -159,7 +157,6 @@ export function WelcomeView() {
       if (answer.kind !== "answers") return;
       const from = changingRef.current?.from;
       changingRef.current = null;
-      setMinimized(false);
       updateState((current) =>
         finishQuestions(from ?? current, sent ?? current.draft, answer.answers),
       );
@@ -169,7 +166,6 @@ export function WelcomeView() {
 
   const handleChangeAnswer = useCallback(
     (index: number) => {
-      setMinimized(false);
       updateState((current) => {
         changingRef.current = {
           index,
@@ -321,38 +317,47 @@ export function WelcomeView() {
           <ChatSurface
             title={t`Welcome to Meridian`}
             footer={
-              state.stage === "idea" ? (
-                <Composer
-                  externalChange={restoredComposerDraft ?? undefined}
-                  placeholder={t`A line or a page…`}
-                  ariaLabel={t`Tell Meridian about your story`}
-                  allowEmptySubmit
-                  submitLabel={t`Start`}
-                  submitDisabled={submitting}
-                  busy={submitting}
-                  onDraftChange={({ snapshot }) => {
-                    const text = serializeComposerText(snapshot.doc);
-                    updateState((current) =>
-                      current.ideaText === text ? current : { ...current, ideaText: text },
-                    );
-                  }}
-                  onSubmit={handleIdeaSubmit}
-                />
-              ) : undefined
+              <Composer
+                externalChange={restoredComposerDraft ?? undefined}
+                placeholder={t`A line or a page…`}
+                ariaLabel={t`Tell Meridian about your story`}
+                allowEmptySubmit
+                submitLabel={t`Start`}
+                submitDisabled={submitting || state.stage !== "idea"}
+                busy={submitting}
+                takeover={
+                  state.stage === "questions" ? (
+                    <AskTakeover
+                      open={WELCOME_OPEN_ASK}
+                      draft={state.draft}
+                      onDraftChange={handleDraftChange}
+                      onAnswer={handleAskAnswer}
+                      onSettle={() => {}}
+                      hideSkipAll
+                    />
+                  ) : state.stage === "upload" ? (
+                    <WelcomeUploadCard
+                      items={stagedUploads}
+                      onAddItems={handleAddUploads}
+                      onRemoveItem={handleRemoveUpload}
+                      onContinue={handleUploadContinue}
+                    />
+                  ) : undefined
+                }
+                onDraftChange={({ snapshot }) => {
+                  const text = serializeComposerText(snapshot.doc);
+                  updateState((current) =>
+                    current.ideaText === text ? current : { ...current, ideaText: text },
+                  );
+                }}
+                onSubmit={handleIdeaSubmit}
+              />
             }
           >
             <WelcomeTranscript
               state={state}
-              minimized={minimized}
               underway={underway}
               stagedUploads={stagedUploads}
-              onDraftChange={handleDraftChange}
-              onAskAnswer={handleAskAnswer}
-              onMinimize={() => setMinimized(true)}
-              onExpand={() => setMinimized(false)}
-              onAddUploads={handleAddUploads}
-              onRemoveUpload={handleRemoveUpload}
-              onUploadContinue={handleUploadContinue}
               onReopenUploads={handleReopenUploads}
               onChangeAnswer={handleChangeAnswer}
             />
@@ -373,30 +378,14 @@ function entryAnswer(entry: QuestionEntry): QuestionAnswer {
 
 function WelcomeTranscript({
   state,
-  minimized,
   underway,
   stagedUploads,
-  onDraftChange,
-  onAskAnswer,
-  onMinimize,
-  onExpand,
-  onAddUploads,
-  onRemoveUpload,
-  onUploadContinue,
   onReopenUploads,
   onChangeAnswer,
 }: {
   state: WelcomeDraftState;
-  minimized: boolean;
   underway: boolean;
   stagedUploads: readonly StagedUploadItem[];
-  onDraftChange: (draft: QuestionDraft) => void;
-  onAskAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
-  onMinimize: () => void;
-  onExpand: () => void;
-  onAddUploads: (added: readonly StagedUploadItem[]) => void;
-  onRemoveUpload: (id: string) => void;
-  onUploadContinue: () => void;
   onReopenUploads: () => void;
   onChangeAnswer: (index: number) => void;
 }) {
@@ -407,9 +396,7 @@ function WelcomeTranscript({
     const node = scrollRef.current;
     if (!node) return;
     node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
-  }, [state.stage, stagedUploads.length]);
-
-  const currentQuestion = WELCOME_OPEN_ASK.ask.payload.questions[state.draft.step]?.question ?? "";
+  }, [state.stage, state.draft.step, stagedUploads.length]);
 
   return (
     <div ref={scrollRef} className="app-scroll min-h-0 flex-1">
@@ -445,27 +432,7 @@ function WelcomeTranscript({
             />
           ) : null}
 
-          {state.stage === "questions" ? (
-            minimized ? (
-              <AskBar
-                variant="minimized"
-                question={currentQuestion}
-                position={state.draft.step + 1}
-                count={WELCOME_OPEN_ASK.ask.payload.questions.length}
-                onExpand={onExpand}
-              />
-            ) : (
-              <AskTakeover
-                open={WELCOME_OPEN_ASK}
-                draft={state.draft}
-                onDraftChange={onDraftChange}
-                onAnswer={onAskAnswer}
-                onSettle={() => {}}
-                onMinimize={onMinimize}
-                hideSkipAll
-              />
-            )
-          ) : state.answers ? (
+          {state.stage === "questions" ? null : state.answers ? (
             <AskReceiptView
               defaultOpen
               onChange={onChangeAnswer}
@@ -474,15 +441,6 @@ function WelcomeTranscript({
                 resolution: { kind: "answers", answers: [...state.answers] },
                 pending: false,
               }}
-            />
-          ) : null}
-
-          {state.stage === "upload" ? (
-            <WelcomeUploadCard
-              items={stagedUploads}
-              onAddItems={onAddUploads}
-              onRemoveItem={onRemoveUpload}
-              onContinue={onUploadContinue}
             />
           ) : null}
 

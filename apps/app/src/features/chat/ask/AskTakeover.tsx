@@ -21,7 +21,7 @@ export type AskTakeoverProps = {
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
   refused?: boolean;
   onSettle: () => void;
-  onMinimize: () => void;
+  onMinimize?: () => void;
   hideSkipAll?: boolean;
 };
 
@@ -145,7 +145,7 @@ function QuestionTakeover({
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
-  onMinimize: () => void;
+  onMinimize?: () => void;
   hideSkipAll: boolean;
 }) {
   const titleId = useId();
@@ -243,9 +243,12 @@ function QuestionTakeover({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle, keeping the heading outside any button. */}
       <div
         onClick={() => {
-          if (!window.getSelection()?.toString()) onMinimize();
+          if (onMinimize && !window.getSelection()?.toString()) onMinimize();
         }}
-        className="interactive -mx-1.5 -mt-1 flex cursor-pointer items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1"
+        className={cn(
+          "-mx-1.5 -mt-1 flex items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1",
+          onMinimize && "interactive cursor-pointer",
+        )}
       >
         <div className="min-w-0 flex-1">
           {several ? (
@@ -258,18 +261,20 @@ function QuestionTakeover({
           ) : null}
           <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
         </div>
-        <FoldToggle
-          open
-          inline
-          aria-label={t`Minimize question`}
-          onToggle={(event) => {
-            event.stopPropagation();
-            onMinimize();
-          }}
-          className="mt-0.5 shrink-0 pr-1 text-xs"
-        >
-          {t`Hide`}
-        </FoldToggle>
+        {onMinimize ? (
+          <FoldToggle
+            open
+            inline
+            aria-label={t`Minimize question`}
+            onToggle={(event) => {
+              event.stopPropagation();
+              onMinimize();
+            }}
+            className="mt-0.5 shrink-0 pr-1 text-xs"
+          >
+            {t`Hide`}
+          </FoldToggle>
+        ) : null}
       </div>
       <fieldset
         ref={optionList}
