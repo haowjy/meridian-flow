@@ -98,8 +98,6 @@ Postgres comes from a Docker container built from `tools/postgres/Dockerfile`: `
 | `pnpm bootstrap` | What `pnpm dev` does before it starts the stack, on its own: start Postgres if it is down, create the checkout's database, apply pending migrations |
 | `pnpm dev:gc-dbs -- --yes` | Drop stale worktree and stopped managed-test databases; preserve live worktrees, any database with a connection, active tests, reserved manual-test names, and reserved databases |
 
-**One-time move to Postgres 19 (a new container, `meridian-dev-postgres19-1`, on `:54423`; this note and the `:54422` rewrite go once every checkout has merged).** After merging `main`, a running stack still points at the old database: run `pnpm dev --stop && pnpm dev`. That starts the new container and creates your database from the baseline; a `.env` that still says `:54422` is pointed at `:54423` for you. Dev data is disposable, but to carry yours over, with both containers up: `pg_dump "postgresql://postgres:postgres@127.0.0.1:54422/<db>" | psql "postgresql://postgres:postgres@127.0.0.1:54423/<db>"` (after `pnpm dev` has created `<db>` on 54423, drop and recreate it empty first). The old `meridian-dev-postgres-1` keeps running for checkouts that haven't merged; the removal steps are in [tools/dev/AGENTS.md](tools/dev/AGENTS.md).
-
 ### Resetting a dev database
 
 `pnpm db:reset`, run from the checkout that owns the database, destroys its

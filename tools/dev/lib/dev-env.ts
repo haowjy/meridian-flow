@@ -6,9 +6,6 @@ import { isMainCheckout, listCheckoutPaths, runGit } from "./checkout.ts";
 
 export const LOCAL_DEV_POSTGRES_PORT = 54423;
 export const LOCAL_TEST_POSTGRES_PORT = 54424;
-// The Postgres 16 container's port. Main `.env` files written before the move still name it;
-// `applyDevEnvToProcess` points them at the current server. Delete with the old container's last user.
-export const RETIRED_DEV_POSTGRES_PORT = 54422;
 
 export function validateDbName(name: string): void {
   if (!/^[a-z_][a-z0-9_-]*$/.test(name)) {
@@ -99,9 +96,6 @@ export function toLocalTestPostgresUrl(databaseUrl: string): string {
 function rewriteDatabaseName(url: string, dbName: string): string {
   const rewritten = new URL(url);
   rewritten.pathname = `/${dbName}`;
-  if (isLocalHostname(rewritten.hostname) && rewritten.port === String(RETIRED_DEV_POSTGRES_PORT)) {
-    rewritten.port = String(LOCAL_DEV_POSTGRES_PORT);
-  }
   return rewritten.toString();
 }
 
