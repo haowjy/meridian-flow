@@ -4,10 +4,14 @@ import type { ProjectListItem } from "@meridian/contracts/projects";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { FolderOpen, Plus } from "lucide-react";
+import { Suspense } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useProjectListStatus } from "@/client/query/useProjectList";
 import { AppStatus } from "@/components/app/AppStatus";
+import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
+import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { MeridianMark } from "@/components/app/MeridianMark";
+import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { role } from "@/components/ui/roles";
@@ -20,8 +24,12 @@ import { spaceRoleLabel } from "@/lib/space-role";
 import { cn } from "@/lib/utils";
 import { ContinueWriting } from "./ContinueWriting";
 import { SpaceCover } from "./SpaceCover";
-import { YourFilesPanel } from "./YourFilesPanel";
 import { useYourFilesOpen, writeYourFilesOpen } from "./your-files-open";
+
+const yourFilesPanelLazy = retryableLazy(() =>
+  import("./YourFilesPanel").then((m) => ({ default: m.YourFilesPanel })),
+);
+const LazyYourFilesPanel = yourFilesPanelLazy.Component;
 
 export function ProjectLibrary() {
   const { projects, isError, refetch } = useProjectListStatus();
@@ -99,11 +107,20 @@ export function ProjectLibrary() {
         </div>
       </main>
       {showYourFiles ? (
-        <aside className="hidden w-75 shrink-0 py-2 pr-2 md:block">
-          <YourFilesPanel
-            personalSpaceId={personalSpace.id}
-            onClose={() => writeYourFilesOpen(accountId, false)}
-          />
+        <aside className="hidden h-full min-h-0 w-90 shrink-0 pr-2 md:flex md:flex-col">
+          <SurfaceErrorBoundary
+            onReset={yourFilesPanelLazy.reset}
+            fallback={(retry) => (
+              <SurfaceLoadFailure title={<Trans>Couldn’t open Your files</Trans>} onRetry={retry} />
+            )}
+          >
+            <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
+              <LazyYourFilesPanel
+                personalSpaceId={personalSpace.id}
+                onClose={() => writeYourFilesOpen(accountId, false)}
+              />
+            </Suspense>
+          </SurfaceErrorBoundary>
         </aside>
       ) : null}
     </div>

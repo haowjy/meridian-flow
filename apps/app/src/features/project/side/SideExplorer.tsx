@@ -101,6 +101,7 @@ export type SideExplorerState = {
   trail: readonly DrillNode[];
   folder: DrillNode | null;
   folderTarget: ProjectMenuFolder | null;
+  flattenedRoot: boolean;
   entries: ReturnType<typeof useDrill>["entries"];
   listState: "ready" | "loading" | "failed";
   enter: (node: DrillNode) => void;
@@ -122,11 +123,13 @@ export function useSideExplorer({
 }): SideExplorerState {
   const project = useProject(projectId);
   const scratch = useOnScreenChatScratchSource(projectId);
+  const flattenRoot = Boolean(project?.isPersonal) && !scratch;
   const { tree, loadState, folderFor } = useProjectMenuSource({
     projectId,
     title: project?.title ?? "",
     scratch,
     own: null,
+    flattenRoot,
   });
   const { scopeRef, trail, folder, entries, enter, back, jump } = useDrill({
     tree,
@@ -162,7 +165,8 @@ export function useSideExplorer({
     projectId,
     trail,
     folder,
-    folderTarget: folder ? folderFor(folder.id) : null,
+    folderTarget: folder ? folderFor(folder.id) : flattenRoot ? folderFor("area:space") : null,
+    flattenedRoot: flattenRoot,
     entries,
     listState: loadState(trail),
     enter: enterAndRecord,
@@ -426,7 +430,7 @@ export function SideExplorerList({
   onPick: (documentId: string) => void;
   showColumns?: boolean;
 }) {
-  const { scopeRef, folder, listState, enter, back, jumpAndFocus } = explorer;
+  const { scopeRef, folder, flattenedRoot, listState, enter, back, jumpAndFocus } = explorer;
   const { rows, sort, setSort, search } = list;
   const searchActive = search !== null;
   const emptySearch = searchActive && rows.length === 0;
@@ -492,14 +496,16 @@ export function SideExplorerList({
         >
           <PickerSection
             state={
-              folder && rows.length === 0 ? (
+              (folder || flattenedRoot) && rows.length === 0 ? (
                 <ListLine density="menu" iconSlot status={listState === "loading"}>
                   {listState === "loading" ? (
                     <Trans>Loading…</Trans>
                   ) : listState === "failed" ? (
                     <Trans>Couldn't open this folder.</Trans>
-                  ) : (
+                  ) : folder ? (
                     <Trans>This folder is empty.</Trans>
+                  ) : (
+                    <Trans>No files yet.</Trans>
                   )}
                 </ListLine>
               ) : undefined

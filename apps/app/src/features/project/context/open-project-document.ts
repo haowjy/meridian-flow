@@ -62,7 +62,7 @@ import type { PanePlace } from "../pane-place";
 import {
   type OpenContextRoute,
   useOpenContextRoute,
-  useTrashNavigation,
+  useOptionalTrashNavigation,
 } from "../routing/ProjectNavigationContext";
 import type { CompareBase } from "../routing/project-address";
 import { openDocumentFromDraftGroup } from "./open-document-from-draft";
@@ -247,8 +247,9 @@ export class ProjectDocumentNavigationAdapter {
       !controller.signal.aborted && (background ? true : token === this.attempt);
     const isCurrent = () => canCommit() && navigationIsCurrent?.() !== false;
 
+    const sideOnly = !this.dependencies.openRoute;
     const mayPopout = to === undefined && !background;
-    const mayPlaceSide = to !== "main" && !background;
+    const mayPlaceSide = sideOnly || (to !== "main" && !background);
     const openDraft = (
       draft: DraftItemRef,
       extra?: { workId?: string; title?: string; fallbackTab?: OpenDocument },
@@ -816,7 +817,7 @@ export function ProjectDocumentNavigationProvider({
 }) {
   const accountId = useAccountId();
   const queryClient = useQueryClient();
-  const { open: openTrash } = useTrashNavigation();
+  const trashNavigation = useOptionalTrashNavigation();
   const standings = useProjectStandings();
   const trees = useProjectTrees(projectId);
   const treesRef = useRef(trees);
@@ -845,7 +846,11 @@ export function ProjectDocumentNavigationProvider({
         standings,
         openRoute: openContextRoute,
         captureNavigation,
-        openTrash,
+        openTrash: (documentId, options) => {
+          if (trashNavigation) return trashNavigation.open(documentId, options);
+          placeRef.current?.({ kind: "document", documentId });
+          return Promise.resolve();
+        },
         locate: (documentId) => {
           const place = treesRef.current.find(documentId);
           if (place && isProjectContextTreeScheme(place.source.scheme))
@@ -928,7 +933,15 @@ export function ProjectDocumentNavigationProvider({
           }),
       }),
     }),
-    [accountId, queryClient, openContextRoute, openTrash, standings, projectId, captureNavigation],
+    [
+      accountId,
+      queryClient,
+      openContextRoute,
+      trashNavigation,
+      standings,
+      projectId,
+      captureNavigation,
+    ],
   );
   useEffect(() => () => owner.adapter.dispose(), [owner]);
 

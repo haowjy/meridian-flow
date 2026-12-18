@@ -4,7 +4,7 @@ import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useLiveTabs } from "@/client/project-shell/live-tabs";
+import { useOptionalLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useRecentDocuments } from "@/client/query/useRecentDocuments";
@@ -104,8 +104,7 @@ export function DocumentChoices({
   const canCreateHere = !inFolder || Boolean(explorer.folderTarget?.writable);
   const createHere =
     onNewDocument && canCreateHere ? () => onNewDocument(explorer.folderTarget) : undefined;
-  const { lanes } = useLiveTabs();
-  const openTabs = lanes.document.tabs;
+  const openTabs = useOptionalLiveTabs()?.lanes.document.tabs ?? [];
   const project = useProject(projectId);
   const recent = useRecentDocuments(projectId);
   const deleteEntries = useDeleteContextEntries(projectId, "main", LIVE_VERSION);

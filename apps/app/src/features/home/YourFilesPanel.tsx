@@ -1,16 +1,31 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
-import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, FileText, Folder, X } from "lucide-react";
-import { useState } from "react";
-import { useMountedTreeView } from "@/client/query/useSpaceMounts";
+import { X } from "lucide-react";
+import { useCallback, useMemo } from "react";
+import { useAccountId } from "@/client/account/account-context";
+import { navigateBrowse, useCurrentBrowseFolder } from "@/client/project-shell/store";
+import { useProjectWake } from "@/client/query/useProjectWake";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListRow } from "@/components/ui/list-row";
-import { role } from "@/components/ui/roles";
-import type { TreeEntry, TreeView } from "@/core/project-tree/tree-view";
-import { projectAddressHref } from "@/features/project/routing/project-address";
+import { DocumentHost, TrashedDocumentHost } from "@/features/project/context/DocumentHost";
+import { DocumentTrashRestoreProvider } from "@/features/project/context/DocumentTrashRestoreProvider";
+import { ProjectDocumentNavigationProvider } from "@/features/project/context/open-project-document";
+import {
+  type NewDocumentSideMeta,
+  useNewDocument,
+} from "@/features/project/context/use-new-document";
+import { SideHistoryButtons } from "@/features/project/shell/TabHistoryButtons";
+import { pageSheetClass } from "@/features/project/shell/tab-chip";
+import { DocumentChoices } from "@/features/project/side/DocumentChoices";
+import {
+  SideDocumentHeader,
+  SideEmptyHeader,
+  SideTrashedDocumentHeader,
+} from "@/features/project/side/SideHeader";
+import { SideViewProvider, usePlace, useSideItem } from "@/features/project/side/SideView";
+import type { MainForSide } from "@/features/project/side/side-item";
 import { cn } from "@/lib/utils";
+
+const SIDE_ONLY_MAIN: MainForSide = { kind: "chat-home" };
 
 export function YourFilesPanel({
   personalSpaceId,
@@ -19,151 +34,126 @@ export function YourFilesPanel({
   personalSpaceId: string;
   onClose: () => void;
 }) {
-  const { tree, isComplete, isError } = useMountedTreeView({
-    alias: PERSONAL_SPACE_ALIAS,
-    targetSpaceId: personalSpaceId,
-  });
-  const entries = tree ? tree.children(tree.root.entryId) : [];
+  const accountId = useAccountId();
+  useProjectWake(personalSpaceId);
+  const showBrowse = useCallback(
+    () => navigateBrowse(accountId, personalSpaceId, null),
+    [accountId, personalSpaceId],
+  );
   return (
     <section
       aria-label={t`Your files`}
-      className="flex h-full min-h-0 flex-col rounded-xl border border-page-edge bg-paper"
+      className="flex h-full min-h-0 flex-col bg-chrome text-foreground"
     >
-      <div className="flex items-center gap-1 pt-2.5 pr-2 pl-3.5">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
-          <Trans>Your files</Trans>
-        </h2>
-        <IconButton label={t`Close Your files`} onClick={onClose}>
-          <X />
-        </IconButton>
-      </div>
-      <p className={cn("px-3.5 pb-2", role.rowSecondary)}>
-        <Trans>With you in every Space</Trans>
-      </p>
-      <div className="app-scroll min-h-0 flex-1 px-1.5 pb-2">
-        {tree ? (
-          entries.length === 0 ? (
-            <p className={cn("px-2", role.emptyLine)}>
-              <Trans>Nothing here yet</Trans>
-            </p>
-          ) : (
-            <EntryList tree={tree} entries={entries} personalSpaceId={personalSpaceId} depth={0} />
-          )
-        ) : isError ? (
-          <p className={cn("px-2", role.emptyLine)} role="alert">
-            <Trans>Your files couldn’t load.</Trans>
-          </p>
-        ) : !isComplete ? (
-          <p className={cn("px-2", role.emptyLine)} role="status">
-            <Trans>Loading…</Trans>
-          </p>
-        ) : null}
-      </div>
+      <DocumentTrashRestoreProvider key={personalSpaceId} projectId={personalSpaceId}>
+        <ProjectDocumentNavigationProvider key={personalSpaceId} projectId={personalSpaceId}>
+          <SideViewProvider
+            projectId={personalSpaceId}
+            main={SIDE_ONLY_MAIN}
+            phone={false}
+            onShowEditorRecents={showBrowse}
+          >
+            <YourFilesPane projectId={personalSpaceId} onClose={onClose} />
+          </SideViewProvider>
+        </ProjectDocumentNavigationProvider>
+      </DocumentTrashRestoreProvider>
     </section>
   );
 }
 
-function EntryList({
-  tree,
-  entries,
-  personalSpaceId,
-  depth,
-}: {
-  tree: TreeView;
-  entries: readonly TreeEntry[];
-  personalSpaceId: string;
-  depth: number;
-}) {
-  return (
-    <ul>
-      {entries.map((entry) => (
-        <li key={entry.entryId}>
-          {entry.kind === "dir" ? (
-            <FolderRow tree={tree} folder={entry} personalSpaceId={personalSpaceId} depth={depth} />
-          ) : (
-            <FileRow
-              name={entry.name}
-              suffix={entry.suffix}
-              path={entry.path}
-              personalSpaceId={personalSpaceId}
-              depth={depth}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const accountId = useAccountId();
+  const side = useSideItem();
+  const folderId = useCurrentBrowseFolder(accountId, projectId);
+  const place = usePlace();
+  const openInSide = useCallback(
+    (documentId: string, meta?: NewDocumentSideMeta) => {
+      place({ kind: "document", documentId, ...meta });
+    },
+    [place],
   );
-}
+  const sideOpener = useMemo(() => ({ kind: "side" as const, openInSide }), [openInSide]);
+  const onNewDocument = useNewDocument(projectId, sideOpener);
+  const closeAction = (
+    <IconButton size="sm" label={t`Close Your files`} onClick={onClose}>
+      <X aria-hidden />
+    </IconButton>
+  );
 
-function FolderRow({
-  tree,
-  folder,
-  personalSpaceId,
-  depth,
-}: {
-  tree: TreeView;
-  folder: Extract<TreeEntry, { kind: "dir" }>;
-  personalSpaceId: string;
-  depth: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const children = tree.children(folder.entryId);
-  return (
-    <>
-      <ListRow
-        depth={depth}
-        icon={Folder}
-        title={folder.name}
-        suffix={folder.suffix}
-        meta={children.length > 0 ? String(children.length) : undefined}
-        trailing={
-          open ? (
-            <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
-          ) : (
-            <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
-          )
+  const sideTab = side.item?.kind === "document" ? side.document : null;
+  const sideTrashedId =
+    side.item?.kind === "document" && side.trashed ? side.item.documentId : null;
+
+  if (sideTab) {
+    return (
+      <DocumentHost
+        key={`document:${sideTab.documentId}`}
+        projectId={projectId}
+        document={sideTab}
+        place="side"
+        visible
+        presentation="desktop"
+        editorWorkId={null}
+        header={
+          <SideDocumentHeader
+            projectId={projectId}
+            document={sideTab}
+            actions={closeAction}
+            reservePanelToggle={false}
+          />
         }
-        controlProps={{ "aria-expanded": open }}
-        onOpen={() => setOpen((value) => !value)}
       />
-      {open ? (
-        <EntryList
-          tree={tree}
-          entries={children}
-          personalSpaceId={personalSpaceId}
-          depth={depth + 1}
-        />
-      ) : null}
-    </>
-  );
-}
+    );
+  }
 
-function FileRow({
-  name,
-  suffix,
-  path,
-  personalSpaceId,
-  depth,
-}: {
-  name: string;
-  suffix: string | undefined;
-  path: string;
-  personalSpaceId: string;
-  depth: number;
-}) {
-  const navigate = useNavigate();
-  const href = projectAddressHref({
-    projectId: personalSpaceId,
-    destination: { kind: "document", scheme: "space", path },
-  });
+  if (sideTrashedId) {
+    return (
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+        <SideTrashedDocumentHeader
+          projectId={projectId}
+          documentId={sideTrashedId}
+          actions={closeAction}
+          reservePanelToggle={false}
+        />
+        <div className={cn(pageSheetClass(true), "relative flex min-h-0 flex-1 flex-col")}>
+          <TrashedDocumentHost
+            key={sideTrashedId}
+            projectId={projectId}
+            documentId={sideTrashedId}
+            place="side"
+            toolbarLeading={<SideHistoryButtons projectId={projectId} active />}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <ListRow
-      depth={depth}
-      icon={FileText}
-      title={name}
-      suffix={suffix}
-      href={href}
-      onOpen={() => void navigate({ href })}
-    />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SideEmptyHeader
+        projectId={projectId}
+        title={
+          <span className="truncate px-2 text-xs font-medium text-foreground">
+            <Trans>Your files</Trans>
+          </span>
+        }
+        actions={closeAction}
+        reservePanelToggle={false}
+      />
+      <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1 flex-col")}>
+        {side.pending || side.failed ? null : (
+          <DocumentChoices
+            projectId={projectId}
+            current={null}
+            showOpenTabs={false}
+            folderId={folderId}
+            onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
+            toolbarLeading={<SideHistoryButtons projectId={projectId} active />}
+            choose={openInSide}
+            onNewDocument={onNewDocument}
+          />
+        )}
+      </div>
+    </div>
   );
 }

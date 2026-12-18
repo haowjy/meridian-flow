@@ -34,6 +34,7 @@ function SideBand({
   leading,
   actions,
   onOpenInMain,
+  reservePanelToggle = true,
 }: {
   projectId: string;
   name: string | null;
@@ -41,6 +42,7 @@ function SideBand({
   leading?: ReactNode;
   actions?: ReactNode;
   onOpenInMain?: () => void;
+  reservePanelToggle?: boolean;
 }) {
   const side = useSideItem();
   const [dismissed, setDismissed] = useState<SideFailure | null>(null);
@@ -59,7 +61,7 @@ function SideBand({
               <ArrowLeftRight aria-hidden />
             </IconButton>
           ) : null}
-          <PanelToggleSpacer />
+          {reservePanelToggle ? <PanelToggleSpacer /> : null}
         </div>
       }
       notice={
@@ -79,10 +81,14 @@ export function SideDocumentHeader({
   projectId,
   document,
   onOpenInMain,
+  actions,
+  reservePanelToggle,
 }: {
   projectId: string;
   document: OpenDocument;
-  onOpenInMain: () => void;
+  onOpenInMain?: () => void;
+  actions?: ReactNode;
+  reservePanelToggle?: boolean;
 }) {
   const accountId = useAccountId();
   const Icon = fileKindIcon(document.name);
@@ -99,7 +105,9 @@ export function SideDocumentHeader({
           <Home aria-hidden />
         </BandIconButton>
       }
+      actions={actions}
       onOpenInMain={onOpenInMain}
+      reservePanelToggle={reservePanelToggle}
     />
   );
 }
@@ -108,10 +116,14 @@ export function SideTrashedDocumentHeader({
   projectId,
   documentId,
   onOpenInMain,
+  actions,
+  reservePanelToggle,
 }: {
   projectId: string;
   documentId: string;
-  onOpenInMain: () => void;
+  onOpenInMain?: () => void;
+  actions?: ReactNode;
+  reservePanelToggle?: boolean;
 }) {
   const accountId = useAccountId();
   const standing = useDocumentStanding(projectId, documentId);
@@ -129,7 +141,9 @@ export function SideTrashedDocumentHeader({
           <Home aria-hidden />
         </BandIconButton>
       }
+      actions={actions}
       onOpenInMain={onOpenInMain}
+      reservePanelToggle={reservePanelToggle}
     />
   );
 }
@@ -166,10 +180,16 @@ export function SideChatHeader({
 
 export function SideEmptyHeader({
   projectId,
+  title,
   onOpenInMain,
+  actions,
+  reservePanelToggle = true,
 }: {
   projectId: string;
-  onOpenInMain: () => void;
+  title?: ReactNode;
+  onOpenInMain?: () => void;
+  actions?: ReactNode;
+  reservePanelToggle?: boolean;
 }) {
   const accountId = useAccountId();
   const side = useSideItem();
@@ -189,14 +209,19 @@ export function SideEmptyHeader({
       title={
         side.pending ? (
           <span className="px-2 text-xs text-muted-foreground">{t`Finding a document…`}</span>
-        ) : null
+        ) : (
+          (title ?? null)
+        )
       }
       actions={
         <div className="flex items-center gap-0.5">
-          <IconButton size="sm" label={t`Swap with main`} onClick={onOpenInMain}>
-            <ArrowLeftRight aria-hidden />
-          </IconButton>
-          <PanelToggleSpacer />
+          {actions}
+          {onOpenInMain ? (
+            <IconButton size="sm" label={t`Swap with main`} onClick={onOpenInMain}>
+              <ArrowLeftRight aria-hidden />
+            </IconButton>
+          ) : null}
+          {reservePanelToggle ? <PanelToggleSpacer /> : null}
         </div>
       }
     />

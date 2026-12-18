@@ -60,6 +60,7 @@ export function useProjectMenuSource({
   title,
   scratch,
   own,
+  flattenRoot = false,
 }: {
   projectId: string;
   title: string;
@@ -69,6 +70,7 @@ export function useProjectMenuSource({
     owner: ContextOwner;
     heading: string;
   } | null;
+  flattenRoot?: boolean;
 }): ProjectMenuSource {
   const version = useTreeVersion();
   const spaceView = useProjectTreeView(projectId, "space", { workId: null, version });
@@ -181,7 +183,10 @@ export function useProjectMenuSource({
     hiddenWritable,
   ]);
 
-  const tree = useMemo(() => buildMenuTree({ heading: title, areas }), [areas, title]);
+  const tree = useMemo(
+    () => buildMenuTree({ heading: title, areas, flattenRoot }),
+    [areas, title, flattenRoot],
+  );
   const ownArea = hiddenNeeded
     ? areas.find((area) => area.id === "area:document")
     : sameAsScratch
@@ -193,7 +198,7 @@ export function useProjectMenuSource({
     tree,
     tabFor: (rowId) => menuTabFor(areas, rowId),
     loadState: (trail) => {
-      const areaId = trail[0]?.id;
+      const areaId = trail[0]?.id ?? (flattenRoot ? "area:space" : undefined);
       const view =
         areaId === "area:scratch"
           ? trail.at(1)?.id.startsWith("earlier:")
