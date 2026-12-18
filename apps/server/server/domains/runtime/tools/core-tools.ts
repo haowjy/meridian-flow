@@ -93,7 +93,7 @@ export const DraftRefSchema = z.preprocess(
 const WORK_FIELDS = {
   list: { optional: ["archived", "verbose"] },
   show: { required: ["work"], optional: ["verbose"] },
-  create: { required: ["name"], optional: ["goal"] },
+  create: { required: ["name"], optional: ["goal"], note: "does not switch this chat" },
   update: { required: ["work"], optional: ["name", "goal", "status"] },
   archive: { required: ["work"], note: "chats continue; blocks switching to it" },
   unarchive: { required: ["work"] },

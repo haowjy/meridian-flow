@@ -78,9 +78,10 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   Agent's model and effort never apply; the guide and the app's chat header say so.
 - **The Agent's tool limits hold at call time.** `tools/list` is fixed per connection (No Agent's
   policy), so a chat on a narrower Agent is offered tools it doesn't use; a call to one answers with
-  that limit and the way out (`agentToolLimit`) instead of running. The refusal still ends with the
-  inbox and workspace update: an Events wake tells the app to make any call on the chat, and the
-  one it picks may be one the Agent refuses. This is the one place this path
+  that limit and the way out (`agentToolLimit`) instead of running, and is recorded as an external
+  turn so the refusal appears in the transcript and the chat shows in Flow's sidebar. The refusal
+  still ends with the inbox and workspace update: an Events wake tells the app to make any call on
+  the chat, and the one it picks may be one the Agent refuses. This is the one place this path
   answers no: the writer chose that Agent to limit what the chat does. The guide names the withheld
   tools up front so the model rarely tries.
 - **Opening again opens a new chat.** `space open` has no chat argument and always starts a fresh

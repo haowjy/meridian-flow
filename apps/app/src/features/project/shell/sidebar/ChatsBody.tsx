@@ -532,7 +532,9 @@ const ChatRow = memo(function ChatRow({
             title={title}
             detail={chat.match ? <MatchSnippet {...chat.match} /> : undefined}
             meta={
-              chat.connectedAppLabel ? (
+              chat.connectedAppLabel &&
+              chat.connectedAppLabel.trim().toLocaleLowerCase() !==
+                title.trim().toLocaleLowerCase() ? (
                 chat.connectedAppLabel === "Connected app" ? (
                   <Trans>Connected app</Trans>
                 ) : (
