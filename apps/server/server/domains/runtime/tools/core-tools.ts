@@ -312,6 +312,9 @@ const SANDBOX_BASH_DESCRIPTION =
 const BASH_TASK_DESCRIPTION =
   "Inspect, wait on, stop, or toggle monitoring for a background bash task.";
 
+const READ_ONLY_WORK_COMMANDS: ReadonlySet<string> = new Set(["list", "show"]);
+const READ_ONLY_COMMENT_ACTIONS: ReadonlySet<string> = new Set(["list", "read"]);
+
 export const CORE_TOOL_NAMES = [
   "read",
   ...DOCUMENT_MUTATION_TOOLS,
@@ -416,6 +419,7 @@ export function createCoreToolRegistrations(
     return {
       source: "core",
       definition: { type: "function", name, description, inputSchema: modelToolSchema(input) },
+      mcp: { offered: true },
       input,
       execution: {
         type: "server",
@@ -441,6 +445,7 @@ export function createCoreToolRegistrations(
         description: view.descriptions.read,
         inputSchema: modelToolSchema(readInput),
       },
+      mcp: { offered: true, readOnly: true },
       input: readInput,
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
@@ -498,6 +503,11 @@ export function createCoreToolRegistrations(
           "Manage this Space's Works, drafts, and this chat's write target. In a chat, switch and write_into change where this chat writes; the result says when that applies.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
+      mcp: {
+        offered: true,
+        readOnly: (args) =>
+          typeof args.command === "string" && READ_ONLY_WORK_COMMANDS.has(args.command),
+      },
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
       historySummary: workHistorySummary,
@@ -514,6 +524,7 @@ export function createCoreToolRegistrations(
         description: "List files and folders.",
         inputSchema: modelToolSchema(LsToolInputSchema),
       },
+      mcp: { offered: true, readOnly: true },
       input: LsToolInputSchema,
       execution: { type: "server", handler: handlers.ls },
       timeoutMs: 30_000,
@@ -528,6 +539,7 @@ export function createCoreToolRegistrations(
           "Search document text and .context notes. Skips .comments/ and other dot entries.",
         inputSchema: modelToolSchema(grepInput),
       },
+      mcp: { offered: true, readOnly: true },
       input: grepInput,
       execution: { type: "server", handler: handlers.grep },
       documentText: grepDocumentText,
@@ -543,6 +555,11 @@ export function createCoreToolRegistrations(
           "List or manage margin writing comments (.comments/) — for review feedback, questions, or discussions to reply to and resolve. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file. Add can quote a passage; omit passage to comment on the whole chapter.",
         inputSchema: modelToolSchema(CommentToolInputSchema),
       },
+      mcp: {
+        offered: true,
+        readOnly: (args) =>
+          typeof args.action === "string" && READ_ONLY_COMMENT_ACTIONS.has(args.action),
+      },
       input: CommentToolInputSchema,
       execution: { type: "server", handler: handlers.comment },
       sequential: true,
@@ -557,6 +574,7 @@ export function createCoreToolRegistrations(
               (await hasRealSandbox(writerId)) ? sandboxBashDefinition : miniBashDefinition,
           }
         : {}),
+      mcp: { offered: true },
       input: hasRealSandbox ? SandboxBashToolInputSchema : MiniBashToolInputSchema,
       execution: { type: "server", handler: handlers.bash },
       sequential: true,
@@ -579,6 +597,7 @@ export function createCoreToolRegistrations(
         ]
       : []),
     {
+      // ask_user suspends a run mid-process, which MCP clients can't resume, so it is not offered on MCP.
       source: "core",
       definition: {
         type: "function",

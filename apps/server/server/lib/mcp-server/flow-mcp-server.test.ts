@@ -5,6 +5,7 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createInMemoryEventSink } from "../../domains/observability/index.js";
 import { createInMemoryUserRepository } from "../../domains/projects/index.js";
+import { createToolRegistry } from "../../domains/runtime/index.js";
 import { provisionAuthenticatedUser, type ResolvedExternalUser } from "../auth.js";
 import {
   createFlowMcpServer,
@@ -136,7 +137,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
       notices: {} as FlowMcpServerDeps["notices"],
       agentRevisions: {} as FlowMcpServerDeps["agentRevisions"],
       agentCatalog: {} as FlowMcpServerDeps["agentCatalog"],
-      toolRegistry: { getDefinitions: () => [] } as unknown as FlowMcpServerDeps["toolRegistry"],
+      toolRegistry: createToolRegistry(),
       toolExecutor: {} as FlowMcpServerDeps["toolExecutor"],
       mediaResolver: {} as FlowMcpServerDeps["mediaResolver"],
       delivery: {} as FlowMcpServerDeps["delivery"],

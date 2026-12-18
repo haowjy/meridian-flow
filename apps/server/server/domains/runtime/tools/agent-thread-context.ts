@@ -27,6 +27,7 @@ export interface AgentThreadTurnContext {
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   tools: Tool[];
   deferredTools: Tool[];
+  toolPolicy: ToolPolicy;
   agentBody: string;
   appendPrompt: string | undefined;
   subagentGuidance: string | undefined;
@@ -113,6 +114,7 @@ export async function resolveAgentThreadTurnContext(
     }),
     tools,
     deferredTools,
+    toolPolicy: held,
     connectionGrant,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,

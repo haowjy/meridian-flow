@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
+import { projectToolPolicy, type ToolPolicy } from "@meridian/contracts/agents";
 import { devAuthAppliesToRequest } from "@meridian/contracts/dev-auth";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   isTerminalTurnStatus,
+  type JsonObject,
   mediaRefAddress,
   NO_OVERRIDES,
   readMcpChangeLog,
   type Thread,
   type ToolContentPart,
 } from "@meridian/contracts/threads";
-import { inlineMediaBytes } from "@meridian-flow/runtime/gateway";
+import { inlineMediaBytes, type Tool } from "@meridian-flow/runtime/gateway";
 import {
   bearerAuthChallengeResponse,
   type CallToolResult,
@@ -35,7 +37,6 @@ import {
   type WorkRepository,
 } from "../../domains/projects/index.js";
 import {
-  CORE_TOOL_NAMES,
   createMcpFrontierLookups,
   type DocumentEvidence,
   describeMedia,
@@ -50,6 +51,8 @@ import {
   resolveAgentThreadTurnContext,
   systemUpdate,
   type ToolExecutor,
+  type ToolMcpOverride,
+  type ToolRegistration,
   type ToolRegistry,
   type WorkContextReader,
 } from "../../domains/runtime/index.js";
@@ -74,14 +77,14 @@ export type { FlowMcpOAuthConfig } from "./oauth.js";
 export { resolveFlowMcpOAuthConfig } from "./oauth.js";
 export { flowMcpResponseId };
 
-// ask_user would suspend the run mid-CLI-process, which an external CLI can't resume.
-const MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
-  CORE_TOOL_NAMES.filter((name) => name !== "ask_user"),
+type McpSurface = "hosted" | "account";
+
+// Account tools/list arrives before space open, so it has no chat; project No Agent's policy
+// (edit permission, no skills) the same way in-app threads do.
+const ACCOUNT_MCP_POLICY: ToolPolicy = new Set(
+  [...projectToolPolicy({}, "primary", "edit")].filter((name) => name !== "skill"),
 );
 
-const ALWAYS_READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["read", "ls", "grep"]);
-const READ_ONLY_WORK_COMMANDS: ReadonlySet<string> = new Set(["list", "show"]);
-const READ_ONLY_COMMENT_ACTIONS: ReadonlySet<string> = new Set(["list", "read"]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX_PREFIX_PATTERN = /^[0-9a-f]{4,32}$/;
 
@@ -155,15 +158,54 @@ function readMcpWorkspaceFingerprint(metadata: Thread["metadata"]): string | und
   return typeof fp === "string" && fp.length > 0 ? fp : undefined;
 }
 
-function isReadOnlyToolCall(name: string, args: Record<string, unknown>): boolean {
-  if (ALWAYS_READ_ONLY_TOOLS.has(name)) return true;
-  if (name === "work" && typeof args.command === "string") {
-    return READ_ONLY_WORK_COMMANDS.has(args.command);
-  }
-  if (name === "comment" && typeof args.action === "string") {
-    return READ_ONLY_COMMENT_ACTIONS.has(args.action);
-  }
+function isReadOnlyMcpCall(registration: ToolRegistration, args: Record<string, unknown>): boolean {
+  const readOnly = registration.mcp?.readOnly;
+  if (readOnly === true) return true;
+  if (typeof readOnly === "function") return readOnly(args as JsonObject);
   return false;
+}
+
+function applyAccountFixedArgs(
+  registration: ToolRegistration,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const fixed = registration.mcp?.accountFixedArgs;
+  return fixed ? { ...args, ...fixed } : args;
+}
+
+function applyMcpDescription(
+  description: string,
+  override?: ToolMcpOverride["description"],
+): string {
+  if (!override) return description;
+  if ("replace" in override) return override.replace;
+  return description ? `${description} ${override.append}` : override.append;
+}
+
+function omitSchemaKeys(
+  schema: Record<string, unknown>,
+  keys: readonly string[],
+): Record<string, unknown> {
+  if (keys.length === 0) return schema;
+  const hidden = new Set(keys);
+  const properties =
+    typeof schema.properties === "object" &&
+    schema.properties !== null &&
+    !Array.isArray(schema.properties)
+      ? Object.fromEntries(
+          Object.entries(schema.properties as Record<string, unknown>).filter(
+            ([key]) => !hidden.has(key),
+          ),
+        )
+      : schema.properties;
+  const required = Array.isArray(schema.required)
+    ? schema.required.filter((entry) => typeof entry === "string" && !hidden.has(entry))
+    : schema.required;
+  return {
+    ...schema,
+    ...(properties !== undefined ? { properties } : {}),
+    ...(required !== undefined ? { required } : {}),
+  };
 }
 
 function withChatArgument(
@@ -190,6 +232,91 @@ function withChatArgument(
     properties,
     required,
   } as ListToolsResult["tools"][number]["inputSchema"];
+}
+
+function isMcpToolOffered(
+  registration: ToolRegistration | undefined,
+  surface: McpSurface,
+  policy: ToolPolicy,
+): registration is ToolRegistration & { mcp: ToolMcpOverride } {
+  if (registration?.execution.type !== "server") return false;
+  if (!registration.mcp?.offered) return false;
+  if (!policy.has(registration.definition.name)) return false;
+  if (surface === "hosted" && registration.capability !== undefined) return false;
+  return true;
+}
+
+function projectMcpTool(
+  definition: Tool,
+  mcp: ToolMcpOverride,
+  surface: McpSurface,
+): ListToolsResult["tools"][number] {
+  const rawSchema = definition.inputSchema as Record<string, unknown>;
+  const inputSchema =
+    surface === "account"
+      ? withChatArgument(
+          omitSchemaKeys(rawSchema, mcp.accountFixedArgs ? Object.keys(mcp.accountFixedArgs) : []),
+        )
+      : (rawSchema as ListToolsResult["tools"][number]["inputSchema"]);
+  return {
+    name: definition.name,
+    description: applyMcpDescription(definition.description, mcp.description),
+    inputSchema,
+    ...(mcp.readOnly === true ? { annotations: { readOnlyHint: true } } : {}),
+  };
+}
+
+async function mcpToolList(input: {
+  toolRegistry: ToolRegistry;
+  surface: McpSurface;
+  userId: UserId;
+  policy: ToolPolicy;
+}): Promise<ListToolsResult["tools"]> {
+  const { toolRegistry, surface, userId, policy } = input;
+  const seen = new Set<string>();
+  const candidates: Array<ToolRegistration & { mcp: ToolMcpOverride }> = [];
+
+  for (const def of toolRegistry.getDefinitions()) {
+    seen.add(def.name);
+    const registration = toolRegistry.getRegistration(def.name);
+    if (isMcpToolOffered(registration, surface, policy)) {
+      candidates.push(registration);
+    }
+  }
+  for (const name of policy) {
+    if (seen.has(name)) continue;
+    const registration = toolRegistry.getRegistration(name);
+    if (registration?.advertise === false && isMcpToolOffered(registration, surface, policy)) {
+      candidates.push(registration);
+    }
+  }
+
+  const resolved = await Promise.all(
+    candidates.map(async (registration) => {
+      const def = registration.definitionForUser
+        ? await registration.definitionForUser(userId)
+        : registration.definition;
+      return def ? projectMcpTool(def, registration.mcp, surface) : null;
+    }),
+  );
+  return resolved.filter((tool): tool is ListToolsResult["tools"][number] => tool !== null);
+}
+
+async function resolveMcpTool(input: {
+  toolRegistry: ToolRegistry;
+  surface: McpSurface;
+  userId: UserId;
+  policy: ToolPolicy;
+  name: string;
+}): Promise<ToolRegistration | null> {
+  const { toolRegistry, surface, userId, policy, name } = input;
+  const registration = toolRegistry.getRegistration(name);
+  if (!isMcpToolOffered(registration, surface, policy)) return null;
+  if (registration.definitionForUser) {
+    const def = await registration.definitionForUser(userId);
+    if (!def) return null;
+  }
+  return registration;
 }
 
 function selectInlineVariant(
@@ -279,19 +406,16 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     });
   }
 
-  async function exposedTools(thread: Thread) {
+  async function hostedThreadContext(thread: Thread) {
     const agent = await resolveAgentThreadTurnContext({
       thread,
       agentRevisions: deps.agentRevisions,
       agentCatalog: deps.agentCatalog,
       threads: deps.threadRepos.threads,
       toolRegistry: deps.toolRegistry,
-      baseTools: deps.toolRegistry.getDefinitions(),
+      baseTools: undefined,
     });
-    const tools = [...agent.tools, ...agent.deferredTools].filter(({ name }) =>
-      MCP_TOOL_NAMES.has(name),
-    );
-    return { agentSlug: agent.agentSlug, tools: new Map(tools.map((tool) => [tool.name, tool])) };
+    return { agentSlug: agent.agentSlug, policy: agent.toolPolicy };
   }
 
   async function toMcpContentBlock(
@@ -531,20 +655,26 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       { capabilities: { tools: {} } },
     );
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
-      const { tools } = await exposedTools(thread);
-      return {
-        tools: [...tools.values()].map(({ name, description, inputSchema }) => ({
-          name,
-          description,
-          inputSchema: inputSchema as ListToolsResult["tools"][number]["inputSchema"],
-          ...(ALWAYS_READ_ONLY_TOOLS.has(name) ? { annotations: { readOnlyHint: true } } : {}),
-        })),
-      };
+      const { policy } = await hostedThreadContext(thread);
+      const tools = await mcpToolList({
+        toolRegistry: deps.toolRegistry,
+        surface: "hosted",
+        userId: thread.userId,
+        policy,
+      });
+      return { tools };
     });
     server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
       const { name, arguments: args = {} } = request.params;
-      const { agentSlug, tools } = await exposedTools(thread);
-      if (!tools.has(name))
+      const { agentSlug, policy } = await hostedThreadContext(thread);
+      const registration = await resolveMcpTool({
+        toolRegistry: deps.toolRegistry,
+        surface: "hosted",
+        userId: thread.userId,
+        policy,
+        name,
+      });
+      if (!registration)
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
       const claudeToolUseId = request.params._meta?.["claudecode/toolUseId"];
       const callId =
@@ -578,15 +708,12 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       { capabilities: { tools: {} }, instructions: ACCOUNT_MCP_INSTRUCTIONS },
     );
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
-      const coreTools = deps.toolRegistry
-        .getDefinitions()
-        .filter(({ name }) => MCP_TOOL_NAMES.has(name))
-        .map(({ name, description, inputSchema }) => ({
-          name,
-          description,
-          inputSchema: withChatArgument(inputSchema as Record<string, unknown>),
-          ...(ALWAYS_READ_ONLY_TOOLS.has(name) ? { annotations: { readOnlyHint: true } } : {}),
-        }));
+      const coreTools = await mcpToolList({
+        toolRegistry: deps.toolRegistry,
+        surface: "account",
+        userId: auth.userId,
+        policy: ACCOUNT_MCP_POLICY,
+      });
       return {
         tools: [SPACE_TOOL_DEFINITION, ...coreTools],
       };
@@ -696,12 +823,20 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         };
       }
 
-      if (!MCP_TOOL_NAMES.has(name)) {
+      const registration = await resolveMcpTool({
+        toolRegistry: deps.toolRegistry,
+        surface: "account",
+        userId: auth.userId,
+        policy: ACCOUNT_MCP_POLICY,
+        name,
+      });
+      if (!registration) {
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
       }
 
       const chatArg = typeof args.chat === "string" ? args.chat.trim() : "";
-      const { chat: _strippedChat, space: _strippedSpace, ...toolArgs } = args;
+      const { chat: _strippedChat, space: _strippedSpace, ...strippedArgs } = args;
+      const toolArgs = applyAccountFixedArgs(registration, strippedArgs);
 
       if (!chatArg) {
         return {
@@ -772,7 +907,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       };
 
       let result: Awaited<ReturnType<typeof executeWithTurn>>;
-      if (isReadOnlyToolCall(name, toolArgs)) {
+      if (isReadOnlyMcpCall(registration, toolArgs)) {
         const readTurnId = randomUUID() as TurnId;
         result = await executeWithTurn(readTurnId);
         if (result.evidence) {
