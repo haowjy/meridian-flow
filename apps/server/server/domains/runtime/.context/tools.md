@@ -73,8 +73,9 @@ Two tiers share one `bash` tool name; `definitionForUser` advertises the active
 tier's description and `timeoutMs` cap per writer so schema and runtime agree.
 
 **Mini-bash (free tier or no sandbox backend).** Keep one filesystem over all
-mounts (no `MountableFs` or sync step) so paths, names and access match document
-tools; refuse writes in place with `EACCES`/`EROFS` before staging; plan writes
+mounts (no `MountableFs` or sync step) so paths and access match document tools;
+prose documents are spelled with `.md` (matching the sandbox) and new writes
+flush with `arrival: "program"`. Refuse writes in place with `EACCES`/`EROFS` before staging; plan writes
 against the read frontier (read-only calls still emit evidence), key staged text
 by document so aliased paths share one buffer, keep `stat` off text loads (use
 derived `sizeBytes`), and hold trailing deletes if anything earlier failed unless

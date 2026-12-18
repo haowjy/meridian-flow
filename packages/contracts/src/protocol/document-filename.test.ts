@@ -7,12 +7,7 @@ import {
   storedFilename,
 } from "./document-filename.js";
 import { documentFilenameAt } from "./file-kind.js";
-import {
-  classifyFiletype,
-  filetypeForKnownMimeType,
-  filetypeForKnownPath,
-  filetypeForPath,
-} from "./filetype.js";
+import { classifyFiletype, filetypeForKnownMimeType, filetypeForKnownPath } from "./filetype.js";
 import { sourceAddress } from "./source-address.js";
 
 describe("document filename codec", () => {
@@ -99,7 +94,6 @@ describe("document filename codec", () => {
             ).toEqual(result);
         }
     for (const path of ["chapter", "chapter.draft", "folder.md/chapter"]) {
-      expect(filetypeForPath(path)).toBe("markdown");
       expect(filetypeForKnownPath(path)).toBeNull();
     }
     for (const path of ["chapter.txt", "chapter.mdx", "chapter.MD"])

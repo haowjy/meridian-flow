@@ -126,6 +126,7 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
             mountAlias: document.mount.alias,
             path: document.mount.path,
             title: document.mount.title,
+            filetype: document.mount.filetype,
           }),
         );
       }

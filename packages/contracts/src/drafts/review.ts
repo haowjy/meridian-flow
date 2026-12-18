@@ -1,6 +1,7 @@
 import type { Settlement } from "../commands/index.js";
 import type { DraftId, DraftItemKey, ProjectId, ThreadId, UserId } from "../ids.js";
 import type { ContextOperationReceipt } from "../protocol/context-operation.js";
+import type { Filetype } from "../protocol/filetype.js";
 import type { ProjectContextTreeScheme } from "../protocol/http-types.js";
 import type { JsonObject, JsonValue, ToolContentPart } from "../threads/index.js";
 import type { DraftCounts } from "./work-drafts.js";
@@ -57,6 +58,7 @@ export interface DraftItem {
   origin: "created" | "edited";
   isNew: boolean;
   binary: boolean;
+  filetype?: Filetype;
   wholeItem: boolean;
   documentName: string | null;
   contextLocation: { scheme: ProjectContextTreeScheme; path: string } | null;

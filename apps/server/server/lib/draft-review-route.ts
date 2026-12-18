@@ -193,6 +193,7 @@ export function toWireItem(
     origin: item.origin,
     isNew: item.isNew,
     binary: item.binary,
+    ...(item.filetype ? { filetype: item.filetype } : {}),
     wholeItem: item.wholeItem,
     tree: item.tree
       ? {

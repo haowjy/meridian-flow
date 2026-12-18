@@ -12,6 +12,7 @@ import {
   documentFileTypeFor,
   type Filetype,
   filetypeForExtension,
+  filetypeForKnownMimeType,
   filetypeForStoredFile,
   storedExtensionMime,
 } from "./filetype.js";
@@ -81,6 +82,7 @@ export function fileKindOf(input: {
   if (bytes && !isTextBytes(bytes))
     return stored(literal, input.mimeType ?? storedMime ?? undefined);
   if (storedMime) return stored(literal, input.mimeType ?? storedMime);
+  if (isStoredMime(input.mimeType)) return stored(literal, input.mimeType);
   if (bytes && bytes.byteLength > TRACKED_TEXT_LIMIT_BYTES)
     return stored(literal, input.mimeType ?? "text/plain");
 
@@ -107,6 +109,22 @@ export function fileKindOf(input: {
       input.sourceExtension === undefined ? {} : { sourceExtension: input.sourceExtension },
     ),
   );
+}
+
+function isStoredMime(mimeType: string | undefined): boolean {
+  if (!mimeType) return false;
+  const clean = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!clean || clean === "application/octet-stream") return false;
+  const known = filetypeForKnownMimeType(clean);
+  if (known !== null) return classifyFiletype(known).kind !== "tracked";
+  if (
+    clean.startsWith("text/") ||
+    clean.endsWith("+json") ||
+    clean.endsWith("+xml") ||
+    clean === "application/markdown"
+  )
+    return false;
+  return true;
 }
 
 function literalSource(leaf: string): DocumentFilenameResult {

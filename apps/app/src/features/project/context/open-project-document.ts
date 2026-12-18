@@ -11,7 +11,8 @@ import {
   type ChatUploadsResult,
   type ContextOwner,
   classifyFiletype,
-  filetypeForPath,
+  type Filetype,
+  fileKindOf,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
   type ProjectMountsResponse,
@@ -77,6 +78,7 @@ export type MountedDocumentRef = {
   alias: string;
   path: string;
   title?: string;
+  filetype?: Filetype;
   file?: { fileType: string; mimeType: string | null };
 };
 
@@ -85,6 +87,7 @@ export type DraftItemRef = {
   itemKey: string;
   contextLocation: TreeLocation;
   documentName?: string;
+  filetype?: Filetype;
   draftOnly?: boolean;
   review?: true;
   changeId?: string;
@@ -288,6 +291,7 @@ export class ProjectDocumentNavigationAdapter {
           mountAlias: mount.alias,
           path,
           title: mount.title ?? title,
+          filetype: mount.filetype,
           file: mount.file,
         });
         const tab = openDocumentFromFile("space", file);
@@ -302,7 +306,12 @@ export class ProjectDocumentNavigationAdapter {
           placement: {
             kind: "document",
             documentId,
-            mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
+            mount: {
+              alias: mount.alias,
+              path,
+              ...(file.name ? { title: file.name } : {}),
+              ...(file.editable ? { filetype: file.filetype } : {}),
+            },
           },
           isCurrent,
           commitMain: () =>
@@ -447,6 +456,7 @@ export class ProjectDocumentNavigationAdapter {
           }
         : drafted.openLocation,
       documentName: drafted.documentName ?? undefined,
+      ...(drafted.item.filetype ? { filetype: drafted.item.filetype } : {}),
       draftOnly: drafted.draftOnly,
     };
   }
@@ -994,6 +1004,7 @@ export function openRequestFromLink(
               alias: mountAlias,
               path: mountPath,
               title: document.title,
+              ...(document.filetype ? { filetype: document.filetype } : {}),
               file: document.file,
             },
           }
@@ -1047,7 +1058,8 @@ function uploadIdentity(
   if (parsed?.mount.kind !== "uploads") return null;
   const segment = parsed.path.split("/").at(-1) ?? "";
   const name = readSegment(segment).name || documentId;
-  const fileType = filetypeForPath(parsed.path || name);
+  const guessed = fileKindOf({ address: parsed, arrival: "upload" });
+  const fileType: Filetype = guessed.ok ? guessed.value.filetype : "binary";
   const classified = classifyFiletype(fileType);
   const file = treeFileFromChatUpload(
     {

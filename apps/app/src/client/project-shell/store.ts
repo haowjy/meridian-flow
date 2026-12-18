@@ -1,3 +1,4 @@
+import { classifyFiletype, type Filetype } from "@meridian/contracts/protocol";
 import { useMemo, useSyncExternalStore } from "react";
 import { browserRecord, isRecord } from "../storage/browser-record";
 import { readRememberedId, writeRememberedId } from "../tab-first-remembered-id";
@@ -9,6 +10,7 @@ export type ShownMount = {
   alias: string;
   path: string;
   title?: string;
+  filetype?: Filetype;
 };
 
 export type ShownDocument = {
@@ -42,7 +44,11 @@ function parseShownMount(value: unknown): ShownMount | undefined {
   const path = typeof value.path === "string" && value.path ? value.path : undefined;
   if (!alias || !path) return undefined;
   const title = typeof value.title === "string" && value.title ? value.title : undefined;
-  return { alias, path, ...(title ? { title } : {}) };
+  const filetype =
+    typeof value.filetype === "string" && classifyFiletype(value.filetype).kind !== "unknown"
+      ? (value.filetype as Filetype)
+      : undefined;
+  return { alias, path, ...(title ? { title } : {}), ...(filetype ? { filetype } : {}) };
 }
 
 function parseShownDocument(value: unknown): ShownDocument | undefined {

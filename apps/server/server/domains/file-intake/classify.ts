@@ -1,12 +1,11 @@
 import type { Filetype } from "@meridian/contracts/protocol";
 import {
   classifyFiletype,
-  documentFileTypeFor,
+  fileKindOf,
   filenameForBinary,
-  filetypeForKnownMimeType,
-  filetypeForKnownPath,
+  isTextBytes,
   parseDocumentFilename,
-  registeredExtensionForFiletype,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import { isTextLikeMime, normalizeMime, sniffMime } from "./mime.js";
 
@@ -33,7 +32,7 @@ export async function classifyUpload(input: {
 }) {
   const sniffed = await sniffMime(input.bytes);
   // ZIP-based OOXML archives whose word/ entry starts past the 8 KiB head sample sniff as zip.
-  if (sniffed === "application/zip" && filetypeForKnownPath(input.filename) === "docx") {
+  if (sniffed === "application/zip" && /\.docx$/i.test(input.filename)) {
     return { fileType: "docx" as Filetype, mimeType: DOCX_MIME_TYPE, sniffed };
   }
   if (
@@ -42,41 +41,51 @@ export async function classifyUpload(input: {
   ) {
     return { fileType: "binary" as Filetype, mimeType: EPUB_MIME_TYPE, sniffed };
   }
-  const mimeType = sniffed ?? normalizeMime(input.mimeType);
-  const fileType = classifyUploadType(mimeType, sniffed ? null : input.filename, input.bytes);
-  return { fileType, mimeType, sniffed };
-}
-
-function classifyUploadType(mime: string, filename: string | null, bytes: Uint8Array): Filetype {
-  const byMime = filetypeForKnownMimeType(mime);
-  const byPath = filename === null ? null : filetypeForKnownPath(filename);
-  const textLike =
-    isTextLikeMime(mime) || (!bytes.includes(0) && mime === "application/octet-stream");
-  if (textLike) {
-    const candidate = byPath ?? byMime ?? "text";
-    const classification = classifyFiletype(candidate);
-    if (classification.kind === "tracked")
-      return candidate === "text" && byPath === null ? "markdown" : candidate;
-    return classification.kind === "unknown" ? "text" : classification.fileType;
+  const declared = normalizeMime(input.mimeType);
+  const hintMime =
+    sniffed ??
+    (declared !== "application/octet-stream" &&
+    (isTextBytes(input.bytes) || !isTextLikeMime(declared))
+      ? declared
+      : undefined);
+  const kind = fileKindOf({
+    address: { mount: { kind: "space" }, path: input.filename },
+    arrival: "upload",
+    bytes: input.bytes,
+    ...(hintMime ? { mimeType: hintMime } : {}),
+  });
+  if (!kind.ok) {
+    return { fileType: "binary" as Filetype, mimeType: sniffed ?? declared, sniffed };
   }
-  const candidate = byMime ?? byPath;
-  if (candidate) {
-    const classification = classifyFiletype(candidate);
-    if (classification.kind === "binary" || classification.kind === "custom") {
-      return classification.fileType;
-    }
-  }
-  return documentFileTypeFor({ filetype: null, mimeType: mime }) ?? "binary";
+  return {
+    fileType: kind.value.filetype,
+    mimeType: kind.value.kind === "stored" ? kind.value.mimeType : (sniffed ?? declared),
+    sniffed,
+  };
 }
-
-export const TRACKED_TEXT_PERFORMANCE_FENCE_BYTES = 5 * 1024 * 1024;
 
 export function intakeFilename(filename: string, fileType: Filetype, mimeType: string) {
-  const tracked = classifyFiletype(fileType).kind === "tracked";
-  const parsed = parseDocumentFilename(filename, {
-    sourceExtension: tracked ? (registeredExtensionForFiletype(fileType) ?? undefined) : undefined,
-  });
-  return parsed.ok && !tracked
-    ? { ok: true as const, value: filenameForBinary(parsed.value, fileType, mimeType) }
-    : parsed;
+  if (classifyFiletype(fileType).kind === "tracked") {
+    const kind = fileKindOf({
+      address: { mount: { kind: "space" }, path: filename },
+      arrival: "upload",
+      mimeType,
+    });
+    if (!kind.ok) return kind;
+    return {
+      ok: true as const,
+      value: {
+        name: kind.value.name,
+        extension: kind.value.extension,
+        filetype: kind.value.filetype,
+      },
+    };
+  }
+  const parsed = parseDocumentFilename(filename);
+  if (!parsed.ok) return parsed;
+  const bin = filenameForBinary({ ...parsed.value, filetype: fileType }, fileType, mimeType);
+  return {
+    ok: true as const,
+    value: bin.extension === "" ? { ...bin, ...splitExtension(filename.trim()) } : bin,
+  };
 }

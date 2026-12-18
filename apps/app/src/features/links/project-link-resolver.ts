@@ -219,6 +219,7 @@ function resolvedLink(document: LinkableDocument): ResolvedDocumentLink | null {
     uri: document.uri,
     workId: document.workId,
     ...(document.rootThreadId ? { rootThreadId: document.rootThreadId } : {}),
+    ...(document.filetype ? { filetype: document.filetype } : {}),
     ...(document.file ? { file: { ...document.file, sizeBytes: null } } : {}),
   };
 }

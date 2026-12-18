@@ -1,4 +1,5 @@
 import { type DraftId, isDraftId } from "@meridian/contracts";
+import { classifyFiletype, type Filetype } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { sql } from "drizzle-orm";
@@ -24,6 +25,7 @@ type Row = {
   deleted: boolean | null;
   live: boolean;
   binary: boolean;
+  file_type: string;
 };
 
 export async function draftFolderIds(
@@ -69,7 +71,7 @@ export function createDrizzleDraftTreeState(
         );
       const rows = await tx.execute<Row>(sql`
         SELECT d.id::text AS id, coalesce(b.list_id, t.list_id)::text AS list_id, b.exists_only_in_draft, b.deleted,
-          t.id IS NOT NULL AS live, d.storage_url IS NOT NULL AS binary
+          t.id IS NOT NULL AS live, d.storage_url IS NOT NULL AS binary, d.file_type AS file_type
         FROM documents d
           LEFT JOIN draft_tree_nodes b
             ON b.id = d.id AND b.draft_id = ${draftId} AND b.changed
@@ -115,6 +117,9 @@ export function createDrizzleDraftTreeState(
           origin: created ? "created" : "edited",
           isNew: created && row.deleted === false,
           binary: row.binary,
+          ...(classifyFiletype(row.file_type).kind !== "unknown"
+            ? { filetype: row.file_type as Filetype }
+            : {}),
           change,
           pending: pending.has(id),
           uri,

@@ -33,6 +33,11 @@ class BinaryFile extends Error {
   readonly code = "EINVAL";
 }
 
+/** A prose document is spelled with `.md` in bash, matching the sandbox; other kinds keep their name. */
+function diskNameOf(name: string, prose: boolean): string {
+  return prose && !/\.md$/i.test(name) ? `${name}.md` : name;
+}
+
 /** Flow's tree for one call: what this agent may list and read, and where it may write. */
 function flowTree(
   deps: ToolWiringDeps,
@@ -58,7 +63,9 @@ function flowTree(
     const entries = new Map<string, FlowEntry>();
     for (const entry of listed.value.entries) {
       const uri = entry.uri.replace(/\/$/, "");
-      const name = uri.slice(uri.lastIndexOf("/") + 1);
+      const rawName = uri.slice(uri.lastIndexOf("/") + 1);
+      const prose = entry.kind === "file" && entry.editable && entry.schemaType === "document";
+      const name = entry.kind === "directory" ? rawName : diskNameOf(rawName, prose);
       const child: FlowEntry | null =
         entry.kind === "directory"
           ? { kind: "directory" }
@@ -84,6 +91,10 @@ function flowTree(
     if (ref.ok) {
       const id = ref.value.documentId;
       if (!id || !(await readable([id]))(id)) return null;
+      const prose = ref.value.kind === "tracked" && ref.value.schemaType === "document";
+      const refLeaf = ref.value.uri.slice(ref.value.uri.lastIndexOf("/") + 1);
+      const addressLeaf = address.slice(address.lastIndexOf("/") + 1);
+      if (addressLeaf !== diskNameOf(refLeaf, prose)) return null;
       return {
         kind: "file",
         documentId: id,
@@ -188,15 +199,18 @@ export function createBashHandler(deps: ToolWiringDeps) {
       timeoutMs: Math.min(timeoutMs ?? DEFAULT_TIMEOUT_MS, MINI_BASH_MAX_TIMEOUT_MS),
     });
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
-    const write = createWriteHandler({
-      ...deps,
-      shownLinks: {
-        forDocument: async (threadId, documentId) => [
-          ...(await deps.shownLinks.forDocument(threadId, documentId)),
-          ...shownInCall(bases.get(documentId)?.showing),
-        ],
+    const write = createWriteHandler(
+      {
+        ...deps,
+        shownLinks: {
+          forDocument: async (threadId, documentId) => [
+            ...(await deps.shownLinks.forDocument(threadId, documentId)),
+            ...shownInCall(bases.get(documentId)?.showing),
+          ],
+        },
       },
-    });
+      "program",
+    );
     const landed = await flush(write, call, ctx, plan, bases);
     const output: BashResult = { ...run, files: landed.map((item) => item.change) };
     const evidence = mergedEvidence(landed, bases);

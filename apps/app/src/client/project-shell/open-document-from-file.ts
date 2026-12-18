@@ -7,8 +7,9 @@ import {
   type DocumentFileType,
   documentFileTypeFor,
   entryExtension,
+  type Filetype,
+  fileKindOf,
   filetypeForKnownPath,
-  filetypeForPath,
   type ProjectContextTreeScheme,
   readSegment,
   splitExtension,
@@ -137,6 +138,7 @@ export function treeFileFromMountedLink(input: {
   mountAlias: string;
   path: string;
   title?: string;
+  filetype?: Filetype;
   file?: { fileType: string; mimeType: string | null };
 }): TreeFile {
   const cleanPath = input.path.replace(/^\/+/, "");
@@ -150,13 +152,17 @@ export function treeFileFromMountedLink(input: {
     parentId: "",
     documentId: input.documentId,
     name,
-    extension: entryExtension({ kind: input.file ? "file" : "document", name }),
+    extension: entryExtension({
+      kind: input.file ? "file" : "document",
+      name,
+      filetype: input.filetype,
+    }),
     path: fullPath,
     uri,
     provisionalName: false,
   };
   if (input.file) {
-    const filetype = filetypeForKnownPath(fullPath);
+    const filetype = input.filetype ?? filetypeForKnownPath(fullPath);
     const fileType = resolvedDocumentFileType(input.file.fileType, filetype, input.file.mimeType);
     return {
       ...base,
@@ -167,7 +173,11 @@ export function treeFileFromMountedLink(input: {
       ...(input.file.mimeType ? { mimeType: input.file.mimeType } : {}),
     };
   }
-  const filetype = filetypeForPath(fullPath);
+  const guessed = fileKindOf({
+    address: { mount: { kind: "mount", alias: input.mountAlias }, path: cleanPath },
+    arrival: "typed",
+  });
+  const filetype: Filetype = input.filetype ?? (guessed.ok ? guessed.value.filetype : "markdown");
   const classification = classifyFiletype(filetype);
   if (classification.kind === "tracked") {
     return { ...base, editable: true, filetype, schemaType: classification.schemaType };

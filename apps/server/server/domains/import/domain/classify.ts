@@ -4,12 +4,7 @@ import {
   filetypeForKnownPath,
   splitExtension,
 } from "@meridian/contracts/protocol";
-import {
-  classifyUpload,
-  decodeText,
-  intakeFilename,
-  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
-} from "../../file-intake/index.js";
+import { classifyUpload, intakeFilename } from "../../file-intake/index.js";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const EPUB_MIME = "application/epub+zip";
@@ -39,12 +34,10 @@ export async function classify(filename: string, bytes: Uint8Array) {
   const declared = filetypeForKnownPath(filename);
   const keptAsFile =
     html ||
-    (asText &&
-      (bytes.byteLength > TRACKED_TEXT_PERFORMANCE_FENCE_BYTES || decodeText(bytes) === null)) ||
     (!asText && !sniffed && declared !== null && classifyFiletype(declared).kind === "tracked");
   return importFacts(filename, {
     docx: false,
-    filetype: keptAsFile && asText ? "binary" : fileType,
+    filetype: fileType,
     mimeType,
     keptAsFile,
   });
