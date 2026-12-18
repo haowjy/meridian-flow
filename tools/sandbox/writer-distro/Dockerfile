@@ -16,6 +16,13 @@ ARG TYPST_VERSION=0.15.1
 ARG TYPST_SHA256_AMD64=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
 ARG TYPST_SHA256_ARM64=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee
 
+ARG HARPER_VERSION=3.4.0
+ARG HARPER_SHA256_AMD64=efb4c3c532fd974bd7332f148eea0dabd7ff2239b7bfc9d6d65d20740cfbb605
+ARG HARPER_SHA256_ARM64=a9737811534bcc8630b6817db1703e69d86ed1801e853f30e7621d7f179ca4fc
+
+ARG EPUBCHECK_VERSION=5.4.0
+ARG EPUBCHECK_SHA256=33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c
+
 ARG PIPER_VOICE_NAME=en_US-lessac-medium
 ARG PIPER_VOICE_ONNX_SHA256=5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
 ARG PIPER_VOICE_JSON_SHA256=efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0
@@ -26,17 +33,40 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
+      default-jre-headless \
       ffmpeg \
+      file \
+      fonts-ebgaramond \
+      fonts-ebgaramond-extra \
+      fonts-inter \
+      fonts-jetbrains-mono \
+      fonts-liberation2 \
+      fonts-linuxlibertine \
+      fonts-noto-cjk \
+      fonts-noto-color-emoji \
+      fonts-vollkorn \
+      ghostscript \
       git \
       graphviz \
       hunspell \
+      hunspell-en-au \
+      hunspell-en-ca \
+      hunspell-en-gb \
       hunspell-en-us \
+      icc-profiles-free \
       imagemagick \
       jq \
+      librsvg2-bin \
+      mythes-en-us \
       poppler-utils \
       python3 \
+      qpdf \
       ripgrep \
+      sqlite3 \
       unzip \
+      wamerican-large \
+      wbritish-large \
+      wordnet \
       xz-utils \
       zip \
     && rm -rf /var/lib/apt/lists/*
@@ -47,11 +77,13 @@ RUN set -euo pipefail; \
       amd64) \
         node_arch="x64"; gnu_arch="x86_64"; \
         node_sha="$NODE_SHA256_AMD64"; pandoc_sha="$PANDOC_SHA256_AMD64"; \
-        uv_sha="$UV_SHA256_AMD64"; typst_sha="$TYPST_SHA256_AMD64" ;; \
+        uv_sha="$UV_SHA256_AMD64"; typst_sha="$TYPST_SHA256_AMD64"; \
+        harper_sha="$HARPER_SHA256_AMD64" ;; \
       arm64) \
         node_arch="arm64"; gnu_arch="aarch64"; \
         node_sha="$NODE_SHA256_ARM64"; pandoc_sha="$PANDOC_SHA256_ARM64"; \
-        uv_sha="$UV_SHA256_ARM64"; typst_sha="$TYPST_SHA256_ARM64" ;; \
+        uv_sha="$UV_SHA256_ARM64"; typst_sha="$TYPST_SHA256_ARM64"; \
+        harper_sha="$HARPER_SHA256_ARM64" ;; \
       *) echo "Unsupported architecture: $deb_arch" >&2; exit 1 ;; \
     esac; \
     tmpdir="$(mktemp -d)"; \
@@ -85,7 +117,22 @@ RUN set -euo pipefail; \
       -o "$tmpdir/typst.tar.xz"; \
     echo "${typst_sha}  $tmpdir/typst.tar.xz" | sha256sum -c -; \
     extract "$tmpdir/typst.tar.xz" "$tmpdir"; \
-    install -m 0755 "$tmpdir/typst-${gnu_arch}-unknown-linux-musl/typst" /usr/local/bin/typst
+    install -m 0755 "$tmpdir/typst-${gnu_arch}-unknown-linux-musl/typst" /usr/local/bin/typst; \
+    \
+    curl -fsSL "https://github.com/Automattic/harper/releases/download/v${HARPER_VERSION}/harper-cli-${gnu_arch}-unknown-linux-musl.tar.gz" \
+      -o "$tmpdir/harper.tar.gz"; \
+    echo "${harper_sha}  $tmpdir/harper.tar.gz" | sha256sum -c -; \
+    extract "$tmpdir/harper.tar.gz" "$tmpdir/harper"; \
+    install -m 0755 "$tmpdir/harper/harper-cli" /usr/local/bin/harper-cli; \
+    \
+    curl -fsSL "https://github.com/w3c/epubcheck/releases/download/v${EPUBCHECK_VERSION}/epubcheck-${EPUBCHECK_VERSION}.zip" \
+      -o "$tmpdir/epubcheck.zip"; \
+    echo "${EPUBCHECK_SHA256}  $tmpdir/epubcheck.zip" | sha256sum -c -; \
+    unzip -q "$tmpdir/epubcheck.zip" -d "$tmpdir"; \
+    rm -rf /opt/epubcheck; \
+    mv "$tmpdir/epubcheck-${EPUBCHECK_VERSION}" /opt/epubcheck; \
+    printf '#!/bin/sh\nexec java -jar /opt/epubcheck/epubcheck.jar "$@"\n' > /usr/local/bin/epubcheck; \
+    chmod 0755 /usr/local/bin/epubcheck
 
 ENV VIRTUAL_ENV=/opt/py
 ENV PATH="/opt/py/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -93,13 +140,21 @@ ENV PIPER_VOICE="/opt/piper-voices/${PIPER_VOICE_NAME}.onnx"
 
 RUN uv venv --python /usr/bin/python3 /opt/py \
     && UV_CACHE_DIR=/tmp/uv-cache uv pip install --python /opt/py/bin/python \
-      mammoth \
-      python-docx \
+      beautifulsoup4 \
+      brotli \
       ebooklib \
-      pillow \
+      fonttools \
+      mammoth \
       mutagen \
       pandas \
+      pillow \
       piper-tts \
+      pronouncing \
+      pypdf \
+      python-docx \
+      pyyaml \
+      rapidfuzz \
+      textstat \
     && rm -rf /tmp/uv-cache
 
 RUN set -euo pipefail; \
