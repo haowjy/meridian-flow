@@ -11,14 +11,11 @@ const CHAT_2 = "chat-2" as ThreadId;
 function testSpecForWriter(writerId: UserId): SandboxSpec {
   return {
     name: `test-${writerId}`,
-    labels: { app: "meridian-flow", writerId },
-    image: "meridian-writer-distro:local",
+    image: "ghcr.io/haowjy/meridian-writer-distro:2",
     cpu: 2,
     memoryMiB: 2048,
-    network: { kind: "hosts", hosts: ["*"] },
-    mounts: [],
+    network: { kind: "internet" },
     workdir: "/workspaces",
-    lifetimeSeconds: 3600,
   };
 }
 
@@ -26,11 +23,10 @@ function makeFakeBackend() {
   let nextId = 1;
   let destroyCalls = 0;
   const backend: SandboxBackend = {
-    async create(spec) {
+    async create() {
       const id = `sbx-${nextId++}`;
       const sandbox: Sandbox = {
         id,
-        labels: spec.labels,
         async exitCode() {
           return null;
         },
@@ -160,7 +156,7 @@ describe("SandboxUsageMeter", () => {
     ]);
   });
 
-  it("does not double-bill concurrent leases, runs onSandboxReady once, and destroys on host close", async () => {
+  it("does not double-bill concurrent leases, creates once, and destroys on host close", async () => {
     let nowMs = 5_000_000;
     const debits: SandboxCreditDebitInput[] = [];
     const meter = createSandboxUsageMeter({
@@ -173,11 +169,10 @@ describe("SandboxUsageMeter", () => {
     });
 
     const { backend, getDestroyCalls } = makeFakeBackend();
-    const onSandboxReady = vi.fn(async () => {});
+    const createSpy = vi.spyOn(backend, "create");
     const host = createSandboxHost({
       backend,
       specForWriter: testSpecForWriter,
-      onSandboxReady,
       idleMs: 10,
       onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
     });
@@ -186,7 +181,7 @@ describe("SandboxUsageMeter", () => {
       host.openChat(WRITER_A, CHAT_1),
       host.openChat(WRITER_A, CHAT_2),
     ]);
-    expect(onSandboxReady).toHaveBeenCalledOnce();
+    expect(createSpy).toHaveBeenCalledOnce();
     expect(lease1.activeChatIds()).toEqual(new Set([CHAT_1, CHAT_2]));
 
     nowMs += 30_000;

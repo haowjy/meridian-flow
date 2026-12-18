@@ -36,8 +36,8 @@ reader so both interpret the same saves and retained sources. See [Agent definit
   give bash access. Scoped Bash matching is a guardrail, not a security
   boundary; the sandbox and file grants remain the boundary. Named skill denies
   remove those names, including from explicit preloads. Plain `skill: deny`
-  restricts the model to the skills bound from its profile; the tool can still
-  load listed available skills. A spawn patch cannot add names outside a
+  restricts the model to the skills bound from its profile, dropping the Space's
+  model-invocable set; the tool can still load listed available skills. A spawn patch cannot add names outside a
   profile-only catalog or restore a caller's denied name. Neither deny
   changes the writer's separate slash menu.
   Flow can't enforce path or MCP scopes: a deny is broader
@@ -80,8 +80,8 @@ reader so both interpret the same saves and retained sources. See [Agent definit
   can't run. Within a level the root wins; colliding imports get aliases
   while their bare name remains unavailable. Refer to your own package's
   item by its bare name, otherwise use the alias. Use pre-alias names to
-  decide shadowing. `mode` affects listing, not named resolution; explicit
-  preloads ignore skill invocation flags.
+  decide shadowing. `mode` affects listing, not named resolution; skills an
+  Agent names (preloaded or available) ignore skill invocation flags.
 - New chats prefer the newest usable saved name. Fall back to the picker
   revision only if authorized; unrelated accounts cannot select it just by
   knowing its ID. Don't persist definition rows on a list read. Atomic

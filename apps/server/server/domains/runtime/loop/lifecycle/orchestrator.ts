@@ -87,7 +87,10 @@ export interface OrchestratorDeps {
     | "recordInvokedSkill"
     | "replaceThreadBinding"
   >;
-  agentCatalog: Pick<BoundAgentCatalog, "resolveSkill" | "refreshBinding" | "followRemovedModel">;
+  agentCatalog: Pick<
+    BoundAgentCatalog,
+    "resolveSkill" | "refreshBinding" | "followRemovedModel" | "modelSkills"
+  >;
   toolRegistry: ToolRegistry;
   workContext: WorkContextReader;
   connections?: ConnectionsPort;

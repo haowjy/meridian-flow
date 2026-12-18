@@ -6,7 +6,7 @@ export {
 } from "./adapters/file-access-changes.js";
 export { createSpaceMemberGrants } from "./adapters/space-member-grants.js";
 export { createAllowAllFileAccess } from "./allow-all-file-access.js";
-export { placeAccess, skillLevel, sourceDestination } from "./domain/policy.js";
+export { placeAccess, sourceDestination } from "./domain/policy.js";
 export {
   type AgentChain,
   type AgentLink,
@@ -20,7 +20,6 @@ export {
   type FileTarget,
   isFileAccessDenied,
   type Principal,
-  type SkillFacts,
   targetDocumentId,
 } from "./domain/types.js";
 export { type EditAdmissionResult, runEditAdmission } from "./edit-admission.js";

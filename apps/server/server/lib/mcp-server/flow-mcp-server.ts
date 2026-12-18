@@ -40,7 +40,12 @@ import {
   spaceShortId,
 } from "./space-handles.js";
 import type { FlowMcpTokens } from "./token.js";
-import { CONNECTED_APP_MCP_POLICY, mcpToolList, resolveMcpTool } from "./tool-list.js";
+import {
+  agentToolLimit,
+  CONNECTED_APP_MCP_POLICY,
+  mcpToolList,
+  resolveMcpTool,
+} from "./tool-list.js";
 
 export type { FlowMcpDevAuthConfig } from "./auth.js";
 export type { FlowMcpOAuthConfig } from "./oauth.js";
@@ -133,7 +138,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     toMcpContentBlock,
   });
 
-  async function runnerThreadContext(thread: Thread) {
+  async function chatAgentContext(thread: Thread) {
     const agent = await resolveAgentThreadTurnContext({
       thread,
       agentRevisions: deps.agentRevisions,
@@ -142,7 +147,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       toolRegistry: deps.toolRegistry,
       baseTools: undefined,
     });
-    return { agentSlug: agent.agentSlug, policy: agent.toolPolicy };
+    return { agentSlug: agent.agentSlug, agentName: agent.agent?.name, policy: agent.toolPolicy };
   }
 
   function serverForRunner({ scope, thread }: Extract<Authorized, { kind: "runner" }>): Server {
@@ -151,7 +156,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       { capabilities: { tools: {} } },
     );
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
-      const { policy } = await runnerThreadContext(thread);
+      const { policy } = await chatAgentContext(thread);
       const tools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
         surface: "runner",
@@ -162,7 +167,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     });
     server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
       const { name, arguments: args = {} } = request.params;
-      const { agentSlug, policy } = await runnerThreadContext(thread);
+      const { agentSlug, policy } = await chatAgentContext(thread);
       const registration = await resolveMcpTool({
         toolRegistry: deps.toolRegistry,
         surface: "runner",
@@ -242,9 +247,22 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         };
       }
 
+      // tools/list is fixed per connection, so a chat bound to an Agent can be offered a tool that
+      // Agent doesn't use; the call answers with the Agent's limit instead of running.
+      const chatAgent = await chatAgentContext(resolvedChat.thread);
+      if (!chatAgent.policy.has(name)) {
+        return {
+          content: [
+            { type: "text", text: agentToolLimit(chatAgent.agentName ?? "This Agent", name) },
+          ],
+          isError: true,
+        };
+      }
+
       return callExecutor.executeConnectedAppCall({
         auth,
         thread: resolvedChat.thread,
+        agentSlug: chatAgent.agentSlug,
         registration,
         name,
         strippedArgs,

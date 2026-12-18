@@ -1,22 +1,23 @@
 # Lean Writer Distro
 
-Provisioning script and local Docker image for Flow's writer sandbox (Ubuntu 24.04+, `arm64` and `amd64`).
+Container image for Flow's writer `bash` sandboxes (Ubuntu 26.04, `linux/amd64` and `linux/arm64`).
+
+`version.json` owns the image repository and tag (`ghcr.io/haowjy/meridian-writer-distro:<version>`),
+while `../sandbox-resources.json` owns the default sandbox `cpu` and `memoryMiB` (so changing
+resources does not force an image rebuild). The GitHub Actions workflow
+`.github/workflows/writer-distro-image.yml` builds and publishes that tag on `main` when it does
+not exist yet; both the server and `tools/sandbox/prepare-fly-image.mjs` read both files.
 
 ## Build locally
 
 ```bash
-docker build -t meridian-writer-distro:local tools/sandbox/writer-distro
+version="$(jq -r .version tools/sandbox/writer-distro/version.json)"
+docker build -t "ghcr.io/haowjy/meridian-writer-distro:${version}" tools/sandbox/writer-distro
 ```
 
-## Bootstrap a Fly Sprite
+## Preinstalled tools
 
-Run the same script as root on an Ubuntu 24.04+ Sprite:
-
-```bash
-sudo bash tools/sandbox/writer-distro/install-writer-distro.sh
-```
-
-## Preinstalled vs on-demand
-
-- **Preinstalled:** `python3` (`pip`, `venv`), `uv`, `node` (v22), `pandoc`, `typst`, `ffmpeg`/`ffprobe`, `imagemagick`, `graphviz` (`dot`), `ripgrep` (`rg`), `jq`, `zip`/`unzip`, `poppler-utils` (`pdftotext`, `pdfinfo`), `hunspell` + `en_US`, `espeak-ng`, `git`, `curl`.
-- **On-demand (installed/cached to persistent disk on first use):** `piper-tts` + voices, `whisper.cpp` + models, Python packages (`mammoth`, `python-docx`, `ebooklib`, `pandas`, `pillow`, `mutagen`), EPUBCheck + JRE, `tesseract`. Excluded: Calibre GUI, TeX Live, Chromium, LanguageTool n-grams.
+- **Python** (Ubuntu 26.04 `python3` 3.14 via `uv` venv at `/opt/py`, first on `PATH`, `VIRTUAL_ENV=/opt/py`; no `python3-pip`): `mammoth`, `python-docx`, `ebooklib`, `pillow`, `mutagen`, `pandas`, `piper-tts`. Install additional packages with `uv pip install` or `uv run --with`.
+- **Text-to-speech**: `piper` with `en_US-lessac-medium` baked under `/opt/piper-voices` (`PIPER_VOICE=/opt/piper-voices/en_US-lessac-medium.onnx`). For higher-quality slower speech, use `uv run --with kokoro-onnx` (~115 MB model download).
+- **Pinned upstream releases** (checksum-verified `Dockerfile` `ARG`s): `node` 26.15.1 (LTS), `pandoc` 3.15, `uv` 0.13.17, `typst` 0.15.1.
+- **Ubuntu 26.04 packages**: `ffmpeg`/`ffprobe`, ImageMagick 7 (`magick`), `graphviz` (`dot`), `ripgrep` (`rg`), `jq`, `zip`/`unzip`, `poppler-utils` (`pdftotext`, `pdfinfo`), `hunspell` + `en_US`, `git`, `curl`.

@@ -6,6 +6,13 @@ lives in the knowledge base. These distinctions help when changing the code:
 - A **Space** is a body of work (such as a book); the code and API call it a **Project**. A **Work** groups chats
   and drafts for one task inside a Space (such as "Revise Act 2") and owns Scratch. **Not in a Work** (internal `isNoWork` row) is the locked
   selection for ungrouped chats without a named task (they have no drafts), not a missing database row.
+- Two kinds of outside program reach Flow's `/mcp`, split by who owns the chat. A **connected app** (Claude.ai,
+  ChatGPT, Cursor, Claude Code as a client; `McpSurface` `"connectedApp"`) owns its conversation and model; Flow
+  never runs its **connected-app chat** (`isConnectedAppChat`; stored `runnerKind: "mcp"`) and only records what it
+  did. A **runner** executes a Flow-owned chat's turns with that chat's Agent and tools: Flow's loop, a planned
+  **local runner** (a harness such as Claude Code or Codex wrapped on the writer's computer, Flow's chat as its
+  screen), or dev-only hosted Claude Code; non-loop runners reach the tools on the **runner path** (`"runner"`,
+  per-turn `fmcp1` tokens).
 - **Context** is the file-system-like view of everything the writer and model can address (this Space, Personal Space
   for Your files, attached Spaces mounted into this one, Scratch, and Uploads), distinct from **model context** (the
   prompt and turns sent to the model). **Live** is the current shared state of tree placement and document text. A

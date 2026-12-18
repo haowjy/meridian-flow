@@ -17,7 +17,6 @@ import {
 import type { ThreadRepository } from "../../threads/index.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
-import { bindingNamesSkills } from "../loop/prompt/available-skills.js";
 import { deferredToolDefinition } from "./tool-registry.js";
 import type { ToolRegistry } from "./types.js";
 
@@ -79,10 +78,7 @@ export async function resolveAgentThreadTurnContext(
   const permission = (await chainIsReadOnly(input, binding.configuration.permission))
     ? "read"
     : "edit";
-  const held = withoutSkillToolWhenNoSkills(
-    projectToolPolicy(binding.configuration, input.thread.kind, permission),
-    binding,
-  );
+  const held = projectToolPolicy(binding.configuration, input.thread.kind, permission);
   const returnResult = input.toolRegistry.getRegistration("return_result");
   const report = returnResult?.definition;
   const connectionGrant = { call: held.has("mcp_call"), describe: held.has("mcp_describe") };
@@ -121,14 +117,6 @@ export async function resolveAgentThreadTurnContext(
     subagentGuidance: policy.has("return_result") ? SUBAGENT_GUIDANCE : undefined,
     permissionGuidance: permission === "read" ? READ_PERMISSION_GUIDANCE : undefined,
   };
-}
-
-function withoutSkillToolWhenNoSkills(
-  policy: ToolPolicy,
-  binding: Parameters<typeof bindingNamesSkills>[0],
-): ToolPolicy {
-  if (!policy.has("skill") || bindingNamesSkills(binding)) return policy;
-  return new Set([...policy].filter((tool) => tool !== "skill"));
 }
 
 async function chainIsReadOnly(

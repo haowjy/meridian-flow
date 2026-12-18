@@ -4,6 +4,7 @@ import {
   type CommandResolver,
   executeClaudeHarness,
   type HostedHarness,
+  hasClaudeSandboxSession,
   type ResolveClaudeModelEndpoint,
   type SandboxHost,
 } from "../../domains/runtime/index.js";
@@ -72,7 +73,7 @@ export function createHostedClaudeFromEnv(
     execute: (input) => executeClaudeHarness(input, claudeDeps),
     resolveModelEndpoint,
     hasSession: (writerId: UserId, sessionId: string) =>
-      sandboxHost.hasSession(writerId, sessionId),
+      hasClaudeSandboxSession(sandboxHost, writerId, sessionId),
     async close() {
       // SandboxHost lifecycle is owned by compose.ts.
     },

@@ -59,9 +59,15 @@ export function ConnectedAppWaitingMessages({
   );
 }
 
-export function ConnectedAppChatHeader({ clientLabel }: { clientLabel: string }) {
+export function ConnectedAppChatHeader({
+  clientLabel,
+  agentName,
+}: {
+  clientLabel: string;
+  agentName: string | null;
+}) {
   const { open: openSettings } = useSettingsNavigation();
-  const hasNamedClient = namedClient(clientLabel) !== null;
+  const client = namedClient(clientLabel);
   return (
     <div className="shrink-0 border-b border-border-subtle bg-paper" data-connected-app-header="">
       <ChatColumn>
@@ -69,15 +75,31 @@ export function ConnectedAppChatHeader({ clientLabel }: { clientLabel: string })
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Plug className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              {hasNamedClient ? clientLabel : <Trans>Connected app</Trans>}
+              {client ?? <Trans>Connected app</Trans>}
             </span>
-            <span>
-              {hasNamedClient ? (
-                <Trans>Changes from {clientLabel} land here.</Trans>
-              ) : (
-                <Trans>Changes from your connected app land here.</Trans>
-              )}
-            </span>
+            {agentName ? (
+              <span data-connected-app-agent="">
+                {client ? (
+                  <Trans>
+                    <span className="font-medium text-foreground">{agentName}</span> runs on{" "}
+                    {client}’s own model. Changes land here.
+                  </Trans>
+                ) : (
+                  <Trans>
+                    <span className="font-medium text-foreground">{agentName}</span> runs on your
+                    connected app’s own model. Changes land here.
+                  </Trans>
+                )}
+              </span>
+            ) : (
+              <span>
+                {client ? (
+                  <Trans>Changes from {client} land here.</Trans>
+                ) : (
+                  <Trans>Changes from your connected app land here.</Trans>
+                )}
+              </span>
+            )}
           </div>
           <button
             type="button"

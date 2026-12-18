@@ -43,6 +43,7 @@ import {
   agentsOf,
   type PackageLevel,
   type PackageLevels,
+  type SkillEntry,
   skillsOf,
   winners,
 } from "./package-levels.js";
@@ -126,6 +127,10 @@ export interface BoundAgentCatalog {
     thread: BoundThread,
   ): Promise<ThreadAgent | undefined>;
   userSkills(userId: string, input: { projectId?: string }): Promise<CatalogSkill[]>;
+  modelSkills(
+    userId: string,
+    input: { projectId?: string },
+  ): Promise<{ skill: CatalogSkill; reference: RetainedSkillReference }[]>;
   resolveAgentSkills(
     userId: string,
     input: { projectId?: string; names: string[] },
@@ -259,15 +264,20 @@ export function createBoundAgentCatalog(
     return bindAgentNames(revision.id, agents, install, previous);
   }
 
-  const skillIn = async (saved: SavedLevels, slug: string) => {
-    const winner = winners(skillsOf(saved)).find((entry) => entry.slug === slug);
-    const skill = winner && listingOf(winner);
-    if (!winner?.value || !skill?.userInvocable) return undefined;
+  const pinnedSkill = async (winner: Combined<SkillEntry>) => {
+    const skill = listingOf(winner);
+    if (!winner.value || !skill) return undefined;
     const { packageRevisionId } = await install(winner.value.package);
     return {
       skill,
-      reference: skillReference(packageRevisionId, { name: slug, skill: winner.value }),
+      reference: skillReference(packageRevisionId, { name: winner.slug, skill: winner.value }),
     };
+  };
+
+  const skillIn = async (saved: SavedLevels, slug: string) => {
+    const winner = winners(skillsOf(saved)).find((entry) => entry.slug === slug);
+    const found = winner && (await pinnedSkill(winner));
+    return found?.skill.userInvocable ? found : undefined;
   };
 
   async function resolveSkillsIn(
@@ -381,6 +391,15 @@ export function createBoundAgentCatalog(
       return winners(skillsOf(await levels.saved(userId, projectId)))
         .map(listingOf)
         .filter((skill): skill is CatalogSkill => skill?.userInvocable === true);
+    },
+
+    async modelSkills(userId, { projectId }) {
+      const found = await Promise.all(
+        winners(skillsOf(await levels.saved(userId, projectId)))
+          .filter((winner) => listingOf(winner)?.modelInvocable)
+          .map(pinnedSkill),
+      );
+      return found.filter((skill) => skill !== undefined);
     },
 
     async resolveAgentSkills(userId, { projectId, names }) {

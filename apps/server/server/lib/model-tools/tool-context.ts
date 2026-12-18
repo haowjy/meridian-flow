@@ -94,6 +94,7 @@ export interface ToolWiringDeps {
   chatUploads?: Pick<ChatUploads, "convertedSiblings">;
   documentTrash: Pick<DocumentTrash, "retained">;
   agentRevisions: SkillFilesDeps["agentRevisions"];
+  agentCatalog: SkillFilesDeps["agentCatalog"];
   readAgentChain(threadId: ThreadId): Promise<AgentChain>;
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
   shownLinks: Pick<ModelEvidence, "forDocument">;

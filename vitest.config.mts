@@ -18,7 +18,6 @@ export default defineConfig({
       "**/__fixtures__/**",
       "**/fixtures/**",
     ],
-    reporters: ["default", ...(includeDatabase ? ["./tools/ci/db-test-reporter.ts"] : [])],
     projects: [
       "packages/*/vitest.config.ts",
       "apps/*/vitest.config.ts",

@@ -15,7 +15,7 @@ DB suites share a worker module cache and an owned database clone. Depth:
   import time. Shared helpers accept connections explicitly; each suite creates its
   own and closes them in `afterAll`: `closeTestDatabase` for `Database` clients (it
   drains detached work before a bounded pool shutdown), an explicit close for
-  bespoke PostgreSQL clients. Do not mock modules or process globals.
+  bespoke PostgreSQL clients. Do not stub process globals: suites share the worker process.
 - Suite-owned scratch databases drop themselves inline in `afterAll` (on `tmpfs`
   `postgres19-test`, drops finish in milliseconds).
 - Isolate with `drizzle-reset.ts`. Single-connection suites use
@@ -35,11 +35,6 @@ DB suites share a worker module cache and an owned database clone. Depth:
   collab producer is the exception: it stops through `collab.lifecycle.dispose`,
   and one that escapes it gets its own shutdown, not a second owner in
   `processDetachedWork`.
-- Drive retry delays through the code's injectable delay and assert the schedule
-  ; keep a real clock only when the claim is
-  PostgreSQL's own timing. Never poll for work a seed suppressed; await the
-  notification that proves it ran.
-- Hoist an immutable large fixture to `beforeAll` only when each case restores its
-  mutations. Keep query-plan fixtures large enough for their stated plan contract.
-- Before the first deploy, fixtures use the current baseline. Do not replay
-  retired migrations or keep fixtures for data no current writer can create.
+- Drive retry delays through the code's injectable delay and assert the schedule;
+  keep a real clock only when the claim is PostgreSQL's own timing. Never poll for
+  work a seed suppressed; await the notification that proves it ran.

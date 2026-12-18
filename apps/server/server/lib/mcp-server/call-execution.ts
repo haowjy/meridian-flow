@@ -120,13 +120,14 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
   async function executeConnectedAppCall(input: {
     auth: { userId: UserId; clientLabel: string };
     thread: Thread;
+    agentSlug: string | null;
     registration: ToolRegistration;
     name: string;
     strippedArgs: Record<string, unknown>;
     meta?: Record<string, unknown>;
     signal: AbortSignal;
   }): Promise<CallToolResult> {
-    const { auth, thread, registration, name, strippedArgs, meta, signal } = input;
+    const { auth, thread, agentSlug, registration, name, strippedArgs, meta, signal } = input;
     const projectId = thread.projectId as ProjectId;
     const toolArgs = applyConnectedAppFixedArgs(
       registration,
@@ -161,7 +162,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
           ...(workBinding ? { workBinding } : {}),
           responseIdentity: { modelResponseId: flowMcpResponseId(turnId) },
           commandOwner: { accountId: auth.userId, projectId },
-          agentSlug: null,
+          agentSlug,
           authorLabel: auth.clientLabel,
           frontiers,
           shownNames,

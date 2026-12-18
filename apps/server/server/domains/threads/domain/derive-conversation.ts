@@ -277,15 +277,14 @@ export async function forkThreadAgent(
         actor: { isOwner: own, canWriteDraft: role === "edit" || role === "owner" },
         kind: "fork",
       });
-      const binding =
-        own && !isConnectedApp
-          ? await resolveDerivedBinding(deps, lockedSource, input.userId)
-          : await resolveCollaboratorBinding(
-              deps,
-              input.userId,
-              lockedSource.projectId,
-              input.agentSelection,
-            );
+      const binding = own
+        ? await resolveDerivedBinding(deps, lockedSource, input.userId)
+        : await resolveCollaboratorBinding(
+            deps,
+            input.userId,
+            lockedSource.projectId,
+            input.agentSelection,
+          );
       const result = await deps.threads.createDerivedPrimary({
         id: input.id as ThreadId,
         userId: input.userId,

@@ -1,0 +1,119 @@
+name: Writer Distro Image
+
+# Checks tag immutability on pull requests and allows manual image builds from main.
+# Normal pushes to main build and push the image inside deploy.yml right before preparing
+# the Fly Sprites golden checkpoint so deploys never race image publication.
+on:
+  pull_request:
+    paths:
+      - "tools/sandbox/writer-distro/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: writer-distro-image
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check writer-distro image tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      ref: ${{ steps.meta.outputs.ref }}
+      exists: ${{ steps.check.outputs.exists }}
+    steps:
+      - name: Restrict manual dispatch to main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Manual dispatch is only allowed from main (got ${GITHUB_REF})."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: meta
+        name: Read image ref and detect distro changes
+        run: |
+          image="$(jq -er .image tools/sandbox/writer-distro/version.json)"
+          version="$(jq -er .version tools/sandbox/writer-distro/version.json)"
+          ref="${image}:${version}"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Image ref: ${ref}"
+
+          distro_changed="false"
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base_sha="${{ github.event.pull_request.base.sha }}"
+            changed="$(git diff --name-only "$base_sha" HEAD -- tools/sandbox/writer-distro/ ':!tools/sandbox/writer-distro/README.md')"
+            if [[ -n "$changed" ]]; then distro_changed="true"; fi
+          fi
+          echo "distro_changed=${distro_changed}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: check
+        name: Check tag immutability
+        env:
+          IMAGE_REF: ${{ steps.meta.outputs.ref }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          DISTRO_CHANGED: ${{ steps.meta.outputs.distro_changed }}
+        run: |
+          # Only "not found" (or "denied": GHCR's answer before the package exists, and a token that
+          # can't read can't push) may lead to a push; a network or registry error must not overwrite a tag.
+          if inspect_err="$(docker buildx imagetools inspect "$IMAGE_REF" 2>&1 >/dev/null)"; then
+            if [[ "$DISTRO_CHANGED" == "true" ]]; then
+              echo "::error::tools/sandbox/writer-distro changed, but tag ${IMAGE_REF} already exists in GHCR. Image tags are immutable: bump tools/sandbox/writer-distro/version.json."
+              exit 1
+            fi
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag ${IMAGE_REF} already exists and distro did not change; skipping build."
+          elif grep -qiE "not found|manifest unknown|denied|403 Forbidden" <<<"$inspect_err"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Tag ${IMAGE_REF} not found."
+          else
+            echo "::error::Could not check whether ${IMAGE_REF} exists: ${inspect_err}"
+            exit 1
+          fi
+
+  publish:
+    name: Build and push writer-distro image
+    needs: check
+    if: needs.check.outputs.exists == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: tools/sandbox/writer-distro
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ needs.check.outputs.ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
