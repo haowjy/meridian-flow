@@ -14,7 +14,9 @@ import type {
   UserRepository,
   WorkRepository,
 } from "../../domains/projects/index.js";
+import type { ProviderCredentialsService } from "../../domains/providers/index.js";
 import {
+  type ChildRunCoordinator,
   type DocumentEvidence,
   type ExternalTurnDelivery,
   type MediaResolverPort,
@@ -55,7 +57,10 @@ export interface FlowMcpServerDeps {
   resolveWorkOsUser: (externalUserId: string) => Promise<ResolvedExternalUser | null>;
   projects: ProjectRepository;
   workRepo: WorkRepository;
-  threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "threadWorks" | "transaction">;
+  threadRepos: Pick<
+    ThreadRepositories,
+    "threads" | "turns" | "threadWorks" | "transaction" | "executionReports" | "readSnapshot"
+  >;
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
@@ -65,6 +70,8 @@ export interface FlowMcpServerDeps {
   toolExecutor: ToolExecutor;
   mediaResolver: MediaResolverPort;
   delivery: ExternalTurnDelivery;
+  childRunCoordinator: ChildRunCoordinator;
+  providerCredentials: Pick<ProviderCredentialsService, "readActiveRoute">;
   eventSink: EventSink;
   connectedApps: Pick<ConnectedAppStore, "verifyAndRecordAccess">;
   oauth?: FlowMcpOAuthConfig | null;
@@ -119,6 +126,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     workContext: deps.workContext,
     toolExecutor: deps.toolExecutor,
     delivery: deps.delivery,
+    childRunCoordinator: deps.childRunCoordinator,
+    providerCredentials: deps.providerCredentials,
     eventSink: deps.eventSink,
     toMcpContentBlock,
   });

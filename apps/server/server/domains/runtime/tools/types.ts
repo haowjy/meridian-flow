@@ -179,6 +179,8 @@ export interface ToolMcpOverride {
   description?: { append: string } | { replace: string };
   /** Account MCP only: stripped from the input schema and injected on every call. */
   accountFixedArgs?: JsonObject;
+  /** Account MCP only: arguments naming a chat, which also accept the handle form `a3f2:c14`. */
+  chatRefArgs?: readonly string[];
 }
 
 export interface ToolRegistration {

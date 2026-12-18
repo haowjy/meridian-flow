@@ -18,17 +18,10 @@ import type { ThreadRepositories } from "../../../threads/index.js";
 import { readThreadActivity } from "../../../threads/index.js";
 import type { AskRequestOutcome, AskService } from "../../asks/ask-service.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../../spawn/activity-event.js";
-import type { ChildRunCoordinator, ChildRunRequest } from "../../spawn/child-run-coordinator.js";
-import { readModelThreadReport } from "../../spawn/model-thread-report.js";
+import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
+import { spawnCapabilities } from "../../spawn/spawn-capabilities.js";
 import { persistReturnResult, type SpawnTranscript } from "../../spawn/spawn-transcript.js";
-import type {
-  SpawnToolArgs,
-  ThreadMessageArgs,
-  ThreadReportArgs,
-  ToolCallInput,
-  ToolExecutionContext,
-  ToolExecutor,
-} from "../../tools/index.js";
+import type { ToolCallInput, ToolExecutionContext, ToolExecutor } from "../../tools/index.js";
 import type { RunLoopDelivery } from "../delivery/runtime-delivery.js";
 import {
   type CreditedBlocks,
@@ -241,90 +234,24 @@ export async function dispatchToolCall(
     store: (persist) => deps.delivery.storeUnderLease(ctx.lease, persist),
   };
 
-  const spawn =
-    call.name === "spawn"
-      ? async (spawnInput: SpawnToolArgs) => {
-          await drainOutput();
-          const request: ChildRunRequest = {
-            kind: "spawn",
-            parentThread: ctx.thread,
-            parentWorkId: ctx.workBinding?.workId,
-            workBinding: ctx.workBinding,
-            parentTurnId: ctx.currentTurn.id,
-            parentExecutionId: ctx.lease.executionId,
-            agentSlug: spawnInput.agent,
-            prompt: spawnInput.prompt,
-            from: spawnInput.from,
-            name: spawnInput.name,
-            draft: spawnInput.draft,
-            ...(spawnInput.append_system_prompt !== undefined
-              ? { appendSystemPrompt: spawnInput.append_system_prompt }
-              : {}),
-            ...(spawnInput.overrides !== undefined ? { overrides: spawnInput.overrides } : {}),
-            reportCorrelation: {
-              callerThreadId: ctx.thread.id,
-              callerTurnId: ctx.currentTurn.id,
-              toolCallId: call.id,
-              cardBlockId: null,
-              origin: "spawn",
-              deliveryMode: spawnInput.mode === "background" ? "background_notification" : "direct",
-            },
-            signal: ctx.signal,
-          };
-          return deps.childRunCoordinator.runChild(request, {
-            mode: spawnInput.mode,
-            transcript,
-          });
-        }
-      : undefined;
-
-  const threadMessage =
-    call.name === "thread_message"
-      ? async (messageInput: ThreadMessageArgs) => {
-          if (messageInput.mode === "foreground") await drainOutput();
-          const request: ChildRunRequest = {
-            kind: "message",
-            parentThread: ctx.thread,
-            parentTurnId: ctx.currentTurn.id,
-            parentExecutionId: ctx.lease.executionId,
-            ref: messageInput.ref,
-            prompt: messageInput.message,
-            toolCallId: call.id,
-            ...(messageInput.mode === "foreground"
-              ? {
-                  reportCorrelation: {
-                    callerThreadId: ctx.thread.id,
-                    callerTurnId: ctx.currentTurn.id,
-                    toolCallId: call.id,
-                    cardBlockId: null,
-                    origin: "message" as const,
-                    deliveryMode: "direct" as const,
-                  },
-                }
-              : {}),
-            signal: ctx.signal,
-          };
-          return deps.childRunCoordinator.runChild(request, {
-            mode: messageInput.mode,
-            ...(messageInput.mode === "foreground" ? { transcript } : {}),
-          });
-        }
-      : undefined;
-
-  const threadReport =
-    call.name === "thread_report"
-      ? (reportInput: ThreadReportArgs) =>
-          readModelThreadReport({
-            callerThreadId: ctx.thread.id as never,
-            ref: reportInput.ref,
-            repos: {
-              threads: deps.persistenceDeps.repos.threads,
-              turns: deps.persistenceDeps.repos.turns,
-              executionReports: deps.executionReports,
-              readSnapshot: deps.readSnapshot,
-            },
-          })
-      : undefined;
+  const capabilities = spawnCapabilities({
+    coordinator: deps.childRunCoordinator,
+    repos: {
+      threads: deps.persistenceDeps.repos.threads,
+      turns: deps.persistenceDeps.repos.turns,
+      executionReports: deps.executionReports,
+      readSnapshot: deps.readSnapshot,
+    },
+    toolName: call.name,
+    toolCallId: call.id,
+    caller: ctx.thread,
+    parentTurnId: ctx.currentTurn.id,
+    parentExecutionId: ctx.lease.executionId,
+    workBinding: ctx.workBinding,
+    transcript,
+    signal: ctx.signal,
+    flushOutput: drainOutput,
+  });
 
   let deferredAskId: string | null = null;
   let cancelledAsk = false;
@@ -377,9 +304,7 @@ export async function dispatchToolCall(
       ...(ctx.model ? { model: ctx.model } : {}),
       emitOutputDelta,
       emitConnectionCall,
-      spawn,
-      threadMessage,
-      threadReport,
+      ...capabilities,
       returnResult,
       request,
       frontiers: {

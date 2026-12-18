@@ -8,6 +8,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [child run ownership](../spawn/child-run-coordinator.ts)
 - [cancellation](../spawn/lineage-cancellation.ts)
 - [reports](../spawn/report-publisher.ts)
+- [capabilities for one tool call](../spawn/spawn-capabilities.ts)
 
 See [child conversations and reports][children] and [Stop][stop].
 Parent activity on creation is part of creation; terminal and wake
@@ -33,6 +34,16 @@ draft (or auto-apply in No Work) and the spawn result reports what happened in
 its warnings. The result names the draft the child started on. The child’s draft
 does not change its Scratch owner.
 
+## Messaging
+
+Any of the writer's chats in the Space may be messaged in the background. Only
+the caller's own subtree can be waited on: a foreground message to any other
+chat is sent in the background and its result says so, never refused. From
+MCP, `spawn` and `thread_message` are background only
+([why](../../../lib/mcp-server/.context/CONTEXT.md#mcp-chats-as-spawn-parents)).
+A run admission refusal such as `credits_exhausted` is the spawn's error
+result and the card's reason, in-app and from MCP alike.
+
 ## Lineage cancellation
 
 A background child follows durable lineage, not a process session.
@@ -42,7 +53,10 @@ or sees its sender stopped. A spawn status belongs to the spawn run,
 not the current activity of a re-tasked child.
 
 **Wake fence.** Check the sender's owned uncancelled execution and the
-receiver fence under the receiver lock, using database time for both.
+receiver fence under the receiver lock, using database time for both. An
+MCP call has no lease: its pending external turn is the sender's execution,
+started at the turn's `created_at` (database time), and its chat's own wake
+fence stops it, so Trash of an MCP chat refuses calls still in flight.
 A stopped primary is not fenced from child reports. Keep target report
 withdrawal separate from the wake fence: the stopped owner's own report
 still needs to reach its parent after its lease ends. Post-commit local

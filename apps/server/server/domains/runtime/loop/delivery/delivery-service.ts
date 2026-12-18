@@ -18,7 +18,8 @@ import {
   writeTargetSwitchMetadata,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
-import { contentForBlockInput } from "../block-helpers.js";
+import type { SpawnTranscript } from "../../spawn/spawn-transcript.js";
+import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
 import { createLocalTurn, currentTurnKind, reservationTurn } from "../controls/local-turn.js";
 import { createThreadControls } from "../controls/thread-controls.js";
 import { LOOP_RUNNER } from "../controls/thread-setup.js";
@@ -850,7 +851,7 @@ export function createRuntimeDelivery(
     const { threadId } = input;
     const claim = await acquireRunClaim(threadId, input.signal);
     try {
-      const { thread, createdTurn, dividerTurn } = await threadLock.withThreadLock(
+      const { thread, createdTurn, toolUseBlock } = await threadLock.withThreadLock(
         threadId,
         async () => {
           const liveThread = await deps.repos.threads.findById(threadId);
@@ -907,10 +908,10 @@ export function createRuntimeDelivery(
             status: "pending",
             metadata: input.metadata ?? null,
           });
+          // No createdAt: the row takes database time, which the wake fence compares against.
           const inserted = await deps.repos.turns.create({
             id: pendingTurn.id,
             threadId: pendingTurn.threadId,
-            createdAt: pendingTurn.createdAt,
             prevTurnId: pendingTurn.prevTurnId,
             role: pendingTurn.role,
             origin: pendingTurn.origin,
@@ -920,16 +921,51 @@ export function createRuntimeDelivery(
             status: pendingTurn.status,
             metadata: pendingTurn.metadata,
           });
-          return { thread: liveThread, createdTurn: inserted, dividerTurn: createdDivider };
+          const toolUse = contentForBlockInput({
+            turnId: inserted.id,
+            responseId: null,
+            blockType: "tool_use",
+            sequence: 0,
+            content: {
+              toolCallId: input.toolCall.id,
+              toolName: input.toolCall.name,
+              input: input.toolCall.arguments as JsonValue,
+            },
+            status: "complete",
+          });
+          await persistAndAppendEvents(deps, threadId, async () => ({
+            result: undefined,
+            events: [
+              ...(createdDivider ? [{ type: "turn.created" as const, turn: createdDivider }] : []),
+              { type: "turn.created", turn: { ...inserted, blocks: [] } },
+              { type: "block.upserted", block: toolUse },
+            ],
+          }));
+          return {
+            thread: liveThread,
+            createdTurn: inserted,
+            toolUseBlock: localBlockFromEvent(toolUse),
+          };
         },
       );
+
+      // The chat lock, not the run claim, is what serializes card writes against the report
+      // publisher and lineage cancellation, as storeUnderLease does for a Flow run.
+      const transcript: SpawnTranscript = {
+        persistence: deps,
+        threadId,
+        turnId: createdTurn.id,
+        blockSeqRef: { value: 1 },
+        allBlocks: [toolUseBlock],
+        store: (persist) => threadLock.withThreadLock(threadId, persist),
+      };
 
       let toolResult: TResult | undefined;
       let toolResultBlockId: TurnBlockId | undefined;
       let executionError: unknown;
       let hasError = false;
       try {
-        toolResult = await input.execute({ thread, turn: createdTurn });
+        toolResult = await input.execute({ thread, turn: createdTurn, transcript });
       } catch (error) {
         hasError = true;
         executionError = error;
@@ -948,56 +984,47 @@ export function createRuntimeDelivery(
           error: errorMessage,
           completedAt,
         };
-        const toolUseBlock = contentForBlockInput({
-          turnId: createdTurn.id,
-          responseId: null,
-          blockType: "tool_use",
-          sequence: 0,
-          content: {
-            toolCallId: input.toolCall.id,
-            toolName: input.toolCall.name,
-            input: input.toolCall.arguments as JsonValue,
-          },
-          status: "complete",
-        });
-        const toolResultBlock = toolResult
-          ? contentForBlockInput({
-              ...(toolResult.blockId ? { id: toolResult.blockId } : {}),
-              turnId: createdTurn.id,
-              responseId: null,
-              blockType: "tool_result",
-              sequence: 1,
-              content: {
-                toolCallId: input.toolCall.id,
-                content: toolResult.content,
-                ...(toolResult.result !== undefined ? { result: toolResult.result } : {}),
-                ...(toolResult.isError !== undefined ? { isError: toolResult.isError } : {}),
-                ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
-              },
-              status: "complete",
-            })
-          : null;
-        toolResultBlockId = toolResultBlock?.id as TurnBlockId | undefined;
-        const events: OrchestratorEvent[] = [
-          ...(dividerTurn ? [{ type: "turn.created" as const, turn: dividerTurn }] : []),
-          { type: "turn.created", turn: { ...createdTurn, blocks: [] } },
-          { type: "block.upserted", block: toolUseBlock },
-          ...(toolResultBlock ? [{ type: "block.upserted" as const, block: toolResultBlock }] : []),
-          hasError
-            ? {
-                type: "turn.error",
-                turn: completedTurn,
-                error: meridianErrorFromSystem(
-                  "execution_error",
-                  errorMessage ?? "External tool execution failed",
-                ),
-              }
-            : { type: "turn.completed", turn: completedTurn },
-        ];
-        await persistAndAppendEvents(deps, threadId, async () => {
-          await deps.repos.threads.updateCost(threadId, "0", 1);
-          return { result: completedTurn, events };
-        });
+        await transcript.store(() =>
+          persistAndAppendEvents(deps, threadId, async () => {
+            const toolResultBlock = toolResult
+              ? contentForBlockInput({
+                  ...(toolResult.blockId ? { id: toolResult.blockId } : {}),
+                  turnId: createdTurn.id,
+                  responseId: null,
+                  blockType: "tool_result",
+                  sequence: transcript.blockSeqRef.value++,
+                  content: {
+                    toolCallId: input.toolCall.id,
+                    content: toolResult.content,
+                    ...(toolResult.result !== undefined ? { result: toolResult.result } : {}),
+                    ...(toolResult.isError !== undefined ? { isError: toolResult.isError } : {}),
+                    ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
+                  },
+                  status: "complete",
+                })
+              : null;
+            toolResultBlockId = toolResultBlock?.id as TurnBlockId | undefined;
+            await deps.repos.threads.updateCost(threadId, "0", 1);
+            return {
+              result: completedTurn,
+              events: [
+                ...(toolResultBlock
+                  ? [{ type: "block.upserted" as const, block: toolResultBlock }]
+                  : []),
+                hasError
+                  ? {
+                      type: "turn.error" as const,
+                      turn: completedTurn,
+                      error: meridianErrorFromSystem(
+                        "execution_error",
+                        errorMessage ?? "External tool execution failed",
+                      ),
+                    }
+                  : { type: "turn.completed" as const, turn: completedTurn },
+              ],
+            };
+          }),
+        );
       }
 
       if (hasError) throw executionError;

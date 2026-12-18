@@ -3,19 +3,26 @@ import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts
 import type { Thread, ThreadWorkBinding, ToolContentPart } from "@meridian/contracts/threads";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { EventSink } from "../../domains/observability/index.js";
+import type { ProviderCredentialsService } from "../../domains/providers/index.js";
 import {
+  adoptTurnPayer,
+  type ChildRunCoordinator,
   createMcpFrontierLookups,
   type DocumentEvidence,
   type ExternalTurnDelivery,
   recordStoredResult,
+  type SpawnTranscript,
+  spawnCapabilities,
   systemUpdate,
   type ToolExecutor,
   type ToolRegistration,
   type WorkContextReader,
+  withTurnPayer,
 } from "../../domains/runtime/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
 import type { McpContentBlock } from "./media-blocks.js";
+import { localThreadRef } from "./space-handles.js";
 import type { FlowMcpScope } from "./token.js";
 import { applyAccountFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
 
@@ -48,13 +55,30 @@ function resolveCallId(meta?: Record<string, unknown>): string {
     : randomUUID();
 }
 
+function withLocalChatRefs(
+  registration: ToolRegistration,
+  args: Record<string, unknown>,
+  projectId: string,
+): Record<string, unknown> {
+  const keys = registration.mcp?.chatRefArgs ?? [];
+  if (keys.length === 0) return args;
+  const next = { ...args };
+  for (const key of keys) {
+    const value = next[key];
+    if (typeof value === "string") next[key] = localThreadRef(value, projectId);
+  }
+  return next;
+}
+
 export interface McpCallExecutorDeps {
-  threadRepos: Pick<ThreadRepositories, "threads">;
+  threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "executionReports" | "readSnapshot">;
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
   toolExecutor: ToolExecutor;
   delivery: ExternalTurnDelivery;
+  childRunCoordinator: ChildRunCoordinator;
+  providerCredentials: Pick<ProviderCredentialsService, "readActiveRoute">;
   eventSink: EventSink;
   toMcpContentBlock: (
     part: ToolContentPart,
@@ -103,12 +127,23 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     signal: AbortSignal;
   }): Promise<CallToolResult> {
     const { auth, thread, registration, name, strippedArgs, meta, signal } = input;
-    const toolArgs = applyAccountFixedArgs(registration, strippedArgs);
     const projectId = thread.projectId as ProjectId;
+    const toolArgs = applyAccountFixedArgs(
+      registration,
+      withLocalChatRefs(registration, strippedArgs, projectId),
+    );
     const lastFp = readMcpWorkspaceFingerprint(thread.metadata);
     const callId = resolveCallId(meta);
 
-    const executeWithTurn = (turnId: TurnId, workBinding?: ThreadWorkBinding) => {
+    const executeWithTurn = (
+      turnId: TurnId,
+      parent?: {
+        caller: Thread;
+        workBinding?: ThreadWorkBinding;
+        transcript: SpawnTranscript;
+      },
+    ) => {
+      const workBinding = parent?.workBinding;
       const { frontiers, shownNames } = createMcpFrontierLookups(
         {
           documentEvidence: deps.documentEvidence,
@@ -132,6 +167,20 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
           shownNames,
           writeTargetApplies: "immediate",
           signal,
+          // The external turn is the parent turn and its id the execution id: the wake fence
+          // accepts it as a live sender while it is pending.
+          ...spawnCapabilities({
+            coordinator: deps.childRunCoordinator,
+            repos: deps.threadRepos,
+            toolName: name,
+            toolCallId: callId,
+            caller: parent?.caller ?? thread,
+            parentTurnId: turnId,
+            parentExecutionId: turnId,
+            ...(workBinding ? { workBinding } : {}),
+            ...(parent ? { transcript: parent.transcript } : {}),
+            signal,
+          }),
         },
       );
     };
@@ -149,16 +198,24 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
         );
       }
     } else {
+      // A child or a woken chat pays as an in-app one would: the writer's own key where set,
+      // else Flow credits. Only calls that can start a run pay for the credential lookup.
+      const startsRuns =
+        registration.capability === "spawn" || registration.capability === "thread_message";
+      const metadata = { mcpClientLabel: auth.clientLabel };
       const external = await deps.delivery.runExternalTurn({
         threadId: thread.id,
         toolCall: { id: callId, name, arguments: toolArgs },
-        metadata: { mcpClientLabel: auth.clientLabel },
+        metadata: startsRuns
+          ? withTurnPayer(metadata, await adoptTurnPayer(deps, auth.userId))
+          : metadata,
         signal,
-        execute: ({ turn }) =>
-          executeWithTurn(
-            turn.id,
-            turn.workId ? { workId: turn.workId, draftId: turn.draftId } : undefined,
-          ),
+        execute: ({ thread: liveThread, turn, transcript }) =>
+          executeWithTurn(turn.id, {
+            caller: liveThread,
+            ...(turn.workId ? { workBinding: { workId: turn.workId, draftId: turn.draftId } } : {}),
+            transcript,
+          }),
       });
       result = external.result;
       if (result.evidence) {

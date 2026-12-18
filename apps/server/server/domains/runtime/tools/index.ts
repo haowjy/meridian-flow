@@ -37,7 +37,6 @@ export {
   SpawnInputSchema,
   type SpawnToolArgs,
   type ThreadMessageArgs,
-  type ThreadMessageMode,
   type ThreadReportArgs,
 } from "./spawn-tools.js";
 export { renderAsText } from "./tool-content.js";

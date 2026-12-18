@@ -43,6 +43,17 @@ function compactSpaceId(id: string): string {
   return id.replace(/-/g, "").toLowerCase();
 }
 
+/** `a3f2:c14` names `c14` when `a3f2` is a prefix of the chat's Space; anything else is unchanged. */
+export function localThreadRef(value: string, projectId: string): string {
+  const separator = value.indexOf(":");
+  if (separator < 0) return value;
+  const prefix = compactSpaceId(value.slice(0, separator).trim());
+  if (!HEX_PREFIX_PATTERN.test(prefix) || !compactSpaceId(projectId).startsWith(prefix)) {
+    return value;
+  }
+  return value.slice(separator + 1).trim();
+}
+
 export function spaceShortId(targetId: string, allSpaceIds: readonly string[]): string {
   const target = compactSpaceId(targetId);
   const others = allSpaceIds.map(compactSpaceId).filter((id) => id !== target);
