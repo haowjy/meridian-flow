@@ -71,16 +71,7 @@ export function createRuntimeDelivery(
   deps: ExecutionSettlementDeps & {
     backgroundTasks: DetachedWorkTracker;
     handBacks?: HandBackStore;
-    runClaim: Pick<
-      RunClaim,
-      | "hold"
-      | "release"
-      | "abandon"
-      | "withExclusiveThread"
-      | "cancelExecution"
-      | "holder"
-      | "wakeRefusal"
-    >;
+    runClaim: Pick<RunClaim, "release" | "abandon" | "withExclusiveExternalTurn" | "wakeRefusal">;
     workContext: WorkContextReader;
     notices: NoticePort;
     inboxWaker: InboxWaker;
@@ -806,33 +797,6 @@ export function createRuntimeDelivery(
       : undefined,
   });
 
-  const EXTERNAL_CLAIM_WAIT_MS = 30_000;
-
-  async function acquireRunClaim(threadId: ThreadId, signal?: AbortSignal) {
-    const deadline = Date.now() + EXTERNAL_CLAIM_WAIT_MS;
-    let delayMs = 25;
-    for (;;) {
-      signal?.throwIfAborted();
-      const claim = await deps.runClaim.hold(threadId);
-      if (claim) return claim;
-      if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting for thread run claim: ${threadId}`);
-      }
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          signal?.removeEventListener("abort", onAbort);
-          resolve();
-        }, delayMs);
-        const onAbort = () => {
-          clearTimeout(timer);
-          reject(signal?.reason ?? new DOMException("The operation was aborted", "AbortError"));
-        };
-        signal?.addEventListener("abort", onAbort, { once: true });
-      });
-      delayMs = Math.min(delayMs * 2, 100);
-    }
-  }
-
   async function findLatestAssistantTurn(leaf: TurnId | null): Promise<Turn | null> {
     const graph = turnGraph(deps.repos.turns);
     const seen = new Set<string>();
@@ -849,8 +813,9 @@ export function createRuntimeDelivery(
     input: RunExternalTurnInput<TResult>,
   ): Promise<{ turn: Turn; result: TResult; toolResultBlockId: TurnBlockId }> {
     const { threadId } = input;
-    const claim = await acquireRunClaim(threadId, input.signal);
-    try {
+    input.signal?.throwIfAborted();
+    const turnId = crypto.randomUUID() as TurnId;
+    const outcome = await deps.runClaim.withExclusiveExternalTurn(turnId, async () => {
       const { thread, createdTurn, toolUseBlock } = await threadLock.withThreadLock(
         threadId,
         async () => {
@@ -897,6 +862,7 @@ export function createRuntimeDelivery(
             prevTurn = createdDivider;
           }
           const pendingTurn = createLocalTurn({
+            id: turnId,
             threadId,
             position: nextTurnPosition(prevTurn),
             prevTurnId: prevTurn?.id ?? null,
@@ -1033,9 +999,11 @@ export function createRuntimeDelivery(
         result: toolResult as TResult,
         toolResultBlockId: toolResultBlockId as TurnBlockId,
       };
-    } finally {
-      await claim.release();
+    });
+    if (outcome === null) {
+      throw new Error(`External turn claim already held: ${turnId}`);
     }
+    return outcome;
   }
 
   async function deliverToClient(threadId: ThreadId): Promise<string | null> {

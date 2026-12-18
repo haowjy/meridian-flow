@@ -103,7 +103,13 @@ export function createOrphanReportRepair(
   async function repairTurns(candidate: { threadId: ThreadId }): Promise<void> {
     const reports = await deps.authority.withExclusiveThread(candidate.threadId, () =>
       settleStaleExecution(candidate.threadId, () =>
-        finalizeOrphanedTurns(deps, { threadId: candidate.threadId }),
+        finalizeOrphanedTurns(
+          {
+            ...deps,
+            withExclusiveExternalTurn: deps.authority.withExclusiveExternalTurn,
+          },
+          { threadId: candidate.threadId },
+        ),
       ),
     );
     for (const report of reports ?? [])

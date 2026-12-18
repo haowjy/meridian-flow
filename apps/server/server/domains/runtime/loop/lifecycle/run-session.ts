@@ -218,6 +218,7 @@ export function createRunSessions(deps: {
       // Every Flow run starts here, so no path (wake, Retry, sweep) runs Flow on a connected-app chat.
       const thread = await deps.repos.threads.findById(threadId);
       if (thread && isConnectedAppChat(thread.metadata)) throw new NoPendingWakeError(threadId);
+      // Why the run claim exists: ../../.context/delivery.md#run-claim
       lease = await authority.startExecution(threadId, crypto.randomUUID(), () =>
         deps.delivery.settleStaleExecution(threadId),
       );

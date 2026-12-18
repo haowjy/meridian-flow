@@ -36,12 +36,24 @@ connected-app chat's rows stay pending, not Working, until its client's next
 tool call: `deliverToClient` drains them under the chat lock with the same
 `drainInbox` a run uses, so they become the same turns as in-app, acks them
 and consumes notices. It takes only the chat lock; a mutating call runs it
-after `runExternalTurn` releases the run claim. It leaves `control` rows
+after `runExternalTurn` settles its turn. It leaves `control` rows
 alone, since `drainInbox` acks its whole batch and nothing produces a control
 on a connected-app chat. A connected-app chat can also send: its MCP call's
 external turn is the parent turn for spawn and message
 ([Connected-app chats as spawn parents](../../../lib/mcp-server/.context/CONTEXT.md#connected-app-chats-as-spawn-parents)), and a child's report to it
 waits in its inbox like any other item.
+
+## Run claim
+
+Every event for a chat lands in its inbox and every wake goes through `InboxWaker`.
+The run claim is the atomic answer to "is someone already working on this chat?", so
+overlapping wakes yield one run that drains everything: a wake that finds it held
+returns, and the running reply picks up new items at its next step. Nobody waits on
+it and nothing fails on it. It is a database session lock paired with an expiring
+lease row because Flow can run more than one server process (deploy overlap, later
+scale-out) and a crashed server must not hold a chat forever. Stop, the wake fence,
+and the stale-run sweep read it. Connected-app chats never take it because Flow never
+runs on them.
 
 ## Run state
 

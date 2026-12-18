@@ -171,8 +171,8 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
         description: SPAWN_DESCRIPTION,
         inputSchema: modelToolSchema(SpawnInputSchema),
       },
-      // An MCP call can't hold a foreground child: it would block the chat's other edits and
-      // outlast client timeouts. The report comes back through the chat's inbox instead.
+      // An MCP call can't hold a foreground child: it would outlast client timeouts. The report
+      // comes back through the chat's inbox instead.
       mcp: {
         offered: true,
         description: { replace: MCP_SPAWN_DESCRIPTION },
