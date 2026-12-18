@@ -77,6 +77,7 @@ export * from "./http-types.js";
 export * from "./image-proxy.js";
 export * from "./loro-frames.js";
 export * from "./loro-ws.js";
+export * from "./onboarding.js";
 export * from "./paths.js";
 export * from "./recent-documents.js";
 export * from "./run-boundary.js";

@@ -104,6 +104,8 @@ export async function runRouteCommand<R extends { status: "done" | "refused" }>(
     mintsProject?: boolean;
     selectors?: Record<string, string | null>;
     body: unknown;
+    writeAccounts?: readonly string[];
+    writeProjects?: readonly string[];
   },
   effect: () => Promise<R>,
   refusal: (cause: unknown) => R | undefined,
@@ -127,6 +129,8 @@ export async function runRouteCommand<R extends { status: "done" | "refused" }>(
       outcomeOf: (result) => result.status,
       refusal,
       reversal,
+      writeAccounts: input.writeAccounts,
+      writeProjects: input.writeProjects,
     });
   } catch (cause) {
     if (!(cause instanceof CommandExistsError)) throw cause;

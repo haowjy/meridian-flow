@@ -1,8 +1,10 @@
 import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { users } from "@meridian/database/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
+import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import { createPersonalSpace } from "../../../../shared/personal-space.js";
+import { isUuid } from "../../../../shared/uuid.js";
 import {
   AccountLinkConflictError,
   type EnsureUserInput,
@@ -26,6 +28,38 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
         .limit(1);
       return row ? { id: row.id as UserId } : null;
     },
+    async findOnboardedAt(userId: UserId): Promise<string | null> {
+      const [row] = await currentDrizzleDb(db)
+        .select({ onboardedAt: users.onboardedAt })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return row?.onboardedAt ?? null;
+    },
+    async markOnboarded(userId: UserId, at = new Date().toISOString()): Promise<string> {
+      const [updated] = await currentDrizzleDb(db)
+        .update(users)
+        .set({ onboardedAt: at, updatedAt: at })
+        .where(eq(users.id, userId))
+        .returning({ onboardedAt: users.onboardedAt });
+      if (!updated?.onboardedAt) {
+        throw new Error(`User ${userId} not found while marking onboarded`);
+      }
+      return updated.onboardedAt;
+    },
+    async clearOnboarded(identifier: string): Promise<{ userId: UserId; email: string } | null> {
+      const trimmed = identifier.trim();
+      if (!trimmed) return null;
+      const predicate = isUuid(trimmed)
+        ? eq(users.id, trimmed)
+        : or(eq(users.email, trimmed), eq(users.externalId, trimmed));
+      const [updated] = await currentDrizzleDb(db)
+        .update(users)
+        .set({ onboardedAt: null, updatedAt: new Date().toISOString() })
+        .where(predicate)
+        .returning({ id: users.id, email: users.email });
+      return updated ? { userId: updated.id as UserId, email: updated.email } : null;
+    },
     async ensureUser(input: EnsureUserInput): Promise<ProvisionedUser> {
       // Never SET users.email on a no-change update; FOR UPDATE queues behind FK key-share locks
       const [current] = await db
@@ -35,6 +69,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
           name: users.name,
           avatarUrl: users.avatarUrl,
           writingPackGivenAt: users.writingPackGivenAt,
+          onboardedAt: users.onboardedAt,
         })
         .from(users)
         .where(eq(users.externalId, input.externalId))
@@ -50,7 +85,11 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
             })
             .where(eq(users.id, current.id));
         }
-        return { id: current.id as UserId, writingPackGivenAt: current.writingPackGivenAt };
+        return {
+          id: current.id as UserId,
+          writingPackGivenAt: current.writingPackGivenAt,
+          onboardedAt: current.onboardedAt,
+        };
       }
 
       return db.transaction(async (tx) => {
@@ -74,7 +113,11 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
           avatarUrl: input.avatarUrl,
           updatedAt: now,
         };
-        const selection = { id: users.id, writingPackGivenAt: users.writingPackGivenAt };
+        const selection = {
+          id: users.id,
+          writingPackGivenAt: users.writingPackGivenAt,
+          onboardedAt: users.onboardedAt,
+        };
         const [created] = await tx
           .insert(users)
           .values({ externalId: input.externalId, ...profile })

@@ -15,6 +15,13 @@
       "when": 1797612190374,
       "tag": "0001_secrets_sealing_key_check",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797631189893,
+      "tag": "0002_users-onboarded-at",
+      "breakpoints": true
     }
   ]
 }

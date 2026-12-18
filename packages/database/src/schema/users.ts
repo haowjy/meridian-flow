@@ -16,6 +16,7 @@ export const users = pgTable(
     name: text("name"),
     avatarUrl: text("avatar_url"),
     writingPackGivenAt: timestamp("writing_pack_given_at", { withTimezone: true, mode: "string" }),
+    onboardedAt: timestamp("onboarded_at", { withTimezone: true, mode: "string" }),
     stripeCustomerId: text("stripe_customer_id"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()

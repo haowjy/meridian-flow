@@ -18,6 +18,18 @@ export {
 export { createDrizzleWorkRepository as createDrizzleProjectWorkRepository } from "./adapters/work-repository/drizzle.js";
 export { createInMemoryWorkRepository } from "./adapters/work-repository/in-memory.js";
 export {
+  appendSpaceOnboardingSection,
+  type CompleteOnboardingDeps,
+  type CompleteOnboardingInput,
+  type CompleteOnboardingResult,
+  completeOnboarding,
+  onboardingTemplateFor,
+  renderAboutMeSection,
+  renderSpaceOnboardingSection,
+  titleFromOnboardingIdea,
+  upsertAboutMeSection,
+} from "./complete-onboarding.js";
+export {
   type CreateProjectDeps,
   type CreateProjectWithTemplateInput,
   createProject,
