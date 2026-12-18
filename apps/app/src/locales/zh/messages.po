@@ -279,11 +279,6 @@ msgstr ""
 #~ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 #~ msgstr "{0, plural, one {# 项未保存的更改} other {# 项未保存的更改}}"
 
-#. placeholder {0}: space.wordCount
-#: src/features/home/ProjectLibrary.tsx
-msgid "{0, plural, one {# word} other {# words}}"
-msgstr ""
-
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
@@ -558,6 +553,7 @@ msgstr "{days, plural, one {将在 # 天后永久删除。} other {将在 # 天�
 #~ msgstr "{days} 天前"
 
 #: src/features/chat/tool-result-preview.ts
+#: src/features/home/ProjectLibrary.tsx
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# 个文档} other {# 个文档}}"
 
@@ -970,6 +966,7 @@ msgstr "{usd} → {credits} 额外额度"
 #~ msgstr ""
 
 #: src/features/editor/WordCount.tsx
+#: src/features/home/ProjectLibrary.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, other {# 字}}"
 
@@ -1056,10 +1053,6 @@ msgstr "3×3，含表头行"
 #~ msgid "7 days"
 #~ msgstr "7 天"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "A book"
-#~ msgstr ""
-
 #: src/features/draft-review/tree-line.ts
 #~ msgid "A chat is deleting this."
 #~ msgstr "某个对话正在删除此项。"
@@ -1107,10 +1100,6 @@ msgstr "表格至少保留一行。"
 #: src/features/project/work/WorkCollection.tsx
 msgid "A Work groups the chats and drafts for one piece of writing."
 msgstr "一个工作项把同一篇写作的对话和草稿归在一起。"
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "A world"
-#~ msgstr ""
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "A ZIP of Markdown files and folders from this space."
@@ -1656,10 +1645,6 @@ msgstr ""
 msgid "An Agent named {name} is already here."
 msgstr "名为 {name} 的智能体已存在。"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "an empty Space"
-#~ msgstr ""
-
 #: src/features/draft-review/ReviewTargetPicker.tsx
 #~ msgid "another draft"
 #~ msgstr "另一个草稿"
@@ -1765,10 +1750,6 @@ msgstr "已归档工作项 {name}"
 
 #: src/features/editor/references/useReferenceBrowserCatalog.ts
 msgid "area"
-msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-msgid "Article template"
 msgstr ""
 
 #: src/features/agents/definition/AgentToolsField.tsx
@@ -1999,10 +1980,6 @@ msgstr "块 {0}–{1}"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
 msgstr "粗体"
-
-#: src/features/home/NewProjectView.tsx
-msgid "Book template"
-msgstr ""
 
 #: src/features/project/chat/ChatHome.tsx
 msgid "Brainstorm a scene"
@@ -2370,14 +2347,6 @@ msgstr "正在更改 {source} 的位置…"
 #~ msgid "Chapters"
 #~ msgstr "章节"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "characters, places, factions, timeline, rules"
-#~ msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-msgid "characters, places, timeline"
-msgstr ""
-
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "chart"
 msgstr "图表"
@@ -2673,10 +2642,6 @@ msgstr "关闭侧边面板"
 msgid "Close sidebar"
 msgstr "关闭侧栏"
 
-#: src/features/home/YourFilesPanel.tsx
-msgid "Close Your files"
-msgstr ""
-
 #: src/features/editor/SyncStatus.tsx
 msgid "Closed"
 msgstr "已关闭"
@@ -2909,10 +2874,6 @@ msgstr ""
 #: src/routes/login.tsx
 msgid "Continue to sign in"
 msgstr "前往登录"
-
-#: src/features/home/ContinueWriting.tsx
-msgid "Continue writing"
-msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
@@ -3551,10 +3512,6 @@ msgstr "无法打开此空间"
 msgid "Couldn’t open this."
 msgstr "无法打开此项。"
 
-#: src/features/home/ProjectLibrary.tsx
-msgid "Couldn’t open Your files"
-msgstr ""
-
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t pin {title}"
 msgstr "无法置顶 {title}"
@@ -3960,8 +3917,8 @@ msgid "Create “{name}”"
 msgstr "创建“{name}”"
 
 #: src/features/home/NewProjectView.tsx
-#~ msgid "Create a space"
-#~ msgstr "创建空间"
+msgid "Create a space"
+msgstr "创建空间"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create a Work"
@@ -3998,6 +3955,7 @@ msgstr ""
 #~ msgstr "创建发布项"
 
 #: src/features/home/NewProjectView.tsx
+#: src/features/home/ProjectLibrary.tsx
 msgid "Create space"
 msgstr "创建空间"
 
@@ -4006,8 +3964,8 @@ msgid "Create Work"
 msgstr "创建工作项"
 
 #: src/features/home/ProjectLibrary.tsx
-#~ msgid "Create your first space"
-#~ msgstr "创建你的第一个空间"
+msgid "Create your first space"
+msgstr "创建你的第一个空间"
 
 #: src/features/chat/bash-renderer.tsx
 #: src/features/chat/command-descriptor.ts
@@ -4548,10 +4506,6 @@ msgstr ""
 msgid "Draft gone. Change not saved."
 msgstr "草稿已不存在。更改未保存。"
 
-#: src/features/home/NewProjectView.tsx
-msgid "draft, research"
-msgstr ""
-
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Draft: {currentDraftName}"
 msgstr ""
@@ -4673,8 +4627,8 @@ msgstr "已编辑"
 
 #. placeholder {0}: formatRelativeTime(project.updatedAt, now)
 #: src/features/home/ProjectLibrary.tsx
-#~ msgid "Edited {0}"
-#~ msgstr "{0}编辑"
+msgid "Edited {0}"
+msgstr "{0}编辑"
 
 #: src/features/chat/bash-renderer.tsx
 #~ msgid "Edited {name}"
@@ -4722,12 +4676,9 @@ msgstr "已从回收站清空"
 #: src/components/properties/PropertiesForm.tsx
 #: src/components/properties/PropertiesReviewView.tsx
 #: src/features/agents/definition/GenericFieldRow.tsx
+#: src/features/home/ProjectLibrary.tsx
 msgid "Empty"
 msgstr "空"
-
-#: src/features/home/ProjectLibrary.tsx
-msgid "Empty · {edited}"
-msgstr ""
 
 #: src/core/editor/extensions/CommentBlockNodeView.tsx
 msgid "Empty comment"
@@ -4781,10 +4732,6 @@ msgstr "请输入 USD 金额。"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
 msgstr "题记"
-
-#: src/features/home/NewProjectView.tsx
-msgid "episodes, notes"
-msgstr ""
 
 #: src/features/agents/definition/DefinitionRow.tsx
 msgid "Error on this field"
@@ -5756,10 +5703,6 @@ msgstr "名称无效"
 #~ msgid "Invite-only"
 #~ msgstr "仅限受邀者"
 
-#: src/features/agents/tool-label.ts
-msgid "Invoke skills"
-msgstr ""
-
 #: src/features/chat/command-descriptor.ts
 msgid "Invoked {skill}"
 msgstr "调用了 {skill}"
@@ -6013,8 +5956,8 @@ msgid "Load image"
 msgstr "加载图片"
 
 #: src/features/agents/tool-label.ts
-#~ msgid "Load skills"
-#~ msgstr "加载技能"
+msgid "Load skills"
+msgstr "加载技能"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 #~ msgid "Loaded at the start"
@@ -6261,14 +6204,6 @@ msgstr "管理工作项…"
 
 #: src/features/connected-apps/ConnectedAppsSection.tsx
 msgid "Manual"
-msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "manuscript folder with a first chapter, and kb"
-#~ msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-msgid "manuscript, kb"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -6684,8 +6619,8 @@ msgid "Name this Work"
 msgstr "为此工作项命名"
 
 #: src/features/home/NewProjectView.tsx
-#~ msgid "Name your space"
-#~ msgstr "为你的空间命名"
+msgid "Name your space"
+msgstr "为你的空间命名"
 
 #: src/features/agents/findings.ts
 msgid "Needs {name}, which isn't in All my Spaces."
@@ -6836,11 +6771,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #~ msgid "New skill in this project"
 #~ msgstr "在此空间中新建技能"
-
-#: src/features/home/NewProjectView.tsx
-#: src/features/home/ProjectLibrary.tsx
-msgid "New space"
-msgstr ""
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "New space title"
@@ -7043,7 +6973,6 @@ msgid "No files match “{query}”."
 msgstr "没有匹配“{query}”的文件。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
-#: src/features/project/side/SideExplorer.tsx
 msgid "No files yet."
 msgstr "还没有文件。"
 
@@ -7402,7 +7331,6 @@ msgid "Notes the AI kept, grouped by Work."
 msgstr "AI 保留的笔记，按工作项分组。"
 
 #: src/features/chat/mcp-renderers.tsx
-#: src/features/home/NewProjectView.tsx
 msgid "Nothing"
 msgstr "无"
 
@@ -7985,8 +7913,8 @@ msgstr "待接受的邀请"
 #~ msgstr "待重排"
 
 #: src/features/home/ProjectLibrary.tsx
-#~ msgid "Personal"
-#~ msgstr "个人"
+msgid "Personal"
+msgstr "个人"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "photo"
@@ -9207,10 +9135,6 @@ msgstr "脚本"
 msgid "Script couldn't run:"
 msgstr "脚本无法运行："
 
-#: src/features/home/NewProjectView.tsx
-msgid "Script template"
-msgstr ""
-
 #: src/features/chat/TurnList.tsx
 msgid "Scroll to latest"
 msgstr "滚动到最新"
@@ -9705,6 +9629,7 @@ msgstr "空间创建失败。"
 msgid "Space name"
 msgstr "空间名称"
 
+#: src/features/home/NewProjectView.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 #: src/features/project/shell/InlineProjectTitle.tsx
 msgid "Space title"
@@ -9750,10 +9675,6 @@ msgstr "开始一个工作项"
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Start new chat"
 msgstr "开始新对话"
-
-#: src/features/home/NewProjectView.tsx
-msgid "Start with"
-msgstr ""
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
@@ -10735,9 +10656,9 @@ msgstr "已超时"
 msgid "title"
 msgstr "标题"
 
-#: src/features/home/NewProjectView.tsx
-msgid "Title"
-msgstr "标题"
+#: src/features/outputs/OutputSettingsFields.tsx
+#~ msgid "Title"
+#~ msgstr "标题"
 
 #: src/features/import/ImportPanel.tsx
 msgid "To include comments, drag and drop a folder instead — this browser's folder picker skips them."
@@ -11121,10 +11042,6 @@ msgstr "未保存"
 #: src/features/agents/PackageChanges.tsx
 msgid "Unsaved changes"
 msgstr "未保存的更改"
-
-#: src/features/home/NewProjectView.tsx
-msgid "Untitled"
-msgstr ""
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 #: src/lib/thread-title.ts
@@ -11616,10 +11533,6 @@ msgstr "整页"
 #~ msgid "With {keptWith}"
 #~ msgstr "与 {keptWith} 一起"
 
-#: src/features/home/YourFilesPanel.tsx
-#~ msgid "With you in every Space"
-#~ msgstr ""
-
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Withdrawn"
 msgstr "已撤回"
@@ -11687,10 +11600,6 @@ msgstr "工作项无法加载"
 #: src/features/project/shell/LeftSidebar.tsx
 msgid "Workspace navigation"
 msgstr "工作区导航"
-
-#: src/features/home/NewProjectView.tsx
-msgid "Worldbuilding template"
-msgstr ""
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"
@@ -11777,10 +11686,6 @@ msgstr "你无法打开这些文件。"
 msgid "you stopped it"
 msgstr "你将其停止了"
 
-#: src/features/home/ContinueWriting.tsx
-msgid "You were here {when}"
-msgstr ""
-
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "You’ll become an Editor. Only the new owner can transfer it back or delete this space."
 msgstr "你将变为编辑者。只有新所有者可以将所有权转回或删除此空间。"
@@ -11830,18 +11735,12 @@ msgid "your files"
 msgstr "你的文件"
 
 #: src/features/editor/references/useReferenceBrowserCatalog.ts
-#: src/features/home/ProjectLibrary.tsx
-#: src/features/home/YourFilesPanel.tsx
 #: src/features/project/context/TrashedDocument.tsx
 #: src/features/project/context/use-project-menu-source.ts
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Your files"
 msgstr "你的文件"
-
-#: src/features/home/YourFilesPanel.tsx
-#~ msgid "Your files couldn’t load."
-#~ msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Your imports in this space"
@@ -11896,6 +11795,7 @@ msgid "Your unsent message from the chat you deleted are below."
 msgstr "你从已删除对话中未发送的消息在下方。"
 
 #: src/features/agents/CompareBar.tsx
+#: src/features/home/ProjectLibrary.tsx
 msgid "Yours"
 msgstr "我的空间"
 

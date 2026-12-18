@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import {
   getAccountRecentsServerSnapshot,
   getAccountRecentsSnapshot,
+  readableRecentPath,
   subscribeAccountRecents,
 } from "@/client/recents";
 import { Button } from "@/components/ui/button";
@@ -34,14 +35,15 @@ function useContinueDestination(spaces: readonly ProjectListItem[]): Destination
     let document: Destination | null = null;
     for (const item of recents.items) {
       const space = byId.get(item.projectId);
-      if (!space || (document && document.at >= item.openedAt)) continue;
+      const path = readableRecentPath(item.address.path);
+      if (!space || !path || (document && document.at >= item.openedAt)) continue;
       document = {
         space,
         place: item.name,
         at: item.openedAt,
         href: projectAddressHref({
           projectId: space.id,
-          destination: item.address,
+          destination: { ...item.address, path },
         }),
       };
     }
@@ -83,11 +85,12 @@ export function ContinueWriting({
     >
       <SpaceCoverMini id={destination.space.id} title={title} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">
-          {destination.place ? `${title} · ${destination.place}` : title}
-        </p>
-        <p suppressHydrationWarning className="truncate text-xs text-muted-foreground">
-          <Trans>You were here {when}</Trans>
+        <p className="truncate text-sm font-semibold">{title}</p>
+        <p className="flex gap-x-2 text-xs text-muted-foreground">
+          {destination.place ? <span className="truncate">{destination.place}</span> : null}
+          <span className="shrink-0" suppressHydrationWarning>
+            {destination.place ? <Trans>Opened {when}</Trans> : <Trans>Active {when}</Trans>}
+          </span>
         </p>
       </div>
       <Button asChild>

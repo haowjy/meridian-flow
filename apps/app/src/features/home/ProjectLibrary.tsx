@@ -218,10 +218,13 @@ function SpaceGrid({ spaces, now }: { spaces: readonly ProjectListItem[]; now: n
                 ) : null}
               </h3>
               {/* Relative timestamps can cross a minute boundary between SSR and hydration. */}
-              <p suppressHydrationWarning className="mt-0.5 text-xs text-muted-foreground">
-                {space.documentCount === 0
-                  ? t`Empty · ${edited}`
-                  : `${plural(space.wordCount, { one: "# word", other: "# words" })} · ${edited}`}
+              <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                <span>
+                  {space.documentCount === 0
+                    ? t`Empty`
+                    : plural(space.wordCount, { one: "# word", other: "# words" })}
+                </span>
+                <span suppressHydrationWarning>{edited}</span>
               </p>
             </div>
           </li>
