@@ -15,7 +15,7 @@ DB suites share a worker module cache and an owned database clone. Depth:
   import time. Shared helpers accept connections explicitly; each suite creates its
   own and closes them in `afterAll`: `closeTestDatabase` for `Database` clients (it
   drains detached work before a bounded pool shutdown), an explicit close for
-  bespoke PostgreSQL clients.
+  bespoke PostgreSQL clients. Do not stub process globals: suites share the worker process.
 - Suite-owned scratch databases drop themselves inline in `afterAll` (on `tmpfs`
   `postgres19-test`, drops finish in milliseconds).
 - Isolate with `drizzle-reset.ts`. Single-connection suites use
