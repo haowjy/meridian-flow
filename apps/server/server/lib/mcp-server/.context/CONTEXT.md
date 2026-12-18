@@ -2,7 +2,12 @@
 
 ## Start here
 
-- [server and authorization](../flow-mcp-server.ts)
+- [server wiring](../flow-mcp-server.ts)
+- [request authorization](../auth.ts)
+- [Space and chat-handle resolution](../space-handles.ts)
+- [MCP tool list and overrides projection](../tool-list.ts)
+- [call execution and `<system_update>`](../call-execution.ts)
+- [inline media blocks](../media-blocks.ts)
 - [WorkOS OAuth and PRM](../oauth.ts)
 - [hosted turn tokens](../token.ts)
 - [MCP route](../../../routes/mcp.ts)
