@@ -14,7 +14,7 @@ and transaction propagation live in the server, not here.
 ## Changing the schema
 
 The baseline was frozen on 2026-12-17, when staging first went live on Fly
-(`src/migrations/baseline.sha256`, written once by `pnpm db:freeze`). Migrations only add:
+(`src/migrations/baseline.sha256`). Migrations only add:
 
 - **Merged migrations are immutable.** Every migration already on
   `origin/main` (SQL, snapshot, journal entry) and `baseline.sha256` are immutable;

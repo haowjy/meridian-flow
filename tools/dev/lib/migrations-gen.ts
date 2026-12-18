@@ -1,21 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   BASELINE_FREEZE_FILE,
   type BaselineFreeze,
-  formatBaselineFreeze,
   parseBaselineFreeze,
 } from "@meridian/database/migration-runner";
 import { extractTopLevelSqlStatements, lintMigrationSql } from "./migrations-lint";
@@ -24,7 +15,6 @@ export {
   BASELINE_FREEZE_FILE,
   type BaselineFreeze,
   extractTopLevelSqlStatements,
-  formatBaselineFreeze,
   lintMigrationSql,
   parseBaselineFreeze,
 };
@@ -52,7 +42,7 @@ interface DrizzleSnapshot extends Record<string, unknown> {
 }
 
 export interface GenerateResult {
-  mode: "baseline" | "migration" | "custom" | "manual" | "clean";
+  mode: "migration" | "custom" | "manual" | "clean";
   tag?: string;
   filePath?: string;
 }
@@ -78,10 +68,6 @@ export function padIdx(idx: number): string {
   return String(idx).padStart(4, "0");
 }
 
-function deterministicBaselineSnapshotId(): string {
-  return "00000000-0000-4000-8000-000000000001";
-}
-
 function validateSlug(name: string): string {
   const trimmed = name.trim();
   if (!SLUG_RE.test(trimmed)) {
@@ -94,13 +80,6 @@ function validateSlug(name: string): string {
 
 function readJsonFile<T>(filePath: string): T {
   return JSON.parse(readFileSync(filePath, "utf8")) as T;
-}
-
-function listSqlFiles(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
 }
 
 function listMigrationTreeFiles(migrationsDir: string): string[] {
@@ -259,7 +238,9 @@ function verifyFrozenChainIntegrity(databaseDir: string): {
 } {
   const freeze = readBaselineFreeze(databaseDir);
   if (!freeze) {
-    throw new Error("Internal error: verifyFrozenChainIntegrity called before baseline freeze");
+    throw new Error(
+      `Missing frozen baseline checksum file packages/database/src/migrations/${BASELINE_FREEZE_FILE}.`,
+    );
   }
 
   const functionsDir = path.join(databaseDir, "src/functions");
@@ -388,66 +369,6 @@ function invokeDrizzleKitGenerate(input: {
   return { status: result.status, output };
 }
 
-function buildPreFreezeBaseline(input: {
-  databaseDir: string;
-  drizzleCwd: string;
-}): Map<string, Buffer> {
-  const { databaseDir, drizzleCwd } = input;
-  const sqlDir = path.join(databaseDir, "src/schema/sql");
-  const functionsDir = path.join(databaseDir, "src/functions");
-  const schemaPath = path.join(databaseDir, "src/schema/drizzle.ts");
-
-  const allowedSql = new Set(["extensions.sql", "baseline.sql"]);
-  const straySql = listSqlFiles(sqlDir).filter((name) => !allowedSql.has(name));
-  if (straySql.length > 0) {
-    throw new Error(
-      `Unexpected file(s) in src/schema/sql/: ${straySql.join(", ")}. Before freezing the baseline, only extensions.sql and baseline.sql belong there.`,
-    );
-  }
-
-  const temporary = mkdtempSync(path.join(tmpdir(), "meridian-baseline-"));
-  try {
-    const { status, output } = invokeDrizzleKitGenerate({
-      drizzleCwd,
-      schemaPath,
-      outDir: temporary,
-      name: "baseline",
-      interactive: false,
-    });
-    if (
-      status !== 0 ||
-      /^Error:/m.test(output) ||
-      !/Your SQL migration file|No schema changes, nothing to migrate/.test(output)
-    ) {
-      throw new Error(`drizzle-kit generate failed (exit ${status}):\n${output.trim()}`);
-    }
-
-    const readTrimmed = (filePath: string) => readFileSync(filePath, "utf8").trim();
-    const snapshot = readJsonFile<Record<string, unknown>>(
-      path.join(temporary, "meta/0000_snapshot.json"),
-    );
-    snapshot.id = deterministicBaselineSnapshotId();
-    const journal = readJsonFile<Journal>(path.join(temporary, "meta/_journal.json"));
-    journal.entries[0].when = 0;
-
-    const sqlParts = [
-      readTrimmed(path.join(sqlDir, "extensions.sql")),
-      readTrimmed(path.join(temporary, "0000_baseline.sql")),
-      ...listSqlFiles(functionsDir).map((name) => readTrimmed(path.join(functionsDir, name))),
-      readTrimmed(path.join(sqlDir, "baseline.sql")),
-    ].filter((part) => part.length > 0);
-    const sql = `${sqlParts.join("\n--> statement-breakpoint\n")}\n`;
-
-    const files = new Map<string, Buffer>();
-    files.set("0000_baseline.sql", Buffer.from(sql, "utf8"));
-    files.set("meta/0000_snapshot.json", Buffer.from(`${JSON.stringify(snapshot, null, 2)}\n`));
-    files.set("meta/_journal.json", Buffer.from(`${JSON.stringify(journal, null, 2)}\n`));
-    return files;
-  } finally {
-    rmSync(temporary, { recursive: true, force: true });
-  }
-}
-
 function normalizeLatestJournalAndFiles(migrationsDir: string): JournalEntry {
   const journalPath = path.join(migrationsDir, "meta/_journal.json");
   const journal = readJsonFile<Journal>(journalPath);
@@ -474,25 +395,6 @@ export function generateMigrations(input: {
   const databaseDir = input.databaseDir;
   const drizzleCwd = input.drizzleCwd ?? databaseDir;
   const migrationsDir = path.join(databaseDir, "src/migrations");
-  const freeze = readBaselineFreeze(databaseDir);
-
-  if (!freeze) {
-    const files = buildPreFreezeBaseline({ databaseDir, drizzleCwd });
-    mkdirSync(path.join(migrationsDir, "meta"), { recursive: true });
-    for (const relPath of listMigrationTreeFiles(migrationsDir)) {
-      if (!files.has(relPath)) rmSync(path.join(migrationsDir, relPath));
-    }
-    for (const [relPath, content] of files) {
-      const dest = path.join(migrationsDir, relPath);
-      if (existsSync(dest) && readFileSync(dest).equals(content)) continue;
-      writeFileSync(dest, content);
-    }
-    return {
-      mode: "baseline",
-      tag: "0000_baseline",
-      filePath: path.join(migrationsDir, "0000_baseline.sql"),
-    };
-  }
 
   const slug = input.name ? validateSlug(input.name) : undefined;
   const { journal: beforeJournal, snapshots } = verifyFrozenChainIntegrity(databaseDir);
@@ -559,12 +461,6 @@ export function generateCustomMigration(input: {
   const drizzleCwd = input.drizzleCwd ?? databaseDir;
   const migrationsDir = path.join(databaseDir, "src/migrations");
 
-  if (!readBaselineFreeze(databaseDir)) {
-    throw new Error(
-      "Baseline is not frozen yet; edit src/schema/sql/baseline.sql or src/functions/ and run `pnpm db:generate` instead of --custom.",
-    );
-  }
-
   const slug = validateSlug(input.name);
   const { journal: beforeJournal } = verifyFrozenChainIntegrity(databaseDir);
   const schemaPath = path.join(databaseDir, "src/schema/drizzle.ts");
@@ -609,12 +505,6 @@ export function generateManualMigration(input: {
   const databaseDir = input.databaseDir;
   const drizzleCwd = input.drizzleCwd ?? databaseDir;
   const migrationsDir = path.join(databaseDir, "src/migrations");
-
-  if (!readBaselineFreeze(databaseDir)) {
-    throw new Error(
-      "Baseline is not frozen yet; edit src/schema/ and run `pnpm db:generate` instead of --manual.",
-    );
-  }
 
   const slug = validateSlug(input.name);
   const { journal, snapshots } = verifyFrozenChainIntegrity(databaseDir);
@@ -724,12 +614,6 @@ export function squashBranchMigrations(input: {
   const databaseDir = input.databaseDir;
   const drizzleCwd = input.drizzleCwd ?? databaseDir;
   const migrationsDir = path.join(databaseDir, "src/migrations");
-
-  if (!readBaselineFreeze(databaseDir)) {
-    throw new Error(
-      "Baseline is not frozen yet; pre-freeze schema changes already regenerate into a single 0000_baseline.sql.",
-    );
-  }
 
   const slug = validateSlug(input.name);
   const { journal, snapshots } = verifyFrozenChainIntegrity(databaseDir);
@@ -857,49 +741,6 @@ export function squashBranchMigrations(input: {
   }
 }
 
-export function freezeBaseline(input: { databaseDir: string; drizzleCwd?: string }): {
-  alreadyFrozen: boolean;
-  freeze: BaselineFreeze;
-  removedDirs: string[];
-} {
-  const databaseDir = input.databaseDir;
-  const drizzleCwd = input.drizzleCwd ?? databaseDir;
-  const migrationsDir = path.join(databaseDir, "src/migrations");
-
-  const existing = readBaselineFreeze(databaseDir);
-  if (existing) {
-    verifyFrozenChainIntegrity(databaseDir);
-    return { alreadyFrozen: true, freeze: existing, removedDirs: [] };
-  }
-
-  // Verify pre-freeze baseline matches current schema, functions, and baseline.sql before freezing.
-  checkMigrations({ databaseDir, drizzleCwd, immutableCount: 0 });
-
-  const journal = readJsonFile<Journal>(path.join(migrationsDir, "meta/_journal.json"));
-  if (journal.entries.length !== 1 || journal.entries[0].tag !== "0000_baseline") {
-    throw new Error(
-      `Expected only 0000_baseline before freezing (found ${journal.entries.map((e) => e.tag).join(", ")}).`,
-    );
-  }
-
-  const freeze: BaselineFreeze = {
-    baselineHash: sha256File(path.join(migrationsDir, "0000_baseline.sql")),
-    snapshotHash: sha256File(path.join(migrationsDir, "meta/0000_snapshot.json")),
-  };
-  writeFileSync(path.join(migrationsDir, BASELINE_FREEZE_FILE), formatBaselineFreeze(freeze));
-
-  const removedDirs: string[] = [];
-  for (const rel of ["src/functions", "src/schema/sql"]) {
-    const full = path.join(databaseDir, rel);
-    if (existsSync(full)) {
-      rmSync(full, { recursive: true, force: true });
-      removedDirs.push(rel);
-    }
-  }
-
-  return { alreadyFrozen: false, freeze, removedDirs };
-}
-
 export function checkMigrations(input: {
   databaseDir: string;
   drizzleCwd?: string;
@@ -908,35 +749,6 @@ export function checkMigrations(input: {
   const databaseDir = input.databaseDir;
   const drizzleCwd = input.drizzleCwd ?? databaseDir;
   const migrationsDir = path.join(databaseDir, "src/migrations");
-  const freeze = readBaselineFreeze(databaseDir);
-
-  if (!freeze) {
-    const expected = buildPreFreezeBaseline({ databaseDir, drizzleCwd });
-    const actualFiles = new Set(listMigrationTreeFiles(migrationsDir));
-    const diffs: string[] = [];
-
-    for (const [relPath, expectedBytes] of expected) {
-      const fullPath = path.join(migrationsDir, relPath);
-      if (!actualFiles.has(relPath)) {
-        diffs.push(`missing ${relPath}`);
-        continue;
-      }
-      if (!readFileSync(fullPath).equals(expectedBytes)) {
-        diffs.push(`out of date ${relPath}`);
-      }
-    }
-    for (const relPath of actualFiles) {
-      if (!expected.has(relPath)) {
-        diffs.push(`unexpected ${relPath}`);
-      }
-    }
-    if (diffs.length > 0) {
-      throw new Error(
-        `Generated baseline is out of date (${diffs.join(", ")}). Run \`pnpm db:generate\` and commit the result.`,
-      );
-    }
-    return;
-  }
 
   const { journal, snapshots } = verifyFrozenChainIntegrity(databaseDir);
 

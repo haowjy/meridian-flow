@@ -36,7 +36,7 @@ can read it as a hand-made dependency.
   kind; a document lookup can skip a folder to try the alias. Only links may also try a
   unique match with the registered extension omitted. Names can repeat; replay gives each
   later twin an address with an ID suffix. Do not choose a free name on behalf of a writer.
-- `skills://` loads model skills; it is not a ContextFS mount.
+- `skills://` reads model skills; it is not a ContextFS mount.
 
 ## Access and views
 

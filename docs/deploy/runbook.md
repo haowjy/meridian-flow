@@ -153,7 +153,7 @@ Non-secret configuration (`PORT`, `INGRESS_PORT`, `HOST`, `APP_ENV`, `.flycast` 
 lives in `fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before
 the first deploy (so the first deploy boots with all secrets present).
 
-Deployments never wipe a database. The baseline was frozen on 2026-12-17 (`pnpm db:freeze`), so
+Deployments never wipe a database. The baseline was frozen on 2026-12-17, so
 migrations merged to `main` only add, and staging and production keep their data across deploys.
 The `server` release step applies pending migrations; a migration that fails leaves the previous
 schema in place and the release stops. If it stops with a migration history mismatch,

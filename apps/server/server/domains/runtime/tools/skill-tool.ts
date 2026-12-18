@@ -51,7 +51,7 @@ export function createSkillToolRegistrations(deps: SkillFilesDeps): ToolRegistra
       definition: {
         type: "function",
         name: "skill",
-        description: "Load a skill listed under Skills.",
+        description: "Invoke a skill listed under Skills.",
         inputSchema: modelToolSchema(SkillToolInputSchema),
       },
       mcp: { offered: true, readOnly: true },
@@ -71,8 +71,8 @@ async function invokeSkill(deps: SkillFilesDeps, threadId: string, name: string)
   const visible = await visibleSkillNames(deps, threadId);
   const missing = `Skill ${JSON.stringify(name)} isn't available.`;
   const message = visible.length
-    ? `${missing} Skills you can load: ${visible.join(", ")}.`
-    : `${missing} This chat has no skills to load yet: a skill is a SKILL.md saved in the Space under .mars/skills/<name>/.`;
+    ? `${missing} Skills you can invoke: ${visible.join(", ")}.`
+    : `${missing} This chat has no skills to invoke yet: a skill is a SKILL.md saved in the Space under .mars/skills/<name>/.`;
   return { isError: true as const, output: meridianErrorFromTool(message, undefined, "not_found") };
 }
 

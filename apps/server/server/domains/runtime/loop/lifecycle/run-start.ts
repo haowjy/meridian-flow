@@ -99,11 +99,6 @@ async function resolveAdoptedPayer(
     if (askControl?.body.kind === "ask_resolved") {
       const queuedPayer = parseTurnPayer(askControl.body.payer);
       if (queuedPayer) return queuedPayer;
-      // Backward-compatible read for pre-cleanup in-flight ask_resolved messages.
-      const ask = await deps.repos.asks.findById(askControl.body.askId);
-      const askTurn = ask ? await deps.repos.turns.findById(ask.askingTurnId) : null;
-      const askPayer = readTurnPayer(askTurn);
-      if (askPayer) return askPayer;
     } else if (thread.kind === "subagent") {
       const latestMessage = [...pending.messages]
         .reverse()
@@ -111,13 +106,6 @@ async function resolveAdoptedPayer(
       if (latestMessage?.body.kind === "text") {
         const queuedPayer = parseTurnPayer(latestMessage.body.payer);
         if (queuedPayer) return queuedPayer;
-      }
-      // Backward-compatible read for pre-cleanup in-flight subagent messages.
-      if (latestMessage?.provenance.kind === "agent") {
-        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
-          thread.originTurnId) as TurnId | null;
-        const parentPayer = await readParentTurnPayer(deps, { parentTurnId });
-        if (parentPayer) return parentPayer;
       }
     }
   }

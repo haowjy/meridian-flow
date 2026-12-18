@@ -37,7 +37,7 @@ reader so both interpret the same saves and retained sources. See [Agent definit
   boundary; the sandbox and file grants remain the boundary. Named skill denies
   remove those names, including from explicit preloads. Plain `skill: deny`
   restricts the model to the skills bound from its profile, dropping the Space's
-  model-invocable set; the tool can still load listed available skills. A spawn patch cannot add names outside a
+  model-invocable set; the tool can still invoke listed available skills. A spawn patch cannot add names outside a
   profile-only catalog or restore a caller's denied name. Neither deny
   changes the writer's separate slash menu.
   Flow can't enforce path or MCP scopes: a deny is broader

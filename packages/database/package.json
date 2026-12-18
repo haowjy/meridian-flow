@@ -15,7 +15,6 @@
     "test": "vitest run --passWithNoTests",
     "db:generate": "node --import tsx ../../tools/dev/generate-migrations.ts",
     "db:squash": "node --import tsx ../../tools/dev/squash-migrations.ts",
-    "db:freeze": "node --import tsx ../../tools/dev/freeze-migrations.ts",
     "db:migrate": "node --import tsx ../../tools/dev/migrate-db.ts",
     "db:studio": "drizzle-kit studio"
   },

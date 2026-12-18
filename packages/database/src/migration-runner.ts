@@ -104,10 +104,6 @@ export interface BaselineFreeze {
   snapshotHash: string;
 }
 
-export function formatBaselineFreeze(freeze: BaselineFreeze): string {
-  return `${freeze.baselineHash}  0000_baseline.sql\n${freeze.snapshotHash}  meta/0000_snapshot.json\n`;
-}
-
 export function parseBaselineFreeze(content: string, freezePath: string): BaselineFreeze {
   const entries = new Map<string, string>();
   for (const rawLine of content.replace(/\r\n/g, "\n").split("\n")) {
@@ -138,7 +134,7 @@ function assertBaselineFrozen(directory: string, migrations: MigrationFile[]): v
     content = readFileSync(freezePath, "utf8");
   } catch (error) {
     throw new MigrationPolicyError(
-      `db:migrate: refusing to apply migrations in production before the baseline is frozen.\nRun \`pnpm db:freeze\` and commit packages/database/src/migrations/baseline.sha256 before deploying to production.`,
+      `db:migrate: refusing to apply migrations in production without packages/database/src/migrations/${BASELINE_FREEZE_FILE}.`,
       error,
     );
   }
