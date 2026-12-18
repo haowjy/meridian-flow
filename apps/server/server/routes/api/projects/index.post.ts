@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     commandId: CommandId;
     body: Partial<CreateProjectRequest>;
   };
-  if (!body.title?.trim()) {
+  if (typeof body.title !== "string" || !body.title.trim()) {
     throw createError({ statusCode: 400, message: "title is required" });
   }
   if (body.template !== undefined && !isProjectTemplate(body.template)) {

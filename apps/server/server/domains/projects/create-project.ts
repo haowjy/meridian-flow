@@ -13,10 +13,7 @@ import {
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { childrenOf, LIVE, ROOT, SYSTEM_ACTOR, type TreeWriter } from "@meridian/project-tree";
-import {
-  runInDrizzleSavepoint,
-  runInDrizzleTransaction,
-} from "../../shared/drizzle-transaction.js";
+import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { WriteKeysMissing } from "../../shared/write-keys.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../collab/index.js";
 import type { TreeListStore } from "../tree/index.js";
@@ -48,7 +45,6 @@ export type CreateProjectWithTemplateInput = CreateProjectInput & {
 export type CreateProjectDeps = TemplateSeedDeps & {
   db: Database;
   projects: Pick<ProjectRepository, "create">;
-  onSeedFailure?: (projectId: ProjectId, template: ProjectTemplate, error: unknown) => void;
 };
 
 function ensureFolder(writer: TreeWriter, segments: readonly string[]): string {
@@ -162,17 +158,7 @@ export async function createProject(
         title: input.title,
         description: input.description,
       });
-      const spec = PROJECT_TEMPLATES[template];
-      if (spec.folders.length > 0 || spec.files.length > 0) {
-        try {
-          await runInDrizzleSavepoint(deps.db, () =>
-            seedProjectTemplate(deps, project.id, template),
-          );
-        } catch (cause) {
-          if (!(cause instanceof TemplateSeedError)) throw cause;
-          deps.onSeedFailure?.(project.id, template, cause);
-        }
-      }
+      await seedProjectTemplate(deps, project.id, template);
       return project;
     },
   );

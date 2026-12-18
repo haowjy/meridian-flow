@@ -1034,14 +1034,6 @@ export async function createProductionApp(input: {
         projects: projectRepo,
         documents: documentSync,
         treeLists,
-        onSeedFailure: (projectId, template, error) =>
-          emitEvent(eventSink, {
-            level: "warn",
-            source: "project.template-seed",
-            name: "seed.failed",
-            correlation: { projectId },
-            payload: { template, ...unknownToEventPayload(error) },
-          }),
       },
       input,
     );
