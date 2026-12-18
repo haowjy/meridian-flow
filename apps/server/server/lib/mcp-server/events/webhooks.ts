@@ -14,6 +14,7 @@ import {
 import { addressRefusal } from "../../mcp-client.js";
 import { publicFetch } from "../../public-address-dispatcher.js";
 import type { Authorized } from "../auth.js";
+import { parseChatHandle } from "../space-handles.js";
 import {
   chatArguments,
   INBOX_EVENT_NAME,
@@ -207,8 +208,7 @@ export function createWebhooks(deps: {
       if (!ok && status !== 410 && status !== 413 && attempt.attempt < MAX_ATTEMPTS)
         return delivered;
       if (!(await deps.store.settle(claim))) return delivered;
-      if (!ok) return delivered;
-      delivered = true;
+      if (ok) delivered = true;
     }
   }
 
@@ -296,8 +296,9 @@ export function createWebhooks(deps: {
     async unsubscribe(auth, params) {
       if (params.name !== INBOX_EVENT_NAME) return;
       const url = callbackUrl(params.delivery.url).toString();
+      const { chat } = chatArguments(params.arguments);
       await deps.store.remove(
-        subscriptionId(auth, url, params.name, chatArguments(params.arguments)),
+        subscriptionId(auth, url, params.name, { chat: parseChatHandle(chat) ?? chat }),
       );
     },
 
