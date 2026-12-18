@@ -186,6 +186,7 @@ export function createRuntimeHarness(
     ),
     agentCatalog: {
       resolveSkill: async () => undefined,
+      modelSkills: async () => [],
       refreshBinding: async () => undefined,
       followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
     },

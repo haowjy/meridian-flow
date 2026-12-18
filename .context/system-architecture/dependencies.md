@@ -34,7 +34,6 @@ a row; delete it with its import.
 |---|---|
 | `admission/user-turn-admission.ts` | `@meridian/markup` |
 | `admission/user-turn-admission.ts` | `context` |
-| `loop/prompt/available-skills.ts` | `file-policy` |
 | `loop/prompt/available-skills.ts` | `packages` |
 | `loop/compaction/compaction-revisions.ts` | `context` |
 | `loop/compaction/compaction-successor.ts` | `@meridian/agent-edit` |
@@ -50,8 +49,6 @@ a row; delete it with its import.
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
 | `loop/prompt/reference-context.ts` | `@meridian/agent-edit` |
-| `loop/prompt/skill-files.ts` | `file-policy` |
-| `loop/prompt/skill-files.ts` | `packages` |
 | `loop/execution/tool-dispatch.ts` | `@meridian/agent-edit` |
 | `loop/prompt/turn-context-assembly.ts` | `packages` |
 | `loop/prompt/work-context.ts` | `@meridian/contracts/works` |

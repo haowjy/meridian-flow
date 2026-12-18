@@ -14,6 +14,7 @@ export { createInMemoryAgentRevisionStore } from "./adapters/in-memory-agent-rev
 export { createInMemoryPackageStore } from "./adapters/in-memory-package-store.js";
 export { reconcilePackageTrash } from "./adapters/package-trash.js";
 export { type PackageUpload, readUploadedPackage } from "./adapters/upload-package-archive.js";
+export { skillDenied } from "./domain/agent-configuration.js";
 export { canStartChat, listedForSpawn } from "./domain/agent-invocation.js";
 export type { AgentModels } from "./domain/agent-model.js";
 export { resolveInvocationConfiguration } from "./domain/apply-invocation-patch.js";
