@@ -138,6 +138,8 @@ describe("WorkOS first-connect MCP provisioning", () => {
       agentCatalog: {} as FlowMcpServerDeps["agentCatalog"],
       toolRegistry: createToolRegistry(),
       toolExecutor: {} as FlowMcpServerDeps["toolExecutor"],
+      childRunCoordinator: {} as FlowMcpServerDeps["childRunCoordinator"],
+      providerCredentials: {} as FlowMcpServerDeps["providerCredentials"],
       mediaResolver: {} as FlowMcpServerDeps["mediaResolver"],
       delivery: {} as FlowMcpServerDeps["delivery"],
       eventSink: createInMemoryEventSink(),

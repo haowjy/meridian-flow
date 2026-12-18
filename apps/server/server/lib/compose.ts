@@ -1379,36 +1379,6 @@ export async function createProductionApp(input: {
     objects: objectStore,
     eventSink,
   });
-  const devAuthUser = resolveDevAuthUser(environment);
-  const connectedApps = createDrizzleConnectedAppStore({ db });
-  const flowMcp = createFlowMcpServer({
-    tokens: flowMcpTokens,
-    users,
-    provisionUser,
-    resolveWorkOsUser: resolveWorkOsUserById,
-    projects: projectRepo,
-    workRepo,
-    threadRepos,
-    blocks: threadRepos.blocks,
-    documentEvidence: documentSync.modelEvidence(),
-    workContext,
-    agentRevisions,
-    agentCatalog,
-    toolRegistry,
-    toolExecutor,
-    mediaResolver,
-    delivery,
-    eventSink,
-    connectedApps,
-    oauth: resolveFlowMcpOAuthConfig(environment),
-    devAuth: devAuthUser
-      ? {
-          enabled: true,
-          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
-          defaultExternalUserId: devAuthUser.externalId,
-        }
-      : { enabled: false },
-  });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
@@ -1558,6 +1528,38 @@ export async function createProductionApp(input: {
     agentRevisions,
     agentCatalog,
     eventSink,
+  });
+  const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
+  const flowMcp = createFlowMcpServer({
+    tokens: flowMcpTokens,
+    users,
+    provisionUser,
+    resolveWorkOsUser: resolveWorkOsUserById,
+    projects: projectRepo,
+    workRepo,
+    threadRepos,
+    blocks: threadRepos.blocks,
+    documentEvidence: documentSync.modelEvidence(),
+    workContext,
+    agentRevisions,
+    agentCatalog,
+    toolRegistry,
+    toolExecutor,
+    mediaResolver,
+    delivery,
+    childRunCoordinator,
+    providerCredentials,
+    eventSink,
+    connectedApps,
+    oauth: resolveFlowMcpOAuthConfig(environment),
+    devAuth: devAuthUser
+      ? {
+          enabled: true,
+          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
+          defaultExternalUserId: devAuthUser.externalId,
+        }
+      : { enabled: false },
   });
   const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
     backgroundTasks,

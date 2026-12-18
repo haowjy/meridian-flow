@@ -24,7 +24,8 @@ export function spawnCapabilities(input: {
   parentTurnId: string;
   parentExecutionId: string;
   workBinding?: ThreadWorkBinding;
-  transcript: SpawnTranscript;
+  /** Absent on a read path, which builds only `threadReport`. */
+  transcript?: SpawnTranscript;
   signal?: AbortSignal;
   /** Runs before anything that can write to the transcript, so streamed output lands first. */
   flushOutput?: () => Promise<void>;

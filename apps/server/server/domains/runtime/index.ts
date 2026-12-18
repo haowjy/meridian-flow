@@ -90,10 +90,12 @@ export {
   createRunSessions,
   type TurnRunner,
 } from "./loop/lifecycle/run-session.js";
-export type {
-  ModelMaker,
-  ResolveClaudeModelEndpoint,
-  TurnRoute,
+export {
+  adoptTurnPayer,
+  type ModelMaker,
+  type ResolveClaudeModelEndpoint,
+  type TurnRoute,
+  withTurnPayer,
 } from "./loop/lifecycle/runner-selection.js";
 export { sweepWakes } from "./loop/lifecycle/sweep-wakes.js";
 export * from "./loop/permissions/index.js";
@@ -222,5 +224,7 @@ export {
 export { createLineageCancellation } from "./spawn/lineage-cancellation.js";
 export { createOrphanReportRepair } from "./spawn/orphan-report-repair.js";
 export { createReportPublisher, type ReportPublisher } from "./spawn/report-publisher.js";
+export { spawnCapabilities } from "./spawn/spawn-capabilities.js";
+export type { SpawnTranscript } from "./spawn/spawn-transcript.js";
 export { createConversationSummarizer } from "./summary/conversation-summarizer.js";
 export * from "./tools/index.js";
