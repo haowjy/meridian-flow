@@ -1,14 +1,11 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { chunks } from "../../../../shared/chunks.js";
-import { type EventSink, emitEvent, unknownToEventPayload } from "../../../observability/index.js";
-import { TurnStartConflictError } from "../../../threads/index.js";
-import type { InboxReader, RunClaim, RunStarter } from "../ports.js";
+import type { InboxReader, InboxWaker, RunClaim } from "../ports.js";
 
 export async function sweepWakes(input: {
   delivery: Pick<InboxReader, "pendingMessageThreads">;
   authority: Pick<RunClaim, "readMany">;
-  runStarter: RunStarter;
-  eventSink: EventSink;
+  inboxWaker: InboxWaker;
   limit: number;
   afterThreadId?: ThreadId;
 }): Promise<{ cursor: ThreadId | undefined; count: number }> {
@@ -19,25 +16,8 @@ export async function sweepWakes(input: {
   const live = await input.authority.readMany(threadIds);
   for (const batch of chunks(threadIds, 4)) {
     await Promise.all(
-      batch.map(async (threadId) => {
-        if (live.has(threadId)) return;
-        try {
-          await input.runStarter.start(threadId);
-        } catch (error) {
-          if (!(error instanceof TurnStartConflictError)) reportFailure(threadId, error);
-        }
-      }),
+      batch.map((threadId) => (live.has(threadId) ? undefined : input.inboxWaker.wake(threadId))),
     );
   }
   return { cursor: threadIds.at(-1), count: threadIds.length };
-
-  function reportFailure(threadId: ThreadId, error: unknown) {
-    emitEvent(input.eventSink, {
-      level: "warn",
-      source: "runtime.wake",
-      name: "wake.failed",
-      correlation: { threadId },
-      payload: unknownToEventPayload(error),
-    });
-  }
 }

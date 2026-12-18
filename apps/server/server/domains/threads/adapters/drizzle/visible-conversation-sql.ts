@@ -91,13 +91,18 @@ export function projectChatPreviewLateral(headTurnId: SQL): SQL {
   ) AS conversation_preview`;
 }
 
+/** SQL twin of `isClientRunChat`. */
+export function clientRunChatSql(metadata: SQLWrapper): SQL<boolean> {
+  return sql<boolean>`COALESCE(${metadata} ? 'mcpChangeLog', false)`;
+}
+
 export function visibleMcpChangeLogSql(
   columns: { turnCount: SQLWrapper; metadata: SQLWrapper } | SQL = sql`t`,
 ): SQL {
   if ("turnCount" in columns) {
-    return sql`(${columns.turnCount} > 0 OR NOT COALESCE(${columns.metadata} ? 'mcpChangeLog', false))`;
+    return sql`(${columns.turnCount} > 0 OR NOT ${clientRunChatSql(columns.metadata)})`;
   }
-  return sql`(${columns}.turn_count > 0 OR NOT COALESCE(${columns}.metadata ? 'mcpChangeLog', false))`;
+  return sql`(${columns}.turn_count > 0 OR NOT ${clientRunChatSql(sql`${columns}.metadata`)})`;
 }
 
 export function exactUtcTimestampSql(value: SQL): SQL<string> {
@@ -118,7 +123,7 @@ export function chatFeedRowsSql(input: {
     SELECT t.id AS thread_id, t.ref, t.title, t.visibility, t.created_by_user_id,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
-      COALESCE(t.metadata ? 'mcpChangeLog', false) AS is_local_change_log,
+      ${clientRunChatSql(sql`t.metadata`)} AS is_local_change_log,
       conversation_preview.last_message_preview,
       ${exactUtcTimestampSql(sql`t.last_activity_at`)} AS last_activity_at_exact
     FROM candidates

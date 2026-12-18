@@ -1,6 +1,5 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { describe, expect, it, vi } from "vitest";
-import { createInMemoryEventSink } from "../../../observability/index.js";
 import { sweepWakes } from "./sweep-wakes.js";
 import { createWakeIfRunnable } from "./wake-if-runnable.js";
 
@@ -13,14 +12,14 @@ describe("wakeIfRunnable", () => {
         ReturnType<Parameters<typeof createWakeIfRunnable>[0]["delivery"]["selectPending"]>
       >;
     };
-    const start = vi.fn();
-    const wake = createWakeIfRunnable({
+    const wake = vi.fn();
+    const wakeIfRunnable = createWakeIfRunnable({
       shutdown,
       delivery: { selectPending },
-      runStarter: { start },
+      inboxWaker: { wake },
     });
-    await wake("thread" as ThreadId);
-    expect(start).not.toHaveBeenCalled();
+    await wakeIfRunnable("thread" as ThreadId);
+    expect(wake).not.toHaveBeenCalled();
   });
 });
 
@@ -29,7 +28,7 @@ const THREAD_A = "thread-a" as ThreadId;
 const THREAD_B = "thread-b" as ThreadId;
 
 describe("sweepWakes", () => {
-  it("pages past poisoned candidates and wraps to retry them", async () => {
+  it("pages through candidates and wraps to the start", async () => {
     const delivery = {
       pendingMessageThreads: async (limit: number, after?: ThreadId) =>
         [THREAD_A, THREAD_B].filter((id) => !after || id > after).slice(0, limit),
@@ -39,15 +38,13 @@ describe("sweepWakes", () => {
     let afterThreadId: ThreadId | undefined;
     for (let i = 0; i < 3; i++) {
       ({ cursor: afterThreadId } = await sweepWakes({
-        eventSink: createInMemoryEventSink(),
         delivery,
         authority,
         limit: 1,
         afterThreadId,
-        runStarter: {
-          async start(id) {
+        inboxWaker: {
+          async wake(id) {
             started.push(id);
-            if (id === THREAD_A) throw new Error("exhausted balance");
           },
         },
       }));

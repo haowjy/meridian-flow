@@ -1,8 +1,9 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { MessageIntent, MessageProvenance } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, not, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
+import { clientRunChatSql } from "../../threads/index.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
 import {
@@ -250,9 +251,11 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       const rows = await db_()
         .select({ threadId: schema.threadInboxMessages.threadId })
         .from(schema.threadInboxMessages)
+        .innerJoin(schema.threads, eq(schema.threads.id, schema.threadInboxMessages.threadId))
         .where(
           and(
             inArray(schema.threadInboxMessages.intent, ["message", "control"]),
+            not(clientRunChatSql(schema.threads.metadata)),
             sql`NOT EXISTS (
               SELECT 1 FROM ${schema.asks}
               WHERE ${schema.asks.threadId} = ${schema.threadInboxMessages.threadId}
@@ -277,6 +280,7 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
           and(
             eq(schema.threads.createdByUserId, userId),
             eq(schema.threads.inboxBlockedReason, "credits_exhausted"),
+            not(clientRunChatSql(schema.threads.metadata)),
             inArray(schema.threadInboxMessages.intent, ["message", "control"]),
             sql`NOT EXISTS (
               SELECT 1 FROM ${schema.asks}

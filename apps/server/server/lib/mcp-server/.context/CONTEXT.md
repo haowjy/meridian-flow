@@ -77,6 +77,9 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
   it. A thread opened before the fingerprint existed sets its baseline silently on its next call.
   A tool that throws persists nothing, so the update comes with the next call.
+- **Flow never runs a turn on a change log.** An in-app `thread_message`, a writer message or a
+  report addressed to a change log queues in its inbox and wakes nothing
+  ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)).
 - **Write-target changes apply immediately on the thread.** Both UI target picks (`PUT /threads/:id/draft`)
   and `work write_into` update `threads.draft_id` directly, so subsequent MCP reads and writes see
   the new target immediately without draining a control queue.

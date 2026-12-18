@@ -25,7 +25,7 @@ export function createTestDrizzleDelivery(
     eventWriter: createQuietDrizzleJournalWriter(db),
     notices: createTestNoticePort(),
     runClaim: createDrizzleRunClaim(db),
-    runStarter: { async start() {} },
+    inboxWaker: { async wake() {} },
     recoverCommands: async () => {},
     async publishFinalizedReports() {},
     ...overrides,
