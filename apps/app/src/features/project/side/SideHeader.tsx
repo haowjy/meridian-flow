@@ -198,12 +198,16 @@ export function SideChatHeader({
 export function SideEmptyHeader({
   projectId,
   title,
+  browseActive = true,
+  onBrowse,
   onOpenInMain,
   actions,
   reservePanelToggle = true,
 }: {
   projectId: string;
   title?: ReactNode;
+  browseActive?: boolean;
+  onBrowse?: () => void;
   onOpenInMain?: () => void;
   actions?: ReactNode;
   reservePanelToggle?: boolean;
@@ -216,9 +220,9 @@ export function SideEmptyHeader({
       leading={
         <BandIconButton
           label={t`Browse files`}
-          active
+          active={browseActive}
           data-flush-start=""
-          onClick={() => navigateBrowse(accountId, projectId, null)}
+          onClick={onBrowse ?? (() => navigateBrowse(accountId, projectId, null))}
         >
           <Home aria-hidden />
         </BandIconButton>

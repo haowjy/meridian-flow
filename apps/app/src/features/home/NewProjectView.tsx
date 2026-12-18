@@ -17,8 +17,12 @@ const PREVIEW_COVER_ID = "new-space";
 function starters(): { template: ProjectTemplate; title: string; holds: string }[] {
   return [
     { template: "book", title: t`Book template`, holds: t`manuscript, kb` },
-    { template: "world", title: t`Worldbuilding template`, holds: t`characters, places, timeline` },
-    { template: "article", title: t`Article template`, holds: t`draft, research` },
+    {
+      template: "world",
+      title: t`Worldbuilding template`,
+      holds: t`characters, places, factions, timeline, rules`,
+    },
+    { template: "article", title: t`Article template`, holds: t`research, Draft` },
     { template: "script", title: t`Script template`, holds: t`episodes, notes` },
     { template: "blank", title: t`Nothing`, holds: "" },
   ];
@@ -59,7 +63,7 @@ export function NewProjectView({ initialName }: { initialName?: string }) {
             <label
               key={starter.template}
               className={cn(
-                "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                "flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-1 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
                 template === starter.template ? "bg-primary-tint" : "hover:bg-ink-fill",
               )}
             >
@@ -69,11 +73,13 @@ export function NewProjectView({ initialName }: { initialName?: string }) {
                 value={starter.template}
                 checked={template === starter.template}
                 onChange={() => setTemplate(starter.template)}
-                className="accent-primary"
+                className="mt-1 shrink-0 accent-primary"
               />
-              <span className="shrink-0 font-medium">{starter.title}</span>
-              <span className="min-w-0 truncate text-xs text-muted-foreground">
-                {starter.holds}
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="shrink-0 font-medium">{starter.title}</span>
+                {starter.holds ? (
+                  <span className="text-xs text-muted-foreground">{starter.holds}</span>
+                ) : null}
               </span>
             </label>
           ))}

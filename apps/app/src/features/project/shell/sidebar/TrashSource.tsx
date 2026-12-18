@@ -41,18 +41,24 @@ import {
   useOptionalEntrySelection,
 } from "../../context/entry-drag/selection";
 import { useEntryRow } from "../../context/entry-drag/use-entry-row";
-import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 import { useTrashTreeFeedback } from "./use-trash-tree-feedback";
 
+export type TrashViewTarget = {
+  shown: string | null | undefined;
+  open: (documentId: string) => void;
+};
+
 export function TrashSource({
   projectId,
+  trash,
   onPicked,
   drop,
 }: {
   projectId: string;
+  trash: TrashViewTarget;
   onPicked?: () => void;
-  drop: SourceDrop;
+  drop?: SourceDrop;
 }) {
   const query = useDocumentTrash(projectId);
   const { personalMount } = useSpaceMounts(projectId);
@@ -105,7 +111,6 @@ export function TrashSource({
     },
   });
   const { restore } = useDocumentTrashRestore();
-  const trash = useTrashNavigation();
   const now = useClock(60_000);
   const notices = useTrashTreeFeedback(projectId, personalMount?.targetSpaceId ?? null);
   const entries = query.data?.entries ?? [];
@@ -253,10 +258,16 @@ export function TrashSource({
       ) : null}
       {query.isError ? (
         <InlineErrorRow message={t`Couldn't load Trash.`} onRetry={() => void query.refetch()} />
-      ) : entries.length > 0 || !query.isPending ? null : (
+      ) : entries.length > 0 ? null : query.isPending ? (
         <div className="px-2">
           <ListLine iconSlot status>
             <Trans>Loading Trash…</Trans>
+          </ListLine>
+        </div>
+      ) : (
+        <div className="px-2">
+          <ListLine iconSlot>
+            <Trans>Trash is empty.</Trans>
           </ListLine>
         </div>
       )}

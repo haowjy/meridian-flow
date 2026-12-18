@@ -43,6 +43,7 @@ export type ProjectMenuSource = {
     owner: ContextOwner;
     tree: TreeView;
     entry: TreeEntry;
+    writable: boolean;
   } | null;
   folderFor(rowId: string): ProjectMenuFolder | null;
   areaWritable(areaId: string): boolean;
@@ -223,6 +224,7 @@ export function useProjectMenuSource({
             owner: area.owner,
             tree: area.tree,
             entry,
+            writable: area.writable,
           };
       }
       return null;

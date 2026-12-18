@@ -11,9 +11,8 @@ import { useRecentDocuments } from "@/client/query/useRecentDocuments";
 import { type AccountRecentItem, readableRecentPath } from "@/client/recents";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ListLine, ListRow, ListRowField } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
-import { RowContextMenu } from "@/components/ui/row-menu";
 import { SearchField } from "@/components/ui/search-field";
 import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -25,6 +24,7 @@ import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace } from "../context/context-schemes";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
+import { EntryNameField } from "../context/EntryNameField";
 import { type DragEntry, entryKey, LIVE_VIEW } from "../context/entry-drag/entry";
 import {
   EntrySelectionProvider,
@@ -35,6 +35,7 @@ import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { ProjectMenuFolder } from "../context/use-project-menu-source";
+import { useRenameEntryForm } from "../context/use-rename-entry-form";
 import { projectAddressHref } from "../routing/project-address";
 import {
   BrowseColumnBar,
@@ -52,7 +53,7 @@ import {
 const RECENT_LIMIT = 8;
 const FIND_LIMIT = 24;
 const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
-const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
+const RECENT_ACTIONS: readonly EntryAction[] = ["rename", "move", "delete"];
 const NONE: readonly EntryAction[] = [];
 
 type RecentSort = ColumnSort<"opened" | "name">;
@@ -285,6 +286,7 @@ export function DocumentChoices({
                     >
                       <Trans>Opened</Trans>
                     </BrowseColumnButton>
+                    <span className="w-6 shrink-0" aria-hidden />
                   </BrowseColumnBar>
                 ) : undefined
               }
@@ -493,21 +495,36 @@ function RecentChoiceRow({
     draggable: address !== null,
     source: "reference",
   });
-  const actions = address && address.scheme !== "scratch" ? MOVE_DELETE : NONE;
+  const actions = address && address.scheme !== "scratch" ? RECENT_ACTIONS : NONE;
+  const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState<{
     action: "move" | "copy";
     rows: readonly DragEntry[];
   } | null>(null);
   const menu = useEntryMenu(entry, actions, (action, selection) => {
-    if (action === "delete") onDelete(selection ?? [entry]);
+    if (action === "rename") setRenaming(true);
+    else if (action === "delete") onDelete(selection ?? [entry]);
     else if (action === "move" || action === "copy")
       setPicking({ action, rows: selection ?? [entry] });
   });
   const Icon = fileKindIcon(item.name);
+  if (renaming && projectId) {
+    return (
+      <li>
+        <RecentRenameRow
+          projectId={projectId}
+          entryId={item.documentId}
+          currentName={item.name}
+          icon={Icon}
+          onDone={() => setRenaming(false)}
+        />
+      </li>
+    );
+  }
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
   const place = address ? documentPlace(address.scheme, address.path) : null;
   const elapsed = formatElapsed(item.openedAt, now);
-  const rowNode = (
+  const listRow = (
     <ListRow
       density="menu"
       href={href ?? undefined}
@@ -518,9 +535,9 @@ function RecentChoiceRow({
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       title={item.name}
       suffix={address ? twinSuffix(address.path) : undefined}
-      trailing={
+      accessory={
         showColumns ? (
-          <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          <span className="flex shrink-0 items-center gap-2 pr-1 text-xs text-muted-foreground">
             {place ? (
               <span className="hidden max-w-64 truncate text-right @md:inline-block">{place}</span>
             ) : null}
@@ -543,14 +560,9 @@ function RecentChoiceRow({
           elapsed
         )
       }
+      menu={menu}
+      revealActions
     />
-  );
-  const listRow = menu ? (
-    <RowContextMenu menu={menu}>
-      <div>{rowNode}</div>
-    </RowContextMenu>
-  ) : (
-    rowNode
   );
   return (
     <li>
@@ -570,5 +582,32 @@ function RecentChoiceRow({
         listRow
       )}
     </li>
+  );
+}
+
+function RecentRenameRow({
+  projectId,
+  entryId,
+  currentName,
+  icon,
+  onDone,
+}: {
+  projectId: string;
+  entryId: string;
+  currentName: string;
+  icon: ReturnType<typeof fileKindIcon>;
+  onDone: () => void;
+}) {
+  const form = useRenameEntryForm({
+    projectId,
+    entryId,
+    currentName,
+    kind: "file",
+    onDone,
+  });
+  return (
+    <ListRowField icon={icon}>
+      <EntryNameField form={form} label={t`Rename`} />
+    </ListRowField>
   );
 }

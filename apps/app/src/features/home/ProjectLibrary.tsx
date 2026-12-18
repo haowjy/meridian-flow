@@ -4,7 +4,7 @@ import type { ProjectListItem } from "@meridian/contracts/projects";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { FolderOpen, Plus } from "lucide-react";
-import { Suspense, useRef } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useProjectListStatus } from "@/client/query/useProjectList";
 import { AppStatus } from "@/components/app/AppStatus";
@@ -18,6 +18,7 @@ import { role } from "@/components/ui/roles";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { preloadProjectWorkspace } from "@/features/project/preload-project-workspace";
 import { useClock } from "@/hooks/use-clock";
+import { useNarrowViewport } from "@/hooks/use-phone-shell";
 import { displayProjectTitle } from "@/lib/project-title";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { spaceRoleLabel } from "@/lib/space-role";
@@ -35,7 +36,15 @@ export function ProjectLibrary() {
   const { projects, isError, refetch } = useProjectListStatus();
   const now = useClock(30_000);
   const accountId = useAccountId();
-  const yourFilesOpen = useYourFilesOpen(accountId);
+  const wideOpen = useYourFilesOpen(accountId);
+  const narrow = useNarrowViewport();
+  const [narrowOpen, setNarrowOpen] = useState(false);
+  // Narrow screens open on the library first; wide screens remember whether the panel was open.
+  const yourFilesOpen = narrow === null ? false : narrow ? narrowOpen : wideOpen;
+  const setYourFilesOpen = (open: boolean) => {
+    if (narrow) setNarrowOpen(open);
+    else writeYourFilesOpen(accountId, open);
+  };
   // Personal Space is the writer's own shelf, shown as Your files, never as a Space.
   const personalSpace =
     projects?.find((project) => project.isPersonal && project.role === "owner") ?? null;
@@ -68,7 +77,7 @@ export function ProjectLibrary() {
                   variant="quiet"
                   size="sm"
                   aria-pressed={showYourFiles}
-                  onClick={() => writeYourFilesOpen(accountId, !showYourFiles)}
+                  onClick={() => setYourFilesOpen(!showYourFiles)}
                 >
                   <FolderOpen aria-hidden />
                   <Trans>Your files</Trans>
@@ -125,7 +134,7 @@ export function ProjectLibrary() {
               <LazyYourFilesPanel
                 personalSpaceId={personalSpace.id}
                 onClose={() => {
-                  writeYourFilesOpen(accountId, false);
+                  setYourFilesOpen(false);
                   yourFilesButton.current?.focus();
                 }}
               />
@@ -206,17 +215,19 @@ function SpaceGrid({ spaces, now }: { spaces: readonly ProjectListItem[]; now: n
               />
             </Link>
             <div className="mt-2.5 min-w-0">
-              <h3
-                title={title}
-                className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground"
-              >
-                <span className="cursor-text select-text truncate">{title}</span>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h3
+                  title={title}
+                  className="min-w-0 cursor-text select-text truncate text-sm font-semibold text-foreground"
+                >
+                  {title}
+                </h3>
                 {sharedRole ? (
                   <Chip kind="state" tone="neutral">
                     {spaceRoleLabel(sharedRole)}
                   </Chip>
                 ) : null}
-              </h3>
+              </div>
               {/* Relative timestamps can cross a minute boundary between SSR and hydration. */}
               <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                 <span>
