@@ -231,28 +231,35 @@ export async function composeConnectedAppGuide(input: {
     input.agentCatalog.list(thread.userId, { projectId: thread.projectId }),
   ]);
   const named = new Set(roster.map((listing) => listing.slug));
-  const saved = (
-    await Promise.all(
-      catalog.agents.map(async (item) => {
-        if (!item.selection || item.unavailableReasons.length > 0 || named.has(item.slug)) {
-          return [];
-        }
-        const revision = await input.agentRevisions.readSavedRevision(
-          thread.userId,
-          thread.projectId,
-          item.selection.definitionRevisionId,
-        );
-        const metadata = revision?.definition?.metadata;
-        return metadata && listedForSpawn(metadata) ? [subagentListing(item.slug, metadata)] : [];
-      }),
-    )
-  ).flat();
+  const namedSubagents = agent.toolPolicy.has("spawn")
+    ? [
+        ...roster,
+        ...(
+          await Promise.all(
+            catalog.agents.map(async (item) => {
+              if (!item.selection || item.unavailableReasons.length > 0 || named.has(item.slug)) {
+                return [];
+              }
+              const revision = await input.agentRevisions.readSavedRevision(
+                thread.userId,
+                thread.projectId,
+                item.selection.definitionRevisionId,
+              );
+              const metadata = revision?.definition?.metadata;
+              return metadata && listedForSpawn(metadata)
+                ? [subagentListing(item.slug, metadata)]
+                : [];
+            }),
+          )
+        ).flat(),
+      ]
+    : undefined;
   return assembleComposedSystemPrompt({
     surface: "connectedApp",
     basePrompt: agent.agentBody,
     appendPrompt: agent.appendPrompt,
     permissionGuidance: agent.permissionGuidance,
-    namedSubagents: [...roster, ...saved],
+    namedSubagents,
   });
 }
 
