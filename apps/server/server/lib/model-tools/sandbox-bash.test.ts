@@ -140,7 +140,6 @@ function testSpecForWriter(writerId: UserId): SandboxSpec {
     cpu: 2,
     memoryMiB: 2048,
     network: { kind: "internet" },
-    mounts: [],
     workdir: "/workspaces",
   };
 }
@@ -786,7 +785,7 @@ describe("sandbox-bash", () => {
     expect(h.wakes[0]?.text).toContain("bg-out.md");
   });
 
-  it("serializes .flow-sync.json cleanly across concurrent bash calls in the same chat", async () => {
+  it("serializes sync state cleanly across concurrent bash calls in the same chat", async () => {
     const h = createHarness({ subscribed: true });
     cleanups.push(h.cleanup);
 

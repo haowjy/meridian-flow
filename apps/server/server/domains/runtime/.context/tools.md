@@ -100,10 +100,11 @@ Node-free for it.
 **Sandbox-bash (subscribed writers with a sandbox backend).** Runs inside a
 disposable per-writer Linux sandbox (`SandboxHost`, deleted after idle with a
 startup orphan reaper) with Writer Distro tools baked into its container image.
-Space files are pulled concurrently in ~32 MiB `.tar.gz` batches, with each batch
-statted and saved to `.flow-sync.json` before the next; if a
-sandbox ends (`SandboxEndedError`) before a command produces output, the lease
-is invalidated and the call retries once on a fresh sandbox.
+Space files are pulled concurrently in ~32 MiB tar batches (gzipped for text,
+uncompressed for binary-only batches) via one framed `apply` exec per batch (0
+pull execs on warm calls when nothing changed in Space); if a sandbox ends
+(`SandboxEndedError`) before a command produces output, the lease is
+invalidated and the call retries once on a fresh sandbox.
 Task tuning lives in `sandbox/task-policy.ts` (`SandboxTaskPolicy`) and
 KV-cache pre-expiry wake timing lives in `loop/lifecycle/pre-expiry-wake.ts`
 (`PreExpiryWakeScheduler`): commands finish synchronously when fast, or
@@ -119,14 +120,15 @@ under the prompt cache; shutdown writes a final `stopped` update), register as a
 KV-cache-TTL-aware timer and coalesce into one `<system_update>` (skipped while
 the thread is active and capped by `maxCheckInsPerTask`), and fire an immediate
 completion wake unless `monitor: false` or explicitly stopped. Sync state lives
-on the sandbox disk at `/workspaces/<chatId>/.flow-sync.json` (never in server
-memory alone) and pull/push are serialized per chat so concurrent or detached
-`bash` calls share one baseline. Post-exec scans diff against that reloaded
-manifest rather than a before-scan: tracked paths are `lstat`ed explicitly (so
-Space docs inside ignored folders, matched by `.flowignore`, or replaced by
+in server memory keyed by `Sandbox` handle identity (`WeakMap<Sandbox, Map<chatId, ChatSyncState>>`)
+because disposable sandboxes never outlive the server process, and pull/push are
+serialized per chat so concurrent or detached `bash` calls share one baseline.
+Post-exec scans pass tracked keys over `stdin` and diff against that baseline
+(so Space docs inside ignored folders, matched by `.flowignore`, or replaced by
 symlinks are never deleted), `ino` matching emits `move` steps to preserve
-document identity, binary uploads share the same `flush()` delete holdback as
-text writes, and `.flow-sync.json` updates only for changes that actually landed
+document identity, changed files are read back in one bulk exec, binary uploads
+share the same `flush()` delete holdback as text writes, and the baseline updates
+only for changes that actually landed
 (see [sandbox-bash states](../../../lib/model-tools/.context/state-machines.md#sandbox-bash-call)).
 
 ## Web tools

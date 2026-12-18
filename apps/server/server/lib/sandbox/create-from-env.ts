@@ -13,6 +13,9 @@ import {
   createUnisolatedLocalBackend,
   localSandboxPath,
 } from "@meridian-flow/runtime/sandbox/local";
+import sandboxResources from "../../../../../tools/sandbox/sandbox-resources.json" with {
+  type: "json",
+};
 import writerDistro from "../../../../../tools/sandbox/writer-distro/version.json" with {
   type: "json",
 };
@@ -27,8 +30,8 @@ import {
 } from "../../domains/runtime/index.js";
 
 const DEFAULT_SANDBOX_IMAGE = `${writerDistro.image}:${writerDistro.version}`;
-const DEFAULT_SANDBOX_CPU = writerDistro.cpu;
-const DEFAULT_SANDBOX_MEMORY_MIB = writerDistro.memoryMiB;
+const DEFAULT_SANDBOX_CPU = sandboxResources.cpu;
+const DEFAULT_SANDBOX_MEMORY_MIB = sandboxResources.memoryMiB;
 // 4 millicredits/s ≈ $0.144/hr active compute (100,000 millicredits = $1.00).
 const DEFAULT_FLY_MILLICREDITS_PER_SECOND = 4;
 
@@ -103,7 +106,6 @@ function defaultSpecForWriter(image: string, nameForWriter: (writerId: UserId) =
     cpu: DEFAULT_SANDBOX_CPU,
     memoryMiB: DEFAULT_SANDBOX_MEMORY_MIB,
     network: { kind: "internet" },
-    mounts: [],
     workdir: "/workspaces",
   });
 }
@@ -301,35 +303,20 @@ export function createSandboxFromEnv(
 
   const bootCheckAbort = new AbortController();
   if (selected.checkStartupImage) {
-    void selected
-      .checkStartupImage(image, bootCheckAbort.signal)
-      .then((result) => {
-        if (bootCheckAbort.signal.aborted || result.ready) return;
-        emitEvent(deps.eventSink, {
-          level: "error",
-          source: "runtime.sandbox",
-          name: "sandbox.golden_image_missing",
-          payload: {
-            sandboxEnv: env,
-            image,
-            goldenName: result.goldenName,
-            reason: result.reason ?? "golden Sprite is not ready",
-          },
-        });
-      })
-      .catch((error) => {
-        if (bootCheckAbort.signal.aborted) return;
-        emitEvent(deps.eventSink, {
-          level: "error",
-          source: "runtime.sandbox",
-          name: "sandbox.golden_image_check_failed",
-          payload: {
-            sandboxEnv: env,
-            image,
-            message: error instanceof Error ? error.message : String(error),
-          },
-        });
+    void selected.checkStartupImage(image, bootCheckAbort.signal).then((result) => {
+      if (bootCheckAbort.signal.aborted || result.ready) return;
+      emitEvent(deps.eventSink, {
+        level: "error",
+        source: "runtime.sandbox",
+        name: "sandbox.golden_image_missing",
+        payload: {
+          sandboxEnv: env,
+          image,
+          goldenName: result.goldenName,
+          reason: result.reason ?? "golden Sprite is not ready",
+        },
       });
+    });
   }
 
   return {

@@ -15,7 +15,6 @@ function testSpecForWriter(writerId: UserId): SandboxSpec {
     cpu: 2,
     memoryMiB: 2048,
     network: { kind: "internet" },
-    mounts: [],
     workdir: "/workspaces",
   };
 }

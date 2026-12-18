@@ -2,10 +2,11 @@
 
 Container image for Flow's writer `bash` sandboxes (Ubuntu 26.04, `linux/amd64` and `linux/arm64`).
 
-`version.json` owns the image repository, tag (`ghcr.io/haowjy/meridian-writer-distro:<version>`),
-and default sandbox resources (`cpu`, `memoryMiB`). The GitHub Actions workflow
+`version.json` owns the image repository and tag (`ghcr.io/haowjy/meridian-writer-distro:<version>`),
+while `../sandbox-resources.json` owns the default sandbox `cpu` and `memoryMiB` (so changing
+resources does not force an image rebuild). The GitHub Actions workflow
 `.github/workflows/writer-distro-image.yml` builds and publishes that tag on `main` when it does
-not exist yet; both the server and `tools/sandbox/prepare-fly-image.mjs` read `version.json`.
+not exist yet; both the server and `tools/sandbox/prepare-fly-image.mjs` read both files.
 
 ## Build locally
 

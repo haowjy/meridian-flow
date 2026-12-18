@@ -44,7 +44,7 @@ have it:
 | Document label snapshot | What paragraph numbers a model response can use, and when results replace them | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#document-label-snapshot) |
 | An agent's caret | One chat's agent shown as a peer where it last wrote | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 | Mini-bash call | One `bash` tool call from staging in `FlowDocumentFs` through ordered flush and delete holdback | [lib/model-tools](../../apps/server/server/lib/model-tools/.context/state-machines.md#mini-bash-call) |
-| Sandbox-bash call | One `bash` tool call on a disposable sandbox, from one-archive pull through manifest-based diff, unified flush, and selective `.flow-sync.json` persistence | [lib/model-tools](../../apps/server/server/lib/model-tools/.context/state-machines.md#sandbox-bash-call) |
+| Sandbox-bash call | One `bash` tool call on a disposable sandbox, from one-exec archive pull through in-memory baseline diff, bulk read, and unified flush | [lib/model-tools](../../apps/server/server/lib/model-tools/.context/state-machines.md#sandbox-bash-call) |
 
 ## Packages
 

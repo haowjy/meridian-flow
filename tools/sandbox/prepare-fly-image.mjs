@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import sandboxResources from "./sandbox-resources.json" with { type: "json" };
 import writerDistro from "./writer-distro/version.json" with { type: "json" };
 
 const SMOKE_COMMAND =
-  'command -v node typst uv pandoc magick ffmpeg piper tar >/dev/null && test -f "${PIPER_VOICE:-}" && python3 -c "import mammoth, docx, ebooklib, PIL, mutagen, pandas, piper"';
+  'command -v node typst uv pandoc magick ffmpeg piper tar >/dev/null && test -n "$PIPER_VOICE" && test -f "$PIPER_VOICE" && python3 -c "import mammoth, docx, ebooklib, PIL, mutagen, pandas, piper"';
 
 async function loadFlyModule() {
   try {
@@ -92,9 +93,11 @@ const image = (
   process.env.SANDBOX_IMAGE ||
   `${writerDistro.image}:${writerDistro.version}`
 ).trim();
-const cpu = Number.isFinite(args.cpu) && args.cpu > 0 ? args.cpu : writerDistro.cpu;
+const cpu = Number.isFinite(args.cpu) && args.cpu > 0 ? args.cpu : sandboxResources.cpu;
 const memoryMiB =
-  Number.isFinite(args.memoryMiB) && args.memoryMiB > 0 ? args.memoryMiB : writerDistro.memoryMiB;
+  Number.isFinite(args.memoryMiB) && args.memoryMiB > 0
+    ? args.memoryMiB
+    : sandboxResources.memoryMiB;
 const baseUrl = (args.baseUrl || process.env.FLY_SPRITES_BASE_URL || "").trim() || undefined;
 
 const { prepareImage, pruneGoldens } = await loadFlyModule();

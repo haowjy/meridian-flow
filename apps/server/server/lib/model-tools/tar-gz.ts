@@ -79,7 +79,7 @@ function paddedBlockSize(byteLength: number): number {
   return Math.ceil(byteLength / BLOCK_SIZE) * BLOCK_SIZE;
 }
 
-export async function packTarGz(entries: readonly TarEntry[]): Promise<Uint8Array> {
+export function packTar(entries: readonly TarEntry[]): Uint8Array {
   const mtimeSec = Math.floor(Date.now() / 1000);
   const chunks: Uint8Array[] = [];
   let totalBytes = BLOCK_SIZE * 2; // two zero-filled EOF blocks
@@ -126,5 +126,9 @@ export async function packTarGz(entries: readonly TarEntry[]): Promise<Uint8Arra
     }
   }
 
-  return new Uint8Array(await gzipAsync(tar));
+  return tar;
+}
+
+export async function packTarGz(entries: readonly TarEntry[]): Promise<Uint8Array> {
+  return new Uint8Array(await gzipAsync(packTar(entries)));
 }

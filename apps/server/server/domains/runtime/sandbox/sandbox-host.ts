@@ -6,29 +6,18 @@ import {
   type SandboxSpec,
 } from "@meridian-flow/runtime/sandbox";
 
-const EMPTY_BYTES = new Uint8Array(0);
-const CLI_CONFIG_DIR = "/cli-config";
 const DEFAULT_IDLE_MS = 10 * 60_000;
 
 export interface ChatLease {
   readonly sandbox: Sandbox;
-  /** Paths ready for `ClaudeRunInput` (translated for unisolated local backend). */
-  readonly paths: {
-    cwd: string;
-    cliConfigDir: string;
-    mountHomeDir: string;
-    mcpConfigPath: string;
-  };
+  /** Exec-ready working directory for this chat's Space (`/workspaces/<chatId>/space`, translated for unisolated local backend). */
+  readonly cwd: string;
   /** Sandbox-internal path for `sandbox.writeFile` / `sandbox.readFile` (always starts with `/`). */
   readonly workspaceSandboxPath: string;
-  /** Sandbox-internal path for `sandbox.writeFile` (always starts with `/`). */
-  readonly mcpConfigSandboxPath: string;
+  /** Translates a sandbox-internal path for exec (only differs on the unisolated local backend). */
+  resolveExecPath(sandboxPath: string): string;
   /** Chat IDs currently holding an active lease on this writer's sandbox. */
   activeChatIds(): ReadonlySet<string>;
-  /** True iff `sessionId` is present in this sandbox. */
-  hasSession(sessionId: string): boolean;
-  /** Records a completed sessionId on this sandbox. */
-  recordSession(sessionId: string): void;
   /** Evicts this writer's sandbox entry (used after pre-start `sandbox_ended` before one-shot retry). */
   invalidate(): Promise<void>;
   /** Releases this chat lease and arms the writer sandbox idle timer when no chats remain active. */
@@ -38,8 +27,8 @@ export interface ChatLease {
 export interface SandboxHost {
   /** Opens a chat lease on the writer's sandbox, creating the sandbox when none is live. */
   openChat(writerId: UserId, chatId: ThreadId, signal?: AbortSignal): Promise<ChatLease>;
-  /** True iff a live sandbox for this writer currently holds `sessionId`. */
-  hasSession(writerId: UserId, sessionId: string): Promise<boolean>;
+  /** Returns the writer's currently held sandbox without creating one or taking a lease. */
+  peekSandbox(writerId: UserId): Sandbox | null;
   /** Stops idle timers and destroys all live sandboxes. */
   close(): Promise<void>;
 }
@@ -64,8 +53,6 @@ interface WriterEntry {
   creating: Promise<Sandbox> | null;
   activeLeases: number;
   readonly activeChats: Map<string, number>;
-  readonly knownSessions: Set<string>;
-  readonly preparedChats: Set<string>;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -188,8 +175,6 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       creating: null,
       activeLeases: 0,
       activeChats: new Map(),
-      knownSessions: new Set(),
-      preparedChats: new Set(),
       idleTimer: null,
     };
     entries.set(writerId, created);
@@ -239,8 +224,6 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
         throw new Error("SandboxHost is closed");
       }
       entry.sandbox = created;
-      entry.knownSessions.clear();
-      entry.preparedChats.clear();
       return created;
     })();
     entry.creating = creating;
@@ -268,49 +251,23 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
         activeSandbox = await ensureSandbox(entry, signal);
         const leasedSandbox = activeSandbox;
         const cwdSandbox = `/workspaces/${chatId}/space`;
-        const mountHomeSandbox = `/workspaces/${chatId}/home`;
-        const mcpConfigSandboxPath = `/workspaces/${chatId}/mcp-config.json`;
-
-        if (!entry.preparedChats.has(chatId)) {
-          await Promise.all([
-            leasedSandbox.writeFile(`${cwdSandbox}/.keep`, EMPTY_BYTES, signal),
-            leasedSandbox.writeFile(`${mountHomeSandbox}/.keep`, EMPTY_BYTES, signal),
-          ]);
-          entry.preparedChats.add(chatId);
-        }
 
         let invalidated = false;
         let released = false;
 
         return {
           sandbox: leasedSandbox,
-          paths: {
-            cwd: resolveExecPath(leasedSandbox, cwdSandbox),
-            cliConfigDir: resolveExecPath(leasedSandbox, CLI_CONFIG_DIR),
-            mountHomeDir: resolveExecPath(leasedSandbox, mountHomeSandbox),
-            mcpConfigPath: resolveExecPath(leasedSandbox, mcpConfigSandboxPath),
-          },
+          cwd: resolveExecPath(leasedSandbox, cwdSandbox),
           workspaceSandboxPath: cwdSandbox,
-          mcpConfigSandboxPath,
+          resolveExecPath: (sandboxPath) => resolveExecPath(leasedSandbox, sandboxPath),
           activeChatIds() {
             return new Set(entry.activeChats.keys());
-          },
-          hasSession(sessionId: string) {
-            return (
-              !invalidated && entry.sandbox === leasedSandbox && entry.knownSessions.has(sessionId)
-            );
-          },
-          recordSession(sessionId: string) {
-            if (invalidated || entry.sandbox !== leasedSandbox) return;
-            entry.knownSessions.add(sessionId);
           },
           async invalidate() {
             if (invalidated) return;
             invalidated = true;
             if (entry.sandbox === leasedSandbox) {
               entry.sandbox = null;
-              entry.knownSessions.clear();
-              entry.preparedChats.clear();
             }
             await destroyBestEffort(leasedSandbox);
           },
@@ -328,8 +285,6 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
           entry.sandbox === activeSandbox
         ) {
           entry.sandbox = null;
-          entry.knownSessions.clear();
-          entry.preparedChats.clear();
           void trackDestroy(activeSandbox);
         }
         decrementLease(entry, chatId);
@@ -338,11 +293,9 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       }
     },
 
-    async hasSession(writerId: UserId, sessionId: string) {
-      if (closed) return false;
-      const entry = entries.get(writerId);
-      if (!entry?.sandbox || !entry.knownSessions.has(sessionId)) return false;
-      return (await entry.sandbox.exitCode()) === null;
+    peekSandbox(writerId: UserId) {
+      if (closed) return null;
+      return entries.get(writerId)?.sandbox ?? null;
     },
 
     async close() {
