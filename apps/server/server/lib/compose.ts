@@ -153,11 +153,9 @@ import {
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createWorkProjectionMutation,
-  type ProjectBootstrapRepository,
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
-  type ProvisionedUser,
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
@@ -298,6 +296,11 @@ import { confirmScopedEdits } from "../shared/edit-confirmation.js";
 import { createSecretCipher, deriveSubkey } from "../shared/secret-cipher.js";
 import { addressesInReply } from "../shared/web-address.js";
 import { createAgentPresence } from "./agent-presence.js";
+import {
+  provisionAuthenticatedUser,
+  type ResolvedExternalUser,
+  resolveWorkOsUserById,
+} from "./auth.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
@@ -376,11 +379,10 @@ export type AppServices = {
   projectWakeHub: ProjectWakeHub;
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
-  projects: ProjectBootstrapRepository;
   projectRepo: ProjectRepository;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
-  ensureWritingPack(user: ProvisionedUser): void;
+  provisionUser(user: ResolvedExternalUser): Promise<UserId>;
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContext: WorkContextReader;
@@ -1025,6 +1027,8 @@ export async function createProductionApp(input: {
     documents: documentSync,
     treeLists,
   });
+  const provisionUser = (user: ResolvedExternalUser) =>
+    provisionAuthenticatedUser(user, { users, projects, ensureWritingPack });
   workRepo = createDrizzleProjectWorkRepository({
     db,
     projectionMutation: workProjectionMutation,
@@ -1380,6 +1384,8 @@ export async function createProductionApp(input: {
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     users,
+    provisionUser,
+    resolveWorkOsUser: resolveWorkOsUserById,
     projects: projectRepo,
     workRepo,
     threadRepos,
@@ -1712,7 +1718,6 @@ export async function createProductionApp(input: {
     projectWakeHub,
     documentLinks,
     linkScopes,
-    projects,
     projectRepo,
     spaceSharing: createDrizzleSpaceSharing({
       db,
@@ -1720,7 +1725,7 @@ export async function createProductionApp(input: {
       changes: fileAccessChanges,
     }),
     users,
-    ensureWritingPack,
+    provisionUser,
     workRepo,
     workAuthorityResolver,
     workContext,
