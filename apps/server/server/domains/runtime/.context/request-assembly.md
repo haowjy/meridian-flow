@@ -45,13 +45,13 @@ A skill with both flags false that the Agent doesn't name stays invisible to the
 The Space set is read live from the catalog on each read, the way the slash menu
 (`userSkills`) is; it isn't retained on the chat. The inventory text still can't move between
 turns: it is part of the bake, and a Save doesn't rebake. A skill added after the bake can be
-loaded by name but isn't listed until a swap or compaction; one removed after it stays listed
+invoked by name but isn't listed until a swap or compaction; one removed after it stays listed
 and `skill` answers that it isn't available. An Agent's named skills stay pinned on the
 binding because the Agent chose them; the Space set has no such owner, so pinning it would
 only freeze a stale copy.
 
 `skill` is offered to every chat whose Agent's tool rules allow it, whether or not the chat
-has skills, so the tool list never depends on the catalog. With nothing to load, `skill` says
+has skills, so the tool list never depends on the catalog. With nothing to invoke, `skill` says
 so and where skills are saved.
 
 ## Prompt lifetime

@@ -27,7 +27,7 @@ export function toolLabel(toolKey: string): string | null {
     case "grep":
       return t`Search files`;
     case "skill":
-      return t`Load skills`;
+      return t`Invoke skills`;
     case "ask_user":
       return t`Ask the author a question`;
     case "agent":

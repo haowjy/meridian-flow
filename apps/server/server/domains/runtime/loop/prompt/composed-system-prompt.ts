@@ -22,7 +22,7 @@ export interface AssembleComposedSystemPromptInput {
 // Only add static or session-lifetime data (and certify any new field in
 // CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS in context-builder.test.ts). Anything dynamic
 // (live state, timestamps, per-turn changes) belongs in appended <system_update> turns,
-// tool results, or loaded skills.
+// tool results, or invoked skills.
 export function assembleComposedSystemPrompt(input: AssembleComposedSystemPromptInput): string {
   return [
     input.basePrompt,
