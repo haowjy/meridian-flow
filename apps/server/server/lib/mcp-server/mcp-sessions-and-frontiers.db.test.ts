@@ -229,7 +229,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     return thread;
   }
 
-  it("1. hides turn_count=0 MCP threads until first mutation while keeping normal chats and fresh forks visible", async () => {
+  it("1. hides MCP threads with no turn until first mutation while keeping normal chats and fresh forks visible", async () => {
     const { userId, projectId } = await seedUserAndSpace();
 
     // Brand-new normal chat (turn_count = 0, metadata IS NULL)
@@ -329,7 +329,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(userIdsBefore).toContain(forkedThread.id);
     expect(userIdsBefore).not.toContain(mcpThread!.id);
 
-    // First mutation on the MCP session increments turn_count and reveals it in all four queries
+    // First mutation on the MCP session creates a turn and reveals it in all four queries
     const writeRes = await callMcpTool(app, userId, "write", {
       chat,
       path: "Chapter 1",

@@ -2,13 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Thread, ThreadWorkBinding, ToolContentPart } from "@meridian/contracts/threads";
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import type { NoticePort } from "../../domains/notices/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import {
   createMcpFrontierLookups,
   type DocumentEvidence,
   type ExternalTurnDelivery,
-  formatNotices,
   recordStoredResult,
   systemUpdate,
   type ToolExecutor,
@@ -55,7 +53,6 @@ export interface McpCallExecutorDeps {
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
-  notices: Pick<NoticePort, "peek" | "consume">;
   toolExecutor: ToolExecutor;
   delivery: ExternalTurnDelivery;
   eventSink: EventSink;
@@ -174,9 +171,9 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       }
     }
 
-    const [afterBinding, pendingNotices] = await Promise.all([
+    const [afterBinding, delivered] = await Promise.all([
       deps.workContext.readBinding(thread.id),
-      deps.notices.peek(thread.id),
+      deps.delivery.deliverToClient(thread.id),
     ]);
     const workspaceChanged =
       name !== "work" &&
@@ -188,10 +185,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       const workspace = (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim();
       if (workspace) updateSections.push(workspace);
     }
-    if (pendingNotices.length > 0) {
-      const noticeText = formatNotices(pendingNotices).trim();
-      if (noticeText) updateSections.push(noticeText);
-    }
+    if (delivered) updateSections.push(delivered);
 
     const content = await Promise.all(
       result.content.map((part) =>
@@ -207,9 +201,6 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
         thread.id,
         afterBinding.workspaceFingerprint,
       );
-    }
-    if (pendingNotices.length > 0) {
-      await deps.notices.consume(pendingNotices.map((notice) => notice.id));
     }
 
     return {

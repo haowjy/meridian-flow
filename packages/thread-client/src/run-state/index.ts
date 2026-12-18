@@ -9,6 +9,7 @@ export {
   isBusy,
   isOwed,
   isUsageBlocked,
+  messagesFromOthers,
   type StopStatus,
   sendNowRequest,
   stopRequest,

@@ -82,7 +82,7 @@ export type DeliveryRecovery = Pick<
   DeliveryService,
   "settleStaleExecution" | "retireOrphanedReply" | "clearOrphanedTurn"
 >;
-export type ExternalTurnDelivery = Pick<DeliveryService, "runExternalTurn">;
+export type ExternalTurnDelivery = Pick<DeliveryService, "runExternalTurn" | "deliverToClient">;
 
 export type ExternalTurnToolResult = {
   content: ToolContentPart[];

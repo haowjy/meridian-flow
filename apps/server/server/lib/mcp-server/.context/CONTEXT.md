@@ -79,8 +79,9 @@ let hosted and account surfaces project it through the shared `mcpToolList` / `r
   and takes the first whose `cN` is a live MCP change log owned by the caller. Anything else gets
   one teaching error pointing to `space(command: "open")`, which also keeps MCP out of normal
   chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
-  gets its handle back. Threads with `turn_count = 0` stay out of chat listings until their first
-  mutation (`visibleMcpChangeLogSql`), so read-only sessions leave no trace in the sidebar.
+  gets its handle back. A change log stays out of chat listings until it has a turn
+  (`visibleMcpChangeLogSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
+  and a chat that has only received messages shows once the first one is delivered.
 - **Writer changes reach the client on its next call.** Remote MCP can't push to an idle client,
   so a write-target, Work, Draft or attached-Space change, or an Undo, rides on the next tool
   response as a `<system_update>`. `mcpChangeLog.lastWorkspaceFingerprint` is the state the client
@@ -88,9 +89,16 @@ let hosted and account surfaces project it through the shared `mcpToolList` / `r
   workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
   it. A thread opened before the fingerprint existed sets its baseline silently on its next call.
   A tool that throws persists nothing, so the update comes with the next call.
-- **Flow never runs a turn on a change log.** An in-app `thread_message`, a writer message or a
-  report addressed to a change log queues in its inbox and wakes nothing
-  ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)).
+- **Flow never runs a turn on a change log; its next tool call receives what waits for it.** An
+  in-app `thread_message`, a writer message or a report addressed to a change log queues in its
+  inbox and wakes nothing
+  ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)). Every account
+  call, read or write, ends with `delivery.deliverToClient`, which drains the inbox and Undo notices
+  into change-log turns and returns each item under its sender for the `<system_update>`. A write
+  drains only after `runExternalTurn` has released the run claim, so delivered turns land after the
+  call's own turn and the drain never takes the run claim inside the chat lock. Delivery is at most
+  once: rows are acknowledged before the response reaches the client; a lost response leaves the
+  delivered turn readable in the change log.
 - **Write-target changes apply immediately on the thread.** Both UI target picks (`PUT /threads/:id/draft`)
   and `work write_into` update `threads.draft_id` directly, so subsequent MCP reads and writes see
   the new target immediately without draining a control queue.

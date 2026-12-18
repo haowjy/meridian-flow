@@ -31,9 +31,14 @@ differs. Every wake goes through the `InboxWaker`, which starts a Flow run
 only on a Flow-run chat. The wake sweep and the credit unblock skip
 client-run chats, and run preparation refuses one as "nothing pending", so a
 Retry or any other start path never runs Flow's model on a change log. Add a
-wake path through the waker, never a receiver check in a sender. Nothing
-delivers a client-run chat's inbox to its client yet: those rows stay
-pending, and its chat state doesn't count them as Working.
+wake path through the waker, never a receiver check in a sender. A
+client-run chat's rows stay pending, not Working, until its client's next
+tool call: `deliverToClient` drains them under the chat lock with the same
+`drainInbox` a run uses, so they become the same turns as in-app, acks them
+and consumes notices. It takes only the chat lock; a mutating call runs it
+after `runExternalTurn` releases the run claim. It leaves `control` rows
+alone, since `drainInbox` acks its whole batch and nothing produces a control
+on a change log.
 
 ## Run state
 

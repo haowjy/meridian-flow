@@ -68,6 +68,7 @@ export type TurnListProps = {
   controls?: ThreadControls | null;
   chatStop?: ChatStop | null;
   queue?: TurnQueueControls | null;
+  waitingTail?: ReactNode;
   inlineEdit?: TurnListInlineEdit | null;
   onEditMessage?: ((turnId: string) => void) | null;
   onEditCompaction?: ((turnId: string) => void) | null;
@@ -95,11 +96,13 @@ export type TurnListProps = {
 type ListRow =
   | ViewRow
   | { kind: "older-failed" }
-  | { kind: "queued-controls"; key: string; controls: readonly QueuedControl[] };
+  | { kind: "queued-controls"; key: string; controls: readonly QueuedControl[] }
+  | { kind: "waiting-tail" };
 
 const QUEUED_CONTROLS_KEY = "queued-controls";
 const SWITCHES_BEFORE_REPLY_KEY = "queued-controls-before-reply";
 const OLDER_FAILED_KEY = "older-failed";
+const WAITING_TAIL_KEY = "waiting-tail";
 const NO_CONTROLS: readonly QueuedControl[] = [];
 
 const ESTIMATED_TURN_HEIGHT = 160;
@@ -116,6 +119,7 @@ export function TurnList({
   controls = null,
   chatStop = null,
   queue = null,
+  waitingTail = null,
   inlineEdit = null,
   onEditMessage = null,
   onEditCompaction = null,
@@ -169,8 +173,9 @@ export function TurnList({
       ...(tailControls.length
         ? [{ kind: "queued-controls" as const, key: QUEUED_CONTROLS_KEY, controls: tailControls }]
         : []),
+      ...(waitingTail ? [{ kind: "waiting-tail" as const }] : []),
     ],
-    [showOlderFailed, beforeReply, tailControls, rows, controlSlot],
+    [showOlderFailed, beforeReply, tailControls, rows, controlSlot, waitingTail],
   );
   const listIndexOf = useCallback(
     (rowIdx: number) => rowIdx + rowOffset + (noticeAt >= 0 && rowIdx >= controlSlot ? 1 : 0),
@@ -198,6 +203,7 @@ export function TurnList({
       const row = listRows[index];
       if (!row) return index;
       if (row.kind === "older-failed") return OLDER_FAILED_KEY;
+      if (row.kind === "waiting-tail") return WAITING_TAIL_KEY;
       return row.kind === "queued-controls" ? row.key : row.renderKey;
     },
     overscan: 8,
@@ -239,7 +245,10 @@ export function TurnList({
     if (!viewport) return;
     const movedToIndex = listRows.findIndex(
       (row) =>
-        row.kind !== "older-failed" && row.kind !== "queued-controls" && row.renderKey === prevKey,
+        row.kind !== "older-failed" &&
+        row.kind !== "queued-controls" &&
+        row.kind !== "waiting-tail" &&
+        row.renderKey === prevKey,
     );
     if (movedToIndex > rowOffset) {
       const addedCount = movedToIndex - rowOffset;
@@ -316,6 +325,7 @@ export function TurnList({
           </div>
         );
       }
+      if (row.kind === "waiting-tail") return waitingTail;
       if (row.kind === "queued-controls") {
         const withdraw = controls?.withdraw;
         return (
@@ -413,6 +423,7 @@ export function TurnList({
       queue,
       queuedCount,
       rowIndexOf,
+      waitingTail,
       submissionRecoveryByTurnId,
       switchingBranch,
       threadId,
@@ -446,7 +457,11 @@ export function TurnList({
                 const row = listRows[virtualItem.index];
                 if (!row) return null;
                 const transcriptRow =
-                  row.kind === "queued-controls" || row.kind === "older-failed" ? null : row;
+                  row.kind === "queued-controls" ||
+                  row.kind === "older-failed" ||
+                  row.kind === "waiting-tail"
+                    ? null
+                    : row;
                 return (
                   <li
                     key={virtualItem.key}

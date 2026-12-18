@@ -38,7 +38,7 @@ import { preparationFailureError } from "../lifecycle/preparation-failure.js";
 import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../lifecycle/runner-selection.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
 import type { InboxMessage, InboxWaker, Lease, MessageDraft, RunClaim } from "../ports.js";
-import { drainInbox, planMessageTurns } from "../prompt/inbox-context.js";
+import { clientDeliveryText, drainInbox, planMessageTurns } from "../prompt/inbox-context.js";
 import { hasReferenceEvidence } from "../prompt/reference-context.js";
 import type { WorkContextReader } from "../prompt/work-context.js";
 import {
@@ -1011,6 +1011,39 @@ export function createRuntimeDelivery(
     }
   }
 
+  async function deliverToClient(threadId: ThreadId): Promise<string | null> {
+    return threadLock.withThreadLock(threadId, async () => {
+      const [{ eligible, offPathIds }, notices, thread] = await Promise.all([
+        eligiblePending(threadId),
+        deps.notices.peek(threadId),
+        deps.repos.threads.findById(threadId),
+      ]);
+      if (!thread) throw new Error(`Thread not found: ${threadId}`);
+      await ack(threadId, offPathIds, null);
+      // drainInbox acknowledges its whole batch; a control row would be retired without a turn.
+      const batch = eligible.filter((message) => message.intent !== "control");
+      if (batch.length === 0 && notices.length === 0) return null;
+      const leaf = thread.activeLeafTurnId as TurnId | null;
+      const drain = await drainInbox({
+        persistence: deps,
+        batch,
+        notices,
+        threadId,
+        knownTurnIds: new Set(),
+        expectedLeafTurnId: leaf,
+      });
+      if (drain.events.length > 0) {
+        await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => ({
+          result: undefined,
+          events: drain.events,
+        }));
+      }
+      await ack(threadId, drain.ackIds, null);
+      await deps.notices.consume(notices.map(({ id }) => id));
+      return clientDeliveryText(batch, notices) || null;
+    });
+  }
+
   return {
     ...createThreadControls({
       withThreadLock: threadLock.withThreadLock,
@@ -1117,6 +1150,7 @@ export function createRuntimeDelivery(
       ),
     advanceBoundary,
     runExternalTurn,
+    deliverToClient,
     ackWithResponse: settlement.ackWithResponse,
     storeUnderLease: settlement.storeUnderLease,
     close: async (input: CloseBoundaryInput) => {
