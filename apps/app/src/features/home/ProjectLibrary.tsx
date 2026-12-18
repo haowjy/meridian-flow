@@ -45,13 +45,8 @@ export function ProjectLibrary() {
 
   return (
     <div className="flex h-full flex-col bg-chrome text-foreground md:flex-row">
-      <main
-        className={cn(
-          "app-scroll min-h-0 min-w-0 md:h-full md:flex-1",
-          showYourFiles ? "shrink-0" : "flex-1",
-        )}
-      >
-        <div className="mx-auto max-w-4xl px-5 pb-14 sm:px-8">
+      <main className={cn("app-scroll min-w-0 md:h-full", showYourFiles && "max-md:flex-none")}>
+        <div className={cn("mx-auto max-w-4xl px-5 sm:px-8", showYourFiles ? "md:pb-14" : "pb-14")}>
           <header className="flex items-center justify-between gap-4 py-3">
             <Link
               to="/"
