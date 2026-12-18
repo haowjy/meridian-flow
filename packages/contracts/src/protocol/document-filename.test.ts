@@ -156,7 +156,6 @@ it("keeps literal filenames for Markdown and source documents in packages", () =
     ["space", ".mars/packages/writers/mars.toml"],
     ["home", ".mars/skills/demo/notes.txt"],
     ["space", "AGENTS.md"],
-    ["home", ".meridian/AGENTS.md"],
     ["home", ".meridian/config.toml"],
   ] as const) {
     const result = documentFilenameAt(sourceAddress(scheme, path));

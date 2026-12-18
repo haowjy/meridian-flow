@@ -37,7 +37,7 @@ export function createExtractToSpace(deps: {
   db: Database;
   projects: Pick<ProjectRepository, "create">;
   tree: Pick<TreeListStore, "read" | "submit">;
-  mounts: Pick<ReturnType<typeof createSpaceMounts>, "attach" | "list">;
+  mounts: Pick<ReturnType<typeof createSpaceMounts>, "attach" | "listForViewer">;
   fileAccess: Pick<FileAccess, "authorize">;
   documentSync: CollabDomain;
   objectStore: ContextCopyCommandDeps["objectStore"];
@@ -148,7 +148,7 @@ export function createExtractToSpace(deps: {
             mode: input.mode ?? "edit",
           });
           if (!mounted) throw new Error("The new Space could not be attached");
-          const mount = (await deps.mounts.list(scope)).find(
+          const mount = (await deps.mounts.listForViewer(scope)).mounts.find(
             ({ nodeId }) => nodeId === mounted.nodeId,
           );
           if (!mount) throw new Error("The new Space mount is not visible");
