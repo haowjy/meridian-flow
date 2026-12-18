@@ -216,17 +216,19 @@ export async function composeConnectedAppGuide(input: {
   thread: Thread;
   agentRevisions: Pick<
     AgentRevisionStore,
-    "readThreadBinding" | "readRevision" | "readSavedRevision"
+    "readThreadBinding" | "readRevision" | "readSavedRevision" | "readSource"
   >;
-  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "list">;
+  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "list" | "modelSkills">;
   threads: ResolveAgentThreadTurnContextInput["threads"];
   toolRegistry: ResolveAgentThreadTurnContextInput["toolRegistry"];
 }): Promise<string> {
   const { thread } = input;
-  const [agent, roster, catalog] = await Promise.all([
+  const [agent, roster, catalog, availableSkills, preloadedSkills] = await Promise.all([
     resolveAgentThreadTurnContext({ ...input, baseTools: undefined }),
     resolveNamedSubagentListings(input),
     input.agentCatalog.list(thread.userId, { projectId: thread.projectId }),
+    resolveThreadModelAvailableSkills(input, thread),
+    resolveThreadPreloadedSkills(input),
   ]);
   const named = new Set(roster.map((listing) => listing.slug));
   const namedSubagents = agent.toolPolicy.has("spawn")
@@ -257,6 +259,8 @@ export async function composeConnectedAppGuide(input: {
     basePrompt: agent.agentBody,
     appendPrompt: agent.appendPrompt,
     permissionGuidance: agent.permissionGuidance,
+    availableSkills,
+    preloadedSkills,
     namedSubagents,
   });
 }

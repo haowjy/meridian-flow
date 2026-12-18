@@ -143,8 +143,9 @@ Paths and Meridian Markdown sections, and the No Agent chat's own instructions o
   the Space's saved Agents (`agentCatalog.list`, spawnable and available) after the binding's own
   roster: `spawn` falls back to saved Agents by slug, and a No Agent binding has no roster. Binding
   a connected-app chat to an Agent later changes the guide with no change here.
-- No skills section and no `skill` tool yet: a No Agent binding holds no skills, so both would
-  answer "This agent has no skills". Skills over MCP need their own source of truth first.
+- Skills come from `resolveChatSkills`, the one answer in-app prompts, `skill` and `skills://`
+  reads use: the guide carries the same preloaded skills and Skills list an in-app prompt would, and
+  connected apps get `skill` (a read) and `read`/`ls` of `skills://` for that chat.
 - Each open composes for its own chat, so opening a second Space returns that Space's guide.
 - Runner turns (`fmcp1`) never call `space open`; their model already has Flow's system prompt.
 

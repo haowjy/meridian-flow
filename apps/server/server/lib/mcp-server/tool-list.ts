@@ -12,10 +12,8 @@ import type {
 export type McpSurface = "runner" | "connectedApp";
 
 // Connected-app tools/list arrives before space open, so it has no chat; project No Agent's policy
-// (edit permission, no skills) the same way in-app threads do.
-export const CONNECTED_APP_MCP_POLICY: ToolPolicy = new Set(
-  [...projectToolPolicy({}, "primary", "edit")].filter((name) => name !== "skill"),
-);
+// the same way in-app threads do.
+export const CONNECTED_APP_MCP_POLICY: ToolPolicy = projectToolPolicy({}, "primary", "edit");
 
 export function isReadOnlyMcpCall(
   registration: ToolRegistration,
