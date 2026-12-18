@@ -1,5 +1,5 @@
 {
-  "id": "8aa77a73-a393-43e5-a24b-1d134a028fa5",
+  "id": "2d0dc404-badf-4a84-9f87-46ec3eb58be9",
   "prevId": "857878fc-8ce3-416b-b0e7-9a99843d212c",
   "version": "7",
   "dialect": "postgresql",
@@ -2503,8 +2503,8 @@
           "method": "btree",
           "with": {}
         },
-        "threads_connected_app_active": {
-          "name": "threads_connected_app_active",
+        "threads_mcp_changelog_active": {
+          "name": "threads_mcp_changelog_active",
           "columns": [
             {
               "expression": "created_by_user_id",
@@ -2520,7 +2520,29 @@
             }
           ],
           "isUnique": false,
-          "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\" ? 'connectedApp'",
+          "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\" ? 'mcpChangeLog'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "threads_connected_app_handle": {
+          "name": "threads_connected_app_handle",
+          "columns": [
+            {
+              "expression": "created_by_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"metadata\"->'mcpChangeLog'->>'handle')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"threads\".\"metadata\" ? 'mcpChangeLog'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8431,6 +8453,171 @@
           "value": "\"mcp_connections\".\"status\" IS NULL OR \"mcp_connections\".\"status\" IN ('connected', 'unreachable', 'needs_sign_in')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.mcp_event_subscriptions": {
+      "name": "mcp_event_subscriptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "connected_app_id": {
+          "name": "connected_app_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_sid": {
+          "name": "grant_sid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arguments": {
+          "name": "arguments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "callback_url": {
+          "name": "callback_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secret_ciphertext": {
+          "name": "secret_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refresh_before": {
+          "name": "refresh_before",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notified_seq": {
+          "name": "notified_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "failed_attempts": {
+          "name": "failed_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claim_token": {
+          "name": "claim_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_until": {
+          "name": "claimed_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "mcp_event_subscriptions_thread": {
+          "name": "mcp_event_subscriptions_thread",
+          "columns": [
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mcp_event_subscriptions_due": {
+          "name": "mcp_event_subscriptions_due",
+          "columns": [
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"mcp_event_subscriptions\".\"next_attempt_at\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_event_subscriptions_connected_app_id_connected_apps_id_fk": {
+          "name": "mcp_event_subscriptions_connected_app_id_connected_apps_id_fk",
+          "tableFrom": "mcp_event_subscriptions",
+          "tableTo": "connected_apps",
+          "columnsFrom": [
+            "connected_app_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "mcp_event_subscriptions_thread_id_threads_id_fk": {
+          "name": "mcp_event_subscriptions_thread_id_threads_id_fk",
+          "tableFrom": "mcp_event_subscriptions",
+          "tableTo": "threads",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.mcp_pins": {

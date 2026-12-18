@@ -1,4 +1,5 @@
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ConnectedAppId } from "@meridian/contracts/mcp";
+import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { ProtocolError, type Server } from "@modelcontextprotocol/server";
 import { sql } from "drizzle-orm";
@@ -10,8 +11,10 @@ import {
   unknownToEventPayload,
 } from "../../../domains/observability/index.js";
 import type { ClientWaker } from "../../../domains/runtime/index.js";
+import type { ThreadRepository } from "../../../domains/threads/ports/index.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { Authorized } from "../auth.js";
+import { findChatByHandle } from "../space-handles.js";
 import {
   chatArguments,
   INBOX_EVENT_NAME,
@@ -22,7 +25,6 @@ import { createPushStreams } from "./push-streams.js";
 import { createWebhooks } from "./webhooks.js";
 
 type ConnectedAppAuth = Extract<Authorized, { kind: "connectedApp" }>;
-export type ChatResolution = { ok: true; threadId: ThreadId } | { ok: false; message: string };
 
 // A wake reaches the process holding a push stream through Postgres, like thread events.
 const CHANNEL = "connected_app_inbox";
@@ -35,11 +37,7 @@ export const EVENTS_CAPABILITIES = {
 
 export interface ConnectedAppEvents {
   clientWaker: ClientWaker;
-  register(
-    server: Server,
-    auth: ConnectedAppAuth,
-    resolveChat: (chat: string) => Promise<ChatResolution>,
-  ): void;
+  register(server: Server, auth: ConnectedAppAuth): void;
   listen(): Promise<{ unlisten: () => Promise<void> }>;
   sweep(): Promise<number>;
   closeStreams(): void;
@@ -67,24 +65,50 @@ export function createConnectedAppEvents(deps: {
   db: Database;
   store: EventSubscriptionStore;
   connectedApps: Pick<ConnectedAppStore, "isGrantActive">;
+  threads: Pick<ThreadRepository, "findConnectedAppChat">;
   selectPending: WaitingReader;
   eventSink: EventSink;
   track: (work: Promise<unknown>, name: string) => void;
   allowLoopbackCallbacks: boolean;
 }): ConnectedAppEvents {
-  const push = createPushStreams({ selectPending: deps.selectPending, eventSink: deps.eventSink });
-  const webhooks = createWebhooks(deps);
+  /**
+   * Who may be told about a chat, checked when subscribing and before every send in both modes:
+   * the grant still holds, and the handle still names the same chat the user may read.
+   */
+  async function allowed(target: {
+    connectedAppId: ConnectedAppId;
+    grantSid: string | null;
+    userId: UserId;
+    chat: string;
+    threadId: ThreadId;
+  }): Promise<boolean> {
+    if (!(await deps.connectedApps.isGrantActive(target.connectedAppId, target.grantSid)))
+      return false;
+    const thread = await findChatByHandle(deps.threads, target.userId, target.chat);
+    return thread?.id === target.threadId;
+  }
 
-  async function resolved(resolveChat: (chat: string) => Promise<ChatResolution>, chat: unknown) {
+  const push = createPushStreams({ selectPending: deps.selectPending, eventSink: deps.eventSink });
+  const webhooks = createWebhooks({
+    ...deps,
+    allowed: (subscription) =>
+      allowed({ ...subscription, chat: String(subscription.arguments.chat ?? "") }),
+  });
+
+  async function resolved(auth: ConnectedAppAuth, chat: unknown) {
     const handle = typeof chat === "string" ? chat.trim() : "";
     if (!handle)
       throw new ProtocolError(
         -32602,
         'arguments takes one field, chat: the handle from space(command: "open").',
       );
-    const resolution = await resolveChat(handle);
-    if (!resolution.ok) throw new ProtocolError(-32602, resolution.message);
-    return { chat: handle, threadId: resolution.threadId };
+    const thread = await findChatByHandle(deps.threads, auth.userId, handle);
+    if (!thread)
+      throw new ProtocolError(
+        -32602,
+        'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.',
+      );
+    return { chat: handle, threadId: thread.id };
   }
 
   return {
@@ -95,7 +119,7 @@ export function createConnectedAppEvents(deps: {
       },
     },
 
-    register(server, auth, resolveChat) {
+    register(server, auth) {
       server.setRequestHandler("events/list", { params: z.looseObject({}) }, async () => ({
         resultType: "complete",
         events: [INBOX_EVENT_TYPE],
@@ -103,10 +127,7 @@ export function createConnectedAppEvents(deps: {
       server.setRequestHandler("events/stream", { params: StreamParams }, async (params, ctx) => {
         if (params.name !== INBOX_EVENT_NAME)
           throw new ProtocolError(-32023, `Unknown event: ${params.name}.`);
-        const { chat, threadId } = await resolved(
-          resolveChat,
-          chatArguments(params.arguments).chat,
-        );
+        const { chat, threadId } = await resolved(auth, chatArguments(params.arguments).chat);
         return push.serve({
           threadId,
           chat,
@@ -116,11 +137,11 @@ export function createConnectedAppEvents(deps: {
           signal: ctx.mcpReq.signal,
           notify: (method, notificationParams) =>
             ctx.mcpReq.notify({ method, params: notificationParams }),
-          grantActive: () => deps.connectedApps.isGrantActive(auth.connectedAppId, auth.grantSid),
+          allowed: () => allowed({ ...auth, chat, threadId }),
         });
       });
       server.setRequestHandler("events/subscribe", { params: SubscribeParams }, (params) =>
-        webhooks.subscribe(auth, params, (chat) => resolved(resolveChat, chat)),
+        webhooks.subscribe(auth, params, (chat) => resolved(auth, chat)),
       );
       server.setRequestHandler(
         "events/unsubscribe",

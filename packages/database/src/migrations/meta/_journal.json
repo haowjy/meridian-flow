@@ -19,15 +19,8 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1797617223606,
-      "tag": "0002_rename_mcp_changelog_to_connected_app",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1797624055085,
-      "tag": "0003_mcp_event_subscriptions",
+      "when": 1797627284339,
+      "tag": "0002_mcp_event_subscriptions",
       "breakpoints": true
     }
   ]

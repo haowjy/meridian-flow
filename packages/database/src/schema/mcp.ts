@@ -170,8 +170,19 @@ export const mcpEventSubscriptions = pgTable(
     secretCiphertext: text("secret_ciphertext").notNull(),
     refreshBefore: timestamp("refresh_before", { withTimezone: true }).notNull(),
     notifiedSeq: bigint("notified_seq", { mode: "number" }).notNull().default(0),
+    /** Failed POSTs of the item just past `notified_seq`. */
     failedAttempts: integer("failed_attempts").notNull().default(0),
+    /** When delivery is next due; null while nothing waits past the watermark. */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    /** The lease of the one process delivering: its token, held until the database's `now()` passes. */
+    claimToken: uuid("claim_token"),
+    claimedUntil: timestamp("claimed_until", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (table) => [index("mcp_event_subscriptions_thread").on(table.threadId)],
+  (table) => [
+    index("mcp_event_subscriptions_thread").on(table.threadId),
+    index("mcp_event_subscriptions_due")
+      .on(table.nextAttemptAt)
+      .where(sql`${table.nextAttemptAt} IS NOT NULL`),
+  ],
 );

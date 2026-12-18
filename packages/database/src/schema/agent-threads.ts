@@ -134,9 +134,14 @@ export const threads = pgTable(
     index("threads_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
-    index("threads_connected_app_active")
+    // `mcpChangeLog` is the connected-app chat key's stored name (`CONNECTED_APP_METADATA_KEY`).
+    index("threads_mcp_changelog_active")
       .on(table.createdByUserId, table.projectId)
-      .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'connectedApp'`),
+      .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),
+    // A connected-app chat handle names one chat forever: no two of a user's chats share one.
+    uniqueIndex("threads_connected_app_handle")
+      .on(table.createdByUserId, sql`(${table.metadata}->'mcpChangeLog'->>'handle')`)
+      .where(sql`${table.metadata} ? 'mcpChangeLog'`),
     foreignKey({
       columns: [table.projectId, table.draftId],
       foreignColumns: [drafts.projectId, drafts.id],

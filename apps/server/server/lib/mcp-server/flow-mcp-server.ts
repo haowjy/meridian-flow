@@ -34,24 +34,14 @@ import { createMcpCallExecutor } from "./call-execution.js";
 import { type ConnectedAppEvents, EVENTS_CAPABILITIES } from "./events/connected-app-events.js";
 import { createMcpMediaBlockConverter } from "./media-blocks.js";
 import { type FlowMcpOAuthConfig, protectedResourceMetadataHttpResponse } from "./oauth.js";
-import {
-  createSpaceHandleResolver,
-  formatMcpChatHandle,
-  SPACE_TOOL_DEFINITION,
-  spaceShortId,
-} from "./space-handles.js";
+import { createSpaceHandleResolver, SPACE_TOOL_DEFINITION, spaceShortId } from "./space-handles.js";
 import type { FlowMcpTokens } from "./token.js";
-import {
-  agentToolLimit,
-  CONNECTED_APP_MCP_POLICY,
-  mcpToolList,
-  resolveMcpTool,
-} from "./tool-list.js";
+import { CONNECTED_APP_MCP_POLICY, mcpToolList, resolveMcpTool } from "./tool-list.js";
 
 export type { FlowMcpDevAuthConfig } from "./auth.js";
 export type { FlowMcpOAuthConfig } from "./oauth.js";
 export { resolveFlowMcpOAuthConfig } from "./oauth.js";
-export { flowMcpResponseId, formatMcpChatHandle, spaceShortId };
+export { flowMcpResponseId, spaceShortId };
 
 const CONNECTED_APP_MCP_INSTRUCTIONS =
   'Meridian Flow is a cowriting workspace for fiction. Call space(command: "open") first to open a Space and get a `chat` handle and the guide for working in it, then pass `chat` on every other call.';
@@ -199,12 +189,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         instructions: CONNECTED_APP_MCP_INSTRUCTIONS,
       },
     );
-    deps.events.register(server, auth, async (chat) => {
-      const resolved = await spaceHandles.resolveMcpChatHandle(auth.userId, chat);
-      return resolved.ok
-        ? { ok: true, threadId: resolved.thread.id }
-        : { ok: false, message: resolved.message };
-    });
+    deps.events.register(server, auth);
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
       const coreTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
@@ -258,22 +243,11 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         };
       }
 
-      // tools/list is fixed per connection, so a chat bound to an Agent can be offered a tool that
-      // Agent doesn't use; the call answers with the Agent's limit instead of running.
       const chatAgent = await chatAgentContext(resolvedChat.thread);
-      if (!chatAgent.policy.has(name)) {
-        return {
-          content: [
-            { type: "text", text: agentToolLimit(chatAgent.agentName ?? "This Agent", name) },
-          ],
-          isError: true,
-        };
-      }
-
       return callExecutor.executeConnectedAppCall({
         auth,
         thread: resolvedChat.thread,
-        agentSlug: chatAgent.agentSlug,
+        agent: { slug: chatAgent.agentSlug, name: chatAgent.agentName, policy: chatAgent.policy },
         registration,
         name,
         strippedArgs,

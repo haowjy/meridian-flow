@@ -47,7 +47,7 @@ OpenCode starts the OAuth flow the first time it connects.
 
 ## 2. Optional: pin a Space with `meridian.toml`
 
-If you only have one Space, Flow picks it automatically when your CLI omits the `space` argument. If you have multiple Spaces and keep a local folder or Git repo for a project, add a `meridian.toml` file in that folder:
+If you only have one Space, `space(command: "open")` picks it when your CLI omits the `space` argument. If you have multiple Spaces and keep a local folder or Git repo for a project, add a `meridian.toml` file in that folder:
 
 ```toml
 [flow]
@@ -69,15 +69,15 @@ description: Read and edit documents in Meridian Flow Spaces over the meridian-f
 # Meridian Flow MCP
 
 1. Check for `meridian.toml` in the current directory (or parent repo root) and read `[flow] space_id` if present.
-2. If `space_id` is not set and a Space tool returns multiple Spaces, call `space(command: "list")` once and pick or ask the user which Space to use.
-3. Pass `space` (ID or exact name) on every Space tool call (`read`, `ls`, `grep`, `write`, `edit`, `work`, `comment`).
-4. Respect the writer's Draft / Auto-apply setting in Flow. Edits land in the Space's connected-app chat, where the writer can review, apply, discard, or undo them.
+2. Call `space(command: "open")` once, passing that `space_id` as `space` (or, with several Spaces and no `space_id`, call `space(command: "list")` first and pick or ask the user). It returns a `chat` handle such as `a3f2:c14` and the guide for that Space.
+3. Pass that `chat` on every other Flow tool call (`read`, `ls`, `grep`, `write`, `edit`, `work`, `comment`); only `space open` takes `space`. To work in another Space, open it too and use its handle there.
+4. Respect the writer's Draft / Auto-apply setting in Flow. Edits land in the connected-app chat that `space open` created, where the writer can review, apply, discard, or undo them.
 ````
 
 ## What happens in Meridian Flow
 
 - Read-only calls (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run without adding noise to your chat list.
-- Editing calls appear in a per-Space connected-app chat named after your app (or **Connected app** when no name is sent). From there you can switch the **Work** or **Draft / Auto-apply** mode, review drafts in the **Draft dock**, undo edits, or click **Continue in chat** to carry on inside Meridian Flow. Your app hears about a Work or mode switch, or an undo, in a `<system_update>` block on its next tool call.
+- Editing calls appear in the connected-app chat that `space open` created (one per open, not per Space), named after your app (or **Connected app** when no name is sent). From there you can switch the **Work** or **Draft / Auto-apply** mode, review drafts in the **Draft dock**, undo edits, or click **Continue in chat** to carry on inside Meridian Flow. Your app hears about a Work or mode switch, or an undo, in a `<system_update>` block on its next tool call.
 
 ## Waking your app when a message arrives
 
@@ -89,7 +89,7 @@ Events can also be woken so they make that call themselves: Flow offers one even
 - **Claude Code** (2.1.349 or later, `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`, interactive
   session): after `space open`, ask Claude to subscribe to `flow.chat.inbox` for that chat and
   approve the prompt. The subscription lasts as long as the session.
-- **ChatGPT** (cloud conversations): subscribes by webhook when you ask it to watch the chat.
+- **ChatGPT** (cloud conversations): can subscribe by webhook. Flow implements ChatGPT's webhook contract, but it has only been checked against a local test receiver, not a live ChatGPT conversation.
 - Claude.ai, Claude Desktop chat and Cursor have no Events; they get messages on their next call.
 
 The event says only who the item is from; the item itself still comes with the next call.

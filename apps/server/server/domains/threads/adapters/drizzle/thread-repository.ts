@@ -370,6 +370,45 @@ export function createDrizzleThreadRepository(
         .where(and(eq(schema.threads.ref, ref), readableChatSql({ thread: "threads", ...reader })));
       return row ? mapThread(row) : null;
     },
+    async findConnectedAppChat(userId, handle) {
+      const [row] = await currentDrizzleDb(db)
+        .select({
+          ...threadColumns,
+          workId: schema.threadWorks.workId,
+        })
+        .from(schema.threads)
+        .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
+        .where(
+          and(
+            eq(schema.threads.createdByUserId, userId),
+            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
+            sql`${schema.threads.metadata}->'mcpChangeLog'->>'handle' = ${handle}`,
+            readableChatSql({ thread: "threads", projectId: sql`threads.project_id`, userId }),
+          ),
+        );
+      return row ? mapThread(row) : null;
+    },
+    async claimConnectedAppHandle(id, handle) {
+      const rows = await currentDrizzleDb(db)
+        .update(schema.threads)
+        .set({
+          metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,handle}', to_jsonb(${handle}::text), true)`,
+        })
+        .where(
+          and(
+            eq(schema.threads.id, id),
+            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
+            sql`NOT EXISTS (
+              SELECT 1 FROM threads other
+              WHERE other.created_by_user_id = threads.created_by_user_id
+                AND other.metadata ? 'mcpChangeLog'
+                AND other.metadata->'mcpChangeLog'->>'handle' = ${handle}
+            )`,
+          ),
+        )
+        .returning({ id: schema.threads.id });
+      return rows.length > 0;
+    },
     async findProjectIdByIdIncludingDeleted(id: ThreadId) {
       const [row] = await currentDrizzleDb(db)
         .select({ projectId: schema.threads.projectId })
@@ -636,9 +675,9 @@ export function createDrizzleThreadRepository(
       await currentDrizzleDb(db)
         .update(schema.threads)
         .set({
-          metadata: sql`jsonb_set(${schema.threads.metadata}, '{connectedApp,lastWorkspaceFingerprint}', to_jsonb(${fingerprint}::text), true)`,
+          metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,lastWorkspaceFingerprint}', to_jsonb(${fingerprint}::text), true)`,
         })
-        .where(and(eq(schema.threads.id, id), sql`${schema.threads.metadata} ? 'connectedApp'`));
+        .where(and(eq(schema.threads.id, id), sql`${schema.threads.metadata} ? 'mcpChangeLog'`));
     },
     async setActiveLeaf(id, leafTurnId) {
       const rows = await currentDrizzleDb(db)

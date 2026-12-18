@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
-import type { Thread, ThreadWorkBinding, ToolContentPart } from "@meridian/contracts/threads";
+import {
+  CONNECTED_APP_METADATA_KEY,
+  type Thread,
+  type ThreadWorkBinding,
+  type ToolContentPart,
+} from "@meridian/contracts/threads";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { ProviderCredentialsService } from "../../domains/providers/index.js";
@@ -22,13 +27,15 @@ import {
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
 import type { McpContentBlock } from "./media-blocks.js";
-import { localThreadRef } from "./space-handles.js";
+import { parseChatHandle } from "./space-handles.js";
 import type { FlowMcpScope } from "./token.js";
-import { applyConnectedAppFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
+import { agentToolLimit, applyConnectedAppFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
+
+type ToolCallResult = Awaited<ReturnType<ToolExecutor["executeTool"]>>;
 
 function readMcpWorkspaceFingerprint(metadata: Thread["metadata"]): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
-  const connectedApp = (metadata as Record<string, unknown>).connectedApp;
+  const connectedApp = (metadata as Record<string, unknown>)[CONNECTED_APP_METADATA_KEY];
   if (!connectedApp || typeof connectedApp !== "object" || Array.isArray(connectedApp)) {
     return undefined;
   }
@@ -53,21 +60,6 @@ function resolveCallId(meta?: Record<string, unknown>): string {
   return typeof claudeToolUseId === "string" && claudeToolUseId.length > 0
     ? claudeToolUseId
     : randomUUID();
-}
-
-function withLocalChatRefs(
-  registration: ToolRegistration,
-  args: Record<string, unknown>,
-  projectId: string,
-): Record<string, unknown> {
-  const keys = registration.mcp?.chatRefArgs ?? [];
-  if (keys.length === 0) return args;
-  const next = { ...args };
-  for (const key of keys) {
-    const value = next[key];
-    if (typeof value === "string") next[key] = localThreadRef(value, projectId);
-  }
-  return next;
 }
 
 export interface McpCallExecutorDeps {
@@ -117,23 +109,113 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     };
   }
 
+  /** A chat handle in a chat-ref argument becomes its ref when it names a chat in this Space. */
+  async function withLocalChatRefs(
+    registration: ToolRegistration,
+    args: Record<string, unknown>,
+    thread: Thread,
+  ): Promise<Record<string, unknown>> {
+    const keys = registration.mcp?.chatRefArgs ?? [];
+    const next = { ...args };
+    for (const key of keys) {
+      const value = next[key];
+      const handle = typeof value === "string" ? parseChatHandle(value) : null;
+      if (!handle) continue;
+      const named = await deps.threadRepos.threads.findConnectedAppChat(thread.userId, handle);
+      if (named?.ref && named.projectId === thread.projectId) next[key] = named.ref;
+    }
+    return next;
+  }
+
+  /**
+   * Runs one call on a chat the caller may use. Whether the chat's Agent runs the tool or refuses
+   * it, the response carries what waits for the chat: an Events wake tells the client to make any
+   * call, and the Agent may not allow the one it picks.
+   */
   async function executeConnectedAppCall(input: {
     auth: { userId: UserId; clientLabel: string };
     thread: Thread;
-    agentSlug: string | null;
+    agent: { slug: string | null; name: string | undefined; policy: ReadonlySet<string> };
     registration: ToolRegistration;
     name: string;
     strippedArgs: Record<string, unknown>;
     meta?: Record<string, unknown>;
     signal: AbortSignal;
   }): Promise<CallToolResult> {
-    const { auth, thread, agentSlug, registration, name, strippedArgs, meta, signal } = input;
+    const { auth, thread, name } = input;
+    const projectId = thread.projectId as ProjectId;
+    const lastFp = readMcpWorkspaceFingerprint(thread.metadata);
+    // tools/list is fixed per connection, so a chat bound to an Agent can be offered a tool that
+    // Agent doesn't use; the call answers with the Agent's limit instead of running.
+    let result: ToolCallResult;
+    if (input.agent.policy.has(name)) {
+      result = await runTool(input);
+    } else {
+      const refusal = agentToolLimit(input.agent.name ?? "This Agent", name);
+      result = {
+        toolCallId: resolveCallId(input.meta),
+        content: [{ type: "text", text: refusal }],
+        isError: true,
+        result: refusal,
+      };
+    }
+
+    const [afterBinding, delivered] = await Promise.all([
+      deps.workContext.readBinding(thread.id),
+      deps.delivery.deliverToClient(thread.id),
+    ]);
+    const workspaceChanged =
+      name !== "work" &&
+      lastFp !== undefined &&
+      afterBinding.workspaceFingerprint !== undefined &&
+      afterBinding.workspaceFingerprint !== lastFp;
+    const updateSections: string[] = [];
+    if (workspaceChanged) {
+      const workspace = (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim();
+      if (workspace) updateSections.push(workspace);
+    }
+    if (delivered) updateSections.push(delivered);
+
+    const content = await Promise.all(
+      result.content.map((part) =>
+        deps.toMcpContentBlock(part, { projectId, threadId: thread.id, userId: auth.userId }),
+      ),
+    );
+    if (updateSections.length > 0) {
+      content.push({ type: "text", text: systemUpdate(updateSections.join("\n\n")) });
+    }
+
+    if (afterBinding.workspaceFingerprint && afterBinding.workspaceFingerprint !== lastFp) {
+      await deps.threadRepos.threads.setMcpWorkspaceFingerprint(
+        thread.id,
+        afterBinding.workspaceFingerprint,
+      );
+    }
+
+    return {
+      content,
+      isError: result.isError ?? false,
+      _meta: { "meridian.flow/toolResult": formatToolResultMeta(result) },
+    };
+  }
+
+  async function runTool(input: {
+    auth: { userId: UserId; clientLabel: string };
+    thread: Thread;
+    agent: { slug: string | null };
+    registration: ToolRegistration;
+    name: string;
+    strippedArgs: Record<string, unknown>;
+    meta?: Record<string, unknown>;
+    signal: AbortSignal;
+  }): Promise<ToolCallResult> {
+    const { auth, thread, registration, name, strippedArgs, meta, signal } = input;
+    const agentSlug = input.agent.slug;
     const projectId = thread.projectId as ProjectId;
     const toolArgs = applyConnectedAppFixedArgs(
       registration,
-      withLocalChatRefs(registration, strippedArgs, projectId),
+      await withLocalChatRefs(registration, strippedArgs, thread),
     );
-    const lastFp = readMcpWorkspaceFingerprint(thread.metadata);
     const callId = resolveCallId(meta);
 
     const executeWithTurn = (
@@ -186,7 +268,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       );
     };
 
-    let result: Awaited<ReturnType<typeof executeWithTurn>>;
+    let result: ToolCallResult;
     if (isReadOnlyMcpCall(registration, toolArgs)) {
       const readTurnId = randomUUID() as TurnId;
       result = await executeWithTurn(readTurnId);
@@ -229,43 +311,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       }
     }
 
-    const [afterBinding, delivered] = await Promise.all([
-      deps.workContext.readBinding(thread.id),
-      deps.delivery.deliverToClient(thread.id),
-    ]);
-    const workspaceChanged =
-      name !== "work" &&
-      lastFp !== undefined &&
-      afterBinding.workspaceFingerprint !== undefined &&
-      afterBinding.workspaceFingerprint !== lastFp;
-    const updateSections: string[] = [];
-    if (workspaceChanged) {
-      const workspace = (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim();
-      if (workspace) updateSections.push(workspace);
-    }
-    if (delivered) updateSections.push(delivered);
-
-    const content = await Promise.all(
-      result.content.map((part) =>
-        deps.toMcpContentBlock(part, { projectId, threadId: thread.id, userId: auth.userId }),
-      ),
-    );
-    if (updateSections.length > 0) {
-      content.push({ type: "text", text: systemUpdate(updateSections.join("\n\n")) });
-    }
-
-    if (afterBinding.workspaceFingerprint && afterBinding.workspaceFingerprint !== lastFp) {
-      await deps.threadRepos.threads.setMcpWorkspaceFingerprint(
-        thread.id,
-        afterBinding.workspaceFingerprint,
-      );
-    }
-
-    return {
-      content,
-      isError: result.isError ?? false,
-      _meta: { "meridian.flow/toolResult": formatToolResultMeta(result) },
-    };
+    return result;
   }
 
   return { executeRunnerCall, executeConnectedAppCall };

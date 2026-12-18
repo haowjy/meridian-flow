@@ -26,8 +26,8 @@ export interface PushStreamRequest {
   subscriptionId: string | number;
   signal: AbortSignal;
   notify(method: string, params: Record<string, unknown>): Promise<void>;
-  /** Whether the grant that opened the stream still holds. */
-  grantActive(): Promise<boolean>;
+  /** Whether the stream may still be told about its chat; checked before every send. */
+  allowed(): Promise<boolean>;
 }
 
 export interface PushStreams {
@@ -89,8 +89,17 @@ export function createPushStreams(deps: {
           end();
         });
     };
+    const terminateIfDenied = async () => {
+      if (await request.allowed()) return false;
+      await send("terminated", {
+        error: { code: -32024, message: "This chat is no longer reachable from Meridian Flow." },
+      });
+      end();
+      return true;
+    };
     const ringNow = async () => {
       for (const message of await waitingAfter(deps.selectPending, request.threadId, rungThrough)) {
+        if (await terminateIfDenied()) return;
         await send("event", { ...inboxOccurrence(request.chat, message) });
         rungThrough = message.seq;
       }
@@ -100,21 +109,16 @@ export function createPushStreams(deps: {
       end,
     };
     // Each heartbeat also re-reads the inbox, so a ring lost between processes arrives within one
-    // interval, and re-checks the grant, so a disconnect ends the stream. Re-armed after each
-    // heartbeat finishes so a slow DB or SSE write cannot queue unbounded ticks.
+    // interval, and re-checks access, so a disconnect or a lost chat ends the stream. Re-armed
+    // after each heartbeat finishes so a slow DB or SSE write cannot queue unbounded ticks.
     const scheduleHeartbeat = () => {
       if (ended) return;
       heartbeat = setTimeout(() => {
         heartbeat = undefined;
         step(async () => {
-          if (!(await request.grantActive())) {
-            await send("terminated", {
-              error: { code: -32024, message: "Access was disconnected in Meridian Flow." },
-            });
-            end();
-            return;
-          }
+          if (await terminateIfDenied()) return;
           await ringNow();
+          if (ended) return;
           await send("heartbeat", { cursor: String(rungThrough) });
           scheduleHeartbeat();
         });
