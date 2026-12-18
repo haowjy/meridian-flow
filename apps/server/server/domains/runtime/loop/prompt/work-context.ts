@@ -200,7 +200,7 @@ export function renderWorkspaceText(input: {
     : undefined;
   const instructionsSection = [
     "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, attached Spaces `~/spaces/<alias>/AGENTS.md`, then this Space's `AGENTS.md`; later files win where they disagree). Only the latest workspace update's Instructions apply: an instruction missing from it no longer holds.\n" +
-      'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit in the right file (`~/spaces/me/AGENTS.md` for the writer across all Spaces, unless the Personal Space is detached here; `AGENTS.md` for this Space), creating it if missing, and say so in one line. Do not record one-off requests or guesses.',
+      'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit (add it without rewriting earlier text, create the file if missing, say so in one line): general style or habits (voice, words to avoid, how to talk to them) in `~/spaces/me/AGENTS.md` (if attached); Space specifics (characters, setting, conventions) in `AGENTS.md`. Skip one-off requests or guesses.',
     ...(input.instructions?.length
       ? input.instructions.map(({ address, content }) => `## ${address}\n${content}`)
       : ["No `AGENTS.md` files yet (create `~/spaces/me/AGENTS.md` or `AGENTS.md` when needed)."]),
