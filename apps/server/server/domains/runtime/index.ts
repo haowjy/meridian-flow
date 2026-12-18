@@ -61,6 +61,7 @@ export {
 export {
   type ClaudeHarnessDeps,
   executeClaudeHarness,
+  hasClaudeSandboxSession,
 } from "./loop/execution/execute-claude-harness.js";
 export type { HostedHarness, HostedHarnessExecuteInput } from "./loop/execution/hosted-harness.js";
 export {

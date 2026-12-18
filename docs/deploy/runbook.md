@@ -217,9 +217,7 @@ and the check value replaced, in one transaction, then the new key deployed and 
 | `FLOW_DEEPINFRA_API_KEY` | **Required**: serves `deepseek-flash` (default and summarizer model); server refuses to start without it |
 | `FLOW_ANTHROPIC_API_KEY`, `FLOW_OPENAI_API_KEY`, `FLOW_GEMINI_API_KEY`, `FLOW_DEEPSEEK_API_KEY` | Other model provider keys as enabled |
 | `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | Web search and fetch fallback keys |
-| `SANDBOX_BACKEND` | `fly` (enables per-writer Fly Sprites over the public Sprites API) |
-| `FLY_SPRITES_TOKEN` | Sprites API token (`fly tokens create sprites`) |
-| `FLY_SPRITES_PREFIX` | `flow-writer-<env>` |
+| `FLY_SPRITES_TOKEN` | Narrowed Sprites API token: `fly tokens create sprites --org personal --name flow-<env>-server --name-prefix flow-writer-<env>- --expiry 8760h` (never `--max-sprites`). Non-secret `SANDBOX_BACKEND=fly` and `FLY_SPRITES_PREFIX=flow-writer-<env>-` live in `fly/<env>/server.toml` |
 | `OBJECT_STORE_PROVIDER` | `s3` |
 | `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
 | `S3_BUCKET` | `meridian-flow-<env>` |
@@ -330,6 +328,7 @@ Settings → Environments → `staging`, with **Deployment branches** limited to
 | Kind | Name | Value |
 |---|---|---|
 | secret | `FLY_API_TOKEN` | Combined `FlyV1 ...` token for `meridian-flow-server-staging` and `meridian-flow-app-staging` |
+| secret | `FLY_SPRITES_ADMIN_TOKEN` | Unrestricted Fly Sprites token (`fly tokens create sprites --org personal --name flow-ci-staging-sprites-admin --expiry 8760h`) used to prepare and prune staging golden Sprites |
 | secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 | secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Staging Access service token (step 4) |
@@ -345,6 +344,7 @@ Settings → Environments → `production`, with **Deployment branches** limited
 | Kind | Name | Value |
 |---|---|---|
 | secret | `FLY_API_TOKEN` | Org-scoped `FlyV1 ...` token (`fly tokens create org`) so production can pull staging's images |
+| secret | `FLY_SPRITES_ADMIN_TOKEN` | Unrestricted Fly Sprites token (`fly tokens create sprites --org personal --name flow-ci-production-sprites-admin --expiry 8760h`) used to prepare and prune production golden Sprites behind the `production` approval gate |
 | secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 | variable | `PRODUCTION_URL` | `https://studio.meridian-flow.com` (required: promotion stops before deploying if unset) |

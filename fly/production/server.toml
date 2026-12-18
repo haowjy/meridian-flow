@@ -12,6 +12,8 @@ kill_timeout = "20s"
   HOST = "::"
   PORT = "4000"
   API_REPLICA_COUNT = "1"
+  SANDBOX_BACKEND = "fly"
+  FLY_SPRITES_PREFIX = "flow-writer-production-"
 
 # Private Flycast service only (no public IPs; deploy with --no-public-ips).
 # force_https must stay false: Flycast is HTTP-only, including WebSocket upgrades.

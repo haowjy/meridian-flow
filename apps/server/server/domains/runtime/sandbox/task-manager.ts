@@ -5,6 +5,7 @@ import type {
   BashTaskStatus,
   BashTaskToolResult,
 } from "@meridian/contracts/threads";
+import { SandboxEndedError } from "@meridian-flow/runtime/sandbox";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
 import type { PreExpiryWakeScheduler } from "../loop/lifecycle/pre-expiry-wake.js";
 import { systemUpdate } from "../loop/system-update.js";
@@ -581,6 +582,8 @@ export function createSandboxTaskManager(
       entry.runtimeTimer = runtimeTimer;
 
       // Start executing immediately; race with syncWaitMs below unless background=true.
+      let sawOutput = false;
+      let endedBeforeOutput: SandboxEndedError | null = null;
       const execPromise = (async (): Promise<void> => {
         let code = 1;
         let sawExit = false;
@@ -590,10 +593,12 @@ export function createSandboxTaskManager(
             entry.abortController.signal,
           )) {
             if (chunk.type === "stdout") {
+              sawOutput = true;
               entry.stdoutBuf.append(chunk.data);
               entry.lastOutputAtMs = now();
               scheduleStreamFlush(entry);
             } else if (chunk.type === "stderr") {
+              sawOutput = true;
               entry.stderrBuf.append(chunk.data);
               entry.lastOutputAtMs = now();
               scheduleStreamFlush(entry);
@@ -604,7 +609,16 @@ export function createSandboxTaskManager(
           }
           entry.exitCode = sawExit ? code : entry.timedOut || entry.stoppedByUser ? 143 : 0;
         } catch (error) {
-          if (entry.stoppedByUser || entry.timedOut || isAbortError(error)) {
+          if (
+            error instanceof SandboxEndedError &&
+            !sawOutput &&
+            !sawExit &&
+            !entry.detached &&
+            !entry.stoppedByUser &&
+            !entry.timedOut
+          ) {
+            endedBeforeOutput = error;
+          } else if (entry.stoppedByUser || entry.timedOut || isAbortError(error)) {
             entry.exitCode = sawExit ? code : 143;
           } else {
             entry.stderrBuf.appendLine(error instanceof Error ? error.message : String(error));
@@ -631,6 +645,12 @@ export function createSandboxTaskManager(
       }
 
       if (raceOutcome === "timeout") return detach(entry, execPromise);
+
+      if (endedBeforeOutput) {
+        await entry.lease.release();
+        entry.doneResolve();
+        throw endedBeforeOutput;
+      }
 
       // Fast path: finished synchronously within clampWaitMs.
       try {

@@ -52,18 +52,20 @@ stateDiagram-v2
 
 ## Sandbox-bash call
 
-One `bash` tool call routed to a subscribed writer's persistent Linux sandbox,
-from lease acquisition and pull through fast sync completion or auto-detach to
-background (`SandboxTaskManager`), throttled live streaming, KV-cache-aware
-check-ins, manifest-based diff, unified flush, and selective `.flow-sync.json`
-persistence.
+One `bash` tool call routed to a subscribed writer's disposable Linux sandbox,
+from lease acquisition and one-exec-per-batch pull through fast sync completion
+or auto-detach to background (`SandboxTaskManager`), throttled live streaming,
+KV-cache-aware check-ins, in-memory baseline diff, one bulk read, unified flush,
+and selective baseline updates.
 
 ```mermaid
 stateDiagram-v2
   [*] --> leasing: subscribed writer with sandbox backend
-  leasing --> pulling: chat lease acquired (per-chat sync lock), load .flow-sync.json
-  pulling --> executing: Space docs synced, LRU pruned, manifest saved
-  executing --> aborted: Stop before detach (manifest untouched, nothing flushed)
+  leasing --> pulling: chat lease acquired (per-chat sync lock)
+  pulling --> leasing: SandboxEndedError on first attempt (invalidate lease, retry once)
+  pulling --> executing: warm fast path (0 execs) or 1 framed apply exec per ~32 MiB tar batch (mkdir, unpack, stat, removals, LRU)
+  executing --> leasing: SandboxEndedError before any output on first attempt (invalidate lease, retry once)
+  executing --> aborted: Stop before detach (baseline untouched, nothing flushed)
   executing --> detached: background=true or sync wait (detachAfterMs..maxSyncWaitMs) elapses
   executing --> scanning: fast command exits before detach
   state detached {
@@ -72,8 +74,8 @@ stateDiagram-v2
     running --> finishing: exit, stop, or maxTaskRuntimeMs timeout
     finishing --> [*]: serialized syncOut -> final block.updated -> release lease -> completion wake (if monitored & not stopped)
   }
-  scanning --> batch_refused: >500 files or >100 MiB changed (manifest untouched)
-  scanning --> flushing: within batch cap
+  scanning --> batch_refused: >500 files or >100 MiB changed (baseline untouched)
+  scanning --> flushing: within batch cap (1 bulk read exec for changed files)
   state flushing {
     [*] --> moves: inode-matched renames
     moves --> text_writes: UTF-8 documents (<=2 MiB)
@@ -81,19 +83,19 @@ stateDiagram-v2
     binary_writes --> held_back: any pre-failure, move, text or binary write failed
     binary_writes --> deletes_settled: all earlier changes landed (missing tracked paths deleted)
   }
-  flushing --> persisting: update .flow-sync.json only for landed changes
-  persisting --> done: release lease, merge evidence
+  flushing --> updating: update in-memory baseline only for landed changes
+  updating --> done: release lease, merge evidence
   batch_refused --> done: release lease, empty files list + stderr guidance
   detached --> done
   aborted --> [*]: release lease
   done --> [*]
 ```
 
-- **Manifest is the baseline, serialized per chat.** `.flow-sync.json` lives on the sandbox disk beside `space/`, never in server memory alone. Pull and post-exec push both acquire a per-chat sync lock and reload `.flow-sync.json` before scanning so concurrent or background `bash` calls never clobber each other's baseline. Tracked paths are `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+- **In-memory baseline keyed by sandbox handle, serialized per chat.** Disposable sandboxes never outlive the server process (boot reaper, idle teardown, `invalidate`, `close`), so each chat's sync baseline lives in `WeakMap<Sandbox, Map<chatId, ChatSyncState>>` instead of a disk manifest file. Every fresh sandbox starts clean; pull and post-exec push acquire the per-chat sync lock so concurrent or background `bash` calls share one baseline. Tracked paths are passed on `stdin` and `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
 - **Missing package folders stay folder deletes.** The disk sync folds missing
   tracked files into one package Trash only when the package folder itself is
   gone and none of those files moved; removing individual files remains a Live edit.
-- **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, pre-detach aborts, and failed writes leave `.flow-sync.json` untouched for those paths so fixes on the next call still sync pending edits.
+- **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, pre-detach aborts, and failed writes leave the in-memory baseline untouched for those paths so fixes on the next call still sync pending edits.
 - **Sandbox creates use the same address placement as tool writes.** The flush
   discovers new files under the Space's `.mars/` root even though it normally
   skips untracked dot folders. Text uses the document tools; binary intake

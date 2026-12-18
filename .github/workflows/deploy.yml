@@ -57,11 +57,13 @@ jobs:
     outputs:
       fly_services: ${{ steps.plan.outputs.fly_services }}
       has_fly: ${{ steps.plan.outputs.has_fly }}
+      server: ${{ steps.plan.outputs.server }}
       www: ${{ steps.plan.outputs.www }}
       any: ${{ steps.plan.outputs.any }}
       server_release: ${{ steps.plan.outputs.server_release }}
       app_release: ${{ steps.plan.outputs.app_release }}
       www_release: ${{ steps.plan.outputs.www_release }}
+      prev_server_sha: ${{ steps.plan.outputs.prev_server_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -83,13 +85,8 @@ jobs:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            node tools/deploy/plan-deploy.mjs --head "$GITHUB_SHA" --all --github-output "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           # Probe live origins for app, server and www so a failed deploy (which left the old release
-          # serving) is always retried on the next push.
+          # serving) is always retried on the next push and sandbox golden pruning keeps the prior release.
           auth=()
           if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
             auth=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
@@ -101,8 +98,17 @@ jobs:
           server_base=""
           www_base=""
           if [[ -n "$url" ]]; then
-            app_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
             server_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} -D - -o /dev/null "${url}/api/models" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' || true)"
+          fi
+          echo "prev_server_sha=${server_base}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            node tools/deploy/plan-deploy.mjs --head "$GITHUB_SHA" --all --github-output "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -n "$url" ]]; then
+            app_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
           fi
           if [[ -n "$www_url" ]]; then
             www_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} "${www_url}/" | sed -n 's/.*<meta name="meridian-release" content="\([^"]*\)".*/\1/p' | head -n 1 || true)"
@@ -121,10 +127,88 @@ jobs:
     if: needs.plan.outputs.any == 'true'
     uses: ./.github/workflows/ci.yml
 
+  prepare-staging-sandbox:
+    name: prepare staging sandbox golden
+    needs: [plan, ci]
+    if: needs.plan.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: staging
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require the Fly Sprites admin token
+        env:
+          FLY_SPRITES_ADMIN_TOKEN: ${{ secrets.FLY_SPRITES_ADMIN_TOKEN }}
+        run: |
+          if [[ -z "$FLY_SPRITES_ADMIN_TOKEN" ]]; then
+            echo "::error title=FLY_SPRITES_ADMIN_TOKEN missing::Add an unrestricted Fly Sprites token as the FLY_SPRITES_ADMIN_TOKEN secret of the staging GitHub environment."
+            exit 1
+          fi
+      - id: distro
+        name: Check whether writer-distro image tag exists on GHCR
+        run: |
+          image="$(jq -er .image tools/sandbox/writer-distro/version.json)"
+          version="$(jq -er .version tools/sandbox/writer-distro/version.json)"
+          ref="${image}:${version}"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "Writer distro ref: ${ref}"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: check-distro
+        name: Inspect GHCR tag
+        env:
+          IMAGE_REF: ${{ steps.distro.outputs.ref }}
+        run: |
+          if inspect_err="$(docker buildx imagetools inspect "$IMAGE_REF" 2>&1 >/dev/null)"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag ${IMAGE_REF} already exists on GHCR; skipping build."
+          elif grep -qiE "not found|manifest unknown|denied|403 Forbidden" <<<"$inspect_err"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Tag ${IMAGE_REF} not found on GHCR; building and pushing before golden prepare."
+          else
+            echo "::error::Could not check whether ${IMAGE_REF} exists: ${inspect_err}"
+            exit 1
+          fi
+      - if: steps.check-distro.outputs.exists == 'false'
+        uses: docker/setup-qemu-action@v3
+      - if: steps.check-distro.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.check-distro.outputs.exists == 'false'
+        name: Build and push writer-distro image
+        uses: docker/build-push-action@v6
+        with:
+          context: tools/sandbox/writer-distro
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.distro.outputs.ref }}
+          cache-from: type=gha,scope=writer-distro
+          cache-to: type=gha,mode=max,scope=writer-distro
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @meridian/server...
+      - name: Prepare staging golden Fly Sprite
+        env:
+          FLY_SPRITES_ADMIN_TOKEN: ${{ secrets.FLY_SPRITES_ADMIN_TOKEN }}
+        run: node tools/sandbox/prepare-fly-image.mjs --prefix flow-writer-staging- --env staging
+
   deploy-staging:
     name: deploy staging ${{ matrix.service }}
-    needs: [plan, ci]
-    if: needs.plan.outputs.has_fly == 'true'
+    needs: [plan, ci, prepare-staging-sandbox]
+    if: |
+      always() &&
+      needs.plan.result == 'success' &&
+      needs.ci.result == 'success' &&
+      needs.plan.outputs.has_fly == 'true' &&
+      (needs.prepare-staging-sandbox.result == 'success' || needs.prepare-staging-sandbox.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
@@ -261,6 +345,30 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: bash tools/deploy/smoke-check.sh
 
+  prune-staging-sandboxes:
+    name: prune old staging sandbox goldens
+    needs: [plan, smoke-staging]
+    if: needs.plan.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @meridian/server...
+      - name: Prune obsolete staging golden Fly Sprites
+        env:
+          FLY_SPRITES_ADMIN_TOKEN: ${{ secrets.FLY_SPRITES_ADMIN_TOKEN }}
+          PREV_SERVER_SHA: ${{ needs.plan.outputs.prev_server_sha }}
+        run: node tools/sandbox/prepare-fly-image.mjs --prune --prefix flow-writer-staging- --keep-from-git "$PREV_SERVER_SHA"
+
   deploy-production:
     name: deploy production
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
@@ -271,6 +379,9 @@ jobs:
       url: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - id: validate
         name: Validate production promotion inputs
         env:
@@ -303,6 +414,28 @@ jobs:
           }
           check_ref server "$SERVER_IMAGE"
           check_ref app "$APP_IMAGE"
+          prev_server_sha="$(curl --disable --silent --max-time 20 -D - -o /dev/null "${PRODUCTION_URL%/}/api/models" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' || true)"
+          echo "prev_server_sha=${prev_server_sha}" >> "$GITHUB_OUTPUT"
+      - if: inputs.server_image != ''
+        uses: pnpm/action-setup@v6
+      - if: inputs.server_image != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - if: inputs.server_image != ''
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @meridian/server...
+      - name: Prepare production golden Fly Sprite
+        if: inputs.server_image != ''
+        env:
+          FLY_SPRITES_ADMIN_TOKEN: ${{ secrets.FLY_SPRITES_ADMIN_TOKEN }}
+          SERVER_RELEASE: ${{ steps.validate.outputs.server_release }}
+        run: |
+          if [[ -z "$FLY_SPRITES_ADMIN_TOKEN" ]]; then
+            echo "::error title=FLY_SPRITES_ADMIN_TOKEN missing::Add an unrestricted Fly Sprites token as the FLY_SPRITES_ADMIN_TOKEN secret of the production GitHub environment."
+            exit 1
+          fi
+          node tools/sandbox/prepare-fly-image.mjs --prefix flow-writer-production- --env production --from-git "$SERVER_RELEASE"
       - if: inputs.server_image != '' || inputs.app_image != ''
         uses: superfly/flyctl-actions/setup-flyctl@v1
       - name: Deploy digest-pinned images to production
@@ -358,6 +491,13 @@ jobs:
             fi
             sleep 5
           done
+      - name: Prune obsolete production golden Fly Sprites
+        if: inputs.server_image != ''
+        env:
+          FLY_SPRITES_ADMIN_TOKEN: ${{ secrets.FLY_SPRITES_ADMIN_TOKEN }}
+          SERVER_RELEASE: ${{ steps.validate.outputs.server_release }}
+          PREV_SERVER_SHA: ${{ steps.validate.outputs.prev_server_sha }}
+        run: node tools/sandbox/prepare-fly-image.mjs --prune --prefix flow-writer-production- --from-git "$SERVER_RELEASE" --keep-from-git "$PREV_SERVER_SHA"
 
   deploy-production-www:
     name: deploy production www

@@ -14,7 +14,7 @@ import {
 } from "@meridian-flow/runtime/harnesses/claude";
 import { type CanonicalTurn, projectHistoryForRunner } from "@meridian-flow/runtime/history";
 import type { RuntimeEvent, RuntimeEventSink } from "@meridian-flow/runtime/loop";
-import { SandboxEndedError } from "@meridian-flow/runtime/sandbox";
+import { type Sandbox, SandboxEndedError } from "@meridian-flow/runtime/sandbox";
 import { flowMcpResponseId, modelEditIds } from "../../../../shared/model-edit-ids.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import type { ComputedModelCost } from "../../costing/pricing.js";
@@ -111,6 +111,51 @@ function claudePlanZeroCost(provider: string, model: string): ComputedModelCost 
       model,
     },
   };
+}
+
+const CLAUDE_CLI_CONFIG_DIR = "/cli-config";
+const claudeSandboxSessions = new WeakMap<Sandbox, Set<string>>();
+
+export async function hasClaudeSandboxSession(
+  sandboxHost: SandboxHost,
+  writerId: UserId,
+  sessionId: string,
+): Promise<boolean> {
+  const sandbox = sandboxHost.peekSandbox(writerId);
+  if (!sandbox || !claudeSandboxSessions.get(sandbox)?.has(sessionId)) return false;
+  return (await sandbox.exitCode()) === null;
+}
+
+// mkdir instead of marker files: the chat's space/ is synced to the writer's Space by sandbox bash.
+async function ensureClaudeSandboxDirs(
+  lease: ChatLease,
+  dirs: readonly string[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const quoted = dirs.map((dir) => `'${lease.resolveExecPath(dir).replace(/'/g, "'\\''")}'`);
+  let exitCode = 1;
+  let stderr = "";
+  for await (const chunk of lease.sandbox.exec(
+    { command: `mkdir -p -- ${quoted.join(" ")}`, timeoutSeconds: 15 },
+    signal,
+  )) {
+    if (chunk.type === "stderr") stderr += chunk.data;
+    else if (chunk.type === "exit") exitCode = chunk.code;
+  }
+  if (exitCode !== 0) {
+    throw new Error(
+      `Preparing Claude sandbox directories failed (exit ${exitCode}): ${stderr.trim()}`,
+    );
+  }
+}
+
+function recordClaudeSandboxSession(sandbox: Sandbox, sessionId: string): void {
+  let sessions = claudeSandboxSessions.get(sandbox);
+  if (!sessions) {
+    sessions = new Set();
+    claudeSandboxSessions.set(sandbox, sessions);
+  }
+  sessions.add(sessionId);
 }
 
 export async function executeClaudeHarness(
@@ -221,7 +266,8 @@ export async function executeClaudeHarness(
     );
     try {
       const useResume = Boolean(
-        requestedResumeSessionId && acquired.hasSession(requestedResumeSessionId),
+        requestedResumeSessionId &&
+          claudeSandboxSessions.get(acquired.sandbox)?.has(requestedResumeSessionId),
       );
       const { priorConversation, prompt } = buildClaudePrompt({
         activeHistory: preparedContext.activeHistory,
@@ -252,11 +298,20 @@ export async function executeClaudeHarness(
           },
         },
       };
-      await acquired.sandbox.writeFile(
-        acquired.mcpConfigSandboxPath,
-        new TextEncoder().encode(JSON.stringify(mcpConfig)),
-        input.signal,
-      );
+      const mcpConfigSandboxPath = `/workspaces/${input.threadId}/mcp-config.json`;
+      const mountHomeSandbox = `/workspaces/${input.threadId}/home`;
+      await Promise.all([
+        acquired.sandbox.writeFile(
+          mcpConfigSandboxPath,
+          new TextEncoder().encode(JSON.stringify(mcpConfig)),
+          input.signal,
+        ),
+        ensureClaudeSandboxDirs(
+          acquired,
+          [acquired.workspaceSandboxPath, mountHomeSandbox, CLAUDE_CLI_CONFIG_DIR],
+          input.signal,
+        ),
+      ]);
       return {
         lease: acquired,
         resumeSessionId: useResume ? requestedResumeSessionId : undefined,
@@ -464,10 +519,12 @@ export async function executeClaudeHarness(
         sandbox: prepared.lease.sandbox,
         turnId: currentTurn.id,
         prompt: prepared.prompt,
-        cwd: prepared.lease.paths.cwd,
-        cliConfigDir: prepared.lease.paths.cliConfigDir,
-        mountHomeDir: prepared.lease.paths.mountHomeDir,
-        mcpConfigPath: prepared.lease.paths.mcpConfigPath,
+        cwd: prepared.lease.cwd,
+        cliConfigDir: prepared.lease.resolveExecPath(CLAUDE_CLI_CONFIG_DIR),
+        mountHomeDir: prepared.lease.resolveExecPath(`/workspaces/${input.threadId}/home`),
+        mcpConfigPath: prepared.lease.resolveExecPath(
+          `/workspaces/${input.threadId}/mcp-config.json`,
+        ),
         tools: "",
         permissionMode: "dontAsk",
         allowedTools: ["mcp__flow__*"],
@@ -513,7 +570,7 @@ export async function executeClaudeHarness(
       return await closeRun(errorTerminal("Claude runner ended without an outcome"));
     }
     if (outcome.status === "ok") {
-      if (outcome.sessionId) lease.recordSession(outcome.sessionId);
+      if (outcome.sessionId) recordClaudeSandboxSession(lease.sandbox, outcome.sessionId);
       const finishReason = parseFinishReason(outcome.finishReason);
       return await closeRun({
         kind: "success",

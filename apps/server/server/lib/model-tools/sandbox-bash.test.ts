@@ -1,11 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, ThreadId, UserId } from "@meridian/contracts";
 import type { BashResult, BashTaskToolResult } from "@meridian/contracts/threads";
-import type { SandboxSpec } from "@meridian-flow/runtime/sandbox";
+import {
+  type Sandbox,
+  type SandboxBackend,
+  SandboxEndedError,
+  type SandboxSpec,
+} from "@meridian-flow/runtime/sandbox";
 import {
   createUnisolatedLocalBackend,
   localSandboxPath,
@@ -26,7 +30,6 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { createInMemoryObjectStore, createObjectStorageUrl } from "../../domains/storage/index.js";
-import { WRITER_DISTRO_INSTALL_SCRIPT } from "../sandbox/writer-distro-script.js";
 
 const mockWriteCommands: DocumentToolCommand[] = [];
 const mockTextFiles = new Map<string, { text: string; updatedAt: string }>();
@@ -133,14 +136,11 @@ interface BinaryDocRecord {
 function testSpecForWriter(writerId: UserId): SandboxSpec {
   return {
     name: `test-${writerId}`,
-    labels: { app: "meridian-flow", writerId },
-    image: "meridian-writer-distro:local",
+    image: "ghcr.io/haowjy/meridian-writer-distro:2",
     cpu: 2,
     memoryMiB: 2048,
-    network: { kind: "hosts", hosts: ["*"] },
-    mounts: [],
+    network: { kind: "internet" },
     workdir: "/workspaces",
-    lifetimeSeconds: 3600,
   };
 }
 
@@ -148,6 +148,7 @@ function createHarness(options: {
   subscribed: boolean;
   failBinaryUpload?: boolean;
   taskPolicy?: Partial<SandboxTaskPolicy>;
+  wrapBackend?: (backend: SandboxBackend) => SandboxBackend;
 }) {
   mockWriteCommands.length = 0;
   mockTextFiles.clear();
@@ -170,8 +171,9 @@ function createHarness(options: {
   const writeBinaryCalls: { uri: string; options: ContextWriteBinaryOptions }[] = [];
   let statCalls = 0;
 
+  const baseBackend = createUnisolatedLocalBackend({ rootDir });
   const sandboxHost = createSandboxHost({
-    backend: createUnisolatedLocalBackend({ rootDir }),
+    backend: options.wrapBackend ? options.wrapBackend(baseBackend) : baseBackend,
     specForWriter: testSpecForWriter,
     resolveExecPath: (sandbox, sandboxPath) => localSandboxPath(rootDir, sandbox.id, sandboxPath),
   });
@@ -783,7 +785,7 @@ describe("sandbox-bash", () => {
     expect(h.wakes[0]?.text).toContain("bg-out.md");
   });
 
-  it("serializes .flow-sync.json cleanly across concurrent bash calls in the same chat", async () => {
+  it("serializes sync state cleanly across concurrent bash calls in the same chat", async () => {
     const h = createHarness({ subscribed: true });
     cleanups.push(h.cleanup);
 
@@ -802,13 +804,79 @@ describe("sandbox-bash", () => {
     expect(createdPaths).toContain("concurrent-b.md");
   });
 
-  it("keeps the bundled Fly writer-distro script identical to tools/sandbox/writer-distro/install-writer-distro.sh", () => {
-    const scriptPath = fileURLToPath(
-      new URL(
-        "../../../../../tools/sandbox/writer-distro/install-writer-distro.sh",
-        import.meta.url,
-      ),
-    );
-    expect(WRITER_DISTRO_INSTALL_SCRIPT).toBe(readFileSync(scriptPath, "utf8"));
+  it("retries once on a fresh sandbox when SandboxEndedError fires before output, and does not retry after output", async () => {
+    let creates = 0;
+    let failedOnce = false;
+    const h = createHarness({
+      subscribed: true,
+      wrapBackend: (base) => ({
+        list: base.list.bind(base),
+        async create(spec, signal) {
+          creates += 1;
+          const real = await base.create(spec, signal);
+          const wrapped: Sandbox = {
+            ...real,
+            exitCode: () => real.exitCode(),
+            destroy: (opts) => real.destroy(opts),
+            writeFile: (path, bytes, sig) => real.writeFile(path, bytes, sig),
+            readFile: (path, opts) => real.readFile(path, opts),
+            listDirectory: (path, opts) => real.listDirectory(path, opts),
+            async *exec(request, sig) {
+              if (!failedOnce && request.command.includes("echo recovered")) {
+                failedOnce = true;
+                throw new SandboxEndedError("sandbox vanished before start");
+              }
+              yield* real.exec(request, sig);
+            },
+          };
+          return wrapped;
+        },
+      }),
+    });
+    cleanups.push(h.cleanup);
+
+    const bash = createBashHandler(h.deps);
+    const recovered = (await bash({ command: "echo recovered" }, h.ctx)) as {
+      output: BashResult;
+    };
+    expect(recovered.output.exitCode).toBe(0);
+    expect(recovered.output.stdout).toBe("recovered\n");
+    expect(creates).toBe(2);
+
+    // After output has started, SandboxEndedError must not trigger a retry.
+    let midCreates = 0;
+    const h2 = createHarness({
+      subscribed: true,
+      wrapBackend: (base) => ({
+        list: base.list.bind(base),
+        async create(spec, signal) {
+          midCreates += 1;
+          const real = await base.create(spec, signal);
+          const wrapped: Sandbox = {
+            ...real,
+            exitCode: () => real.exitCode(),
+            destroy: (opts) => real.destroy(opts),
+            writeFile: (path, bytes, sig) => real.writeFile(path, bytes, sig),
+            readFile: (path, opts) => real.readFile(path, opts),
+            listDirectory: (path, opts) => real.listDirectory(path, opts),
+            async *exec(request, sig) {
+              if (request.command.includes("echo partial")) {
+                yield { type: "stdout", data: "partial\n" };
+                throw new SandboxEndedError("sandbox died mid-command");
+              }
+              yield* real.exec(request, sig);
+            },
+          };
+          return wrapped;
+        },
+      }),
+    });
+    cleanups.push(h2.cleanup);
+
+    const bash2 = createBashHandler(h2.deps);
+    const mid = (await bash2({ command: "echo partial" }, h2.ctx)) as { output: BashResult };
+    expect(midCreates).toBe(1);
+    expect(mid.output.stdout).toBe("partial\n");
+    expect(mid.output.stderr).toContain("sandbox died mid-command");
   });
 });
