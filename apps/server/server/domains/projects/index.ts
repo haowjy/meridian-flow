@@ -23,7 +23,6 @@ export {
   type CompleteOnboardingInput,
   type CompleteOnboardingResult,
   completeOnboarding,
-  onboardingTemplateFor,
   renderAboutMeSection,
   renderSpaceOnboardingSection,
   titleFromOnboardingIdea,

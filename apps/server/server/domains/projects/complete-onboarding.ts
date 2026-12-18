@@ -4,6 +4,7 @@ import {
   childAtSegment,
   documentFilenameAt,
   type OnboardingAnswers,
+  onboardingTemplateFor,
   renderFilename,
   sourceAddress,
 } from "@meridian/contracts/protocol";
@@ -11,6 +12,7 @@ import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime"
 import type { Database } from "@meridian/database";
 import { childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
+import { ensurePersonalSpace } from "../../shared/personal-space.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../collab/index.js";
 import type { TreeListStore } from "../tree/index.js";
 import type { CreateProjectWithTemplateInput } from "./create-project.js";
@@ -19,17 +21,6 @@ import type { UserRepository } from "./ports/user-repository.js";
 const AGENTS_MD_PATH = "AGENTS.md";
 const MAX_TITLE_WORDS = 6;
 const MAX_TITLE_LENGTH = 60;
-
-export function onboardingTemplateFor(kindOfWork: string | null | undefined): ProjectTemplate {
-  const normalized = kindOfWork?.trim().toLowerCase() ?? "";
-  if (!normalized) return "book";
-  if (normalized === "world" || normalized === "a world or setting") return "world";
-  if (normalized === "script" || normalized === "a script") return "script";
-  if (normalized === "article" || normalized === "non-fiction" || normalized === "nonfiction") {
-    return "article";
-  }
-  return "book";
-}
 
 export function titleFromOnboardingIdea(idea: string | null | undefined): string {
   const normalized = idea?.replace(/\s+/g, " ").trim() ?? "";
@@ -151,8 +142,8 @@ export type CompleteOnboardingDeps = {
 };
 
 export type CompleteOnboardingInput = {
-  projectId: ProjectId;
-  personalSpaceId: ProjectId;
+  projectId?: ProjectId;
+  personalSpaceId?: ProjectId;
   userId: UserId;
   answers?: OnboardingAnswers | null;
   idea?: string | null;
@@ -247,18 +238,22 @@ export async function completeOnboarding(
   const aboutMe = renderAboutMeSection(answers);
   const spaceSection = renderSpaceOnboardingSection(answers);
 
+  const projectId = input.projectId ?? (randomUUID() as ProjectId);
+  const personalSpaceId =
+    input.personalSpaceId ?? ((await ensurePersonalSpace(deps.db, input.userId)).id as ProjectId);
+
   return runInDrizzleTransaction(
     deps.db,
     {
       label: "onboarding.complete",
       writeKeys: {
         accounts: [input.userId],
-        projects: [input.projectId, input.personalSpaceId],
+        projects: [projectId, personalSpaceId],
       },
     },
     async () => {
       const project = await deps.createProject({
-        id: input.projectId,
+        id: projectId,
         userId: input.userId,
         title,
         description: null,
@@ -272,7 +267,7 @@ export async function completeOnboarding(
       }
 
       if (aboutMe) {
-        await upsertRootAgentsMd(deps, input.personalSpaceId, (existing) =>
+        await upsertRootAgentsMd(deps, personalSpaceId, (existing) =>
           upsertAboutMeSection(existing ?? "", aboutMe),
         );
       }
