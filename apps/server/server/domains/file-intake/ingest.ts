@@ -2,9 +2,10 @@ import {
   classifyFiletype,
   type Filetype,
   filetypeForKnownPath,
+  TRACKED_TEXT_LIMIT_BYTES,
 } from "@meridian/contracts/protocol";
 import { createObjectStorageUrl, type ObjectStorePort } from "../storage/index.js";
-import { classifyUpload, TRACKED_TEXT_PERFORMANCE_FENCE_BYTES } from "./classify.js";
+import { classifyUpload } from "./classify.js";
 import {
   type ImageDimensions,
   type ImagePreviewFailureReason,
@@ -150,29 +151,26 @@ export async function ingestStoredObject(
   let unreadable = false;
 
   if (headWasText) {
-    if (input.sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
+    if (input.sizeBytes <= TRACKED_TEXT_LIMIT_BYTES) {
       const whole = await input.objectStore.get(input.finalKey, { maxBytes: input.sizeBytes });
       if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
         return { ok: false, error: "storage_failed" };
       }
-      const decoded = decodeText(whole.value.bytes);
-      if (decoded === null) {
-        fileType = "binary";
-        keptAsFile = true;
+      const full = await classifyUpload({
+        filename: input.filename,
+        mimeType: declaredMime,
+        bytes: whole.value.bytes,
+      });
+      fileType = full.fileType;
+      mimeType = full.mimeType;
+      const decoded =
+        classifyFiletype(fileType).kind === "tracked" ? decodeText(whole.value.bytes) : null;
+      if (decoded !== null) {
+        text = decoded;
+        textBytes = whole.value.bytes;
       } else {
-        const full = await classifyUpload({
-          filename: input.filename,
-          mimeType: declaredMime,
-          bytes: whole.value.bytes,
-        });
-        fileType = full.fileType;
-        mimeType = full.mimeType;
-        if (classifyFiletype(fileType).kind === "tracked") {
-          text = decoded;
-          textBytes = whole.value.bytes;
-        } else {
-          keptAsFile = true;
-        }
+        if (classifyFiletype(fileType).kind === "tracked") fileType = "binary";
+        keptAsFile = true;
       }
     } else {
       fileType = "binary";

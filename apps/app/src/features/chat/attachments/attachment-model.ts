@@ -1,5 +1,5 @@
 import { parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
-import { classifyFiletype, filetypeForPath } from "@meridian/contracts/protocol";
+import { classifyFiletype, filetypeForKnownPath } from "@meridian/contracts/protocol";
 import type { WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -37,9 +37,9 @@ export function classifyAttachmentMedia(input: {
         ? "image"
         : input.mimeType === "application/pdf"
           ? "pdf"
-          : filetypeForPath(input.name);
+          : (filetypeForKnownPath(input.name) ?? "binary");
   const byType = classifyFiletype(fileType);
-  const byName = classifyFiletype(filetypeForPath(input.name));
+  const byName = classifyFiletype(filetypeForKnownPath(input.name));
   const isImage = Boolean(
     isImageFile({ name: input.name, type: input.mimeType ?? "" }) ||
       (byType.kind === "binary" && byType.fileType === "image") ||
@@ -65,7 +65,7 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
     }
     const name =
       String(node.attrs.label ?? "") || uploadNameFromUri(resolved.uri, parsedRef.documentId);
-    const media = classifyAttachmentMedia({ name, fileType: filetypeForPath(resolved.uri) });
+    const media = classifyAttachmentMedia({ name, fileType: filetypeForKnownPath(resolved.uri) });
     const item: AttachmentTileItem = {
       key,
       documentId: parsedRef.documentId,
@@ -96,7 +96,7 @@ export function deriveSentAttachments(
       continue;
     }
     const name = uploadNameFromUri(ref.uri, ref.documentId);
-    const media = classifyAttachmentMedia({ name, fileType: filetypeForPath(ref.uri) });
+    const media = classifyAttachmentMedia({ name, fileType: filetypeForKnownPath(ref.uri) });
     const item: AttachmentTileItem = {
       key,
       documentId: ref.documentId,

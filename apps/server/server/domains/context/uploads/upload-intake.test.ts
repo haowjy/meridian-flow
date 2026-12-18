@@ -4,9 +4,12 @@ import { classifyUpload } from "../../file-intake/index.js";
 const bytes = new TextEncoder().encode("chapter one");
 
 describe("UploadIntake", () => {
-  it("classifies text, images, and designation-only binaries on the server", async () => {
+  it("classifies text, prose, images, and binaries through fileKindOf", async () => {
     expect(
       (await classifyUpload({ filename: "notes.unknown", mimeType: "text/plain", bytes })).fileType,
+    ).toBe("source");
+    expect(
+      (await classifyUpload({ filename: "chapter.txt", mimeType: "text/plain", bytes })).fileType,
     ).toBe("markdown");
     expect(
       (
@@ -16,7 +19,7 @@ describe("UploadIntake", () => {
           bytes: new Uint8Array([0]),
         })
       ).fileType,
-    ).toBe("image");
+    ).toBe("png");
     expect(
       (
         await classifyUpload({

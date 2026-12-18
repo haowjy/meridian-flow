@@ -123,6 +123,12 @@ tree node or Trash entry.
 
 ## Document content and filetype rules
 
+One rule, `fileKindOf` in `@meridian/contracts/protocol`, decides whether a new file is a prose
+document, a text file, or a stored file from its address, how it arrived (`typed`, `upload`, or
+`program`), and its bytes and sniffed MIME type when present. Kind is decided once at creation
+and stored on the node; callers that already have a node read its stored filetype and never
+recompute it from the path.
+
 Resolve the persisted schema before reading, writing or seeding text. Do not let a rename
 convert between document and code schemas or between tracked text and a stored file: a name
 change is not a content conversion ([#212](https://github.com/haowjy/meridian-flow/issues/212)).

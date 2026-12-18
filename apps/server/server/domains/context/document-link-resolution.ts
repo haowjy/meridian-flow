@@ -2,6 +2,8 @@ import type { DocumentId } from "@meridian/contracts";
 import { addressTitle } from "@meridian/contracts";
 import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
+  classifyFiletype,
+  type Filetype,
   type ProjectContextTreeScheme,
   type SourceOwnerHandle,
   sourceAddress,
@@ -187,7 +189,7 @@ export function createDocumentLinkResolver({
 
 function resolvedLink(
   source: Location,
-  file: { id: DocumentId; path: string },
+  file: { id: DocumentId; path: string; fileType: string },
 ): ResolvedDocumentLink {
   const uri = sourceAddress(source.scheme, file.path, source.authority).normalized;
   return {
@@ -196,6 +198,9 @@ function resolvedLink(
     scheme: source.scheme,
     path: file.path,
     uri,
+    ...(classifyFiletype(file.fileType).kind !== "unknown"
+      ? { filetype: file.fileType as Filetype }
+      : {}),
     ...(source.owner.kind === "lineage" ? { rootThreadId: source.owner.rootThreadId } : {}),
     workId: source.owner.kind === "work" ? source.owner.workId : null,
   };

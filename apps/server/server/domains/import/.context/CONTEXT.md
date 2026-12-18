@@ -29,7 +29,7 @@ received bytes. Oversize files are reported without uploading bytes.
 
 Binary receipts inspect only the 64 KiB head (measuring image dimensions and checking whether a
 preview is needed) and store the browser-computed SHA-256; full bytes are read back only for
-tracked text files within `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (to decode UTF-8/UTF-16,
+tracked text files within `TRACKED_TEXT_LIMIT_BYTES` (to decode UTF-8/UTF-16,
 extract frontmatter aliases, and hash) and images needing preview conversion. Keep
 `changed_after_upload` separate from `changed_after_pick`: a re-pick matching the receipt clears
 the first; it clears the second only if its size and time prove it was also the original pick.

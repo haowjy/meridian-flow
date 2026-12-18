@@ -15,7 +15,7 @@ import {
 import {
   classifyFiletype,
   documentFileTypeFor,
-  filetypeForPath,
+  filetypeForKnownPath,
   PROJECT_CONTEXT_TREE_SCHEMES,
   type ProjectContextTreeScheme,
   sourcePathOf,
@@ -106,7 +106,8 @@ function documentIcon(
   const path = source?.path ?? fallbackPath;
   if (
     isImage ||
-    (path && documentFileTypeFor({ filetype: filetypeForPath(path), mimeType: "" }) === "image")
+    (path &&
+      documentFileTypeFor({ filetype: filetypeForKnownPath(path), mimeType: "" }) === "image")
   )
     return "image";
   if (path && classifyDocumentKind(path) === "note") return "note";

@@ -67,8 +67,6 @@ export function classifyFiletype(filetype: string | null | undefined): FiletypeC
     : { kind: "unknown" };
 }
 
-export const DEFAULT_FILETYPE: Filetype = "markdown";
-
 const extToFiletype: Record<string, Filetype> = {
   md: "markdown",
   markdown: "markdown",
@@ -103,12 +101,14 @@ const extToFiletype: Record<string, Filetype> = {
   ini: "source",
   cfg: "source",
   conf: "source",
+  log: "source",
   sql: "source",
   diff: "source",
   patch: "source",
   tsv: "source",
   srt: "source",
   vtt: "source",
+  env: "source",
   ipynb: "notebook",
   pdf: "pdf",
   docx: "docx",
@@ -162,10 +162,6 @@ export function registeredExtensionForFiletype(filetype: string): string | null 
 export function filetypeForExtension(extension: string): Filetype | null {
   const key = extension.toLowerCase();
   return Object.hasOwn(extToFiletype, key) ? (extToFiletype[key] ?? null) : null;
-}
-
-export function filetypeForPath(path: string): Filetype {
-  return filetypeForKnownPath(path) ?? DEFAULT_FILETYPE;
 }
 
 export function filetypeForKnownPath(path: string): Filetype | null {

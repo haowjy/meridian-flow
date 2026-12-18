@@ -9,6 +9,7 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 - [press wire](../src/drafts/press.ts)
 - [write targets](../src/works/write-target.ts)
 - [room wire](../src/protocol/loro-ws.ts)
+- [file kind](../src/protocol/file-kind.ts)
 - [prose names](../src/protocol/document-filename.ts)
 
 Rules that span consumers and aren't apparent from one of them.
@@ -42,11 +43,15 @@ does not confer permission to run the chat.
   compaction metadata, never in transcript block lifecycle fields.
 - An identity projection never stands in for full DTO validation.
 
-## Document names
+## Document names and file kinds
 
-[`protocol/document-filename.ts`](../src/protocol/document-filename.ts) parses writer names. Identity parsing never depends on
-storage kind, and storage suffix selection receives parsed parts explicitly. Move and copy
-pass the source extension explicitly, never infer it from filetype.
+[`protocol/file-kind.ts`](../src/protocol/file-kind.ts) is the one rule that classifies a new
+file as prose, text, or stored from its address, arrival (`typed`, `upload`, `program`), bytes,
+and sniffed MIME type. [`protocol/document-filename.ts`](../src/protocol/document-filename.ts)
+parses writer names. Callers with an existing node read its stored `filetype` rather than
+guessing from the path. Identity parsing never depends on storage kind, and storage suffix
+selection receives parsed parts explicitly. Move and copy pass the source extension explicitly,
+never infer it from filetype.
 
 ## Addresses and owners
 

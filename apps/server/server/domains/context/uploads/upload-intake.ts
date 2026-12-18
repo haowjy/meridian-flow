@@ -12,6 +12,7 @@ import type {
 import {
   ASSETS_FOLDER,
   classifyFiletype,
+  documentFileTypeFor,
   entrySegment,
   idHex,
   MAX_UPLOAD_BYTES,
@@ -226,20 +227,6 @@ const resultOf = (
   };
 };
 
-function uploadName(
-  upload: Pick<UploadReservation, "filename" | "mimeType">,
-  fileType: Filetype,
-  keptAsFile: boolean,
-) {
-  const { filename, mimeType } = upload;
-  const named = keptAsFile
-    ? { ok: true as const, value: { ...splitExtension(filename), filetype: "binary" as const } }
-    : intakeFilename(filename, fileType, mimeType);
-  return named.ok && classifyFiletype(fileType).kind !== "tracked" && named.value.extension === ""
-    ? { ok: true as const, value: { ...named.value, ...splitExtension(named.value.name) } }
-    : named;
-}
-
 function statusOf(reservation: UploadReservation | null, now: Date): UploadIntakeStatus {
   if (!reservation) return { state: "missing" };
   if (reservation.state === "finalized") {
@@ -294,7 +281,7 @@ export function createUploadIntake(deps: {
         throw new Error("A source upload needs its destination, and a chat upload has none");
       const mimeType = normalizeMime(raw.mimeType);
       const { fileType } = await classifyUpload({ filename, mimeType, bytes: new Uint8Array() });
-      const named = uploadName({ filename, mimeType }, fileType, false);
+      const named = intakeFilename(filename, fileType, mimeType);
       if (!named.ok) return invalidFilename;
       const reserved = await deps.repository.reserve({
         intakeId: raw.intakeId,
@@ -401,13 +388,12 @@ export function createUploadIntake(deps: {
         mimeType,
         sizeBytes,
         storageUrl,
-        keptAsFile,
         text,
         hasPreview,
         imageDimensions,
         previewDimensions,
       } = ingested.value;
-      const parsed = uploadName({ filename: current.filename, mimeType }, fileType, keptAsFile);
+      const parsed = intakeFilename(current.filename, fileType, mimeType);
       if (!parsed.ok) {
         await releaseAll(current);
         return invalidFilename;
@@ -536,7 +522,10 @@ export function createUploadIntake(deps: {
               }
               uploadedSiblingKeys.push(imgObjectKey);
               const preview =
-                classified.fileType === "image"
+                documentFileTypeFor({
+                  filetype: classified.fileType,
+                  mimeType: classified.mimeType,
+                }) === "image"
                   ? await saveImagePreview({
                       objectStore: deps.objectStore,
                       storageUrl: stored.value.storageUrl,
