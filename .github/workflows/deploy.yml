@@ -1,0 +1,390 @@
+name: Deploy
+
+# Staging: gate releases on full CI (`ci.yml`), build each changed image once, push to
+# Fly's registry, deploy staging by digest, and smoke both staging origins.
+# Production: manual dispatch only, promoting digest-pinned images that staging built
+# behind the `production` GitHub environment gate.
+# See docs/deploy/runbook.md for setup.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "**/.context/**"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Environment to deploy"
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+      server_image:
+        description: "Production only: server image ref (registry.fly.io/meridian-flow-server-staging:<release>@sha256:...)"
+        type: string
+        required: false
+      app_image:
+        description: "Production only: app image ref (registry.fly.io/meridian-flow-app-staging:<release>@sha256:...)"
+        type: string
+        required: false
+      deploy_www:
+        description: "Production only: also rebuild and deploy the landing site to Cloudflare Pages from the dispatched commit"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || 'staging' }}
+  # One deploy per environment at a time; a newer push replaces a queued one so latest main deploys.
+  cancel-in-progress: false
+
+env:
+  WRANGLER_VERSION: 4.169.1
+
+jobs:
+  plan:
+    name: plan staging deploy
+    # A repository variable, not the staging environment's: job conditions are evaluated before the environment loads.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') ||
+      (github.event_name == 'push' && vars.STAGING_DEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    outputs:
+      fly_services: ${{ steps.plan.outputs.fly_services }}
+      has_fly: ${{ steps.plan.outputs.has_fly }}
+      www: ${{ steps.plan.outputs.www }}
+      any: ${{ steps.plan.outputs.any }}
+      server_release: ${{ steps.plan.outputs.server_release }}
+      app_release: ${{ steps.plan.outputs.app_release }}
+      www_release: ${{ steps.plan.outputs.www_release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - if: github.event_name != 'workflow_dispatch'
+        run: pnpm install --frozen-lockfile
+      - id: plan
+        name: Select changed services
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          STAGING_WWW_URL: ${{ vars.STAGING_WWW_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            node tools/deploy/plan-deploy.mjs --head "$GITHUB_SHA" --all --github-output "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Probe live origins for app, server and www so a failed deploy (which left the old release
+          # serving) is always retried on the next push.
+          auth=()
+          if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
+            auth=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
+          fi
+          url="${STAGING_URL%/}"
+          www_url="${STAGING_WWW_URL%/}"
+
+          app_base=""
+          server_base=""
+          www_base=""
+          if [[ -n "$url" ]]; then
+            app_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
+            server_base="$(curl --disable --silent --max-time 30 ${auth[@]+"${auth[@]}"} -D - -o /dev/null "${url}/api/models" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' || true)"
+          fi
+          if [[ -n "$www_url" ]]; then
+            www_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} "${www_url}/" | sed -n 's/.*<meta name="meridian-release" content="\([^"]*\)".*/\1/p' | head -n 1 || true)"
+          fi
+
+          node tools/deploy/plan-deploy.mjs \
+            --head "$GITHUB_SHA" \
+            --server-base "$server_base" \
+            --app-base "$app_base" \
+            --www-base "$www_base" \
+            --github-output "$GITHUB_OUTPUT"
+
+  ci:
+    name: ci
+    needs: [plan]
+    if: needs.plan.outputs.any == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  deploy-staging:
+    name: deploy staging ${{ matrix.service }}
+    needs: [plan, ci]
+    if: needs.plan.outputs.has_fly == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.plan.outputs.fly_services) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require the Fly deploy token
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [[ -z "$FLY_API_TOKEN" ]]; then
+            echo "::error title=FLY_API_TOKEN missing::Add a Fly deploy token scoped to the staging apps as the FLY_API_TOKEN secret of the staging GitHub environment."
+            exit 1
+          fi
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+      - uses: docker/setup-buildx-action@v3
+      - id: meta
+        name: Resolve build metadata
+        run: |
+          release="${GITHUB_SHA::12}"
+          case "${{ matrix.service }}" in
+            server)
+              dockerfile="apps/server/Dockerfile"
+              ;;
+            app)
+              dockerfile="apps/app/Dockerfile"
+              ;;
+            *)
+              echo "::error::Unknown Fly service: ${{ matrix.service }}"
+              exit 1
+              ;;
+          esac
+          {
+            echo "release=${release}"
+            echo "dockerfile=${dockerfile}"
+            echo "repo=registry.fly.io/meridian-flow-${{ matrix.service }}-staging"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: registry.fly.io
+          username: x
+          password: ${{ secrets.FLY_API_TOKEN }}
+      - id: build
+        name: Build and push ${{ matrix.service }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ steps.meta.outputs.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.release }}
+          build-args: MERIDIAN_RELEASE=${{ steps.meta.outputs.release }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - name: Deploy ${{ matrix.service }} to staging by digest
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          IMAGE_REF: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.release }}@${{ steps.build.outputs.digest }}
+          RELEASE: ${{ steps.meta.outputs.release }}
+        run: |
+          extra=()
+          # server uses Flycast (private IPv6 only); --no-public-ips prevents flyctl from allocating public IPs on first deploy.
+          if [[ "${{ matrix.service }}" == "server" ]]; then
+            extra+=(--no-public-ips)
+          fi
+          flyctl deploy --config "fly/staging/${{ matrix.service }}.toml" --image "$IMAGE_REF" --ha=false "${extra[@]}" --yes
+          {
+            echo "### Staging image (${{ matrix.service }})"
+            echo "- Release: \`${RELEASE}\`"
+            echo "- Promotion ref: \`${IMAGE_REF}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-staging-www:
+    name: deploy staging www
+    needs: [plan, ci]
+    if: needs.plan.outputs.www == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prerender the landing site
+        env:
+          MERIDIAN_APP_ORIGIN: ${{ vars.STAGING_URL }}
+        run: |
+          : "${MERIDIAN_APP_ORIGIN:?Set STAGING_URL to the staging app origin in the staging GitHub environment}"
+          MERIDIAN_RELEASE="${GITHUB_SHA::12}" pnpm --filter @meridian/www build
+      - name: Upload static files to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.STAGING_PAGES_PROJECT }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret in the staging GitHub environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret in the staging GitHub environment}"
+          : "${PAGES_PROJECT:?Set STAGING_PAGES_PROJECT to the Pages project name in the staging GitHub environment}"
+          pnpm dlx "wrangler@${WRANGLER_VERSION}" pages deploy apps/www/dist/client \
+            --project-name "$PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"
+
+  smoke-staging:
+    name: smoke staging
+    needs: [plan, ci, deploy-staging, deploy-staging-www]
+    if: |
+      always() &&
+      needs.plan.result == 'success' &&
+      needs.ci.result == 'success' &&
+      needs.plan.outputs.any == 'true' &&
+      (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped') &&
+      (needs.deploy-staging-www.result == 'success' || needs.deploy-staging-www.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke check
+        env:
+          SMOKE_URL: ${{ vars.STAGING_URL }}
+          SMOKE_WWW_URL: ${{ vars.STAGING_WWW_URL }}
+          SMOKE_APP_RELEASE: ${{ needs.plan.outputs.app_release }}
+          SMOKE_SERVER_RELEASE: ${{ needs.plan.outputs.server_release }}
+          SMOKE_WWW_RELEASE: ${{ needs.plan.outputs.www_release }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: bash tools/deploy/smoke-check.sh
+
+  deploy-production:
+    name: deploy production
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: validate
+        name: Validate production promotion inputs
+        env:
+          SERVER_IMAGE: ${{ inputs.server_image }}
+          APP_IMAGE: ${{ inputs.app_image }}
+          DEPLOY_WWW: ${{ inputs.deploy_www }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PRODUCTION_PAGES_PROJECT }}
+        run: |
+          : "${PRODUCTION_URL:?Set PRODUCTION_URL in the production GitHub environment}"
+          if [[ "$DEPLOY_WWW" == "true" ]]; then
+            : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret in the production GitHub environment}"
+            : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret in the production GitHub environment}"
+            : "${PAGES_PROJECT:?Set PRODUCTION_PAGES_PROJECT to the Pages project name in the production GitHub environment}"
+          fi
+          if [[ -z "$SERVER_IMAGE" && -z "$APP_IMAGE" && "$DEPLOY_WWW" != "true" ]]; then
+            echo "::error::Provide at least one image ref (server_image, app_image) or set deploy_www=true."
+            exit 1
+          fi
+          check_ref() {
+            local svc="$1" ref="$2"
+            [[ -z "$ref" ]] && return 0
+            if [[ ! "$ref" =~ ^registry\.fly\.io/meridian-flow-${svc}-staging:([0-9a-f]{12})@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::${svc}_image must be a staging promotion ref: registry.fly.io/meridian-flow-${svc}-staging:<12-hex-release>@sha256:<64-hex>"
+              exit 1
+            fi
+            echo "${svc}_release=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          }
+          check_ref server "$SERVER_IMAGE"
+          check_ref app "$APP_IMAGE"
+      - if: inputs.server_image != '' || inputs.app_image != ''
+        uses: superfly/flyctl-actions/setup-flyctl@v1
+      - name: Deploy digest-pinned images to production
+        if: inputs.server_image != '' || inputs.app_image != ''
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          SERVER_IMAGE: ${{ inputs.server_image }}
+          APP_IMAGE: ${{ inputs.app_image }}
+        run: |
+          if [[ -z "$FLY_API_TOKEN" ]]; then
+            echo "::error title=FLY_API_TOKEN missing::Add a Fly org deploy token as the FLY_API_TOKEN secret of the production GitHub environment."
+            exit 1
+          fi
+          # Deploy server first so release_command migrations land before app traffic shifts.
+          if [[ -n "$SERVER_IMAGE" ]]; then
+            flyctl deploy --config fly/production/server.toml --image "$SERVER_IMAGE" --ha=false --no-public-ips --yes
+          fi
+          if [[ -n "$APP_IMAGE" ]]; then
+            flyctl deploy --config fly/production/app.toml --image "$APP_IMAGE" --ha=false --yes
+          fi
+      - name: Verify production origin
+        if: inputs.server_image != '' || inputs.app_image != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECTED_APP_RELEASE: ${{ steps.validate.outputs.app_release }}
+          EXPECTED_SERVER_RELEASE: ${{ steps.validate.outputs.server_release }}
+        run: |
+          url="${PRODUCTION_URL%/}"
+          deadline=$((SECONDS + 120))
+          while true; do
+            app_status="$(curl --disable --silent --max-time 20 -o /dev/null -w '%{http_code}' "${url}/healthz" || true)"
+            app_release="$(curl --disable --silent --max-time 20 "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
+            server_headers="$(curl --disable --silent --max-time 20 -D - -o /dev/null "${url}/api/models" | tr -d '\r' || true)"
+            server_status="$(awk 'NR==1{print $2}' <<<"$server_headers")"
+            server_release="$(awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' <<<"$server_headers")"
+            ws_status="$(curl --disable --silent --http1.1 --max-time 10 -o /dev/null -w '%{http_code}' \
+              -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+              -H "Sec-WebSocket-Key: $(head -c 16 /dev/urandom | base64)" "${url}/ws/loro" || true)"
+
+            ok=1
+            [[ "$app_status" == 200 ]] || ok=0
+            [[ -z "$EXPECTED_APP_RELEASE" || "$app_release" == "$EXPECTED_APP_RELEASE" ]] || ok=0
+            [[ "$server_status" == 401 ]] || ok=0
+            [[ -z "$EXPECTED_SERVER_RELEASE" || "$server_release" == "$EXPECTED_SERVER_RELEASE" ]] || ok=0
+            [[ "$ws_status" == 101 ]] || ok=0
+            if [[ "$ok" == 1 ]]; then
+              echo "Production probe passed: /healthz=200 (release=${app_release}), /api/models=401 (release=${server_release}), /ws/loro=101"
+              break
+            fi
+            if ((SECONDS >= deadline)); then
+              echo "::error::Production probe failed: /healthz=${app_status} (got '${app_release}', want '${EXPECTED_APP_RELEASE:-any}'), /api/models=${server_status} (got '${server_release}', want '${EXPECTED_SERVER_RELEASE:-any}'), /ws/loro=${ws_status}"
+              exit 1
+            fi
+            sleep 5
+          done
+
+  deploy-production-www:
+    name: deploy production www
+    needs: deploy-production
+    if: inputs.deploy_www
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_WWW_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prerender the landing site
+        env:
+          MERIDIAN_APP_ORIGIN: ${{ vars.PRODUCTION_URL }}
+        run: MERIDIAN_RELEASE="${GITHUB_SHA::12}" pnpm --filter @meridian/www build
+      - name: Upload static files to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PRODUCTION_PAGES_PROJECT }}
+        run: |
+          pnpm dlx "wrangler@${WRANGLER_VERSION}" pages deploy apps/www/dist/client \
+            --project-name "$PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"

@@ -20,7 +20,7 @@ import {
 import { createdAt, idColumn, updatedAt } from "./_shared";
 import { users } from "./users";
 
-// API keys are AES-256-GCM ciphertext under a domain-separated subkey of MCP_TOKEN_KEY and never returned to the app.
+// API keys are AES-256-GCM ciphertext under a domain-separated subkey of SECRETS_SEALING_KEY and never returned to the app.
 export const providerCredentials = pgTable(
   "provider_credentials",
   {

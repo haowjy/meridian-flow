@@ -1,7 +1,7 @@
 # CI checks
 
 [CI](../../.github/workflows/ci.yml) runs as the release gate when
-[Deploy Staging](../../.github/workflows/deploy-staging.yml) calls it via
+[Deploy](../../.github/workflows/deploy.yml) calls it via
 `workflow_call` (whenever at least one service needs deploying), and on manual
 `workflow_dispatch`. Its five parallel quality jobs are:
 

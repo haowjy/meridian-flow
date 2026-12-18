@@ -330,7 +330,6 @@ import {
   resolveFlowMcpOAuthConfig,
 } from "./mcp-server/flow-mcp-server.js";
 import { createFlowMcpTokens } from "./mcp-server/token.js";
-import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
 import { createWorkerBashRunner } from "./model-tools/mini-bash-runner.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
@@ -339,6 +338,7 @@ import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
 import { createSandboxFromEnv } from "./sandbox/create-from-env.js";
+import { resolveSecretsSealingKey } from "./secrets-sealing-key.js";
 import { APP_DRAIN_DEADLINE_MS } from "./shutdown-deadlines.js";
 import { createWebContent } from "./web/content.js";
 import { createWebFromEnv } from "./web/create-from-env.js";
@@ -652,7 +652,7 @@ export async function createProductionApp(input: {
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
-  const mcpTokenKey = resolveMcpTokenKey(environment);
+  const secretsSealingKey = resolveSecretsSealingKey(environment);
   const mcpClient = createProcessMcpClient((event) => {
     if (event.type !== "stderr")
       emitEvent(eventSink, {
@@ -681,7 +681,7 @@ export async function createProductionApp(input: {
         });
       return reason;
     },
-    cipher: createTokenCipher(mcpTokenKey),
+    cipher: createTokenCipher(secretsSealingKey),
     sessionKey: (row) => sessionKey(row.accountId, row.id, row.settingsVersion),
     statusChanged: (row) =>
       projectWakeHub.publishToUser(row.accountId, (projectId) => ({
@@ -717,7 +717,7 @@ export async function createProductionApp(input: {
     : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined;
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
-    cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
+    cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "provider-credentials:v1")),
     backgroundTasks,
     baseUrls: anthropicBaseUrl ? { anthropic: anthropicBaseUrl } : undefined,
     onApiKeyActivated: (userId) => wakeCreditBlockedForUser?.(userId),
@@ -1174,7 +1174,7 @@ export async function createProductionApp(input: {
     toolRegistry,
     commands: commandResolver,
   });
-  const flowMcpTokens = createFlowMcpTokens(mcpTokenKey);
+  const flowMcpTokens = createFlowMcpTokens(secretsSealingKey);
   const modelMaker: ModelMaker = (id) => (id ? registeredModels.get(id)?.maker : undefined);
   const sandbox = createSandboxFromEnv(environment, {
     eventSink,

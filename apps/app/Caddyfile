@@ -10,13 +10,13 @@
 	}
 }
 
-:{$PORT:8080} {
-	# Cloudflare adds X-Meridian-Origin-Auth (a Transform Rule); a request without it did not come through Cloudflare
-	# and Access. Railway's edge routes by hostname, so the custom domain is reachable around Cloudflare: this lock is
-	# the only thing that holds Access in place, and it fails closed.
+:{$INGRESS_PORT:8080} {
+	# Cloudflare adds X-Meridian-Origin-Auth (a Transform Rule); a request without it did not come through Cloudflare.
+	# Fly.io keeps *.fly.dev reachable whenever an app has public IPs, so this lock is what holds Cloudflare (and
+	# Access on staging) in front, and it fails closed.
 	@unlocked expression `{env.INGRESS_ORIGIN_SECRET} == ""`
 	handle @unlocked {
-		respond "INGRESS_ORIGIN_SECRET is not set on the ingress service" 503
+		respond "INGRESS_ORIGIN_SECRET is not set on the app service" 503
 	}
 
 	@bypassed not header X-Meridian-Origin-Auth {env.INGRESS_ORIGIN_SECRET}
@@ -27,15 +27,15 @@
 	# The app owns these API paths; apps/app/src/server/ingress-routes.test.ts keeps the list in step with the app
 	@app_api path /api/auth/callback
 	handle @app_api {
-		import upstream {env.APP_UPSTREAM}
+		import upstream 127.0.0.1:{$PORT:3000}
 	}
 
 	@server path /api/* /ws/* /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/*
 	handle @server {
-		import upstream {env.SERVER_UPSTREAM}
+		import upstream {$MERIDIAN_API_ORIGIN}
 	}
 
 	handle {
-		import upstream {env.APP_UPSTREAM}
+		import upstream 127.0.0.1:{$PORT:3000}
 	}
 }

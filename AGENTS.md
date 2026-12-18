@@ -159,7 +159,7 @@ PR body is reread against the final diff with evidence from that commit. Changes
 to prompt text that DB tests pin, or to the boot path also run `pnpm test:db`, `pnpm test:probes`
 and the relevant `pnpm smoke:*` command; `pnpm check` covers only the unit and DB tests related to
 the change (`CHECK_FULL=1 pnpm check` runs both full suites). Full CI runs as the release gate in
-`Deploy Staging` (`workflow_call`) before deploying and on manual dispatch when the full net is
+`Deploy` (`workflow_call`) before deploying staging and on manual dispatch when the full net is
 wanted on a branch.
 
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,

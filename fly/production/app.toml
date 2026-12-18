@@ -1,0 +1,31 @@
+app = "meridian-flow-app"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "15s"
+
+[env]
+  APP_ENV = "production"
+  HOST = "127.0.0.1"
+  PORT = "3000"
+  INGRESS_PORT = "8080"
+  MERIDIAN_API_ORIGIN = "http://meridian-flow-server.flycast"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+# TCP check rather than HTTP: Caddy rejects any request without X-Meridian-Origin-Auth with 403,
+# and the app entrypoint only starts Caddy once the local Node app accepts connections.
+[checks.ingress]
+  type = "tcp"
+  port = 8080
+  interval = "15s"
+  timeout = "5s"
+  grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
