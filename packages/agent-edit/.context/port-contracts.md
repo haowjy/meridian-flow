@@ -44,8 +44,7 @@ labels. Draft Changes uses the latest recorded labels without replacing them;
 selectors still use the frozen labels for this response. Label deleted
 blocks with the prior cut and credit full but not clipped neighbors as seen.
 
-Keep a renderer under each stable name used by saved results. The legacy
-hashline view can replay saved results; it cannot resolve a fresh call.
+Keep a renderer under each stable name used by saved results.
 
 ## `DocumentLinksPort`
 

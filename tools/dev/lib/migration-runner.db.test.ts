@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,10 +7,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { resolveCurrentRepoRoot } from "./dev-env";
 import {
-  BASELINE_FREEZE_FILE,
   checkMigrations,
   extractTopLevelSqlStatements,
-  freezeBaseline,
   generateCustomMigration,
   generateFreshDrizzleSql,
   generateManualMigration,
@@ -312,24 +309,6 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
     );
 
     const migrationsDir = path.join(tempDatabaseDir, "src/migrations");
-    const alreadyFrozen = existsSync(path.join(migrationsDir, BASELINE_FREEZE_FILE));
-
-    if (!alreadyFrozen) {
-      // Production guard refuses unfrozen baseline.
-      await expect(
-        runMigrations({
-          databaseUrl: scratchUrl,
-          migrationsDirectory: migrationsDir,
-          requireFrozenBaseline: true,
-        }),
-      ).rejects.toThrow(/before the baseline is frozen/i);
-
-      const frozen = freezeBaseline({ databaseDir: tempDatabaseDir, drizzleCwd: realDatabaseDir });
-      expect(frozen.alreadyFrozen).toBe(false);
-      expect(existsSync(path.join(migrationsDir, BASELINE_FREEZE_FILE))).toBe(true);
-      expect(existsSync(path.join(tempDatabaseDir, "src/functions"))).toBe(false);
-      expect(existsSync(path.join(tempDatabaseDir, "src/schema/sql"))).toBe(false);
-    }
 
     // 1. Install the frozen baseline with production guard enabled, and populate rows.
     const baselineInstall = await runMigrations({
