@@ -59,7 +59,7 @@ export function addressTitle(uri: string | null | undefined): string | null {
   return at ? documentTitleAt(at) : titleFromPath(uri);
 }
 
-export function titleFromPath(path: string): string | null {
+function titleFromPath(path: string): string | null {
   const segment = path.split("/").filter(Boolean).at(-1);
   return segment ? canonicalLeaf(readSegment(segment).name) : null;
 }

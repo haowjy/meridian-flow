@@ -1,10 +1,5 @@
 import { t } from "@lingui/core/macro";
-import {
-  addressTitle,
-  documentTitleAt,
-  splitDocumentHrefSuffix,
-  titleFromPath,
-} from "@meridian/contracts";
+import { addressTitle, documentTitleAt, splitDocumentHrefSuffix } from "@meridian/contracts";
 import {
   type Address,
   parseToolAddress,
@@ -80,9 +75,7 @@ export function locationDisplayName(location: DisplayLocation | null | undefined
     : location.scheme
       ? sourceAddress(location.scheme, location.path)
       : null;
-  return (
-    (address ? documentTitleAt(address) : titleFromPath(location.path)) ?? t`Untitled document`
-  );
+  return (address ? documentTitleAt(address) : addressTitle(location.path)) ?? t`Untitled document`;
 }
 
 export function documentDisplayName(uriOrPath: string): string {
