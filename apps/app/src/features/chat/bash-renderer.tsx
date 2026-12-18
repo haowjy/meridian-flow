@@ -20,6 +20,7 @@ import { CommandTitle } from "./CommandTitle";
 import { commandDescriptor, descriptorFor, toolActivityPhrase } from "./command-descriptor";
 import { DocumentName } from "./DocumentName";
 import { describeModelMove } from "./document-display-name";
+import { useOwnerNames } from "./owner-names";
 import { failureText } from "./tool-failure";
 import type { ToolRenderer } from "./tool-renderers";
 
@@ -190,6 +191,7 @@ function FileChangeIcon({ file }: { file: BashFileChange }) {
 }
 
 function BashFileRow({ file }: { file: BashFileChange }) {
+  const names = useOwnerNames();
   const rowClass = "flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-sm";
   if (file.failed) {
     return (
@@ -233,7 +235,7 @@ function BashFileRow({ file }: { file: BashFileChange }) {
           </span>
           <DocumentName
             path={file.path}
-            name={describeModelMove(file.from ?? file.path, file.path).place}
+            name={describeModelMove(file.from ?? file.path, file.path, names).place}
           />
         </>
       ) : (

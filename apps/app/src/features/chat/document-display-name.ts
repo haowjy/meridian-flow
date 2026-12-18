@@ -14,13 +14,17 @@ import {
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import { humanizeSkillSlug, skillFile } from "@meridian/thread-client";
-import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
+import { areaOf, mountLabel, schemeLabel } from "@/features/project/context/context-schemes";
 
 type DisplayOwner = ScratchOwner | { kind: "lineage"; rootThreadRef: string };
 
 export type OwnerNames = (
-  owner: DisplayOwner | { kind: "work-id"; workId: string },
+  owner: DisplayOwner | { kind: "work-id"; workId: string } | { kind: "mount"; alias: string },
 ) => string | null;
+
+function mountDisplayLabel(alias: string, names: OwnerNames): string {
+  return names({ kind: "mount", alias }) ?? mountLabel(alias) ?? alias;
+}
 
 export const noOwnerNames: OwnerNames = () => null;
 
@@ -113,7 +117,10 @@ function describeMove(
   names: OwnerNames = noOwnerNames,
 ): { kind: "rename" | "move" | "reorder"; place: string } {
   const path = `${folderOf(destination.path)}${name}`;
-  const mounted = destination.mount?.kind === "mount" ? `${destination.mount.alias}/${path}` : null;
+  const mounted =
+    destination.mount?.kind === "mount"
+      ? `${mountDisplayLabel(destination.mount.alias, names)}/${path}`
+      : null;
   const otherArea =
     destination.scheme !== null &&
     (source.scheme !== destination.scheme ||
@@ -139,7 +146,7 @@ export function writeDestinationName(
   const { scheme, owner, path, mount } = parseContextLocation(uri);
   const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
   const fullPath = `${folderOf(path.replace(/\/+$/, ""))}${name}`;
-  if (mount?.kind === "mount") return `${mount.alias}/${fullPath}`;
+  if (mount?.kind === "mount") return `${mountDisplayLabel(mount.alias, names)}/${fullPath}`;
   if (
     scheme === "home" ||
     (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)
