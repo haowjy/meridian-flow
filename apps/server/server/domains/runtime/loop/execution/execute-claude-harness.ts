@@ -114,7 +114,6 @@ function claudePlanZeroCost(provider: string, model: string): ComputedModelCost 
 }
 
 const CLAUDE_CLI_CONFIG_DIR = "/cli-config";
-const EMPTY_BYTES = new Uint8Array(0);
 const claudeSandboxSessions = new WeakMap<Sandbox, Set<string>>();
 
 export async function hasClaudeSandboxSession(
@@ -125,6 +124,29 @@ export async function hasClaudeSandboxSession(
   const sandbox = sandboxHost.peekSandbox(writerId);
   if (!sandbox || !claudeSandboxSessions.get(sandbox)?.has(sessionId)) return false;
   return (await sandbox.exitCode()) === null;
+}
+
+// mkdir instead of marker files: the chat's space/ is synced to the writer's Space by sandbox bash.
+async function ensureClaudeSandboxDirs(
+  lease: ChatLease,
+  dirs: readonly string[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const quoted = dirs.map((dir) => `'${lease.resolveExecPath(dir).replace(/'/g, "'\\''")}'`);
+  let exitCode = 1;
+  let stderr = "";
+  for await (const chunk of lease.sandbox.exec(
+    { command: `mkdir -p -- ${quoted.join(" ")}`, timeoutSeconds: 15 },
+    signal,
+  )) {
+    if (chunk.type === "stderr") stderr += chunk.data;
+    else if (chunk.type === "exit") exitCode = chunk.code;
+  }
+  if (exitCode !== 0) {
+    throw new Error(
+      `Preparing Claude sandbox directories failed (exit ${exitCode}): ${stderr.trim()}`,
+    );
+  }
 }
 
 function recordClaudeSandboxSession(sandbox: Sandbox, sessionId: string): void {
@@ -284,13 +306,11 @@ export async function executeClaudeHarness(
           new TextEncoder().encode(JSON.stringify(mcpConfig)),
           input.signal,
         ),
-        acquired.sandbox.writeFile(
-          `${acquired.workspaceSandboxPath}/.keep`,
-          EMPTY_BYTES,
+        ensureClaudeSandboxDirs(
+          acquired,
+          [acquired.workspaceSandboxPath, mountHomeSandbox, CLAUDE_CLI_CONFIG_DIR],
           input.signal,
         ),
-        acquired.sandbox.writeFile(`${mountHomeSandbox}/.keep`, EMPTY_BYTES, input.signal),
-        acquired.sandbox.writeFile(`${CLAUDE_CLI_CONFIG_DIR}/.keep`, EMPTY_BYTES, input.signal),
       ]);
       return {
         lease: acquired,
