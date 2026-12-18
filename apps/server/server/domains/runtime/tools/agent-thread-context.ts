@@ -3,7 +3,6 @@ import {
   GENERIC_SUBAGENT_SLUG,
   projectToolPolicy,
   type ResolvedAgentConfiguration,
-  type ToolPolicy,
 } from "@meridian/contracts/agents";
 import type { McpConnectionGrant } from "@meridian/contracts/mcp";
 import type { PromptBakeAgent, Thread } from "@meridian/contracts/threads";
