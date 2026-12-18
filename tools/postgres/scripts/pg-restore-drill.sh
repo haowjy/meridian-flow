@@ -2,8 +2,8 @@
 # Weekly restore drill: fetches the LATEST base backup into a scratch dir on the data
 # volume, replays archived WAL up to a marker written to live WAL at the start of the
 # run, starts a throwaway Postgres on another port (private Unix socket,
-# archive_mode=off), compares core table row counts, deletes the scratch dir whatever
-# happens, and writes the drill heartbeat to R2.
+# archive_mode=off), compares core table row counts and the sealing key check value,
+# deletes the scratch dir whatever happens, and writes the drill heartbeat to R2.
 set -euo pipefail
 
 # shellcheck source=/usr/local/lib/meridian-pg/env.sh
@@ -165,6 +165,25 @@ for t in "${tables_to_check[@]}"; do
   summary_parts+=("${t}=${restored_count}/${live_counts[$t]}")
 done
 
-summary="drill ok at ${target_lsn} (restored/live: ${summary_parts[*]})"
+# The restore must carry the sealing key check value live holds, or no saved key can be matched
+# to it; the key itself never comes onto this machine (the operator proves it: RESTORE.md).
+read_key_check() {
+  if [ "$("$1" "SELECT to_regclass('public.secrets_sealing_key_check') IS NOT NULL")" = "t" ]; then
+    "$1" "SELECT check_value FROM public.secrets_sealing_key_check"
+  fi
+}
+live_key_check="$(read_key_check live_psql)"
+if [ -z "$live_key_check" ]; then
+  fail_drill "live database has no sealing key check value; start the server against it once to store one"
+fi
+restored_key_check="$(read_key_check drill_psql)"
+if [ -z "$restored_key_check" ]; then
+  fail_drill "restored database has no sealing key check value"
+fi
+if [ "$restored_key_check" != "$live_key_check" ]; then
+  fail_drill "restored sealing key check value differs from live"
+fi
+
+summary="drill ok at ${target_lsn} (restored/live: ${summary_parts[*]}; sealing key check matches live)"
 echo "[pg-restore-drill] $summary"
 write_heartbeat drill ok "$summary"

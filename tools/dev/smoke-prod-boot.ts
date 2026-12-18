@@ -151,6 +151,13 @@ async function main(): Promise<void> {
   const objectStoreDir = mkdtempSync(path.join(tmpdir(), "prod-boot-objects-"));
   await ensureDatabaseForUrl(databaseUrl.toString());
   try {
+    // Fly's release step migrates before a server boots, and boot reads the schema.
+    const migrate = spawn("node", ["--import", "tsx", "packages/database/src/deploy-migrate.ts"], {
+      cwd: repoRoot,
+      env: { ...process.env, DATABASE_URL: databaseUrl.toString(), APP_ENV: "production" },
+      stdio: "inherit",
+    });
+    await waitForSuccess(migrate, "release-step migration");
     await runAppBootSmoke({
       command: "pnpm",
       args: ["--filter", "@meridian/server", "start"],

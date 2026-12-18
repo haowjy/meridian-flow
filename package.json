@@ -45,6 +45,7 @@
     "check:migrations": "node --import tsx tools/dev/check-migrations.ts",
     "check:db": "node --import tsx tools/dev/check-db-gate.ts",
     "dev:db:drop": "node --import tsx tools/dev/drop-db.ts",
+    "sealing-key:check": "node --import tsx apps/server/scripts/check-sealing-key.ts",
     "smoke:prod-boot": "node --import tsx tools/dev/smoke-prod-boot.ts",
     "dev:gc-dbs": "node --import tsx tools/dev/gc-dbs.ts",
     "dev:stacks": "node tools/dev/dev-stacks.ts",

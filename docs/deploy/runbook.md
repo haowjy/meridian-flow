@@ -183,6 +183,28 @@ tokens, own provider API keys (via a derived subkey), and Flow MCP bearer tokens
 rotating it makes every stored API key and MCP token unreadable, forcing every writer to re-enter
 their keys and reconnect MCP.
 
+The first server boot against a database stores a **key check value** in it
+(`secrets_sealing_key_check`: an HMAC of a fixed label under the key, which does not reveal the
+key). Every later boot compares the running key with it; with `NODE_ENV=production` a different
+key fails startup with `SECRETS_SEALING_KEY does not belong to this database`, so a deploy with a
+wrong key never serves and Fly keeps the previous machine. Never delete that row to get past the
+error: set the key saved for this database. The weekly restore drill checks the restored database
+carries the same value as live; the saved copy of the key is proven by hand, after setting the
+secret and every few months, against the live database:
+
+```bash
+fly proxy 15432:5432 -a meridian-flow-db<suffix>     # in another terminal
+read -rs SAVED_KEY                                    # paste the password-manager copy
+SECRETS_SEALING_KEY="$SAVED_KEY" \
+  DATABASE_URL="postgresql://postgres:<POSTGRES_PASSWORD>@localhost:15432/meridian" \
+  pnpm sealing-key:check                              # prints match or mismatch, never the key
+unset SAVED_KEY
+```
+
+Rotation is not supported. Rotating would need every sealed value (`provider_credentials`, MCP
+connection tokens, Flow MCP bearer tokens) opened with the old key and resealed under the new one,
+and the check value replaced, in one transaction, then the new key deployed and saved.
+
 | Secret | Value / notes |
 |---|---|
 | `DATABASE_URL` | `postgresql://postgres:<POSTGRES_PASSWORD>@meridian-flow-db<suffix>.internal:5432/meridian` (direct over 6PN, never a pooler) |

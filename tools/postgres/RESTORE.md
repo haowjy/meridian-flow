@@ -170,12 +170,26 @@ exit
    fly volumes list -a <DB_APP>
    # after 24h: fly volumes destroy <OLD_VOL_ID> -a <DB_APP>
    ```
-4. Take a fresh base backup on the new timeline right away and verify archiving health:
+4. Prove the saved `SECRETS_SEALING_KEY` (the password-manager copy) belongs to the restored
+   database before any server starts on it. From a checkout of the repository:
+   ```bash
+   fly proxy 15432:5432 -a <DB_APP>                    # in another terminal
+   read -rs SAVED_KEY                                  # paste the saved key
+   SECRETS_SEALING_KEY="$SAVED_KEY" \
+     DATABASE_URL="postgresql://postgres:<POSTGRES_PASSWORD>@localhost:15432/<POSTGRES_DB>" \
+     pnpm sealing-key:check
+   unset SAVED_KEY
+   ```
+   `match` means writers' saved API keys and MCP tokens will open. On `mismatch`, find the key
+   this database was sealed with before scaling up: the server refuses to start with any other
+   key (`SECRETS_SEALING_KEY does not belong to this database`). If the server app's Fly secret
+   is not the saved key, set it now (`fly secrets set SECRETS_SEALING_KEY=... -a <SERVER_APP> --stage`).
+5. Take a fresh base backup on the new timeline right away and verify archiving health:
    ```bash
    fly ssh console -a <DB_APP> -C "pg-backup"
    fly ssh console -a <DB_APP> -C "pg-archive-check"
    ```
-5. Scale the server back up and check `/healthz`:
+6. Scale the server back up and check `/healthz`:
    ```bash
    fly scale count 1 -a <SERVER_APP>
    fly logs -a <SERVER_APP> --no-tail
@@ -201,5 +215,5 @@ fly volumes create <VOLUME_NAME> -a <DB_APP> \
   --snapshot-id <SNAPSHOT_ID> --yes
 
 # 4. Cut over to the new volume as in step 6 (VOL_ID = the new volume ID),
-#    verify data, push a fresh base backup (`pg-backup`), then scale server back to 1.
+#    prove the saved key and push a fresh base backup as in steps 6.4-6.5, then scale server back to 1.
 ```
