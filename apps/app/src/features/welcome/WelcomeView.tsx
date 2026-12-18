@@ -268,7 +268,7 @@ export function WelcomeView() {
               state.stage === "idea" ? (
                 <Composer
                   externalChange={restoredComposerDraft ?? undefined}
-                  placeholder={t`Your idea, your style, where you're stuck…`}
+                  placeholder={t`A line or a page…`}
                   ariaLabel={t`Tell Meridian about your story`}
                   allowEmptySubmit
                   submitLabel={t`Start`}
