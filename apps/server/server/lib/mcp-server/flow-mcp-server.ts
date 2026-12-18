@@ -7,7 +7,6 @@ import {
   Server,
 } from "@modelcontextprotocol/server";
 import type { ConnectedAppStore } from "../../domains/mcp/index.js";
-import type { NoticePort } from "../../domains/notices/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import type {
@@ -60,7 +59,6 @@ export interface FlowMcpServerDeps {
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
-  notices: Pick<NoticePort, "peek" | "consume">;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
   toolRegistry: ToolRegistry;
@@ -119,7 +117,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     blocks: deps.blocks,
     documentEvidence: deps.documentEvidence,
     workContext: deps.workContext,
-    notices: deps.notices,
     toolExecutor: deps.toolExecutor,
     delivery: deps.delivery,
     eventSink: deps.eventSink,

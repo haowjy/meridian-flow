@@ -413,7 +413,7 @@ export function createDrizzleThreadRepository(
             isNull(schema.threads.deletedAt),
             isNull(schema.projects.deletedAt),
             visibleMcpChangeLogSql({
-              turnCount: schema.threads.turnCount,
+              activeLeafTurnId: schema.threads.activeLeafTurnId,
               metadata: schema.threads.metadata,
             }),
             chatVisibleToSql(schema.projects.id, userId, {
@@ -438,7 +438,7 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.kind, "primary"),
             isNull(schema.threads.deletedAt),
             visibleMcpChangeLogSql({
-              turnCount: schema.threads.turnCount,
+              activeLeafTurnId: schema.threads.activeLeafTurnId,
               metadata: schema.threads.metadata,
             }),
             isNull(schema.projects.deletedAt),

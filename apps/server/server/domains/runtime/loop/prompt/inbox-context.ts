@@ -302,6 +302,39 @@ export function inboxMessageText(message: InboxMessage): string {
   }
 }
 
+export function clientDeliveryText(
+  batch: readonly InboxMessage[],
+  notices: readonly Notice[],
+): string {
+  const sections = batch
+    .filter((message) => message.intent === "message")
+    .map((message) => `${senderLine(message)}\n${inboxMessageText(message)}`);
+  const noticeText = formatNotices([
+    ...notices,
+    ...batch.filter((message) => message.intent === "notice").map(inboxMessageNotice),
+  ]).trim();
+  if (noticeText) sections.push(noticeText);
+  return sections.join("\n\n");
+}
+
+function senderLine(message: InboxMessage): string {
+  const provenance = message.provenance;
+  switch (provenance.kind) {
+    case "writer":
+      return "Message from the writer:";
+    case "agent": {
+      const ref = provenance.sender?.ref;
+      const title = provenance.sender?.title?.trim();
+      if (!ref) return title ? `Message from ${title}:` : "Message from another chat:";
+      return title ? `Message from ${ref} (${title}):` : `Message from ${ref}:`;
+    }
+    case "child":
+      return `From subagent ${provenance.handle} (${provenance.agentName}):`;
+    case "system":
+      return `Update from ${provenance.source}:`;
+  }
+}
+
 function inboxMessageNotice(message: InboxMessage): Notice {
   return {
     id: message.seq,

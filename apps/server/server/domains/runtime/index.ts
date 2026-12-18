@@ -124,7 +124,6 @@ export {
   type PrefixCacheStateRequest,
   type PrefixCacheStateServiceDeps,
 } from "./loop/prefix-cache-state.js";
-export { formatNotices } from "./loop/prompt/context-builder.js";
 export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/prompt/media-context.js";
 export { linkExpirySeconds } from "./loop/prompt/media-link-window.js";
 export type { ReferenceReader } from "./loop/prompt/reference-context.js";

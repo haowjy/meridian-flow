@@ -97,12 +97,12 @@ export function clientRunChatSql(metadata: SQLWrapper): SQL<boolean> {
 }
 
 export function visibleMcpChangeLogSql(
-  columns: { turnCount: SQLWrapper; metadata: SQLWrapper } | SQL = sql`t`,
+  columns: { activeLeafTurnId: SQLWrapper; metadata: SQLWrapper } | SQL = sql`t`,
 ): SQL {
-  if ("turnCount" in columns) {
-    return sql`(${columns.turnCount} > 0 OR NOT ${clientRunChatSql(columns.metadata)})`;
+  if ("activeLeafTurnId" in columns) {
+    return sql`(${columns.activeLeafTurnId} IS NOT NULL OR NOT ${clientRunChatSql(columns.metadata)})`;
   }
-  return sql`(${columns}.turn_count > 0 OR NOT ${clientRunChatSql(sql`${columns}.metadata`)})`;
+  return sql`(${columns}.active_leaf_turn_id IS NOT NULL OR NOT ${clientRunChatSql(sql`${columns}.metadata`)})`;
 }
 
 export function exactUtcTimestampSql(value: SQL): SQL<string> {
