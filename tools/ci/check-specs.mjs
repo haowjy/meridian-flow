@@ -3,7 +3,7 @@ import { discoverSpecs } from "./lib/spec-manifests.mjs";
 import { computeSpecFingerprints, diskReader, runSpecChecks } from "./lib/specs.mjs";
 
 const args = process.argv.slice(2);
-// In CI (`Deploy Staging` on `main` has an empty diff vs `origin/main`), always run Quint models.
+// In CI (the `Deploy` workflow on `main` has an empty diff vs `origin/main`), always run Quint models.
 const runAllModels = args.includes("--all") || process.env.CI === "true";
 const rootDir = process.cwd();
 const specs = discoverSpecs(rootDir);

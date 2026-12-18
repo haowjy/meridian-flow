@@ -1,6 +1,6 @@
 name: CI
 
-# Full CI: called by Deploy Staging (`workflow_call`) as the release gate, and
+# Full CI: called by Deploy (`workflow_call`) as the staging release gate, and
 # available on manual dispatch (`workflow_dispatch`) when the full DB, probe and
 # boot net is wanted on a branch. The local gate is the default for PRs (`pnpm check`).
 on:

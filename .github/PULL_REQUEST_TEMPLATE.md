@@ -134,7 +134,7 @@
      - Not exercised: what you didn't run, and why.
      - Gates: the commands, in one line. `pnpm check` runs all checks concurrently (including `pnpm check:atlas`, `pnpm check:context`, `pnpm check:specs`, and `pnpm check:pr-body`) and selects unit and DB tests by change (`CHECK_FULL=1` for full suites).
        When a diff changes a symbol covered by a `*.spec.json`, include a `Spec <name>: <why it still holds>` line.
-       Full CI gates `Deploy Staging` and can be dispatched manually.
+       Full CI gates `Deploy` and can be dispatched manually.
        Name `pnpm test:db`, `pnpm test:probes`, smoke commands, and any manual CI dispatch when needed.
        List probes run separately on an owned mock stack. -->
 

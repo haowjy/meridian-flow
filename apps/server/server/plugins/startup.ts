@@ -3,6 +3,7 @@ import { definePlugin } from "nitro";
 import { emitEvent, unknownToEventPayload } from "../domains/observability";
 import { getApp } from "../lib/app";
 import { validateAuthConfiguration } from "../lib/auth";
+import { getDb } from "../lib/db";
 import { createEventSinkFromEnv } from "../lib/event-sink-factory";
 import { getOrBindProcessObservability } from "../lib/observability";
 import { installOutboundHttp1 } from "../lib/outbound-http1";
@@ -12,6 +13,7 @@ import {
   isProcessStopping,
   stopProcess,
 } from "../lib/process-shutdown";
+import { claimSecretsSealingKey, resolveSecretsSealingKey } from "../lib/secrets-sealing-key";
 import { assertApiStartupGuards } from "../lib/startup-guards";
 import { installTestHookController } from "../shared/test-hook-controller";
 
@@ -23,6 +25,14 @@ installTestHookController();
 
 async function boot() {
   const { warnings, replicaCount, durableEventBackend } = await assertApiStartupGuards();
+  if (
+    (await claimSecretsSealingKey(getDb(), resolveSecretsSealingKey(process.env))) === "mismatched"
+  ) {
+    const message =
+      "SECRETS_SEALING_KEY does not belong to this database: the stored key check value was written under a different key, so its API keys and MCP tokens would not open. Set the key saved for this database (see docs/deploy/runbook.md).";
+    if (process.env.NODE_ENV === "production") throw new Error(message);
+    warnings.push(message);
+  }
   for (const warning of warnings) {
     emitEvent(eventSink, {
       level: "warn",
