@@ -47,6 +47,7 @@ export function createPushStreams(deps: {
 
   async function serve(request: PushStreamRequest): Promise<Record<string, unknown>> {
     const meta = { [SUBSCRIPTION_ID_META]: request.subscriptionId };
+    if (request.signal.aborted) return { resultType: "complete", _meta: meta };
     const heartbeatMs =
       typeof request.heartbeatMs === "number" && Number.isFinite(request.heartbeatMs)
         ? Math.min(MAX_HEARTBEAT_MS, Math.max(MIN_HEARTBEAT_MS, request.heartbeatMs))
@@ -57,6 +58,7 @@ export function createPushStreams(deps: {
     // Rings and heartbeats run one at a time, so a seq is sent once per stream.
     let queue = Promise.resolve();
     let ended = false;
+    let heartbeat: ReturnType<typeof setTimeout> | undefined;
     let finish: () => void = () => {};
     const finished = new Promise<void>((resolve) => {
       finish = resolve;
@@ -65,7 +67,8 @@ export function createPushStreams(deps: {
     const end = () => {
       if (ended) return;
       ended = true;
-      clearInterval(heartbeat);
+      if (heartbeat) clearTimeout(heartbeat);
+      heartbeat = undefined;
       request.signal.removeEventListener("abort", end);
       streams.get(request.threadId)?.delete(stream);
       if (streams.get(request.threadId)?.size === 0) streams.delete(request.threadId);
@@ -75,7 +78,7 @@ export function createPushStreams(deps: {
       queue = queue
         .then(() => (ended ? undefined : work()))
         .catch((error) => {
-          if (!request.signal.aborted)
+          if (!ended && !request.signal.aborted)
             emitEvent(deps.eventSink, {
               level: "warn",
               source: "mcp.events",
@@ -97,9 +100,12 @@ export function createPushStreams(deps: {
       end,
     };
     // Each heartbeat also re-reads the inbox, so a ring lost between processes arrives within one
-    // interval, and re-checks the grant, so a disconnect ends the stream.
-    const heartbeat = setInterval(
-      () =>
+    // interval, and re-checks the grant, so a disconnect ends the stream. Re-armed after each
+    // heartbeat finishes so a slow DB or SSE write cannot queue unbounded ticks.
+    const scheduleHeartbeat = () => {
+      if (ended) return;
+      heartbeat = setTimeout(() => {
+        heartbeat = undefined;
         step(async () => {
           if (!(await request.grantActive())) {
             await send("terminated", {
@@ -110,12 +116,12 @@ export function createPushStreams(deps: {
           }
           await ringNow();
           await send("heartbeat", { cursor: String(rungThrough) });
-        }),
-      heartbeatMs,
-    );
-    heartbeat.unref?.();
-    if (request.signal.aborted) end();
-    else request.signal.addEventListener("abort", end);
+          scheduleHeartbeat();
+        });
+      }, heartbeatMs);
+      heartbeat.unref?.();
+    };
+    request.signal.addEventListener("abort", end);
 
     let threadStreams = streams.get(request.threadId);
     if (!threadStreams) {
@@ -126,6 +132,7 @@ export function createPushStreams(deps: {
     // A new or reconnected stream rings for everything still waiting past its cursor.
     step(() => send("active", { cursor: String(rungThrough), truncated: false, heartbeatMs }));
     stream.ring();
+    scheduleHeartbeat();
 
     await finished;
     return { resultType: "complete", _meta: meta };
