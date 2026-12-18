@@ -13,7 +13,6 @@ import {
   higherLevel,
   lowerLevel,
   type Principal,
-  type SkillFacts,
 } from "./types.js";
 
 export function placeAccess(facts: FileFacts, canDraft = true): AiAccess {
@@ -133,12 +132,4 @@ function agentTerms(chain: AgentChain, facts: FileFacts, canDraft: boolean): Ter
   if (placeAccess(facts, canDraft) === "deny")
     terms.push({ cap: "read", limit: "ai_access_denied" });
   return terms;
-}
-
-export function skillLevel(facts: SkillFacts, skill: string): FileAccessLevel {
-  const visible =
-    facts.load.includes(skill) ||
-    facts.invoked.includes(skill) ||
-    facts.available.some((entry) => entry.slug === skill && entry.modelInvocable);
-  return visible ? "read" : "none";
 }

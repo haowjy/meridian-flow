@@ -1,15 +1,15 @@
 import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import type { RetainedSkillReference } from "@meridian/contracts/agents";
 import { type Filetype, parseDocumentFilename } from "@meridian/contracts/protocol";
-import { skillLevel } from "../../../file-policy/index.js";
-import type { AgentRevisionStore } from "../../../packages/index.js";
+import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadRepository } from "../../../threads/index.js";
 import { basename, dirname } from "../posix-path.js";
-import { readThreadSkills } from "./available-skills.js";
+import { type ChatSkillDeps, resolveChatSkills } from "./available-skills.js";
 
 export const SKILLS_URI_ROOT = "skills://";
 
-export interface SkillFilesDeps {
-  agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource">;
+export interface SkillFilesDeps extends ChatSkillDeps {
+  threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
 }
 
 type SkillUri = { skill: null } | { skill: string; path: string };
@@ -156,8 +156,9 @@ async function visibleSkills(
   deps: SkillFilesDeps,
   threadId: string,
 ): Promise<Map<string, RetainedSkillReference>> {
-  const { facts, bound } = await readThreadSkills(deps.agentRevisions, threadId);
-  return new Map([...bound].filter(([skill]) => skillLevel(facts, skill) === "read"));
+  const thread = await deps.threads.findByIdIncludingDeleted(threadId as ThreadId);
+  if (!thread) return new Map();
+  return (await resolveChatSkills(deps, thread)).usable;
 }
 
 async function visibleSkillFolder(

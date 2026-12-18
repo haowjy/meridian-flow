@@ -1,6 +1,6 @@
 import { mountMode } from "@meridian/contracts/address";
 import { describe, expect, it } from "vitest";
-import { decide, type NodeGrant, skillLevel } from "./policy.js";
+import { decide, type NodeGrant } from "./policy.js";
 import type {
   AgentLink,
   FileDraftOwnerFacts,
@@ -8,7 +8,6 @@ import type {
   FileMount,
   FileWorkFacts,
   Principal,
-  SkillFacts,
 } from "./types.js";
 
 const OWNER = "owner";
@@ -155,30 +154,5 @@ describe("file policy", () => {
     expect(decide(principal, file("scratch", A), ownerGrants).destination).toEqual({
       kind: "live",
     });
-  });
-});
-
-describe("skill rule", () => {
-  const facts: SkillFacts = {
-    load: ["preloaded-hidden"],
-    available: [
-      { slug: "story-review", modelInvocable: true },
-      { slug: "hidden", modelInvocable: false },
-      { slug: "preloaded-hidden", modelInvocable: false },
-    ],
-    invoked: ["user-invoked"],
-  };
-
-  // biome-ignore format: one row per case
-  const table: [string, string, string][] = [
-    ["a model-invocable available skill is readable", "story-review", "read"],
-    ["an available skill the model can't invoke is not found", "hidden", "none"],
-    ["the same skill preloaded is readable", "preloaded-hidden", "read"],
-    ["a skill the user invoked is readable", "user-invoked", "read"],
-    ["an unbound skill is not found", "elsewhere", "none"],
-  ];
-
-  it.each(table)("%s", (_case, skill, level) => {
-    expect(skillLevel(facts, skill)).toBe(level);
   });
 });

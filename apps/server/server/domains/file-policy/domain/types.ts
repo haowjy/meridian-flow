@@ -60,12 +60,6 @@ export interface AiAccessSetting {
   access: AiAccess;
 }
 
-export interface SkillFacts {
-  load: readonly string[];
-  available: readonly { slug: string; modelInvocable: boolean }[];
-  invoked: readonly string[];
-}
-
 export type FileOwnerRef =
   | { scope: "project"; projectId: ProjectId }
   | { scope: "account"; userId: UserId }

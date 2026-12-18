@@ -78,20 +78,21 @@ export function skillsForPolicy(
   policy: ToolMetadata,
   ...profileLimits: ResolvedAgentNames["skills"][]
 ): ResolvedAgentConfiguration["skills"] {
-  const patterns = policy["skill-deny"] ?? [];
   const names = profileLimits.map(
     ({ load, available }) => new Set([...load, ...available].map(({ name }) => name)),
   );
   const filter = (references: RetainedSkillReference[]) =>
-    patterns.length || names.length
+    policy["skill-deny"]?.length || names.length
       ? references.filter(
-          ({ name }) =>
-            names.every((limit) => limit.has(name)) &&
-            !patterns.some((pattern) => matchToolPattern("skill", pattern, name)),
+          ({ name }) => names.every((limit) => limit.has(name)) && !skillDenied(policy, name),
         )
       : references;
   return {
     load: filter(skills.load),
     available: projectToolPolicy(policy, "subagent").has("skill") ? filter(skills.available) : [],
   };
+}
+
+export function skillDenied(policy: Pick<ToolMetadata, "skill-deny">, name: string): boolean {
+  return (policy["skill-deny"] ?? []).some((pattern) => matchToolPattern("skill", pattern, name));
 }

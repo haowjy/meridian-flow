@@ -1314,6 +1314,7 @@ export async function createProductionApp(input: {
     release: objectRelease,
     fileAccess,
     agentRevisions,
+    agentCatalog,
     readAgentChain: readChain,
     readChainPermission: readPermission,
     shownLinks: documentSync.modelEvidence(),

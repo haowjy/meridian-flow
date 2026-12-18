@@ -1,11 +1,10 @@
-import type { RetainedSkillReference } from "@meridian/contracts/agents";
+import { projectToolPolicy, type RetainedSkillReference } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/threads";
-import type { SkillFacts } from "../../../file-policy/index.js";
 import {
-  type AgentRevisionBinding,
   type AgentRevisionStore,
   type BoundAgentCatalog,
   type SkillListing,
+  skillDenied,
   skillListingFromMarkdown,
 } from "../../../packages/index.js";
 import { basename, dirname } from "../posix-path.js";
@@ -51,65 +50,63 @@ export async function resolveThreadUserInvocableSkills(input: {
   return [...offered.values()];
 }
 
-export async function resolveThreadModelAvailableSkills(input: {
-  thread: Thread;
+export interface ChatSkillDeps {
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource">;
-}): Promise<AvailableSkillListing[]> {
-  const binding = await input.agentRevisions.readThreadBinding(input.thread.id);
-  if (!binding) return [];
-  const listings: AvailableSkillListing[] = [];
-  for (const reference of binding.configuration.skills.available) {
-    const listing = await listingFromBoundReference(input.agentRevisions, reference);
-    if (!listing.modelInvocable) continue;
-    listings.push({
-      slug: listing.slug,
-      name: listing.name,
-      description: listing.description,
-    });
-  }
-  return listings;
+  agentCatalog: Pick<BoundAgentCatalog, "modelSkills">;
 }
 
-interface ThreadSkills {
-  facts: SkillFacts;
-  bound: ReadonlyMap<string, RetainedSkillReference>;
+type ChatThread = Pick<Thread, "id" | "userId" | "projectId" | "kind">;
+
+interface ChatSkills {
+  /** What the system prompt lists under Skills. */
+  listed: RetainedSkillReference[];
+  /** Everything `skill` and `skills://` can load, by name. */
+  usable: Map<string, RetainedSkillReference>;
 }
 
-export async function readThreadSkills(
-  agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource">,
-  threadId: string,
-): Promise<ThreadSkills> {
-  const binding = await agentRevisions.readThreadBinding(threadId);
-  const bound = new Map<string, RetainedSkillReference>();
-  if (!binding) return { facts: { load: [], available: [], invoked: [] }, bound };
-  const { load, available } = binding.configuration.skills;
-  for (const reference of [...load, ...available]) {
-    const slug = reference.name;
-    if (!bound.has(slug)) bound.set(slug, reference);
-  }
-  for (const reference of Object.values(binding.invokedSkills)) {
-    if (!bound.has(reference.name)) bound.set(reference.name, reference);
-  }
-  const offered = [];
-  for (const reference of available) {
-    const listing = await listingFromBoundReference(agentRevisions, reference);
-    offered.push({ slug: listing.slug, modelInvocable: listing.modelInvocable });
-  }
-  return {
-    facts: {
-      load: load.map((reference) => reference.name),
-      available: offered,
-      invoked: Object.values(binding.invokedSkills).map((reference) => reference.name),
-    },
-    bound,
+export async function resolveChatSkills(
+  deps: ChatSkillDeps,
+  thread: ChatThread,
+): Promise<ChatSkills> {
+  const binding = await deps.agentRevisions.readThreadBinding(thread.id);
+  if (!binding) return { listed: [], usable: new Map() };
+  const { configuration, invokedSkills } = binding;
+  const { load, available } = configuration.skills;
+  const usable = new Map<string, RetainedSkillReference>();
+  const listed = new Map<string, RetainedSkillReference>();
+  const add = (reference: RetainedSkillReference, list: boolean) => {
+    const kept = usable.get(reference.name) ?? reference;
+    usable.set(reference.name, kept);
+    if (list && !load.includes(kept)) listed.set(reference.name, kept);
   };
+  for (const reference of load) add(reference, false);
+  for (const reference of available) add(reference, true);
+  for (const reference of Object.values(invokedSkills)) add(reference, false);
+  const spaceSkills =
+    !configuration["skill-profile-only"] &&
+    projectToolPolicy(configuration, thread.kind).has("skill")
+      ? await deps.agentCatalog.modelSkills(thread.userId, { projectId: thread.projectId })
+      : [];
+  for (const { reference } of spaceSkills) {
+    if (!skillDenied(configuration, reference.name)) add(reference, true);
+  }
+  return { listed: [...listed.values()], usable };
 }
 
-export function bindingNamesSkills(
-  binding: Pick<AgentRevisionBinding, "configuration" | "invokedSkills">,
-): boolean {
-  const { load, available } = binding.configuration.skills;
-  return load.length > 0 || available.length > 0 || Object.keys(binding.invokedSkills).length > 0;
+export async function resolveThreadModelAvailableSkills(
+  deps: ChatSkillDeps,
+  thread: ChatThread,
+): Promise<AvailableSkillListing[]> {
+  const { listed } = await resolveChatSkills(deps, thread);
+  return Promise.all(
+    listed.map(async (reference) => {
+      const { slug, name, description } = await listingFromBoundReference(
+        deps.agentRevisions,
+        reference,
+      );
+      return { slug, name, description };
+    }),
+  );
 }
 
 export async function resolveThreadPreloadedSkills(input: {
