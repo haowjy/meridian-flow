@@ -22,7 +22,11 @@ import {
 import { HTTPError } from "nitro/h3";
 import { type ConnectedAppStore, DEFAULT_MCP_CLIENT_LABEL } from "../../domains/mcp/index.js";
 import type { NoticePort } from "../../domains/notices/index.js";
-import type { EventSink } from "../../domains/observability/index.js";
+import {
+  type EventSink,
+  emitEvent,
+  unknownToEventPayload,
+} from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import {
   type ProjectRepository,
@@ -52,6 +56,7 @@ import {
 import { requireThreadOwner } from "../../domains/threads/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
+import type { ResolvedExternalUser } from "../auth.js";
 import { limitUser } from "../rate-limit.js";
 import { createThreadForProject } from "../thread-creation.js";
 import {
@@ -225,6 +230,8 @@ export interface FlowMcpDevAuthConfig {
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
   users: Pick<UserRepository, "findByExternalId">;
+  provisionUser: (user: ResolvedExternalUser) => Promise<UserId>;
+  resolveWorkOsUser: (externalUserId: string) => Promise<ResolvedExternalUser | null>;
   projects: ProjectRepository;
   workRepo: WorkRepository;
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "threadWorks" | "transaction">;
@@ -954,16 +961,48 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     if (!verified.ok) {
       return oauthChallengeResponse(verified.reason);
     }
-    const user = await deps.users.findByExternalId(verified.token.externalUserId);
-    if (!user) {
-      return forbiddenJsonResponse(
-        "No Meridian Flow account found for this sign-in. Sign in to Meridian Flow in your browser once, then reconnect.",
-      );
+    let userId: UserId;
+    const existing = await deps.users.findByExternalId(verified.token.externalUserId);
+    if (existing) {
+      userId = existing.id;
+    } else {
+      let externalUser: ResolvedExternalUser | null;
+      try {
+        externalUser = await deps.resolveWorkOsUser(verified.token.externalUserId);
+      } catch (error) {
+        emitEvent(deps.eventSink, {
+          level: "warn",
+          source: "mcp.auth",
+          name: "workos_lookup.failed",
+          payload: {
+            externalUserId: verified.token.externalUserId,
+            ...unknownToEventPayload(error),
+          },
+        });
+        return Response.json(
+          { error: "Unable to verify your account right now. Try again shortly." },
+          { status: 503 },
+        );
+      }
+      if (!externalUser) {
+        return oauthChallengeResponse("Account not found. Sign in again.");
+      }
+      try {
+        userId = await deps.provisionUser(externalUser);
+      } catch (error) {
+        if (error instanceof HTTPError && error.status === 409) {
+          return Response.json(
+            { error: error.message, code: "account_link_conflict" },
+            { status: 409 },
+          );
+        }
+        throw error;
+      }
     }
     const initializeClientName = await extractMcpInitializeClientName(request);
     const clientLabel = resolveMcpClientLabel(verified.token.clientId, initializeClientName);
     return authorizeAccountGates(
-      user.id,
+      userId,
       verified.token.clientId,
       clientLabel,
       verified.token.grantSid,
