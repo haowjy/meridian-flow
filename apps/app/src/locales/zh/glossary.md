@@ -60,8 +60,8 @@
 | Background task | 后台任务 | 未命名子智能体在界面上的显示名。 |
 | Skill | 技能 | |
 | Tool | 工具 | |
-| Connection | 连接 | 远程 MCP 服务器的地址与令牌。 |
-| Connection tool | 连接工具 | |
+| Chat tools | 对话工具 | 远程 MCP 服务器的地址与令牌；设置中的“对话工具”一节。 |
+| Chat tool | 对话工具 | |
 | Ask | 提问 | 等待写作者回答的请求。 |
 | Question | 问题 | |
 | Answer | 回答 | |
