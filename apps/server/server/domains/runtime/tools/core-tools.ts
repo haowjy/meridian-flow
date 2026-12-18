@@ -588,6 +588,12 @@ export function createCoreToolRegistrations(
             definition: bashTaskDefinition,
             definitionForUser: async (writerId: string) =>
               (await hasRealSandbox(writerId)) ? bashTaskDefinition : null,
+            // bash detaches long commands over MCP too and its description points here.
+            mcp: {
+              offered: true,
+              readOnly: (args: { action?: unknown }) =>
+                args.action === "status" || args.action === "wait",
+            },
             input: BashTaskToolInputSchema,
             execution: { type: "server" as const, handler: handlers.bash_task },
             sequential: true,
