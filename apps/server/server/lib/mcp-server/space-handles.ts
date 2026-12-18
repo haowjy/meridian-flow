@@ -1,3 +1,4 @@
+import type { AgentCatalog, AgentCatalogItem, AgentSelection } from "@meridian/contracts/agents";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import { NO_OVERRIDES, readConnectedApp, type Thread } from "@meridian/contracts/threads";
 import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/server";
@@ -12,6 +13,7 @@ import {
 } from "../../domains/runtime/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { createThreadForProject } from "../thread-creation.js";
+import { CONNECTED_APP_MCP_POLICY, mcpToolList } from "./tool-list.js";
 
 const HEX_PREFIX_PATTERN = /^[0-9a-f]{4,32}$/;
 
@@ -35,6 +37,11 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
         type: "string",
         description:
           'Short task label shown in Flow\'s sidebar (e.g. "Tighten Ch 3 dialogue"); defaults to client label.',
+      },
+      agent: {
+        type: "string",
+        description:
+          'For "open": the name of one of the Space\'s Agents to run this chat on, as the open result lists them. Omit for No Agent.',
       },
     },
     required: ["command"],
@@ -89,6 +96,48 @@ function formatSpacesList(
         `- ${space.name} (id: ${spaceShortId(space.id, allProjectIds)}, role: ${space.role})`,
     )
     .join("\n");
+}
+
+type ChatAgent = AgentCatalogItem & { selection: AgentSelection };
+
+/** The Agents Flow's chat picker offers: primary ones that are saved and available. */
+function chatAgents(catalog: AgentCatalog): ChatAgent[] {
+  return catalog.agents.filter(
+    (agent): agent is ChatAgent =>
+      agent.primary && agent.selection !== null && agent.unavailableReasons.length === 0,
+  );
+}
+
+function formatAgentChoices(agents: readonly ChatAgent[]): string {
+  return agents.length
+    ? `Agents this Space's chats can run: ${agents.map((agent) => agent.name).join(", ")}. Omit \`agent\` for No Agent.`
+    : "This Space has no Agents to run a chat on. Omit `agent` for No Agent.";
+}
+
+/** Matches the picker's name, then the slug, ignoring case. */
+function findChatAgent(
+  catalog: AgentCatalog,
+  wanted: string,
+): { ok: true; agent: ChatAgent } | { ok: false; message: string } {
+  const key = wanted.toLowerCase();
+  const pickable = chatAgents(catalog);
+  const matches = (agent: AgentCatalogItem) =>
+    agent.name.toLowerCase() === key || agent.slug.toLowerCase() === key;
+  const found = pickable.filter(matches);
+  if (found.length === 1 && found[0]) return { ok: true, agent: found[0] };
+  if (found.length > 1) {
+    return {
+      ok: false,
+      message: `Several Agents match "${wanted}": ${found.map((agent) => `${agent.name} (${agent.slug})`).join(", ")}. Pass the one you mean by its slug.`,
+    };
+  }
+  const other = catalog.agents.find(matches);
+  const reason = !other
+    ? `No Agent named "${wanted}" in this Space.`
+    : !other.primary
+      ? `${other.name} only runs as a subagent: start it with \`spawn\` from a chat instead.`
+      : `${other.name} can't run a chat right now${other.unavailableReasons.length ? `: ${other.unavailableReasons.join("; ")}` : "."}`;
+  return { ok: false, message: `${reason} ${formatAgentChoices(pickable)}` };
 }
 
 export interface SpaceHandleResolverDeps {
@@ -233,7 +282,8 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     userId: UserId,
     projectId: ProjectId,
     clientLabel: string,
-    title?: string,
+    title: string | undefined,
+    agent: ChatAgent | null,
   ): Promise<Thread> {
     const trimmedTitle = title?.trim();
     const resolvedTitle = trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : clientLabel;
@@ -252,6 +302,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         projectId,
         userId,
         title: resolvedTitle,
+        agentSelection: agent?.selection ?? null,
         overrides: NO_OVERRIDES,
         metadata: {
           connectedApp: {
@@ -298,6 +349,10 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         typeof args.title === "string" && args.title.trim().length > 0
           ? args.title.trim()
           : undefined;
+      const agentArg =
+        typeof args.agent === "string" && args.agent.trim().length > 0
+          ? args.agent.trim()
+          : undefined;
       const resolvedSpace = await resolveSpaceForAccount(auth.userId, spaceArg);
       if (!resolvedSpace.ok) {
         return {
@@ -306,9 +361,22 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         };
       }
       const projectId = resolvedSpace.project.id;
+      const catalog = await deps.agentCatalog.list(auth.userId, { projectId });
+      let agent: ChatAgent | null = null;
+      if (agentArg) {
+        const found = findChatAgent(catalog, agentArg);
+        if (!found.ok) return { content: [{ type: "text", text: found.message }], isError: true };
+        agent = found.agent;
+      }
       let thread: Thread;
       try {
-        thread = await createSessionThread(auth.userId, projectId, auth.clientLabel, titleArg);
+        thread = await createSessionThread(
+          auth.userId,
+          projectId,
+          auth.clientLabel,
+          titleArg,
+          agent,
+        );
       } catch (error) {
         if (error instanceof HTTPError && error.status === 403) {
           return {
@@ -327,6 +395,12 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         throw new Error(`MCP session thread missing ref: ${thread.id}`);
       }
       const chat = formatMcpChatHandle(projectId, thread.ref, resolvedSpace.allProjectIds);
+      const connectedAppTools = await mcpToolList({
+        toolRegistry: deps.toolRegistry,
+        surface: "connectedApp",
+        userId: auth.userId,
+        policy: CONNECTED_APP_MCP_POLICY,
+      });
       const [binding, workspace, guide] = await Promise.all([
         deps.workContext.readBinding(thread.id),
         deps.workContext.renderWorkspace({ threadId: thread.id }),
@@ -336,6 +410,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
           agentCatalog: deps.agentCatalog,
           threads: deps.threadRepos.threads,
           toolRegistry: deps.toolRegistry,
+          connectedAppTools: new Set(connectedAppTools.map((tool) => tool.name)),
         }),
       ]);
       if (binding.workspaceFingerprint) {
@@ -352,6 +427,11 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
               {
                 chat,
                 space: resolvedSpace.project.name,
+                agent: agent?.name ?? "No Agent",
+                agents: chatAgents(catalog).map(({ name, description }) => ({
+                  name,
+                  description,
+                })),
                 workspace,
               },
               null,

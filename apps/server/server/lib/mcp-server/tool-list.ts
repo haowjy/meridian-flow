@@ -1,4 +1,8 @@
-import { projectToolPolicy, type ToolPolicy } from "@meridian/contracts/agents";
+import {
+  DOCUMENT_MUTATION_TOOLS,
+  projectToolPolicy,
+  type ToolPolicy,
+} from "@meridian/contracts/agents";
 import type { UserId } from "@meridian/contracts/runtime";
 import type { JsonObject } from "@meridian/contracts/threads";
 import type { Tool } from "@meridian-flow/runtime/gateway";
@@ -14,6 +18,15 @@ export type McpSurface = "runner" | "connectedApp";
 // Connected-app tools/list arrives before space open, so it has no chat; project No Agent's policy
 // the same way in-app threads do.
 export const CONNECTED_APP_MCP_POLICY: ToolPolicy = projectToolPolicy({}, "primary", "edit");
+
+const OPEN_WITHOUT_AGENT = 'open the Space again without `agent`: space(command: "open").';
+
+/** What a connected-app call answers when the chat's Agent doesn't use the tool it named. */
+export function agentToolLimit(agentName: string, tool: string): string {
+  return (DOCUMENT_MUTATION_TOOLS as readonly string[]).includes(tool)
+    ? `This chat runs ${agentName}, which doesn't edit documents, so \`${tool}\` doesn't run here. To edit, ${OPEN_WITHOUT_AGENT}`
+    : `This chat runs ${agentName}, which doesn't use \`${tool}\`. To use it, ${OPEN_WITHOUT_AGENT}`;
+}
 
 export function isReadOnlyMcpCall(
   registration: ToolRegistration,

@@ -18,6 +18,16 @@ export interface AssembleComposedSystemPromptInput {
   deferredTools?: readonly Tool[];
   subagentGuidance?: string | null;
   permissionGuidance?: string | null;
+  /** Connected-app guide only: the Agent the chat runs, and where its tools and the app's differ. */
+  connectedAppAgent?: ConnectedAppAgent;
+}
+
+export interface ConnectedAppAgent {
+  name: string;
+  /** Tools the connected app lists that this Agent doesn't use. */
+  withheldTools: readonly string[];
+  /** Tools this Agent's instructions name that the connected app doesn't have. */
+  missingTools: readonly string[];
 }
 
 // Stands in while the No Agent chat's own instructions are empty, so a connected app's model is
@@ -44,6 +54,9 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
     connectedApp && !input.basePrompt?.trim() ? CONNECTED_APP_BASE_PROMPT : input.basePrompt,
     input.appendPrompt,
     connectedApp ? CONNECTED_APP_INSTRUCTION : undefined,
+    connectedApp && input.connectedAppAgent
+      ? connectedAppAgentSection(input.connectedAppAgent)
+      : undefined,
     input.permissionGuidance,
     input.subagentGuidance,
     RUNTIME_URI_SYSTEM_INSTRUCTION,
@@ -59,6 +72,37 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
   ]
     .filter((section): section is string => Boolean(section && section.trim().length > 0))
     .join("\n\n");
+}
+
+// Agent instructions are written for Flow's own runtime; this tells the client's model what
+// differs when it follows them.
+function connectedAppAgentSection({
+  name,
+  withheldTools,
+  missingTools,
+}: ConnectedAppAgent): string {
+  const tools = (names: readonly string[]) => names.map((tool) => `\`${tool}\``).join(", ");
+  return [
+    `# Running ${name}`,
+    "",
+    `- This chat runs ${name}: the instructions above are ${name}'s. Your own model follows them, so ${name}'s model and effort settings don't apply.`,
+    withheldTools.length
+      ? `- ${name} doesn't use ${tools(withheldTools)}. Calling one answers with that limit; to use them, the writer opens the Space again without \`agent\`.`
+      : undefined,
+    missingTools.length
+      ? [
+          `- ${name}'s instructions name Flow tools this app doesn't have: ${tools(missingTools)}.`,
+          missingTools.some((tool) => tool !== "ask_user")
+            ? " Use your own tools for that work."
+            : "",
+          missingTools.includes("ask_user")
+            ? " Where they say `ask_user`, ask the writer in your reply."
+            : "",
+        ].join("")
+      : undefined,
+  ]
+    .filter((line): line is string => line !== undefined)
+    .join("\n");
 }
 
 function deferredToolsSection(tools?: readonly Tool[]): string | undefined {

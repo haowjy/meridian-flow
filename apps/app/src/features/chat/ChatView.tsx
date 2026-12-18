@@ -911,7 +911,10 @@ export function ChatView({
               notice={<ChatPaneNotice projectId={projectId} />}
               header={
                 connectedApp ? (
-                  <ConnectedAppChatHeader clientLabel={connectedApp.clientLabel} />
+                  <ConnectedAppChatHeader
+                    clientLabel={connectedApp.clientLabel}
+                    agentName={activeThread?.agentName ?? null}
+                  />
                 ) : undefined
               }
               drop={readOnlyChat || isConnectedApp ? undefined : paneDrop}

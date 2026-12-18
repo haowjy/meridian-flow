@@ -66,10 +66,24 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   the offered tools with a single required `chat` argument injected on each schema (stripped before
   `toolExecutor.executeTool`, along with any legacy `space` key, because strict Zod schemas reject
   unknown keys).
-- **No Flow Agent behind connected-app MCP.** The client runs its own model, so a connected-app chat runs
-  without an Agent binding revision. `mcpToolList` / `resolveMcpTool` with the No Agent policy
-  decides which tools list and run (including `definitionForUser` hiding), and Space roles still
-  gate every file read and write. A fork of a connected-app chat starts with No Agent.
+- **A connected-app chat runs on the Agent it was opened with, or No Agent.** `space open` takes an
+  optional `agent` (the name Flow's chat picker shows, or its slug, ignoring case) among the Agents
+  the picker offers (primary, saved, available); a subagent-only or unavailable match answers why and
+  lists the choices. The chat binds through `createThreadForProject`'s `agentSelection`, the path an
+  in-app chat's selection uses, so the guide, skills, `spawn` roster, spawn permission chain and
+  edit attribution (`agentSlug`) all read the retained binding. The open result lists the Agents a
+  chat can run (`agents`) and the one this chat runs (`agent`). The client's own model runs, so the
+  Agent's model and effort never apply; the guide and the app's chat header say so.
+- **The Agent's tool limits hold at call time.** `tools/list` is fixed per connection (No Agent's
+  policy), so a chat on a narrower Agent is offered tools it doesn't use; a call to one answers with
+  that limit and the way out (`agentToolLimit`) instead of running. This is the one place this path
+  answers no: the writer chose that Agent to limit what the chat does. The guide names the withheld
+  tools up front so the model rarely tries.
+- **Opening again opens a new chat.** `space open` has no chat argument and always starts a fresh
+  chat, so a different `agent` (or none) gives a new handle rather than rebinding the old chat. The
+  in-app switch rebinds in place, but there the new instructions replace the system prompt; a
+  client's model would keep the old guide in its context beside the new one, and the old handle
+  stays valid for the client. An unused chat has no turns and stays out of the sidebar.
 - **Per-session isolation:** `space(command: "open")` creates one primary connected-app chat
   (`threads.metadata = { connectedApp: { clientLabel } }`) and returns
   `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
@@ -136,13 +150,14 @@ Paths and Meridian Markdown sections, and the No Agent chat's own instructions o
 (issue #2484), reach MCP chats without a second copy.
 
 - It lives in the tool result, not the server `instructions`: those reach every conversation with
-  the connector on, Space or not, and can't know the Space. The chat stays on No Agent rather than
-  binding an Agent, whose prompt names Flow-only tools (`ask_user`, `skill`) and whose tool limits
-  the static `tools/list` can't show.
+  the connector on, Space or not, and can't know the Space.
 - Everything comes from the chat's retained binding, as in-app, except the subagent list, which adds
   the Space's saved Agents (`agentCatalog.list`, spawnable and available) after the binding's own
-  roster: `spawn` falls back to saved Agents by slug, and a No Agent binding has no roster. Binding
-  a connected-app chat to an Agent later changes the guide with no change here.
+  roster: `spawn` falls back to saved Agents by slug, and a No Agent binding has no roster.
+- Agent instructions are written for Flow's runtime. When the chat runs an Agent, the guide adds a
+  section naming the connected-app tools it doesn't use and the Flow tools its instructions (or
+  preloaded skills) name that the app lacks, such as `ask_user`; tools the text never names go
+  unmentioned to keep the guide short.
 - Skills come from `resolveChatSkills`, the one answer in-app prompts, `skill` and `skills://`
   reads use: the guide carries the same preloaded skills and Skills list an in-app prompt would, and
   connected apps get `skill` (a read) and `read`/`ls` of `skills://` for that chat.
@@ -156,7 +171,8 @@ the in-app turn, its id for the execution id, and the pending row for the lease 
 (`wakeRefusal` falls back to a pending `mcp` turn with that id on the sender chat, started before
 the chat's own wake fence, so Trash of the connected-app chat refuses its in-flight calls). The closures come
 from the same `spawnCapabilities` builder the run loop uses, so grants, roster, Work and draft
-placement and lineage cancellation are the in-app rules; the caller is the chat's No Agent binding.
+placement and lineage cancellation are the in-app rules; the caller is the chat's own binding, and
+a read-only Agent caps its children to read as in-app.
 Both tools have `mode` fixed to `background` (`connectedAppFixedArgs`): a foreground child would
 outlast client HTTP timeouts we can't see. The report reaches the client through the inbox on a
 later call, and `thread_report` reads it any time.

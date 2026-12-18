@@ -139,6 +139,7 @@ describe("system prompt KV-cache stability", () => {
     deferredTools: true,
     subagentGuidance: true,
     permissionGuidance: true,
+    connectedAppAgent: true,
   } as const satisfies Record<
     keyof import("./composed-system-prompt.js").AssembleComposedSystemPromptInput,
     true
@@ -165,6 +166,7 @@ describe("system prompt KV-cache stability", () => {
       ],
       subagentGuidance: "Delegate research.",
       permissionGuidance: "Edit drafts freely.",
+      connectedAppAgent: { name: "Muse", withheldTools: ["edit"], missingTools: ["ask_user"] },
     };
     expect(Object.keys(input).sort()).toEqual(
       Object.keys(CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS).sort(),

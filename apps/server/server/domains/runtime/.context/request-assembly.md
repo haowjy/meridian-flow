@@ -21,9 +21,11 @@ Spawn overlays append to the system prompt rather than replacing it.
 
 The composer (`assembleComposedSystemPrompt`) also writes the guide a connected-app chat gets from
 `space open` (`surface: "connectedApp"`). That surface adds a short connected-app section, a
-stand-in cowriting line while the base instructions are empty, and a `spawn` lead on the Subagents
-list; the caller passes no skills, deferred tools or subagent guidance, because the MCP path has
-neither `skill` nor `mcp_call` nor `return_result`. In-app output must stay byte-identical, so every
+stand-in cowriting line while the base instructions are empty, a `spawn` lead on the Subagents
+list, and, when the chat runs an Agent, a section on what differs for that Agent over MCP (its model
+doesn't apply, the listed tools it doesn't use, and the Flow-only tools its text names). The caller
+passes the chat's skills as in-app, but no deferred tools or subagent guidance, because the MCP path
+has neither `mcp_call` nor `return_result`. In-app output must stay byte-identical, so every
 connected-app difference hangs off `surface`.
 
 Compaction can refresh a primary Agent and its invoked skills. The

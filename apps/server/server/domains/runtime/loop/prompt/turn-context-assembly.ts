@@ -221,8 +221,10 @@ export async function composeConnectedAppGuide(input: {
   agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "list" | "modelSkills">;
   threads: ResolveAgentThreadTurnContextInput["threads"];
   toolRegistry: ResolveAgentThreadTurnContextInput["toolRegistry"];
+  /** The tools the connected app lists, to tell the model where the chat's Agent differs. */
+  connectedAppTools: ReadonlySet<string>;
 }): Promise<string> {
-  const { thread } = input;
+  const { thread, connectedAppTools } = input;
   const [agent, roster, catalog, availableSkills, preloadedSkills] = await Promise.all([
     resolveAgentThreadTurnContext({ ...input, baseTools: undefined }),
     resolveNamedSubagentListings(input),
@@ -230,6 +232,12 @@ export async function composeConnectedAppGuide(input: {
     resolveThreadModelAvailableSkills(input, thread),
     resolveThreadPreloadedSkills(input),
   ]);
+  // Only tools the instructions name need a word: the rest never reach the client's model.
+  const agentText = [
+    agent.agentBody,
+    agent.appendPrompt ?? "",
+    ...preloadedSkills.map((skill) => skill.body),
+  ].join("\n");
   const named = new Set(roster.map((listing) => listing.slug));
   const namedSubagents = agent.toolPolicy.has("spawn")
     ? [
@@ -262,7 +270,22 @@ export async function composeConnectedAppGuide(input: {
     availableSkills,
     preloadedSkills,
     namedSubagents,
+    ...(agent.agent
+      ? {
+          connectedAppAgent: {
+            name: agent.agent.name,
+            withheldTools: [...connectedAppTools].filter((tool) => !agent.toolPolicy.has(tool)),
+            missingTools: [...agent.toolPolicy].filter(
+              (tool) => !connectedAppTools.has(tool) && namesTool(agentText, tool),
+            ),
+          },
+        }
+      : {}),
   });
+}
+
+function namesTool(text: string, tool: string): boolean {
+  return new RegExp(`(^|[^\\w])${tool}([^\\w]|$)`).test(text);
 }
 
 async function recordedConnectionCalls(
