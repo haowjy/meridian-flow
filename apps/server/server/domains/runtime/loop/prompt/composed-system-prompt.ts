@@ -2,7 +2,6 @@ import type { Tool } from "@meridian-flow/runtime/gateway";
 import { type ActivatedSkillBody, formatInvokedSkills } from "./activated-skills.js";
 import { DOCUMENT_DIALECT_CORE_INSTRUCTION } from "./system-instructions/document-dialect.js";
 import { RUNTIME_URI_SYSTEM_INSTRUCTION } from "./system-instructions/runtime-uris.js";
-import { STANDING_INSTRUCTIONS_SYSTEM_INSTRUCTION } from "./system-instructions/standing-instructions.js";
 
 export type PromptInventoryListing = { slug: string; name: string; description: string };
 
@@ -31,7 +30,6 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
     input.permissionGuidance,
     input.subagentGuidance,
     RUNTIME_URI_SYSTEM_INSTRUCTION,
-    STANDING_INSTRUCTIONS_SYSTEM_INSTRUCTION,
     DOCUMENT_DIALECT_CORE_INSTRUCTION,
     input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
     inventorySection("# Skills", input.availableSkills, "Invoke one with the `skill` tool."),

@@ -97,7 +97,10 @@ each capped at `READ_TOKEN_LIMIT` on a paragraph boundary) are not in the
 static system prompt, so `system` and `tools` stay byte-identical across chats of
 one Agent on every provider. Instead, the rendered workspace block
 (`renderWorkspaceText`) carries the active write-target and archived-Work rules
-inline and is appended as a hidden `<system_update>` turn whenever the active
+inline, plus the `Instructions` section in every chat (opening with the
+standing-instructions guidance, followed by any loaded `AGENTS.md` files or
+where to create one; only loaded file addresses and hashes enter the
+fingerprint, not the fixed guidance) and is appended as a hidden `<system_update>` turn whenever the active
 branch has not been shown one since its last compaction (its first turn, a
 subagent's or fork's first turn, the first turn after compaction, or a branch
 edited before the last shown block) or the workspace fingerprint (Work binding

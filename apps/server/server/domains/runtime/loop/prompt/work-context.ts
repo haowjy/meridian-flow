@@ -198,12 +198,13 @@ export function renderWorkspaceText(input: {
   const connectionsLine = input.connections?.length
     ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
     : undefined;
-  const instructionsSection = input.instructions?.length
-    ? [
-        "Instructions:",
-        ...input.instructions.map(({ address, content }) => `## ${address}\n${content}`),
-      ].join("\n\n")
-    : undefined;
+  const instructionsSection = [
+    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, attached Spaces `~/spaces/<alias>/AGENTS.md`, then this Space's `AGENTS.md`; later files win where they disagree). Only the latest workspace update's Instructions apply: an instruction missing from it no longer holds.\n" +
+      'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit in the right file (`~/spaces/me/AGENTS.md` for the writer across all Spaces, unless the Personal Space is detached here; `AGENTS.md` for this Space), creating it if missing, and say so in one line. Do not record one-off requests or guesses.',
+    ...(input.instructions?.length
+      ? input.instructions.map(({ address, content }) => `## ${address}\n${content}`)
+      : ["No `AGENTS.md` files yet (create `~/spaces/me/AGENTS.md` or `AGENTS.md` when needed)."]),
+  ].join("\n\n");
   return [workSection, spacesSection, connectionsLine, instructionsSection]
     .filter(Boolean)
     .join("\n\n");
