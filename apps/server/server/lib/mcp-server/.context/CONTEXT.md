@@ -95,8 +95,8 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)). Every connected-app
   call, read or write, ends with `delivery.deliverToClient`, which drains the inbox and Undo notices
   into connected-app turns and returns each item under its sender for the `<system_update>`. A write
-  drains only after `runExternalTurn` has released the run claim, so delivered turns land after the
-  call's own turn and the drain never takes the run claim inside the chat lock. Delivery is at most
+  drains only after `runExternalTurn` has settled its turn, so delivered turns land after the
+  call's own turn. Delivery is at most
   once: rows are acknowledged before the response reaches the client; a lost response leaves the
   delivered turn readable in the connected-app chat.
 - **Write-target changes apply immediately on the thread.** Both UI target picks (`PUT /threads/:id/draft`)
@@ -112,13 +112,15 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   `grep`, `work list`/`show`, `comment list`/`read`, `thread_report`, `thread_ls`,
   `thread_search`, `thread_history`, `bash_task status`/`wait`) run through
   `toolExecutor.executeTool` with a synthetic UUID `turnId` without creating a turn row.
-- Mutating calls run through `delivery.runExternalTurn`, which holds `meridian:thread-run:<threadId>`
-  (serializing parallel writes and keeping orphan repair off live calls), creates the `pending`
-  assistant turn (`runnerKind: "mcp"`, pinned `(workId, draftId)`, `created_at` in database time)
-  and appends `turn.created` plus `tool_use` (seq 0) at once, executes the tool with a transcript
-  into that turn, and settles `tool_result` at the next free sequence plus `turn.completed` in an
-  abort-independent `finally`. The transcript's `store` takes the chat lock: the run claim does not
-  serialize against the report publisher or lineage cancellation, which take only the chat lock.
+- Mutating calls run through `delivery.runExternalTurn`, which holds a per-turn session lock
+  (`meridian:mcp-turn:<turnId>`) rather than the chat's run claim so overlapping calls on one chat
+  run concurrently while orphan repair stays off live calls. Under the chat lock it creates the
+  `pending` assistant turn (`runnerKind: "mcp"`, pinned `(workId, draftId)`, `created_at` in
+  database time) and appends `turn.created` plus `tool_use` (seq 0) at once, executes the tool with
+  a transcript into that turn, and settles `tool_result` at the next free sequence plus
+  `turn.completed` in an abort-independent `finally` before releasing the per-turn lock. The
+  transcript's `store` takes the chat lock, serializing card writes against the report publisher and
+  lineage cancellation.
 - When a writer Forks an assistant-first connected-app chat, `context-builder.ts` prepends a minimal
   synthetic user frame (`[Earlier edits made via connected app.]`) before the first non-system
   message so Anthropic accepts the conversation.
@@ -131,9 +133,9 @@ the in-app turn, its id for the execution id, and the pending row for the lease 
 the chat's own wake fence, so Trash of the connected-app chat refuses its in-flight calls). The closures come
 from the same `spawnCapabilities` builder the run loop uses, so grants, roster, Work and draft
 placement and lineage cancellation are the in-app rules; the caller is the chat's No Agent binding.
-Both tools have `mode` fixed to `background` (`connectedAppFixedArgs`): a foreground child would hold
-the chat's run claim, blocking its other edits for minutes, past client timeouts we can't see. The
-report reaches the client through the inbox on a later call, and `thread_report` reads it any time.
+Both tools have `mode` fixed to `background` (`connectedAppFixedArgs`): a foreground child would
+outlast client HTTP timeouts we can't see. The report reaches the client through the inbox on a
+later call, and `thread_report` reads it any time.
 `spawn` and `thread_message` calls record the writer's payer on the external turn
 (`adoptTurnPayer`), so a child pays exactly as an in-app child does (the writer's own key where
 set, else Flow credits); other calls skip that lookup. Arguments a tool lists in

@@ -102,7 +102,6 @@ export * from "./loop/permissions/index.js";
 export type {
   ContextPart,
   ExecutionId,
-  HeldRunClaim,
   InboxMessage,
   InboxReader,
   InboxWaker,

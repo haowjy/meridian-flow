@@ -36,7 +36,7 @@ connected-app chat's rows stay pending, not Working, until its client's next
 tool call: `deliverToClient` drains them under the chat lock with the same
 `drainInbox` a run uses, so they become the same turns as in-app, acks them
 and consumes notices. It takes only the chat lock; a mutating call runs it
-after `runExternalTurn` releases the run claim. It leaves `control` rows
+after `runExternalTurn` settles its turn. It leaves `control` rows
 alone, since `drainInbox` acks its whole batch and nothing produces a control
 on a connected-app chat. A connected-app chat can also send: its MCP call's
 external turn is the parent turn for spawn and message

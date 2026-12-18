@@ -90,9 +90,17 @@ export function createDrizzleRunClaim(
       .from(schema.threadRunLeases);
 
   return {
-    hold,
     async withExclusiveThread(threadId, operation) {
       const claim = await hold(threadId);
+      if (!claim) return null;
+      try {
+        return await operation();
+      } finally {
+        await claim.release();
+      }
+    },
+    async withExclusiveExternalTurn(turnId, operation) {
+      const claim = await lock.tryAcquire(`meridian:mcp-turn:${turnId}`);
       if (!claim) return null;
       try {
         return await operation();

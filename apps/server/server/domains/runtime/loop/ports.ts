@@ -71,16 +71,11 @@ export interface Lease {
   holderId: string;
 }
 
-export interface HeldRunClaim {
-  release(): Promise<void>;
-  onLost(listener: () => void): () => void;
-}
-
 export type WakeRefusal = "sender_stopped" | "receiver_stopped";
 
 export interface RunClaim {
-  hold(threadId: ThreadId): Promise<HeldRunClaim | null>;
   withExclusiveThread<T>(threadId: ThreadId, operation: () => Promise<T>): Promise<T | null>;
+  withExclusiveExternalTurn<T>(turnId: TurnId, operation: () => Promise<T>): Promise<T | null>;
   startExecution(
     threadId: ThreadId,
     executionId: ExecutionId,
