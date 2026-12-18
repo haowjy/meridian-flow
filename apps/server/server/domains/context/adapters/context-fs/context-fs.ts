@@ -46,6 +46,7 @@ import type {
   ContextEnsureTrackedOptions,
   ContextSchemeAdapter,
   ContextTreeAdapter,
+  ContextWriteBinaryAdapterOptions,
   SchemeCapabilities,
   TreeCommandInput,
   TreeReadInput,
@@ -58,7 +59,6 @@ import type {
   ContextListOptions,
   ContextOverwriteOptions,
   ContextScheme,
-  ContextWriteBinaryOptions,
   ContextWriteOptions,
   GrepQuery,
   GrepShowing,
@@ -303,7 +303,7 @@ export class ContextFS implements ContextSchemeAdapter {
 
   writeBinary(
     path: string,
-    options: ContextWriteBinaryOptions,
+    options: ContextWriteBinaryAdapterOptions,
   ): Promise<
     Result<{ documentId: string; placement: "live" | "draft"; path: string }, AdapterFault>
   > {

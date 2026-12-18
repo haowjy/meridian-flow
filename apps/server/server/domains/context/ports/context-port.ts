@@ -292,7 +292,7 @@ export interface ContextPort {
 
   writeBinary(
     uri: string,
-    options: ContextWriteBinaryOptions,
+    options: import("./context-adapter.js").ContextWriteBinaryPortOptions,
   ): Promise<Result<ContextBinaryWriteResult, ContextError>>;
 
   treeCommand<T>(area: string, input: TreeCommandInput<T>): Promise<Result<T, ContextError>>;

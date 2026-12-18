@@ -179,7 +179,7 @@ export interface SourceTree {
     target: TreeWriteTarget,
     id: string,
     blob: BlobRef,
-  ): Promise<Result<{ id: string; path: string } | null, AdapterFault>>;
+  ): Promise<Result<{ id: string; record: string; path: string } | null, AdapterFault>>;
   find(
     target: TreeWriteTarget,
     dir: readonly string[],
@@ -295,8 +295,8 @@ export function createSourceTree(deps: {
       return write(lists, ([{ writer }]) => {
         const node = writer.view(target.view).nodes.get(id);
         if (node?.kind !== "file" || node.purged) return Ok(null);
-        writer.replace(target.view, target.actor, id, blob);
-        return Ok({ id, path: pathOf(writer.view(target.view), id).join("/") });
+        const record = writer.replace(target.view, target.actor, id, blob);
+        return Ok({ id, record: record.id, path: pathOf(writer.view(target.view), id).join("/") });
       });
     },
 

@@ -27,7 +27,6 @@ import { type ProjectOwners, unknownWorkMessage } from "../owner-lookup.js";
 import type { AdapterFault, ContextSchemeAdapter, Landed } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
 import type {
-  ContextBinaryWriteResult,
   ContextCreateTrackedDocumentResult,
   ContextEnsureTrackedDocumentResult,
   ContextError,
@@ -534,10 +533,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       return Ok({ documentId, uri: uriFor(location.scheme, path, location.authority) });
     },
 
-    async writeBinary(
-      uri: string,
-      options: ContextWriteBinaryOptions,
-    ): Promise<Result<ContextBinaryWriteResult, ContextError>> {
+    async writeBinary(uri, options) {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
       const r = binaryDispatch(resolved.value, options);
@@ -545,8 +541,15 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       const { adapter, path, canonical } = r.value;
       const creation = r.value.requireCreation();
       if (!creation.ok) return creation;
+      const { recordWrite, ...rest } = options;
       const result = await callAdapter(canonical, () =>
-        adapter.writeBinary(path, { ...options, filename: r.value.filename }),
+        adapter.writeBinary(path, {
+          ...rest,
+          filename: r.value.filename,
+          ...(recordWrite
+            ? { recordWrite: (written) => recordWrite(landedAt(r.value, written)) }
+            : {}),
+        }),
       );
       return result.ok ? Ok(landedAt(r.value, result.value)) : result;
     },

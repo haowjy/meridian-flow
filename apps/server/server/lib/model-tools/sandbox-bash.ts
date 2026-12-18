@@ -1001,7 +1001,7 @@ async function pushSandboxToSpace(
   /** Disk files whose bytes equal their baseline: only the stat moves forward. */
   const touched = new Map<string, StatEntry>();
   const preFailed: BashFileChange[] = [];
-  const binaryWrites: (() => Promise<BashFileChange>)[] = [];
+  const binaryWrites: ((index: number) => Promise<BashFileChange>)[] = [];
   const succeededBinaries = new Map<
     string,
     { documentId: string; address: string; storageUrl: string; stat: StatEntry; hash: string }
@@ -1018,7 +1018,7 @@ async function pushSandboxToSpace(
     change: BashFileChange["change"],
     known?: { documentId: string; address: string },
   ) =>
-    binaryWrites.push(async (): Promise<BashFileChange> => {
+    binaryWrites.push(async (index): Promise<BashFileChange> => {
       const failed = (message: string): BashFileChange => ({
         change,
         path: relPath,
@@ -1036,6 +1036,7 @@ async function pushSandboxToSpace(
       if (!put.ok) return failed(put.error.message);
       const storageUrl = createObjectStorageUrl(key);
       const basename = address.slice(address.lastIndexOf("/") + 1);
+      let edit: string | undefined;
       const admitted = await runWithEditGrants(deps.fileAccess, [grant], () =>
         call.context.port.writeBinary(address, {
           fileType,
@@ -1049,6 +1050,21 @@ async function pushSandboxToSpace(
             agentSlug: ctx.agentSlug,
             threadId: ctx.threadId,
             turnId: ctx.turnId,
+          },
+          recordWrite: async ({ op, documentId, record, folders, draftId, uri }) => {
+            const receipt = await deps.documentSync.treeHistory().recordAgentTreeChange({
+              subject: documentId,
+              nodes: [{ nodeId: documentId, beforeAt: op === "create" ? null : uri, afterAt: uri }],
+              records: [...folders, { record, node: documentId }],
+              op,
+              threadId: ctx.threadId as ThreadId,
+              ...(ctx.turnId ? { turnId: ctx.turnId as TurnId } : {}),
+              ...(ctx.responseIdentity ? { responseIdentity: ctx.responseIdentity } : {}),
+              ...(ctx.toolCallId ? { toolCallId: `${ctx.toolCallId}:${index}` } : {}),
+              ...(draftId ? { draftId } : {}),
+              shownAt: uri,
+            });
+            edit = receipt.handle;
           },
         }),
       );
@@ -1066,6 +1082,7 @@ async function pushSandboxToSpace(
       return {
         change,
         path: result.value.uri || address,
+        ...(edit ? { edit } : {}),
         destination: result.value.placement,
       };
     });

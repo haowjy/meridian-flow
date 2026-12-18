@@ -22,6 +22,13 @@
       "when": 1797634775543,
       "tag": "0002_stored_bytes_per_view",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797635719753,
+      "tag": "0003_tree_receipt_replace",
+      "breakpoints": true
     }
   ]
 }

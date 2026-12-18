@@ -90,7 +90,7 @@ export type TreeReceiptInput = {
   nodes: readonly TreeReceiptNode[];
   /** The records the call admitted, in order. */
   records: Array<{ record: string; node: string }>;
-  op: "create" | "move" | "delete" | "restore";
+  op: "create" | "move" | "delete" | "restore" | "replace";
   threadId: ThreadId;
   turnId?: TurnId;
   responseIdentity?: import("@meridian/contracts").ResponseAuthorship;

@@ -52,7 +52,8 @@ const deleteCommand = (path: string) => ({
 
 export interface FlushExtras {
   preFailed?: readonly BashFileChange[];
-  binaryWrites?: readonly (() => Promise<BashFileChange>)[];
+  /** Each takes its write index under this call, so its receipt's tool-call id is its own. */
+  binaryWrites?: readonly ((index: number) => Promise<BashFileChange>)[];
 }
 
 /**
@@ -170,7 +171,7 @@ export async function flush(
   }
 
   for (const runBinary of binaryWrites) {
-    landed.push({ change: await runBinary() });
+    landed.push({ change: await runBinary(writeIndex++) });
   }
 
   const hadEarlierFailure = landed.some((item) => item.change.failed);

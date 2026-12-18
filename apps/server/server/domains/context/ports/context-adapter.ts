@@ -41,6 +41,18 @@ export type CreatedDocument = {
   draftId?: import("@meridian/contracts").DraftId;
 };
 
+/** A stored file's bytes landed: a new node, or new bytes on the node `documentId` named. */
+export type WrittenBinary = CreatedDocument & { op: "create" | "replace" };
+
+export type ContextWriteBinaryAdapterOptions = ContextWriteBinaryOptions & {
+  /** Keeps the write's receipt in the same transaction as its tree record. */
+  recordWrite?: (written: WrittenBinary & { path: string }) => Promise<void>;
+};
+
+export type ContextWriteBinaryPortOptions = ContextWriteBinaryOptions & {
+  recordWrite?: (written: WrittenBinary & { uri: string }) => Promise<void>;
+};
+
 export type ContextEnsureTrackedPortOptions = Omit<
   ContextEnsureTrackedOptions,
   "recordCreate" | "parsedFilename"
@@ -172,7 +184,7 @@ export interface ContextSchemeAdapter {
   ): Promise<Result<Landed<ContextEnsureTrackedDocumentResult>, AdapterFault>>;
   writeBinary(
     path: string,
-    options: ContextWriteBinaryOptions,
+    options: ContextWriteBinaryAdapterOptions,
   ): Promise<Result<Landed<ContextBinaryWriteResult>, AdapterFault>>;
   list(
     path: string,

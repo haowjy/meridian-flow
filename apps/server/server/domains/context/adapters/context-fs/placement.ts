@@ -7,10 +7,13 @@ import { DocumentSyncError, type MarkdownDocumentStore } from "../../../collab/i
 import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
 import { seedOriginOf, syncFault } from "../../context/collab-document-sync.js";
 import type { ResultAwareCommandExecutor } from "../../context/result-aware-command-executor.js";
-import type { AdapterFault, ContextEnsureTrackedOptions } from "../../ports/context-adapter.js";
+import type {
+  AdapterFault,
+  ContextEnsureTrackedOptions,
+  ContextWriteBinaryAdapterOptions,
+} from "../../ports/context-adapter.js";
 import type {
   ContextScheme,
-  ContextWriteBinaryOptions,
   ContextWriteOptions,
   WriteProvenance,
 } from "../../ports/context-port.js";
@@ -133,7 +136,7 @@ export function createPlacement(
         },
       );
     },
-    writeBinary(path: string, options: ContextWriteBinaryOptions) {
+    writeBinary(path: string, options: ContextWriteBinaryAdapterOptions) {
       return run(path, options.origin, async (target, view) => {
         const resolved = resolveBinaryTarget(scheme, path, options);
         if (!resolved.ok) return resolved;
@@ -152,12 +155,19 @@ export function createPlacement(
           ? await tree.replace(target, options.documentId, blob)
           : Ok(null);
         if (!replaced.ok) return replaced;
-        if (replaced.value)
-          return Ok({
-            documentId: replaced.value.id,
-            path: replaced.value.path,
-            placement: view.kind,
+        const draft = view.kind === "draft" ? { draftId: view.draftId } : {};
+        if (replaced.value) {
+          const { id, record, path: landed } = replaced.value;
+          await options.recordWrite?.({
+            op: "replace",
+            documentId: id as DocumentId,
+            record,
+            folders: [],
+            ...draft,
+            path: landed,
           });
+          return Ok({ documentId: id, path: landed, placement: view.kind });
+        }
         const created = await tree.create(target, {
           dir,
           filename: renderFilename(name, extension),
@@ -166,13 +176,18 @@ export function createPlacement(
           ...(options.documentId ? { id: options.documentId } : {}),
           ...(options.metadata ? { metadata: options.metadata } : {}),
         });
-        return created.ok
-          ? Ok({
-              documentId: created.value.id,
-              path: created.value.path.join("/"),
-              placement: view.kind,
-            })
-          : created;
+        if (!created.ok) return created;
+        const { id, record, folders } = created.value;
+        const landed = created.value.path.join("/");
+        await options.recordWrite?.({
+          op: "create",
+          documentId: id as DocumentId,
+          record,
+          folders,
+          ...draft,
+          path: landed,
+        });
+        return Ok({ documentId: id, path: landed, placement: view.kind });
       });
     },
   };
