@@ -65,7 +65,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         typeof value.currentWorkHandle === "string" ? value.currentWorkHandle : null;
       const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
       if (targetLabel === null && value.currentWorkHandle === undefined) return body;
-      const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeTargetLine(targetLabel, value.archived === true)}`;
+      const footer = `${currentWorkHandle ? `Current Work: ${currentWorkHandle}` : "Not in a Work"} · ${writeTargetLine(targetLabel, value.archived === true)}`;
       const nextReplyLine =
         typeof value.nextReply === "string" ? `Next reply: ${value.nextReply}` : undefined;
       return [body, [footer, nextReplyLine].filter(Boolean).join("\n")].join("\n\n");
@@ -216,7 +216,9 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
             .join("\n");
         }
         return [
-          `This chat's current Work is still ${current}.`,
+          value.handle === null
+            ? "This chat is still not in a Work."
+            : `This chat's current Work is still ${current}.`,
           writeTargetLine(targetLabel, archived),
           draftLabelLine(value.draftLabels),
         ]
@@ -232,7 +234,9 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     }
     const suffix = value.changed === false ? "" : " Your next edit will use it.";
     return [
-      `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.${suffix}`,
+      value.handle === null
+        ? `This chat is ${value.changed === false ? "still" : "now"} not in a Work.${suffix}`
+        : `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.${suffix}`,
       writeTargetLine(targetLabel, archived),
       draftLabelLine(value.draftLabels),
     ]

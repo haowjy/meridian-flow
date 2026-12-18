@@ -77,7 +77,7 @@ function normalizedGoal(value: string | null): string | null {
 type ContextWork = Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt" | "isNoWork">;
 
 function currentWorkLines(work: ContextWork): string[] {
-  if (work.isNoWork) return ["Current Work: None"];
+  if (work.isNoWork) return ["Not in a Work"];
   const title = work.handle
     ? `${JSON.stringify(work.name)} (${work.handle})`
     : JSON.stringify(work.name);

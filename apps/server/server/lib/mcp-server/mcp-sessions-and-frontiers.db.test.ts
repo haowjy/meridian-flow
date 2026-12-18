@@ -491,7 +491,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       command: "list",
     });
     expect(listB.isError).toBe(false);
-    expect(listB.text).toContain("Current Work: None · Write target: Auto-apply");
+    expect(listB.text).toContain("Not in a Work · Write target: Auto-apply");
 
     const threadA = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
