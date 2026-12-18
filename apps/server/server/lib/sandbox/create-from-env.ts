@@ -41,9 +41,7 @@ export interface SandboxEnvInput {
   SANDBOX_BACKEND?: string;
   SANDBOX_LOCAL_ROOT?: string;
   SANDBOX_IMAGE?: string;
-  SANDBOX_MILLICREDITS_PER_SECOND?: string;
   FLY_SPRITES_TOKEN?: string;
-  FLY_SPRITES_BASE_URL?: string;
   FLY_SPRITES_PREFIX?: string;
 }
 
@@ -67,12 +65,6 @@ interface SelectedBackend {
   resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
   checkStartupImage?: (image: string, signal?: AbortSignal) => Promise<FlyGoldenCheckResult>;
   onClose?: () => void;
-}
-
-function parseRate(raw: string | undefined, fallback: number): number {
-  if (!raw) return fallback;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
 function sanitizeSlug(raw: string, fallback: string, maxLen?: number): string {
@@ -147,7 +139,7 @@ function selectBackend(
 
     return {
       backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
-      millicreditsPerSecond: parseRate(environment.SANDBOX_MILLICREDITS_PER_SECOND, 0),
+      millicreditsPerSecond: 0,
       nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
       resolveExecPath: (sandbox, sandboxPath) =>
         localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
@@ -177,7 +169,7 @@ function selectBackend(
       backend: createDockerSandboxBackend({
         scope: { app: "meridian-flow", env, stack: devStackSlug() },
       }),
-      millicreditsPerSecond: parseRate(environment.SANDBOX_MILLICREDITS_PER_SECOND, 0),
+      millicreditsPerSecond: 0,
       nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
     };
   }
@@ -211,22 +203,17 @@ function selectBackend(
       return undefined;
     }
 
-    const baseUrl = environment.FLY_SPRITES_BASE_URL?.trim() || undefined;
     const rawPrefix = explicitPrefix || `flow-writer-${env}-${devStackSlug()}-`;
     const namePrefix = rawPrefix.endsWith("-") ? rawPrefix : `${rawPrefix}-`;
 
     const flyBackend = createFlySpritesSandboxBackend({
       token,
-      ...(baseUrl ? { baseUrl } : {}),
       namePrefix,
     });
 
     return {
       backend: flyBackend,
-      millicreditsPerSecond: parseRate(
-        environment.SANDBOX_MILLICREDITS_PER_SECOND,
-        DEFAULT_FLY_MILLICREDITS_PER_SECOND,
-      ),
+      millicreditsPerSecond: DEFAULT_FLY_MILLICREDITS_PER_SECOND,
       nameForWriter: (writerId) => writerId,
       checkStartupImage: (image, signal) =>
         flyBackend.checkImage(

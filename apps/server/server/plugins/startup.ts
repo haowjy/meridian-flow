@@ -24,21 +24,18 @@ installApiProcessCrashPolicy({ eventSink });
 installTestHookController();
 
 async function boot() {
-  const { warnings, replicaCount, durableEventBackend } = await assertApiStartupGuards();
+  await assertApiStartupGuards();
   if (
     (await claimSecretsSealingKey(getDb(), resolveSecretsSealingKey(process.env))) === "mismatched"
   ) {
     const message =
       "SECRETS_SEALING_KEY does not belong to this database: the stored key check value was written under a different key, so its API keys and MCP tokens would not open. Set the key saved for this database (see docs/deploy/runbook.md).";
     if (process.env.NODE_ENV === "production") throw new Error(message);
-    warnings.push(message);
-  }
-  for (const warning of warnings) {
     emitEvent(eventSink, {
       level: "warn",
       source: "plugins.startup",
       name: "startup_guard.warning",
-      payload: { warning },
+      payload: { warning: message },
     });
   }
 
@@ -53,8 +50,6 @@ async function boot() {
     name: "startup.complete",
     payload: {
       eventDispatch: "process-local",
-      apiReplicaCount: replicaCount ?? "unknown",
-      durableEventBackend,
     },
   });
 }

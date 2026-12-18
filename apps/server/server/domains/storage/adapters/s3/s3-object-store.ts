@@ -32,7 +32,6 @@ export interface S3ObjectStoreOptions {
   bucket: string;
   region: string;
   endpoint?: string;
-  publicEndpoint?: string;
   accessKeyId?: string;
   secretAccessKey?: string;
   forcePathStyle?: boolean;
@@ -70,7 +69,6 @@ function clientConfig(opts: S3ObjectStoreOptions, endpoint?: string) {
 
 export class S3ObjectStoreAdapter implements ObjectStorePort {
   private readonly client: S3Client;
-  private readonly presignClient: S3Client;
   private readonly bucket: string;
   private readonly signedUrlTtlSeconds: number;
   private readonly createBucketIfMissing: boolean;
@@ -78,10 +76,6 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
 
   constructor(opts: S3ObjectStoreOptions) {
     this.client = new S3Client(clientConfig(opts, opts.endpoint));
-    this.presignClient =
-      opts.publicEndpoint && opts.publicEndpoint !== opts.endpoint
-        ? new S3Client(clientConfig(opts, opts.publicEndpoint))
-        : this.client;
     this.bucket = opts.bucket;
     this.signedUrlTtlSeconds = opts.signedUrlTtlSeconds;
     this.createBucketIfMissing = opts.createBucketIfMissing ?? false;
@@ -239,7 +233,7 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
     try {
       const mimeType = "application/octet-stream";
       const url = await getSignedUrl(
-        this.presignClient,
+        this.client,
         new PutObjectCommand({
           Bucket: this.bucket,
           Key: key,
@@ -309,7 +303,7 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
 
     try {
       const url = await getSignedUrl(
-        this.presignClient,
+        this.client,
         new GetObjectCommand({
           Bucket: this.bucket,
           Key: key,
@@ -332,7 +326,7 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
     if (!isSafeKey(key)) return err("invalid_key", "Object key is invalid");
     try {
       const url = await getSignedUrl(
-        this.presignClient,
+        this.client,
         new GetObjectCommand({ Bucket: this.bucket, Key: key }),
         { expiresIn: options.expiresInSeconds, signingDate: options.signedAt },
       );

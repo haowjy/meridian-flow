@@ -2,7 +2,6 @@ import { createImportObjectSweeper } from "../domains/import/index.js";
 import { listenForThreadEvents } from "../domains/threads/adapters/drizzle/event-relay.js";
 import { type AppServices, createProductionApp } from "./compose.js";
 import { getDb } from "./db.js";
-import { resolveWakeSweepIntervalMs } from "./env.js";
 import { createEventSinkFromEnv } from "./event-sink-factory.js";
 import { getOrBindProcessObservability } from "./observability.js";
 import {
@@ -15,7 +14,7 @@ import { startRecoveryScheduler } from "./recovery-scheduler.js";
 const RETENTION_PURGE_INTERVAL_MS = 60 * 60 * 1_000;
 const DOCUMENT_DERIVATION_RECONCILE_MS = 5 * 60 * 1_000;
 const CURATED_SYNC_INTERVAL_MS = 30 * 60 * 1_000;
-const WAKE_SWEEP_INTERVAL_MS = resolveWakeSweepIntervalMs(process.env.WAKE_SWEEP_INTERVAL_MS);
+const WAKE_SWEEP_INTERVAL_MS = 30_000;
 
 let initPromise: Promise<AppServices> | undefined;
 

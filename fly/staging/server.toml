@@ -11,7 +11,6 @@ kill_timeout = "20s"
   APP_ENV = "staging"
   HOST = "::"
   PORT = "4000"
-  API_REPLICA_COUNT = "1"
   SANDBOX_BACKEND = "fly"
   FLY_SPRITES_PREFIX = "flow-writer-staging-"
 

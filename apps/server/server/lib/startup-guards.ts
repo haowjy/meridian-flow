@@ -1,4 +1,7 @@
-import type { ObjectStoreProvider } from "./backend-policy.js";
+import {
+  type ObjectStoreProvider,
+  resolveObjectStoreProvider,
+} from "@meridian/contracts/object-store-env";
 import { DEV_SECRETS_SEALING_KEY } from "./secrets-sealing-key.js";
 
 const DEFAULT_DEV_SECRETS = new Set([
@@ -14,18 +17,11 @@ const PLACEHOLDER_SECRET_PATTERNS: Partial<Record<keyof ApiStartupEnv, RegExp[]>
   WORKOS_CLIENT_ID: [/^client_\.\.\.$/i, /^client_ci/i],
 };
 
-type StartupGuardOutcome = {
-  errors: string[];
-  warnings: string[];
-  replicaCount: number | null;
-  durableEventBackend: string;
-};
-
 export type ApiStartupEnv = {
   NODE_ENV: "development" | "test" | "production";
   APP_ENV: "dev" | "staging" | "production";
   DATABASE_URL?: string;
-  OBJECT_STORE_PROVIDER: ObjectStoreProvider;
+  objectStoreProvider: ObjectStoreProvider;
   S3_ACCESS_KEY?: string;
   S3_SECRET_KEY?: string;
   OBJECT_STORE_SIGNING_SECRET?: string;
@@ -35,8 +31,6 @@ export type ApiStartupEnv = {
   WORKOS_COOKIE_PASSWORD?: string;
   SECRETS_SEALING_KEY?: string;
   FLOW_GITHUB_TOKEN?: string;
-  API_REPLICA_COUNT?: number;
-  DURABLE_EVENT_BACKEND: string;
 };
 
 function hasValue(value: string | undefined | null): value is string {
@@ -80,43 +74,42 @@ function requireRealSecret(
   if (!isRealSecret(key, value, options)) errors.push(`${key}: ${reason}`);
 }
 
-export function evaluateApiStartupGuards(config: ApiStartupEnv): StartupGuardOutcome {
+export function evaluateApiStartupGuards(config: ApiStartupEnv): { errors: string[] } {
   const errors: string[] = [];
-  const warnings: string[] = [];
   const isProduction = config.NODE_ENV === "production";
   const allowWorkosTestApiKey = config.APP_ENV === "staging";
 
   requireValue(errors, "DATABASE_URL", config.DATABASE_URL, "required for persistence.");
 
-  if (config.OBJECT_STORE_PROVIDER === "s3") {
+  if (config.objectStoreProvider === "s3") {
     requireValue(
       errors,
       "S3_ACCESS_KEY",
       config.S3_ACCESS_KEY,
-      "required when OBJECT_STORE_PROVIDER=s3.",
+      "required when S3 object storage is configured.",
     );
     requireValue(
       errors,
       "S3_SECRET_KEY",
       config.S3_SECRET_KEY,
-      "required when OBJECT_STORE_PROVIDER=s3.",
+      "required when S3 object storage is configured.",
     );
   }
 
   if (isProduction) {
-    if (config.OBJECT_STORE_PROVIDER === "local")
+    if (config.objectStoreProvider === "local")
       requireRealSecret(
         errors,
         "OBJECT_STORE_SIGNING_SECRET",
         config.OBJECT_STORE_SIGNING_SECRET,
-        "must be set to a private secret in production with OBJECT_STORE_PROVIDER=local.",
+        "must be set to a private secret in production with local object storage.",
       );
-    if (config.OBJECT_STORE_PROVIDER === "local")
+    if (config.objectStoreProvider === "local")
       requireValue(
         errors,
         "LOCAL_OBJECT_STORE_DIR",
         config.LOCAL_OBJECT_STORE_DIR,
-        "must name a persistent directory in production with OBJECT_STORE_PROVIDER=local.",
+        "must name a persistent directory in production with local object storage.",
       );
     requireRealSecret(
       errors,
@@ -151,35 +144,17 @@ export function evaluateApiStartupGuards(config: ApiStartupEnv): StartupGuardOut
     );
   }
 
-  const replicaCount = config.API_REPLICA_COUNT ?? null;
-  const durableEventBackend = config.DURABLE_EVENT_BACKEND;
-
-  if (isProduction && replicaCount === null) {
-    warnings.push(
-      "API_REPLICA_COUNT is unset in production; single-replica enforcement is advisory until deployment metadata is provided.",
-    );
-  }
-
-  if (replicaCount !== null && replicaCount > 1 && durableEventBackend === "none") {
-    const message =
-      "API_REPLICA_COUNT > 1 requires durable event/log coordination; current mode is DURABLE_EVENT_BACKEND=none.";
-    if (isProduction) errors.push(message);
-    else warnings.push(message);
-  }
-
-  return { errors, warnings, replicaCount, durableEventBackend };
+  return { errors };
 }
 
-export async function assertApiStartupGuards(): Promise<StartupGuardOutcome> {
+export async function assertApiStartupGuards(): Promise<void> {
   const { env } = await import("./env.js");
-  const { resolveBackends } = await import("./backend-policy.js");
-  const backends = resolveBackends(process.env);
 
-  const outcome = evaluateApiStartupGuards({
+  const { errors } = evaluateApiStartupGuards({
     NODE_ENV: env.NODE_ENV,
     APP_ENV: env.APP_ENV,
     DATABASE_URL: env.DATABASE_URL,
-    OBJECT_STORE_PROVIDER: backends.objectStore,
+    objectStoreProvider: resolveObjectStoreProvider(process.env),
     S3_ACCESS_KEY: process.env.S3_ACCESS_KEY,
     S3_SECRET_KEY: process.env.S3_SECRET_KEY,
     OBJECT_STORE_SIGNING_SECRET: process.env.OBJECT_STORE_SIGNING_SECRET,
@@ -189,14 +164,9 @@ export async function assertApiStartupGuards(): Promise<StartupGuardOutcome> {
     WORKOS_COOKIE_PASSWORD: env.WORKOS_COOKIE_PASSWORD,
     SECRETS_SEALING_KEY: process.env.SECRETS_SEALING_KEY,
     FLOW_GITHUB_TOKEN: process.env.FLOW_GITHUB_TOKEN,
-    API_REPLICA_COUNT: process.env.API_REPLICA_COUNT
-      ? Number(process.env.API_REPLICA_COUNT)
-      : undefined,
-    DURABLE_EVENT_BACKEND: process.env.DURABLE_EVENT_BACKEND ?? "none",
   });
-  if (outcome.errors.length > 0) {
-    const details = outcome.errors.map((error) => `  - ${error}`).join("\n");
+  if (errors.length > 0) {
+    const details = errors.map((error) => `  - ${error}`).join("\n");
     throw new Error(`Invalid API startup configuration:\n${details}`);
   }
-  return outcome;
 }
