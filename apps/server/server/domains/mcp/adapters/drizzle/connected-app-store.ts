@@ -2,7 +2,7 @@ import type { UserId } from "@meridian/contracts";
 import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { Database } from "@meridian/database";
 import { connectedApps } from "@meridian/database/schema";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import {
   type ConnectedAppRecord,
@@ -15,6 +15,12 @@ import {
 const LAST_USED_UPDATE_INTERVAL_MS = 60_000;
 
 type ConnectedAppRow = typeof connectedApps.$inferSelect;
+
+/** A grant holds while its app is connected and, for an OAuth grant, its sid is still active. */
+export function connectedAppGrantActiveSql(grantSid: SQL | string | null): SQL {
+  if (grantSid === null) return sql`${connectedApps.revokedAt} IS NULL`;
+  return sql`(${connectedApps.revokedAt} IS NULL AND (${grantSid}::text IS NULL OR ${grantSid}::text = ANY(${connectedApps.activeSids})))`;
+}
 
 const toRecord = (row: ConnectedAppRow): ConnectedAppRecord => ({
   id: row.id,
@@ -76,7 +82,8 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
           })
           .onConflictDoNothing({ target: [connectedApps.userId, connectedApps.clientId] })
           .returning({ id: connectedApps.id });
-        if (inserted.length > 0) return { allowed: true, clientLabel: initialLabel };
+        const [row] = inserted;
+        if (row) return { allowed: true, id: row.id, clientLabel: initialLabel };
         existing = await findByUserAndClient(userId, clientId);
         if (!existing) return { allowed: false };
       }
@@ -106,7 +113,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
           )
           .returning({ id: connectedApps.id });
         return reenabled.length > 0
-          ? { allowed: true, clientLabel: nextLabel }
+          ? { allowed: true, id: existing.id, clientLabel: nextLabel }
           : { allowed: false };
       }
 
@@ -130,10 +137,21 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
           })
           .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
           .returning({ id: connectedApps.id });
-        return updated.length > 0 ? { allowed: true, clientLabel: nextLabel } : { allowed: false };
+        return updated.length > 0
+          ? { allowed: true, id: existing.id, clientLabel: nextLabel }
+          : { allowed: false };
       }
 
-      return { allowed: true, clientLabel: existing.clientLabel };
+      return { allowed: true, id: existing.id, clientLabel: existing.clientLabel };
+    },
+
+    async isGrantActive(id: ConnectedAppId, grantSid: string | null): Promise<boolean> {
+      const [row] = await currentDrizzleDb(db)
+        .select({ id: connectedApps.id })
+        .from(connectedApps)
+        .where(and(eq(connectedApps.id, id), connectedAppGrantActiveSql(grantSid)))
+        .limit(1);
+      return row !== undefined;
     },
 
     async revoke(userId: UserId, id: ConnectedAppId): Promise<boolean> {

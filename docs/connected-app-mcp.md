@@ -79,6 +79,21 @@ description: Read and edit documents in Meridian Flow Spaces over the meridian-f
 - Read-only calls (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run without adding noise to your chat list.
 - Editing calls appear in a per-Space connected-app chat named after your app (or **Connected app** when no name is sent). From there you can switch the **Work** or **Draft / Auto-apply** mode, review drafts in the **Draft dock**, undo edits, or click **Continue in chat** to carry on inside Meridian Flow. Your app hears about a Work or mode switch, or an undo, in a `<system_update>` block on its next tool call.
 
+## Waking your app when a message arrives
+
+When another Flow chat, a subagent or the writer sends something to your app's chat, it waits
+there and arrives in a `<system_update>` on the app's next Flow tool call. Apps that support MCP
+Events can also be woken so they make that call themselves: Flow offers one event,
+`flow.chat.inbox`, scoped to a chat handle.
+
+- **Claude Code** (2.1.349 or later, `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`, interactive
+  session): after `space open`, ask Claude to subscribe to `flow.chat.inbox` for that chat and
+  approve the prompt. The subscription lasts as long as the session.
+- **ChatGPT** (cloud conversations): subscribes by webhook when you ask it to watch the chat.
+- Claude.ai, Claude Desktop chat and Cursor have no Events; they get messages on their next call.
+
+The event says only who the item is from; the item itself still comes with the next call.
+
 ## Disconnect an app
 
-Open **Settings → Connected apps** (or click **Manage** in the connected-app chat header) to view connected apps and disconnect any app from your account. Disconnected apps receive a `401` challenge on their next request and must sign in again to reconnect.
+Open **Settings → Connected apps** (or click **Manage** in the connected-app chat header) to view connected apps and disconnect any app from your account. Disconnected apps receive a `401` challenge on their next request and must sign in again to reconnect; their event subscriptions end with the grant.

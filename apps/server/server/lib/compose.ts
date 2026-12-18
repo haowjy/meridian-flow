@@ -100,6 +100,7 @@ import {
   createDrizzleCallStore,
   createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
+  createDrizzleEventSubscriptionStore,
   createMcpConnections,
   createTokenCipher,
   type McpConnections,
@@ -325,6 +326,10 @@ import {
   sessionKey,
 } from "./mcp-client.js";
 import {
+  type ConnectedAppEvents,
+  createConnectedAppEvents,
+} from "./mcp-server/events/connected-app-events.js";
+import {
   createFlowMcpServer,
   type FlowMcpServer,
   resolveFlowMcpOAuthConfig,
@@ -442,6 +447,7 @@ export type AppServices = {
   recovery: {
     scanWakes(): Promise<number>;
     repairOrphans(): Promise<number>;
+    ringConnectedApps(): Promise<number>;
     publishReports(): Promise<number>;
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
@@ -499,6 +505,7 @@ export async function createProductionApp(input: {
 }): Promise<{
   app: AppServices;
   listenForFileAccessChanges: PgFileAccessChanges["listen"];
+  listenForConnectedAppInbox: ConnectedAppEvents["listen"];
   listenForTreeChanges: PgTreeListStore["listen"];
   fixtures: {
     rawRunClaim: Pick<RunClaim, "startExecution" | "release">;
@@ -1137,8 +1144,26 @@ export async function createProductionApp(input: {
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
+  const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
+  const connectedAppEvents = createConnectedAppEvents({
+    db,
+    store: createDrizzleEventSubscriptionStore({
+      db,
+      cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "mcp-event-webhooks:v1")),
+    }),
+    connectedApps,
+    selectPending: (threadId) => delivery.selectPending(threadId),
+    eventSink,
+    track: (work, name) => void backgroundTasks.track(work, name),
+    allowLoopbackCallbacks: devAuthUser !== null,
+  });
   const inboxWaker = createInboxWaker(
-    { threads: threadRepos.threads, runner: { startDrain: (id) => runner.startDrain(id) } },
+    {
+      threads: threadRepos.threads,
+      runner: { startDrain: (id) => runner.startDrain(id) },
+      clientWaker: connectedAppEvents.clientWaker,
+    },
     eventSink,
   );
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
@@ -1453,6 +1478,7 @@ export async function createProductionApp(input: {
       return page.count;
     },
     repairOrphans: () => orphanRepair.sweep(WAKE_SWEEP_LIMIT),
+    ringConnectedApps: () => connectedAppEvents.sweep(),
     publishReports: () => reportPublisher.sweep(WAKE_SWEEP_LIMIT),
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => documentTrash.purge(),
@@ -1529,8 +1555,6 @@ export async function createProductionApp(input: {
     agentCatalog,
     eventSink,
   });
-  const devAuthUser = resolveDevAuthUser(environment);
-  const connectedApps = createDrizzleConnectedAppStore({ db });
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     users,
@@ -1552,6 +1576,7 @@ export async function createProductionApp(input: {
     providerCredentials,
     eventSink,
     connectedApps,
+    events: connectedAppEvents,
     oauth: resolveFlowMcpOAuthConfig(environment),
     devAuth: devAuthUser
       ? {
@@ -1784,6 +1809,7 @@ export async function createProductionApp(input: {
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
+        async () => connectedAppEvents.closeStreams(),
       ]);
       const producersSettled = producersClosed.catch(() => {});
       await settleCleanups([
@@ -1827,6 +1853,7 @@ export async function createProductionApp(input: {
   return {
     app,
     listenForFileAccessChanges: fileAccessChanges.listen,
+    listenForConnectedAppInbox: connectedAppEvents.listen,
     listenForTreeChanges: treeLists.listen,
     fixtures: {
       rawRunClaim,

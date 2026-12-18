@@ -1,4 +1,5 @@
 import { devAuthAppliesToRequest } from "@meridian/contracts/dev-auth";
+import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { UserId } from "@meridian/contracts/runtime";
 import { isTerminalTurnStatus, type Thread } from "@meridian/contracts/threads";
 import {
@@ -23,7 +24,7 @@ import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import type { ResolvedExternalUser } from "../auth.js";
 import {
   createWorkOsJwtVerifier,
-  extractMcpInitializeClientName,
+  extractMcpClientName,
   type FlowMcpOAuthConfig,
   flowMcpResourceMetadataUrl,
   resolveDevMcpClient,
@@ -43,7 +44,13 @@ export interface FlowMcpDevAuthConfig {
 
 export type Authorized =
   | { kind: "runner"; scope: FlowMcpScope; thread: Thread }
-  | { kind: "connectedApp"; userId: UserId; clientLabel: string };
+  | {
+      kind: "connectedApp";
+      userId: UserId;
+      clientLabel: string;
+      connectedAppId: ConnectedAppId;
+      grantSid: string | null;
+    };
 
 export interface FlowMcpAuthorizerDeps {
   tokens: FlowMcpTokens;
@@ -134,7 +141,13 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
         "Access was disconnected in Meridian Flow. Reconnect to grant access again.",
       );
     }
-    return { kind: "connectedApp", userId, clientLabel: access.clientLabel };
+    return {
+      kind: "connectedApp",
+      userId,
+      clientLabel: access.clientLabel,
+      connectedAppId: access.id,
+      grantSid,
+    };
   }
 
   async function authorizeDevToken(
@@ -161,7 +174,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
     } else {
       return null;
     }
-    const devClient = resolveDevMcpClient(await extractMcpInitializeClientName(request));
+    const devClient = resolveDevMcpClient(await extractMcpClientName(request));
     return authorizeConnectedAppGates(userId, devClient.clientId, devClient.clientLabel, null);
   }
 
@@ -222,8 +235,8 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
         throw error;
       }
     }
-    const initializeClientName = await extractMcpInitializeClientName(request);
-    const clientLabel = resolveMcpClientLabel(verified.token.clientId, initializeClientName);
+    const requestClientName = await extractMcpClientName(request);
+    const clientLabel = resolveMcpClientLabel(verified.token.clientId, requestClientName);
     return authorizeConnectedAppGates(
       userId,
       verified.token.clientId,

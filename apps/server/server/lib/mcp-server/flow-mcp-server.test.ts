@@ -1,5 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { UserId } from "@meridian/contracts/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -142,10 +143,15 @@ describe("WorkOS first-connect MCP provisioning", () => {
       providerCredentials: {} as FlowMcpServerDeps["providerCredentials"],
       mediaResolver: {} as FlowMcpServerDeps["mediaResolver"],
       delivery: {} as FlowMcpServerDeps["delivery"],
+      events: { register() {} },
       eventSink: createInMemoryEventSink(),
       connectedApps: {
         async verifyAndRecordAccess({ clientLabel }) {
-          return { allowed: true, clientLabel: clientLabel ?? "Claude" };
+          return {
+            allowed: true,
+            id: "00000000-0000-4000-8000-000000000001" as ConnectedAppId,
+            clientLabel: clientLabel ?? "Claude",
+          };
         },
       },
       oauth: {

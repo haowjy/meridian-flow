@@ -102,7 +102,12 @@ export interface RunClaim {
   abandon(lease: Lease): Promise<void>;
 }
 
-/** Wakes a chat to take its pending inbox; only Flow-run chats start a Flow run. */
+/** Wakes a chat to take its pending inbox: a Flow run, or a connected app's doorbell. */
 export interface InboxWaker {
+  wake(threadId: ThreadId): Promise<void>;
+}
+
+/** Tells a connected app that its chat has items waiting; the app receives them on its next call. */
+export interface ClientWaker {
   wake(threadId: ThreadId): Promise<void>;
 }
