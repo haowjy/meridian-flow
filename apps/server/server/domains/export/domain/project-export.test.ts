@@ -399,9 +399,9 @@ describe("project exports", () => {
       "work (2)/Scratch/note.md",
       "Work/Uploads/file.json",
       "work (2)/Uploads/file.json",
-      "No Work/Uploads/file.json",
-      "No Work/Scratch/Chat/note.md",
-      "No Work/Scratch/chat (2)/note.md",
+      "Not in a Work/Uploads/file.json",
+      "Not in a Work/Scratch/Chat/note.md",
+      "Not in a Work/Scratch/chat (2)/note.md",
     ])
       expect(all[`Serial/Works/${path}`]).toBeDefined();
     expect(JSON.parse(strFromU8(all["Serial/meridian-export.json"]!)).excludedLinks).toBe(0);

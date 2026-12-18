@@ -111,7 +111,7 @@ function SectionLabel({ section }: { section: SettingsSection }) {
     case "ai-accounts":
       return <Trans>AI accounts</Trans>;
     case "connections":
-      return <Trans>Connections</Trans>;
+      return <Trans>Chat tools</Trans>;
     case "connected-apps":
       return <Trans>Connected apps</Trans>;
     case "usage":

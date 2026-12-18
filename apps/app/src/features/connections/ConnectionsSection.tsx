@@ -77,7 +77,7 @@ export function ConnectionsSection() {
         values,
         error: {
           on: httpErrorStatus(error) === 400 ? "address" : "form",
-          message: error instanceof Error ? error.message : t`Couldn't add the connection.`,
+          message: error instanceof Error ? error.message : t`Couldn't add the chat tool.`,
         },
       });
     }
@@ -148,7 +148,7 @@ export function ConnectionsSection() {
       onClick={() => setAdding({ kind: "form", values: EMPTY_ADD, error: null })}
     >
       <Plus aria-hidden />
-      <Trans>Add connection</Trans>
+      <Trans>Add chat tool</Trans>
     </Button>
   );
 
@@ -156,7 +156,7 @@ export function ConnectionsSection() {
     <div>
       <header className="mb-5">
         <h2 className={role.sectionHeading}>
-          <Trans>Connections</Trans>
+          <Trans>Chat tools</Trans>
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           <Trans>External tools Flow's chat can use.</Trans>
@@ -186,13 +186,13 @@ export function ConnectionsSection() {
 
       {list.isError && !list.data ? (
         <InlineErrorRow
-          message={t`Couldn't load your connections.`}
+          message={t`Couldn't load your chat tools.`}
           onRetry={() => void list.refetch()}
           className="px-0"
         />
       ) : list.isPending ? (
         <p className={role.emptyLine}>
-          <Trans>Loading connections…</Trans>
+          <Trans>Loading chat tools…</Trans>
         </p>
       ) : (
         <div className="space-y-5">

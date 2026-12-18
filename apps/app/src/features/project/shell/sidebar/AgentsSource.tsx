@@ -458,7 +458,7 @@ export function AgentsSource({
           <Trans>
             MCP servers live in{" "}
             <span className="font-medium text-foreground group-hover/mcp:text-jade-text group-hover/mcp:underline">
-              Settings → Connections
+              Settings → Chat tools
             </span>
           </Trans>
         </button>

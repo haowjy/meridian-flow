@@ -58,7 +58,7 @@ export function WorkScopePicker({
           {scoped ? (
             <WorkIdentity
               work={scoped}
-              unavailableLabel={t`No Work`}
+              unavailableLabel={t`Not in a Work`}
               className="min-w-0 flex-1 font-medium"
             />
           ) : (

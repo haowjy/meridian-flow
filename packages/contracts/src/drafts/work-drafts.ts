@@ -83,7 +83,7 @@ export function noWorkDraftsMessage(
   subject: string,
   nextStep = 'To use a draft, create or switch to a Work (work create or work switch), then run work write_into "new".',
 ): string {
-  return `No Work has no drafts; ${subject} uses Auto-apply (edits land live). ${nextStep}`;
+  return `A chat not in a Work has no drafts; ${subject} uses Auto-apply (edits land live). ${nextStep}`;
 }
 
 export function ambiguousDraftMessage(

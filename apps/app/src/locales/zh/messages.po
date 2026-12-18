@@ -431,8 +431,12 @@ msgid "{confirmedCount, plural, one {Permanently delete # item?} other {Permanen
 msgstr "{confirmedCount, plural, other {要永久删除 # 项吗？}}"
 
 #: src/features/chat/command-descriptor.ts
-msgid "{count, plural, =0 {Read connection tools} one {Read how to use # connection tool} other {Read how to use # connection tools}}"
-msgstr "{count, plural, =0 {读取连接工具} one {读取 # 个连接工具的用法} other {读取 # 个连接工具的用法}}"
+msgid "{count, plural, =0 {Read chat tools} one {Read how to use # chat tool} other {Read how to use # chat tools}}"
+msgstr "{count, plural, =0 {已读取对话工具} one {已读取 # 个对话工具的用法} other {已读取 # 个对话工具的用法}}"
+
+#: src/features/chat/command-descriptor.ts
+#~ msgid "{count, plural, =0 {Read connection tools} one {Read how to use # connection tool} other {Read how to use # connection tools}}"
+#~ msgstr "{count, plural, =0 {读取连接工具} one {读取 # 个连接工具的用法} other {读取 # 个连接工具的用法}}"
 
 #: src/features/chat/script-copy.ts
 #~ msgid "{count, plural, =0 {Script failed before its first call:} one {Script failed after # call:} other {Script failed after # calls:}}"
@@ -1207,13 +1211,17 @@ msgstr "将 {name} 添加到消息"
 msgid "Add a caption"
 msgstr "添加说明"
 
+#: src/features/connections/AddConnectionForm.tsx
+msgid "Add a chat tool"
+msgstr "添加对话工具"
+
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Add a comment…"
 msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
-msgid "Add a connection"
-msgstr "添加连接"
+#~ msgid "Add a connection"
+#~ msgstr "添加连接"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Add a goal for this Work"
@@ -1236,6 +1244,10 @@ msgstr "添加智能体"
 msgid "Add API key"
 msgstr ""
 
+#: src/features/connections/ConnectionsSection.tsx
+msgid "Add chat tool"
+msgstr "添加对话工具"
+
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Add column"
 msgstr "添加列"
@@ -1249,8 +1261,8 @@ msgstr ""
 #~ msgstr "添加评论…"
 
 #: src/features/connections/ConnectionsSection.tsx
-msgid "Add connection"
-msgstr "添加连接"
+#~ msgid "Add connection"
+#~ msgstr "添加连接"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Add credit to your {name} account, or switch to Flow credits."
@@ -2371,6 +2383,11 @@ msgstr ""
 msgid "Chat stopped"
 msgstr "对话已停止"
 
+#: src/features/account/SettingsDialog.tsx
+#: src/features/connections/ConnectionsSection.tsx
+msgid "Chat tools"
+msgstr "对话工具"
+
 #: src/features/chat/TurnList.tsx
 msgid "Chat turns"
 msgstr "对话回合"
@@ -2843,8 +2860,8 @@ msgstr "连接已移除"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/connections/ConnectionsSection.tsx
-msgid "Connections"
-msgstr "连接"
+#~ msgid "Connections"
+#~ msgstr "连接"
 
 #: src/features/outputs/OutputDetailPane.tsx
 #~ msgid "Content"
@@ -3014,8 +3031,12 @@ msgid "Couldn't add comment"
 msgstr ""
 
 #: src/features/connections/ConnectionsSection.tsx
-msgid "Couldn't add the connection."
-msgstr "无法添加连接。"
+msgid "Couldn't add the chat tool."
+msgstr "无法添加对话工具。"
+
+#: src/features/connections/ConnectionsSection.tsx
+#~ msgid "Couldn't add the connection."
+#~ msgstr "无法添加连接。"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 #~ msgid "Couldn't add this field here. Edit in Markdown instead."
@@ -3421,8 +3442,12 @@ msgid "Couldn't load Works."
 msgstr "无法加载工作项。"
 
 #: src/features/connections/ConnectionsSection.tsx
-msgid "Couldn't load your connections."
-msgstr "无法加载你的连接。"
+msgid "Couldn't load your chat tools."
+msgstr "无法加载你的对话工具。"
+
+#: src/features/connections/ConnectionsSection.tsx
+#~ msgid "Couldn't load your connections."
+#~ msgstr "无法加载你的连接。"
 
 #: src/features/account/AccountMenu.tsx
 #: src/routes/logout.tsx
@@ -3546,8 +3571,12 @@ msgid "Couldn't read"
 msgstr "无法读取"
 
 #: src/features/chat/command-descriptor.ts
-msgid "Couldn't read a connection's tools"
-msgstr "无法读取连接的工具"
+#~ msgid "Couldn't read a connection's tools"
+#~ msgstr "无法读取连接的工具"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Couldn't read chat tools"
+msgstr "无法读取对话工具"
 
 #: src/features/project/context/DocumentProperties.tsx
 #~ msgid "Couldn't read properties"
@@ -3873,8 +3902,12 @@ msgid "Couldn't use"
 msgstr "无法使用"
 
 #: src/features/chat/command-descriptor.ts
-msgid "Couldn't use a connection"
-msgstr "无法使用连接"
+msgid "Couldn't use a chat tool"
+msgstr "无法使用对话工具"
+
+#: src/features/chat/command-descriptor.ts
+#~ msgid "Couldn't use a connection"
+#~ msgstr "无法使用连接"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't write"
@@ -5960,6 +5993,10 @@ msgstr ""
 msgid "Loading changes…"
 msgstr "正在加载更改…"
 
+#: src/features/connections/ConnectionsSection.tsx
+msgid "Loading chat tools…"
+msgstr "正在加载对话工具…"
+
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #~ msgid "Loading comments…"
@@ -5970,8 +6007,8 @@ msgid "Loading connected apps…"
 msgstr ""
 
 #: src/features/connections/ConnectionsSection.tsx
-msgid "Loading connections…"
-msgstr "正在加载连接…"
+#~ msgid "Loading connections…"
+#~ msgstr "正在加载连接…"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Loading document…"
@@ -6210,8 +6247,12 @@ msgstr "上限为 {0}。"
 #~ msgstr "不导入 MCP 服务器"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "MCP servers live in <0>Settings → Connections</0>"
-msgstr "MCP 服务器位于 <0>设置 → 连接</0> 中"
+msgid "MCP servers live in <0>Settings → Chat tools</0>"
+msgstr "MCP 服务器位于 <0>设置 → 对话工具</0> 中"
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+#~ msgid "MCP servers live in <0>Settings → Connections</0>"
+#~ msgstr "MCP 服务器位于 <0>设置 → 连接</0> 中"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/agents/AgentPicker.tsx
@@ -6277,8 +6318,8 @@ msgid "Meridian Flow does not currently support limits on connected services"
 msgstr ""
 
 #: src/features/agents/agents-manager-store.ts
-msgid "Meridian Flow does not currently support MCP servers in packages. Add them in Settings → Connections."
-msgstr ""
+msgid "Meridian Flow does not currently support MCP servers in packages. Add them in Settings → Chat tools."
+msgstr "Meridian Flow 目前不支持在包中添加 MCP 服务器。请在“设置 → 对话工具”中添加。"
 
 #: src/features/agents/PackageImportPane.tsx
 msgid "Meridian Flow does not currently support network limits"
@@ -7099,8 +7140,8 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #: src/features/project/work/WorkMenuPanel.tsx
 #: src/lib/work-name.ts
-msgid "No Work"
-msgstr ""
+#~ msgid "No Work"
+#~ msgstr ""
 
 #: src/features/project/work/WorkMenuPanel.tsx
 msgid "No Works match “{query}”."
@@ -7179,6 +7220,13 @@ msgstr "未导入"
 #: src/features/import/ImportPanel.tsx
 msgid "Not imported: {0}"
 msgstr "未导入：{0}"
+
+#: src/features/project/chat/NewThreadComposerToolbar.tsx
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#: src/features/project/work/WorkMenuPanel.tsx
+#: src/lib/work-name.ts
+msgid "Not in a Work"
+msgstr "不在工作项中"
 
 #: src/features/agents/agents-manager-store.ts
 msgid "Not in this repository"
@@ -8185,8 +8233,12 @@ msgid "Reading {name}’s tools…"
 msgstr "正在读取 {name} 的工具…"
 
 #: src/features/chat/command-descriptor.ts
-msgid "Reading connection tools…"
-msgstr "正在读取连接工具…"
+msgid "Reading chat tools…"
+msgstr "正在读取对话工具…"
+
+#: src/features/chat/command-descriptor.ts
+#~ msgid "Reading connection tools…"
+#~ msgstr "正在读取连接工具…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading how to use"
@@ -8368,8 +8420,12 @@ msgid "Remove {label} from {fieldKey}"
 msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
-msgid "Remove connection"
-msgstr "移除连接"
+msgid "Remove chat tool"
+msgstr "移除对话工具"
+
+#: src/features/connections/ConnectionPanel.tsx
+#~ msgid "Remove connection"
+#~ msgstr "移除连接"
 
 #: src/features/agents/definition/AgentFields.tsx
 msgid "Remove description"
@@ -11268,16 +11324,24 @@ msgid "Use your own API keys to pay for models in Flow."
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
-msgid "Used a connection"
-msgstr "已使用连接"
+msgid "Used a chat tool"
+msgstr "已使用对话工具"
+
+#: src/features/chat/command-descriptor.ts
+#~ msgid "Used a connection"
+#~ msgstr "已使用连接"
 
 #: src/features/chat/script-copy.ts
 msgid "used more than {seconds} seconds of its own running time"
 msgstr "用掉了超过 {seconds} 秒的运行时间"
 
 #: src/features/chat/command-descriptor.ts
-msgid "Using a connection…"
-msgstr "正在使用连接…"
+msgid "Using a chat tool…"
+msgstr "正在使用对话工具…"
+
+#: src/features/chat/command-descriptor.ts
+#~ msgid "Using a connection…"
+#~ msgstr "正在使用连接…"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 #~ msgid "Value"

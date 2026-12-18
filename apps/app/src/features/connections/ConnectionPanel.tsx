@@ -53,7 +53,7 @@ export function ConnectionPanel({
       <TokenField connection={connection} focus={focus === "token"} />
       <ToolsPart connection={connection} seedTools={seedTools} focus={focus === "tools"} />
       <Button variant="outline" size="sm" onClick={onRemove}>
-        <Trans>Remove connection</Trans>
+        <Trans>Remove chat tool</Trans>
       </Button>
     </>
   );

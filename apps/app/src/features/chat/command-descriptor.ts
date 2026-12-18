@@ -269,14 +269,14 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     Icon: Plug,
     phrases: (tool) => {
       const { connection, tool: name } = mcpCall(tool);
-      if (!connection || !name) return tenses(t`Using a connection…`, t`Used a connection`);
+      if (!connection || !name) return tenses(t`Using a chat tool…`, t`Used a chat tool`);
       const label = mcpToolLabel(connection, name);
       return {
         active: { verb: `${connection}:`, parameter: ongoing(label) },
         complete: { verb: `${connection}:`, parameter: label },
       };
     },
-    failureVerb: () => t`Couldn't use a connection`,
+    failureVerb: () => t`Couldn't use a chat tool`,
     pathlessTitle: null,
     expand: "renderer",
   },
@@ -308,15 +308,15 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       }
       const count = asked.length;
       return tenses(
-        t`Reading connection tools…`,
+        t`Reading chat tools…`,
         plural(count, {
-          0: "Read connection tools",
-          one: "Read how to use # connection tool",
-          other: "Read how to use # connection tools",
+          0: "Read chat tools",
+          one: "Read how to use # chat tool",
+          other: "Read how to use # chat tools",
         }),
       );
     },
-    failureVerb: () => t`Couldn't read a connection's tools`,
+    failureVerb: () => t`Couldn't read chat tools`,
     pathlessTitle: null,
     expand: "none",
   },
