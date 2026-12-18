@@ -25,3 +25,5 @@ docker build -t "ghcr.io/haowjy/meridian-writer-distro:${version}" tools/sandbox
 - **Typefaces**: `fonts-ebgaramond` (+ `-extra`), `fonts-linuxlibertine`, `fonts-vollkorn`, `fonts-liberation2`, `fonts-inter`, `fonts-jetbrains-mono`, `fonts-noto-cjk`, `fonts-noto-color-emoji`.
 - **Proofreading & lexical**: `hunspell` (`en_US`, `en_GB`, `en_CA`, `en_AU`), `wamerican-large`, `wbritish-large`, `wordnet` (`wn`), `mythes-en-us`.
 - **Utilities**: `file`, `sqlite3`, `ripgrep` (`rg`), `jq`, `zip`/`unzip`, `git`, `curl`.
+
+`NO_COLOR=1` is set image-wide: command output goes to a model, and `harper-cli` otherwise colours every character.

@@ -137,6 +137,8 @@ RUN set -euo pipefail; \
 ENV VIRTUAL_ENV=/opt/py
 ENV PATH="/opt/py/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
 ENV PIPER_VOICE="/opt/piper-voices/${PIPER_VOICE_NAME}.onnx"
+# Command output is read by a model, not a terminal: harper-cli otherwise wraps every character in ANSI codes.
+ENV NO_COLOR=1
 
 RUN uv venv --python /usr/bin/python3 /opt/py \
     && UV_CACHE_DIR=/tmp/uv-cache uv pip install --python /opt/py/bin/python \
