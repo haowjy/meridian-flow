@@ -21,6 +21,20 @@ compaction to the first answer. A yield or cancelled/orphaned compaction
 leaves those messages for the next execution. Start wakes after the enqueue
 commits; the sweep recovers enqueues a dead process didn't wake.
 
+## Who runs a chat
+
+A chat is **client-run** when an outside client drives its turns (an MCP
+change log: `isClientRunChat`, SQL `clientRunChatSql`) and **Flow-run**
+otherwise; a fork drops the change-log metadata and is Flow-run. Every
+incoming item lands in the chat's inbox whoever sent it; only the wake
+differs. Every wake goes through the `InboxWaker`, which starts a Flow run
+only on a Flow-run chat. The wake sweep and the credit unblock skip
+client-run chats, and run preparation refuses one as "nothing pending", so a
+Retry or any other start path never runs Flow's model on a change log. Add a
+wake path through the waker, never a receiver check in a sender. Nothing
+delivers a client-run chat's inbox to its client yet: those rows stay
+pending.
+
 ## Run state
 
 Derive RunState from rows, not wall-clock expiry. Mark every changed input
