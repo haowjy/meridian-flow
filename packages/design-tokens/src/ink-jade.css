@@ -13,6 +13,12 @@
   --color-note-border: oklch(0.83 0.044 89);
   --color-note-chip: oklch(0.946 0.036 92);
   --color-note-chip-hover: oklch(0.92 0.048 91);
+  /* Generated Space covers: quiet tints the title ink reads on */
+  --color-cover-1: oklch(0.9 0.03 165);
+  --color-cover-2: oklch(0.9 0.03 30);
+  --color-cover-3: oklch(0.9 0.025 250);
+  --color-cover-4: oklch(0.91 0.035 85);
+  --color-cover-5: oklch(0.9 0.02 310);
 
   --color-foreground: oklch(0.21 0.006 60);
   --color-muted-foreground: oklch(0.46 0.006 60);

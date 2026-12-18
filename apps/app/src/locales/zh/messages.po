@@ -279,6 +279,11 @@ msgstr ""
 #~ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 #~ msgstr "{0, plural, one {# 项未保存的更改} other {# 项未保存的更改}}"
 
+#. placeholder {0}: space.wordCount
+#: src/features/home/ProjectLibrary.tsx
+msgid "{0, plural, one {# word} other {# words}}"
+msgstr ""
+
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
@@ -553,7 +558,6 @@ msgstr "{days, plural, one {将在 # 天后永久删除。} other {将在 # 天�
 #~ msgstr "{days} 天前"
 
 #: src/features/chat/tool-result-preview.ts
-#: src/features/home/ProjectLibrary.tsx
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# 个文档} other {# 个文档}}"
 
@@ -966,7 +970,6 @@ msgstr "{usd} → {credits} 额外额度"
 #~ msgstr ""
 
 #: src/features/editor/WordCount.tsx
-#: src/features/home/ProjectLibrary.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, other {# 字}}"
 
@@ -2642,6 +2645,10 @@ msgstr "关闭侧边面板"
 msgid "Close sidebar"
 msgstr "关闭侧栏"
 
+#: src/features/home/YourFilesPanel.tsx
+msgid "Close Your files"
+msgstr ""
+
 #: src/features/editor/SyncStatus.tsx
 msgid "Closed"
 msgstr "已关闭"
@@ -2874,6 +2881,10 @@ msgstr ""
 #: src/routes/login.tsx
 msgid "Continue to sign in"
 msgstr "前往登录"
+
+#: src/features/home/ContinueWriting.tsx
+msgid "Continue writing"
+msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
@@ -3955,7 +3966,6 @@ msgstr ""
 #~ msgstr "创建发布项"
 
 #: src/features/home/NewProjectView.tsx
-#: src/features/home/ProjectLibrary.tsx
 msgid "Create space"
 msgstr "创建空间"
 
@@ -3964,8 +3974,8 @@ msgid "Create Work"
 msgstr "创建工作项"
 
 #: src/features/home/ProjectLibrary.tsx
-msgid "Create your first space"
-msgstr "创建你的第一个空间"
+#~ msgid "Create your first space"
+#~ msgstr "创建你的第一个空间"
 
 #: src/features/chat/bash-renderer.tsx
 #: src/features/chat/command-descriptor.ts
@@ -4627,8 +4637,8 @@ msgstr "已编辑"
 
 #. placeholder {0}: formatRelativeTime(project.updatedAt, now)
 #: src/features/home/ProjectLibrary.tsx
-msgid "Edited {0}"
-msgstr "{0}编辑"
+#~ msgid "Edited {0}"
+#~ msgstr "{0}编辑"
 
 #: src/features/chat/bash-renderer.tsx
 #~ msgid "Edited {name}"
@@ -4676,9 +4686,12 @@ msgstr "已从回收站清空"
 #: src/components/properties/PropertiesForm.tsx
 #: src/components/properties/PropertiesReviewView.tsx
 #: src/features/agents/definition/GenericFieldRow.tsx
-#: src/features/home/ProjectLibrary.tsx
 msgid "Empty"
 msgstr "空"
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Empty · {edited}"
+msgstr ""
 
 #: src/core/editor/extensions/CommentBlockNodeView.tsx
 msgid "Empty comment"
@@ -5703,6 +5716,10 @@ msgstr "名称无效"
 #~ msgid "Invite-only"
 #~ msgstr "仅限受邀者"
 
+#: src/features/agents/tool-label.ts
+msgid "Invoke skills"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Invoked {skill}"
 msgstr "调用了 {skill}"
@@ -5956,8 +5973,8 @@ msgid "Load image"
 msgstr "加载图片"
 
 #: src/features/agents/tool-label.ts
-msgid "Load skills"
-msgstr "加载技能"
+#~ msgid "Load skills"
+#~ msgstr "加载技能"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 #~ msgid "Loaded at the start"
@@ -6092,6 +6109,7 @@ msgstr "正在加载工作项…"
 #: src/features/billing/UsageCard.tsx
 #: src/features/chat/tool-renderers.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
+#: src/features/home/YourFilesPanel.tsx
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/side/DocumentChoices.tsx
@@ -6772,6 +6790,10 @@ msgstr ""
 #~ msgid "New skill in this project"
 #~ msgstr "在此空间中新建技能"
 
+#: src/features/home/ProjectLibrary.tsx
+msgid "New space"
+msgstr ""
+
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "New space title"
 msgstr "新空间标题"
@@ -7346,6 +7368,7 @@ msgstr ""
 msgid "Nothing from it will be kept."
 msgstr "其中的内容都不会保留。"
 
+#: src/features/home/YourFilesPanel.tsx
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Nothing here yet"
 msgstr "此处还没有内容"
@@ -7913,8 +7936,8 @@ msgstr "待接受的邀请"
 #~ msgstr "待重排"
 
 #: src/features/home/ProjectLibrary.tsx
-msgid "Personal"
-msgstr "个人"
+#~ msgid "Personal"
+#~ msgstr "个人"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "photo"
@@ -11533,6 +11556,10 @@ msgstr "整页"
 #~ msgid "With {keptWith}"
 #~ msgstr "与 {keptWith} 一起"
 
+#: src/features/home/YourFilesPanel.tsx
+msgid "With you in every Space"
+msgstr ""
+
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Withdrawn"
 msgstr "已撤回"
@@ -11686,6 +11713,10 @@ msgstr "你无法打开这些文件。"
 msgid "you stopped it"
 msgstr "你将其停止了"
 
+#: src/features/home/ContinueWriting.tsx
+msgid "You were here {when}"
+msgstr ""
+
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "You’ll become an Editor. Only the new owner can transfer it back or delete this space."
 msgstr "你将变为编辑者。只有新所有者可以将所有权转回或删除此空间。"
@@ -11735,12 +11766,18 @@ msgid "your files"
 msgstr "你的文件"
 
 #: src/features/editor/references/useReferenceBrowserCatalog.ts
+#: src/features/home/ProjectLibrary.tsx
+#: src/features/home/YourFilesPanel.tsx
 #: src/features/project/context/TrashedDocument.tsx
 #: src/features/project/context/use-project-menu-source.ts
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Your files"
 msgstr "你的文件"
+
+#: src/features/home/YourFilesPanel.tsx
+msgid "Your files couldn’t load."
+msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Your imports in this space"
@@ -11795,7 +11832,6 @@ msgid "Your unsent message from the chat you deleted are below."
 msgstr "你从已删除对话中未发送的消息在下方。"
 
 #: src/features/agents/CompareBar.tsx
-#: src/features/home/ProjectLibrary.tsx
 msgid "Yours"
 msgstr "我的空间"
 
