@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import writerDistro from "./writer-distro/version.json" with { type: "json" };
 
-const SMOKE_COMMAND = "command -v node typst uv pandoc >/dev/null";
+const SMOKE_COMMAND =
+  'command -v node typst uv pandoc magick ffmpeg piper tar >/dev/null && test -f "${PIPER_VOICE:-}" && python3 -c "import mammoth, docx, ebooklib, PIL, mutagen, pandas, piper"';
 
 async function loadFlyModule() {
   try {

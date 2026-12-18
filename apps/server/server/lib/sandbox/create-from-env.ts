@@ -84,13 +84,14 @@ function sanitizeSlug(raw: string, fallback: string, maxLen?: number): string {
 }
 
 function envTag(environment: SandboxEnvInput): string {
-  return sanitizeSlug(environment.APP_ENV || environment.NODE_ENV || "dev", "dev");
+  const tag = sanitizeSlug(environment.APP_ENV || environment.NODE_ENV || "dev", "dev");
+  return tag === "development" ? "dev" : tag;
 }
 
 // The boot reaper deletes every sandbox in its scope, and checkouts on one machine share a Docker
 // daemon and a Sprites org, so a dev scope names the checkout too.
 function devStackSlug(): string {
-  const host = sanitizeSlug(hostname().split(".")[0] ?? "", "local", 16);
+  const host = sanitizeSlug(hostname().split(".")[0] ?? "", "local", 12);
   const checkout = createHash("sha256").update(process.cwd()).digest("hex").slice(0, 8);
   return `${host}-${checkout}`;
 }

@@ -1196,13 +1196,13 @@ export async function runSandboxBash(
         ...(started.evidence ? { evidence: started.evidence } : {}),
       };
     } catch (error) {
+      if (error instanceof SandboxEndedError && lease) {
+        await lease.invalidate();
+      }
       const canRetry =
         attempt === 0 && !commandRan && error instanceof SandboxEndedError && !ctx.signal.aborted;
       if (canRetry) {
-        if (lease) {
-          await lease.invalidate();
-          if (!leaseOwnedByTaskManager) await lease.release();
-        }
+        if (lease && !leaseOwnedByTaskManager) await lease.release();
         continue;
       }
       if (lease && !leaseOwnedByTaskManager) await lease.release();
