@@ -424,7 +424,7 @@ export function ChatView({
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
   const editMessageCard = useCommittedEvent((turnId: string) => {
-    if (readOnlyChat) return;
+    if (readOnlyChat || isConnectedApp) return;
     const failedTurn = turns.find((candidate) => candidate.id === turnId);
     if (!failedTurn) return;
     const batch = refusedReplyEditableBatch(turns, threadId, failedTurn);
@@ -854,7 +854,7 @@ export function ChatView({
     },
   );
   const inlineEdit = useMemo<TurnListInlineEdit | null>(() => {
-    const target = readOnlyChat ? null : messageEdit.target;
+    const target = readOnlyChat || isConnectedApp ? null : messageEdit.target;
     if (!target) return null;
     return {
       target,
@@ -876,6 +876,7 @@ export function ChatView({
     accountId,
     availableSkills.skills,
     handleSubmitEdit,
+    isConnectedApp,
     messageEdit.cancelEdit,
     messageEdit.target,
     projectId,
@@ -1000,9 +1001,13 @@ export function ChatView({
                           queue={readOnlyChat ? null : queue}
                           waitingTail={mcpWaiting}
                           inlineEdit={inlineEdit}
-                          onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
-                          onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
-                          onSwitchBranch={readOnlyChat ? null : handBack.switchTo}
+                          onEditMessage={
+                            readOnlyChat || isConnectedApp ? null : messageEdit.startEditMessage
+                          }
+                          onEditCompaction={
+                            readOnlyChat || isConnectedApp ? null : messageEdit.startEditCompaction
+                          }
+                          onSwitchBranch={readOnlyChat || isConnectedApp ? null : handBack.switchTo}
                           switchingBranch={handBack.pendingBranchTargetTurnId !== null}
                           scrollToTurnRef={scrollToTurnRef}
                           isStandIn={isStandIn}
