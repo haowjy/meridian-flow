@@ -50,7 +50,6 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --dir tools/backup-monitor install --frozen-lockfile
       # Keep TypeScript incremental caches local to this runner; do not restore them across CI runs.
       - run: node tools/ci/run-check-group.mjs typecheck
 
