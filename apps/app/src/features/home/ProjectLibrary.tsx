@@ -4,7 +4,7 @@ import type { ProjectListItem } from "@meridian/contracts/projects";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { FolderOpen, Plus } from "lucide-react";
-import { Suspense } from "react";
+import { Suspense, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useProjectListStatus } from "@/client/query/useProjectList";
 import { AppStatus } from "@/components/app/AppStatus";
@@ -41,10 +41,16 @@ export function ProjectLibrary() {
     projects?.find((project) => project.isPersonal && project.role === "owner") ?? null;
   const spaces = projects?.filter((project) => !project.isPersonal) ?? null;
   const showYourFiles = yourFilesOpen && personalSpace !== null;
+  const yourFilesButton = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="flex h-full bg-chrome text-foreground">
-      <main className="app-scroll h-full min-w-0 flex-1">
+    <div className="flex h-full flex-col bg-chrome text-foreground md:flex-row">
+      <main
+        className={cn(
+          "app-scroll min-h-0 min-w-0 md:h-full md:flex-1",
+          showYourFiles ? "shrink-0" : "flex-1",
+        )}
+      >
         <div className="mx-auto max-w-4xl px-5 pb-14 sm:px-8">
           <header className="flex items-center justify-between gap-4 py-3">
             <Link
@@ -58,6 +64,7 @@ export function ProjectLibrary() {
               <AppStatus />
               {personalSpace ? (
                 <Button
+                  ref={yourFilesButton}
                   variant="quiet"
                   size="sm"
                   aria-pressed={showYourFiles}
@@ -73,7 +80,7 @@ export function ProjectLibrary() {
             </div>
           </header>
 
-          <div className="pt-2">
+          <div className={cn("pt-2", showYourFiles && "hidden md:block")}>
             {isError && !spaces?.length ? (
               <div className="mt-10" role="alert">
                 <p className="text-sm">
@@ -107,7 +114,7 @@ export function ProjectLibrary() {
         </div>
       </main>
       {showYourFiles ? (
-        <aside className="hidden h-full min-h-0 w-90 shrink-0 pr-2 md:flex md:flex-col">
+        <aside className="flex min-h-0 min-w-0 flex-1 flex-col px-2 md:h-full md:w-90 md:flex-none md:shrink-0 md:pl-0">
           <SurfaceErrorBoundary
             onReset={yourFilesPanelLazy.reset}
             fallback={(retry) => (
@@ -117,7 +124,10 @@ export function ProjectLibrary() {
             <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
               <LazyYourFilesPanel
                 personalSpaceId={personalSpace.id}
-                onClose={() => writeYourFilesOpen(accountId, false)}
+                onClose={() => {
+                  writeYourFilesOpen(accountId, false);
+                  yourFilesButton.current?.focus();
+                }}
               />
             </Suspense>
           </SurfaceErrorBoundary>

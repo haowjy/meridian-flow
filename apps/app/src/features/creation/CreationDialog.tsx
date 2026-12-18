@@ -74,8 +74,7 @@ export function CreationDialog({
             {preview ? <div className="hidden w-40 shrink-0 sm:block">{preview(name)}</div> : null}
             <div className="flex min-w-0 flex-1 flex-col gap-4">
               <div className="grid shrink-0 gap-2">
-                {/* With a preview, the preview's own title labels the field. */}
-                <label htmlFor={nameId} className={preview ? "sr-only" : labelClass}>
+                <label htmlFor={nameId} className={labelClass}>
                   {nameLabel}
                 </label>
                 <Input
