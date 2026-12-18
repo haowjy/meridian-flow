@@ -11,13 +11,11 @@ export const THREAD_BRANCHED_EVENT = "meridian.thread.branched" as const;
 export type RunStartedMeta = {
   draftId: string | null;
   retryOf?: string;
-  runnerKind?: string;
 };
 
 const runStartedMetaSchema = z.object({
   draftId: z.string().min(1).nullable().optional(),
   retryOf: z.string().optional(),
-  runnerKind: z.string().optional(),
 });
 
 const turnsForgottenSchema = z.object({
@@ -31,7 +29,6 @@ const messagesHandedBackSchema = z.object({ userTurnIds: z.array(z.string()) });
 export function readRunStartedMeta(rawEvent: unknown): {
   draftId?: string | null;
   retryOf?: string;
-  runnerKind?: string;
 } {
   const parsed = runStartedMetaSchema.safeParse(rawEvent);
   return parsed.success ? parsed.data : {};
