@@ -3,6 +3,7 @@ import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/cont
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/works";
+import { unknownWorkMessage } from "../../domains/context/index.js";
 import {
   createWork,
   setWorkArchived,
@@ -102,11 +103,13 @@ async function workByHandle(
     ? await deps.works.findByHandle(projectId, reference.work.handle)
     : null;
   if (work) return work;
+  const reason = reference.ok
+    ? await deps.contextPorts.chatFiles.unknownWork(projectId, reference.work.handle)
+    : reference.message;
+  const needsList = reference.ok || reason === unknownWorkMessage(ref);
   return toolError({
     code: "work_not_found",
-    message: reference.ok
-      ? await deps.contextPorts.chatFiles.unknownWork(projectId, reference.work.handle)
-      : reference.message,
+    message: needsList ? `${reason} Run work list to see Works.` : reason,
     workHandle: ref,
   });
 }
@@ -432,12 +435,15 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const placed = await deps.threadWorks.setPlacement(thread.id, thread.projectId, selection);
     if (!placed.reached && work && work !== "none") {
       const known = await deps.works.findByHandle(thread.projectId, work);
-      const why = known?.archivedAt
-        ? `Work ${work} is archived; unarchive it first with work unarchive.`
-        : `${await deps.contextPorts.chatFiles.unknownWork(thread.projectId, work)} Run work list to see Works.`;
+      const [why, nextStep] = known?.archivedAt
+        ? [`Work ${work} is archived.`, "Unarchive it first with work unarchive."]
+        : [
+            await deps.contextPorts.chatFiles.unknownWork(thread.projectId, work),
+            "Run work list to see Works.",
+          ];
       return toolError({
         code: "work_not_found",
-        message: `${why} This chat's Work didn't change.`,
+        message: `${why} This chat's Work didn't change. ${nextStep}`,
         workHandle: work,
       });
     }

@@ -42,6 +42,7 @@ export {
   type ChatFileAddresses,
   createOwnerLookup,
   type OwnerLookup,
+  unknownWorkMessage,
 } from "./owner-lookup.js";
 export type {
   AdapterFault,
