@@ -215,7 +215,10 @@ export function createDrizzleTurnRepository(
             responseCount: 0,
             requestParams: input.requestParams ?? null,
             metadata: input.metadata ?? null,
-            createdAt: input.createdAt === undefined ? undefined : toDate(input.createdAt),
+            // Statement time, not transaction time: the wake fence compares an external turn's
+            // start with fences stamped by clock_timestamp().
+            createdAt:
+              input.createdAt === undefined ? sql`clock_timestamp()` : toDate(input.createdAt),
             completedAt:
               input.completedAt === undefined
                 ? undefined
