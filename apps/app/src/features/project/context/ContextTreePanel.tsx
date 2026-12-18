@@ -14,6 +14,7 @@ import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
+import { type RowMenu, RowMenuButton } from "@/components/ui/row-menu";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { useScrollContainer, useVirtualList, VirtualList } from "@/components/ui/virtual-list";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -393,6 +394,7 @@ export function ContextTreePanel({
   drop,
   label,
   extraActions,
+  headerMenu,
   sourceView,
   showAgentFolders = false,
   ...input
@@ -400,6 +402,7 @@ export function ContextTreePanel({
   drop: SourceDrop;
   label?: string;
   extraActions?: ReactNode;
+  headerMenu?: { label: string; menu: RowMenu };
   sourceView?: ContextTreeSourceView;
   showAgentFolders?: boolean;
 }) {
@@ -565,6 +568,7 @@ export function ContextTreePanel({
               count={sourceView.count}
             />
           ) : null}
+          {headerMenu ? <RowMenuButton label={headerMenu.label} menu={headerMenu.menu} /> : null}
         </>
       }
       drop={drop}

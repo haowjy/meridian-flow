@@ -22,7 +22,6 @@ import {
   MessageSquare,
   Plus,
   Trash2,
-  Unlink,
 } from "lucide-react";
 import {
   type ComponentType,
@@ -60,6 +59,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { role } from "@/components/ui/roles";
+import type { RowMenu } from "@/components/ui/row-menu";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -95,7 +95,7 @@ import { useChatNavigation } from "../../routing/chat-navigation";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
-import { AttachedSpacesSource } from "./AttachedSpacesSource";
+import { AttachedSpacesSource, detachSpaceMenuItem } from "./AttachedSpacesSource";
 import {
   type ChangesScope,
   useChangesScope,
@@ -332,6 +332,16 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     [projectId, setPersonalDetached],
   );
 
+  const personalMenu = useMemo<RowMenu>(
+    () => ({
+      groups: [[detachSpaceMenuItem(setPersonalDetached.isPending)]],
+      onSelect(id) {
+        if (id === "detach") togglePersonal(true);
+      },
+    }),
+    [setPersonalDetached.isPending, togglePersonal],
+  );
+
   if (personalMountState === "detached") {
     return (
       <SourcePane label={t`Your files`}>
@@ -360,17 +370,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
       onSelectFile={onSelectFile}
       onPicked={onPicked}
       drop={drop}
-      extraActions={
-        <IconButton
-          size="sm"
-          label={t`Detach from this space`}
-          tooltipSide="bottom"
-          disabled={setPersonalDetached.isPending}
-          onClick={() => togglePersonal(true)}
-        >
-          <Unlink aria-hidden />
-        </IconButton>
-      }
+      headerMenu={{ label: t`Your files actions`, menu: personalMenu }}
       sourceView={
         changes.work
           ? { view, onChange: setView, count: changes.personalCount, ...changesView }
