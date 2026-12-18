@@ -33,6 +33,7 @@ import {
 } from "@/client/project-shell/store";
 import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { scratchListOf, useTreeList } from "@/client/query/useProjectTree";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { OpenDocument } from "@/client/stores";
 import type { DocumentStanding } from "@/core/tree-list/standing";
 import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
@@ -97,6 +98,7 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
   const describeLive = useDescribeProjectDocument(projectId);
   const accountId = useAccountId();
   const standings = useProjectStandings();
+  const spaceMounts = useSpaceMounts(projectId);
   const queryClient = useQueryClient();
   const shownOf = useShownDraft(projectId);
   const documentId = documentSlot?.documentId ?? null;
@@ -218,9 +220,31 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
           return { status: "trashed", documentId: document.documentId };
         }
         const mounted = shown.find((tab) => tab.documentId === document.documentId);
+        const mountAlias =
+          document.mount?.alias ??
+          (mounted && mounted.kind !== "new" ? mounted.mountAlias : undefined);
+        if (mountAlias) {
+          if (spaceMounts.isError) {
+            return { status: "failed", retry: () => void spaceMounts.refetch() };
+          }
+          if (!spaceMounts.isResolved) return { status: "pending" };
+          if (!spaceMounts.resolveMount(mountAlias)) {
+            return { status: "ready", document: null };
+          }
+        }
         const opens = (tab: OpenDocument | null): Described => {
           if (!tab) return { status: "ready", document: null };
-          if (tab.kind === "new" || tab.mountAlias) return { status: "ready", document: tab };
+          if (tab.kind === "new") return { status: "ready", document: tab };
+          if (tab.mountAlias) {
+            if (spaceMounts.isError) {
+              return { status: "failed", retry: () => void spaceMounts.refetch() };
+            }
+            if (!spaceMounts.isResolved) return { status: "pending" };
+            if (!spaceMounts.resolveMount(tab.mountAlias)) {
+              return { status: "ready", document: null };
+            }
+            return { status: "ready", document: tab };
+          }
           const gone =
             standing?.kind === "deleted" ||
             standing?.kind === "purged" ||
@@ -253,6 +277,10 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
       shownOf,
       storedPin,
       standings,
+      spaceMounts.isError,
+      spaceMounts.isResolved,
+      spaceMounts.resolveMount,
+      spaceMounts.refetch,
       projectId,
       documentId,
     ],

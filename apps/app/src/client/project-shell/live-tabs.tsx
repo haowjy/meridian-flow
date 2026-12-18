@@ -2,6 +2,7 @@ import { isUnownedSource } from "@meridian/contracts/protocol";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { ownerOfSource, type ProjectTrees, useProjectTrees } from "@/client/query/useProjectTrees";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { OpenDocument } from "../stores";
 import { useDocumentViews } from "./document-views";
 import { type Lane, type MainTabs, mainTabKey, useMainTabs } from "./main-tabs";
@@ -46,6 +47,7 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
   const views = useDocumentViews(accountId, projectId);
   const recorded = lanes.document.tabs;
   const trees = useProjectTrees(projectId);
+  const spaceMounts = useSpaceMounts(projectId);
   const project = useCallback(
     (document: OpenDocument) => currentTab(trees, document) ?? document,
     [trees],
@@ -54,13 +56,18 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
     () =>
       recorded.flatMap((tab): Lane<"document">["tabs"][number][] => {
         const { document } = tab;
-        if (document.kind === "new" || document.mountAlias || !isUnownedSource(document.scheme))
-          return [tab];
+        if (document.kind === "new") return [tab];
+        if (document.mountAlias) {
+          return spaceMounts.isResolved && !spaceMounts.resolveMount(document.mountAlias)
+            ? []
+            : [tab];
+        }
+        if (!isUnownedSource(document.scheme)) return [tab];
         const current = currentTab(trees, document);
         if (current) return [{ ...tab, document: current }];
         return trees.isComplete && views[document.documentId]?.version !== "draft" ? [] : [tab];
       }),
-    [recorded, trees, views],
+    [recorded, trees, views, spaceMounts.isResolved, spaceMounts.resolveMount],
   );
   const selected = lanes.document.selected;
   const live = useMemo<Lane<"document">>(

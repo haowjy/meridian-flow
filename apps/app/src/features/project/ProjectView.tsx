@@ -17,6 +17,7 @@ import { useRenameProject } from "@/client/query/project-commands";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectWake } from "@/client/query/useProjectWake";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useWorks } from "@/client/query/useWorks";
 import { workStateIn } from "@/client/query/work-state";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
@@ -231,6 +232,48 @@ function HydratedReviewScopes(props: ResolvedProjectViewProps & ProjectIdentityP
     addressed: props.addressedDocument,
     addressState: addressStateOf(props.routeIssues?.editor),
   });
+  const spaceMounts = useSpaceMounts(props.projectId, {
+    enabled: onDocument && props.activeContextMountAlias !== null,
+  });
+  const activeMount = props.activeContextMountAlias
+    ? spaceMounts.resolveMount(props.activeContextMountAlias)
+    : null;
+  const openMountKey =
+    onDocument && props.contextLive && props.activeContextMountAlias && document.document
+      ? `${props.projectId}:${props.activeContextMountAlias}:${props.activeContextPath ?? ""}`
+      : null;
+  const lastOpenMountKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (openMountKey) {
+      lastOpenMountKey.current = openMountKey;
+      return;
+    }
+    const currentKey =
+      onDocument && props.contextLive && props.activeContextMountAlias
+        ? `${props.projectId}:${props.activeContextMountAlias}:${props.activeContextPath ?? ""}`
+        : null;
+    if (
+      currentKey &&
+      lastOpenMountKey.current === currentKey &&
+      spaceMounts.isResolved &&
+      !activeMount
+    ) {
+      lastOpenMountKey.current = null;
+      void props.routeCommands.showEditorRecents({ replace: true });
+    } else if (!currentKey) {
+      lastOpenMountKey.current = null;
+    }
+  }, [
+    openMountKey,
+    onDocument,
+    props.contextLive,
+    props.projectId,
+    props.activeContextMountAlias,
+    props.activeContextPath,
+    spaceMounts.isResolved,
+    activeMount,
+    props.routeCommands,
+  ]);
   const requestedMain = useMemo<MainView>(
     () => ({
       item: props.chatDisplay
