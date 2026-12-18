@@ -551,7 +551,7 @@ it("a warm branch summary preserves the source request and tools, correlating ro
   );
 });
 
-it("flow_sponsored maintenance skips Anthropic even when warm and COMPACTION_SUMMARIZER_MODEL is Claude", async () => {
+it("flow_sponsored maintenance skips Anthropic even when warm and the summarizer model is Claude", async () => {
   const claudeModel: ModelInfo = {
     ...threadModel,
     id: "claude-opus-5-5",

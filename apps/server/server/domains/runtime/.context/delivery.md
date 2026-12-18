@@ -28,7 +28,9 @@ A chat is a **connected-app chat** when an outside connected app drives its turn
 otherwise; a fork drops the connected-app metadata and is Flow-run. Every
 incoming item lands in the chat's inbox whoever sent it; only the wake
 differs. Every wake goes through the `InboxWaker`, which starts a Flow run
-only on a Flow-run chat. The wake sweep and the credit unblock skip
+only on a Flow-run chat; on a connected-app chat it calls the `ClientWaker`, which rings the app
+over MCP Events when it is subscribed
+([MCP Events](../../../lib/mcp-server/.context/CONTEXT.md#mcp-events-waking-a-connected-app)). The wake sweep and the credit unblock skip
 connected-app chats, and run preparation refuses one as "nothing pending", so a
 Retry or any other start path never runs Flow's model on a connected-app chat. Add a
 wake path through the waker, never a receiver check in a sender. A

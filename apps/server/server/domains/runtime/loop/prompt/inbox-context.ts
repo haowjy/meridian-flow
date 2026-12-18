@@ -318,20 +318,32 @@ export function clientDeliveryText(
 }
 
 function senderLine(message: InboxMessage): string {
+  switch (message.provenance.kind) {
+    case "child":
+      return `From ${inboxSender(message)}:`;
+    case "system":
+      return `Update from ${inboxSender(message)}:`;
+    default:
+      return `Message from ${inboxSender(message)}:`;
+  }
+}
+
+/** Who an inbox item is from, as a connected app's model reads it. */
+export function inboxSender(message: InboxMessage): string {
   const provenance = message.provenance;
   switch (provenance.kind) {
     case "writer":
-      return "Message from the writer:";
+      return "the writer";
     case "agent": {
       const ref = provenance.sender?.ref;
       const title = provenance.sender?.title?.trim();
-      if (!ref) return title ? `Message from ${title}:` : "Message from another chat:";
-      return title ? `Message from ${ref} (${title}):` : `Message from ${ref}:`;
+      if (!ref) return title || "another chat";
+      return title ? `${ref} (${title})` : ref;
     }
     case "child":
-      return `From subagent ${provenance.handle} (${provenance.agentName}):`;
+      return `subagent ${provenance.handle} (${provenance.agentName})`;
     case "system":
-      return `Update from ${provenance.source}:`;
+      return provenance.source;
   }
 }
 

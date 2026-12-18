@@ -46,7 +46,7 @@ import {
   sentModelSetupSchema,
 } from "./thread-setup.js";
 
-export const DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS = 50_000;
+const COLD_CACHE_WARNING_MIN_INPUT_TOKENS = 50_000;
 
 export type ThreadSwapPreviewDeps = {
   resolveCandidateSetup(
@@ -63,7 +63,6 @@ export type ThreadSwapPreviewDeps = {
   offeredModel: (id: string) => Pick<ModelInfo, "displayName"> | undefined;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
-  coldCacheWarningMinInputTokens?: number;
   modelMaker: ModelMaker;
   readActiveRoute: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
   hostedHarness?: Pick<HostedHarness, "resolveRunner" | "resolveModelEndpoint" | "hasSession">;
@@ -264,15 +263,13 @@ export async function previewThreadSwap(
     targetProvider && targetModel
       ? deps.rateSource.findRate(targetProvider, targetModel)
       : undefined;
-  const minInputTokens =
-    deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =
     targetTurnRoute.kind === "flow_credits" &&
     runner === LOOP_RUNNER &&
     cold &&
     rate &&
     response &&
-    response.inputTokens >= minInputTokens
+    response.inputTokens >= COLD_CACHE_WARNING_MIN_INPUT_TOKENS
       ? exactCredits(
           extraInputMillicredits(
             rate.writer,

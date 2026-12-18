@@ -235,7 +235,11 @@ export function createRuntimeHarness(
   wakeIfRunnable = createWakeIfRunnable({
     delivery,
     inboxWaker: createInboxWaker(
-      { threads: repos.threads, runner: { startDrain: (id) => orchestrator().startDrain(id) } },
+      {
+        threads: repos.threads,
+        runner: { startDrain: (id) => orchestrator().startDrain(id) },
+        clientWaker: { wake: async () => {} },
+      },
       deps.eventSink,
     ),
     shutdown,

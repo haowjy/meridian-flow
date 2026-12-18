@@ -5,8 +5,7 @@
     "id": "plan_free",
     "priceUsd": "0.00",
     "grantMillicredits": "200000",
-    "interval": "month",
-    "stripePriceEnv": "STRIPE_PRICE_PLAN_FREE"
+    "interval": "month"
   },
   "plans": [
     {

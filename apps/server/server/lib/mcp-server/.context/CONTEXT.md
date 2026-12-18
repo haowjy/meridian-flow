@@ -8,6 +8,7 @@
 - [MCP tool list and overrides projection](../tool-list.ts)
 - [call execution and `<system_update>`](../call-execution.ts)
 - [inline media blocks](../media-blocks.ts)
+- [MCP Events wake](../events/connected-app-events.ts)
 - [WorkOS OAuth and PRM](../oauth.ts)
 - [runner turn tokens](../token.ts)
 - [MCP route](../../../routes/mcp.ts)
@@ -42,8 +43,9 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
      so the email that links accounts is never client-supplied. An email collision answers `409`
      `account_link_conflict` and a WorkOS outage `503`, not an OAuth challenge: re-authorizing
      can't fix either, and a challenge would send the client into a sign-in loop.
-   - A connected app's label never downgrades to the fallback, because only `initialize` carries
-     `clientInfo`.
+   - A connected app's label never downgrades to the fallback. A 2025 client names itself only on
+     `initialize`; a 2026-07-28 client (Claude Code) sends no `initialize` and carries `clientInfo`
+     in every request's `_meta["io.modelcontextprotocol/clientInfo"]`, so both are read.
    - Revocation is tracked per grant `sid`, because refresh tokens mint new access tokens with the
      same `sid`; a disconnect must hold until a fresh browser sign-in creates a new grant.
    - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
@@ -97,8 +99,8 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   gets its handle back. A connected-app chat stays out of chat listings until it has a turn
   (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.
-- **Writer changes reach the client on its next call.** Remote MCP can't push to an idle client,
-  so a write-target, Work, Draft or attached-Space change, or an Undo, rides on the next tool
+- **Writer changes reach the client on its next call.** Only inbox items ring a client
+  ([MCP Events](#mcp-events-waking-a-connected-app)), so a write-target, Work, Draft or attached-Space change, or an Undo, rides on the next tool
   response as a `<system_update>`. `connectedApp.lastWorkspaceFingerprint` is the state the client
   last saw; it stays server-private, out of the shared thread contract. `work` calls never get the
   workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
@@ -181,6 +183,52 @@ later call, and `thread_report` reads it any time.
 set, else Flow credits); other calls skip that lookup. Arguments a tool lists in
 `mcp.chatRefArgs` also accept the handle form (`a3f2:c14`) when its prefix matches the chat's
 Space. Runner turns get none of the capability tools (they need the runner's lease).
+
+## MCP Events: waking a connected app
+
+Clients that support MCP Events (`io.modelcontextprotocol/events`, SEP-3415) can be woken when
+something waits in their chat's inbox. Flow advertises it both ways, the final extension key and
+ChatGPT's `capabilities.events: {}`, and offers one event type, `flow.chat.inbox`, whose only
+argument is the chat handle. Claude Code wakes by push, ChatGPT by webhook; Claude.ai, Desktop
+chat and Cursor have no Events and get items on their next call.
+
+- **The event is a doorbell.** Its data is the chat handle, who the item is from and a one-line
+  summary, never the body: the client still receives and acknowledges items through
+  `deliverToClient` on its next call, so there is one delivery path. `eventId` is the inbox row id,
+  `cursor` the row's `seq`. Claude Code's model treats event data as information, not
+  instructions, so the event type's description and the `space open` guide tell it to make a Flow
+  call on that chat; the data says nothing to do.
+- **Every ring goes through `InboxWaker`**, which calls `ClientWaker` for a connected-app chat. A
+  producer never knows the receiver. The waker runs after the enqueue commits and reads what is
+  still pending at that moment, so a message the client's in-flight call already drained rings
+  nothing, and one it missed still rings.
+- **Push (Claude Code)** is a long `events/stream` POST answered over SSE: `active` first, then
+  one `event` per pending message past the stream's watermark, every frame carrying the request id
+  in `_meta["io.modelcontextprotocol/subscriptionId"]` (Claude Code silently drops frames without
+  it). A stream lives on one process. The waker sends `pg_notify('connected_app_inbox', threadId)`,
+  and every process rings the streams it holds for that chat, including its own. Each heartbeat
+  (25 s, under Fly's and Cloudflare's 60–100 s idle cutoffs; the app's own event stream uses the
+  same) re-reads the inbox, so a lost notification costs at most one interval, and re-checks the
+  grant, so a disconnect ends the stream with `terminated`. A new or reconnected stream (Claude
+  Code reconnects with `cursor: null` after a restart) rings everything still pending. Shutdown
+  ends every stream first so clients reconnect to a process that is staying up.
+- **Webhook (ChatGPT)** subscriptions live in `mcp_event_subscriptions`, keyed as the spec says by
+  principal (the connected app), callback URL, name and arguments; `id` is a hash of that key. A
+  callback is verified with a challenge before the first subscription from that app to that URL;
+  a failed one answers ChatGPT's `-32015`. Deliveries are signed per Standard Webhooks with the
+  client's `whsec_` key (sealed at rest), with `webhook-id` = `eventId` (ChatGPT's rule), one
+  event per POST, in `seq` order, stopping at the first failure. `notified_seq` is the watermark.
+  The `connected-app-ring` sweep re-rings subscriptions behind it every 30 s and drops expired ones;
+  after five failures on one item it gives up on that item (it still waits for the next call); 410
+  and 413 give up at once. Grants are at most a day. Callbacks must be public https on port 443,
+  the same rule as Flow's own MCP connections; local development (`DEV_AUTH_BYPASS`) also accepts
+  loopback http so a receiver on the machine can be tested.
+- **A subscription dies with its grant.** Both modes check that the connected app isn't
+  disconnected and, for an OAuth grant, that its `sid` is still active; a reconnect is a new grant
+  and needs a new subscription.
+- Not built: `events/poll` (no target client uses it), dual signing on secret rotation (a rejected
+  POST is retried with the new secret), `gap`/`terminated` webhook envelopes (ChatGPT does not
+  accept them).
 
 ## Shared mechanics
 

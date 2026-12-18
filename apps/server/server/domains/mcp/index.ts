@@ -1,6 +1,7 @@
 export { createDrizzleCallStore } from "./adapters/drizzle/call-store.js";
 export { createDrizzleConnectedAppStore } from "./adapters/drizzle/connected-app-store.js";
 export { createDrizzleConnectionStore } from "./adapters/drizzle/connection-store.js";
+export { createDrizzleEventSubscriptionStore } from "./adapters/drizzle/event-subscription-store.js";
 export {
   type ConnectionBake,
   type ConnectionBaker,
@@ -34,3 +35,8 @@ export {
   type VerifyConnectedAppAccessInput,
 } from "./ports/connected-app-store.js";
 export type { ConnectionRow, ConnectionStore, StoredConnection } from "./ports/connection-store.js";
+export type {
+  EventSubscription,
+  EventSubscriptionStore,
+  RingOutcome,
+} from "./ports/event-subscription-store.js";

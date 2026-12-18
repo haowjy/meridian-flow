@@ -100,6 +100,7 @@ import {
   createDrizzleCallStore,
   createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
+  createDrizzleEventSubscriptionStore,
   createMcpConnections,
   createTokenCipher,
   type McpConnections,
@@ -305,8 +306,8 @@ import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/model-catalog.js";
 import {
   agentModelUnavailableReasons,
-  compactionSummarizerModel,
   createWriterModelAvailability,
+  MODEL_REGISTRY,
   modelFor,
   offeredModelRows,
   registeredModels,
@@ -324,6 +325,10 @@ import {
   parseSessionKey,
   sessionKey,
 } from "./mcp-client.js";
+import {
+  type ConnectedAppEvents,
+  createConnectedAppEvents,
+} from "./mcp-server/events/connected-app-events.js";
 import {
   createFlowMcpServer,
   type FlowMcpServer,
@@ -442,6 +447,7 @@ export type AppServices = {
   recovery: {
     scanWakes(): Promise<number>;
     repairOrphans(): Promise<number>;
+    ringConnectedApps(): Promise<number>;
     publishReports(): Promise<number>;
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
@@ -499,6 +505,7 @@ export async function createProductionApp(input: {
 }): Promise<{
   app: AppServices;
   listenForFileAccessChanges: PgFileAccessChanges["listen"];
+  listenForConnectedAppInbox: ConnectedAppEvents["listen"];
   listenForTreeChanges: PgTreeListStore["listen"];
   fixtures: {
     rawRunClaim: Pick<RunClaim, "startExecution" | "release">;
@@ -1033,7 +1040,7 @@ export async function createProductionApp(input: {
     hints: projectHints,
     arrivals: linkAheadRegistry,
   });
-  const summarizerModel = compactionSummarizerModel(environment.COMPACTION_SUMMARIZER_MODEL);
+  const summarizerModel = MODEL_REGISTRY.compactionSummarizerModel;
 
   const documentTrash = createDrizzleDocumentTrash({
     db,
@@ -1137,8 +1144,26 @@ export async function createProductionApp(input: {
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
+  const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
+  const connectedAppEvents = createConnectedAppEvents({
+    db,
+    store: createDrizzleEventSubscriptionStore({
+      db,
+      cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "mcp-event-webhooks:v1")),
+    }),
+    connectedApps,
+    selectPending: (threadId) => delivery.selectPending(threadId),
+    eventSink,
+    track: (work, name) => void backgroundTasks.track(work, name),
+    allowLoopbackCallbacks: devAuthUser !== null,
+  });
   const inboxWaker = createInboxWaker(
-    { threads: threadRepos.threads, runner: { startDrain: (id) => runner.startDrain(id) } },
+    {
+      threads: threadRepos.threads,
+      runner: { startDrain: (id) => runner.startDrain(id) },
+      clientWaker: connectedAppEvents.clientWaker,
+    },
     eventSink,
   );
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
@@ -1453,6 +1478,7 @@ export async function createProductionApp(input: {
       return page.count;
     },
     repairOrphans: () => orphanRepair.sweep(WAKE_SWEEP_LIMIT),
+    ringConnectedApps: () => connectedAppEvents.sweep(),
     publishReports: () => reportPublisher.sweep(WAKE_SWEEP_LIMIT),
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => documentTrash.purge(),
@@ -1529,8 +1555,6 @@ export async function createProductionApp(input: {
     agentCatalog,
     eventSink,
   });
-  const devAuthUser = resolveDevAuthUser(environment);
-  const connectedApps = createDrizzleConnectedAppStore({ db });
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     users,
@@ -1552,6 +1576,7 @@ export async function createProductionApp(input: {
     providerCredentials,
     eventSink,
     connectedApps,
+    events: connectedAppEvents,
     oauth: resolveFlowMcpOAuthConfig(environment),
     devAuth: devAuthUser
       ? {
@@ -1721,12 +1746,8 @@ export async function createProductionApp(input: {
     agentCatalog,
     agentUploadStaging: createAgentUploadStaging(objectStore),
     agentCommandHistory: createAgentCommandHistory(db, packageWorkspace),
-    previewThreadSwap: (thread, candidate, actorId) => {
-      const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
-      const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;
-      const coldCacheWarningMinInputTokens =
-        Number.isInteger(minTokensParsed) && minTokensParsed >= 0 ? minTokensParsed : undefined;
-      return previewThreadSwap(
+    previewThreadSwap: (thread, candidate, actorId) =>
+      previewThreadSwap(
         {
           repos: threadRepos,
           resolveCandidateSetup: agentCatalog.previewThreadAgent,
@@ -1735,7 +1756,6 @@ export async function createProductionApp(input: {
           offeredModel: (id) => registeredModels.get(id),
           rateSource,
           margin: BILLING_MARGIN,
-          coldCacheWarningMinInputTokens,
           modelMaker,
           readActiveRoute: providerCredentials.readActiveRoute,
           hostedHarness,
@@ -1743,8 +1763,7 @@ export async function createProductionApp(input: {
         thread,
         candidate,
         { actorId },
-      );
-    },
+      ),
     agentImports,
     marketplace,
     eventSink,
@@ -1790,6 +1809,7 @@ export async function createProductionApp(input: {
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
+        async () => connectedAppEvents.closeStreams(),
       ]);
       const producersSettled = producersClosed.catch(() => {});
       await settleCleanups([
@@ -1833,6 +1853,7 @@ export async function createProductionApp(input: {
   return {
     app,
     listenForFileAccessChanges: fileAccessChanges.listen,
+    listenForConnectedAppInbox: connectedAppEvents.listen,
     listenForTreeChanges: treeLists.listen,
     fixtures: {
       rawRunClaim,

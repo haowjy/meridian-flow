@@ -7,13 +7,17 @@ import { usdToMillicredits } from "./money.js";
 const usd = z.string().regex(/^\d+\.\d{2}$/, "a USD amount with two decimals");
 const millicredits = z.string().regex(/^\d+$/, "an integer millicredit string");
 
-const plan = z.strictObject({
+const grant = z.strictObject({
   id: z.string().min(1),
   priceUsd: usd,
   grantMillicredits: millicredits,
   interval: z.enum(["month", "year"]),
-  stripePriceEnv: z.string().min(1),
   offered: z.boolean().default(true),
+});
+
+const plan = grant.extend({
+  id: z.enum(BILLING_PLAN_IDS),
+  stripePriceEnv: z.string().min(1),
 });
 
 const extraUsage = z.strictObject({
@@ -31,8 +35,8 @@ const config = z
   .strictObject({
     webSearchMillicredits: millicredits,
     margin: z.string().regex(/^\d+(?:\.\d+)?$/, "a decimal"),
-    freeGrant: plan,
-    plans: z.array(plan.extend({ id: z.enum(BILLING_PLAN_IDS) })).min(1),
+    freeGrant: grant,
+    plans: z.array(plan).min(1),
     extraUsage,
   })
   .superRefine((value, ctx) => {
@@ -40,7 +44,7 @@ const config = z
     const rows = [value.freeGrant, ...value.plans];
     const ids = [...rows.map((row) => row.id), value.extraUsage.id];
     if (new Set(ids).size !== ids.length) issue("entry ids must be unique");
-    const envs = rows.map((row) => row.stripePriceEnv);
+    const envs = value.plans.map((row) => row.stripePriceEnv);
     if (new Set(envs).size !== envs.length) issue("Stripe price env names must be unique");
     if (!/[1-9]/.test(value.margin)) issue("margin must be positive");
     for (const [id, amount] of [

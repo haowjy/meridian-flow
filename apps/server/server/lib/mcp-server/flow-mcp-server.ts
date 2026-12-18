@@ -31,6 +31,7 @@ import type { ResolvedExternalUser } from "../auth.js";
 import { limitUser } from "../rate-limit.js";
 import { type Authorized, createFlowMcpAuthorizer, type FlowMcpDevAuthConfig } from "./auth.js";
 import { createMcpCallExecutor } from "./call-execution.js";
+import { type ConnectedAppEvents, EVENTS_CAPABILITIES } from "./events/connected-app-events.js";
 import { createMcpMediaBlockConverter } from "./media-blocks.js";
 import { type FlowMcpOAuthConfig, protectedResourceMetadataHttpResponse } from "./oauth.js";
 import {
@@ -79,6 +80,7 @@ export interface FlowMcpServerDeps {
   providerCredentials: Pick<ProviderCredentialsService, "readActiveRoute">;
   eventSink: EventSink;
   connectedApps: Pick<ConnectedAppStore, "verifyAndRecordAccess">;
+  events: Pick<ConnectedAppEvents, "register">;
   oauth?: FlowMcpOAuthConfig | null;
   devAuth?: FlowMcpDevAuthConfig;
   /** Optional rate-limit override (defaults to `limitUser("mcp", userId)`). */
@@ -192,8 +194,17 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   function serverForConnectedApp(auth: Extract<Authorized, { kind: "connectedApp" }>): Server {
     const server = new Server(
       { name: "meridian-flow", version: "1.0.0" },
-      { capabilities: { tools: {} }, instructions: CONNECTED_APP_MCP_INSTRUCTIONS },
+      {
+        capabilities: { tools: {}, ...EVENTS_CAPABILITIES },
+        instructions: CONNECTED_APP_MCP_INSTRUCTIONS,
+      },
     );
+    deps.events.register(server, auth, async (chat) => {
+      const resolved = await spaceHandles.resolveMcpChatHandle(auth.userId, chat);
+      return resolved.ok
+        ? { ok: true, threadId: resolved.thread.id }
+        : { ok: false, message: resolved.message };
+    });
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
       const coreTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,

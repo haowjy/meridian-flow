@@ -101,6 +101,7 @@ export {
 export { sweepWakes } from "./loop/lifecycle/sweep-wakes.js";
 export * from "./loop/permissions/index.js";
 export type {
+  ClientWaker,
   ContextPart,
   ExecutionId,
   InboxMessage,
@@ -126,6 +127,7 @@ export {
   type PrefixCacheStateRequest,
   type PrefixCacheStateServiceDeps,
 } from "./loop/prefix-cache-state.js";
+export { inboxSender } from "./loop/prompt/inbox-context.js";
 export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/prompt/media-context.js";
 export { linkExpirySeconds } from "./loop/prompt/media-link-window.js";
 export type { ReferenceReader } from "./loop/prompt/reference-context.js";
