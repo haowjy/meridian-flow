@@ -46,7 +46,12 @@ export function ProjectLibrary() {
   return (
     <div className="flex h-full flex-col bg-chrome text-foreground md:flex-row">
       <main className={cn("app-scroll min-w-0 md:h-full", showYourFiles && "max-md:flex-none")}>
-        <div className={cn("mx-auto max-w-4xl px-5 sm:px-8", showYourFiles ? "md:pb-14" : "pb-14")}>
+        <div
+          className={cn(
+            "mx-auto max-w-[60.25rem] px-5 sm:px-8",
+            showYourFiles ? "md:pb-14" : "pb-14",
+          )}
+        >
           <header className="flex items-center justify-between gap-4 py-3">
             <Link
               to="/"
@@ -178,7 +183,7 @@ function SpaceGrid({ spaces, now }: { spaces: readonly ProjectListItem[]; now: n
   const { user } = useAuth();
   const ownerName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || null;
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,10.25rem))] gap-x-5 gap-y-6">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-5 gap-y-6">
       {spaces.map((space) => {
         const title = displayProjectTitle(space.title);
         const sharedRole = space.role !== "owner" ? space.role : null;
