@@ -40,8 +40,10 @@ The test group forwards trailing arguments to Vitest; static and typecheck rejec
 Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
 `check:db` and `check:pr-body` stay local (`check:db` exits immediately on no-change or docs-only diffs; `check:pr-body` validates the branch's PR body against the template); the `db-tests`
 job starts the dev Postgres image, proves migrations from empty and runs the full DB suite,
-while `qa-probes` runs the [QA probes selected for manual CI](../qa/AGENTS.md) in parallel
-beside it. `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
+while `qa-probes` runs the headless [QA probes](../qa/AGENTS.md) in parallel beside it with reduced
+CRDT fuzzer seeds (`TWO_EDITORS_SEEDS=4`, `BLOCK_CHANGES_FUZZ_SEEDS=20`;
+[Nightly Fuzz](../../.github/workflows/fuzz-nightly.yml) runs the full 20-seed `two-editors` and
+100-seed `block-changes-fuzz` nightly and on manual dispatch). `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
 which caches the built `tools/postgres` image tarball in GitHub Actions cache
 keyed on `tools/postgres/**` so steady-state runs load it without hitting Docker Hub
 or recompiling `pg_bigm` from source.

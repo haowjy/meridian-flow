@@ -1,0 +1,33 @@
+name: Nightly Fuzz
+
+# Full-seed CRDT fuzzers (`two-editors` at 20 seeds, `block-changes-fuzz` at 100 seeds).
+# Deploy CI (`ci.yml`) runs both with reduced seeds on every release; this workflow runs
+# the full seed counts nightly and on manual dispatch.
+on:
+  schedule:
+    # Daily at 08:00 UTC (03:00 US Eastern).
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  crdt-fuzzers:
+    name: crdt-fuzzers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run full CRDT fuzzers
+        run: pnpm test:probes two-editors block-changes-fuzz

@@ -58,9 +58,5 @@ export default defineProject({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     sequence: { shuffle: true, hooks: "stack" },
-    reporters: [
-      "default",
-      fileURLToPath(new URL("../../tools/ci/db-test-reporter.ts", import.meta.url)),
-    ],
   },
 });

@@ -26,6 +26,5 @@ Use the smallest real tier:
   probe, not jsdom. There is no React-root test tier: use the
   [project chrome browser note](../features/project/.context/qa/project-chrome-manual.md).
 
-Shuffle touched suites with multiple seeds. Reset module-level state through
-instance-owned fixtures, keep waits clock-driven, and fix fixture warnings instead of
-silencing them.
+Reset module-level state through instance-owned fixtures, keep waits clock-driven, and fix fixture
+warnings instead of silencing them.

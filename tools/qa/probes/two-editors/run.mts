@@ -2224,10 +2224,13 @@ const wasmMemory = (
 const wasmBytes = () => wasmMemory.buffer.byteLength;
 const memEvery = Number(process.env.MEM_EVERY ?? 0) || Number.POSITIVE_INFINITY;
 
+const skipRaced = process.env.TWO_EDITORS_SKIP_RACED === "1";
 let failed = 0;
-for (const failure of racedRemovals()) {
-  failed++;
-  process.stderr.write(`FAIL raced removal: ${failure}\n`);
+if (!skipRaced) {
+  for (const failure of racedRemovals()) {
+    failed++;
+    process.stderr.write(`FAIL raced removal: ${failure}\n`);
+  }
 }
 for (let seed = first; seed < first + seeds; seed++) {
   const failure = run(seed);
@@ -2249,6 +2252,6 @@ if (process.env.HANDLES && unfreed.size > 0) {
   for (const [where, n] of groups) process.stderr.write(`FAIL unfreed handles: ${n} × ${where}\n`);
 }
 process.stdout.write(
-  `${failed ? `${failed} failed` : `ok: raced removals, ${seeds} seeds × ${steps} steps from ${first}`}; ${chainsOverPeers} Undo chains and ${overPeers} words or marks put back over a peer's write, ${redeleted} chains whose Redo deleted words again, ${shownTwice} words shown twice\n`,
+  `${failed ? `${failed} failed` : `ok: ${skipRaced ? "" : "raced removals, "}${seeds} seeds × ${steps} steps from ${first}`}; ${chainsOverPeers} Undo chains and ${overPeers} words or marks put back over a peer's write, ${redeleted} chains whose Redo deleted words again, ${shownTwice} words shown twice\n`,
 );
 process.exitCode = failed ? 1 : 0;

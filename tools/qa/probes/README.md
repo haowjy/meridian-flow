@@ -3,10 +3,12 @@
 `pnpm test:probes <name> -- <args>` forwards arguments to one probe.
 
 - `block-changes-fuzz -- --seed 85` replays a failure. Use `--start` and `--n`
-  to split a longer run, `FUZZ_TRACE=1` for room diffs and `FUZZ_OFF=split,join`
+  to split a longer run (`BLOCK_CHANGES_FUZZ_SEEDS` sets `--n` when invoked without
+  arguments; default 100), `FUZZ_TRACE=1` for room diffs and `FUZZ_OFF=split,join`
   to isolate edits. Text duplicated by an unread removal is counted separately
   from lost work.
-- `two-editors -- 1 400 85` runs one seed starting at 85 with 400 steps.
+- `two-editors -- 1 400 85` runs one seed starting at 85 with 400 steps
+  (`TWO_EDITORS_SEEDS` overrides the 20-seed default when invoked without arguments).
   A fourth argument salts the peer IDs without changing the edit sequence.
   `HANDLES=1` reports outstanding WASM handles; `MEM_EVERY=25` samples memory.
 - `change-grouping -- <chapters> <rewrites>` measures another corpus instead
