@@ -36,6 +36,7 @@ export {
 } from "./ports/connected-app-store.js";
 export type { ConnectionRow, ConnectionStore, StoredConnection } from "./ports/connection-store.js";
 export type {
+  ClaimedAttempt,
   EventSubscription,
   EventSubscriptionStore,
 } from "./ports/event-subscription-store.js";

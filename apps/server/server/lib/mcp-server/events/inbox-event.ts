@@ -17,7 +17,7 @@ export const INBOX_EVENT_TYPE = {
     properties: {
       chat: {
         type: "string",
-        description: 'The chat handle from space(command: "open"), e.g. "a3f2:c14".',
+        description: 'The chat handle from space(command: "open"), e.g. "chat-1482".',
       },
     },
     required: ["chat"],

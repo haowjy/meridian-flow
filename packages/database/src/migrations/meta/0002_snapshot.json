@@ -1,5 +1,5 @@
 {
-  "id": "2d0dc404-badf-4a84-9f87-46ec3eb58be9",
+  "id": "700121ae-f9d0-4fbf-b265-dc02a3a537a7",
   "prevId": "857878fc-8ce3-416b-b0e7-9a99843d212c",
   "version": "7",
   "dialect": "postgresql",
@@ -8520,8 +8520,14 @@
           "notNull": true,
           "default": 0
         },
-        "failed_attempts": {
-          "name": "failed_attempts",
+        "attempt_seq": {
+          "name": "attempt_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -8536,12 +8542,6 @@
         "claim_token": {
           "name": "claim_token",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "claimed_until": {
-          "name": "claimed_until",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -11000,7 +11000,18 @@
     }
   },
   "schemas": {},
-  "sequences": {},
+  "sequences": {
+    "public.connected_app_chat_handle": {
+      "name": "connected_app_chat_handle",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "roles": {},
   "policies": {},
   "views": {},

@@ -90,22 +90,25 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   stays valid for the client. An unused chat has no turns and stays out of the sidebar.
 - **Per-session isolation:** `space(command: "open")` creates one primary connected-app chat
   (`threads.metadata = { mcpChangeLog: { clientLabel, handle } }`; the key's stored name predates
-  the rename, `CONNECTED_APP_METADATA_KEY`) and returns `{ chat: "<spacePrefix>:<cN>", space,
-  workspace }`. `<spacePrefix>` starts as `spaceShortId`, the shortest lowercase hex prefix (4+
-  chars) of the Space id no other accessible Space shares, which `space(command: "list")` also
-  shows, so no 36-char UUID reaches the model. Every other Space tool requires `chat`.
-- **A handle names one chat forever.** The issued handle is recorded on the chat, unique per user
-  (`threads_connected_app_handle`), and lengthened at issue past any handle the user's chats
-  already hold (a Space can share a prefix with one the user has left). Resolution
-  (`findChatByHandle`) is an exact match on that record plus the read-access rule
-  (`readableChatSql`: Space membership, chat visible, not trashed); it never searches other Spaces
-  for a matching `cN`, because a prefix unique when issued stops being unique when the user joins
-  another Space, and a stale handle then wrote into the wrong book. A prefix that later collides
-  doesn't matter: the handle is never re-derived. Handles issued before the record existed resolve
-  to nothing and get the teaching error pointing to `space(command: "open")`, which also keeps MCP
-  out of normal chats and other users' threads. `threads.ref` is never reused, so a chat restored
-  from Trash gets its handle back. A handle in a `mcp.chatRefArgs` argument goes through the same
-  lookup and becomes its `cN` only when it names a chat in the caller's Space. A connected-app chat stays out of chat listings until it has a turn
+  the rename, `CONNECTED_APP_METADATA_KEY`) and returns `{ chat: "chat-<n>", space, agent, agents,
+  workspace }`. `space list` and `space open`'s `space` argument use `spaceShortId`, the shortest
+  lowercase hex prefix (4+ chars) of the Space id no other accessible Space shares, so no 36-char
+  UUID reaches the model; that prefix selects a Space and never names a chat. Every other Space
+  tool requires `chat`.
+- **A handle names one chat forever.** Flow never issues a handle twice: `n` in `chat-<n>` is the
+  next value of the `connected_app_chat_handle` sequence, taken before the chat's insert and stored
+  in it. A sequence never returns a value again (rollbacks, crashes and purged chats included), so
+  nothing is reserved, lengthened or negotiated; `threads_connected_app_handle` (unique per user) is
+  a backstop. Handles used to be `<space prefix>:cN`, built from parts that get reused: a prefix
+  unique when issued stops being unique, and handles issued before they were recorded could be
+  issued again to another Space's chat, which then took the old handle's writes. That form no
+  longer parses (`parseChatHandle` accepts only `chat-<digits>`), so every old handle gets the
+  teaching error pointing to `space(command: "open")`. The handle carries no Space: the open result
+  names it. Resolution (`findChatByHandle`) is an exact match plus the read-access rule
+  (`readableChatSql`: Space membership, chat visible, not trashed), which also keeps MCP out of
+  normal chats and other users' threads; a chat restored from Trash gets its handle back. A handle
+  in a `mcp.chatRefArgs` argument goes through the same lookup and becomes its `cN` only when it
+  names a chat in the caller's Space. A connected-app chat stays out of chat listings until it has a turn
   (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.
 - **Writer changes reach the client on its next call.** Only inbox items ring a client
@@ -190,7 +193,7 @@ later call, and `thread_report` reads it any time.
 `spawn` and `thread_message` calls record the writer's payer on the external turn
 (`adoptTurnPayer`), so a child pays exactly as an in-app child does (the writer's own key where
 set, else Flow credits); other calls skip that lookup. Arguments a tool lists in
-`mcp.chatRefArgs` also accept the handle form (`a3f2:c14`) when its prefix matches the chat's
+`mcp.chatRefArgs` also accept a chat handle (`chat-1482`) when it names a chat in the caller's
 Space. Runner turns get none of the capability tools (they need the runner's lease).
 
 ## MCP Events: waking a connected app
@@ -226,17 +229,21 @@ chat and Cursor have no Events and get items on their next call.
   callback is verified with a challenge before the first subscription from that app to that URL;
   a failed one answers ChatGPT's `-32015`. Deliveries are signed per Standard Webhooks with the
   client's `whsec_` key (sealed at rest), with `webhook-id` = `eventId` (ChatGPT's rule), one
-  event per POST, in `seq` order, stopping at the first failure. `notified_seq` is the watermark.
-  Each subscription has one persisted schedule (`next_attempt_at`, `failed_attempts`) and one
-  claimant across processes (a lease, `claim_token` and `claimed_until` in database time, taken
-  with `SKIP LOCKED`; [state machine](../../../domains/mcp/.context/state-machines.md#webhook-delivery)). A ring, a
-  subscribe or refresh, and the `connected-app-ring` sweep (every 30 s) only mark idle
-  subscriptions due and then deliver what this process can claim; a scheduled retry keeps its time,
-  so a burst of rings spends one attempt per step. Retries back off 30 s, 2 min, 4 min, 8 min
-  (ChatGPT's 3–5 attempts over 10–15 minutes); after the fifth failure the item is given up on (it
-  still waits for the next call), and 410 and 413 give up at once. A refresh keeps the watermark and
-  the schedule. A claim sends at most ten items so it ends inside its lease; a process that dies
-  mid-claim leaves the lease to expire and the sweep to retry. The sweep drops expired subscriptions. Grants are at most a day. Callbacks must be public https on port 443,
+  event per POST, in `seq` order. Guarantee: each waiting message gets up to five attempts per
+  subscription, stopping at the first 2xx, 410 or 413; at most one worker holds a subscription at a
+  time, it sends only under a claim it still holds, and one that lost its claim writes nothing
+  more. Duplicates (a lost response, a stalled worker) carry the same `webhook-id`. Each attempt is
+  claimed before it is sent ([state machine](../../../domains/mcp/.context/state-machines.md#webhook-delivery)):
+  one transaction locks the due row, reads the head message past the watermark `notified_seq`, and
+  sets `attempt_seq`, `attempts` (counted per message), a fresh `claim_token` and
+  `next_attempt_at` = now + that attempt's window (30 s, 2, 4, 8 min, then 30 s for the fifth). The
+  window is both the retry delay and the claim's hold, so there is no separate lease clock. Every
+  later write (removal on lost access, settling the message) names the token; a failed attempt
+  writes nothing. A sixth claim on the same message (the fifth's worker died) gives it up unsent.
+  A ring, a subscribe or refresh, and the `connected-app-ring` sweep (every 30 s) only make a row
+  due, and never while it waits to retry a message that still waits, so a burst of rings spends
+  nothing. A refresh keeps the watermark and the count but clears the token: it may carry a new
+  grant or secret, so a POST in flight then is retried once. The sweep drops expired subscriptions. Grants are at most a day. Callbacks must be public https on port 443,
   the same rule as Flow's own MCP connections; local development (`DEV_AUTH_BYPASS`) also accepts
   loopback http so a receiver on the machine can be tested.
 - **Access is checked before every send, in both modes**, not only at subscribe: the grant still

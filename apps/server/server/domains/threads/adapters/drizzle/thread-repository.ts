@@ -388,26 +388,14 @@ export function createDrizzleThreadRepository(
         );
       return row ? mapThread(row) : null;
     },
-    async claimConnectedAppHandle(id, handle) {
-      const rows = await currentDrizzleDb(db)
-        .update(schema.threads)
-        .set({
-          metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,handle}', to_jsonb(${handle}::text), true)`,
-        })
-        .where(
-          and(
-            eq(schema.threads.id, id),
-            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
-            sql`NOT EXISTS (
-              SELECT 1 FROM threads other
-              WHERE other.created_by_user_id = threads.created_by_user_id
-                AND other.metadata ? 'mcpChangeLog'
-                AND other.metadata->'mcpChangeLog'->>'handle' = ${handle}
-            )`,
-          ),
-        )
-        .returning({ id: schema.threads.id });
-      return rows.length > 0;
+    async issueConnectedAppHandle() {
+      const [row] = await currentDrizzleDb(db).execute(
+        sql`SELECT 'chat-' || nextval('connected_app_chat_handle')::text AS handle`,
+      );
+      const handle = row?.handle;
+      if (typeof handle !== "string")
+        throw new Error("connected_app_chat_handle returned no value");
+      return handle;
     },
     async findProjectIdByIdIncludingDeleted(id: ThreadId) {
       const [row] = await currentDrizzleDb(db)

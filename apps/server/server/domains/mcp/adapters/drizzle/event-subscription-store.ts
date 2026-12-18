@@ -7,33 +7,41 @@ import {
   mcpEventSubscriptions,
   threadInboxMessages,
 } from "@meridian/database/schema";
-import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
+import { and, asc, eq, gt, isNull, lte, or, type SQL, sql } from "drizzle-orm";
+import {
+  currentDrizzleDb,
+  runInRootDrizzleTransaction,
+} from "../../../../shared/drizzle-transaction.js";
 import type { SecretCipher } from "../../../../shared/secret-cipher.js";
 import type {
   Claim,
-  EventSubscription,
+  ClaimedAttempt,
   EventSubscriptionStore,
 } from "../../ports/event-subscription-store.js";
 import { connectedAppGrantActiveSql } from "./connected-app-store.js";
 
 const subs = mcpEventSubscriptions;
+const inbox = threadInboxMessages;
 
-// A worker whose lease ran out writes nothing: its successor may hold the subscription.
-const held = (claim: Claim) =>
-  and(
-    eq(subs.id, claim.id),
-    eq(subs.claimToken, claim.claimToken),
-    gt(subs.claimedUntil, sql`now()`),
-  );
-
-const pendingPastWatermark = sql`EXISTS (
-  SELECT 1 FROM ${threadInboxMessages}
-  WHERE ${threadInboxMessages.threadId} = ${subs.threadId}
-    AND ${threadInboxMessages.intent} = 'message'
-    AND ${threadInboxMessages.deliveredAt} IS NULL
-    AND ${threadInboxMessages.seq} > ${subs.notifiedSeq}
+const waiting = (seq: SQL) => sql`EXISTS (
+  SELECT 1 FROM ${inbox}
+  WHERE ${inbox.threadId} = ${subs.threadId}
+    AND ${inbox.intent} = 'message'
+    AND ${inbox.deliveredAt} IS NULL
+    AND ${seq}
 )`;
+
+const pendingPastWatermark = waiting(sql`${inbox.seq} > ${subs.notifiedSeq}`);
+
+// A trigger may make a row due unless it waits to retry a message that still waits: a burst of
+// rings spends no attempt, and a message the client already took holds nothing up.
+const triggerMayMakeDue = or(
+  isNull(subs.nextAttemptAt),
+  sql`NOT ${waiting(sql`${inbox.seq} = ${subs.attemptSeq}`)}`,
+);
+
+const held = (claim: Claim) =>
+  and(eq(subs.id, claim.subscriptionId), eq(subs.claimToken, claim.claimToken));
 
 export function createDrizzleEventSubscriptionStore({
   db,
@@ -85,7 +93,8 @@ export function createDrizzleEventSubscriptionStore({
             grantSid: input.grantSid,
             secretCiphertext,
             refreshBefore: input.refreshBefore,
-            nextAttemptAt: sql`COALESCE(${subs.nextAttemptAt}, now())`,
+            claimToken: null,
+            nextAttemptAt: sql`CASE WHEN ${triggerMayMakeDue} THEN now() ELSE ${subs.nextAttemptAt} END`,
           },
         })
         .returning({ notifiedSeq: subs.notifiedSeq });
@@ -101,50 +110,94 @@ export function createDrizzleEventSubscriptionStore({
       await conn()
         .update(subs)
         .set({ nextAttemptAt: sql`now()` })
-        .where(and(eq(subs.threadId, threadId), isNull(subs.nextAttemptAt)));
+        .where(and(eq(subs.threadId, threadId), triggerMayMakeDue));
     },
 
     async markBehindDue() {
       await conn()
         .update(subs)
         .set({ nextAttemptAt: sql`now()` })
-        .where(and(isNull(subs.nextAttemptAt), pendingPastWatermark));
+        .where(and(triggerMayMakeDue, pendingPastWatermark));
     },
 
-    async claimDue(limit, leaseMs) {
-      const claimToken = randomUUID();
-      const due = conn()
+    async dueIds(limit) {
+      const rows = await conn()
         .select({ id: subs.id })
         .from(subs)
         .innerJoin(connectedApps, eq(connectedApps.id, subs.connectedAppId))
-        .where(
-          and(
-            live,
-            lte(subs.nextAttemptAt, sql`now()`),
-            or(isNull(subs.claimedUntil), lte(subs.claimedUntil, sql`now()`)),
-          ),
-        )
-        .orderBy(subs.nextAttemptAt)
-        .limit(limit)
-        .for("update", { of: subs, skipLocked: true });
-      const claimed = await conn()
-        .update(subs)
-        .set({ claimToken, claimedUntil: sql`now() + make_interval(secs => ${leaseMs / 1000})` })
-        .where(inArray(subs.id, due))
-        .returning({ id: subs.id });
-      if (claimed.length === 0) return [];
-      const rows = await conn()
-        .select({ subscription: subs, userId: connectedApps.userId })
-        .from(subs)
-        .innerJoin(connectedApps, eq(connectedApps.id, subs.connectedAppId))
-        .where(
-          inArray(
-            subs.id,
-            claimed.map(({ id }) => id),
-          ),
-        );
-      return rows.map(
-        ({ subscription: row, userId }): EventSubscription => ({
+        .where(and(live, lte(subs.nextAttemptAt, sql`now()`)))
+        .orderBy(asc(subs.nextAttemptAt))
+        .limit(limit);
+      return rows.map(({ id }) => id);
+    },
+
+    async claim(id, windowsMs) {
+      const claimed = await runInRootDrizzleTransaction(
+        db,
+        async () => {
+          const tx = currentDrizzleDb(db);
+          const [locked] = await tx
+            .select({ subscription: subs, userId: connectedApps.userId })
+            .from(subs)
+            .innerJoin(connectedApps, eq(connectedApps.id, subs.connectedAppId))
+            .where(and(eq(subs.id, id), live, lte(subs.nextAttemptAt, sql`now()`)))
+            .for("update", { of: subs });
+          if (!locked) return null;
+          let { notifiedSeq, attemptSeq, attempts } = locked.subscription;
+          for (;;) {
+            // Read under the row's lock, so the head is the current one, never a stale reader's.
+            const [head] = await tx
+              .select({ seq: inbox.seq })
+              .from(inbox)
+              .where(
+                and(
+                  eq(inbox.threadId, locked.subscription.threadId),
+                  eq(inbox.intent, "message"),
+                  isNull(inbox.deliveredAt),
+                  gt(inbox.seq, notifiedSeq),
+                ),
+              )
+              .orderBy(asc(inbox.seq))
+              .limit(1);
+            if (!head) {
+              await tx
+                .update(subs)
+                .set({ nextAttemptAt: null, claimToken: null })
+                .where(eq(subs.id, id));
+              return null;
+            }
+            if (head.seq === attemptSeq && attempts >= windowsMs.length) {
+              // The last attempt's worker died before recording it: give the message up unsent.
+              notifiedSeq = head.seq;
+              attemptSeq = null;
+              attempts = 0;
+              await tx
+                .update(subs)
+                .set({ notifiedSeq, attemptSeq, attempts })
+                .where(eq(subs.id, id));
+              continue;
+            }
+            const attempt = head.seq === attemptSeq ? attempts + 1 : 1;
+            const windowMs = windowsMs[attempt - 1] ?? 0;
+            const claimToken = randomUUID();
+            await tx
+              .update(subs)
+              .set({
+                attemptSeq: head.seq,
+                attempts: attempt,
+                claimToken,
+                nextAttemptAt: sql`now() + make_interval(secs => ${windowMs / 1000})`,
+              })
+              .where(eq(subs.id, id));
+            return { locked, seq: head.seq, attempt, claimToken };
+          }
+        },
+        { label: "mcp.event-subscription.claim" },
+      );
+      if (!claimed) return null;
+      const { subscription: row, userId } = claimed.locked;
+      return {
+        subscription: {
           id: row.id,
           connectedAppId: row.connectedAppId,
           grantSid: row.grantSid,
@@ -154,38 +207,39 @@ export function createDrizzleEventSubscriptionStore({
           arguments: row.arguments as Record<string, unknown>,
           callbackUrl: row.callbackUrl,
           secret: cipher.open(row.secretCiphertext, row.id),
-          notifiedSeq: row.notifiedSeq,
-          failedAttempts: row.failedAttempts,
-          claimToken,
-        }),
-      );
+        },
+        seq: claimed.seq,
+        attempt: claimed.attempt,
+        claimToken: claimed.claimToken,
+      } satisfies ClaimedAttempt;
     },
 
-    async advance(claim, seq) {
-      await conn()
-        .update(subs)
-        .set({ notifiedSeq: sql`GREATEST(${subs.notifiedSeq}, ${seq})`, failedAttempts: 0 })
-        .where(held(claim));
+    async stillHeld(claim) {
+      const [row] = await conn()
+        .select({ id: subs.id })
+        .from(subs)
+        .where(and(held(claim), gt(subs.nextAttemptAt, sql`now()`)))
+        .limit(1);
+      return row !== undefined;
     },
 
-    async release(claim, retry) {
-      await conn()
+    async settle(claim) {
+      const rows = await conn()
         .update(subs)
-        .set(
-          retry
-            ? {
-                claimToken: null,
-                claimedUntil: null,
-                failedAttempts: retry.failedAttempts,
-                nextAttemptAt: sql`now() + make_interval(secs => ${retry.delayMs / 1000})`,
-              }
-            : {
-                claimToken: null,
-                claimedUntil: null,
-                nextAttemptAt: sql`CASE WHEN ${pendingPastWatermark} THEN now() ELSE NULL END`,
-              },
-        )
-        .where(held(claim));
+        .set({
+          notifiedSeq: sql`GREATEST(${subs.notifiedSeq}, ${claim.seq})`,
+          attemptSeq: null,
+          attempts: 0,
+          claimToken: null,
+          nextAttemptAt: sql`CASE WHEN ${waiting(sql`${inbox.seq} > GREATEST(${subs.notifiedSeq}, ${claim.seq})`)} THEN now() ELSE NULL END`,
+        })
+        .where(held(claim))
+        .returning({ id: subs.id });
+      return rows.length > 0;
+    },
+
+    async removeClaimed(claim) {
+      await conn().delete(subs).where(held(claim));
     },
 
     async purgeExpired() {
