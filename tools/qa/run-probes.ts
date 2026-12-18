@@ -10,6 +10,19 @@ const TWO_EDITORS_DEFAULT_SEEDS = 20;
 const TWO_EDITORS_DEFAULT_STEPS = 400;
 const TWO_EDITORS_MAX_SLICES = 4;
 
+function optionalPositiveIntEnv(name: string): number | undefined {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer (got ${JSON.stringify(raw)})`);
+  }
+  return value;
+}
+
+const twoEditorsSeeds = optionalPositiveIntEnv("TWO_EDITORS_SEEDS") ?? TWO_EDITORS_DEFAULT_SEEDS;
+const blockChangesFuzzSeeds = optionalPositiveIntEnv("BLOCK_CHANGES_FUZZ_SEEDS");
+
 const probesDir = join(dirname(fileURLToPath(import.meta.url)), "probes");
 const checkout = join(probesDir, "../../..");
 const needsStack = (name: string) => existsSync(join(probesDir, name, "stack"));
@@ -45,6 +58,7 @@ type ProbeJob = {
   name: string;
   label: string;
   args: string[];
+  env?: NodeJS.ProcessEnv;
   stack: boolean;
 };
 
@@ -87,7 +101,8 @@ function runJob(
   return new Promise((resolve) => {
     let env: NodeJS.ProcessEnv;
     try {
-      env = probeEnv(job.name);
+      const baseEnv = probeEnv(job.name);
+      env = job.env ? { ...baseEnv, ...job.env } : baseEnv;
     } catch (error) {
       resolve({
         status: 1,
@@ -144,24 +159,50 @@ function runJob(
 }
 
 function expandJobs(name: string, concurrency: number): ProbeJob[] {
-  if (name === "two-editors" && probeArgs.length === 0 && concurrency > 1) {
-    const slices = Math.min(concurrency, TWO_EDITORS_MAX_SLICES, TWO_EDITORS_DEFAULT_SEEDS);
+  if (name === "two-editors" && probeArgs.length === 0) {
+    const slices = Math.min(concurrency, TWO_EDITORS_MAX_SLICES, twoEditorsSeeds);
+    if (slices <= 1) {
+      return [
+        {
+          name,
+          label: name,
+          args: [String(twoEditorsSeeds), String(TWO_EDITORS_DEFAULT_STEPS), "1"],
+          stack: false,
+        },
+      ];
+    }
     const jobs: ProbeJob[] = [];
-    const base = Math.floor(TWO_EDITORS_DEFAULT_SEEDS / slices);
-    const extra = TWO_EDITORS_DEFAULT_SEEDS % slices;
+    const base = Math.floor(twoEditorsSeeds / slices);
+    const extra = twoEditorsSeeds % slices;
     let first = 1;
     for (let i = 0; i < slices; i++) {
       const count = base + (i < extra ? 1 : 0);
       const last = first + count - 1;
       jobs.push({
         name,
-        label: `${name} [seeds ${first}..${last}]`,
+        label: count === 1 ? `${name} [seed ${first}]` : `${name} [seeds ${first}..${last}]`,
         args: [String(count), String(TWO_EDITORS_DEFAULT_STEPS), String(first)],
+        // Run deterministic racedRemovals() once on the first slice instead of repeating it per worker.
+        env: i > 0 ? { TWO_EDITORS_SKIP_RACED: "1" } : undefined,
         stack: false,
       });
       first += count;
     }
     return jobs;
+  }
+  if (
+    name === "block-changes-fuzz" &&
+    probeArgs.length === 0 &&
+    blockChangesFuzzSeeds !== undefined
+  ) {
+    return [
+      {
+        name,
+        label: `${name} [${blockChangesFuzzSeeds} seeds]`,
+        args: ["--n", String(blockChangesFuzzSeeds)],
+        stack: false,
+      },
+    ];
   }
   return [{ name, label: name, args: probeArgs, stack: needsStack(name) }];
 }

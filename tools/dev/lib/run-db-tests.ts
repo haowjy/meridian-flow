@@ -88,7 +88,7 @@ export async function runDbTests(input: {
     throw new Error("Postgres is not reachable at the configured DATABASE_URL.");
   }
 
-  const testArgs = input.rawArgs.map((arg) => arg.replace(/^--reporters(?==|$)/u, "--reporter"));
+  const testArgs = [...input.rawArgs];
   if (testArgs[0] === "--") testArgs.shift();
 
   const ci = !local && isCiRunnerPostgres(databaseUrl);
@@ -135,16 +135,7 @@ export async function runDbTests(input: {
 
     return await runProcess(
       join(repoRoot, "node_modules/.bin/vitest"),
-      [
-        "run",
-        "--config",
-        "apps/server/vitest.db.config.ts",
-        ...testArgs,
-        ...(testArgs.some((arg) => arg === "--reporter" || arg.startsWith("--reporter="))
-          ? []
-          : ["--reporter=default"]),
-        `--reporter=${join(repoRoot, "tools/ci/db-test-reporter.ts")}`,
-      ],
+      ["run", "--config", "apps/server/vitest.db.config.ts", ...testArgs],
       repoRoot,
       databaseUrl,
       workerDatabaseUrls.length > 0
