@@ -325,7 +325,7 @@ Settings → Environments → `production`, with **Deployment branches** limited
 | secret | `FLY_API_TOKEN` | Org-scoped `FlyV1 ...` token (`fly tokens create org`) so production can pull staging's images |
 | secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Account → Cloudflare Pages → Edit** |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
-| variable | `PRODUCTION_URL` | `https://studio.meridian-flow.com` (required: post-deploy probe fails if unset) |
+| variable | `PRODUCTION_URL` | `https://studio.meridian-flow.com` (required: promotion stops before deploying if unset) |
 | variable | `PRODUCTION_WWW_URL` | `https://www.meridian-flow.com` |
 | variable | `PRODUCTION_PAGES_PROJECT` | Production Pages project name |
 

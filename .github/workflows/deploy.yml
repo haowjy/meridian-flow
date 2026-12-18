@@ -277,7 +277,17 @@ jobs:
           SERVER_IMAGE: ${{ inputs.server_image }}
           APP_IMAGE: ${{ inputs.app_image }}
           DEPLOY_WWW: ${{ inputs.deploy_www }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PRODUCTION_PAGES_PROJECT }}
         run: |
+          : "${PRODUCTION_URL:?Set PRODUCTION_URL in the production GitHub environment}"
+          if [[ "$DEPLOY_WWW" == "true" ]]; then
+            : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret in the production GitHub environment}"
+            : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret in the production GitHub environment}"
+            : "${PAGES_PROJECT:?Set PRODUCTION_PAGES_PROJECT to the Pages project name in the production GitHub environment}"
+          fi
           if [[ -z "$SERVER_IMAGE" && -z "$APP_IMAGE" && "$DEPLOY_WWW" != "true" ]]; then
             echo "::error::Provide at least one image ref (server_image, app_image) or set deploy_www=true."
             exit 1
@@ -320,7 +330,6 @@ jobs:
           EXPECTED_APP_RELEASE: ${{ steps.validate.outputs.app_release }}
           EXPECTED_SERVER_RELEASE: ${{ steps.validate.outputs.server_release }}
         run: |
-          : "${PRODUCTION_URL:?Set PRODUCTION_URL in the production GitHub environment}"
           url="${PRODUCTION_URL%/}"
           deadline=$((SECONDS + 120))
           while true; do
@@ -352,7 +361,8 @@ jobs:
 
   deploy-production-www:
     name: deploy production www
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production' && inputs.deploy_www
+    needs: deploy-production
+    if: inputs.deploy_www
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -368,7 +378,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Prerender the landing site
         env:
-          MERIDIAN_APP_ORIGIN: ${{ vars.PRODUCTION_URL || 'https://studio.meridian-flow.com' }}
+          MERIDIAN_APP_ORIGIN: ${{ vars.PRODUCTION_URL }}
         run: MERIDIAN_RELEASE="${GITHUB_SHA::12}" pnpm --filter @meridian/www build
       - name: Upload static files to Cloudflare Pages
         env:
@@ -376,8 +386,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PAGES_PROJECT: ${{ vars.PRODUCTION_PAGES_PROJECT }}
         run: |
-          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret in the production GitHub environment}"
-          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret in the production GitHub environment}"
-          : "${PAGES_PROJECT:?Set PRODUCTION_PAGES_PROJECT to the Pages project name in the production GitHub environment}"
           pnpm dlx "wrangler@${WRANGLER_VERSION}" pages deploy apps/www/dist/client \
             --project-name "$PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"
