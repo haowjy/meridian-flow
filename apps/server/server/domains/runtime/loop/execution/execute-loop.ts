@@ -369,11 +369,8 @@ export async function executeLoop({
             metadata: writeTargetSwitchMetadata({
               draftId: pinned.draftId,
               draftLabel: pinned.draftId
-                ? ((
-                    await deps.workContext.readBinding(input.threadId, replyBinding, {
-                      includeFingerprint: false,
-                    })
-                  ).draftLabel ?? null)
+                ? ((await deps.workContext.readBinding(input.threadId, replyBinding)).draftLabel ??
+                  null)
                 : null,
             }),
           });

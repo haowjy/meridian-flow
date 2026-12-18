@@ -868,7 +868,6 @@ export function createRuntimeDelivery(
                   liveThread.workId
                     ? { workId: liveThread.workId, draftId: liveThread.draftId }
                     : undefined,
-                  { includeFingerprint: false },
                 )
               : null;
             const localDivider = createLocalTurn({

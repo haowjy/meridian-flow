@@ -33,11 +33,7 @@ export interface RenderWorkspaceInput {
 }
 
 export interface WorkContextReader {
-  readBinding(
-    threadId: ThreadId,
-    workBinding?: ThreadWorkBinding,
-    options?: { includeFingerprint?: boolean },
-  ): Promise<CurrentWorkBinding>;
+  readBinding(threadId: ThreadId, workBinding?: ThreadWorkBinding): Promise<CurrentWorkBinding>;
   renderWorkspace(input: RenderWorkspaceInput): Promise<string>;
 }
 
@@ -252,11 +248,10 @@ export function createWorkContextReader(deps: {
   }
 
   return {
-    async readBinding(threadId, workBinding, options) {
-      const includeFingerprint = options?.includeFingerprint ?? true;
+    async readBinding(threadId, workBinding) {
       const { thread, work, current } = await loadThreadAndWork(threadId, workBinding);
-      const [spaces, workDrafts] = await Promise.all([
-        includeFingerprint ? loadSpaces(thread) : Promise.resolve(null),
+      const [{ attachedSpaces, instructions }, workDrafts] = await Promise.all([
+        loadSpaces(thread),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
       const matchedDraft = current.execution.draftId
@@ -266,16 +261,14 @@ export function createWorkContextReader(deps: {
         ...current,
         workArchived: isWorkArchived(work),
         draftLabel: formatDividerDraftLabel(matchedDraft),
-        workspaceFingerprint: spaces
-          ? workspaceFingerprintFor({
-              workId: current.execution.scope.workId,
-              draftId: current.execution.draftId,
-              work,
-              workDrafts,
-              attachedSpaces: spaces.attachedSpaces,
-              instructions: spaces.instructions,
-            })
-          : undefined,
+        workspaceFingerprint: workspaceFingerprintFor({
+          workId: current.execution.scope.workId,
+          draftId: current.execution.draftId,
+          work,
+          workDrafts,
+          attachedSpaces,
+          instructions,
+        }),
       };
     },
     async renderWorkspace(input) {
