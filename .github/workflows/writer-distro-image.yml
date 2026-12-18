@@ -1,11 +1,9 @@
 name: Writer Distro Image
 
+# Checks tag immutability on pull requests and allows manual image builds from main.
+# Normal pushes to main build and push the image inside deploy.yml right before preparing
+# the Fly Sprites golden checkpoint so deploys never race image publication.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "tools/sandbox/writer-distro/**"
-      - ".github/workflows/writer-distro-image.yml"
   pull_request:
     paths:
       - "tools/sandbox/writer-distro/**"
@@ -56,12 +54,6 @@ jobs:
             base_sha="${{ github.event.pull_request.base.sha }}"
             changed="$(git diff --name-only "$base_sha" HEAD -- tools/sandbox/writer-distro/ ':!tools/sandbox/writer-distro/README.md')"
             if [[ -n "$changed" ]]; then distro_changed="true"; fi
-          elif [[ "${{ github.event_name }}" == "push" ]]; then
-            before_sha="${{ github.event.before }}"
-            if [[ -n "$before_sha" && "$before_sha" != "0000000000000000000000000000000000000000" ]]; then
-              changed="$(git diff --name-only "$before_sha" HEAD -- tools/sandbox/writer-distro/ ':!tools/sandbox/writer-distro/README.md')"
-              if [[ -n "$changed" ]]; then distro_changed="true"; fi
-            fi
           fi
           echo "distro_changed=${distro_changed}" >> "$GITHUB_OUTPUT"
 
@@ -98,7 +90,7 @@ jobs:
   publish:
     name: Build and push writer-distro image
     needs: check
-    if: needs.check.outputs.exists == 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: needs.check.outputs.exists == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
