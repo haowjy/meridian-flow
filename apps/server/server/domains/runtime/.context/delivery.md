@@ -33,7 +33,7 @@ client-run chats, and run preparation refuses one as "nothing pending", so a
 Retry or any other start path never runs Flow's model on a change log. Add a
 wake path through the waker, never a receiver check in a sender. Nothing
 delivers a client-run chat's inbox to its client yet: those rows stay
-pending.
+pending, and its chat state doesn't count them as Working.
 
 ## Run state
 
