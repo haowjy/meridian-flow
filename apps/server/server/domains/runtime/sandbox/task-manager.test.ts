@@ -95,17 +95,10 @@ function createFakeLease(sandbox: Sandbox): {
   const release = vi.fn(async () => {});
   const lease: ChatLease = {
     sandbox,
-    paths: {
-      cwd: "/workspaces/t1/space",
-      cliConfigDir: "/cli-config",
-      mountHomeDir: "/workspaces/t1/home",
-      mcpConfigPath: "/workspaces/t1/mcp-config.json",
-    },
+    cwd: "/workspaces/t1/space",
     workspaceSandboxPath: "/workspaces/t1/space",
-    mcpConfigSandboxPath: "/workspaces/t1/mcp-config.json",
+    resolveExecPath: (path) => path,
     activeChatIds: () => new Set(["t1"]),
-    hasSession: () => false,
-    recordSession: () => {},
     invalidate: async () => {},
     release,
   };

@@ -38,7 +38,10 @@ async function reviewerTools() {
   await agentRevisions.bindThread(THREAD_ID, bound.revision.id, bound.configuration, null);
   const deps = {
     documentView: numberedView,
-    threads: { findById: async (id: string) => ({ id, userId: "user-1" }) },
+    threads: {
+      findById: async (id: string) => ({ id, userId: "user-1", kind: "primary" }),
+      findByIdIncludingDeleted: async (id: string) => ({ id, userId: "user-1", kind: "primary" }),
+    },
     readAgentChain: async (threadId: string) => [
       {
         threadId,
@@ -48,6 +51,7 @@ async function reviewerTools() {
     readChainPermission: async () => "edit",
     fileAccess: createAllowAllFileAccess(),
     agentRevisions,
+    agentCatalog: catalog,
   } as unknown as ToolWiringDeps;
   const executor = createToolExecutor(
     createToolRegistry({ registrations: createModelToolRegistrations(deps) }),
@@ -71,18 +75,18 @@ async function reviewerTools() {
 }
 
 describe("skills:// at the model tools", () => {
-  it("answers an unbound skill and a path out of the folder as not found", async () => {
+  it("answers a skill outside the chat's set and a path out of the folder as not found", async () => {
     const call = await reviewerTools();
     for (const path of [
-      "skills://fixture-draft/SKILL.md",
-      "skills://fixture-review/../fixture-draft/SKILL.md",
+      "skills://fixture-missing/SKILL.md",
+      "skills://fixture-review/../fixture-missing/SKILL.md",
     ]) {
       expect(await call("read", { path })).toBe(
         `File not found.\nstatus: document_not_found; path: ${path.replace(/\.md$/, "")}`,
       );
     }
-    expect(await call("ls", { path: "skills://fixture-draft" })).toBe(
-      "skills://fixture-draft/\n  (empty)",
+    expect(await call("ls", { path: "skills://fixture-missing" })).toBe(
+      "skills://fixture-missing/\n  (empty)",
     );
   });
 

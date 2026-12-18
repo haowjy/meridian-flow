@@ -33,6 +33,33 @@ removed. Own forks inherit the cutoff bake; collaborator forks start
 unbaked. Same-Agent handoff takes the source's active bake, not the cutoff
 bake; different-Agent handoff starts unbaked. Slash inventory is not the
 Agent's skill list; preloading isn't the same as making a skill invocable.
+See [skills a chat's model can use](#skills-a-chats-model-can-use).
+
+## Skills a chat's model can use
+
+One resolver (`resolveChatSkills` in [available skills](../loop/prompt/available-skills.ts))
+answers for the Skills inventory in the prompt, `skill`, and `skills://` reads, so the three
+can't disagree. Every chat, primary or subagent, No Agent included, gets:
+
+- the Agent's named skills (`load` and `available`), whatever their `model-invocable` flag;
+- skills already invoked in the chat;
+- every skill in the Space catalog whose `model-invocable` is true, unless the Agent is
+  profile-only (plain `skill: deny`), lacks the `skill` tool, or denies that name.
+
+The inventory lists `available` and the Space set; preloaded skills are already in the prompt.
+A skill with both flags false that the Agent doesn't name stays invisible to the model.
+
+The Space set is read live from the catalog on each read, the way the slash menu
+(`userSkills`) is; it isn't retained on the chat. The inventory text still can't move between
+turns: it is part of the bake, and a Save doesn't rebake. A skill added after the bake can be
+loaded by name but isn't listed until a swap or compaction; one removed after it stays listed
+and `skill` answers that it isn't available. An Agent's named skills stay pinned on the
+binding because the Agent chose them; the Space set has no such owner, so pinning it would
+only freeze a stale copy.
+
+`skill` is offered to every chat whose Agent's tool rules allow it, whether or not the chat
+has skills, so the tool list never depends on the catalog. With nothing to load, `skill` says
+so and where skills are saved.
 
 ## Prompt lifetime
 

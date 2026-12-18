@@ -52,6 +52,7 @@ import { compareToolSurface, type PendingToolUpdate } from "../execution/tool-up
 import { deriveTurnRoute, type ModelMaker, type TurnPayer } from "../lifecycle/runner-selection.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "../prefix-cache-state.js";
 import {
+  type ChatSkillDeps,
   resolveThreadModelAvailableSkills,
   resolveThreadPreloadedSkills,
 } from "./available-skills.js";
@@ -81,7 +82,7 @@ export interface AssembleNextTurnContextInput {
   turns: Turn[];
   blocks: Block[];
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource" | "readRevision">;
-  agentCatalog: ResolveAgentThreadTurnContextInput["agentCatalog"];
+  agentCatalog: ResolveAgentThreadTurnContextInput["agentCatalog"] & ChatSkillDeps["agentCatalog"];
   agentContext?: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>;
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
@@ -153,15 +154,12 @@ export interface AssembledNextTurnContext {
 export async function composeLivePromptBake(
   input: Pick<
     AssembleNextTurnContextInput,
-    "thread" | "agentRevisions" | "workContext" | "connections" | "workBinding"
+    "thread" | "agentRevisions" | "agentCatalog" | "workContext" | "connections" | "workBinding"
   >,
   agentContext: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>,
 ) {
   const thread = input.thread;
-  const availableSkills = await resolveThreadModelAvailableSkills({
-    thread,
-    agentRevisions: input.agentRevisions,
-  });
+  const availableSkills = await resolveThreadModelAvailableSkills(input, thread);
   const preloadedSkills = await resolveThreadPreloadedSkills({
     thread,
     agentRevisions: input.agentRevisions,
