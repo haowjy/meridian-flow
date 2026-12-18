@@ -59,6 +59,7 @@ export type {
   ToolExecutor,
   ToolHandler,
   ToolHandlerContext,
+  ToolMcpOverride,
   ToolRegistration,
   ToolRegistry,
 } from "./types.js";

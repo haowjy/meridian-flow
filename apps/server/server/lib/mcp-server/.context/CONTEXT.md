@@ -2,7 +2,12 @@
 
 ## Start here
 
-- [server and authorization](../flow-mcp-server.ts)
+- [server wiring](../flow-mcp-server.ts)
+- [request authorization](../auth.ts)
+- [Space and chat-handle resolution](../space-handles.ts)
+- [MCP tool list and overrides projection](../tool-list.ts)
+- [call execution and `<system_update>`](../call-execution.ts)
+- [inline media blocks](../media-blocks.ts)
 - [WorkOS OAuth and PRM](../oauth.ts)
 - [hosted turn tokens](../token.ts)
 - [MCP route](../../../routes/mcp.ts)
@@ -11,7 +16,10 @@
 Flow's own tools, served over Streamable HTTP MCP at `/mcp` to both hosted `claude` runs and
 external laptop CLIs (`claude`, `codex`, `opencode`). Calls go straight to the composed
 `toolExecutor` and `toolRegistry`, so an MCP edit is the same command, Undo handle, and
-draft/live placement as one from Flow's own loop. Don't give MCP its own tool code or schemas.
+draft/live placement as one from Flow's own loop. Don't give MCP its own tool code or schemas:
+declare per-tool MCP behavior beside the tool registration via `ToolRegistration.mcp`
+(`domains/runtime/tools/types.ts`: `offered`, `readOnly`, `description`, `accountFixedArgs`), and
+let hosted and account surfaces project it through the shared `mcpToolList` / `resolveMcpTool` path.
 
 ## Two auth paths on `/mcp`
 
@@ -45,19 +53,22 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
 
 ## Space addressing and external change log
 
-- **Hosted turns** keep the pinned chat's flat core tools (`resolveAgentThreadTurnContext`, minus
-  `ask_user`), with no `space` tool and no `chat` argument. Each hosted turn token carries the
-  turn's pinned `workBinding` (`workId`, `draftId`), so mid-reply composer changes never redirect
-  a running hosted turn's tool calls.
-- **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) and server `instructions`
-  telling the model to call `space(command: "open")` once at the start of a conversation: one
-  `space` tool (`command: "list" | "open"`) plus the flat core tools with a single required `chat`
-  argument injected on each schema (stripped before `toolExecutor.executeTool`, along with any
-  legacy `space` key, because strict Zod schemas reject unknown keys).
-- **No Flow Agent behind account MCP.** The client runs its own model, so the Agent a change-log
-  thread runs without an Agent binding revision. `MCP_TOOL_NAMES` alone decides which tools
-  run (it matches `tools/list`), and Space roles still gate every file read and write. A fork of
-  a change log starts with No Agent.
+- **Hosted turns** keep the pinned chat's offered tools (`resolveAgentThreadTurnContext` policy
+  projected through `mcpToolList`, excluding capability tools a hosted turn can't wire), with no
+  `space` tool and no `chat` argument. Each hosted turn token carries the turn's pinned
+  `workBinding` (`workId`, `draftId`), so mid-reply composer changes never redirect a running hosted
+  turn's tool calls.
+- **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) projected through the same
+  `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `accountFixedArgs`, and
+  `description` overrides) and server `instructions` telling the model to call `space(command:
+  "open")` once at the start of a conversation: one `space` tool (`command: "list" | "open"`) plus
+  the offered tools with a single required `chat` argument injected on each schema (stripped before
+  `toolExecutor.executeTool`, along with any legacy `space` key, because strict Zod schemas reject
+  unknown keys).
+- **No Flow Agent behind account MCP.** The client runs its own model, so a change-log thread runs
+  without an Agent binding revision. `mcpToolList` / `resolveMcpTool` with the No Agent policy
+  decides which tools list and run (including `definitionForUser` hiding), and Space roles still
+  gate every file read and write. A fork of a change log starts with No Agent.
 - **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
   (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
   `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the

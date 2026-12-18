@@ -170,6 +170,17 @@ export type ToolHandler<TContext extends ToolHandlerContext = ToolHandlerContext
   context: TContext,
 ) => Promise<unknown>;
 
+export interface ToolMcpOverride {
+  /** Whether MCP can expose this tool (the chat's policy still decides). */
+  offered: boolean;
+  /** `true` emits `readOnlyHint: true` and uses the read path; a predicate uses the read path only. */
+  readOnly?: true | ((args: JsonObject) => boolean);
+  /** Append to or replace the tool description on MCP surfaces. */
+  description?: { append: string } | { replace: string };
+  /** Account MCP only: stripped from the input schema and injected on every call. */
+  accountFixedArgs?: JsonObject;
+}
+
 export interface ToolRegistration {
   documentText?: DocumentTextPolicy;
   historySummary?: (input: JsonObject, result: JsonValue) => string | undefined;
@@ -177,6 +188,7 @@ export interface ToolRegistration {
   definition: Tool;
   /** Optional per-writer tool definition override (return null to hide the tool for this writer). */
   definitionForUser?: (userId: string) => Promise<Tool | null> | Tool | null;
+  mcp?: ToolMcpOverride;
   input: z.ZodType;
   advertise?: boolean;
   execution:
