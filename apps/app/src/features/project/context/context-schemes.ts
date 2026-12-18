@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { formatAddress, UNFILED_ROOT } from "@meridian/contracts/address";
+import { formatAddress, PERSONAL_SPACE_ALIAS, UNFILED_ROOT } from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
@@ -38,8 +38,24 @@ export function schemeLocation(scheme: ProjectContextTreeScheme, folders: readon
   return [area, ...rest.split("/").filter(Boolean)].join(" / ");
 }
 
-export function documentPlace(scheme: ProjectContextTreeScheme, path: string) {
-  return schemeLocation(scheme, path.split("/").filter(Boolean).slice(0, -1));
+export function mountLabel(
+  mountAlias: string | undefined,
+  resolveMount?: (alias: string | null | undefined) => { targetName: string; name: string } | null,
+): string | null {
+  if (!mountAlias) return null;
+  if (mountAlias === PERSONAL_SPACE_ALIAS) return t`Your files`;
+  const mount = resolveMount?.(mountAlias);
+  return mount?.targetName.trim() || mount?.name || mountAlias;
+}
+
+export function documentPlace(
+  scheme: ProjectContextTreeScheme,
+  path: string,
+  mountName?: string | null,
+) {
+  const folders = path.split("/").filter(Boolean).slice(0, -1);
+  if (mountName) return [mountName, ...folders].join(" / ");
+  return schemeLocation(scheme, folders);
 }
 
 export function documentLocation(scheme: ProjectContextTreeScheme, folderPath: string): string {
