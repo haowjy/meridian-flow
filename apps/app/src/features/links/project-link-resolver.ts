@@ -1,9 +1,9 @@
 import {
   type DocumentLinkAnswer,
+  documentTitleAt,
   parseLinkRef,
   resolveStoredLink,
   resolveStoredLinkAddress,
-  titleFromPath,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
@@ -214,7 +214,7 @@ function resolvedLink(document: LinkableDocument): ResolvedDocumentLink | null {
   if (!location) return null;
   return {
     documentId: document.documentId,
-    title: titleFromPath(location.path) ?? document.title,
+    title: documentTitleAt(parsed) ?? document.title,
     ...location,
     uri: document.uri,
     workId: document.workId,

@@ -1,14 +1,21 @@
 import { t } from "@lingui/core/macro";
-import { splitDocumentHrefSuffix, titleFromPath } from "@meridian/contracts";
+import {
+  addressTitle,
+  documentTitleAt,
+  splitDocumentHrefSuffix,
+  titleFromPath,
+} from "@meridian/contracts";
 import {
   type Address,
   parseToolAddress,
   type ScratchOwner,
   sameMount,
 } from "@meridian/contracts/address";
+import { AGENTS_ROOT } from "@meridian/contracts/agents";
 import {
   type ProjectContextTreeScheme,
   readSegment,
+  sourceAddress,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import { humanizeSkillSlug, skillFile } from "@meridian/thread-client";
@@ -66,17 +73,33 @@ export const folderOf = (path: string) => {
   return trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
 };
 
+export function locationDisplayName(location: DisplayLocation | null | undefined): string {
+  if (!location) return t`Untitled document`;
+  const address = location.mount
+    ? { mount: location.mount, path: location.path }
+    : location.scheme
+      ? sourceAddress(location.scheme, location.path)
+      : null;
+  return (
+    (address ? documentTitleAt(address) : titleFromPath(location.path)) ?? t`Untitled document`
+  );
+}
+
 export function documentDisplayName(uriOrPath: string): string {
   const skillFileName = skillFileDisplayName(uriOrPath);
   if (skillFileName) return skillFileName;
-  const { path } = parseContextLocation(uriOrPath);
-  return titleFromPath(path) ?? t`Untitled document`;
+  const { path } = splitDocumentHrefSuffix(uriOrPath);
+  return addressTitle(path) ?? t`Untitled document`;
 }
 
 function skillFileDisplayName(uriOrPath: string): string | null {
   const file = skillFile(uriOrPath);
   if (!file) return null;
-  const name = titleFromPath(file.path) ?? file.path;
+  const name =
+    documentTitleAt({
+      mount: { kind: "space" },
+      path: `${AGENTS_ROOT}/skills/${file.skill}/${file.path}`,
+    }) ?? file.path;
   const skill = humanizeSkillSlug(file.skill);
   return t`${name} (${skill})`;
 }
@@ -93,7 +116,7 @@ export function describeModelMove(from: string, to: string, names?: OwnerNames) 
 function describeMove(
   source: DisplayLocation,
   destination: DisplayLocation,
-  name = titleFromPath(destination.path) ?? t`Untitled document`,
+  name = locationDisplayName(destination),
   names: OwnerNames = noOwnerNames,
 ): { kind: "rename" | "move" | "reorder"; place: string } {
   const path = `${folderOf(destination.path)}${name}`;

@@ -1,6 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { titleFromPath } from "@meridian/contracts";
+import { addressTitle } from "@meridian/contracts";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import {
   bashFailed,
@@ -167,7 +167,7 @@ const CHANGE_COMMAND = {
 } as const satisfies Record<BashFileChange["change"], ToolCommand>;
 
 // A shell path is a literal name: `#` and `?` are part of it, not an href suffix to cut.
-const fileName = (path: string) => titleFromPath(path) ?? path;
+const fileName = (path: string) => addressTitle(path) ?? path;
 
 function FileChangeIcon({ file }: { file: BashFileChange }) {
   if (file.failed) {

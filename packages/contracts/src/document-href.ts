@@ -1,5 +1,17 @@
-import { isAddressRoot, parseToolAddress, resolveHref, spellHref } from "./address.js";
-import { addressCandidates, canonicalLeaf, filenameSplits } from "./protocol/document-filename.js";
+import {
+  type AddressParts,
+  isAddressRoot,
+  parseToolAddress,
+  resolveHref,
+  spellHref,
+} from "./address.js";
+import {
+  addressCandidates,
+  canonicalLeaf,
+  documentFilenameAt,
+  filenameSplits,
+  renderFilename,
+} from "./protocol/document-filename.js";
 import { readSegment, withSegmentName } from "./protocol/entry-segment.js";
 import { filetypeForExtension } from "./protocol/filetype.js";
 
@@ -31,11 +43,20 @@ export function spellDocumentHref(holderUri: string | null, target: LinkAddress)
   return spellHref(holder, at) + (target.kind === "folder" ? "/" : "");
 }
 
+export function documentTitleAt(address: AddressParts): string | null {
+  const segment = address.path.split("/").filter(Boolean).at(-1);
+  if (!segment) return null;
+  const parsed = documentFilenameAt(address);
+  return parsed.ok
+    ? renderFilename(parsed.value.name, parsed.value.extension)
+    : canonicalLeaf(readSegment(segment).name);
+}
+
 export function addressTitle(uri: string | null | undefined): string | null {
   if (!uri) return null;
   const at = parseToolAddress(uri);
   if (at && isAddressRoot(at)) return null;
-  return titleFromPath(at?.path ?? uri);
+  return at ? documentTitleAt(at) : titleFromPath(uri);
 }
 
 export function titleFromPath(path: string): string | null {

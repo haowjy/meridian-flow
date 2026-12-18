@@ -74,10 +74,13 @@ export function documentFilenameAt(
 ): DocumentFilenameResult {
   const { path } = address;
   const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
-  if (address.mount.kind === "space" && path === "AGENTS.md") return packageDocumentFilename(leaf);
+  const spaceOrHome =
+    address.mount.kind === "mount" ? { mount: { kind: "space" as const }, path } : address;
+  if (spaceOrHome.mount.kind === "space" && path === "AGENTS.md")
+    return packageDocumentFilename(leaf);
   if (address.mount.kind === "home" && path === ".meridian/config.toml")
     return sourceFilename(leaf);
-  const location = agentsLocationOf(address);
+  const location = agentsLocationOf(spaceOrHome);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
   return packageDocumentFilename(leaf);
 }
