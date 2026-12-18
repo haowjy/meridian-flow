@@ -125,12 +125,11 @@ const ThreadMessageInputSchema = z
       .enum(["foreground", "background"])
       .default("background")
       .describe(
-        "background (default) queues it and returns; foreground waits for a subagent in your subtree and returns its report.",
+        "background (default) queues it and returns; foreground waits for one of your subagents and returns its report. To any other chat, foreground is sent in the background.",
       ),
   })
   .strict();
 export type ThreadMessageArgs = z.output<typeof ThreadMessageInputSchema>;
-export type ThreadMessageMode = ThreadMessageArgs["mode"];
 
 const ThreadReportInputSchema = z
   .object({

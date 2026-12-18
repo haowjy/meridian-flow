@@ -4,10 +4,10 @@ import type { Thread } from "@meridian/contracts/threads";
 import { parseThreadRef } from "@meridian/contracts/threads";
 import type { ThreadRepository } from "../../threads/index.js";
 import { isInSubtree } from "../../threads/index.js";
-import type { ThreadMessageMode } from "../tools/spawn-tools.js";
 
+/** `inSubtree` decides whether a foreground message can wait on the target. */
 export type ThreadMessageTargetOutcome =
-  | { ok: true; target: Thread }
+  | { ok: true; target: Thread; inSubtree: boolean }
   | { ok: false; error: MeridianError };
 
 function notFound(): ThreadMessageTargetOutcome {
@@ -17,17 +17,9 @@ function notFound(): ThreadMessageTargetOutcome {
   };
 }
 
-function notAuthorized(message: string): ThreadMessageTargetOutcome {
-  return {
-    ok: false,
-    error: meridianErrorFromSystem("thread_message_not_authorized", message),
-  };
-}
-
 export async function authorizeThreadMessage(input: {
   callerThread: Thread;
   targetRef: string;
-  mode: ThreadMessageMode;
   threads: Pick<ThreadRepository, "findReadableByRef" | "findById">;
 }): Promise<ThreadMessageTargetOutcome> {
   if (parseThreadRef(input.targetRef) === null) return notFound();
@@ -37,13 +29,11 @@ export async function authorizeThreadMessage(input: {
   );
   if (!target) return notFound();
   if (target.userId !== input.callerThread.userId) return notFound();
-
-  if (input.mode === "background") return { ok: true, target };
-
-  if (!(await isInCallerSubtree(input.callerThread.id, target, input.threads))) {
-    return notAuthorized("Foreground messages are limited to the caller's subtree");
-  }
-  return { ok: true, target };
+  return {
+    ok: true,
+    target,
+    inSubtree: await isInCallerSubtree(input.callerThread.id as ThreadId, target, input.threads),
+  };
 }
 
 async function isInCallerSubtree(

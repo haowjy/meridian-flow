@@ -490,12 +490,17 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       const authorized = await authorizeThreadMessage({
         callerThread: request.parentThread,
         targetRef: request.ref,
-        mode: options.mode,
         threads: deps.repos.threads,
       });
       if (!authorized.ok) return { status: "error", error: authorized.error };
       const target = authorized.target;
       if (background) return sendBackgroundMessage(request, target, []);
+      // Only the caller's own subagents can be waited on; any other chat still gets the message.
+      if (!authorized.inSubtree) {
+        return sendBackgroundMessage(request, target, [
+          `${target.ref ?? request.ref} isn't one of your subagents, so the message was sent in the background and this call doesn't wait for a reply.`,
+        ]);
+      }
       request = {
         ...request,
         reportCorrelation: {
