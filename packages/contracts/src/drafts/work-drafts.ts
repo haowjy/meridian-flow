@@ -79,8 +79,11 @@ export function matchDraftReference<D extends Pick<WorkDraft, "id" | "number" | 
   return { kind: "not_found" };
 }
 
-export function noWorkDraftsMessage(subject: string): string {
-  return `No Work has no drafts; ${subject} uses Auto-apply (edits land live).`;
+export function noWorkDraftsMessage(
+  subject: string,
+  nextStep = 'To use a draft, create or switch to a Work (work create or work switch), then run work write_into "new".',
+): string {
+  return `No Work has no drafts; ${subject} uses Auto-apply (edits land live). ${nextStep}`;
 }
 
 export function ambiguousDraftMessage(
@@ -88,9 +91,10 @@ export function ambiguousDraftMessage(
   matches: readonly string[],
   stay: string,
 ): string {
-  return `${JSON.stringify(requested)} matches more than one draft (${matches.join(", ")}); ${stay}.`;
+  return `${JSON.stringify(requested)} matches more than one draft (${matches.join(", ")}); ${stay}. Pass the draft number instead.`;
 }
 
-export function draftNotFoundMessage(requested: string, stay: string): string {
-  return `No draft matched ${JSON.stringify(requested)}; ${stay}.`;
+export function draftNotFoundMessage(requested: string, stay: string, nextStep?: string): string {
+  const base = `No draft matched ${JSON.stringify(requested)}; ${stay}.`;
+  return nextStep ? `${base} ${nextStep}` : base;
 }
