@@ -1027,6 +1027,7 @@ async function pushSandboxToSpace(
         const basename = relPath.slice(relPath.lastIndexOf("/") + 1);
         const admitted = await runWithEditGrants(deps.fileAccess, [grant], () =>
           call.context.port.writeBinary(relPath, {
+            ...(existing?.kind === "binary" ? { documentId: existing.documentId } : {}),
             fileType,
             storageUrl,
             mimeType,

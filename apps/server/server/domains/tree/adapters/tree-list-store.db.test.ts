@@ -182,6 +182,7 @@ describe("the tree list store (postgres)", () => {
     kindInTree: row.kindInTree,
     rank: row.rank,
     deleted: row.deleted,
+    storageKey: row.blob?.storageKey ?? null,
   });
   const byId = <T extends { id: string }>(rows: readonly T[]) =>
     [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -200,6 +201,7 @@ describe("the tree list store (postgres)", () => {
         kindInTree: row.kindInTree,
         rank: row.rank,
         deleted: row.trashRecord !== null,
+        blob: row.storageUrl ? { storageKey: row.storageUrl, mime: "", size: 0 } : null,
       }),
     );
     const draft = (await db.select().from(draftTreeNodes)).map((row) => ({
@@ -215,6 +217,7 @@ describe("the tree list store (postgres)", () => {
         kindInTree: row.kindInTree,
         rank: row.rank,
         deleted: row.deleted,
+        blob: row.storageUrl ? { storageKey: row.storageUrl, mime: "", size: 0 } : null,
       }),
       existsOnlyInDraft: row.existsOnlyInDraft,
       changed: row.changed,

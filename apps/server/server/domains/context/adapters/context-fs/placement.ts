@@ -138,20 +138,31 @@ export function createPlacement(
         const resolved = resolveBinaryTarget(scheme, path, options);
         if (!resolved.ok) return resolved;
         const { dir, name, extension } = resolved.value;
+        const blob = {
+          storageKey: options.storageUrl,
+          mime: options.mimeType,
+          size: options.sizeBytes,
+          ...(options.hasPreview ? { hasPreview: true } : {}),
+          ...(options.imageDimensions ? { imageDimensions: options.imageDimensions } : {}),
+          ...(options.hasPreview && options.previewDimensions
+            ? { previewDimensions: options.previewDimensions }
+            : {}),
+        };
+        const replaced = options.documentId
+          ? await tree.replace(target, options.documentId, blob)
+          : Ok(null);
+        if (!replaced.ok) return replaced;
+        if (replaced.value)
+          return Ok({
+            documentId: replaced.value.id,
+            path: replaced.value.path,
+            placement: view.kind,
+          });
         const created = await tree.create(target, {
           dir,
           filename: renderFilename(name, extension),
           kind: "file",
-          blob: {
-            storageKey: options.storageUrl,
-            mime: options.mimeType,
-            size: options.sizeBytes,
-            ...(options.hasPreview ? { hasPreview: true } : {}),
-            ...(options.imageDimensions ? { imageDimensions: options.imageDimensions } : {}),
-            ...(options.hasPreview && options.previewDimensions
-              ? { previewDimensions: options.previewDimensions }
-              : {}),
-          },
+          blob,
           ...(options.documentId ? { id: options.documentId } : {}),
           ...(options.metadata ? { metadata: options.metadata } : {}),
         });

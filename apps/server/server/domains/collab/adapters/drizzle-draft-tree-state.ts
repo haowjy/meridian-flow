@@ -69,7 +69,7 @@ export function createDrizzleDraftTreeState(
         );
       const rows = await tx.execute<Row>(sql`
         SELECT d.id::text AS id, coalesce(b.list_id, t.list_id)::text AS list_id, b.exists_only_in_draft, b.deleted,
-          t.id IS NOT NULL AS live, d.storage_url IS NOT NULL AS binary
+          t.id IS NOT NULL AS live, coalesce(b.storage_url, t.storage_url) IS NOT NULL AS binary
         FROM documents d
           LEFT JOIN draft_tree_nodes b
             ON b.id = d.id AND b.draft_id = ${draftId} AND b.changed

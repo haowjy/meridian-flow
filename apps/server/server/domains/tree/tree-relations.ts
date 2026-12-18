@@ -84,13 +84,15 @@ function subquery<TAlias extends string, TColumns extends Record<string, unknown
   ) as unknown as Subquery<TAlias, TColumns> & TColumns;
 }
 
-const documentTail = sql.raw(
-  "d.storage_url, d.mime_type, d.size_bytes, d.has_preview, d.image_width, d.image_height, d.preview_width, d.preview_height, d.metadata, d.created_at, d.updated_at",
-);
+const storedColumns = (row: "t" | "b") =>
+  sql.raw(
+    `${row}.storage_url, ${row}.mime_type, ${row}.size_bytes, ${row}.has_preview, ${row}.image_width, ${row}.image_height, ${row}.preview_width, ${row}.preview_height`,
+  );
+const documentTail = sql.raw("d.metadata, d.created_at, d.updated_at");
 
 function documentsQuery(view: TreeView): SQL {
   const live = sql`SELECT t.id, t.list_id, t.parent_id AS folder_id, t.name, t.segment, t.extension,
-      t.file_type, t.kind_in_tree, ${documentTail}, t.rank, t.location_version
+      t.file_type, t.kind_in_tree, ${storedColumns("t")}, ${documentTail}, t.rank, t.location_version
     FROM tree_nodes t JOIN documents d ON d.id = t.id
     WHERE t.kind = 'document' AND t.trash_record IS NULL`;
   if (view.kind === "live") return live;
@@ -99,7 +101,7 @@ function documentsQuery(view: TreeView): SQL {
       SELECT 1 FROM draft_tree_nodes x WHERE x.draft_id = ${draft} AND x.id = t.id)
     UNION ALL
     SELECT b.id, b.list_id, b.parent_id AS folder_id, b.name, b.segment, b.extension,
-      b.file_type, b.kind_in_tree, ${documentTail}, b.rank, coalesce(t.location_version, 0)
+      b.file_type, b.kind_in_tree, ${storedColumns("b")}, ${documentTail}, b.rank, coalesce(t.location_version, 0)
     FROM draft_tree_nodes b JOIN documents d ON d.id = b.id
       LEFT JOIN tree_nodes t ON t.id = b.id
     WHERE b.draft_id = ${draft} AND b.kind = 'document' AND NOT b.deleted`;

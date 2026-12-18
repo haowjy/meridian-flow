@@ -3,6 +3,7 @@ import { entrySegment, filetypeForStoredFile } from "@meridian/contracts/protoco
 import type { Database } from "@meridian/database";
 import { documents, draftTreeNodes, treeNodeIds, treeNodes } from "@meridian/database/schema";
 import {
+  type BlobRef,
   type CreateRecord,
   changedFolders,
   changedRows,
@@ -90,7 +91,53 @@ const columnsOf = (row: ProjectedRow) => ({
   fileType: row.filetype,
   kindInTree: row.kindInTree,
   rank: row.rank,
+  storageUrl: row.blob?.storageKey ?? null,
+  mimeType: row.blob?.mime ?? null,
+  sizeBytes: row.blob?.size ?? null,
+  hasPreview: row.blob?.hasPreview ?? false,
+  imageWidth: row.blob?.imageDimensions?.width ?? null,
+  imageHeight: row.blob?.imageDimensions?.height ?? null,
+  previewWidth: row.blob?.previewDimensions?.width ?? null,
+  previewHeight: row.blob?.previewDimensions?.height ?? null,
 });
+
+type StoredColumns = {
+  storageUrl: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  hasPreview: boolean;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  previewWidth: number | null;
+  previewHeight: number | null;
+};
+
+function blobOf(row: StoredColumns): BlobRef | null {
+  if (row.storageUrl === null) return null;
+  return {
+    storageKey: row.storageUrl,
+    mime: row.mimeType ?? "application/octet-stream",
+    size: row.sizeBytes ?? 0,
+    ...(row.hasPreview ? { hasPreview: true } : {}),
+    ...(row.imageWidth !== null && row.imageHeight !== null
+      ? { imageDimensions: { width: row.imageWidth, height: row.imageHeight } }
+      : {}),
+    ...(row.previewWidth !== null && row.previewHeight !== null
+      ? { previewDimensions: { width: row.previewWidth, height: row.previewHeight } }
+      : {}),
+  };
+}
+
+const storedSet = {
+  storageUrl: sql`excluded.storage_url`,
+  mimeType: sql`excluded.mime_type`,
+  sizeBytes: sql`excluded.size_bytes`,
+  hasPreview: sql`excluded.has_preview`,
+  imageWidth: sql`excluded.image_width`,
+  imageHeight: sql`excluded.image_height`,
+  previewWidth: sql`excluded.preview_width`,
+  previewHeight: sql`excluded.preview_height`,
+};
 
 async function loadLive(tx: DrizzleDb, listId: string): Promise<Map<string, LiveRow>> {
   const rows = await tx.select().from(treeNodes).where(eq(treeNodes.listId, listId));
@@ -107,6 +154,7 @@ async function loadLive(tx: DrizzleDb, listId: string): Promise<Map<string, Live
         filetype: row.fileType,
         kindInTree: row.kindInTree,
         rank: row.rank,
+        blob: blobOf(row),
         deleted: row.trashRecord !== null,
         version: row.locationVersion,
         trashRecord: row.trashRecord,
@@ -134,6 +182,7 @@ async function loadDrafts(
       filetype: row.fileType,
       kindInTree: row.kindInTree,
       rank: row.rank,
+      blob: blobOf(row),
       deleted: row.deleted,
       existsOnlyInDraft: row.existsOnlyInDraft,
       changed: row.changed,
@@ -222,26 +271,6 @@ async function insertDocumentRows(
         id: record.node as DocumentId,
         projectId: ownerColumns(owner).projectId as ProjectId | null,
         userId: ownerColumns(owner).userId as UserId | null,
-        ...(record.blob
-          ? {
-              storageUrl: record.blob.storageKey,
-              mimeType: record.blob.mime,
-              sizeBytes: record.blob.size,
-              ...(record.blob.hasPreview ? { hasPreview: true } : {}),
-              ...(record.blob.imageDimensions
-                ? {
-                    imageWidth: record.blob.imageDimensions.width,
-                    imageHeight: record.blob.imageDimensions.height,
-                  }
-                : {}),
-              ...(record.blob.hasPreview && record.blob.previewDimensions
-                ? {
-                    previewWidth: record.blob.previewDimensions.width,
-                    previewHeight: record.blob.previewDimensions.height,
-                  }
-                : {}),
-            }
-          : {}),
       })),
     );
   return created;
@@ -322,6 +351,7 @@ async function writeLive(
           fileType: sql`excluded.file_type`,
           kindInTree: sql`excluded.kind_in_tree`,
           rank: sql`excluded.rank`,
+          ...storedSet,
           locationVersion: sql`excluded.location_version`,
           trashRecord: sql`excluded.trash_record`,
           trashedAt: sql`excluded.trashed_at`,
@@ -395,6 +425,7 @@ async function writeDraft(
           fileType: sql`excluded.file_type`,
           kindInTree: sql`excluded.kind_in_tree`,
           rank: sql`excluded.rank`,
+          ...storedSet,
           deleted: sql`excluded.deleted`,
           existsOnlyInDraft: sql`excluded.exists_only_in_draft`,
           changed: sql`excluded.changed`,

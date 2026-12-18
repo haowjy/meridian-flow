@@ -101,3 +101,19 @@ export function replayView(doc: LoroDoc, view: View): TreeProjection {
     dropped: droppedRecords(doc),
   };
 }
+
+/** Every object a node's bytes were ever held in, whatever became of the records naming them. */
+export function storedKeysOf(doc: LoroDoc, nodes: Iterable<string>): string[] {
+  const of = new Set(nodes);
+  return [
+    ...new Set(
+      listRecords(doc).flatMap((record) =>
+        (record.type === "create" || record.type === "replace") &&
+        record.blob &&
+        of.has(record.node)
+          ? [record.blob.storageKey]
+          : [],
+      ),
+    ),
+  ];
+}

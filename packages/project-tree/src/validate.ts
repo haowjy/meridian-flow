@@ -12,9 +12,11 @@ const FIELDS = new Map<string, readonly string[]>([
   ["rename", [...BASE, "name", "fromName", "filetype"]],
   ["delete", [...BASE, "cascade"]],
   ["restore", BASE],
+  ["replace", BASE],
 ]);
 const SERVER_FIELDS = new Map<string, readonly string[]>([
   ["create", ["blob"]],
+  ["replace", ["blob"]],
   ["purge", [...BASE, "delete", "nodes"]],
   ["delete", ["attachedTo"]],
 ]);
@@ -118,32 +120,7 @@ function read(value: unknown): ReadRecord {
           rank,
           ...(typeof filetype === "string" ? { filetype } : {}),
           ...(provisional === undefined ? {} : { provisional }),
-          ...(blob === undefined
-            ? {}
-            : {
-                blob: {
-                  storageKey: blob.storageKey,
-                  mime: blob.mime,
-                  size: blob.size,
-                  ...(blob.hasPreview === undefined ? {} : { hasPreview: blob.hasPreview }),
-                  ...(blob.imageDimensions === undefined
-                    ? {}
-                    : {
-                        imageDimensions: {
-                          width: blob.imageDimensions.width,
-                          height: blob.imageDimensions.height,
-                        },
-                      }),
-                  ...(blob.previewDimensions === undefined
-                    ? {}
-                    : {
-                        previewDimensions: {
-                          width: blob.previewDimensions.width,
-                          height: blob.previewDimensions.height,
-                        },
-                      }),
-                },
-              }),
+          ...(blob === undefined ? {} : { blob: copyBlob(blob) }),
         },
       };
     }
@@ -178,6 +155,13 @@ function read(value: unknown): ReadRecord {
           ...(filetype === undefined ? {} : { filetype }),
         },
       };
+    }
+    case "replace": {
+      const { blob } = value;
+      if (blob === undefined && undoes !== undefined)
+        return { ok: true, record: { ...base, type: "replace" } };
+      if (!isBlob(blob)) return fail("replace");
+      return { ok: true, record: { ...base, type: "replace", blob: copyBlob(blob) } };
     }
     case "delete": {
       const { cascade, attachedTo } = value;
@@ -230,6 +214,26 @@ const isBlob = (v: unknown): v is BlobRef =>
   (v.hasPreview === undefined || typeof v.hasPreview === "boolean") &&
   (v.imageDimensions === undefined || isDimensions(v.imageDimensions)) &&
   (v.previewDimensions === undefined || isDimensions(v.previewDimensions));
+
+const copyBlob = (blob: BlobRef): BlobRef => ({
+  storageKey: blob.storageKey,
+  mime: blob.mime,
+  size: blob.size,
+  ...(blob.hasPreview === undefined ? {} : { hasPreview: blob.hasPreview }),
+  ...(blob.imageDimensions === undefined
+    ? {}
+    : {
+        imageDimensions: { width: blob.imageDimensions.width, height: blob.imageDimensions.height },
+      }),
+  ...(blob.previewDimensions === undefined
+    ? {}
+    : {
+        previewDimensions: {
+          width: blob.previewDimensions.width,
+          height: blob.previewDimensions.height,
+        },
+      }),
+});
 
 const stored = new WeakMap<object, ReadRecord>();
 

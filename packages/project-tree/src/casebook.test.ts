@@ -1736,3 +1736,73 @@ it("settles Space mount aliases independently and restores the mount as a leaf",
   t.w.restore(LIVE, WRITER, first);
   expect(t.at(first)).toMatchObject({ name: "Setting", kind: "mount", trashed: false });
 });
+
+describe("a stored file's bytes are replaced in place", () => {
+  const blob = (storageKey: string) => ({ storageKey, mime: "application/pdf", size: 1 });
+  const pdf = (t: ReturnType<typeof start>) =>
+    t.w.create(LIVE, WRITER, { kind: "file", name: "interior.pdf", parent: ROOT, blob: blob("k1") })
+      .node;
+  const key = (t: ReturnType<typeof start>, node: string, view: View = LIVE) =>
+    t.at(node, view)?.blob?.storageKey;
+
+  it("replace, then Undo: the previous bytes stand again, and Undo carries no blob", () => {
+    const t = start();
+    const file = pdf(t);
+    const replaced = t.w.replace(LIVE, CHAT, file, blob("k2"));
+    expect(key(t, file)).toBe("k2");
+    expect(t.names(ROOT)).toEqual(["interior.pdf"]);
+    const undo = undoChange(t.w, LIVE, WRITER, replaced.id) as TreeRecord;
+    expect(undo).toMatchObject({ type: "replace", undoes: replaced.id });
+    expect(undo).not.toHaveProperty("blob");
+    expect(key(t, file)).toBe("k1");
+    undoChange(t.w, LIVE, WRITER, undo.id);
+    expect(key(t, file)).toBe("k2");
+  });
+
+  it("replace in a draft, then Apply: Live takes the bytes, and Undo of the Apply restores them", () => {
+    const t = start();
+    const file = pdf(t);
+    t.w.replace(D, CHAT, file, blob("k2"));
+    expect(key(t, file, D)).toBe("k2");
+    expect(key(t, file)).toBe("k1");
+    const command = cmd();
+    applyDraft(t.w, "work-1", WRITER, command);
+    expect(key(t, file)).toBe("k2");
+    undoApply(t.w, command, WRITER, cmd());
+    expect(key(t, file)).toBe("k1");
+  });
+
+  it("replace, then Discard: the Work sees Live's bytes again", () => {
+    const t = start();
+    const file = pdf(t);
+    t.w.replace(D, CHAT, file, blob("k2"));
+    discardDraft(t.w, "work-1", WRITER, cmd());
+    expect(key(t, file, D)).toBe("k1");
+    expect(key(t, file)).toBe("k1");
+  });
+
+  it("replace racing a rename: neither supersedes the other", () => {
+    const t = start();
+    const file = pdf(t);
+    t.w.replace(D, CHAT, file, blob("k2"));
+    t.w.rename(LIVE, WRITER, file, "book.pdf");
+    const applied = applyDraft(t.w, "work-1", WRITER, cmd());
+    expect(applied.superseded).toEqual([]);
+    expect(t.at(file)).toMatchObject({ name: "book.pdf", blob: blob("k2") });
+
+    t.w.rename(D, CHAT, file, "final.pdf");
+    t.w.replace(LIVE, WRITER, file, blob("k3"));
+    expect(applyDraft(t.w, "work-1", WRITER, cmd()).superseded).toEqual([]);
+    expect(t.at(file)).toMatchObject({ name: "final.pdf", blob: blob("k3") });
+  });
+
+  it("replacing a file in Trash brings it back, and Undo returns it to Trash", () => {
+    const t = start();
+    const file = pdf(t);
+    t.w.delete(LIVE, WRITER, file);
+    const replaced = t.w.replace(LIVE, CHAT, file, blob("k2"));
+    expect(t.at(file)).toMatchObject({ trashed: false, blob: blob("k2") });
+    undoChange(t.w, LIVE, WRITER, replaced.id);
+    expect(t.at(file)).toMatchObject({ trashed: true, blob: blob("k1") });
+  });
+});

@@ -6,6 +6,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -17,6 +18,18 @@ import { treeLists } from "./collab";
 import { draftIdColumn } from "./drafts";
 
 type NodeKind = "folder" | "document" | "mount";
+
+// A stored file's bytes belong to a view: Live's row and a Work's row can name different objects.
+const storedBytes = () => ({
+  storageUrl: text("storage_url"),
+  mimeType: text("mime_type"),
+  sizeBytes: bigint("size_bytes", { mode: "number" }),
+  hasPreview: boolean("has_preview").notNull().default(false),
+  imageWidth: integer("image_width"),
+  imageHeight: integer("image_height"),
+  previewWidth: integer("preview_width"),
+  previewHeight: integer("preview_height"),
+});
 
 export const treeNodeIds = pgTable(
   "tree_node_ids",
@@ -50,6 +63,7 @@ export const treeNodes = pgTable(
     fileType: text("file_type"),
     kindInTree: text("kind_in_tree").$type<TreeEntryKind>().notNull(),
     rank: text("rank").notNull(),
+    ...storedBytes(),
     locationVersion: bigint("location_version", { mode: "bigint" }).notNull().default(sql`0`),
     trashRecord: text("trash_record"),
     trashedAt: timestamp("trashed_at", { withTimezone: true }),
@@ -112,6 +126,7 @@ export const draftTreeNodes = pgTable(
     fileType: text("file_type"),
     kindInTree: text("kind_in_tree").$type<TreeEntryKind>().notNull(),
     rank: text("rank").notNull(),
+    ...storedBytes(),
     deleted: boolean("deleted").notNull(),
     existsOnlyInDraft: boolean("exists_only_in_draft").notNull(),
     changed: boolean("changed").notNull(),
