@@ -60,7 +60,7 @@ type ChatThread = Pick<Thread, "id" | "userId" | "projectId" | "kind">;
 interface ChatSkills {
   /** What the system prompt lists under Skills. */
   listed: RetainedSkillReference[];
-  /** Everything `skill` and `skills://` can load, by name. */
+  /** Everything `skill` and `skills://` can invoke or read, by name. */
   usable: Map<string, RetainedSkillReference>;
 }
 

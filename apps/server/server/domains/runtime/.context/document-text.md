@@ -12,8 +12,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Stored labels and replay
 
 The v1 result fields still say `hash` even when they hold paragraph numbers.
-Use the saved renderer and labels (missing renderer means legacy hashline),
-not the current room's text. Ordinary replay uses stored parts. Compaction
+Use the saved renderer and labels, not the current room's text. Ordinary replay uses stored parts. Compaction
 elides stale copies only where it already breaks the prefix; `thread_history`
 stubs every copy without rewriting stored history or inputs.
 

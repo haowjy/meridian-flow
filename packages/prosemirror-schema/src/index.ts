@@ -4,7 +4,6 @@ import { marks as basicMarks, nodes as basicNodes } from "prosemirror-schema-bas
 export type { CollabSchemaVersion } from "./collab-schema-version.js";
 export {
   COLLAB_SCHEMA_VERSION,
-  cmpMajorMinor,
   collabSchemaKeyTag,
   formatCollabSchemaVersion,
   headAdmitsClient,

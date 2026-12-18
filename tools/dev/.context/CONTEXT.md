@@ -32,8 +32,7 @@ test, drain runtime detached work before closing suite pools.
 
 The DB gate selects by Vitest's dependency graph. Setup, migration and DB
 lifecycle changes need the full suite. A missing server must fail the gate
-when tests are selected; skipping is only for no related tests. The combined
-run rejects a result with no DB test executed.
+when tests are selected; skipping is only for no related tests.
 See [CI commands](../../ci/README.md).
 
 ## Stack and readiness

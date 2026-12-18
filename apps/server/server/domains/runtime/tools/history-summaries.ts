@@ -31,11 +31,9 @@ export function threadHistorySummary(input: JsonObject, result: JsonValue): stri
 
 export function workHistorySummary(input: JsonObject, result: JsonValue): string | undefined {
   if (input.command === "list") {
-    const works = Array.isArray(result)
-      ? result
-      : Array.isArray(object(result)?.works)
-        ? (object(result)?.works as JsonValue[])
-        : null;
+    const works = Array.isArray(object(result)?.works)
+      ? (object(result)?.works as JsonValue[])
+      : null;
     if (works) return `${works.length} ${works.length === 1 ? "Work" : "Works"}`;
   }
   if (input.command === "drafts") {

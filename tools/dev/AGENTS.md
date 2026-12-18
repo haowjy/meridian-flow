@@ -21,8 +21,6 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
 - The dev Postgres container is shared between checkouts. Test Compose
   changes under another project name and port. Within a major, only
   `pnpm dev:infra:upgrade` from merged main may replace the shared image.
-  Keep the 16-to-19 port rewrite until the main checkout uses 54423 and no
-  clients rely on the old container; then retire both together.
 - Only the supervisor publishes a stack. Never reset Tailscale routes or
   signal by process name, pattern or port. Use the stack record and verify
   PID start time. Don't stop a stack you didn't start. Store no secrets in

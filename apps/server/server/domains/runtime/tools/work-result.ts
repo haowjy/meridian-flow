@@ -51,25 +51,20 @@ function renderWorkList(works: ModelWork[], archived: boolean, verbose: boolean)
 export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   const verbose = input.verbose === true;
   const command = typeof input.command === "string" ? input.command : "";
-  if (command === "list") {
-    if (Array.isArray(value)) {
-      return renderWorkList(value as unknown as ModelWork[], input.archived === true, verbose);
-    }
-    if (isObject(value) && Array.isArray(value.works)) {
-      const body = renderWorkList(
-        value.works as unknown as ModelWork[],
-        input.archived === true,
-        verbose,
-      );
-      const currentWorkHandle =
-        typeof value.currentWorkHandle === "string" ? value.currentWorkHandle : null;
-      const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
-      if (targetLabel === null && value.currentWorkHandle === undefined) return body;
-      const footer = `${currentWorkHandle ? `Current Work: ${currentWorkHandle}` : "Not in a Work"} · ${writeTargetLine(targetLabel, value.archived === true)}`;
-      const nextReplyLine =
-        typeof value.nextReply === "string" ? `Next reply: ${value.nextReply}` : undefined;
-      return [body, [footer, nextReplyLine].filter(Boolean).join("\n")].join("\n\n");
-    }
+  if (command === "list" && isObject(value) && Array.isArray(value.works)) {
+    const body = renderWorkList(
+      value.works as unknown as ModelWork[],
+      input.archived === true,
+      verbose,
+    );
+    const currentWorkHandle =
+      typeof value.currentWorkHandle === "string" ? value.currentWorkHandle : null;
+    const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
+    if (targetLabel === null && value.currentWorkHandle === undefined) return body;
+    const footer = `${currentWorkHandle ? `Current Work: ${currentWorkHandle}` : "Not in a Work"} · ${writeTargetLine(targetLabel, value.archived === true)}`;
+    const nextReplyLine =
+      typeof value.nextReply === "string" ? `Next reply: ${value.nextReply}` : undefined;
+    return [body, [footer, nextReplyLine].filter(Boolean).join("\n")].join("\n\n");
   }
   if (command === "show" && isObject(value) && isObject(value.work)) {
     return renderShow(value as unknown as WorkShowResult, verbose);

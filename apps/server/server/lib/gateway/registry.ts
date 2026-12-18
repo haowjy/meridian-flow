@@ -22,18 +22,6 @@ import {
 
 export const MODEL_REGISTRY: ModelRegistry = compileModelRegistry(snapshotJson as ModelsSnapshot);
 
-export function compactionSummarizerModel(configured: string | undefined): string {
-  const model = configured ?? MODEL_REGISTRY.compactionSummarizerModel;
-  if (
-    !MODEL_REGISTRY.providers.some((provider) =>
-      provider.offerings.some((offering) => offering.model.id === model),
-    )
-  ) {
-    throw new Error(`Unknown compaction summarizer model: ${model}`);
-  }
-  return model;
-}
-
 export const registeredModels = new Map(
   MODEL_REGISTRY.providers.flatMap((provider) =>
     provider.offerings.map(({ model }) => [model.id, model] as const),

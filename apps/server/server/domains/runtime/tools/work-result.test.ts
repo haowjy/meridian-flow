@@ -43,11 +43,7 @@ describe("renderWorkResult", () => {
     ).toBe("This chat is already writing to auto-apply.");
   });
 
-  it("renders work list for both legacy arrays and new object results", () => {
-    const legacy = renderWorkResult([SAMPLE_WORK as never], { command: "list" });
-    expect(legacy).toContain("w1  Act 2 rewrite (Drafting)");
-    expect(legacy).not.toContain("Current Work:");
-
+  it("renders work list object results", () => {
     const current = renderWorkResult(
       {
         works: [SAMPLE_WORK as never],
@@ -73,9 +69,8 @@ describe("renderWorkResult", () => {
 });
 
 describe("workHistorySummary", () => {
-  it("summarizes both legacy arrays and new work list objects", () => {
-    expect(workHistorySummary({ command: "list" }, [])).toBe("0 Works");
-    expect(workHistorySummary({ command: "list" }, [SAMPLE_WORK as never])).toBe("1 Work");
+  it("summarizes work list objects", () => {
+    expect(workHistorySummary({ command: "list" }, { works: [] })).toBe("0 Works");
     expect(
       workHistorySummary(
         { command: "list" },

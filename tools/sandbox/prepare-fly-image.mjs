@@ -6,7 +6,7 @@ import sandboxResources from "./sandbox-resources.json" with { type: "json" };
 import writerDistro from "./writer-distro/version.json" with { type: "json" };
 
 const SMOKE_COMMAND =
-  'command -v node typst uv pandoc magick ffmpeg piper tar >/dev/null && test -n "$PIPER_VOICE" && test -f "$PIPER_VOICE" && python3 -c "import mammoth, docx, ebooklib, PIL, mutagen, pandas, piper"';
+  'command -v node typst uv pandoc magick ffmpeg piper harper-cli epubcheck java gs qpdf tar >/dev/null && test -n "$PIPER_VOICE" && test -f "$PIPER_VOICE" && python3 -c "import mammoth, docx, ebooklib, PIL, mutagen, pandas, piper"';
 
 async function loadFlyModule() {
   try {
@@ -167,7 +167,7 @@ const image = (args.image || process.env.SANDBOX_IMAGE || baseSpec.image).trim()
 const cpu = Number.isFinite(args.cpu) && args.cpu > 0 ? args.cpu : baseSpec.cpu;
 const memoryMiB =
   Number.isFinite(args.memoryMiB) && args.memoryMiB > 0 ? args.memoryMiB : baseSpec.memoryMiB;
-const baseUrl = (args.baseUrl || process.env.FLY_SPRITES_BASE_URL || "").trim() || undefined;
+const baseUrl = (args.baseUrl || "").trim() || undefined;
 
 const { prepareImage, pruneGoldens } = await loadFlyModule();
 

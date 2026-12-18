@@ -78,7 +78,7 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
       return [
         `${agentPath(item.level, item.folder)}:`,
         item.outcome === "saved"
-          ? `Saved: ${saved}. New chats use the new save. This chat keeps its Agent and the skills that Agent names; other saved skills load by name now.`
+          ? `Saved: ${saved}. New chats use the new save. This chat keeps its Agent and the skills that Agent names; it can invoke other saved skills by name now.`
           : errors.length
             ? "Nothing saved."
             : "No changes to save.",
@@ -110,7 +110,7 @@ export function createSaveAgentsRegistration(
       name: "save_agents",
       description: [
         "Publish only the Agent or skill files you changed so new chats use them. Use the exact file paths from your edit in `paths`, not the package folder. Only name a package root when asked to publish the entire package, including other unsaved edits.",
-        "A file with an error keeps its last save, if any; other selected files still save. Warnings do not block a Save. Running chats keep their Agent and the skills it names; other skills are read when loaded.",
+        "A file with an error keeps its last save, if any; other selected files still save. Warnings do not block a Save. Running chats keep their Agent and the skills it names; other skills are read when invoked.",
         "List an Agent in the chat picker with `mode: primary`, in the subagent roster with `mode: subagent`, or in both by leaving `mode` out.",
       ].join("\n"),
       inputSchema: modelToolSchema(SaveAgentsInputSchema),

@@ -13,7 +13,6 @@
     "db:migrate": "pnpm --filter @meridian/database db:migrate",
     "db:generate": "node --import tsx tools/dev/generate-migrations.ts",
     "db:squash": "node --import tsx tools/dev/squash-migrations.ts",
-    "db:freeze": "node --import tsx tools/dev/freeze-migrations.ts",
     "db:check-extensions": "node --import tsx tools/dev/check-pg-extensions.ts",
     "db:studio": "pnpm --filter @meridian/database db:studio",
     "dev": "node --import tsx tools/dev/dev.ts",

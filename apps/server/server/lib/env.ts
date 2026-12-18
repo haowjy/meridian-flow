@@ -36,11 +36,6 @@ export const debugPathsEnabled = resolveDebugPathsEnabled({
   debugFlag: process.env.APP_DEBUG,
 });
 
-export function resolveWakeSweepIntervalMs(raw: string | undefined): number {
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 30_000;
-}
-
 export function resolveObsVerbose(input: {
   rawNodeEnv?: string;
   obsVerbose?: string;

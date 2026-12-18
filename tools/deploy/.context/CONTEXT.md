@@ -39,7 +39,7 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up Fly.io apps and
   has public IPs, so Caddy's origin lock (`X-Meridian-Origin-Auth`) must fail closed independently
   of Cloudflare Access. Overwrite `X-Meridian-Client-IP` from `CF-Connecting-IP` for the public
   comment quota.
-- `server` runs a single machine (`--ha=false`, `API_REPLICA_COUNT=1`) because live rooms are
+- `server` runs a single machine (`--ha=false`) because live rooms are
   in-memory; its kill timeout must stay above its graceful shutdown deadline so in-flight turns
   drain cleanly.
 - `db` runs `tools/postgres/Dockerfile` with no CMD or entrypoint override so `pg_bigm` and the

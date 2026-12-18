@@ -149,11 +149,11 @@ backups and a staging key cannot touch production:
 ## 3. Secrets per Fly app
 
 Non-secret configuration (`PORT`, `INGRESS_PORT`, `HOST`, `APP_ENV`, `.flycast` API origin,
-`POSTGRES_DB`, R2 SDK flags, and `API_REPLICA_COUNT=1`)
+`POSTGRES_DB`, and R2 SDK flags)
 lives in `fly/<env>/<app>.toml`. Everything sensitive is set with `fly secrets set --stage` before
 the first deploy (so the first deploy boots with all secrets present).
 
-Deployments never wipe a database. The baseline was frozen on 2026-12-17 (`pnpm db:freeze`), so
+Deployments never wipe a database. The baseline was frozen on 2026-12-17, so
 migrations merged to `main` only add, and staging and production keep their data across deploys.
 The `server` release step applies pending migrations; a migration that fails leaves the previous
 schema in place and the release stops. If it stops with a migration history mismatch,
@@ -218,10 +218,9 @@ and the check value replaced, in one transaction, then the new key deployed and 
 | `FLOW_ANTHROPIC_API_KEY`, `FLOW_OPENAI_API_KEY`, `FLOW_GEMINI_API_KEY`, `FLOW_DEEPSEEK_API_KEY` | Other model provider keys as enabled |
 | `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | Web search and fetch fallback keys |
 | `FLY_SPRITES_TOKEN` | Narrowed Sprites API token: `fly tokens create sprites --org personal --name flow-<env>-server --name-prefix flow-writer-<env>- --expiry 8760h` (never `--max-sprites`). Non-secret `SANDBOX_BACKEND=fly` and `FLY_SPRITES_PREFIX=flow-writer-<env>-` live in `fly/<env>/server.toml` |
-| `OBJECT_STORE_PROVIDER` | `s3` |
-| `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (setting it selects R2 storage; unset, the server stores uploads on local disk) |
 | `S3_BUCKET` | `meridian-flow-<env>` |
-| `S3_REGION` | `auto` |
+| `S3_REGION` | Optional; defaults to `auto`, which R2 expects |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Uploads bucket R2 token (step 2) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD` | Stripe test mode for staging, live mode for production (step 5) |
 | `LIVE_TEST_MODEL` | Staging only, optional (e.g. `deepseek-flash`). Production refuses to start with it set |
@@ -232,7 +231,7 @@ and the check value replaced, in one transaction, then the new key deployed and 
 |---|---|
 | `INGRESS_ORIGIN_SECRET` | `openssl rand -base64 32` — keep for the Cloudflare Transform Rule in step 4. While unset, Caddy answers 503 to every request |
 | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI` | Same values as `server` |
-| `OBJECT_STORE_PROVIDER`, `S3_ENDPOINT`, `S3_REGION` | Same values as `server` (no keys): builds the page's `Content-Security-Policy: img-src` header ([why](./README.md#object-store-variables-on-the-app-service-too)) |
+| `S3_ENDPOINT` | Same value as `server` (no keys): builds the page's `Content-Security-Policy: img-src` header ([why](./README.md#object-store-variables-on-the-app-service-too)) |
 | `MERIDIAN_WWW_ORIGIN` | Leave unset until the landing page is live ([order](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live)) |
 
 ## 4. Cloudflare
