@@ -175,14 +175,12 @@ export function chatSnapshot(
 ): { view: TranscriptView; cards: ChatCards } {
   const runState = viewOfLive(snapshot.liveState);
   const controls = durableControls(runState.record?.items ?? []);
-  const waiting = waitingWriterMessages(
-    runState,
-    snapshot.asks,
-    chatRunnerOf(snapshot.thread?.metadata),
-  );
+  const runner = chatRunnerOf(snapshot.thread?.metadata);
+  const waiting = waitingWriterMessages(runState, snapshot.asks, runner);
   const normalized = normalizeTurns({ turns });
   const cards = chatCards({
     threadId: snapshot.thread?.id ?? "",
+    connectedApp: runner === "connectedApp",
     turns: normalized,
     runState,
     sends: new Map(),
