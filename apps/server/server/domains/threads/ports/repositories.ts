@@ -282,6 +282,10 @@ export interface ThreadRepository {
     reader: { projectId: ProjectId; userId: UserId },
     ref: string,
   ): Promise<Thread | null>;
+  /** The connected-app chat issued `handle`, if `userId` owns it and may read it now. */
+  findConnectedAppChat(userId: UserId, handle: string): Promise<Thread | null>;
+  /** Records `handle` as this connected-app chat's; false when another of the user's chats has it. */
+  claimConnectedAppHandle(id: ThreadId, handle: string): Promise<boolean>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

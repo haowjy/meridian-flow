@@ -23,7 +23,11 @@ export type ProjectChatSqlRow = {
  * The chats `userId` may read in `projectId`, by the chat feed's rule: live chats in a live
  * Space they are a member of now, their own or shared with the Space. Helpers included.
  */
-export function readableChatSql(input: { thread: string; projectId: string; userId: string }): SQL {
+export function readableChatSql(input: {
+  thread: string;
+  projectId: string | SQL;
+  userId: string;
+}): SQL {
   const t = sql.identifier(input.thread);
   return sql`${t}.project_id = ${input.projectId}::uuid
     -- Checked once, apart from the chats, so a feed page stays one newest-first index walk.
@@ -93,7 +97,7 @@ export function projectChatPreviewLateral(headTurnId: SQL): SQL {
 
 /** SQL twin of `isConnectedAppChat`. */
 export function connectedAppChatSql(metadata: SQLWrapper): SQL<boolean> {
-  return sql<boolean>`COALESCE(${metadata} ? 'connectedApp', false)`;
+  return sql<boolean>`COALESCE(${metadata} ? 'mcpChangeLog', false)`;
 }
 
 export function visibleConnectedAppChatSql(
@@ -124,7 +128,7 @@ export function chatFeedRowsSql(input: {
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
       CASE WHEN ${connectedAppChatSql(sql`t.metadata`)}
-        THEN COALESCE(NULLIF(btrim(t.metadata->'connectedApp'->>'clientLabel'), ''), 'Connected app')
+        THEN COALESCE(NULLIF(btrim(t.metadata->'mcpChangeLog'->>'clientLabel'), ''), 'Connected app')
         ELSE NULL
       END AS connected_app_label,
       conversation_preview.last_message_preview,

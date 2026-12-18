@@ -1153,6 +1153,7 @@ export async function createProductionApp(input: {
       cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "mcp-event-webhooks:v1")),
     }),
     connectedApps,
+    threads: threadRepos.threads,
     selectPending: (threadId) => delivery.selectPending(threadId),
     eventSink,
     track: (work, name) => void backgroundTasks.track(work, name),

@@ -1,6 +1,6 @@
 import type { AgentCatalog, AgentCatalogItem, AgentSelection } from "@meridian/contracts/agents";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
-import { NO_OVERRIDES, readConnectedApp, type Thread } from "@meridian/contracts/threads";
+import { CONNECTED_APP_METADATA_KEY, NO_OVERRIDES, type Thread } from "@meridian/contracts/threads";
 import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
 import type { EventSink } from "../../domains/observability/index.js";
@@ -11,7 +11,7 @@ import {
   type ToolRegistry,
   type WorkContextReader,
 } from "../../domains/runtime/index.js";
-import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
+import type { ThreadRepositories, ThreadRepository } from "../../domains/threads/ports/index.js";
 import { createThreadForProject } from "../thread-creation.js";
 import { CONNECTED_APP_MCP_POLICY, mcpToolList } from "./tool-list.js";
 
@@ -53,15 +53,30 @@ function compactSpaceId(id: string): string {
   return id.replace(/-/g, "").toLowerCase();
 }
 
-/** `a3f2:c14` names `c14` when `a3f2` is a prefix of the chat's Space; anything else is unchanged. */
-export function localThreadRef(value: string, projectId: string): string {
-  const separator = value.indexOf(":");
-  if (separator < 0) return value;
-  const prefix = compactSpaceId(value.slice(0, separator).trim());
-  if (!HEX_PREFIX_PATTERN.test(prefix) || !compactSpaceId(projectId).startsWith(prefix)) {
-    return value;
-  }
-  return value.slice(separator + 1).trim();
+/**
+ * Normalizes a chat handle as the model typed it (`A3F2:@c14` → `a3f2:c14`), or null when it isn't
+ * one. A handle is only ever looked up whole, against the handle its chat was issued.
+ */
+export function parseChatHandle(value: string): string | null {
+  const parts = value.trim().split(":");
+  if (parts.length !== 2) return null;
+  const prefix = compactSpaceId((parts[0] as string).trim());
+  const ref = (parts[1] as string).trim().replace(/^@/, "");
+  if (!HEX_PREFIX_PATTERN.test(prefix) || ref.length === 0) return null;
+  return `${prefix}:${ref}`;
+}
+
+/**
+ * The chat a handle was issued for, while `userId` may still read it. Tool calls and every Events
+ * send go through this one rule.
+ */
+export async function findChatByHandle(
+  threads: Pick<ThreadRepository, "findConnectedAppChat">,
+  userId: UserId,
+  rawChat: string,
+): Promise<Thread | null> {
+  const handle = parseChatHandle(rawChat);
+  return handle ? threads.findConnectedAppChat(userId, handle) : null;
 }
 
 export function spaceShortId(targetId: string, allSpaceIds: readonly string[]): string {
@@ -76,14 +91,6 @@ export function spaceShortId(targetId: string, allSpaceIds: readonly string[]): 
     len += 1;
   }
   return target;
-}
-
-export function formatMcpChatHandle(
-  projectId: string,
-  ref: string,
-  allUserProjectIds: readonly string[],
-): string {
-  return `${spaceShortId(projectId, allUserProjectIds)}:${ref}`;
 }
 
 function formatSpacesList(
@@ -242,42 +249,36 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     };
   }
 
+  /** Handles issued before handles were recorded on the chat resolve to nothing. */
   async function resolveMcpChatHandle(
     userId: UserId,
     rawChat: string,
   ): Promise<{ ok: true; thread: Thread } | { ok: false; message: string }> {
-    const unknownError =
-      'Unknown or deleted chat. Call space(command: "open") to open a Space and start a new session.';
-    const trimmed = rawChat.trim();
-    const parts = trimmed.split(":");
-    if (parts.length !== 2) {
-      return { ok: false, message: unknownError };
-    }
-    const [rawPrefix, rawRef] = parts as [string, string];
-    const prefix = compactSpaceId(rawPrefix.trim());
-    const ref = rawRef.trim().replace(/^@/, "");
-    if (!HEX_PREFIX_PATTERN.test(prefix) || ref.length === 0) {
-      return { ok: false, message: unknownError };
-    }
+    const thread = await findChatByHandle(deps.threadRepos.threads, userId, rawChat);
+    if (!thread)
+      return {
+        ok: false,
+        message:
+          'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.',
+      };
+    return { ok: true, thread };
+  }
 
-    // A handle minted before the user joined a Space sharing its prefix must keep resolving, so
-    // try every matching Space (earliest first) instead of trusting the first match.
-    const { all } = await listAccessibleSpaces(userId);
-    for (const space of all) {
-      if (!compactSpaceId(space.id).startsWith(prefix)) continue;
-      const candidate = await deps.threadRepos.threads.findReadableByRef(
-        { projectId: space.id as ProjectId, userId },
-        ref,
-      );
-      if (
-        candidate &&
-        candidate.userId === userId &&
-        readConnectedApp(candidate.metadata) !== null
-      ) {
-        return { ok: true, thread: candidate };
-      }
+  /**
+   * The shortest Space prefix `space list` shows, lengthened past any handle this user's chats were
+   * already issued: a Space can share a prefix with one the user has since left.
+   */
+  async function issueHandle(thread: Thread, allProjectIds: readonly string[]): Promise<string> {
+    const space = compactSpaceId(thread.projectId);
+    for (
+      let len = spaceShortId(thread.projectId, allProjectIds).length;
+      len <= space.length;
+      len++
+    ) {
+      const handle = `${space.slice(0, len)}:${thread.ref}`;
+      if (await deps.threadRepos.threads.claimConnectedAppHandle(thread.id, handle)) return handle;
     }
-    return { ok: false, message: unknownError };
+    throw new Error(`No free connected-app chat handle for ${thread.id}`);
   }
 
   async function createSessionThread(
@@ -307,7 +308,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         agentSelection: agent?.selection ?? null,
         overrides: NO_OVERRIDES,
         metadata: {
-          connectedApp: {
+          [CONNECTED_APP_METADATA_KEY]: {
             clientLabel,
           },
         },
@@ -396,7 +397,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
       if (!thread.ref) {
         throw new Error(`MCP session thread missing ref: ${thread.id}`);
       }
-      const chat = formatMcpChatHandle(projectId, thread.ref, resolvedSpace.allProjectIds);
+      const chat = await issueHandle(thread, resolvedSpace.allProjectIds);
       const connectedAppTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
         surface: "connectedApp",

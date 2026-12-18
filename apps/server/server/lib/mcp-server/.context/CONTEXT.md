@@ -78,7 +78,9 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   Agent's model and effort never apply; the guide and the app's chat header say so.
 - **The Agent's tool limits hold at call time.** `tools/list` is fixed per connection (No Agent's
   policy), so a chat on a narrower Agent is offered tools it doesn't use; a call to one answers with
-  that limit and the way out (`agentToolLimit`) instead of running. This is the one place this path
+  that limit and the way out (`agentToolLimit`) instead of running. The refusal still ends with the
+  inbox and workspace update: an Events wake tells the app to make any call on the chat, and the
+  one it picks may be one the Agent refuses. This is the one place this path
   answers no: the writer chose that Agent to limit what the chat does. The guide names the withheld
   tools up front so the model rarely tries.
 - **Opening again opens a new chat.** `space open` has no chat argument and always starts a fresh
@@ -87,16 +89,23 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   client's model would keep the old guide in its context beside the new one, and the old handle
   stays valid for the client. An unused chat has no turns and stays out of the sidebar.
 - **Per-session isolation:** `space(command: "open")` creates one primary connected-app chat
-  (`threads.metadata = { connectedApp: { clientLabel } }`) and returns
-  `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
-  shortest lowercase hex prefix (4+ chars) of the Space id that no other accessible Space shares;
-  `space(command: "list")` shows the same ids, so no 36-char UUID reaches the model. Every other
-  Space tool requires `chat`. A Space the user joins later can share an older handle's prefix, so
-  resolution tries every accessible Space matching the prefix, earliest `(createdAt, id)` first,
-  and takes the first whose `cN` is a live connected-app chat owned by the caller. Anything else gets
-  one teaching error pointing to `space(command: "open")`, which also keeps MCP out of normal
-  chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
-  gets its handle back. A connected-app chat stays out of chat listings until it has a turn
+  (`threads.metadata = { mcpChangeLog: { clientLabel, handle } }`; the key's stored name predates
+  the rename, `CONNECTED_APP_METADATA_KEY`) and returns `{ chat: "<spacePrefix>:<cN>", space,
+  workspace }`. `<spacePrefix>` starts as `spaceShortId`, the shortest lowercase hex prefix (4+
+  chars) of the Space id no other accessible Space shares, which `space(command: "list")` also
+  shows, so no 36-char UUID reaches the model. Every other Space tool requires `chat`.
+- **A handle names one chat forever.** The issued handle is recorded on the chat, unique per user
+  (`threads_connected_app_handle`), and lengthened at issue past any handle the user's chats
+  already hold (a Space can share a prefix with one the user has left). Resolution
+  (`findChatByHandle`) is an exact match on that record plus the read-access rule
+  (`readableChatSql`: Space membership, chat visible, not trashed); it never searches other Spaces
+  for a matching `cN`, because a prefix unique when issued stops being unique when the user joins
+  another Space, and a stale handle then wrote into the wrong book. A prefix that later collides
+  doesn't matter: the handle is never re-derived. Handles issued before the record existed resolve
+  to nothing and get the teaching error pointing to `space(command: "open")`, which also keeps MCP
+  out of normal chats and other users' threads. `threads.ref` is never reused, so a chat restored
+  from Trash gets its handle back. A handle in a `mcp.chatRefArgs` argument goes through the same
+  lookup and becomes its `cN` only when it names a chat in the caller's Space. A connected-app chat stays out of chat listings until it has a turn
   (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.
 - **Writer changes reach the client on its next call.** Only inbox items ring a client
@@ -208,8 +217,8 @@ chat and Cursor have no Events and get items on their next call.
   it). A stream lives on one process. The waker sends `pg_notify('connected_app_inbox', threadId)`,
   and every process rings the streams it holds for that chat, including its own. Each heartbeat
   (25 s, under Fly's and Cloudflare's 60–100 s idle cutoffs; the app's own event stream uses the
-  same) re-reads the inbox, so a lost notification costs at most one interval, and re-checks the
-  grant, so a disconnect ends the stream with `terminated`. A new or reconnected stream (Claude
+  same) re-reads the inbox, so a lost notification costs at most one interval, and re-checks
+  access, so a stream whose chat went away ends even when nothing rings. A new or reconnected stream (Claude
   Code reconnects with `cursor: null` after a restart) rings everything still pending. Shutdown
   ends every stream first so clients reconnect to a process that is staying up.
 - **Webhook (ChatGPT)** subscriptions live in `mcp_event_subscriptions`, keyed as the spec says by
@@ -218,14 +227,24 @@ chat and Cursor have no Events and get items on their next call.
   a failed one answers ChatGPT's `-32015`. Deliveries are signed per Standard Webhooks with the
   client's `whsec_` key (sealed at rest), with `webhook-id` = `eventId` (ChatGPT's rule), one
   event per POST, in `seq` order, stopping at the first failure. `notified_seq` is the watermark.
-  The `connected-app-ring` sweep re-rings subscriptions behind it every 30 s and drops expired ones;
-  after five failures on one item it gives up on that item (it still waits for the next call); 410
-  and 413 give up at once. Grants are at most a day. Callbacks must be public https on port 443,
+  Each subscription has one persisted schedule (`next_attempt_at`, `failed_attempts`) and one
+  claimant across processes (a lease, `claim_token` and `claimed_until` in database time, taken
+  with `SKIP LOCKED`; [state machine](../../../domains/mcp/.context/state-machines.md#webhook-delivery)). A ring, a
+  subscribe or refresh, and the `connected-app-ring` sweep (every 30 s) only mark idle
+  subscriptions due and then deliver what this process can claim; a scheduled retry keeps its time,
+  so a burst of rings spends one attempt per step. Retries back off 30 s, 2 min, 4 min, 8 min
+  (ChatGPT's 3–5 attempts over 10–15 minutes); after the fifth failure the item is given up on (it
+  still waits for the next call), and 410 and 413 give up at once. A refresh keeps the watermark and
+  the schedule. A claim sends at most ten items so it ends inside its lease; a process that dies
+  mid-claim leaves the lease to expire and the sweep to retry. The sweep drops expired subscriptions. Grants are at most a day. Callbacks must be public https on port 443,
   the same rule as Flow's own MCP connections; local development (`DEV_AUTH_BYPASS`) also accepts
   loopback http so a receiver on the machine can be tested.
-- **A subscription dies with its grant.** Both modes check that the connected app isn't
-  disconnected and, for an OAuth grant, that its `sid` is still active; a reconnect is a new grant
-  and needs a new subscription.
+- **Access is checked before every send, in both modes**, not only at subscribe: the grant still
+  holds (app not disconnected, OAuth `sid` still active) and the stored handle still resolves,
+  through `findChatByHandle`, to the same chat the user may read. ChatGPT's contract requires the
+  recheck, and the doorbell still names the sender and chat. A push stream that fails it ends with
+  `terminated`; a webhook subscription that fails it is deleted. A reconnect is a new grant and
+  needs a new subscription.
 - Not built: `events/poll` (no target client uses it), dual signing on secret rotation (a rejected
   POST is retried with the new secret), `gap`/`terminated` webhook envelopes (ChatGPT does not
   accept them).

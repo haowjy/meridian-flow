@@ -57,3 +57,26 @@ stateDiagram-v2
 ```
 
 Replace the pin only after a successful listing of the current version and selection. The first successful recovery settles even if no tools match. Save the writer’s selection if the listing fails or settings change; don’t save a pin for stale settings.
+
+## Webhook delivery
+
+One MCP Events webhook subscription's delivery schedule, a [job worked under a lease](../../../../../../.context/state-machines/job-under-a-lease.md) ([`adapters/drizzle/event-subscription-store.ts`](../adapters/drizzle/event-subscription-store.ts), [`lib/mcp-server/events/webhooks.ts`](../../../lib/mcp-server/events/webhooks.ts)).
+
+```mermaid
+stateDiagram-v2
+  [*] --> due: subscribed (next_attempt_at = now)
+  idle --> due: a ring, a refresh or the sweep finds an item past the watermark
+  due --> held: one process claims it (claim_token, claimed_until in database time)
+  held --> idle: every waiting item sent, or given up on, and nothing left
+  held --> due: items left over past this claim's ten
+  held --> retrying: a POST failed (failed_attempts + 1)
+  retrying --> due: next_attempt_at passes (30 s, 2, 4, 8 min)
+  held --> due: the lease expires (the process died)
+  held --> [*]: access lost: subscription deleted
+  idle --> [*]: expired: purged by the sweep
+```
+
+Triggers only move `idle` to `due`; they never touch `retrying`, so a burst of rings can't spend a
+retry early. Only the claim holder sends, and every write it makes names its token while the lease
+holds. The fifth failure on one item gives up on that item (410 and 413 at once): the watermark
+passes it and the message still reaches the chat on its next tool call.

@@ -205,6 +205,7 @@ export type {
   ThreadVisibility,
 } from "./thread.js";
 export {
+  CONNECTED_APP_METADATA_KEY,
   isConnectedAppChat,
   NO_OVERRIDES,
   readConnectedApp,

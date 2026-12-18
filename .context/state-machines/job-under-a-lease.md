@@ -45,3 +45,4 @@ The rules, and why:
 |---|---|---|
 | [Run lease and phase](../../apps/server/server/domains/runtime/.context/state-machines.md) | `thread_run_leases` | An expired run is settled before a new claim; no attempt count |
 | [Import](../../apps/server/server/domains/import/.context/state-machines.md) | the `imports` row, while `organizing` | Five claims without progress fail the import |
+| [Webhook delivery](../../apps/server/server/domains/mcp/.context/state-machines.md#webhook-delivery) | the `mcp_event_subscriptions` row | A delivery that throws counts as a failed attempt and backs off; the subscription expires within a day |

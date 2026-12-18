@@ -28,7 +28,7 @@ import { createThreadForProject } from "../thread-creation.js";
 const db = useCommittedThreadDatabase();
 
 const UNKNOWN_CHAT_ERROR =
-  'Unknown or deleted chat. Call space(command: "open") to open a Space and start a new session.';
+  'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.';
 
 function chatRef(chatHandle: string): string {
   const parts = chatHandle.split(":");
@@ -457,15 +457,15 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(openA.chat).not.toBe(openB.chat);
     expect(openA.workspace).toContain("Write target: Auto-apply");
 
-    // Leading "@" on ref and full UUID prefixes (with or without hyphens) resolve cleanly
+    // A leading "@" on the ref resolves; a handle that isn't the one issued doesn't.
     const [prefixA, refA] = openA.chat.split(":") as [string, string];
-    const atPrefixRes = await callMcpTool(app, userId, "ls", { chat: `${prefixA}:@${refA}` });
-    expect(atPrefixRes.isError).toBe(false);
-    const fullUuidRes = await callMcpTool(app, userId, "ls", {
-      chat: `${projectId}:${refA}`,
+    const atPrefixRes = await callMcpTool(app, userId, "ls", {
+      chat: `${prefixA}:@${refA}`,
       space: "ignored-legacy-space-arg",
     });
-    expect(fullUuidRes.isError).toBe(false);
+    expect(atPrefixRes.isError).toBe(false);
+    const fullUuidRes = await callMcpTool(app, userId, "ls", { chat: `${projectId}:${refA}` });
+    expect(fullUuidRes.text).toBe(UNKNOWN_CHAT_ERROR);
 
     // Mutate Session A: switch Work and write into a draft
     expect(
@@ -508,7 +508,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(threadA!.id).not.toBe(threadB!.id);
   });
 
-  it("3. resolves <spacePrefix>:<cN> handles across Spaces, uses spaceShortId everywhere, and returns 403 for Viewers", async () => {
+  it("3. binds each handle to the chat it was issued for, uses spaceShortId everywhere, and returns 403 for Viewers", async () => {
     const userId = randomUUID() as UserId;
     await db.insert(schema.users).values(conformanceUserValues(userId, `ext-${userId}`));
 
@@ -601,19 +601,32 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const { chat: chatC } = JSON.parse(openedC.first) as { chat: string };
     expect(chatC).toBe("a3f29:c1");
 
-    // An older 4-char handle "a3f2:c1" deterministically resolves to Space A (earliest createdAt),
-    // even though Space C also has a live MCP "c1", while "a3f29:c1" resolves to Space C.
+    // A handle names the chat it was issued for: "a3f2:c1" still reaches Space A's chat after
+    // Space C took the prefix, and once that chat is trashed it is refused, never C's "c1".
     const lsOldPrefix = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
     expect(lsOldPrefix.isError).toBe(false);
     expect(lsOldPrefix.text).toContain("OnlyInA");
-
-    const lsADisambig = await callMcpTool(app, userId, "ls", { chat: "a3f21:c1" });
-    expect(lsADisambig.isError).toBe(false);
-    expect(lsADisambig.text).toContain("OnlyInA");
-
-    const lsCDisambig = await callMcpTool(app, userId, "ls", { chat: "a3f29:c1" });
-    expect(lsCDisambig.isError).toBe(false);
-    expect(lsCDisambig.text).not.toContain("OnlyInA");
+    expect((await callMcpTool(app, userId, "ls", { chat: "a3f21:c1" })).text).toBe(
+      UNKNOWN_CHAT_ERROR,
+    );
+    const threadA1 = await app.threadRepos.threads.findReadableByRef(
+      { projectId: spaceAId, userId },
+      "c1",
+    );
+    await db
+      .update(schema.threads)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.threads.id, threadA1!.id));
+    const stale = await callMcpTool(app, userId, "write", {
+      chat: "a3f2:c1",
+      path: "StaleWrite",
+      content: "must not land in C",
+    });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toBe(UNKNOWN_CHAT_ERROR);
+    const lsC = await callMcpTool(app, userId, "ls", { chat: chatC });
+    expect(lsC.isError).toBe(false);
+    expect(lsC.text).not.toContain("StaleWrite");
 
     // Joining an older Space that shares B's prefix must not break B's existing handle.
     const spaceDId = "9d01f000-0000-4000-8000-000000000004" as ProjectId;

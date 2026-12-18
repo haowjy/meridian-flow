@@ -38,5 +38,4 @@ export type { ConnectionRow, ConnectionStore, StoredConnection } from "./ports/c
 export type {
   EventSubscription,
   EventSubscriptionStore,
-  RingOutcome,
 } from "./ports/event-subscription-store.js";

@@ -30,9 +30,17 @@ const CALLBACK_ENDPOINT_ERROR = -32015;
 const MIN_TTL_MS = 60_000;
 const MAX_TTL_MS = 24 * 60 * 60_000;
 const CALLBACK_TIMEOUT_MS = 5_000;
-// Sweeps run every 30 s, so five attempts span about two and a half minutes.
-const MAX_ATTEMPTS = 5;
-const SWEEP_LIMIT = 50;
+// ChatGPT's contract: each event retried on its own with exponential backoff, 3–5 attempts over
+// 10–15 minutes. Five attempts here, the last about 14.5 minutes after the first.
+const RETRY_DELAYS_MS = [30_000, 120_000, 240_000, 480_000];
+const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
+const retryDelay = (failedAttempts: number) =>
+  RETRY_DELAYS_MS[Math.min(failedAttempts, RETRY_DELAYS_MS.length) - 1] ?? 0;
+const CLAIM_LIMIT = 50;
+// A claim sends at most this many items, so it ends (each POST times out at 5 s) well inside its
+// lease; what is left is due again at once.
+const ITEMS_PER_CLAIM = 10;
+const CLAIM_LEASE_MS = 120_000;
 
 export interface SubscribeParams {
   name: string;
@@ -52,9 +60,9 @@ export interface Webhooks {
     auth: ConnectedAppAuth,
     params: Omit<SubscribeParams, "cursor" | "ttlMs">,
   ): Promise<void>;
-  /** POSTs what waits on this chat to every live subscription on it. */
+  /** Marks this chat's subscriptions due and delivers what is due. */
   ring(threadId: ThreadId): Promise<void>;
-  /** Re-rings subscriptions left behind (failed POSTs, rings lost with a process) and drops expired ones. */
+  /** Drops expired subscriptions, marks ones left behind due, and delivers what is due. */
   sweep(): Promise<number>;
 }
 
@@ -63,6 +71,8 @@ export function createWebhooks(deps: {
   selectPending: WaitingReader;
   eventSink: EventSink;
   track: (work: Promise<unknown>, name: string) => void;
+  /** Whether the subscription may still be told about its chat; checked before every POST. */
+  allowed(subscription: EventSubscription): Promise<boolean>;
   /** Local development only: accept http callbacks on loopback, for a receiver on this machine. */
   allowLoopbackCallbacks: boolean;
 }): Webhooks {
@@ -141,14 +151,21 @@ export function createWebhooks(deps: {
       );
   }
 
-  async function deliver(subscription: EventSubscription) {
+  /** Delivers one claimed subscription; true when it sent or gave up on an item. */
+  async function deliver(subscription: EventSubscription): Promise<boolean> {
     const chat = String(subscription.arguments.chat ?? "");
     const waiting = await waitingAfter(
       deps.selectPending,
       subscription.threadId,
       subscription.notifiedSeq,
     );
-    for (const message of waiting) {
+    let failedAttempts = subscription.failedAttempts;
+    let progressed = false;
+    for (const message of waiting.slice(0, ITEMS_PER_CLAIM)) {
+      if (!(await deps.allowed(subscription))) {
+        await deps.store.remove(subscription.id);
+        return progressed;
+      }
       const occurrence = inboxOccurrence(chat, message);
       let status: number;
       try {
@@ -165,19 +182,25 @@ export function createWebhooks(deps: {
       } catch {
         status = 0;
       }
-      if (status >= 200 && status < 300) {
-        await deps.store.recordRing(subscription.id, { kind: "delivered", seq: message.seq });
-      } else if (status === 410 || status === 413) {
-        await deps.store.recordRing(subscription.id, { kind: "abandoned", seq: message.seq });
-      } else {
-        await deps.store.recordRing(subscription.id, {
-          kind: "failed",
-          seq: message.seq,
-          maxAttempts: MAX_ATTEMPTS,
-        });
-        return;
+      failedAttempts += 1;
+      const delivered = status >= 200 && status < 300;
+      // 410 and 413 are never retried; an item that keeps failing is given up on. Either way it
+      // still waits for the chat's next tool call.
+      if (delivered || status === 410 || status === 413 || failedAttempts >= MAX_ATTEMPTS) {
+        await deps.store.advance(subscription, message.seq);
+        failedAttempts = 0;
+        progressed = true;
+        if (delivered) continue;
+        break;
       }
+      await deps.store.release(subscription, {
+        failedAttempts,
+        delayMs: retryDelay(failedAttempts),
+      });
+      return progressed;
     }
+    await deps.store.release(subscription, null);
+    return progressed;
   }
 
   function reportFailure(threadId: ThreadId, subscriptionId: string | null, error: unknown) {
@@ -190,14 +213,31 @@ export function createWebhooks(deps: {
     });
   }
 
-  async function deliverAll(subscriptions: EventSubscription[]) {
-    await Promise.all(
-      subscriptions.map((subscription) =>
-        deliver(subscription).catch((error) =>
-          reportFailure(subscription.threadId, subscription.id, error),
+  /**
+   * Delivers every due subscription this process can claim. One whose delivery threw backs off like
+   * a failed POST, so one that always throws is tried every 8 minutes until it expires (a day at
+   * most), not claimed in a loop; a process that dies leaves its lease to expire.
+   */
+  async function drain(): Promise<number> {
+    let delivered = 0;
+    for (;;) {
+      const claimed = await deps.store.claimDue(CLAIM_LIMIT, CLAIM_LEASE_MS);
+      delivered += claimed.length;
+      const progressed = await Promise.all(
+        claimed.map((subscription) =>
+          deliver(subscription).catch(async (error) => {
+            reportFailure(subscription.threadId, subscription.id, error);
+            const failedAttempts = subscription.failedAttempts + 1;
+            await deps.store.release(subscription, {
+              failedAttempts,
+              delayMs: retryDelay(failedAttempts),
+            });
+            return false;
+          }),
         ),
-      ),
-    );
+      );
+      if (!progressed.some(Boolean)) return delivered;
+    }
   }
 
   return {
@@ -237,10 +277,7 @@ export function createWebhooks(deps: {
       });
       // What already waits rings as soon as the subscription exists.
       deps.track(
-        deps.store
-          .liveForThread(threadId)
-          .then(deliverAll)
-          .catch((error) => reportFailure(threadId, null, error)),
+        drain().catch((error) => reportFailure(threadId, null, error)),
         "ring new MCP Events subscription",
       );
       return {
@@ -261,14 +298,14 @@ export function createWebhooks(deps: {
     },
 
     async ring(threadId) {
-      await deliverAll(await deps.store.liveForThread(threadId));
+      await deps.store.markDue(threadId);
+      await drain();
     },
 
     async sweep() {
       const purged = await deps.store.purgeExpired();
-      const behind = await deps.store.behind(SWEEP_LIMIT);
-      await deliverAll(behind);
-      return purged + behind.length;
+      await deps.store.markBehindDue();
+      return purged + (await drain());
     },
   };
 }
