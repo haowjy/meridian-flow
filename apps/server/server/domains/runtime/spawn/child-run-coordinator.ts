@@ -228,7 +228,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           } else if (resolved.kind === "no_work") {
             parentMayHaveDrafts = false;
             explicitDraft = null;
-            draftWarning = noWorkDraftsMessage("the subagent");
+            draftWarning = noWorkDraftsMessage(
+              "the subagent",
+              "To use a draft, create or switch to a Work (work create or work switch) first.",
+            );
           } else if (resolved.kind === "fresh") {
             explicitDraft = resolved.intent;
           } else if (resolved.kind === "matched") {
@@ -238,7 +241,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
             draftWarning = ambiguousDraftMessage(resolved.requested, resolved.matches, stay);
           } else {
             const stay = `the subagent started on ${resolved.currentLabel ?? "Auto-apply"}`;
-            draftWarning = draftNotFoundMessage(resolved.requested, stay);
+            draftWarning = draftNotFoundMessage(
+              resolved.requested,
+              stay,
+              'Run work drafts to list drafts, or pass "new" to create one.',
+            );
           }
         }
         const placement = inheritedPlacement({
