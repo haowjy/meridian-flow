@@ -33,7 +33,6 @@ export {
   contextPortForThread,
   resolveThreadContext,
 } from "./context-port-resolution.js";
-export { convertLegacySourceAgentsMd } from "./convert-legacy-agents-md.js";
 export { createDocumentAddressResolver } from "./document-address.js";
 export { createDocumentLinkResolver } from "./document-link-resolution.js";
 export { createDocumentReadHints } from "./document-read-hints.js";
