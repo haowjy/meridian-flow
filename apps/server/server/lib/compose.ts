@@ -1261,6 +1261,7 @@ export async function createProductionApp(input: {
         updateToolResultBlock: createSandboxToolResultUpdater({
           repos: threadRepos,
           eventWriter: threadEventHub,
+          evidence: { documentEvidence: documentSync.modelEvidence(), eventSink },
         }),
         enqueueSystemUpdate: ({ threadId, text, idempotencyKey }) =>
           enqueueSystemMessage({ threadId, text, idempotencyKey, source: "sandbox_task" }),

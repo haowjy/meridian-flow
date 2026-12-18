@@ -32,7 +32,16 @@ import {
 import { createInMemoryObjectStore, createObjectStorageUrl } from "../../domains/storage/index.js";
 
 const mockWriteCommands: DocumentToolCommand[] = [];
-const mockTextFiles = new Map<string, { text: string; updatedAt: string }>();
+const mockTextFiles = new Map<string, { text: string; updatedAt: string; id?: string }>();
+const textIdOf = (path: string) => mockTextFiles.get(path)?.id ?? `doc:${path}`;
+/** A `name~hex` path names a document by id, as the tree reads it. */
+function pathOfWrite(path: string): string {
+  const suffix = /~([0-9a-z]+)$/.exec(path)?.[1];
+  if (!suffix) return path;
+  for (const known of mockTextFiles.keys())
+    if (textIdOf(known).replaceAll("-", "").toLowerCase().startsWith(suffix)) return known;
+  return path;
+}
 let failWriteForPath: string | null = null;
 let writeCounter = 0;
 
@@ -44,7 +53,7 @@ vi.mock("./document-tools.js", () => ({
   createWriteHandler: vi.fn(() => {
     return async (command: DocumentToolCommand, ctx: ToolHandlerContext) => {
       mockWriteCommands.push(command);
-      const path = "path" in command ? command.path : undefined;
+      const path = "path" in command ? pathOfWrite(command.path) : undefined;
       if (failWriteForPath && path === failWriteForPath) {
         const errResult = { status: "error", message: "simulated write failure" };
         return {
@@ -58,8 +67,8 @@ vi.mock("./document-tools.js", () => ({
       }
       writeCounter += 1;
       const now = `2026-12-15T00:00:${String(writeCounter).padStart(2, "0")}Z`;
-      if (command.command === "create" && typeof command.content === "string") {
-        mockTextFiles.set(command.path, { text: command.content, updatedAt: now });
+      if (command.command === "create" && typeof command.content === "string" && path) {
+        mockTextFiles.set(path, { text: command.content, updatedAt: now, id: textIdOf(path) });
       } else if (command.command === "delete") {
         mockTextFiles.delete(command.path);
       } else if (
@@ -71,7 +80,11 @@ vi.mock("./document-tools.js", () => ({
         const existing = mockTextFiles.get(command.from.path);
         if (existing) {
           mockTextFiles.delete(command.from.path);
-          mockTextFiles.set(command.path, { text: existing.text, updatedAt: now });
+          mockTextFiles.set(command.path, {
+            text: existing.text,
+            updatedAt: now,
+            id: existing.id ?? `doc:${command.from.path}`,
+          });
         }
       }
       const result = {
@@ -203,7 +216,7 @@ function createHarness(options: {
           kind: "file",
           editable: true,
           uri: p,
-          documentId: `doc:${p}`,
+          documentId: textIdOf(p),
           filetype: "markdown",
           schemaType: "document",
           updatedAt: file.updatedAt,
@@ -228,6 +241,34 @@ function createHarness(options: {
         entries.push({ kind: "directory", uri: `${dir}/` });
       }
       return { ok: true, value: { uri, entries } };
+    },
+
+    async readTree<T>(
+      _area: string,
+      input: { read: (scope: unknown) => T },
+    ): Promise<{ ok: true; value: T }> {
+      const nodes = new Map<string, object>();
+      const place = (path: string, id: string, kind: string) => {
+        const names = path.split("/");
+        let parent = "ROOT";
+        names.forEach((name, index) => {
+          const last = index === names.length - 1;
+          const nodeId = last ? id : `dir:${names.slice(0, index + 1).join("/")}`;
+          nodes.set(nodeId, {
+            id: nodeId,
+            kind: last ? kind : "folder",
+            name,
+            parent,
+            trashed: false,
+            purged: false,
+          });
+          parent = nodeId;
+        });
+      };
+      for (const path of mockTextFiles.keys()) place(path, textIdOf(path), "document");
+      for (const [path, bin] of binaryDocs) place(path, bin.documentId, "file");
+      const writer = { view: () => ({ nodes }) };
+      return { ok: true, value: input.read({ list: "list", root: "ROOT", view: {}, writer }) };
     },
 
     async stat(
@@ -555,7 +596,7 @@ describe("sandbox-bash", () => {
     expect(mockWriteCommands).toEqual([{ command: "create", path: "ch1.md", content: "After.\n" }]);
   });
 
-  it("does NOT upload > 2 MB UTF-8 text files as application/octet-stream", async () => {
+  it("writes a 2.5 MB UTF-8 text file as text, not as a stored file or a refusal", async () => {
     const h = createHarness({ subscribed: true });
     cleanups.push(h.cleanup);
 
@@ -571,12 +612,9 @@ describe("sandbox-bash", () => {
     expect(res.output.exitCode).toBe(0);
     expect(h.writeBinaryCalls).toHaveLength(0);
     expect(res.output.files).toEqual([
-      expect.objectContaining({
-        change: "created",
-        path: "giant.md",
-        failed: expect.stringContaining("text file exceeds"),
-      }),
+      expect.objectContaining({ change: "created", path: "giant.md" }),
     ]);
+    expect(res.output.files[0]).not.toHaveProperty("failed");
   });
 
   it("holds back pending deletes when a binary upload fails", async () => {

@@ -63,7 +63,7 @@ stateDiagram-v2
   [*] --> leasing: subscribed writer with sandbox backend
   leasing --> pulling: chat lease acquired (per-chat sync lock)
   pulling --> leasing: SandboxEndedError on first attempt (invalidate lease, retry once)
-  pulling --> executing: warm fast path (0 execs) or 1 framed apply exec per ~32 MiB tar batch (mkdir, unpack, stat, removals, LRU)
+  pulling --> executing: warm fast path (0 execs), else 1 prepare exec (unlink and mv files unchanged since their base) + 1 apply exec per ~32 MiB tar batch of bytes whose hash differs (mkdir, unpack, stat, LRU)
   executing --> leasing: SandboxEndedError before any output on first attempt (invalidate lease, retry once)
   executing --> aborted: Stop before detach (baseline untouched, nothing flushed)
   executing --> detached: background=true or sync wait (detachAfterMs..maxSyncWaitMs) elapses
@@ -75,11 +75,11 @@ stateDiagram-v2
     finishing --> [*]: serialized syncOut -> final block.updated -> release lease -> completion wake (if monitored & not stopped)
   }
   scanning --> batch_refused: >500 files or >100 MiB changed (baseline untouched)
-  scanning --> flushing: within batch cap (1 bulk read exec for changed files)
+  scanning --> flushing: within batch cap (1 bulk read exec for changed files; equal hash writes nothing)
   state flushing {
-    [*] --> moves: inode-matched renames
-    moves --> text_writes: UTF-8 documents (<=2 MiB)
-    text_writes --> binary_writes: objectStore.put + writeBinary
+    [*] --> steps: inode-matched renames, restores from Trash, Trash of a text node given binary bytes
+    steps --> text_writes: UTF-8 bytes, by document id
+    text_writes --> binary_writes: objectStore.put + writeBinary (documentId of a tracked stored file)
     binary_writes --> held_back: any pre-failure, move, text or binary write failed
     binary_writes --> deletes_settled: all earlier changes landed (missing tracked paths deleted)
   }
@@ -92,6 +92,11 @@ stateDiagram-v2
 ```
 
 - **In-memory baseline keyed by sandbox handle, serialized per chat.** Disposable sandboxes never outlive the server process (boot reaper, idle teardown, `invalidate`, `close`), so each chat's sync baseline lives in `WeakMap<Sandbox, Map<chatId, ChatSyncState>>` instead of a disk manifest file. Every fresh sandbox starts clean; pull and post-exec push acquire the per-chat sync lock so concurrent or background `bash` calls share one baseline. Tracked paths are passed on `stdin` and `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+- **Entries are keyed by document id.** Each holds the disk path, the Space address, the version the sandbox was given (frontier, `updatedAt`, storage URL) and a SHA-256 of the disk bytes. A disk-path key would read a Space rename as a delete plus a create, and the pull would unlink the file and pull it again under the new name.
+- **The pull touches a file only while it is unchanged since its base** (size, mtime and inode match the entry). Then a Space removal unlinks it, and a Space rename or move, or a push that landed under another spelling (`NOTES.MD` as prose `NOTES`, a `~id` twin), is an `mv` on disk, never an unlink and re-pull. A file changed on disk keeps its old name and its base; the next push writes it by id. Content is rewritten only when its hash differs from the entry's, so a pushed text file does not come back with a new mtime and set off a rebuild.
+- **A push writes a tracked file by its document id**, wherever the Space has the node now: a writer's move is followed, and a node in Trash is moved back first (a `mv` from a path pinned by `~<full id hex>`, which also reaches trashed nodes), so the edit never makes a new node or a twin. Restore and write are two receipts in the same call. A node purged from the Space is gone; the sandbox's file arrives as a new one.
+- **A tracked file keeps its stored kind; every write lands.** Text of any size into a text or prose node is written as text (the creation-time size fence does not apply). Bytes into a stored file go to `writeBinary` with the node's `documentId`. Binary bytes into a text or prose node send it to Trash and create a stored file at the disk name, as two receipts.
+- **The base moves forward with each push.** A landed text write records its frontier from the write's evidence and the disk hash, so the next push, including a detached task's, plans against what landed rather than the pull's older read. A detached task's evidence is stored against its tool-result block when it finishes, as a call's would be.
 - **Missing package folders stay folder deletes.** The disk sync folds missing
   tracked files into one package Trash only when the package folder itself is
   gone and none of those files moved; removing individual files remains a Live edit.
@@ -100,5 +105,5 @@ stateDiagram-v2
   discovers new files under the Space's `.mars/` root even though it normally
   skips untracked dot folders. Text uses the document tools; binary intake
   binds a container grant before storing and placing the file.
-- **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush validation failures (such as a >2 MiB UTF-8 text file) all run before deletes in `flush()`; any failure holds trailing deletes back.
+- **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush failures (a file that vanished before it was read) all run before deletes in `flush()`; any failure holds trailing deletes back.
 - **Detached tasks hold their lease until exit.** While a background task runs, `activeLeases > 0` keeps the sandbox awake and metered; `unmonitor` suppresses check-ins and completion wakes without stopping the process or lifting `maxTaskRuntimeMs`.

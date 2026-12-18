@@ -1,6 +1,12 @@
+import type { ProjectId, TurnBlockId } from "@meridian/contracts";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { BashResult, JsonObject, JsonValue } from "@meridian/contracts/threads";
+import type { ResultEvidence } from "../../../shared/model-evidence.js";
 import { contentForBlockInput } from "../loop/block-helpers.js";
+import {
+  type FrontierRecordingDeps,
+  recordStoredResult,
+} from "../loop/lifecycle/frontier-recording.js";
 import { type PersistenceDeps, persistAndAppendEvents } from "../loop/persistence.js";
 
 const TERMINAL_RETRY_DELAYS_MS = [50, 100, 200, 400, 800];
@@ -20,7 +26,9 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 type TargetBlock = { id: string; turnId: string; sequence: number; content: JsonObject };
 
-export function createSandboxToolResultUpdater(deps: PersistenceDeps) {
+export function createSandboxToolResultUpdater(
+  deps: PersistenceDeps & { evidence: FrontierRecordingDeps },
+) {
   const targets = new Map<string, TargetBlock>();
 
   async function findTarget(turnId: TurnId, toolCallId: string): Promise<TargetBlock | null> {
@@ -49,6 +57,7 @@ export function createSandboxToolResultUpdater(deps: PersistenceDeps) {
     toolCallId: string;
     result: BashResult;
     terminal: boolean;
+    evidence?: { projectId: ProjectId; evidence: ResultEvidence };
   }): Promise<void> => {
     const maxAttempts = input.terminal ? TERMINAL_RETRY_DELAYS_MS.length + 1 : 1;
     let target: TargetBlock | null = null;
@@ -78,6 +87,17 @@ export function createSandboxToolResultUpdater(deps: PersistenceDeps) {
         result: null,
         events: [{ type: "block.updated", block }],
       }));
+      if (input.evidence)
+        await recordStoredResult(
+          deps.evidence,
+          {
+            projectId: input.evidence.projectId,
+            threadId: input.threadId,
+            turnId: input.turnId,
+          },
+          target.id as TurnBlockId,
+          input.evidence.evidence,
+        );
     } finally {
       if (input.terminal) targets.delete(input.toolCallId);
     }

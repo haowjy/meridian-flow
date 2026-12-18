@@ -123,13 +123,16 @@ completion wake unless `monitor: false` or explicitly stopped. Sync state lives
 in server memory keyed by `Sandbox` handle identity (`WeakMap<Sandbox, Map<chatId, ChatSyncState>>`)
 because disposable sandboxes never outlive the server process, and pull/push are
 serialized per chat so concurrent or detached `bash` calls share one baseline.
-Post-exec scans pass tracked keys over `stdin` and diff against that baseline
-(so Space docs inside ignored folders, matched by `.flowignore`, or replaced by
-symlinks are never deleted), `ino` matching emits `move` steps to preserve
-document identity, changed files are read back in one bulk exec, binary uploads
-share the same `flush()` delete holdback as text writes, and the baseline updates
-only for changes that actually landed
-(see [sandbox-bash states](../../../lib/model-tools/.context/state-machines.md#sandbox-bash-call)).
+The baseline is keyed by document id and remembers each file's hash. The pull
+renames on disk what the Space renamed, and rewrites only bytes that changed. The
+push writes each tracked file by id: a moved node is followed, a trashed one is
+restored, and the node's kind is kept. Equal bytes write nothing, and the base
+moves forward with every push. These rules and their reasons are in
+[sandbox-bash states](../../../lib/model-tools/.context/state-machines.md#sandbox-bash-call).
+Post-exec scans pass tracked paths over `stdin`, so Space docs inside ignored
+folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+`ino` matching turns a disk rename into a `move`. Binary uploads share the
+`flush()` delete holdback with text writes.
 
 ## Web tools
 
