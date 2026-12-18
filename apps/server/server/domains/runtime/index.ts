@@ -134,6 +134,7 @@ export {
   SKILLS_URI_ROOT,
   type SkillFilesDeps,
 } from "./loop/prompt/skill-files.js";
+export { composeConnectedAppGuide } from "./loop/prompt/turn-context-assembly.js";
 export {
   type CurrentWorkBinding,
   createWorkContextReader,

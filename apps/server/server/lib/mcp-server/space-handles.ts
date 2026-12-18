@@ -5,7 +5,11 @@ import { HTTPError } from "nitro/h3";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import type { ProjectRepository, WorkRepository } from "../../domains/projects/index.js";
-import type { WorkContextReader } from "../../domains/runtime/index.js";
+import {
+  composeConnectedAppGuide,
+  type ToolRegistry,
+  type WorkContextReader,
+} from "../../domains/runtime/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { createThreadForProject } from "../thread-creation.js";
 
@@ -14,7 +18,7 @@ const HEX_PREFIX_PATTERN = /^[0-9a-f]{4,32}$/;
 export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   name: "space",
   description:
-    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "a3f2:c14"). Call space(command: "open") before using other Space tools.',
+    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "a3f2:c14"). Call space(command: "open") before using other Space tools; it also returns the guide for working in that Space. Open each Space you work in: every open gives that Space its own chat handle.',
   inputSchema: {
     type: "object",
     properties: {
@@ -94,6 +98,7 @@ export interface SpaceHandleResolverDeps {
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  toolRegistry: ToolRegistry;
   eventSink: EventSink;
 }
 
@@ -322,9 +327,16 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         throw new Error(`MCP session thread missing ref: ${thread.id}`);
       }
       const chat = formatMcpChatHandle(projectId, thread.ref, resolvedSpace.allProjectIds);
-      const [binding, workspace] = await Promise.all([
+      const [binding, workspace, guide] = await Promise.all([
         deps.workContext.readBinding(thread.id),
         deps.workContext.renderWorkspace({ threadId: thread.id }),
+        composeConnectedAppGuide({
+          thread,
+          agentRevisions: deps.agentRevisions,
+          agentCatalog: deps.agentCatalog,
+          threads: deps.threadRepos.threads,
+          toolRegistry: deps.toolRegistry,
+        }),
       ]);
       if (binding.workspaceFingerprint) {
         await deps.threadRepos.threads.setMcpWorkspaceFingerprint(
@@ -346,6 +358,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
               2,
             ),
           },
+          { type: "text", text: guide },
         ],
         isError: false,
       };

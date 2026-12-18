@@ -9,7 +9,12 @@ import type {
 } from "@meridian/contracts/threads";
 import type { Gateway, GenerateRequest, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { EventSink } from "../../../observability/index.js";
-import { type AgentRevisionStore, listedForSpawn } from "../../../packages/index.js";
+import {
+  type AgentRevision,
+  type AgentRevisionStore,
+  type BoundAgentCatalog,
+  listedForSpawn,
+} from "../../../packages/index.js";
 import type {
   PromptBakeContent,
   PromptBakeRepository,
@@ -202,6 +207,46 @@ export async function composeLivePromptBake(
     contentHash: hashPromptBakeContent(content),
   };
   return { bakeContent, tools, availableSkills, namedSubagents, agentContext };
+}
+
+/**
+ * The guide a connected-app chat gets from `space open`: the No Agent chat's instructions plus the
+ * Space's spawnable Agents. A No Agent binding names no subagents, and `spawn` falls back to the
+ * Space's saved Agents, so the inventory comes from the catalog rather than the binding.
+ */
+export async function composeConnectedAppGuide(input: {
+  thread: Thread;
+  agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSavedRevision">;
+  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "list">;
+  threads: ResolveAgentThreadTurnContextInput["threads"];
+  toolRegistry: ResolveAgentThreadTurnContextInput["toolRegistry"];
+}): Promise<string> {
+  const { thread } = input;
+  const [agent, catalog] = await Promise.all([
+    resolveAgentThreadTurnContext({ ...input, baseTools: undefined }),
+    input.agentCatalog.list(thread.userId, { projectId: thread.projectId }),
+  ]);
+  const namedSubagents = (
+    await Promise.all(
+      catalog.agents.map(async (item) => {
+        if (!item.selection || item.unavailableReasons.length > 0) return [];
+        const revision = await input.agentRevisions.readSavedRevision(
+          thread.userId,
+          thread.projectId,
+          item.selection.definitionRevisionId,
+        );
+        const metadata = revision?.definition?.metadata;
+        return metadata && listedForSpawn(metadata) ? [subagentListing(item.slug, metadata)] : [];
+      }),
+    )
+  ).flat();
+  return assembleComposedSystemPrompt({
+    surface: "connectedApp",
+    basePrompt: agent.agentBody,
+    appendPrompt: agent.appendPrompt,
+    permissionGuidance: agent.permissionGuidance,
+    namedSubagents,
+  });
 }
 
 async function recordedConnectionCalls(
@@ -613,23 +658,30 @@ async function resolveNamedSubagentListings(input: {
   const listings: NamedSubagentListing[] = [];
   for (const target of binding.configuration.namedTargets) {
     const revision = await input.agentRevisions.readRevision(target.definitionRevisionId);
-    if (!revision || !listedForSpawn(revision.definition.metadata)) continue;
-    const { metadata } = revision.definition;
-    listings.push({
-      slug: target.name,
-      name: metadata.name ?? target.name,
-      description: metadata.description ?? "",
-      modelOptions: metadata.models?.flatMap((entry) => {
-        if (entry.match === "glob") return [];
-        const details = [
-          entry.effort ? `effort: ${entry.effort}` : undefined,
-          entry["no-fallback"] ? "on request only" : undefined,
-        ].filter(Boolean);
-        return [
-          `- Model ${entry.model}${details.length ? ` (${details.join(", ")})` : ""}${entry.when ? `: ${entry.when.replace(/\s+/g, " ").trim()}` : ""}`,
-        ];
-      }),
-    });
+    if (revision && listedForSpawn(revision.definition.metadata)) {
+      listings.push(subagentListing(target.name, revision.definition.metadata));
+    }
   }
   return listings;
+}
+
+function subagentListing(
+  slug: string,
+  metadata: AgentRevision["definition"]["metadata"],
+): NamedSubagentListing {
+  return {
+    slug,
+    name: metadata.name ?? slug,
+    description: metadata.description ?? "",
+    modelOptions: metadata.models?.flatMap((entry) => {
+      if (entry.match === "glob") return [];
+      const details = [
+        entry.effort ? `effort: ${entry.effort}` : undefined,
+        entry["no-fallback"] ? "on request only" : undefined,
+      ].filter(Boolean);
+      return [
+        `- Model ${entry.model}${details.length ? ` (${details.join(", ")})` : ""}${entry.when ? `: ${entry.when.replace(/\s+/g, " ").trim()}` : ""}`,
+      ];
+    }),
+  };
 }

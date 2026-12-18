@@ -45,6 +45,8 @@ function spacePrefix(projectId: string, len = 4): string {
 type McpToolCallResult = {
   isError: boolean;
   text: string;
+  /** The first text block: `space` puts its JSON there and the guide after it. */
+  first: string;
   meta?: Record<string, unknown>;
 };
 
@@ -156,13 +158,13 @@ async function callMcpTool(
     content?: Array<{ type: string; text?: string }>;
     _meta?: Record<string, unknown>;
   };
-  const text = (result.content ?? [])
-    .filter((block) => block.type === "text" && typeof block.text === "string")
-    .map((block) => block.text)
-    .join("\n");
+  const texts = (result.content ?? []).flatMap((block) =>
+    block.type === "text" && typeof block.text === "string" ? [block.text] : [],
+  );
   return {
     isError: result.isError === true,
-    text,
+    text: texts.join("\n"),
+    first: texts[0] ?? "",
     meta: result._meta,
   };
 }
@@ -278,7 +280,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       title: "MCP Session One",
     });
     expect(opened.isError).toBe(false);
-    const { chat } = JSON.parse(opened.text) as { chat: string };
+    const { chat } = JSON.parse(opened.first) as { chat: string };
 
     // Perform a pure read — still turn_count = 0
     const lsRes = await callMcpTool(app, userId, "ls", { chat });
@@ -433,7 +435,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(normalRes.text).toBe(UNKNOWN_CHAT_ERROR);
 
     const openA = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as {
       chat: string;
       space: { id: string; name: string };
@@ -441,7 +443,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       session?: string;
     };
     const openB = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as {
       chat: string;
       space: { id: string; name: string };
@@ -520,7 +522,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // space(command: "list") returns short hex IDs (no 36-char UUIDs)
     const listedBefore = await callMcpTool(app, userId, "space", { command: "list" });
     expect(listedBefore.isError).toBe(false);
-    const parsedListBefore = JSON.parse(listedBefore.text) as {
+    const parsedListBefore = JSON.parse(listedBefore.first) as {
       spaces: Array<{ id: string; name: string; role: string }>;
     };
     expect(parsedListBefore.spaces).toEqual([
@@ -531,13 +533,13 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // space(command: "open") accepts shortId and returns space as a plain Space name string
     const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "a3f2" });
     expect(openedA.isError).toBe(false);
-    const parsedOpenA = JSON.parse(openedA.text) as { chat: string; space: string };
+    const parsedOpenA = JSON.parse(openedA.first) as { chat: string; space: string };
     expect(parsedOpenA.chat).toBe("a3f2:c1");
     expect(parsedOpenA.space).toBe("Space A");
 
     const openedB = await callMcpTool(app, userId, "space", { command: "open", space: "Space B" });
     expect(openedB.isError).toBe(false);
-    const parsedOpenB = JSON.parse(openedB.text) as { chat: string; space: string };
+    const parsedOpenB = JSON.parse(openedB.first) as { chat: string; space: string };
     expect(parsedOpenB.chat).toBe("9d01:c1");
     expect(parsedOpenB.space).toBe("Space B");
 
@@ -580,7 +582,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // space(command: "list") now disambiguates both to 5 chars
     const listedAfter = await callMcpTool(app, userId, "space", { command: "list" });
     expect(listedAfter.isError).toBe(false);
-    const parsedListAfter = JSON.parse(listedAfter.text) as {
+    const parsedListAfter = JSON.parse(listedAfter.first) as {
       spaces: Array<{ id: string; name: string; role: string }>;
     };
     expect(parsedListAfter.spaces).toEqual([
@@ -592,11 +594,11 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // Future mints for both Space A and Space C use 5 chars
     const openedA2 = await callMcpTool(app, userId, "space", { command: "open", space: "a3f21" });
     expect(openedA2.isError).toBe(false);
-    expect((JSON.parse(openedA2.text) as { chat: string }).chat).toBe("a3f21:c2");
+    expect((JSON.parse(openedA2.first) as { chat: string }).chat).toBe("a3f21:c2");
 
     const openedC = await callMcpTool(app, userId, "space", { command: "open", space: "Space C" });
     expect(openedC.isError).toBe(false);
-    const { chat: chatC } = JSON.parse(openedC.text) as { chat: string };
+    const { chat: chatC } = JSON.parse(openedC.first) as { chat: string };
     expect(chatC).toBe("a3f29:c1");
 
     // An older 4-char handle "a3f2:c1" deterministically resolves to Space A (earliest createdAt),
@@ -643,7 +645,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
   it("4. soft-deleting a chat rejects its handle, allows opening a new chat, and Trash restore re-enables the old handle", async () => {
     const { userId, projectId } = await seedUserAndSpace();
     const { chat: firstChat } = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as { chat: string };
 
     const firstThread = await app.threadRepos.threads.findReadableByRef(
@@ -665,7 +667,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
 
     // Opening a new session succeeds with a fresh permanent handle and thread
     const { chat: secondChat } = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as { chat: string };
     expect(secondChat).not.toBe(firstChat);
     const secondThread = await app.threadRepos.threads.findReadableByRef(
@@ -696,12 +698,12 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const { userId, projectId } = await seedUserAndSpace();
 
     const openA = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as {
       chat: string;
     };
     const openB = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as {
       chat: string;
     };
@@ -885,7 +887,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
   it("6. keeps forks of an MCP thread strictly on logged turn lineage (no phantom unlogged read evidence)", async () => {
     const { userId, projectId } = await seedUserAndSpace();
     const { chat } = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as { chat: string };
 
     expect(
@@ -972,7 +974,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     );
 
     const { chat } = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as { chat: string };
 
     // Switch to work and write into a draft
@@ -1020,7 +1022,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       { projectId, createdByUserId: userId, name: "Chapter 1" },
     );
     const { chat } = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as { chat: string };
     const thread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
@@ -1066,7 +1068,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       { projectId, createdByUserId: userId, name: "Chapter 2" },
     );
     const { chat } = JSON.parse(
-      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+      (await callMcpTool(app, userId, "space", { command: "open" })).first,
     ) as { chat: string };
     await callMcpTool(app, userId, "work", {
       chat,

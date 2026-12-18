@@ -8,6 +8,8 @@ export type PromptInventoryListing = { slug: string; name: string; description: 
 export type NamedSubagentListing = PromptInventoryListing & { modelOptions?: string[] };
 
 export interface AssembleComposedSystemPromptInput {
+  /** Defaults to "inApp". A connected-app chat gets this text as its `space open` guide. */
+  surface?: "inApp" | "connectedApp";
   basePrompt?: string | null;
   appendPrompt?: string | null;
   availableSkills?: readonly PromptInventoryListing[];
@@ -18,22 +20,41 @@ export interface AssembleComposedSystemPromptInput {
   permissionGuidance?: string | null;
 }
 
+// Stands in while the No Agent chat's own instructions are empty, so a connected app's model is
+// told what Flow is for before the reference sections.
+const CONNECTED_APP_BASE_PROMPT =
+  "You are cowriting fiction with the writer in their Meridian Flow Space: read their documents before you change them, and edit them directly.";
+
+const CONNECTED_APP_INSTRUCTION = [
+  "# Working from a connected app",
+  "",
+  "- Your edits land in the Space at once; the writer sees each one in Flow and can undo it there.",
+  "- Changes the writer makes in Flow, and messages or reports from other Flow chats, arrive in a `<system_update>` with a later Flow tool result.",
+  '- Drafts belong to a Work. When this chat is not in a Work, `work create` or `work switch` first, then `work write_into "new"`.',
+].join("\n");
+
 // Every section here is frozen into the thread's prompt bake for KV-cache reuse.
 // Only add static or session-lifetime data (and certify any new field in
 // CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS in context-builder.test.ts). Anything dynamic
 // (live state, timestamps, per-turn changes) belongs in appended <system_update> turns,
 // tool results, or loaded skills.
 export function assembleComposedSystemPrompt(input: AssembleComposedSystemPromptInput): string {
+  const connectedApp = input.surface === "connectedApp";
   return [
-    input.basePrompt,
+    connectedApp && !input.basePrompt?.trim() ? CONNECTED_APP_BASE_PROMPT : input.basePrompt,
     input.appendPrompt,
+    connectedApp ? CONNECTED_APP_INSTRUCTION : undefined,
     input.permissionGuidance,
     input.subagentGuidance,
     RUNTIME_URI_SYSTEM_INSTRUCTION,
     DOCUMENT_DIALECT_CORE_INSTRUCTION,
     input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
     inventorySection("# Skills", input.availableSkills, "Load one with the `skill` tool."),
-    inventorySection("# Subagents", input.namedSubagents),
+    inventorySection(
+      "# Subagents",
+      input.namedSubagents,
+      connectedApp ? "Name one as `agent` in `spawn`." : undefined,
+    ),
     deferredToolsSection(input.deferredTools),
   ]
     .filter((section): section is string => Boolean(section && section.trim().length > 0))
