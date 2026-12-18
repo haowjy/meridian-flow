@@ -1,6 +1,6 @@
-# Connect a local CLI to Meridian Flow (`/mcp`)
+# Connect an app to Meridian Flow (`/mcp`)
 
-Connect Claude Code (`claude`), Codex (`codex`), or OpenCode (`opencode`) directly to your Meridian Flow Spaces over Streamable HTTP MCP.
+Connect Claude Code (`claude`), Codex (`codex`), OpenCode (`opencode`), or other MCP apps directly to your Meridian Flow Spaces over Streamable HTTP MCP.
 
 **Requirements:** a browser sign-in to Flow. Authentication uses WorkOS AuthKit OAuth: the CLI opens your browser once to sign in and caches the token.
 
@@ -71,14 +71,14 @@ description: Read and edit documents in Meridian Flow Spaces over the meridian-f
 1. Check for `meridian.toml` in the current directory (or parent repo root) and read `[flow] space_id` if present.
 2. If `space_id` is not set and a Space tool returns multiple Spaces, call `space(command: "list")` once and pick or ask the user which Space to use.
 3. Pass `space` (ID or exact name) on every Space tool call (`read`, `ls`, `grep`, `write`, `edit`, `work`, `comment`).
-4. Respect the writer's Draft / Auto-apply setting in Flow. Edits land in the Space's external change log, where the writer can review, apply, discard, or undo them.
+4. Respect the writer's Draft / Auto-apply setting in Flow. Edits land in the Space's connected-app chat, where the writer can review, apply, discard, or undo them.
 ````
 
 ## What happens in Meridian Flow
 
 - Read-only calls (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run without adding noise to your chat list.
-- Editing calls appear in a per-Space **Local edits** thread named after your CLI. From there you can switch the **Work** or **Draft / Auto-apply** mode, review drafts in the **Draft dock**, undo edits, or click **Continue in chat** to carry on inside Meridian Flow. Your CLI hears about a Work or mode switch, or an undo, in a `<system_update>` block on its next tool call.
+- Editing calls appear in a per-Space connected-app chat named after your app (or **Connected app** when no name is sent). From there you can switch the **Work** or **Draft / Auto-apply** mode, review drafts in the **Draft dock**, undo edits, or click **Continue in chat** to carry on inside Meridian Flow. Your app hears about a Work or mode switch, or an undo, in a `<system_update>` block on its next tool call.
 
 ## Disconnect an app
 
-Open **Settings → Connected apps** (or click **Manage** in the **Local edits** header) to view connected apps and disconnect any app from your account. Disconnected apps receive a `401` challenge on their next request and must sign in again to reconnect.
+Open **Settings → Connected apps** (or click **Manage** in the connected-app chat header) to view connected apps and disconnect any app from your account. Disconnected apps receive a `401` challenge on their next request and must sign in again to reconnect.

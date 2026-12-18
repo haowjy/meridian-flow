@@ -1,4 +1,4 @@
-import { isClientRunChat } from "@meridian/contracts/threads";
+import { isConnectedAppChat } from "@meridian/contracts/threads";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import { type ThreadRepository, TurnStartConflictError } from "../../../threads/index.js";
 import type { InboxWaker } from "../ports.js";
@@ -15,8 +15,8 @@ export function createInboxWaker(
     async wake(threadId) {
       try {
         const thread = await deps.threads.findById(threadId);
-        // A client-run chat's inbox waits for the client's next MCP call.
-        if (!thread || isClientRunChat(thread.metadata)) return;
+        // A connected-app chat's inbox waits for the client's next MCP call.
+        if (!thread || isConnectedAppChat(thread.metadata)) return;
         await deps.runner.startDrain(threadId);
       } catch (error) {
         if (error instanceof TurnStartConflictError) return;

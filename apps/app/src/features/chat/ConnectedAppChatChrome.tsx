@@ -17,7 +17,7 @@ import { TranscriptNotice } from "./TranscriptNotice";
 import { useDraftDock } from "./useDraftDock";
 
 function namedClient(clientLabel: string): string | null {
-  return clientLabel.trim().length > 0 && clientLabel !== "Local" ? clientLabel : null;
+  return clientLabel.trim().length > 0 && clientLabel !== "Connected app" ? clientLabel : null;
 }
 
 function itemSender(item: PendingInboxItem) {
@@ -27,7 +27,7 @@ function itemSender(item: PendingInboxItem) {
   return null;
 }
 
-export function McpWaitingMessages({
+export function ConnectedAppWaitingMessages({
   clientLabel,
   items,
 }: {
@@ -37,8 +37,8 @@ export function McpWaitingMessages({
   const client = namedClient(clientLabel);
   return (
     <section
-      aria-label={t`Messages waiting for the client`}
-      data-mcp-waiting=""
+      aria-label={t`Messages waiting for the connected app`}
+      data-connected-app-waiting=""
       className="flex flex-col gap-[var(--chat-space-inline)] py-[var(--chat-space-block)] opacity-80"
     >
       {items.map((item) => (
@@ -51,7 +51,7 @@ export function McpWaitingMessages({
           client ? (
             <Trans>Waiting for {client} to check in</Trans>
           ) : (
-            <Trans>Waiting for your local tool to check in</Trans>
+            <Trans>Waiting for your connected app to check in</Trans>
           )
         }
       />
@@ -59,27 +59,23 @@ export function McpWaitingMessages({
   );
 }
 
-export function McpChangeLogHeader({ clientLabel }: { clientLabel: string }) {
+export function ConnectedAppChatHeader({ clientLabel }: { clientLabel: string }) {
   const { open: openSettings } = useSettingsNavigation();
   const hasNamedClient = namedClient(clientLabel) !== null;
   return (
-    <div className="shrink-0 border-b border-border-subtle bg-paper" data-mcp-changelog-header="">
+    <div className="shrink-0 border-b border-border-subtle bg-paper" data-connected-app-header="">
       <ChatColumn>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Plug className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              {hasNamedClient ? (
-                <Trans>Local edits · {clientLabel}</Trans>
-              ) : (
-                <Trans>Local edits</Trans>
-              )}
+              {hasNamedClient ? clientLabel : <Trans>Connected app</Trans>}
             </span>
             <span>
               {hasNamedClient ? (
                 <Trans>Changes from {clientLabel} land here.</Trans>
               ) : (
-                <Trans>Changes from your local tool land here.</Trans>
+                <Trans>Changes from your connected app land here.</Trans>
               )}
             </span>
           </div>
@@ -96,7 +92,7 @@ export function McpChangeLogHeader({ clientLabel }: { clientLabel: string }) {
   );
 }
 
-export function McpChangeLogFooter({
+export function ConnectedAppChatFooter({
   threadId,
   projectId,
   active,
@@ -122,7 +118,7 @@ export function McpChangeLogFooter({
   const dock = useDraftDock({ threadId, generating, active });
 
   return (
-    <div data-command-surface data-mcp-changelog-footer={threadId}>
+    <div data-command-surface data-connected-app-footer={threadId}>
       {hasComposerCards ? (
         <div className="mb-2">
           <AnchoredCards anchor="composer" />

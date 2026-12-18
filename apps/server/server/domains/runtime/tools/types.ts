@@ -177,9 +177,9 @@ export interface ToolMcpOverride {
   readOnly?: true | ((args: JsonObject) => boolean);
   /** Append to or replace the tool description on MCP surfaces. */
   description?: { append: string } | { replace: string };
-  /** Account MCP only: stripped from the input schema and injected on every call. */
-  accountFixedArgs?: JsonObject;
-  /** Account MCP only: arguments naming a chat, which also accept the handle form `a3f2:c14`. */
+  /** Connected-app MCP only: stripped from the input schema and injected on every call. */
+  connectedAppFixedArgs?: JsonObject;
+  /** Connected-app MCP only: arguments naming a chat, which also accept the handle form `a3f2:c14`. */
   chatRefArgs?: readonly string[];
 }
 

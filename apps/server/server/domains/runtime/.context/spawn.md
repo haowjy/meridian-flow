@@ -40,7 +40,7 @@ Any of the writer's chats in the Space may be messaged in the background. Only
 the caller's own subtree can be waited on: a foreground message to any other
 chat is sent in the background and its result says so, never refused. From
 MCP, `spawn` and `thread_message` are background only
-([why](../../../lib/mcp-server/.context/CONTEXT.md#mcp-chats-as-spawn-parents)).
+([why](../../../lib/mcp-server/.context/CONTEXT.md#connected-app-chats-as-spawn-parents)).
 A run admission refusal such as `credits_exhausted` is the spawn's error
 result and the card's reason, in-app and from MCP alike.
 

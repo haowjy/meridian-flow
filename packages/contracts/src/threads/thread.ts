@@ -47,25 +47,25 @@ export const threadSchema = z.object({
 
 export type Thread = z.infer<typeof threadSchema>;
 
-export type McpChangeLogMetadata = {
+export type ConnectedAppMetadata = {
   clientLabel: string;
 };
 
-export function readMcpChangeLog(metadata: unknown): McpChangeLogMetadata | null {
+export function readConnectedApp(metadata: unknown): ConnectedAppMetadata | null {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const raw = (metadata as Record<string, unknown>).mcpChangeLog;
+  const raw = (metadata as Record<string, unknown>).connectedApp;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const clientLabel = (raw as Record<string, unknown>).clientLabel;
   if (typeof clientLabel !== "string" || clientLabel.trim().length === 0) return null;
   return { clientLabel: clientLabel.trim() };
 }
 
-/** An outside client (an MCP change log) runs this chat's turns; Flow never runs a turn on it. */
-export function isClientRunChat(metadata: unknown): boolean {
+/** An outside connected app runs this chat's turns over `/mcp`; Flow never runs a turn on it. */
+export function isConnectedAppChat(metadata: unknown): boolean {
   return (
     !!metadata &&
     typeof metadata === "object" &&
     !Array.isArray(metadata) &&
-    Object.hasOwn(metadata, "mcpChangeLog")
+    Object.hasOwn(metadata, "connectedApp")
   );
 }

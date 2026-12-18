@@ -167,7 +167,7 @@ async function callMcpTool(
   };
 }
 
-describe("external MCP per-session threads and observation frontiers (postgres)", () => {
+describe("connected-app MCP per-session threads and observation frontiers (postgres)", () => {
   let app!: AppServices;
 
   beforeAll(async () => {
@@ -272,7 +272,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(forkedThread.turnCount).toBe(0);
     expect(forkedThread.metadata).toBeNull();
 
-    // Open an MCP session (turn_count = 0, metadata has mcpChangeLog)
+    // Open an MCP session (turn_count = 0, metadata has connectedApp)
     const opened = await callMcpTool(app, userId, "space", {
       command: "open",
       title: "MCP Session One",
@@ -938,7 +938,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       title: "Forked from MCP",
     });
 
-    // The fork has metadata=null (not an MCP change log), so forDocument uses active_lineage
+    // The fork has metadata=null (not a connected-app chat), so forDocument uses active_lineage
     // and never sees the synthetic unlogged read turn's shown links!
     const forkLinks = await evidence.forDocument(forkedThread.id, sceneDocId!);
     // Check that none of the unlogged read's turn rows leaked (only logged turns can appear)

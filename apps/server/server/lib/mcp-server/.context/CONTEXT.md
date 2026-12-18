@@ -9,27 +9,27 @@
 - [call execution and `<system_update>`](../call-execution.ts)
 - [inline media blocks](../media-blocks.ts)
 - [WorkOS OAuth and PRM](../oauth.ts)
-- [hosted turn tokens](../token.ts)
+- [runner turn tokens](../token.ts)
 - [MCP route](../../../routes/mcp.ts)
 - [OAuth Protected Resource Metadata routes](../../../routes/.well-known/oauth-protected-resource/mcp.ts)
 
-Flow's own tools, served over Streamable HTTP MCP at `/mcp` to both hosted `claude` runs and
-external laptop CLIs (`claude`, `codex`, `opencode`). Calls go straight to the composed
+Flow's own tools, served over Streamable HTTP MCP at `/mcp` to both Flow runner turns (`claude`) and
+connected apps (`claude`, `codex`, `opencode`, Claude.ai, ChatGPT, Cursor). Calls go straight to the composed
 `toolExecutor` and `toolRegistry`, so an MCP edit is the same command, Undo handle, and
 draft/live placement as one from Flow's own loop. Don't give MCP its own tool code or schemas:
 declare per-tool MCP behavior beside the tool registration via `ToolRegistration.mcp`
-(`domains/runtime/tools/types.ts`: `offered`, `readOnly`, `description`, `accountFixedArgs`), and
-let hosted and account surfaces project it through the shared `mcpToolList` / `resolveMcpTool` path.
+(`domains/runtime/tools/types.ts`: `offered`, `readOnly`, `description`, `connectedAppFixedArgs`), and
+let runner and connected-app surfaces project it through the shared `mcpToolList` / `resolveMcpTool` path.
 
 ## Two auth paths on `/mcp`
 
-1. **Hosted turns (`Bearer fmcp1.…`):** Stateless HMAC tokens (`token.ts`) minted by the host for
+1. **Runner turns (`Bearer fmcp1.…`):** Stateless HMAC tokens (`token.ts`) minted by Flow for
    `(userId, projectId, threadId, turnId)`. Each request checks Space membership, chat access,
    and that the turn still exists on that chat with a non-terminal status so Stop cuts off a slow
-   container immediately. Failure returns `401` without `resource_metadata`.
+   runner immediately. Failure returns `401` without `resource_metadata`.
    The signing key is derived from `SECRETS_SEALING_KEY`; rotating `SECRETS_SEALING_KEY` invalidates every
-   outstanding hosted Flow MCP token.
-2. **Account-wide laptop callers (WorkOS AuthKit OAuth JWT, plus dev-only bearer token when
+   outstanding runner Flow MCP token.
+2. **Connected apps (WorkOS AuthKit OAuth JWT, plus dev-only bearer token when
    `DEV_AUTH_BYPASS=1`):**
    - Missing `Authorization` or an invalid/expired JWT returns `401` with `WWW-Authenticate`
      pointing at `<MERIDIAN_APP_ORIGIN>/.well-known/oauth-protected-resource/mcp` (when
@@ -51,58 +51,58 @@ let hosted and account surfaces project it through the shared `mcpToolList` / `r
      accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as
      any user, since a same-origin request needs no CORS preflight to send `Authorization`.
 
-## Space addressing and external change log
+## Space addressing and connected-app chats
 
-- **Hosted turns** keep the pinned chat's offered tools (`resolveAgentThreadTurnContext` policy
-  projected through `mcpToolList`, excluding capability tools a hosted turn can't wire), with no
-  `space` tool and no `chat` argument. Each hosted turn token carries the turn's pinned
-  `workBinding` (`workId`, `draftId`), so mid-reply composer changes never redirect a running hosted
+- **Runner turns** keep the pinned chat's offered tools (`resolveAgentThreadTurnContext` policy
+  projected through `mcpToolList`, excluding capability tools a runner turn can't wire), with no
+  `space` tool and no `chat` argument. Each runner turn token carries the turn's pinned
+  `workBinding` (`workId`, `draftId`), so mid-reply composer changes never redirect a running
   turn's tool calls.
-- **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) projected through the same
-  `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `accountFixedArgs`, and
+- **Connected-app callers** get a static `tools/list` (MCP `2026-07-28`) projected through the same
+  `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `connectedAppFixedArgs`, and
   `description` overrides; `mcp.chatRefArgs` arguments also take the handle form) and server `instructions` telling the model to call `space(command:
   "open")` once at the start of a conversation: one `space` tool (`command: "list" | "open"`) plus
   the offered tools with a single required `chat` argument injected on each schema (stripped before
   `toolExecutor.executeTool`, along with any legacy `space` key, because strict Zod schemas reject
   unknown keys).
-- **No Flow Agent behind account MCP.** The client runs its own model, so a change-log thread runs
+- **No Flow Agent behind connected-app MCP.** The client runs its own model, so a connected-app chat runs
   without an Agent binding revision. `mcpToolList` / `resolveMcpTool` with the No Agent policy
   decides which tools list and run (including `definitionForUser` hiding), and Space roles still
-  gate every file read and write. A fork of a change log starts with No Agent.
-- **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
-  (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
+  gate every file read and write. A fork of a connected-app chat starts with No Agent.
+- **Per-session isolation:** `space(command: "open")` creates one primary connected-app chat
+  (`threads.metadata = { connectedApp: { clientLabel } }`) and returns
   `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
   shortest lowercase hex prefix (4+ chars) of the Space id that no other accessible Space shares;
   `space(command: "list")` shows the same ids, so no 36-char UUID reaches the model. Every other
   Space tool requires `chat`. A Space the user joins later can share an older handle's prefix, so
   resolution tries every accessible Space matching the prefix, earliest `(createdAt, id)` first,
-  and takes the first whose `cN` is a live MCP change log owned by the caller. Anything else gets
+  and takes the first whose `cN` is a live connected-app chat owned by the caller. Anything else gets
   one teaching error pointing to `space(command: "open")`, which also keeps MCP out of normal
   chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
-  gets its handle back. A change log stays out of chat listings until it has a turn
-  (`visibleMcpChangeLogSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
+  gets its handle back. A connected-app chat stays out of chat listings until it has a turn
+  (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.
 - **Writer changes reach the client on its next call.** Remote MCP can't push to an idle client,
   so a write-target, Work, Draft or attached-Space change, or an Undo, rides on the next tool
-  response as a `<system_update>`. `mcpChangeLog.lastWorkspaceFingerprint` is the state the client
+  response as a `<system_update>`. `connectedApp.lastWorkspaceFingerprint` is the state the client
   last saw; it stays server-private, out of the shared thread contract. `work` calls never get the
   workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
   it. A thread opened before the fingerprint existed sets its baseline silently on its next call.
   A tool that throws persists nothing, so the update comes with the next call.
-- **Flow never runs a turn on a change log; its next tool call receives what waits for it.** An
-  in-app `thread_message`, a writer message or a report addressed to a change log queues in its
+- **Flow never runs a turn on a connected-app chat; its next tool call receives what waits for it.** An
+  in-app `thread_message`, a writer message or a report addressed to a connected-app chat queues in its
   inbox and wakes nothing
-  ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)). Every account
+  ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)). Every connected-app
   call, read or write, ends with `delivery.deliverToClient`, which drains the inbox and Undo notices
-  into change-log turns and returns each item under its sender for the `<system_update>`. A write
+  into connected-app turns and returns each item under its sender for the `<system_update>`. A write
   drains only after `runExternalTurn` has released the run claim, so delivered turns land after the
   call's own turn and the drain never takes the run claim inside the chat lock. Delivery is at most
   once: rows are acknowledged before the response reaches the client; a lost response leaves the
-  delivered turn readable in the change log.
+  delivered turn readable in the connected-app chat.
 - **Write-target changes apply immediately on the thread.** Both UI target picks (`PUT /threads/:id/draft`)
   and `work write_into` update `threads.draft_id` directly, so subsequent MCP reads and writes see
   the new target immediately without draining a control queue.
-- **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
+- **Thread-scoped evidence:** Connected-app chats have no branches or compaction, so
   `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64
   rows per room) and `forDocument` queries `thread_shown_links` directly by `(thread_id,
   document_id)`. Both pure reads and mutating calls persist `result.evidence` via
@@ -119,26 +119,26 @@ let hosted and account surfaces project it through the shared `mcpToolList` / `r
   into that turn, and settles `tool_result` at the next free sequence plus `turn.completed` in an
   abort-independent `finally`. The transcript's `store` takes the chat lock: the run claim does not
   serialize against the report publisher or lineage cancellation, which take only the chat lock.
-- When a writer Forks an assistant-first change log, `context-builder.ts` prepends a minimal
-  synthetic user frame (`[Earlier edits made via external MCP.]`) before the first non-system
+- When a writer Forks an assistant-first connected-app chat, `context-builder.ts` prepends a minimal
+  synthetic user frame (`[Earlier edits made via connected app.]`) before the first non-system
   message so Anthropic accepts the conversation.
 
-## MCP chats as spawn parents
+## Connected-app chats as spawn parents
 
-An account call to `spawn` or `thread_message` is the parent turn: its external turn stands in for
+A connected-app call to `spawn` or `thread_message` is the parent turn: its external turn stands in for
 the in-app turn, its id for the execution id, and the pending row for the lease in the wake fence
 (`wakeRefusal` falls back to a pending `mcp` turn with that id on the sender chat, started before
-the chat's own wake fence, so Trash of the MCP chat refuses its in-flight calls). The closures come
+the chat's own wake fence, so Trash of the connected-app chat refuses its in-flight calls). The closures come
 from the same `spawnCapabilities` builder the run loop uses, so grants, roster, Work and draft
 placement and lineage cancellation are the in-app rules; the caller is the chat's No Agent binding.
-Both tools have `mode` fixed to `background` (`accountFixedArgs`): a foreground child would hold
+Both tools have `mode` fixed to `background` (`connectedAppFixedArgs`): a foreground child would hold
 the chat's run claim, blocking its other edits for minutes, past client timeouts we can't see. The
 report reaches the client through the inbox on a later call, and `thread_report` reads it any time.
 `spawn` and `thread_message` calls record the writer's payer on the external turn
 (`adoptTurnPayer`), so a child pays exactly as an in-app child does (the writer's own key where
 set, else Flow credits); other calls skip that lookup. Arguments a tool lists in
 `mcp.chatRefArgs` also accept the handle form (`a3f2:c14`) when its prefix matches the chat's
-Space. Hosted turns get none of the capability tools (they need the hosted run's lease).
+Space. Runner turns get none of the capability tools (they need the runner's lease).
 
 ## Shared mechanics
 

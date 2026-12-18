@@ -40,14 +40,14 @@ import {
   spaceShortId,
 } from "./space-handles.js";
 import type { FlowMcpTokens } from "./token.js";
-import { ACCOUNT_MCP_POLICY, mcpToolList, resolveMcpTool } from "./tool-list.js";
+import { CONNECTED_APP_MCP_POLICY, mcpToolList, resolveMcpTool } from "./tool-list.js";
 
 export type { FlowMcpDevAuthConfig } from "./auth.js";
 export type { FlowMcpOAuthConfig } from "./oauth.js";
 export { resolveFlowMcpOAuthConfig } from "./oauth.js";
 export { flowMcpResponseId, formatMcpChatHandle, spaceShortId };
 
-const ACCOUNT_MCP_INSTRUCTIONS =
+const CONNECTED_APP_MCP_INSTRUCTIONS =
   'Call space(command: "open") once at the start of a conversation to open a Meridian Flow Space and get a `chat` handle (e.g. "a3f2:c14"), then pass `chat` on every other Space tool call. To work in a second Space, call space(command: "open", space: "...") again for that Space.';
 
 export interface FlowMcpServerDeps {
@@ -132,7 +132,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     toMcpContentBlock,
   });
 
-  async function hostedThreadContext(thread: Thread) {
+  async function runnerThreadContext(thread: Thread) {
     const agent = await resolveAgentThreadTurnContext({
       thread,
       agentRevisions: deps.agentRevisions,
@@ -144,16 +144,16 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     return { agentSlug: agent.agentSlug, policy: agent.toolPolicy };
   }
 
-  function serverForHosted({ scope, thread }: Extract<Authorized, { kind: "hosted" }>): Server {
+  function serverForRunner({ scope, thread }: Extract<Authorized, { kind: "runner" }>): Server {
     const server = new Server(
       { name: "meridian-flow", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
-      const { policy } = await hostedThreadContext(thread);
+      const { policy } = await runnerThreadContext(thread);
       const tools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
-        surface: "hosted",
+        surface: "runner",
         userId: thread.userId,
         policy,
       });
@@ -161,17 +161,17 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     });
     server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
       const { name, arguments: args = {} } = request.params;
-      const { agentSlug, policy } = await hostedThreadContext(thread);
+      const { agentSlug, policy } = await runnerThreadContext(thread);
       const registration = await resolveMcpTool({
         toolRegistry: deps.toolRegistry,
-        surface: "hosted",
+        surface: "runner",
         userId: thread.userId,
         policy,
         name,
       });
       if (!registration)
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
-      return callExecutor.executeHostedCall({
+      return callExecutor.executeRunnerCall({
         scope,
         agentSlug,
         name,
@@ -183,17 +183,17 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     return server;
   }
 
-  function serverForAccount(auth: Extract<Authorized, { kind: "account" }>): Server {
+  function serverForConnectedApp(auth: Extract<Authorized, { kind: "connectedApp" }>): Server {
     const server = new Server(
       { name: "meridian-flow", version: "1.0.0" },
-      { capabilities: { tools: {} }, instructions: ACCOUNT_MCP_INSTRUCTIONS },
+      { capabilities: { tools: {} }, instructions: CONNECTED_APP_MCP_INSTRUCTIONS },
     );
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
       const coreTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
-        surface: "account",
+        surface: "connectedApp",
         userId: auth.userId,
-        policy: ACCOUNT_MCP_POLICY,
+        policy: CONNECTED_APP_MCP_POLICY,
       });
       return {
         tools: [SPACE_TOOL_DEFINITION, ...coreTools],
@@ -209,9 +209,9 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
       const registration = await resolveMcpTool({
         toolRegistry: deps.toolRegistry,
-        surface: "account",
+        surface: "connectedApp",
         userId: auth.userId,
-        policy: ACCOUNT_MCP_POLICY,
+        policy: CONNECTED_APP_MCP_POLICY,
         name,
       });
       if (!registration) {
@@ -241,7 +241,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         };
       }
 
-      return callExecutor.executeAccountCall({
+      return callExecutor.executeConnectedAppCall({
         auth,
         thread: resolvedChat.thread,
         registration,
@@ -256,7 +256,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
   const handler = createMcpHandler(({ authInfo }) => {
     const auth = authInfo?.extra as Authorized;
-    return auth.kind === "hosted" ? serverForHosted(auth) : serverForAccount(auth);
+    return auth.kind === "runner" ? serverForRunner(auth) : serverForConnectedApp(auth);
   });
 
   return {
@@ -264,7 +264,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     async fetch(request) {
       const authorized = await authorizer.authorize(request);
       if (authorized instanceof Response) return authorized;
-      const clientId = authorized.kind === "hosted" ? authorized.scope.userId : authorized.userId;
+      const clientId = authorized.kind === "runner" ? authorized.scope.userId : authorized.userId;
       return handler.fetch(request, {
         authInfo: {
           token: "",

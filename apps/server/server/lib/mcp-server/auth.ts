@@ -42,8 +42,8 @@ export interface FlowMcpDevAuthConfig {
 }
 
 export type Authorized =
-  | { kind: "hosted"; scope: FlowMcpScope; thread: Thread }
-  | { kind: "account"; userId: UserId; clientLabel: string };
+  | { kind: "runner"; scope: FlowMcpScope; thread: Thread }
+  | { kind: "connectedApp"; userId: UserId; clientLabel: string };
 
 export interface FlowMcpAuthorizerDeps {
   tokens: FlowMcpTokens;
@@ -81,7 +81,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
     });
   }
 
-  async function authorizeHosted(token: string): Promise<Authorized | Response> {
+  async function authorizeRunner(token: string): Promise<Authorized | Response> {
     const scope = deps.tokens.verify(token);
     if (!scope) return plainUnauthorizedResponse();
     try {
@@ -94,7 +94,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
       if (!turn || turn.threadId !== thread.id || isTerminalTurnStatus(turn.status)) {
         return plainUnauthorizedResponse();
       }
-      return { kind: "hosted", scope, thread };
+      return { kind: "runner", scope, thread };
     } catch (error) {
       if (error instanceof HTTPError && error.status === 403) {
         return forbiddenJsonResponse(error.message);
@@ -106,7 +106,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
     }
   }
 
-  async function authorizeAccountGates(
+  async function authorizeConnectedAppGates(
     userId: UserId,
     clientId: string,
     clientLabel: string | null,
@@ -134,7 +134,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
         "Access was disconnected in Meridian Flow. Reconnect to grant access again.",
       );
     }
-    return { kind: "account", userId, clientLabel: access.clientLabel };
+    return { kind: "connectedApp", userId, clientLabel: access.clientLabel };
   }
 
   async function authorizeDevToken(
@@ -162,7 +162,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
       return null;
     }
     const devClient = resolveDevMcpClient(await extractMcpInitializeClientName(request));
-    return authorizeAccountGates(userId, devClient.clientId, devClient.clientLabel, null);
+    return authorizeConnectedAppGates(userId, devClient.clientId, devClient.clientLabel, null);
   }
 
   async function authorize(request: Request): Promise<Authorized | Response> {
@@ -172,7 +172,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
       return oauthChallengeResponse("Authorization required");
     }
     if (token.startsWith("fmcp1.")) {
-      return authorizeHosted(token);
+      return authorizeRunner(token);
     }
     const devResult = await authorizeDevToken(token, request);
     if (devResult) return devResult;
@@ -224,7 +224,7 @@ export function createFlowMcpAuthorizer(deps: FlowMcpAuthorizerDeps) {
     }
     const initializeClientName = await extractMcpInitializeClientName(request);
     const clientLabel = resolveMcpClientLabel(verified.token.clientId, initializeClientName);
-    return authorizeAccountGates(
+    return authorizeConnectedAppGates(
       userId,
       verified.token.clientId,
       clientLabel,

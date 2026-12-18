@@ -24,15 +24,15 @@ import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
 import type { McpContentBlock } from "./media-blocks.js";
 import { localThreadRef } from "./space-handles.js";
 import type { FlowMcpScope } from "./token.js";
-import { applyAccountFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
+import { applyConnectedAppFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
 
 function readMcpWorkspaceFingerprint(metadata: Thread["metadata"]): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
-  const mcpChangeLog = (metadata as Record<string, unknown>).mcpChangeLog;
-  if (!mcpChangeLog || typeof mcpChangeLog !== "object" || Array.isArray(mcpChangeLog)) {
+  const connectedApp = (metadata as Record<string, unknown>).connectedApp;
+  if (!connectedApp || typeof connectedApp !== "object" || Array.isArray(connectedApp)) {
     return undefined;
   }
-  const fp = (mcpChangeLog as Record<string, unknown>).lastWorkspaceFingerprint;
+  const fp = (connectedApp as Record<string, unknown>).lastWorkspaceFingerprint;
   return typeof fp === "string" && fp.length > 0 ? fp : undefined;
 }
 
@@ -87,7 +87,7 @@ export interface McpCallExecutorDeps {
 }
 
 export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
-  async function executeHostedCall(input: {
+  async function executeRunnerCall(input: {
     scope: FlowMcpScope;
     agentSlug: string | null;
     name: string;
@@ -117,7 +117,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     };
   }
 
-  async function executeAccountCall(input: {
+  async function executeConnectedAppCall(input: {
     auth: { userId: UserId; clientLabel: string };
     thread: Thread;
     registration: ToolRegistration;
@@ -128,7 +128,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
   }): Promise<CallToolResult> {
     const { auth, thread, registration, name, strippedArgs, meta, signal } = input;
     const projectId = thread.projectId as ProjectId;
-    const toolArgs = applyAccountFixedArgs(
+    const toolArgs = applyConnectedAppFixedArgs(
       registration,
       withLocalChatRefs(registration, strippedArgs, projectId),
     );
@@ -267,5 +267,5 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     };
   }
 
-  return { executeHostedCall, executeAccountCall };
+  return { executeRunnerCall, executeConnectedAppCall };
 }

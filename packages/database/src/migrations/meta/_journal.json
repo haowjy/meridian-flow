@@ -15,6 +15,13 @@
       "when": 1797612190374,
       "tag": "0001_secrets_sealing_key_check",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797617223606,
+      "tag": "0002_rename_mcp_changelog_to_connected_app",
+      "breakpoints": true
     }
   ]
 }

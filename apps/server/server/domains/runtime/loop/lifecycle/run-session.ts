@@ -1,7 +1,7 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import {
   type HandBackRequest,
-  isClientRunChat,
+  isConnectedAppChat,
   isTerminalTurnStatus,
   type SendNowRequest,
   type SendNowResponse,
@@ -215,9 +215,9 @@ export function createRunSessions(deps: {
       }
     }
     try {
-      // Every Flow run starts here, so no path (wake, Retry, sweep) runs Flow on a client-run chat.
+      // Every Flow run starts here, so no path (wake, Retry, sweep) runs Flow on a connected-app chat.
       const thread = await deps.repos.threads.findById(threadId);
-      if (thread && isClientRunChat(thread.metadata)) throw new NoPendingWakeError(threadId);
+      if (thread && isConnectedAppChat(thread.metadata)) throw new NoPendingWakeError(threadId);
       lease = await authority.startExecution(threadId, crypto.randomUUID(), () =>
         deps.delivery.settleStaleExecution(threadId),
       );

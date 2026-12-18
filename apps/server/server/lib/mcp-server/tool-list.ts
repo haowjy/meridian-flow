@@ -9,11 +9,11 @@ import type {
   ToolRegistry,
 } from "../../domains/runtime/index.js";
 
-export type McpSurface = "hosted" | "account";
+export type McpSurface = "runner" | "connectedApp";
 
-// Account tools/list arrives before space open, so it has no chat; project No Agent's policy
+// Connected-app tools/list arrives before space open, so it has no chat; project No Agent's policy
 // (edit permission, no skills) the same way in-app threads do.
-export const ACCOUNT_MCP_POLICY: ToolPolicy = new Set(
+export const CONNECTED_APP_MCP_POLICY: ToolPolicy = new Set(
   [...projectToolPolicy({}, "primary", "edit")].filter((name) => name !== "skill"),
 );
 
@@ -27,11 +27,11 @@ export function isReadOnlyMcpCall(
   return false;
 }
 
-export function applyAccountFixedArgs(
+export function applyConnectedAppFixedArgs(
   registration: ToolRegistration,
   args: Record<string, unknown>,
 ): Record<string, unknown> {
-  const fixed = registration.mcp?.accountFixedArgs;
+  const fixed = registration.mcp?.connectedAppFixedArgs;
   return fixed ? { ...args, ...fixed } : args;
 }
 
@@ -104,7 +104,7 @@ function isMcpToolOffered(
   if (registration?.execution.type !== "server") return false;
   if (!registration.mcp?.offered) return false;
   if (!policy.has(registration.definition.name)) return false;
-  if (surface === "hosted" && registration.capability !== undefined) return false;
+  if (surface === "runner" && registration.capability !== undefined) return false;
   return true;
 }
 
@@ -115,9 +115,12 @@ function projectMcpTool(
 ): ListToolsResult["tools"][number] {
   const rawSchema = definition.inputSchema as Record<string, unknown>;
   const inputSchema =
-    surface === "account"
+    surface === "connectedApp"
       ? withChatArgument(
-          omitSchemaKeys(rawSchema, mcp.accountFixedArgs ? Object.keys(mcp.accountFixedArgs) : []),
+          omitSchemaKeys(
+            rawSchema,
+            mcp.connectedAppFixedArgs ? Object.keys(mcp.connectedAppFixedArgs) : [],
+          ),
         )
       : (rawSchema as ListToolsResult["tools"][number]["inputSchema"]);
   return {

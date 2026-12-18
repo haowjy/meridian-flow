@@ -1,8 +1,7 @@
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
-import { NO_OVERRIDES, readMcpChangeLog, type Thread } from "@meridian/contracts/threads";
+import { NO_OVERRIDES, readConnectedApp, type Thread } from "@meridian/contracts/threads";
 import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
-import { DEFAULT_MCP_CLIENT_LABEL } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import type { ProjectRepository, WorkRepository } from "../../domains/projects/index.js";
@@ -217,7 +216,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
       if (
         candidate &&
         candidate.userId === userId &&
-        readMcpChangeLog(candidate.metadata) !== null
+        readConnectedApp(candidate.metadata) !== null
       ) {
         return { ok: true, thread: candidate };
       }
@@ -232,12 +231,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     title?: string,
   ): Promise<Thread> {
     const trimmedTitle = title?.trim();
-    const resolvedTitle =
-      trimmedTitle && trimmedTitle.length > 0
-        ? trimmedTitle
-        : clientLabel === DEFAULT_MCP_CLIENT_LABEL
-          ? "Local edits"
-          : clientLabel;
+    const resolvedTitle = trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : clientLabel;
     return createThreadForProject(
       {
         projects: deps.projects,
@@ -255,7 +249,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         title: resolvedTitle,
         overrides: NO_OVERRIDES,
         metadata: {
-          mcpChangeLog: {
+          connectedApp: {
             clientLabel,
           },
         },

@@ -199,15 +199,15 @@ export type JournalEventType =
   | "file.written";
 
 export type {
-  McpChangeLogMetadata,
+  ConnectedAppMetadata,
   Thread,
   ThreadOverrides,
   ThreadVisibility,
 } from "./thread.js";
 export {
-  isClientRunChat,
+  isConnectedAppChat,
   NO_OVERRIDES,
-  readMcpChangeLog,
+  readConnectedApp,
   threadOverridesSchema,
   threadSchema,
   threadVisibilitySchema,
