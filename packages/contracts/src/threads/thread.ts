@@ -62,5 +62,10 @@ export function readMcpChangeLog(metadata: unknown): McpChangeLogMetadata | null
 
 /** An outside client (an MCP change log) runs this chat's turns; Flow never runs a turn on it. */
 export function isClientRunChat(metadata: unknown): boolean {
-  return readMcpChangeLog(metadata) !== null;
+  return (
+    !!metadata &&
+    typeof metadata === "object" &&
+    !Array.isArray(metadata) &&
+    Object.hasOwn(metadata, "mcpChangeLog")
+  );
 }
