@@ -60,7 +60,7 @@ let hosted and account surfaces project it through the shared `mcpToolList` / `r
   turn's tool calls.
 - **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) projected through the same
   `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `accountFixedArgs`, and
-  `description` overrides) and server `instructions` telling the model to call `space(command:
+  `description` overrides; `mcp.chatRefArgs` arguments also take the handle form) and server `instructions` telling the model to call `space(command:
   "open")` once at the start of a conversation: one `space` tool (`command: "list" | "open"`) plus
   the offered tools with a single required `chat` argument injected on each schema (stripped before
   `toolExecutor.executeTool`, along with any legacy `space` key, because strict Zod schemas reject
@@ -108,16 +108,37 @@ let hosted and account surfaces project it through the shared `mcpToolList` / `r
   document_id)`. Both pure reads and mutating calls persist `result.evidence` via
   `recordStoredResult`. Forking an MCP thread drops `metadata`, so the fork reverts to strict
   credited-block and `active_lineage` isolation.
-- Pure reads (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run through
+- Reads (`readOnly: true`, or a predicate that holds for the call's arguments: `read`, `ls`,
+  `grep`, `work list`/`show`, `comment list`/`read`, `thread_report`, `thread_ls`,
+  `thread_search`, `thread_history`, `bash_task status`/`wait`) run through
   `toolExecutor.executeTool` with a synthetic UUID `turnId` without creating a turn row.
 - Mutating calls run through `delivery.runExternalTurn`, which holds `meridian:thread-run:<threadId>`
-  (serializing parallel writes and keeping orphan repair off live calls), pins `(workId, draftId)`
-  on the `pending` assistant turn (`runnerKind: "mcp"`), executes the tool, and settles
-  `turn.created`, `tool_use` + `tool_result` (`responseId: null`), and `turn.completed` in an
-  abort-independent `finally`.
+  (serializing parallel writes and keeping orphan repair off live calls), creates the `pending`
+  assistant turn (`runnerKind: "mcp"`, pinned `(workId, draftId)`, `created_at` in database time)
+  and appends `turn.created` plus `tool_use` (seq 0) at once, executes the tool with a transcript
+  into that turn, and settles `tool_result` at the next free sequence plus `turn.completed` in an
+  abort-independent `finally`. The transcript's `store` takes the chat lock: the run claim does not
+  serialize against the report publisher or lineage cancellation, which take only the chat lock.
 - When a writer Forks an assistant-first change log, `context-builder.ts` prepends a minimal
   synthetic user frame (`[Earlier edits made via external MCP.]`) before the first non-system
   message so Anthropic accepts the conversation.
+
+## MCP chats as spawn parents
+
+An account call to `spawn` or `thread_message` is the parent turn: its external turn stands in for
+the in-app turn, its id for the execution id, and the pending row for the lease in the wake fence
+(`wakeRefusal` falls back to a pending `mcp` turn with that id on the sender chat, started before
+the chat's own wake fence, so Trash of the MCP chat refuses its in-flight calls). The closures come
+from the same `spawnCapabilities` builder the run loop uses, so grants, roster, Work and draft
+placement and lineage cancellation are the in-app rules; the caller is the chat's No Agent binding.
+Both tools have `mode` fixed to `background` (`accountFixedArgs`): a foreground child would hold
+the chat's run claim, blocking its other edits for minutes, past client timeouts we can't see. The
+report reaches the client through the inbox on a later call, and `thread_report` reads it any time.
+`spawn` and `thread_message` calls record the writer's payer on the external turn
+(`adoptTurnPayer`), so a child pays exactly as an in-app child does (the writer's own key where
+set, else Flow credits); other calls skip that lookup. Arguments a tool lists in
+`mcp.chatRefArgs` also accept the handle form (`a3f2:c14`) when its prefix matches the chat's
+Space. Hosted turns get none of the capability tools (they need the hosted run's lease).
 
 ## Shared mechanics
 

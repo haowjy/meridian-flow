@@ -38,7 +38,10 @@ tool call: `deliverToClient` drains them under the chat lock with the same
 and consumes notices. It takes only the chat lock; a mutating call runs it
 after `runExternalTurn` releases the run claim. It leaves `control` rows
 alone, since `drainInbox` acks its whole batch and nothing produces a control
-on a change log.
+on a change log. A client-run chat can also send: its MCP call's
+external turn is the parent turn for spawn and message
+([MCP chats as spawn parents](../../../lib/mcp-server/.context/CONTEXT.md#mcp-chats-as-spawn-parents)), and a child's report to it
+waits in its inbox like any other item.
 
 ## Run state
 
