@@ -2,6 +2,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectListItem } from "@meridian/contracts/projects";
 import { Link } from "@tanstack/react-router";
+import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { FolderOpen, Plus } from "lucide-react";
 import { useAccountId } from "@/client/account/account-context";
 import { useProjectListStatus } from "@/client/query/useProjectList";
@@ -36,7 +37,7 @@ export function ProjectLibrary() {
   return (
     <div className="flex h-full bg-chrome text-foreground">
       <main className="app-scroll h-full min-w-0 flex-1">
-        <div className="mx-auto max-w-5xl px-5 pb-14 sm:px-8">
+        <div className="mx-auto max-w-4xl px-5 pb-14 sm:px-8">
           <header className="flex items-center justify-between gap-4 py-3">
             <Link
               to="/"
@@ -52,7 +53,6 @@ export function ProjectLibrary() {
                   variant="quiet"
                   size="sm"
                   aria-pressed={showYourFiles}
-                  className="aria-pressed:bg-ink-fill-strong"
                   onClick={() => writeYourFilesOpen(accountId, !showYourFiles)}
                 >
                   <FolderOpen aria-hidden />
@@ -65,7 +65,7 @@ export function ProjectLibrary() {
             </div>
           </header>
 
-          <div className="mx-auto max-w-4xl pt-2">
+          <div className="pt-2">
             {isError && !spaces?.length ? (
               <div className="mt-10" role="alert">
                 <p className="text-sm">
@@ -153,8 +153,10 @@ function SpaceShelves({ spaces, now }: { spaces: readonly ProjectListItem[]; now
 }
 
 function SpaceGrid({ spaces, now }: { spaces: readonly ProjectListItem[]; now: number }) {
+  const { user } = useAuth();
+  const ownerName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || null;
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-5 gap-y-6">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,10.25rem))] gap-x-5 gap-y-6">
       {spaces.map((space) => {
         const title = displayProjectTitle(space.title);
         const sharedRole = space.role !== "owner" ? space.role : null;
@@ -172,6 +174,7 @@ function SpaceGrid({ spaces, now }: { spaces: readonly ProjectListItem[]; now: n
               <SpaceCover
                 id={space.id}
                 title={title}
+                byline={space.role === "owner" ? ownerName : null}
                 className="transition-[transform,box-shadow] ease-out group-hover:-translate-y-0.5 group-hover:shadow-float group-focus-visible:translate-none motion-reduce:transition-none motion-reduce:transform-none"
               />
             </Link>

@@ -12,10 +12,12 @@ function coverTint(id: string) {
 export function SpaceCover({
   id,
   title,
+  byline,
   className,
 }: {
   id: string;
   title: string;
+  byline?: string | null;
   className?: string;
 }) {
   return (
@@ -28,11 +30,16 @@ export function SpaceCover({
       )}
     >
       <div className="min-w-0">
-        <p className="line-clamp-4 text-balance text-lg leading-tight font-semibold tracking-tight break-words">
+        <p className="line-clamp-4 font-cover text-balance text-xl leading-tight font-medium break-words">
           {title}
         </p>
         <span className="mt-2.5 block h-px w-7 bg-current opacity-35" />
       </div>
+      {byline ? (
+        <p className="mt-auto truncate text-[0.625rem] font-medium tracking-widest text-muted-foreground uppercase">
+          {byline}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -42,7 +49,7 @@ export function SpaceCoverMini({ id, title }: { id: string; title: string }) {
     <div
       aria-hidden
       className={cn(
-        "grid h-13 w-10 shrink-0 place-items-center rounded-r-sm rounded-l-xs text-sm font-semibold text-foreground shadow-raise",
+        "grid h-13 w-10 shrink-0 place-items-center rounded-r-sm rounded-l-xs font-cover text-base font-medium text-foreground shadow-raise",
         coverTint(id),
       )}
     >
