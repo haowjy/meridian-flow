@@ -114,6 +114,11 @@ export type MarkdownDocumentEngine = {
     >
   >;
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
+  readLiveBlocks(
+    documentId: string,
+  ): Promise<
+    Result<{ isCode: boolean; blocks: readonly { body: string; gap: string }[] }, SyncError>
+  >;
   readWrittenText(documentId: DocumentId): Promise<string>;
   seedFromMarkdown(
     documentId: string,
@@ -457,6 +462,36 @@ export function createMarkdownDocumentEngine<Tx>(
     async readAsMarkdown(documentId) {
       const read = await readVersionedMarkdown(documentId);
       return read.ok ? Ok(read.value.content) : read;
+    },
+
+    async readLiveBlocks(documentId) {
+      const id = documentId as DocumentId;
+      const format = await documentFormat(id);
+      if (!format.ok) return format;
+      const isCode = format.value.schemaType === "code";
+      return Ok(
+        await readFormattedRoom(
+          liveRoom(id),
+          isCode ? format.value.filetype : null,
+          async (doc) => {
+            const blocks = blocksOf(doc);
+            if (isEmptyDocument(blocks)) return { isCode, blocks: [] };
+            if (isCode) {
+              return {
+                isCode: true,
+                blocks: [{ body: blocks[0]?.textContent ?? "", gap: "" }],
+              };
+            }
+            const links = await spelling(id, blocks, LIVE_VIEW);
+            return {
+              isCode: false,
+              blocks: deps.codec
+                .serializeBlocks(blocks, links)
+                .map(({ body, gap }) => ({ body, gap })),
+            };
+          },
+        ),
+      );
     },
 
     readWrittenText: (id) => readRoom(liveRoom(id), async (doc) => writtenText(doc)),

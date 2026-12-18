@@ -391,6 +391,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       readMarkdownRoom: runtime.markdownDocuments.readRoom,
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
+      readLiveBlocks: runtime.markdownDocuments.readLiveBlocks,
       readWrittenText: runtime.markdownDocuments.readWrittenText,
       hasBufferedLiveWrites: (documentId) => rooms.hasBufferedWrites({ kind: "live", documentId }),
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,
