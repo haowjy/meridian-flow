@@ -218,9 +218,9 @@ and the check value replaced, in one transaction, then the new key deployed and 
 | `FLOW_ANTHROPIC_API_KEY`, `FLOW_OPENAI_API_KEY`, `FLOW_GEMINI_API_KEY`, `FLOW_DEEPSEEK_API_KEY` | Other model provider keys as enabled |
 | `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | Web search and fetch fallback keys |
 | `FLY_SPRITES_TOKEN` | Narrowed Sprites API token: `fly tokens create sprites --org personal --name flow-<env>-server --name-prefix flow-writer-<env>- --expiry 8760h` (never `--max-sprites`). Non-secret `SANDBOX_BACKEND=fly` and `FLY_SPRITES_PREFIX=flow-writer-<env>-` live in `fly/<env>/server.toml` |
-| `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (setting `S3_ENDPOINT` or `S3_BUCKET` selects S3/R2 storage) |
+| `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (setting it selects R2 storage; unset, the server stores uploads on local disk) |
 | `S3_BUCKET` | `meridian-flow-<env>` |
-| `S3_REGION` | `auto` (default) |
+| `S3_REGION` | Optional; defaults to `auto`, which R2 expects |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Uploads bucket R2 token (step 2) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD` | Stripe test mode for staging, live mode for production (step 5) |
 | `LIVE_TEST_MODEL` | Staging only, optional (e.g. `deepseek-flash`). Production refuses to start with it set |
