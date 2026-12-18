@@ -701,24 +701,37 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   </IconButton>
                 ) : null}
                 {!showStop ? (
-                  <IconButton
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={() => void submit()}
-                    disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
-                    label={t`Send message`}
-                    aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
-                    className={running ? "relative rounded-full" : "rounded-lg"}
-                  >
-                    <ArrowUp />
-                    {running ? (
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                      />
-                    ) : null}
-                  </IconButton>
+                  submitLabel ? (
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => void submit()}
+                      disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
+                      aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                    >
+                      {submitLabel}
+                    </Button>
+                  ) : (
+                    <IconButton
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => void submit()}
+                      disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
+                      label={t`Send message`}
+                      aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                      className={running ? "relative rounded-full" : "rounded-lg"}
+                    >
+                      <ArrowUp />
+                      {running ? (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                        />
+                      ) : null}
+                    </IconButton>
+                  )
                 ) : null}
               </>
             )}

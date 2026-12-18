@@ -9,7 +9,6 @@ import {
 import { HTTPError } from "nitro/h3";
 import {
   AccountLinkConflictError,
-  type ProjectBootstrapRepository,
   type ProvisionedUser,
   type UserRepository,
 } from "../domains/projects/index.js";
@@ -47,7 +46,6 @@ export type ResolvedExternalUser = Omit<ResolvedUser, "userId">;
 
 export interface UserProvisioningDeps {
   users: UserRepository;
-  projects: ProjectBootstrapRepository;
   ensureWritingPack(user: ProvisionedUser): void;
 }
 
@@ -144,7 +142,6 @@ export async function provisionAuthenticatedUser(
     });
   }
 
-  await deps.projects.ensureDefaultBootstrapReady(provisioned.id);
   deps.ensureWritingPack(provisioned);
   return provisioned.id;
 }

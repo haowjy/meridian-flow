@@ -1,12 +1,7 @@
-import { randomUUID } from "node:crypto";
-import type { ProjectId } from "@meridian/contracts/runtime";
 import type { createAuthService } from "@workos/authkit-session";
 import { createApp, toWebHandler } from "nitro/h3";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createInMemoryUserRepository,
-  type ProjectBootstrapRepository,
-} from "../domains/projects/index.js";
+import { createInMemoryUserRepository } from "../domains/projects/index.js";
 
 const TEST_WORKOS_COOKIE_PASSWORD = "abcdefghijklmnopqrstuvwxyz123456";
 const TEST_SESSION_ID = "session_test_01";
@@ -94,44 +89,6 @@ function requestWithCookie(cookie: string | null): Request {
   return new Request("https://server.localhost/api/test", {
     headers: cookie ? { cookie } : undefined,
   });
-}
-
-function createTestProjectBootstrap(): {
-  projects: ProjectBootstrapRepository;
-  bootstrapCalls: number;
-  readinessChecks: number;
-} {
-  let bootstrapCalls = 0;
-  let readinessChecks = 0;
-  let ready = false;
-
-  async function ensureDefaultBootstrap() {
-    bootstrapCalls += 1;
-    ready = true;
-    return {
-      projectId: randomUUID() as ProjectId,
-      documentId: randomUUID() as never,
-      manuscriptSourceId: randomUUID() as never,
-      uri: "manuscript/chapter-1.md" as never,
-    };
-  }
-
-  return {
-    get bootstrapCalls() {
-      return bootstrapCalls;
-    },
-    get readinessChecks() {
-      return readinessChecks;
-    },
-    projects: {
-      async ensureDefaultBootstrapReady() {
-        readinessChecks += 1;
-        if (!ready) await ensureDefaultBootstrap();
-        return true;
-      },
-      ensureDefaultBootstrap,
-    },
-  };
 }
 
 describe("WorkOS request auth", () => {
@@ -241,8 +198,8 @@ describe("auth principal provisioning", () => {
   });
 
   it("serializes account-link conflicts without provider or internal identities", async () => {
-    const bootstrap = createTestProjectBootstrap();
     const users = createInMemoryUserRepository();
+    let writingPackCalls = 0;
     users.ensureUser = async () => {
       throw new AccountLinkConflictError();
     };
@@ -255,7 +212,12 @@ describe("auth principal provisioning", () => {
           name: "Conflict User",
           avatarUrl: null,
         },
-        { users, projects: bootstrap.projects, ensureWritingPack() {} },
+        {
+          users,
+          ensureWritingPack() {
+            writingPackCalls += 1;
+          },
+        },
       );
     });
 
@@ -270,12 +232,12 @@ describe("auth principal provisioning", () => {
     });
     expect(body).not.toContain("user_conflict");
     expect(body).not.toContain("conflict@example.com");
-    expect(bootstrap.bootstrapCalls).toBe(0);
+    expect(writingPackCalls).toBe(0);
   });
 
   it("preserves unrelated provisioning failures", async () => {
-    const bootstrap = createTestProjectBootstrap();
     const users = createInMemoryUserRepository();
+    let writingPackCalls = 0;
     const failure = new Error("database unavailable");
     users.ensureUser = async () => {
       throw failure;
@@ -289,31 +251,14 @@ describe("auth principal provisioning", () => {
           name: "Failure User",
           avatarUrl: null,
         },
-        { users, projects: bootstrap.projects, ensureWritingPack() {} },
+        {
+          users,
+          ensureWritingPack() {
+            writingPackCalls += 1;
+          },
+        },
       ),
     ).rejects.toBe(failure);
-    expect(bootstrap.bootstrapCalls).toBe(0);
-  });
-
-  it("does not fail authentication while bootstrap seed repair remains pending", async () => {
-    const users = createInMemoryUserRepository();
-    const externalUser = {
-      externalId: "user_bootstrap_seed_failure",
-      email: "bootstrap-seed-failure@example.com",
-      name: "Bootstrap User",
-      avatarUrl: null,
-    };
-    const projects: ProjectBootstrapRepository = {
-      async ensureDefaultBootstrapReady() {
-        return false;
-      },
-      async ensureDefaultBootstrap() {
-        throw new Error("deep bootstrap should remain behind the readiness port");
-      },
-    };
-
-    await expect(
-      provisionAuthenticatedUser(externalUser, { users, projects, ensureWritingPack() {} }),
-    ).resolves.toBeTruthy();
+    expect(writingPackCalls).toBe(0);
   });
 });

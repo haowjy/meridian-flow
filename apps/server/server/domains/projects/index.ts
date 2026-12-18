@@ -1,8 +1,4 @@
 export { ensurePersonalSpace } from "../../shared/personal-space.js";
-export {
-  createDrizzleProjectBootstrapRepository,
-  type ProjectBootstrapRepository,
-} from "./adapters/drizzle-project-bootstrap.js";
 export { createDrizzleSpaceSharing } from "./adapters/drizzle-space-sharing.js";
 export { createDrizzleProjectWorkAuthorityResolver } from "./adapters/drizzle-work-authority.js";
 export { createDrizzleWorkPurger } from "./adapters/drizzle-work-purge.js";

@@ -107,7 +107,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
   function createTestServer(options: {
     users: ReturnType<typeof createInMemoryUserRepository>;
     resolveWorkOsUser: (externalId: string) => Promise<ResolvedExternalUser | null>;
-    onBootstrap?: (userId: UserId) => void;
+    onProvision?: (userId: UserId) => void;
   }) {
     const server = createFlowMcpServer({
       tokens: { verify: () => null } as unknown as FlowMcpServerDeps["tokens"],
@@ -115,16 +115,9 @@ describe("WorkOS first-connect MCP provisioning", () => {
       provisionUser: (user) =>
         provisionAuthenticatedUser(user, {
           users: options.users,
-          projects: {
-            async ensureDefaultBootstrapReady(userId) {
-              options.onBootstrap?.(userId);
-              return true;
-            },
-            async ensureDefaultBootstrap() {
-              return null;
-            },
+          ensureWritingPack(provisioned) {
+            options.onProvision?.(provisioned.id);
           },
-          ensureWritingPack() {},
         }),
       resolveWorkOsUser: options.resolveWorkOsUser,
       projects: {} as FlowMcpServerDeps["projects"],
@@ -159,7 +152,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
 
   it("provisions an unknown WorkOS user on first connect and skips lookup on subsequent requests", async () => {
     const users = createInMemoryUserRepository();
-    const bootstrapped: UserId[] = [];
+    const provisioned: UserId[] = [];
     let lookups = 0;
     const resolveWorkOsUser = async (externalId: string) => {
       if (lookups++ > 0) throw new Error("WorkOS looked up again for a known user");
@@ -173,14 +166,14 @@ describe("WorkOS first-connect MCP provisioning", () => {
     const server = createTestServer({
       users,
       resolveWorkOsUser,
-      onBootstrap: (userId) => bootstrapped.push(userId),
+      onProvision: (userId) => provisioned.push(userId),
     });
 
     const token = await mintWorkOsJwt("user_workos_new");
     const first = await server.fetch(toolsListRequest(token));
     expect(first.status).toBe(200);
-    expect(bootstrapped).toHaveLength(1);
-    expect(await users.findByExternalId("user_workos_new")).toEqual({ id: bootstrapped[0] });
+    expect(provisioned).toHaveLength(1);
+    expect(await users.findByExternalId("user_workos_new")).toEqual({ id: provisioned[0] });
 
     const second = await server.fetch(toolsListRequest(token));
     expect(second.status).toBe(200);

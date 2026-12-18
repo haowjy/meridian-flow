@@ -12,6 +12,7 @@ import { createProjectThread } from "@/client/api/projects-api";
 import { getThreadSnapshot } from "@/client/api/threads-api";
 import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
+import { waitForProjectCreation } from "@/client/query/project-commands";
 import { invalidateProjectThreadData } from "@/client/query/project-invalidation";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import type { ThreadStoreActions } from "@/client/stores";
@@ -257,8 +258,9 @@ export class ChatSubmissionOwner {
         if (row) row.fresh = false;
         return fresh;
       },
-      create: (entry, requestSignal) => {
+      create: async (entry, requestSignal) => {
         if (!entry.creation || !entry.projectId) throw new Error("Creation inputs missing");
+        await waitForProjectCreation(entry.projectId, requestSignal);
         return createProjectThread(
           entry.projectId,
           {

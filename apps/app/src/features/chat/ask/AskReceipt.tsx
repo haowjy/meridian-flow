@@ -10,6 +10,10 @@ import { cn } from "@/lib/utils";
 export function AskReceipt({ threadId, turnId }: { threadId: string; turnId: string }) {
   const receipt = useAskReceipt(threadId, turnId);
   if (!receipt) return null;
+  return <AskReceiptView receipt={receipt} />;
+}
+
+export function AskReceiptView({ receipt }: { receipt: AskReceiptFacts }) {
   const { ask } = receipt;
   if (ask.payload.questions.length > 1)
     return <QuestionsReceipt receipt={receipt} questions={ask.payload.questions} />;

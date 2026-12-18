@@ -6,6 +6,7 @@ import { useAccountId } from "@/client/account/account-context";
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
 import {
+  isProjectCreateKind,
   PROJECT_CREATE_KIND,
   type ProjectCreateBody,
   pendingProject,
@@ -74,7 +75,7 @@ export type ProjectCreationState = {
 export function useProjectCreationState(projectId: string): ProjectCreationState {
   const driver = useCommandDriver();
   const client = useQueryClient();
-  const records = useCommands({ kind: PROJECT_CREATE_KIND });
+  const records = useCommands();
   const userId = useAccountId();
   const creation = projectCreationFor(records, projectId);
 
@@ -104,7 +105,7 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
 export function useSettleConfirmedCreation(projectId: string, hasRouteData: boolean): void {
   const driver = useCommandDriver();
   const router = useRouter();
-  const records = useCommands({ kind: PROJECT_CREATE_KIND });
+  const records = useCommands();
   const confirmed = projectCreationFor(records, projectId)?.state === "done";
   useEffect(() => {
     if (!confirmed || !driver) return;
@@ -114,7 +115,7 @@ export function useSettleConfirmedCreation(projectId: string, hasRouteData: bool
     }
     void driver.observe(
       (record) =>
-        record.kind === PROJECT_CREATE_KIND &&
+        isProjectCreateKind(record.kind) &&
         (record.body as ProjectCreateBody).id === projectId &&
         record.state === "done",
     );
@@ -126,7 +127,7 @@ export function useSettleConfirmedCreation(projectId: string, hasRouteData: bool
  * `projectReadEnabled` instead.
  */
 export function useIsProjectPendingCreation(projectId: string | null | undefined): boolean {
-  const records = useCommands({ kind: PROJECT_CREATE_KIND });
+  const records = useCommands();
   const state = projectId ? projectCreationFor(records, projectId)?.state : undefined;
   return state === "sending" || state === "never";
 }

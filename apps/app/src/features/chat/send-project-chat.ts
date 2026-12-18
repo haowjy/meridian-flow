@@ -20,7 +20,7 @@ export type SendProjectChatArgs = {
   activatedSkillSlugs?: readonly string[];
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
-  workId: string;
+  workId: string | null;
   draftId: DraftId | null;
   threadId?: string;
   draftScope: ComposerDraftScope;

@@ -150,7 +150,6 @@ import {
   type CompleteOnboardingResult,
   type CreateProjectWithTemplateInput,
   completeOnboarding,
-  createDrizzleProjectBootstrapRepository,
   createDrizzleProjectRepository,
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
@@ -1028,12 +1027,6 @@ export async function createProductionApp(input: {
       }),
   });
   const users = createDrizzleUserRepository({ db });
-  const projects = createDrizzleProjectBootstrapRepository({
-    db,
-    projects: projectRepo,
-    documents: documentSync,
-    treeLists,
-  });
   const createSeededProject = (input: CreateProjectWithTemplateInput) =>
     createProject(
       {
@@ -1045,7 +1038,7 @@ export async function createProductionApp(input: {
       input,
     );
   const provisionUser = (user: ResolvedExternalUser) =>
-    provisionAuthenticatedUser(user, { users, projects, ensureWritingPack });
+    provisionAuthenticatedUser(user, { users, ensureWritingPack });
   workRepo = createDrizzleProjectWorkRepository({
     db,
     projectionMutation: workProjectionMutation,
