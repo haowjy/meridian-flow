@@ -11,7 +11,6 @@ const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   DB_TEST_CONFIG,
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
-  "tools/ci/db-test-reporter.ts",
   "tools/ci/db-test-worker-setup.ts",
   "tools/dev/lib/dev-db-target.ts",
   "tools/dev/lib/dev-db.ts",
@@ -38,7 +37,7 @@ function gitPaths(repoRoot: string, args: string[]): string[] {
     const detail = result.stderr.trim() || `git exited with status ${result.status}`;
     throw new Error(
       `db-gate: could not determine changes from ${CHANGE_BASE}: ${detail}. ` +
-        "Run `DB_GATE_FULL=1 pnpm check:db` to bypass change selection.",
+        "Run `CHECK_FULL=1 pnpm check:db` or `pnpm test:db` to bypass change selection.",
     );
   }
   return result.stdout.split("\0").filter(Boolean);
@@ -103,12 +102,7 @@ function selectRelatedDbTests(repoRoot: string): string[] {
 async function main(): Promise<void> {
   const repoRoot = resolveCurrentRepoRoot();
 
-  const forceFull =
-    process.env.DB_GATE_FULL === "1"
-      ? "DB_GATE_FULL=1"
-      : process.env.CHECK_FULL === "1"
-        ? "CHECK_FULL=1"
-        : undefined;
+  const forceFull = process.env.CHECK_FULL === "1" ? "CHECK_FULL=1" : undefined;
   const changed = forceFull ? [] : changedPaths(repoRoot);
   if (!forceFull && (changed.length === 0 || changed.every(isDocOnlyPath))) {
     console.log(

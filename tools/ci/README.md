@@ -5,7 +5,7 @@
 `workflow_call` (whenever at least one service needs deploying), and on manual
 `workflow_dispatch`. Its five parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), app `/` entry import boundaries (`check:app-entry`), server domain imports (`check:domains`: no cycle between domains, no value-imports of `server/lib/`, and cross-domain imports through `index.ts`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`: checks code-symbol fingerprints in `*.spec.json` against the source and runs Quint models plus deliberately broken mutant specs to prove invariants catch regressions; runs all models when `CI=true`), and migration history/schema/Drizzle snapshot validation (`check:migrations`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), app `/` entry import boundaries (`check:app-entry`), server domain imports (`check:domains`: no cycle between domains, no value-imports of `server/lib/`, and cross-domain imports through `index.ts`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`: checks code-symbol fingerprints in `*.spec.json` against the source and runs Quint models plus deliberately broken mutant specs to prove invariants catch regressions; runs all models when `CI=true`), and migration history, destructive-DDL lint, schema, and Drizzle snapshot validation (`check:migrations`).
 - `quality-typecheck`: parallel incremental `tsc --noEmit` across all workspace projects, with runner-local `.tsbuildinfo` caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script with
@@ -40,8 +40,10 @@ The test group forwards trailing arguments to Vitest; static and typecheck rejec
 Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
 `check:db` and `check:pr-body` stay local (`check:db` exits immediately on no-change or docs-only diffs; `check:pr-body` validates the branch's PR body against the template); the `db-tests`
 job starts the dev Postgres image, proves migrations from empty and runs the full DB suite,
-while `qa-probes` runs the [QA probes selected for manual CI](../qa/AGENTS.md) in parallel
-beside it. `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
+while `qa-probes` runs the headless [QA probes](../qa/AGENTS.md) in parallel beside it with reduced
+CRDT fuzzer seeds (`TWO_EDITORS_SEEDS=4`, `BLOCK_CHANGES_FUZZ_SEEDS=20`;
+[Nightly Fuzz](../../.github/workflows/fuzz-nightly.yml) runs the full 20-seed `two-editors` and
+100-seed `block-changes-fuzz` nightly and on manual dispatch). `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
 which caches the built `tools/postgres` image tarball in GitHub Actions cache
 keyed on `tools/postgres/**` so steady-state runs load it without hitting Docker Hub
 or recompiling `pg_bigm` from source.
