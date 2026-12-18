@@ -43,8 +43,17 @@ export const BASH_TASK_RENDERER: ToolRenderer = {
 function BashTitle({ tool, threadId }: { tool: ToolView; threadId?: string }) {
   const [stopping, setStopping] = useState(false);
   const [stopFailed, setStopFailed] = useState(false);
-  if (tool.isError) return descriptorFor(tool).failureVerb();
   const { verb, parameter } = toolActivityPhrase(tool);
+  if (tool.isError) {
+    const failureVerb = descriptorFor(tool).failureVerb();
+    if (!parameter) return <CommandTitle verb={failureVerb} />;
+    return (
+      <CommandTitle
+        verb={failureVerb}
+        parameter={<span className="min-w-0 truncate font-mono text-xs">{parameter}</span>}
+      />
+    );
+  }
   const result = tool.status === "complete" ? bashResult(tool.result) : null;
   const task = result?.task;
   const isRunning = task?.status === "running";

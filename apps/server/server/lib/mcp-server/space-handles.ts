@@ -36,7 +36,7 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
       title: {
         type: "string",
         description:
-          'Short task label shown in Flow\'s sidebar (e.g. "Tighten Ch 3 dialogue"); defaults to client label.',
+          'Short task label shown in Flow\'s sidebar (e.g. "Tighten Ch 3 dialogue"); defaults to the Agent name or client label.',
       },
       agent: {
         type: "string",
@@ -266,7 +266,8 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     agent: ChatAgent | null,
   ): Promise<{ thread: Thread; handle: string }> {
     const trimmedTitle = title?.trim();
-    const resolvedTitle = trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : clientLabel;
+    const resolvedTitle =
+      trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : (agent?.name ?? clientLabel);
     const handle = await deps.threadRepos.threads.issueConnectedAppHandle();
     const thread = await createThreadForProject(
       {

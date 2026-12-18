@@ -146,18 +146,29 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     const projectId = thread.projectId as ProjectId;
     const lastFp = readMcpWorkspaceFingerprint(thread.metadata);
     // tools/list is fixed per connection, so a chat bound to an Agent can be offered a tool that
-    // Agent doesn't use; the call answers with the Agent's limit instead of running.
+    // Agent doesn't use; the call answers with the Agent's limit instead of running. Record the
+    // refusal as an external turn so the writer sees it in Flow and the chat appears in the
+    // sidebar instead of staying hidden.
     let result: ToolCallResult;
     if (input.agent.policy.has(name)) {
       result = await runTool(input);
     } else {
+      const callId = resolveCallId(input.meta);
       const refusal = agentToolLimit(input.agent.name ?? "This Agent", name);
-      result = {
-        toolCallId: resolveCallId(input.meta),
+      const refusedResult: ToolCallResult = {
+        toolCallId: callId,
         content: [{ type: "text", text: refusal }],
         isError: true,
         result: refusal,
       };
+      const external = await deps.delivery.runExternalTurn({
+        threadId: thread.id,
+        toolCall: { id: callId, name, arguments: input.strippedArgs },
+        metadata: { mcpClientLabel: auth.clientLabel },
+        signal: input.signal,
+        execute: async () => refusedResult,
+      });
+      result = external.result;
     }
 
     const [afterBinding, delivered] = await Promise.all([

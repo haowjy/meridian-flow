@@ -1,7 +1,18 @@
 import type { Thread, Turn } from "@meridian/contracts/protocol";
 import type { ThreadActivityNode } from "@meridian/contracts/threads";
 import { turnSubagentFacts } from "@meridian/thread-client";
-import { subagentCurrentToolLabel } from "./display";
+import { subagentCurrentToolLabel, subagentMarkName } from "./display";
+
+function distinctSubagentName(agentName: string, title?: string | null): string | null {
+  const trimmed = title?.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLocaleLowerCase();
+  const agent = agentName.trim().toLocaleLowerCase();
+  const mark = subagentMarkName(agentName).trim().toLocaleLowerCase();
+  if (lower === agent || lower === mark || lower === `${agent} subagent`) return null;
+  if (agent === "subagent" && lower === "subagent") return null;
+  return trimmed;
+}
 
 export type SubagentRunStatus = "running" | "done" | "failed" | "cancelled" | "unknown";
 export type SubagentRun = {
@@ -41,12 +52,13 @@ export function runFromActivity(node: ThreadActivityNode): SubagentRun {
     outcome: node.spawnStatus === "running" ? undefined : node.spawnStatus,
     endedAt: node.runEndedAt,
   });
+  const agentName = node.agentName?.trim() || "Subagent";
   return {
     threadId: node.threadId,
     ref: node.ref,
     execution: null,
-    agentName: node.agentName?.trim() || "Subagent",
-    name: node.title?.trim() || null,
+    agentName,
+    name: distinctSubagentName(agentName, node.title),
     status,
     startedAt: node.runStartedAt ?? null,
     endedAt: node.runEndedAt ?? null,
@@ -69,12 +81,13 @@ export function runFromThread(
   startedAt?: string | null,
   endedAt?: string | null,
 ): SubagentRun {
+  const agentName = thread.agentName?.trim() || "Subagent";
   return {
     threadId: thread.id,
     ref: null,
     execution: null,
-    agentName: thread.agentName?.trim() || "Subagent",
-    name: thread.title?.trim() || null,
+    agentName,
+    name: distinctSubagentName(agentName, thread.title),
     status: statusFromSources({
       savedRunning: savedStatus === "running",
       outcome: savedStatus === "running" ? undefined : savedStatus,
@@ -119,12 +132,13 @@ export function buildSubagentRuns(
         live: live?.status === "running",
         endedAt: live?.endedAt ?? card.terminalAt,
       });
+      const agentName = card.agentName || live?.agentName || "Subagent";
       const run: SubagentRun = {
         threadId: card.childThreadId ?? null,
         ref: live?.ref ?? null,
         execution: card.execution ?? null,
-        agentName: card.agentName || live?.agentName || "Subagent",
-        name: card.title?.trim() || live?.name || null,
+        agentName,
+        name: distinctSubagentName(agentName, card.title) ?? live?.name ?? null,
         status,
         startedAt: card.startedAt,
         endedAt: card.terminalAt ?? live?.endedAt ?? null,

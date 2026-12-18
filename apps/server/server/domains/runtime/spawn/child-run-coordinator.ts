@@ -230,7 +230,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
             explicitDraft = null;
             draftWarning = noWorkDraftsMessage(
               "the subagent",
-              "To use a draft, create or switch to a Work (work create or work switch) first.",
+              "To use a draft, switch to a Work with work switch (creating one with work create first if needed).",
             );
           } else if (resolved.kind === "fresh") {
             explicitDraft = resolved.intent;

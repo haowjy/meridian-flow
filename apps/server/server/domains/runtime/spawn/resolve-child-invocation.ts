@@ -86,7 +86,7 @@ export async function resolveChildInvocation(
       names = { ...names, ...saved.names };
     }
     resolvedSlug = requestedSlug;
-    defaultTitle = `${requestedSlug} subagent`;
+    defaultTitle = requestedSlug;
   }
 
   const caller = parentAgent.configuration;

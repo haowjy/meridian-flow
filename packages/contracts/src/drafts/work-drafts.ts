@@ -81,7 +81,7 @@ export function matchDraftReference<D extends Pick<WorkDraft, "id" | "number" | 
 
 export function noWorkDraftsMessage(
   subject: string,
-  nextStep = 'To use a draft, create or switch to a Work (work create or work switch), then run work write_into "new".',
+  nextStep = 'To use a draft, switch to a Work with work switch (creating one with work create first if needed), then run work write_into "new".',
 ): string {
   return `A chat not in a Work has no drafts; ${subject} uses Auto-apply (edits land live). ${nextStep}`;
 }

@@ -1,6 +1,12 @@
 import { Trans } from "@lingui/react/macro";
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/protocol";
-import type { AssistantView, ViewItem, ViewRow, ViewRun } from "@meridian/thread-client";
+import {
+  type AssistantView,
+  toolCommand,
+  type ViewItem,
+  type ViewRow,
+  type ViewRun,
+} from "@meridian/thread-client";
 import { memo, type ReactNode, useContext, useMemo } from "react";
 import { useTurnLiveLineage } from "@/client/query/useTurnLiveLineage";
 import { Button } from "@/components/ui/button";
@@ -254,6 +260,18 @@ const TurnItemView = memo(function TurnItemView({
 
   if (item.kind === "process") {
     if (!item.visible) return null;
+    const onlyRun = item.runs.length === 1 ? item.runs[0] : null;
+    const onlyBash =
+      onlyRun?.kind === "activity" &&
+      onlyRun.tools.length === 1 &&
+      toolCommand(onlyRun.tools[0]) === "bash";
+    if (onlyRun && onlyBash) {
+      return (
+        <div data-turn-item-kind="process">
+          <FoldRun run={onlyRun} threadId={threadId} />
+        </div>
+      );
+    }
     const hasReasoning = item.runs.some((run) => run.kind === "reasoning");
     if (!digest && !hasReasoning && item.digest.failed === 0) return null;
     return (
