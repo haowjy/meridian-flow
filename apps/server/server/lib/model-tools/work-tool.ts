@@ -433,8 +433,8 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     if (!placed.reached && work && work !== "none") {
       const known = await deps.works.findByHandle(thread.projectId, work);
       const why = known?.archivedAt
-        ? `Work ${work} is archived; unarchive it first.`
-        : await deps.contextPorts.chatFiles.unknownWork(thread.projectId, work);
+        ? `Work ${work} is archived; unarchive it first with work unarchive.`
+        : `${await deps.contextPorts.chatFiles.unknownWork(thread.projectId, work)} Run work list to see Works.`;
       return toolError({
         code: "work_not_found",
         message: `${why} This chat's Work didn't change.`,
