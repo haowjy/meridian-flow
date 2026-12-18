@@ -83,11 +83,12 @@ export function useProjectTreesAt(
   });
   const {
     mounts,
-    personalMount,
+    personal,
     isResolved: mountsResolved,
   } = useSpaceMounts(projectId, {
     enabled: Boolean(projectId) && includeMounts,
   });
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const allMounts = useMemo(
     () => (includeMounts ? [...(personalMount ? [personalMount] : []), ...mounts] : []),
     [includeMounts, personalMount, mounts],

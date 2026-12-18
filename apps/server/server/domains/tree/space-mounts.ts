@@ -110,19 +110,20 @@ export async function projectSpaceMounts(db: Database, spaceId: string, userId: 
   ]);
   const builtIn = personal && personalMount(personal);
   if (!builtIn || mountAuthority(spaceId, builtIn).kind !== "mount") {
-    return { mounts, personalMount: null, personalMountState: "self" as const };
+    return { mounts, personal: { state: "self" as const } };
   }
   const detached = !membership || membership.personalDetachedAt !== null;
   return {
     mounts,
-    personalMount: detached ? null : builtIn,
-    personalMountState: detached ? ("detached" as const) : ("attached" as const),
+    personal: detached
+      ? { state: "detached" as const, mount: builtIn }
+      : { state: "attached" as const, mount: builtIn },
   };
 }
 
 export async function contextSpaceMounts(db: Database, spaceId: string, userId: string) {
-  const { mounts, personalMount } = await projectSpaceMounts(db, spaceId, userId);
-  return personalMount ? [personalMount, ...mounts] : mounts;
+  const { mounts, personal } = await projectSpaceMounts(db, spaceId, userId);
+  return personal.state === "attached" ? [personal.mount, ...mounts] : mounts;
 }
 
 export function mountAliasFor(

@@ -55,7 +55,8 @@ export function TrashSource({
   drop: SourceDrop;
 }) {
   const query = useDocumentTrash(projectId);
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal: personalState } = useSpaceMounts(projectId);
+  const personalMount = personalState?.state === "attached" ? personalState.mount : null;
   const client = useQueryClient();
   const accountId = useAccountId();
   const epoch = useAccountEpochSignal();

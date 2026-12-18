@@ -175,12 +175,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const theirs = await mounts.listForViewer({ spaceId: p, userId: other });
       expect(ours.mounts).toMatchObject([{ alias: "me-space" }]);
       expect(theirs.mounts).toEqual([]);
-      expect(ours.personalMount).toMatchObject({ targetSpaceId: oursId, writable: true });
-      expect(theirs.personalMount).toMatchObject({ targetSpaceId: theirsId, writable: true });
+      expect(ours.personal).toEqual({
+        state: "attached",
+        mount: expect.objectContaining({ targetSpaceId: oursId, writable: true }),
+      });
+      expect(theirs.personal).toEqual({
+        state: "attached",
+        mount: expect.objectContaining({ targetSpaceId: theirsId, writable: true }),
+      });
       await expect(mounts.listForViewer({ spaceId: oursId, userId: u })).resolves.toEqual({
         mounts: [],
-        personalMount: null,
-        personalMountState: "self",
+        personal: { state: "self" },
       });
       const [personal] = await db
         .select({ listId: projects.treeListId })

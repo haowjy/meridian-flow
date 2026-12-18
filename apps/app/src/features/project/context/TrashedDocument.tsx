@@ -46,7 +46,8 @@ export function TrashedDocument({
   const { i18n } = useLingui();
   const accountId = useAccountId();
   const chats = useCachedChatTitles();
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal } = useSpaceMounts(projectId);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const listed = useDocumentTrash(projectId).data?.entries.find(
     (entry) => entry.nodeId === documentId,
   );

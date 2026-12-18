@@ -8,7 +8,7 @@ import {
 } from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import type {
-  PersonalMountState,
+  PersonalMount,
   ProjectContextTreeScheme,
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
@@ -146,8 +146,7 @@ type WriteSources = {
   closeAgentFolders: () => void;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
-  personalMount: SpaceMountSummary | null;
-  personalMountState: PersonalMountState | undefined;
+  personal: PersonalMount | undefined;
   personalTree: TreeViewResult;
   personalWritable: boolean;
   changes: ChangesScope;
@@ -288,8 +287,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     editorWorkId,
     activeDocumentId,
     activeMountAlias,
-    personalMount,
-    personalMountState,
+    personal,
     personalTree,
     personalWritable,
     changes,
@@ -298,6 +296,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
   } = useWriteSources();
   const setPersonalDetached = useSetPersonalSpaceDetached(projectId);
   const [view, setView] = useSourceViewState(projectId, "personal", changes.work);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: "personal",
@@ -342,7 +341,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     [setPersonalDetached.isPending, togglePersonal],
   );
 
-  if (personalMountState === "detached") {
+  if (personal?.state === "detached") {
     return (
       <SourcePane label={t`Your files`}>
         <div className="px-2">
@@ -639,8 +638,7 @@ export function SourcesBody({
   WriteSources,
   | "catalogs"
   | "writable"
-  | "personalMount"
-  | "personalMountState"
+  | "personal"
   | "personalTree"
   | "personalWritable"
   | "changes"
@@ -654,8 +652,9 @@ export function SourcesBody({
 > & {
   contextLive: boolean;
 }) {
-  const { personalMount, personalMountState } = useSpaceMounts(projectId);
-  const showPersonalTab = personalMountState === "attached" || personalMountState === "detached";
+  const { personal } = useSpaceMounts(projectId);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
+  const showPersonalTab = personal?.state === "attached" || personal?.state === "detached";
   const mainView = useOptionalMainItem();
   const main = mainView?.item;
   const activeDocumentId = main?.kind === "document" ? main.documentId : null;
@@ -913,8 +912,7 @@ export function SourcesBody({
       closeAgentFolders,
       catalogs,
       writable,
-      personalMount,
-      personalMountState,
+      personal,
       personalTree,
       personalWritable,
       changes,
@@ -934,8 +932,7 @@ export function SourcesBody({
       closeAgentFolders,
       catalogs,
       writable,
-      personalMount,
-      personalMountState,
+      personal,
       personalTree,
       personalWritable,
       changes,

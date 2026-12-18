@@ -2,7 +2,7 @@ import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type {
   AttachSpaceMountInput,
   ExtractToSpaceRequest,
-  PersonalMountState,
+  PersonalMount,
   ProjectMountsResponse,
   SpaceMountSummary,
   UpdateSpaceMountInput,
@@ -93,20 +93,20 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
     enabled: projectReadEnabled(Boolean(projectId) && (options?.enabled ?? true)),
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
-  const personalMount = query.data?.personalMount ?? null;
-  const personalMountState: PersonalMountState | undefined = query.data?.personalMountState;
+  const personal: PersonalMount | undefined = query.data?.personal;
   const resolveMount = useCallback(
     (alias: string | null | undefined): SpaceMountSummary | null => {
       if (!alias) return null;
-      if (alias === PERSONAL_SPACE_ALIAS) return personalMount;
+      if (alias === PERSONAL_SPACE_ALIAS) {
+        return personal?.state === "attached" ? personal.mount : null;
+      }
       return mounts.find((mount) => mount.alias === alias) ?? null;
     },
-    [mounts, personalMount],
+    [mounts, personal],
   );
   return {
     mounts,
-    personalMount,
-    personalMountState,
+    personal,
     resolveMount,
     isResolved: query.isSuccess,
     isLoading: query.isLoading,
@@ -154,11 +154,13 @@ export function useSetPersonalSpaceDetached(projectId: string) {
       const key = projectQueryKeys.mounts(projectId);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProjectMountsResponse>(key);
-      if (previous) {
+      if (previous && previous.personal.state !== "self") {
         queryClient.setQueryData<ProjectMountsResponse>(key, {
           ...previous,
-          personalMount: detached ? null : previous.personalMount,
-          personalMountState: detached ? "detached" : "attached",
+          personal: {
+            state: detached ? "detached" : "attached",
+            mount: previous.personal.mount,
+          },
         });
       }
       return { previous };

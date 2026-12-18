@@ -199,7 +199,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const selfPersonalMount =
     mountAlias === PERSONAL_SPACE_ALIAS &&
     spaceMounts.isResolved &&
-    spaceMounts.personalMountState === "self";
+    spaceMounts.personal?.state === "self";
   useLayoutEffect(() => {
     if (!selfPersonalMount || !documentDestination || !navigation) return;
     const ticket = navigation.captureForEntry(location.state.__TSR_key ?? "");
