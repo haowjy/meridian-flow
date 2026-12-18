@@ -139,6 +139,12 @@ function isChildSeed(turn: Turn): boolean {
   );
 }
 
+// An MCP call turn settles before its client receives anything, so what is delivered after it
+// follows it in the transcript instead of joining it.
+function hostsDeliveries(turn: Turn): boolean {
+  return turn.role === "assistant" && turn.runnerKind !== "mcp";
+}
+
 export function placeDeliveries(
   turns: readonly Turn[],
   nextByPrev: ReadonlyMap<string, Turn>,
@@ -162,7 +168,7 @@ export function placeDeliveries(
     }
     openAssistantAfter.set(
       turn.id,
-      shape ? (turn.role === "assistant" ? turn.id : null) : predecessorAssistant,
+      shape ? (hostsDeliveries(turn) ? turn.id : null) : predecessorAssistant,
     );
   }
   return placements;
