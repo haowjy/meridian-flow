@@ -19,9 +19,13 @@ export interface LoadedSpaceInstruction {
   hash: string;
 }
 
-type TruncationInfo =
-  | { kind: "blocks"; first: number; last: number; next: number; end: number; total: number }
-  | { kind: "code" };
+type TruncationInfo = {
+  first: number;
+  last: number;
+  next: number;
+  end: number;
+  total: number;
+};
 
 type CachedEntry =
   | { version: bigint; empty: true }
@@ -43,32 +47,12 @@ function cutParagraphBlocks(blocks: readonly { body: string; gap: string }[]): {
       const next = i + 1;
       const total = blocks.length;
       const end = Math.min(total, next + Math.max(parts.length, 100) - 1);
-      truncation = { kind: "blocks", first: 1, last: i, next, end, total };
+      truncation = { first: 1, last: i, next, end, total };
       break;
     }
     parts.push(part);
   }
   return { body: parts.join("").trimEnd(), truncation };
-}
-
-function cutCodeText(text: string): { body: string; truncation?: TruncationInfo } {
-  const trimmed = text.trimEnd();
-  if (estimateTokens(trimmed) <= READ_TOKEN_LIMIT) return { body: trimmed };
-  const chunks = trimmed.split("\n\n");
-  const units = chunks.length > 1 ? chunks : trimmed.split("\n");
-  const sep = chunks.length > 1 ? "\n\n" : "\n";
-  const kept: string[] = [];
-  let tokens = 0;
-  for (let i = 0; i < units.length; i++) {
-    const unit = units[i] ?? "";
-    const part = i === 0 ? unit : `${sep}${unit}`;
-    tokens += estimateTokens(part);
-    if (kept.length > 0 && tokens > READ_TOKEN_LIMIT) {
-      return { body: kept.join("").trimEnd(), truncation: { kind: "code" } };
-    }
-    kept.push(part);
-  }
-  return { body: kept.join("").trimEnd(), truncation: { kind: "code" } };
 }
 
 function formatEntry(
@@ -77,7 +61,7 @@ function formatEntry(
   truncation?: TruncationInfo,
 ): LoadedSpaceInstruction {
   let content = body;
-  if (truncation?.kind === "blocks") {
+  if (truncation) {
     const shown =
       truncation.first === truncation.last
         ? `paragraph ${truncation.first}`
@@ -85,9 +69,6 @@ function formatEntry(
     const total = truncation.total.toLocaleString("en-US");
     const limit = READ_TOKEN_LIMIT.toLocaleString("en-US");
     content = `${body}\n\n[Showing ${shown} of ${total} (~${limit}-token limit). Read on with read(${address}, in: [${truncation.next}, ${truncation.end}]).]`;
-  } else if (truncation?.kind === "code") {
-    const limit = READ_TOKEN_LIMIT.toLocaleString("en-US");
-    content = `${body}\n\n[Truncated (~${limit}-token limit). Read on with read(${address}).]`;
   }
   const hash = createHash("sha256").update(content).digest("hex");
   return { address, content, hash };
@@ -144,7 +125,7 @@ export function createSpaceInstructionsReader(deps: {
           if (match.kind !== "found") return null;
           const doc = match.node;
           if (doc.fileType !== null) return null;
-          if (doc.filetype !== "source" && doc.filetype !== "markdown") return null;
+          if (doc.filetype !== "markdown") return null;
           return { address: target.address, documentId: doc.id as DocumentId };
         } catch {
           return null;
@@ -182,7 +163,7 @@ export function createSpaceInstructionsReader(deps: {
         try {
           const read = await deps.documentSync.readLiveBlocks(documentId);
           if (!read.ok) return null;
-          const { isCode, blocks } = read.value;
+          const blocks = read.value;
           const rawText = blocks.map((b) => b.body).join("");
           if (blocks.length === 0 || rawText.includes("\0") || rawText.trim().length === 0) {
             if (
@@ -195,9 +176,7 @@ export function createSpaceInstructionsReader(deps: {
             }
             return null;
           }
-          const { body, truncation } = isCode
-            ? cutCodeText(blocks[0]?.body ?? "")
-            : cutParagraphBlocks(blocks);
+          const { body, truncation } = cutParagraphBlocks(blocks);
           if (body.trim().length === 0) return null;
           if (
             !inWrite &&

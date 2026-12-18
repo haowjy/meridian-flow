@@ -116,9 +116,7 @@ export type MarkdownDocumentEngine = {
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
   readLiveBlocks(
     documentId: string,
-  ): Promise<
-    Result<{ isCode: boolean; blocks: readonly { body: string; gap: string }[] }, SyncError>
-  >;
+  ): Promise<Result<readonly { body: string; gap: string }[], SyncError>>;
   readWrittenText(documentId: DocumentId): Promise<string>;
   seedFromMarkdown(
     documentId: string,
@@ -468,29 +466,20 @@ export function createMarkdownDocumentEngine<Tx>(
       const id = documentId as DocumentId;
       const format = await documentFormat(id);
       if (!format.ok) return format;
-      const isCode = format.value.schemaType === "code";
+      if (format.value.schemaType === "code") {
+        return Err({
+          code: "corrupt_state",
+          documentId: id,
+          message: `readLiveBlocks expects a document schema, got ${format.value.filetype}`,
+        });
+      }
       return Ok(
-        await readFormattedRoom(
-          liveRoom(id),
-          isCode ? format.value.filetype : null,
-          async (doc) => {
-            const blocks = blocksOf(doc);
-            if (isEmptyDocument(blocks)) return { isCode, blocks: [] };
-            if (isCode) {
-              return {
-                isCode: true,
-                blocks: [{ body: blocks[0]?.textContent ?? "", gap: "" }],
-              };
-            }
-            const links = await spelling(id, blocks, LIVE_VIEW);
-            return {
-              isCode: false,
-              blocks: deps.codec
-                .serializeBlocks(blocks, links)
-                .map(({ body, gap }) => ({ body, gap })),
-            };
-          },
-        ),
+        await readFormattedRoom(liveRoom(id), null, async (doc) => {
+          const blocks = blocksOf(doc);
+          if (isEmptyDocument(blocks)) return [];
+          const links = await spelling(id, blocks, LIVE_VIEW);
+          return deps.codec.serializeBlocks(blocks, links).map(({ body, gap }) => ({ body, gap }));
+        }),
       );
     },
 

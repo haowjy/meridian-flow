@@ -197,9 +197,7 @@ export type MarkdownDocumentStore = LinkBinder & {
   /** Live blocks serialized with the same block numbering the read tool uses. */
   readLiveBlocks(
     documentId: string,
-  ): Promise<
-    Result<{ isCode: boolean; blocks: readonly { body: string; gap: string }[] }, SyncError>
-  >;
+  ): Promise<Result<readonly { body: string; gap: string }[], SyncError>>;
   /** Reads a Live room with the destinations spelled as written. */
   readWrittenText(documentId: DocumentId): Promise<string>;
   hasBufferedLiveWrites(documentId: DocumentId): boolean;

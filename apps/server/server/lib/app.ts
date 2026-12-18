@@ -1,4 +1,6 @@
+import { convertLegacySourceAgentsMd } from "../domains/context/index.js";
 import { createImportObjectSweeper } from "../domains/import/index.js";
+import { emitEvent } from "../domains/observability/index.js";
 import { listenForThreadEvents } from "../domains/threads/adapters/drizzle/event-relay.js";
 import { type AppServices, createProductionApp } from "./compose.js";
 import { getDb } from "./db.js";
@@ -61,6 +63,21 @@ async function createAppServices(): Promise<AppServices> {
     acquire(listenForFileAccessChanges, unlisten),
     acquire(listenForTreeChanges, unlisten),
   ]);
+  assertAppRunning();
+
+  const convertedAgentsMd = await convertLegacySourceAgentsMd({
+    db,
+    tree: app.treeLists,
+    documentSync: app.documentSync,
+  });
+  if (convertedAgentsMd > 0) {
+    emitEvent(eventSink, {
+      level: "info",
+      source: "plugins.startup",
+      name: "legacy_agents_md.converted",
+      payload: { count: convertedAgentsMd },
+    });
+  }
   assertAppRunning();
 
   const scheduler = startRecoveryScheduler(
