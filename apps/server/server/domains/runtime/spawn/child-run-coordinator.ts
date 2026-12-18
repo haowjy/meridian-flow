@@ -1,4 +1,4 @@
-import type { DraftId, ProjectId } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import {
@@ -368,22 +368,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     });
   }
 
-  async function prepare(
-    request: ChildRunRequest,
-    background: boolean,
-  ): Promise<PreparedChild | ChildRunResult> {
-    if (request.kind === "spawn") return prepareSpawn(request, background);
-
-    const authorized = await authorizeThreadMessage({
-      callerThread: request.parentThread,
-      targetRef: request.ref,
-      mode: background ? "background" : "foreground",
-      threads: deps.repos.threads,
-    });
-    if (!authorized.ok) return { status: "error", error: authorized.error };
-    return prepareForegroundMessage(request, authorized.target);
-  }
-
   function invocationCorrelation(
     request: ChildRunRequest,
     background: boolean,
@@ -444,19 +428,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
   }
 
   async function sendBackgroundMessage(
-    request: {
-      kind: "message";
-    } & ThreadMessageChildInput,
+    request: ThreadMessageChildInput,
+    target: Thread,
+    warnings: string[],
   ): Promise<SpawnResult> {
-    const authorized = await authorizeThreadMessage({
-      callerThread: request.parentThread,
-      targetRef: request.ref,
-      mode: "background",
-      threads: deps.repos.threads,
-    });
-    if (!authorized.ok) return { status: "error", error: authorized.error };
-
-    const target = authorized.target;
     const notifiesCaller =
       target.kind === "subagent" && target.parentThreadId === request.parentThread.id;
     const parentTurn = await deps.repos.turns.findById(request.parentTurnId);
@@ -495,6 +470,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         : target.kind;
     return {
       status: "background",
+      ...(warnings.length ? { warnings } : {}),
       handle: target.ref ?? "",
       threadId: target.id,
       agentSlug,
@@ -504,17 +480,43 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
   }
 
   async function runChild(
-    request: ChildRunRequest,
+    requested: ChildRunRequest,
     options: ChildRunOptions,
   ): Promise<ChildRunResult> {
     const background = options.mode === "background";
-    if (request.kind === "message" && background) {
-      return sendBackgroundMessage(request);
+    let request = requested;
+    let preparing: () => Promise<PreparedChild | ChildRunResult>;
+    if (request.kind === "message") {
+      const authorized = await authorizeThreadMessage({
+        callerThread: request.parentThread,
+        targetRef: request.ref,
+        mode: options.mode,
+        threads: deps.repos.threads,
+      });
+      if (!authorized.ok) return { status: "error", error: authorized.error };
+      const target = authorized.target;
+      if (background) return sendBackgroundMessage(request, target, []);
+      request = {
+        ...request,
+        reportCorrelation: {
+          callerThreadId: request.parentThread.id,
+          callerTurnId: request.parentTurnId,
+          toolCallId: request.toolCallId,
+          cardBlockId: null,
+          origin: "message",
+          deliveryMode: "direct",
+        },
+      };
+      const message = request;
+      preparing = () => prepareForegroundMessage(message, target);
+    } else {
+      const spawn = request;
+      preparing = () => prepareSpawn(spawn, background);
     }
 
     const correlation = invocationCorrelation(request, background);
 
-    const prepared = await prepare(request, background).catch((error: unknown) => {
+    const prepared = await preparing().catch((error: unknown) => {
       if (error instanceof WakeRefusedError) return stoppedResult(error.refusal, null);
       throw error;
     });
