@@ -217,7 +217,7 @@ export function createWorkContextReader(deps: {
   listSpaceMounts?: (input: {
     spaceId: ProjectId;
     userId: UserId;
-  }) => Promise<readonly { alias: string; mode: "read" | "edit"; targetSpaceId?: ProjectId }[]>;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit"; targetSpaceId: ProjectId }[]>;
   readInstructions?: (input: {
     spaceId: ProjectId;
     mounts: readonly { alias: string; targetSpaceId: ProjectId }[];
@@ -236,26 +236,23 @@ export function createWorkContextReader(deps: {
     return { thread, work, current: { projectId: thread.projectId, execution } };
   }
 
-  function loadInstructions(
-    spaceId: ProjectId,
-    attachedSpaces: readonly { alias: string; mode: "read" | "edit"; targetSpaceId?: ProjectId }[],
-  ) {
-    if (!deps.readInstructions) return Promise.resolve(undefined);
-    const mounts = attachedSpaces.filter(
-      (mount): mount is { alias: string; mode: "read" | "edit"; targetSpaceId: ProjectId } =>
-        mount.targetSpaceId !== undefined,
-    );
-    return deps.readInstructions({ spaceId, mounts });
+  async function loadSpaces(thread: { projectId: ProjectId; userId: UserId }) {
+    const attachedSpaces =
+      (await deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [];
+    const instructions = await deps.readInstructions?.({
+      spaceId: thread.projectId,
+      mounts: attachedSpaces,
+    });
+    return { attachedSpaces, instructions };
   }
 
   return {
     async readBinding(threadId, workBinding) {
       const { thread, work, current } = await loadThreadAndWork(threadId, workBinding);
-      const [attachedSpaces, workDrafts] = await Promise.all([
-        deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId }) ?? [],
+      const [{ attachedSpaces, instructions }, workDrafts] = await Promise.all([
+        loadSpaces(thread),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
-      const instructions = await loadInstructions(thread.projectId, attachedSpaces);
       const matchedDraft = current.execution.draftId
         ? workDrafts?.find((draft) => draft.id === current.execution.draftId)
         : undefined;
@@ -278,16 +275,13 @@ export function createWorkContextReader(deps: {
         loadThreadAndWork(input.threadId, input.workBinding),
         deps.topPrimaryChats.resolveTopPrimaryChat(input.threadId),
       ]);
-      const [root, attachedSpaces, workDrafts] = await Promise.all([
+      const [root, { attachedSpaces, instructions }, workDrafts] = await Promise.all([
         work.handle
           ? Promise.resolve(null)
           : deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
-        deps.listSpaceMounts
-          ? deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
-          : Promise.resolve([]),
+        loadSpaces(thread),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
-      const instructions = await loadInstructions(thread.projectId, attachedSpaces);
       return renderWorkspaceText({
         current: work,
         workDrafts,
