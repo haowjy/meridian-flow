@@ -20,7 +20,7 @@ const HEX_PREFIX_PATTERN = /^[0-9a-f]{4,32}$/;
 export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   name: "space",
   description:
-    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "a3f2:c14"). Call space(command: "open") before using other Space tools; it also returns the guide for working in that Space. Open each Space you work in: every open gives that Space its own chat handle.',
+    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "chat-1482"). Call space(command: "open") before using other Space tools; it also returns the guide for working in that Space. Open each Space you work in: every open gives that Space its own chat handle.',
   inputSchema: {
     type: "object",
     properties: {
@@ -53,17 +53,16 @@ function compactSpaceId(id: string): string {
   return id.replace(/-/g, "").toLowerCase();
 }
 
+const CHAT_HANDLE_PATTERN = /^@?chat-0*(\d+)$/i;
+
 /**
- * Normalizes a chat handle as the model typed it (`A3F2:@c14` → `a3f2:c14`), or null when it isn't
- * one. A handle is only ever looked up whole, against the handle its chat was issued.
+ * Normalizes a chat handle as the model typed it (`Chat-1482` → `chat-1482`), or null when it isn't
+ * one. Only `chat-<n>` is a handle: the retired `<space prefix>:cN` form never parses, so no address
+ * issued before handles came from one sequence can reach a chat.
  */
 export function parseChatHandle(value: string): string | null {
-  const parts = value.trim().split(":");
-  if (parts.length !== 2) return null;
-  const prefix = compactSpaceId((parts[0] as string).trim());
-  const ref = (parts[1] as string).trim().replace(/^@/, "");
-  if (!HEX_PREFIX_PATTERN.test(prefix) || ref.length === 0) return null;
-  return `${prefix}:${ref}`;
+  const match = CHAT_HANDLE_PATTERN.exec(value.trim());
+  return match ? `chat-${match[1]}` : null;
 }
 
 /**
@@ -178,7 +177,6 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     | {
         ok: true;
         project: { id: ProjectId; name: string; role: string };
-        allProjectIds: string[];
       }
     | { ok: false; message: string }
   > {
@@ -190,7 +188,6 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         return {
           ok: true,
           project: { id: byId.id as ProjectId, name: byId.name, role: byId.role },
-          allProjectIds,
         };
       const exactNameMatches = all.filter((project) => project.name === spaceArg);
       if (exactNameMatches.length === 1 && exactNameMatches[0]) {
@@ -198,7 +195,6 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         return {
           ok: true,
           project: { id: match.id as ProjectId, name: match.name, role: match.role },
-          allProjectIds,
         };
       }
       if (exactNameMatches.length > 1) {
@@ -216,7 +212,6 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
           return {
             ok: true,
             project: { id: byPrefix.id as ProjectId, name: byPrefix.name, role: byPrefix.role },
-            allProjectIds,
           };
         }
       }
@@ -237,7 +232,6 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
       return {
         ok: true,
         project: { id: only.id as ProjectId, name: only.name, role: only.role },
-        allProjectIds,
       };
     }
     if (visible.length === 0) {
@@ -264,33 +258,17 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     return { ok: true, thread };
   }
 
-  /**
-   * The shortest Space prefix `space list` shows, lengthened past any handle this user's chats were
-   * already issued: a Space can share a prefix with one the user has since left.
-   */
-  async function issueHandle(thread: Thread, allProjectIds: readonly string[]): Promise<string> {
-    const space = compactSpaceId(thread.projectId);
-    for (
-      let len = spaceShortId(thread.projectId, allProjectIds).length;
-      len <= space.length;
-      len++
-    ) {
-      const handle = `${space.slice(0, len)}:${thread.ref}`;
-      if (await deps.threadRepos.threads.claimConnectedAppHandle(thread.id, handle)) return handle;
-    }
-    throw new Error(`No free connected-app chat handle for ${thread.id}`);
-  }
-
   async function createSessionThread(
     userId: UserId,
     projectId: ProjectId,
     clientLabel: string,
     title: string | undefined,
     agent: ChatAgent | null,
-  ): Promise<Thread> {
+  ): Promise<{ thread: Thread; handle: string }> {
     const trimmedTitle = title?.trim();
     const resolvedTitle = trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : clientLabel;
-    return createThreadForProject(
+    const handle = await deps.threadRepos.threads.issueConnectedAppHandle();
+    const thread = await createThreadForProject(
       {
         projects: deps.projects,
         workRepo: deps.workRepo,
@@ -308,12 +286,11 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         agentSelection: agent?.selection ?? null,
         overrides: NO_OVERRIDES,
         metadata: {
-          [CONNECTED_APP_METADATA_KEY]: {
-            clientLabel,
-          },
+          [CONNECTED_APP_METADATA_KEY]: { clientLabel, handle },
         },
       },
     );
+    return { thread, handle };
   }
 
   async function handleSpaceToolCall(
@@ -371,9 +348,9 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         if (!found.ok) return { content: [{ type: "text", text: found.message }], isError: true };
         agent = found.agent;
       }
-      let thread: Thread;
+      let opened: { thread: Thread; handle: string };
       try {
-        thread = await createSessionThread(
+        opened = await createSessionThread(
           auth.userId,
           projectId,
           auth.clientLabel,
@@ -394,10 +371,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         }
         throw error;
       }
-      if (!thread.ref) {
-        throw new Error(`MCP session thread missing ref: ${thread.id}`);
-      }
-      const chat = await issueHandle(thread, resolvedSpace.allProjectIds);
+      const { thread, handle: chat } = opened;
       const connectedAppTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
         surface: "connectedApp",

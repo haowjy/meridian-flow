@@ -12,7 +12,7 @@ import type {
 import { NO_OVERRIDES, type Thread } from "@meridian/contracts/threads";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import * as schema from "@meridian/database/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createNoopEventSink } from "../../domains/observability/index.js";
 import { createWork } from "../../domains/projects/index.js";
@@ -30,12 +30,14 @@ const db = useCommittedThreadDatabase();
 const UNKNOWN_CHAT_ERROR =
   'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.';
 
-function chatRef(chatHandle: string): string {
-  const parts = chatHandle.split(":");
-  if (parts.length !== 2 || !parts[1]) {
-    throw new Error(`Expected "<prefix>:<ref>" chat handle, got: ${chatHandle}`);
-  }
-  return parts[1];
+/** The in-Space ref (`cN`) of the chat a handle was issued for. */
+async function chatRef(chatHandle: string): Promise<string> {
+  const [row] = await db
+    .select({ ref: schema.threads.ref })
+    .from(schema.threads)
+    .where(sql`${schema.threads.metadata}->'mcpChangeLog'->>'handle' = ${chatHandle}`);
+  if (!row?.ref) throw new Error(`No chat was issued handle ${chatHandle}`);
+  return row.ref;
 }
 
 function spacePrefix(projectId: string, len = 4): string {
@@ -288,7 +290,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
 
     const mcpThread = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(chat),
+      await chatRef(chat),
     );
     expect(mcpThread).not.toBeNull();
     expect(mcpThread?.turnCount).toBe(0);
@@ -404,12 +406,14 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const missingRes = await callMcpTool(app, userId, "ls", {});
     expect(missingRes.isError).toBe(true);
     expect(missingRes.text).toBe(
-      'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "a3f2:c14"), then pass it in the `chat` argument.',
+      'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "chat-1482"), then pass it in the `chat` argument.',
     );
 
     // Malformed chat handles return teaching error
     for (const badChat of [
       "c999",
+      "chat-",
+      "chat-1x",
       "abc:c1",
       "zzzz:c1",
       `${spacePrefix(projectId)}:`,
@@ -452,20 +456,22 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     };
     expect(openA.session).toBeUndefined();
     expect(openB.session).toBeUndefined();
-    expect(openA.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
-    expect(openB.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
+    expect(openA.chat).toMatch(/^chat-\d+$/);
+    expect(openB.chat).toMatch(/^chat-\d+$/);
     expect(openA.chat).not.toBe(openB.chat);
     expect(openA.workspace).toContain("Write target: Auto-apply");
 
-    // A leading "@" on the ref resolves; a handle that isn't the one issued doesn't.
-    const [prefixA, refA] = openA.chat.split(":") as [string, string];
-    const atPrefixRes = await callMcpTool(app, userId, "ls", {
-      chat: `${prefixA}:@${refA}`,
+    // Case and a leading "@" are forgiven; the chat's in-Space ref is not a handle.
+    const atRes = await callMcpTool(app, userId, "ls", {
+      chat: `@${openA.chat.toUpperCase()}`,
       space: "ignored-legacy-space-arg",
     });
-    expect(atPrefixRes.isError).toBe(false);
-    const fullUuidRes = await callMcpTool(app, userId, "ls", { chat: `${projectId}:${refA}` });
-    expect(fullUuidRes.text).toBe(UNKNOWN_CHAT_ERROR);
+    expect(atRes.isError).toBe(false);
+    const refA = await chatRef(openA.chat);
+    for (const notHandle of [refA, `${projectId}:${refA}`, `${spacePrefix(projectId)}:${refA}`])
+      expect((await callMcpTool(app, userId, "ls", { chat: notHandle })).text).toBe(
+        UNKNOWN_CHAT_ERROR,
+      );
 
     // Mutate Session A: switch Work and write into a draft
     expect(
@@ -497,18 +503,18 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
 
     const threadA = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(openA.chat),
+      await chatRef(openA.chat),
     );
     const threadB = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(openB.chat),
+      await chatRef(openB.chat),
     );
     expect(threadA).not.toBeNull();
     expect(threadB).not.toBeNull();
     expect(threadA!.id).not.toBe(threadB!.id);
   });
 
-  it("3. binds each handle to the chat it was issued for, uses spaceShortId everywhere, and returns 403 for Viewers", async () => {
+  it("3. issues every chat a handle no chat had before, refuses the retired form, keeps short Space ids, and returns 403 for Viewers", async () => {
     const userId = randomUUID() as UserId;
     await db.insert(schema.users).values(conformanceUserValues(userId, `ext-${userId}`));
 
@@ -534,13 +540,14 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "a3f2" });
     expect(openedA.isError).toBe(false);
     const parsedOpenA = JSON.parse(openedA.first) as { chat: string; space: string };
-    expect(parsedOpenA.chat).toBe("a3f2:c1");
+    expect(parsedOpenA.chat).toMatch(/^chat-\d+$/);
     expect(parsedOpenA.space).toBe("Space A");
 
     const openedB = await callMcpTool(app, userId, "space", { command: "open", space: "Space B" });
     expect(openedB.isError).toBe(false);
     const parsedOpenB = JSON.parse(openedB.first) as { chat: string; space: string };
-    expect(parsedOpenB.chat).toBe("9d01:c1");
+    expect(parsedOpenB.chat).toMatch(/^chat-\d+$/);
+    expect(parsedOpenB.chat).not.toBe(parsedOpenA.chat);
     expect(parsedOpenB.space).toBe("Space B");
 
     expect(
@@ -591,53 +598,70 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       { id: "a3f29", name: "Space C", role: "owner" },
     ]);
 
-    // Future mints for both Space A and Space C use 5 chars
-    const openedA2 = await callMcpTool(app, userId, "space", { command: "open", space: "a3f21" });
-    expect(openedA2.isError).toBe(false);
-    expect((JSON.parse(openedA2.first) as { chat: string }).chat).toBe("a3f21:c2");
-
-    const openedC = await callMcpTool(app, userId, "space", { command: "open", space: "Space C" });
-    expect(openedC.isError).toBe(false);
-    const { chat: chatC } = JSON.parse(openedC.first) as { chat: string };
-    expect(chatC).toBe("a3f29:c1");
-
-    // A handle names the chat it was issued for: "a3f2:c1" still reaches Space A's chat after
-    // Space C took the prefix, and once that chat is trashed it is refused, never C's "c1".
-    const lsOldPrefix = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
-    expect(lsOldPrefix.isError).toBe(false);
-    expect(lsOldPrefix.text).toContain("OnlyInA");
-    expect((await callMcpTool(app, userId, "ls", { chat: "a3f21:c1" })).text).toBe(
-      UNKNOWN_CHAT_ERROR,
+    // Simultaneous opens each get their own handle, never a collision.
+    const simultaneous = await Promise.all(
+      ["a3f21", "a3f29", "a3f21", "a3f29"].map(async (space) => {
+        const opened = await callMcpTool(app, userId, "space", { command: "open", space });
+        expect(opened.isError).toBe(false);
+        return (JSON.parse(opened.first) as { chat: string }).chat;
+      }),
     );
+    expect(new Set([parsedOpenA.chat, parsedOpenB.chat, ...simultaneous]).size).toBe(6);
+    const openedC = await callMcpTool(app, userId, "space", { command: "open", space: "Space C" });
+    const { chat: chatC } = JSON.parse(openedC.first) as { chat: string };
+
+    // The retired "<space prefix>:cN" form never resolves, even where a chat recorded it, so an
+    // address issued before handles came from one sequence can't reach Space C's chats.
     const threadA1 = await app.threadRepos.threads.findReadableByRef(
       { projectId: spaceAId, userId },
       "c1",
     );
     await db
       .update(schema.threads)
-      .set({ deletedAt: new Date() })
+      .set({
+        metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,handle}', '"a3f2:c1"')`,
+      })
       .where(eq(schema.threads.id, threadA1!.id));
-    const stale = await callMcpTool(app, userId, "write", {
-      chat: "a3f2:c1",
-      path: "StaleWrite",
-      content: "must not land in C",
-    });
-    expect(stale.isError).toBe(true);
-    expect(stale.text).toBe(UNKNOWN_CHAT_ERROR);
+    for (const retired of ["a3f2:c1", "a3f29:c1", spaceCId]) {
+      const stale = await callMcpTool(app, userId, "write", {
+        chat: retired,
+        path: "StaleWrite",
+        content: "must not land anywhere",
+      });
+      expect(stale.isError).toBe(true);
+      expect(stale.text).toBe(UNKNOWN_CHAT_ERROR);
+    }
     const lsC = await callMcpTool(app, userId, "ls", { chat: chatC });
     expect(lsC.isError).toBe(false);
     expect(lsC.text).not.toContain("StaleWrite");
 
-    // Joining an older Space that shares B's prefix must not break B's existing handle.
+    // A trashed chat's handle is refused, and no later chat is ever issued it.
+    await db
+      .update(schema.threads)
+      .set({ deletedAt: new Date() })
+      .where(
+        eq(
+          schema.threads.id,
+          (await app.threadRepos.threads.findConnectedAppChat(userId, parsedOpenB.chat))!.id,
+        ),
+      );
+    expect((await callMcpTool(app, userId, "ls", { chat: parsedOpenB.chat })).text).toBe(
+      UNKNOWN_CHAT_ERROR,
+    );
+    const reopenedB = await callMcpTool(app, userId, "space", {
+      command: "open",
+      space: "Space B",
+    });
+    expect((JSON.parse(reopenedB.first) as { chat: string }).chat).not.toBe(parsedOpenB.chat);
+
+    // Joining an older Space that shares a prefix with another leaves existing handles alone.
     const spaceDId = "9d01f000-0000-4000-8000-000000000004" as ProjectId;
     await app.projectRepo.create({ id: spaceDId, userId, title: "Space D" });
     await db
       .update(schema.projects)
       .set({ createdAt: new Date(0) })
       .where(eq(schema.projects.id, spaceDId));
-    const lsBAfterOlderJoin = await callMcpTool(app, userId, "ls", { chat: parsedOpenB.chat });
-    expect(lsBAfterOlderJoin.isError).toBe(false);
-    expect(lsBAfterOlderJoin.text).toContain("OnlyInB");
+    expect((await callMcpTool(app, userId, "ls", { chat: chatC })).isError).toBe(false);
 
     // Viewer calling space(command: "open") receives clean 403 tool error
     const viewerId = randomUUID() as UserId;
@@ -663,7 +687,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
 
     const firstThread = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(firstChat),
+      await chatRef(firstChat),
     );
     expect(firstThread).not.toBeNull();
 
@@ -685,7 +709,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(secondChat).not.toBe(firstChat);
     const secondThread = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(secondChat),
+      await chatRef(secondChat),
     );
     expect(secondThread).not.toBeNull();
     expect(secondThread!.id).not.toBe(firstThread!.id);
@@ -702,7 +726,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(restoredCall.isError).toBe(false);
     const foundFirst = await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(firstChat),
+      await chatRef(firstChat),
     );
     expect(foundFirst?.id).toBe(firstThread!.id);
   });
@@ -812,7 +836,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       .forDocument(
         (await app.threadRepos.threads.findReadableByRef(
           { projectId, userId },
-          chatRef(openA.chat),
+          await chatRef(openA.chat),
         ))!.id,
         chapterDocId!,
       );
@@ -838,12 +862,12 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       edits: [{ oldText: "Paragraph one opening.", newText: "Paragraph one rewritten." }],
     });
     expect(editA2.isError).toBe(false);
-    expect(editA2.text).toContain(`agent (${chatRef(openB.chat)}) changed 4`);
+    expect(editA2.text).toContain(`agent (${await chatRef(openB.chat)}) changed 4`);
 
     // Per-room 64-row cap: insert 70 rows for docA and 2 rows for docB on one MCP thread -> docB is not starved
     const threadA = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(openA.chat),
+      await chatRef(openA.chat),
     ))!;
     const docAId = randomUUID() as DocumentId;
     const docBId = randomUUID() as DocumentId;
@@ -924,7 +948,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
 
     const mcpThread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(chat),
+      await chatRef(chat),
     ))!;
     const nodes = await db
       .select({ documentId: schema.documents.id, name: schema.treeNodes.name })
@@ -1008,7 +1032,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // Thread's draftId is set to Draft 1 before the call returned
     const thread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(chat),
+      await chatRef(chat),
     ))!;
     expect(thread.draftId).not.toBeNull();
 
@@ -1039,7 +1063,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     ) as { chat: string };
     const thread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(chat),
+      await chatRef(chat),
     ))!;
     await app.threadRepos.threadWorks.setPlacement(thread.id, projectId, { workId: work.id });
 
@@ -1090,7 +1114,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     });
     const thread = (await app.threadRepos.threads.findReadableByRef(
       { projectId, userId },
-      chatRef(chat),
+      await chatRef(chat),
     ))!;
 
     // Baseline read: no <system_update>

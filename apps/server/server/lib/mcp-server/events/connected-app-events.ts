@@ -14,7 +14,7 @@ import type { ClientWaker } from "../../../domains/runtime/index.js";
 import type { ThreadRepository } from "../../../domains/threads/ports/index.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { Authorized } from "../auth.js";
-import { findChatByHandle } from "../space-handles.js";
+import { findChatByHandle, parseChatHandle } from "../space-handles.js";
 import {
   chatArguments,
   INBOX_EVENT_NAME,
@@ -96,14 +96,14 @@ export function createConnectedAppEvents(deps: {
   });
 
   async function resolved(auth: ConnectedAppAuth, chat: unknown) {
-    const handle = typeof chat === "string" ? chat.trim() : "";
-    if (!handle)
+    if (typeof chat !== "string" || !chat.trim())
       throw new ProtocolError(
         -32602,
         'arguments takes one field, chat: the handle from space(command: "open").',
       );
-    const thread = await findChatByHandle(deps.threads, auth.userId, handle);
-    if (!thread)
+    const handle = parseChatHandle(chat);
+    const thread = handle && (await deps.threads.findConnectedAppChat(auth.userId, handle));
+    if (!handle || !thread)
       throw new ProtocolError(
         -32602,
         'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.',

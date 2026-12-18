@@ -228,7 +228,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           content: [
             {
               type: "text",
-              text: 'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "a3f2:c14"), then pass it in the `chat` argument.',
+              text: 'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "chat-1482"), then pass it in the `chat` argument.',
             },
           ],
           isError: true,

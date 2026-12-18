@@ -1,3 +1,4 @@
+CREATE SEQUENCE "public"."connected_app_chat_handle" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
 CREATE TABLE "mcp_event_subscriptions" (
 	"id" text PRIMARY KEY NOT NULL,
 	"connected_app_id" uuid NOT NULL,
@@ -9,10 +10,10 @@ CREATE TABLE "mcp_event_subscriptions" (
 	"secret_ciphertext" text NOT NULL,
 	"refresh_before" timestamp with time zone NOT NULL,
 	"notified_seq" bigint DEFAULT 0 NOT NULL,
-	"failed_attempts" integer DEFAULT 0 NOT NULL,
+	"attempt_seq" bigint,
+	"attempts" integer DEFAULT 0 NOT NULL,
 	"next_attempt_at" timestamp with time zone,
 	"claim_token" uuid,
-	"claimed_until" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

@@ -170,13 +170,13 @@ export const mcpEventSubscriptions = pgTable(
     secretCiphertext: text("secret_ciphertext").notNull(),
     refreshBefore: timestamp("refresh_before", { withTimezone: true }).notNull(),
     notifiedSeq: bigint("notified_seq", { mode: "number" }).notNull().default(0),
-    /** Failed POSTs of the item just past `notified_seq`. */
-    failedAttempts: integer("failed_attempts").notNull().default(0),
-    /** When delivery is next due; null while nothing waits past the watermark. */
+    /** The inbox message whose attempts `attempts` counts. */
+    attemptSeq: bigint("attempt_seq", { mode: "number" }),
+    attempts: integer("attempts").notNull().default(0),
+    /** When the next attempt may be claimed; null while nothing waits past the watermark. */
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
-    /** The lease of the one process delivering: its token, held until the database's `now()` passes. */
+    /** Fresh on every claim; every write after a claim names it. */
     claimToken: uuid("claim_token"),
-    claimedUntil: timestamp("claimed_until", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
