@@ -8,6 +8,7 @@ export type EnsureAssistantTurnOptions = {
   prevTurnId?: string | null;
   draftId?: Turn["draftId"];
   retryOf?: string;
+  runnerKind?: string;
 };
 
 export type TurnStatusPatch = Partial<
@@ -47,6 +48,7 @@ export function createAssistantTurn(
     role: "assistant",
     origin: "assistant",
     draftId: opts?.draftId ?? null,
+    ...(opts?.runnerKind !== undefined ? { runnerKind: opts.runnerKind } : {}),
     status: "streaming",
     promptBakeId: null,
     finishReason: null,

@@ -172,6 +172,7 @@ export function createOrchestratorEventProjector() {
             rawEvent: {
               draftId: event.turn.draftId,
               ...(retryOf !== null ? { retryOf } : {}),
+              ...(event.turn.runnerKind ? { runnerKind: event.turn.runnerKind } : {}),
             } satisfies RunStartedMeta,
           }),
         ];
