@@ -1,9 +1,8 @@
 import { parseTokenKey } from "../domains/mcp/index.js";
 
-export const DEV_SECRETS_SEALING_KEY = Buffer.alloc(
-  32,
-  "meridian-dev-secrets-sealing-key",
-).toString("base64");
+export const DEV_SECRETS_SEALING_KEY = Buffer.alloc(32, "meridian-dev-mcp-token-key").toString(
+  "base64",
+);
 
 export function resolveSecretsSealingKey(environment: NodeJS.ProcessEnv): Buffer {
   const raw = environment.SECRETS_SEALING_KEY?.trim();
