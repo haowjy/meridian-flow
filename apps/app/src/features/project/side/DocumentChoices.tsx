@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import type { ProjectContextTreeScheme, TreeListRef } from "@meridian/contracts/protocol";
 import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Lane } from "@/client/project-shell/main-tabs";
@@ -11,12 +11,12 @@ import { useRecentDocuments } from "@/client/query/useRecentDocuments";
 import { type AccountRecentItem, readableRecentPath } from "@/client/recents";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow, ListRowField } from "@/components/ui/list-row";
+import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 import { SearchField } from "@/components/ui/search-field";
 import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { twinSuffix } from "@/core/project-tree/tree-view";
+import { type TreeFile, twinSuffix } from "@/core/project-tree/tree-view";
 import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,6 @@ import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace } from "../context/context-schemes";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
-import { EntryNameField } from "../context/EntryNameField";
 import { type DragEntry, entryKey, LIVE_VIEW } from "../context/entry-drag/entry";
 import {
   EntrySelectionProvider,
@@ -35,13 +34,13 @@ import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { ProjectMenuFolder } from "../context/use-project-menu-source";
-import { useRenameEntryForm } from "../context/use-rename-entry-form";
 import { projectAddressHref } from "../routing/project-address";
 import {
   BrowseColumnBar,
   BrowseColumnButton,
   type ColumnSort,
   compareBrowseNames,
+  EntryRenameRow,
   SideExplorerBreadcrumbs,
   SideExplorerHeader,
   SideExplorerList,
@@ -54,6 +53,7 @@ const RECENT_LIMIT = 8;
 const FIND_LIMIT = 24;
 const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
 const RECENT_ACTIONS: readonly EntryAction[] = ["rename", "move", "delete"];
+const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
 const NONE: readonly EntryAction[] = [];
 
 type RecentSort = ColumnSort<"opened" | "name">;
@@ -171,6 +171,12 @@ export function DocumentChoices({
       return opened !== 0 ? sign * opened : byName;
     });
   }
+  const recentFile = (item: AccountRecentItem) => {
+    const scheme = item.address.kind === "document" ? item.address.scheme : null;
+    const tree = scheme === "space" || scheme === "home" ? trees[scheme].tree : undefined;
+    const file = tree?.findDocument(item.documentId);
+    return file && tree ? { file, list: tree.list } : null;
+  };
   const row = (
     documentId: string,
     name: string,
@@ -301,6 +307,7 @@ export function DocumentChoices({
                     projectId={project?.id}
                     linkable={recentLinks}
                     showColumns={showColumns}
+                    treeFile={recentFile(item)}
                     onChoose={choose}
                     onDelete={deleteEntries}
                   />
@@ -468,6 +475,7 @@ function RecentChoiceRow({
   projectId,
   linkable,
   showColumns = false,
+  treeFile,
   onChoose,
   onDelete,
 }: {
@@ -477,6 +485,7 @@ function RecentChoiceRow({
   projectId: string | undefined;
   linkable: boolean;
   showColumns?: boolean;
+  treeFile: { file: TreeFile; list: TreeListRef | undefined } | null;
   onChoose: (documentId: string) => void;
   onDelete: (entries: readonly DragEntry[]) => void;
 }) {
@@ -495,7 +504,8 @@ function RecentChoiceRow({
     draggable: address !== null,
     source: "reference",
   });
-  const actions = address && address.scheme !== "scratch" ? RECENT_ACTIONS : NONE;
+  const actions =
+    address && address.scheme !== "scratch" ? (treeFile ? RECENT_ACTIONS : MOVE_DELETE) : NONE;
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState<{
     action: "move" | "copy";
@@ -508,15 +518,20 @@ function RecentChoiceRow({
       setPicking({ action, rows: selection ?? [entry] });
   });
   const Icon = fileKindIcon(item.name);
-  if (renaming && projectId) {
+  if (renaming && projectId && treeFile) {
     return (
       <li>
-        <RecentRenameRow
-          projectId={projectId}
-          entryId={item.documentId}
-          currentName={item.name}
+        <EntryRenameRow
+          options={{
+            projectId,
+            entryId: treeFile.file.entryId,
+            currentName: treeFile.file.name,
+            row: treeFile.file,
+            kind: "file",
+            list: treeFile.list,
+            onDone: () => setRenaming(false),
+          }}
           icon={Icon}
-          onDone={() => setRenaming(false)}
         />
       </li>
     );
@@ -582,32 +597,5 @@ function RecentChoiceRow({
         listRow
       )}
     </li>
-  );
-}
-
-function RecentRenameRow({
-  projectId,
-  entryId,
-  currentName,
-  icon,
-  onDone,
-}: {
-  projectId: string;
-  entryId: string;
-  currentName: string;
-  icon: ReturnType<typeof fileKindIcon>;
-  onDone: () => void;
-}) {
-  const form = useRenameEntryForm({
-    projectId,
-    entryId,
-    currentName,
-    kind: "file",
-    onDone,
-  });
-  return (
-    <ListRowField icon={icon}>
-      <EntryNameField form={form} label={t`Rename`} />
-    </ListRowField>
   );
 }

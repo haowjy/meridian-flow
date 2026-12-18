@@ -38,12 +38,19 @@ export function ProjectLibrary() {
   const accountId = useAccountId();
   const wideOpen = useYourFilesOpen(accountId);
   const narrow = useNarrowViewport();
-  const [narrowOpen, setNarrowOpen] = useState(false);
+  const [visitOpen, setVisitOpen] = useState<boolean | null>(null);
+  const [seenNarrow, setSeenNarrow] = useState(narrow);
   // Narrow screens open on the library first; wide screens remember whether the panel was open.
-  const yourFilesOpen = narrow === null ? false : narrow ? narrowOpen : wideOpen;
+  const defaultOpen = narrow === null ? false : !narrow && wideOpen;
+  // Resizing or rotating across the breakpoint keeps whatever the writer was looking at.
+  if (narrow !== seenNarrow) {
+    setSeenNarrow(narrow);
+    if (seenNarrow !== null && visitOpen === null) setVisitOpen(!seenNarrow && wideOpen);
+  }
+  const yourFilesOpen = visitOpen ?? defaultOpen;
   const setYourFilesOpen = (open: boolean) => {
-    if (narrow) setNarrowOpen(open);
-    else writeYourFilesOpen(accountId, open);
+    setVisitOpen(open);
+    if (narrow === false) writeYourFilesOpen(accountId, open);
   };
   // Personal Space is the writer's own shelf, shown as Your files, never as a Space.
   const personalSpace =

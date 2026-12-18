@@ -629,7 +629,7 @@ function BrowseEntryRow({
 
   if (interaction.renaming) {
     return (
-      <BrowseRenameRow
+      <EntryRenameRow
         options={{ ...interaction.rename, list: located.tree.list }}
         icon={node.icon}
       />
@@ -666,7 +666,7 @@ function BrowseEntryRow({
   );
 }
 
-function BrowseRenameRow({
+export function EntryRenameRow({
   options,
   icon,
 }: {
