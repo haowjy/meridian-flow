@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { type Database, secretsSealingKeyCheck } from "@meridian/database";
 import { parseTokenKey } from "../domains/mcp/index.js";
 
+// The old "mcp-token-key" seed stays: changing these bytes makes every local stored secret unreadable.
 export const DEV_SECRETS_SEALING_KEY = Buffer.alloc(32, "meridian-dev-mcp-token-key").toString(
   "base64",
 );
