@@ -45,7 +45,7 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapThread } from "./mappers.js";
 import { findPromptBakeById, insertPromptBake } from "./prompt-bake-repository.js";
-import { readableChatSql, visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
+import { readableChatSql, visibleConnectedAppChatSql } from "./visible-conversation-sql.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -412,7 +412,7 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
             isNull(schema.projects.deletedAt),
-            visibleMcpChangeLogSql({
+            visibleConnectedAppChatSql({
               activeLeafTurnId: schema.threads.activeLeafTurnId,
               metadata: schema.threads.metadata,
             }),
@@ -437,7 +437,7 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.projectId, projectId),
             eq(schema.threads.kind, "primary"),
             isNull(schema.threads.deletedAt),
-            visibleMcpChangeLogSql({
+            visibleConnectedAppChatSql({
               activeLeafTurnId: schema.threads.activeLeafTurnId,
               metadata: schema.threads.metadata,
             }),
@@ -636,9 +636,9 @@ export function createDrizzleThreadRepository(
       await currentDrizzleDb(db)
         .update(schema.threads)
         .set({
-          metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,lastWorkspaceFingerprint}', to_jsonb(${fingerprint}::text), true)`,
+          metadata: sql`jsonb_set(${schema.threads.metadata}, '{connectedApp,lastWorkspaceFingerprint}', to_jsonb(${fingerprint}::text), true)`,
         })
-        .where(and(eq(schema.threads.id, id), sql`${schema.threads.metadata} ? 'mcpChangeLog'`));
+        .where(and(eq(schema.threads.id, id), sql`${schema.threads.metadata} ? 'connectedApp'`));
     },
     async setActiveLeaf(id, leafTurnId) {
       const rows = await currentDrizzleDb(db)

@@ -4,7 +4,7 @@ import type { HandoffSeedProps } from "@meridian/contracts/components";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
-import { NO_OVERRIDES, readMcpChangeLog } from "@meridian/contracts/threads";
+import { NO_OVERRIDES, readConnectedApp } from "@meridian/contracts/threads";
 import { inheritedPlacement } from "@meridian/contracts/works";
 import { canViewChat } from "../../../shared/space-visibility.js";
 import type {
@@ -265,8 +265,8 @@ export async function forkThreadAgent(
       if (existing) return { thread: existing, created: false };
 
       const cutoff = await requireDerivationCutoff(deps, lockedSource, input.originTurnId, "fork");
-      const isMcpLog = readMcpChangeLog(lockedSource.metadata) !== null;
-      const inheritedBake = own && !isMcpLog ? await bakeAt(deps, cutoff.turn) : null;
+      const isConnectedApp = readConnectedApp(lockedSource.metadata) !== null;
+      const inheritedBake = own && !isConnectedApp ? await bakeAt(deps, cutoff.turn) : null;
       const { workId: sourceWorkId, inNamedWork } = await requirePrimaryWork(
         deps,
         lockedSource.id,
@@ -278,7 +278,7 @@ export async function forkThreadAgent(
         kind: "fork",
       });
       const binding =
-        own && !isMcpLog
+        own && !isConnectedApp
           ? await resolveDerivedBinding(deps, lockedSource, input.userId)
           : await resolveCollaboratorBinding(
               deps,
@@ -295,7 +295,7 @@ export async function forkThreadAgent(
         originType: "fork",
         newLineage: !own || lockedSource.visibility === "space",
         draftIntent: placement.draftId,
-        overrides: own && !isMcpLog ? lockedSource.overrides : NO_OVERRIDES,
+        overrides: own && !isConnectedApp ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,
         initialPromptBakeId: inheritedBake?.id ?? null,

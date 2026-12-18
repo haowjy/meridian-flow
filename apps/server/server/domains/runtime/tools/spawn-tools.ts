@@ -176,7 +176,7 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
       mcp: {
         offered: true,
         description: { replace: MCP_SPAWN_DESCRIPTION },
-        accountFixedArgs: { mode: "background" },
+        connectedAppFixedArgs: { mode: "background" },
         chatRefArgs: ["from"],
       },
       input: SpawnInputSchema,
@@ -202,7 +202,7 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
       mcp: {
         offered: true,
         description: { append: MCP_THREAD_MESSAGE_APPEND },
-        accountFixedArgs: { mode: "background" },
+        connectedAppFixedArgs: { mode: "background" },
         chatRefArgs: ["ref"],
       },
       input: ThreadMessageInputSchema,

@@ -12,7 +12,7 @@ export { createDrizzleAskRepository } from "./adapters/drizzle/ask-repository.js
 export { createDrizzleEventJournalReader } from "./adapters/drizzle/event-reader.js";
 export { createDrizzleEventJournalWriter } from "./adapters/drizzle/event-writer.js";
 export { createDrizzleTopPrimaryChatResolver } from "./adapters/drizzle/top-primary-chat.js";
-export { clientRunChatSql } from "./adapters/drizzle/visible-conversation-sql.js";
+export { connectedAppChatSql } from "./adapters/drizzle/visible-conversation-sql.js";
 export {
   type ActiveLineage,
   type ActiveLineageDeps,

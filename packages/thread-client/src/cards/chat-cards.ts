@@ -31,7 +31,7 @@ export type CardControl = { id: string; control: ControlBody } & (
 
 export type ChatCardsInput = {
   threadId: string;
-  clientRun?: boolean;
+  connectedApp?: boolean;
   unavailable?: FailureOccurrence | null;
   turns: NormalizedTurns;
   runState: RunStateView;
@@ -166,7 +166,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           key: turn.id,
           failure,
           copy: effectiveByoCopy ?? (declined ? "reply-declined" : "reply-failed"),
-          action: input.clientRun
+          action: input.connectedApp
             ? null
             : effectiveByoCopy
               ? "byo_recovery"

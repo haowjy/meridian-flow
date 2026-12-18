@@ -245,7 +245,7 @@ function ensureFirstNonSystemIsUser(messages: readonly Message[]): Message[] {
   if (firstNonSystem < 0 || messages[firstNonSystem]?.role === "user") return [...messages];
   return [
     ...messages.slice(0, firstNonSystem),
-    { role: "user", content: [text("[Earlier edits made via external MCP.]")] },
+    { role: "user", content: [text("[Earlier edits made via connected app.]")] },
     ...messages.slice(firstNonSystem),
   ];
 }
