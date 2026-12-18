@@ -20,9 +20,9 @@ function starters(): { template: ProjectTemplate; title: string; holds: string }
     {
       template: "world",
       title: t`Worldbuilding template`,
-      holds: t`characters, places, factions, timeline, rules`,
+      holds: t`characters, places, factions, timeline`,
     },
-    { template: "article", title: t`Article template`, holds: t`research, Draft` },
+    { template: "article", title: t`Article template`, holds: t`research, draft` },
     { template: "script", title: t`Script template`, holds: t`episodes, notes` },
     { template: "blank", title: t`Nothing`, holds: "" },
   ];
@@ -75,10 +75,15 @@ export function NewProjectView({ initialName }: { initialName?: string }) {
                 onChange={() => setTemplate(starter.template)}
                 className="mt-1 shrink-0 accent-primary"
               />
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="flex min-w-0 items-baseline gap-x-2">
                 <span className="shrink-0 font-medium">{starter.title}</span>
                 {starter.holds ? (
-                  <span className="text-xs text-muted-foreground">{starter.holds}</span>
+                  <span
+                    className="min-w-0 truncate text-xs text-muted-foreground"
+                    title={starter.holds}
+                  >
+                    {starter.holds}
+                  </span>
                 ) : null}
               </span>
             </label>
