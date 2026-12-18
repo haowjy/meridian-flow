@@ -595,7 +595,6 @@ export function ChatView({
   };
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
-    const pickFreshDefaultAgent = isSharedReadOnly || isConnectedApp;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
     const placement = predictedPlacement("fork");
     startDerivation(
@@ -608,8 +607,8 @@ export function ChatView({
         draftId: placement.draftId,
         originTurnId,
         agent: null,
-        agentName: pickFreshDefaultAgent ? null : activeThread.agentName,
-        overrides: pickFreshDefaultAgent ? NO_OVERRIDES : overrides,
+        agentName: isSharedReadOnly ? null : activeThread.agentName,
+        overrides: isSharedReadOnly || isConnectedApp ? NO_OVERRIDES : overrides,
       },
       {
         ...deps,
