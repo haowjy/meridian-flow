@@ -36,7 +36,7 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
       title: {
         type: "string",
         description:
-          'Short task label shown in Flow\'s sidebar (e.g. "Tighten Ch 3 dialogue"); defaults to the Agent name or client label.',
+          "For \"open\": a short label for this task (e.g. \"Tighten Ch 3 dialogue\"), the chat's name in Flow's sidebar. Pass one so the writer can tell your chats apart; without it the chat takes the Agent's name, or your app's.",
       },
       agent: {
         type: "string",

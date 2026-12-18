@@ -155,11 +155,16 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     } else {
       const callId = resolveCallId(input.meta);
       const refusal = agentToolLimit(input.agent.name ?? "This Agent", name);
+      // Stored as an in-app chat stores an Agent's tool refusal, so Flow shows it the same way.
       const refusedResult: ToolCallResult = {
         toolCallId: callId,
         content: [{ type: "text", text: refusal }],
         isError: true,
-        result: refusal,
+        result: {
+          error: "permission_denied",
+          reason: refusal,
+          refusal: { kind: "missing_tool", tool: name },
+        },
       };
       const external = await deps.delivery.runExternalTurn({
         threadId: thread.id,

@@ -45,12 +45,14 @@ function BashTitle({ tool, threadId }: { tool: ToolView; threadId?: string }) {
   const [stopFailed, setStopFailed] = useState(false);
   const { verb, parameter } = toolActivityPhrase(tool);
   if (tool.isError) {
-    const failureVerb = descriptorFor(tool).failureVerb();
-    if (!parameter) return <CommandTitle verb={failureVerb} />;
     return (
       <CommandTitle
-        verb={failureVerb}
-        parameter={<span className="min-w-0 truncate font-mono text-xs">{parameter}</span>}
+        verb={descriptorFor(tool).failureVerb()}
+        parameter={
+          parameter ? (
+            <span className="min-w-0 truncate font-mono text-xs">{parameter}</span>
+          ) : undefined
+        }
       />
     );
   }

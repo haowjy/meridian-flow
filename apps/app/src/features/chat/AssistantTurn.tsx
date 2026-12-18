@@ -1,12 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/protocol";
-import {
-  type AssistantView,
-  toolCommand,
-  type ViewItem,
-  type ViewRow,
-  type ViewRun,
-} from "@meridian/thread-client";
+import type { AssistantView, ViewItem, ViewRow, ViewRun } from "@meridian/thread-client";
 import { memo, type ReactNode, useContext, useMemo } from "react";
 import { useTurnLiveLineage } from "@/client/query/useTurnLiveLineage";
 import { Button } from "@/components/ui/button";
@@ -260,20 +254,22 @@ const TurnItemView = memo(function TurnItemView({
 
   if (item.kind === "process") {
     if (!item.visible) return null;
-    const onlyRun = item.runs.length === 1 ? item.runs[0] : null;
-    const onlyBash =
+    const hasReasoning = item.runs.some((run) => run.kind === "reasoning");
+    if (!digest && !hasReasoning && item.digest.failed === 0) return null;
+    // A fold of one call shows that call's own row: a count ("1 step") would hide what it did.
+    const [onlyRun, ...otherRuns] = item.runs;
+    if (
       onlyRun?.kind === "activity" &&
+      otherRuns.length === 0 &&
       onlyRun.tools.length === 1 &&
-      toolCommand(onlyRun.tools[0]) === "bash";
-    if (onlyRun && onlyBash) {
+      !item.digest.returnedWrite
+    ) {
       return (
         <div data-turn-item-kind="process">
           <FoldRun run={onlyRun} threadId={threadId} />
         </div>
       );
     }
-    const hasReasoning = item.runs.some((run) => run.kind === "reasoning");
-    if (!digest && !hasReasoning && item.digest.failed === 0) return null;
     return (
       <div data-turn-item-kind="process">
         <ProcessDisclosure

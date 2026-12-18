@@ -1,17 +1,12 @@
 import type { Thread, Turn } from "@meridian/contracts/protocol";
 import type { ThreadActivityNode } from "@meridian/contracts/threads";
 import { turnSubagentFacts } from "@meridian/thread-client";
-import { subagentCurrentToolLabel, subagentMarkName } from "./display";
+import { subagentCurrentToolLabel } from "./display";
 
+/** An unnamed run's chat is titled with its Agent's name; showing it again beside the Agent says nothing. */
 function distinctSubagentName(agentName: string, title?: string | null): string | null {
   const trimmed = title?.trim();
-  if (!trimmed) return null;
-  const lower = trimmed.toLocaleLowerCase();
-  const agent = agentName.trim().toLocaleLowerCase();
-  const mark = subagentMarkName(agentName).trim().toLocaleLowerCase();
-  if (lower === agent || lower === mark || lower === `${agent} subagent`) return null;
-  if (agent === "subagent" && lower === "subagent") return null;
-  return trimmed;
+  return trimmed && trimmed !== agentName ? trimmed : null;
 }
 
 export type SubagentRunStatus = "running" | "done" | "failed" | "cancelled" | "unknown";
