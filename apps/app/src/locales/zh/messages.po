@@ -1056,6 +1056,10 @@ msgstr "3×3，含表头行"
 #~ msgid "7 days"
 #~ msgstr "7 天"
 
+#: src/features/home/NewProjectView.tsx
+msgid "A book"
+msgstr ""
+
 #: src/features/draft-review/tree-line.ts
 #~ msgid "A chat is deleting this."
 #~ msgstr "某个对话正在删除此项。"
@@ -1103,6 +1107,10 @@ msgstr "表格至少保留一行。"
 #: src/features/project/work/WorkCollection.tsx
 msgid "A Work groups the chats and drafts for one piece of writing."
 msgstr "一个工作项把同一篇写作的对话和草稿归在一起。"
+
+#: src/features/home/NewProjectView.tsx
+msgid "A world"
+msgstr ""
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "A ZIP of Markdown files and folders from this space."
@@ -1647,6 +1655,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "An Agent named {name} is already here."
 msgstr "名为 {name} 的智能体已存在。"
+
+#: src/features/home/NewProjectView.tsx
+msgid "an empty Space"
+msgstr ""
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 #~ msgid "another draft"
@@ -2349,6 +2361,10 @@ msgstr "正在更改 {source} 的位置…"
 #: src/features/public-outputs/EditorialReader.tsx
 #~ msgid "Chapters"
 #~ msgstr "章节"
+
+#: src/features/home/NewProjectView.tsx
+msgid "characters, places, factions, timeline, rules"
+msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "chart"
@@ -3928,8 +3944,8 @@ msgid "Create “{name}”"
 msgstr "创建“{name}”"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Create a space"
-msgstr "创建空间"
+#~ msgid "Create a space"
+#~ msgstr "创建空间"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create a Work"
@@ -6224,6 +6240,10 @@ msgstr "管理工作项…"
 msgid "Manual"
 msgstr ""
 
+#: src/features/home/NewProjectView.tsx
+msgid "manuscript folder with a first chapter, and kb"
+msgstr ""
+
 #: src/features/chat/chat-upload-display.ts
 msgid "Markdown"
 msgstr "Markdown"
@@ -6637,8 +6657,8 @@ msgid "Name this Work"
 msgstr "为此工作项命名"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Name your space"
-msgstr "为你的空间命名"
+#~ msgid "Name your space"
+#~ msgstr "为你的空间命名"
 
 #: src/features/agents/findings.ts
 msgid "Needs {name}, which isn't in All my Spaces."
@@ -6790,6 +6810,7 @@ msgstr ""
 #~ msgid "New skill in this project"
 #~ msgstr "在此空间中新建技能"
 
+#: src/features/home/NewProjectView.tsx
 #: src/features/home/ProjectLibrary.tsx
 msgid "New space"
 msgstr ""
@@ -7353,6 +7374,7 @@ msgid "Notes the AI kept, grouped by Work."
 msgstr "AI 保留的笔记，按工作项分组。"
 
 #: src/features/chat/mcp-renderers.tsx
+#: src/features/home/NewProjectView.tsx
 msgid "Nothing"
 msgstr "无"
 
@@ -9652,7 +9674,6 @@ msgstr "空间创建失败。"
 msgid "Space name"
 msgstr "空间名称"
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 #: src/features/project/shell/InlineProjectTitle.tsx
 msgid "Space title"
@@ -9698,6 +9719,10 @@ msgstr "开始一个工作项"
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Start new chat"
 msgstr "开始新对话"
+
+#: src/features/home/NewProjectView.tsx
+msgid "Start with"
+msgstr ""
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
@@ -10679,9 +10704,9 @@ msgstr "已超时"
 msgid "title"
 msgstr "标题"
 
-#: src/features/outputs/OutputSettingsFields.tsx
-#~ msgid "Title"
-#~ msgstr "标题"
+#: src/features/home/NewProjectView.tsx
+msgid "Title"
+msgstr "标题"
 
 #: src/features/import/ImportPanel.tsx
 msgid "To include comments, drag and drop a folder instead — this browser's folder picker skips them."
@@ -11065,6 +11090,10 @@ msgstr "未保存"
 #: src/features/agents/PackageChanges.tsx
 msgid "Unsaved changes"
 msgstr "未保存的更改"
+
+#: src/features/home/NewProjectView.tsx
+msgid "Untitled"
+msgstr ""
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 #: src/lib/thread-title.ts
