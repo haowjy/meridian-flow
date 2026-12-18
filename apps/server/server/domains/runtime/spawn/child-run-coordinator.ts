@@ -6,7 +6,7 @@ import {
   draftNotFoundMessage,
   noWorkDraftsMessage,
 } from "@meridian/contracts/drafts";
-import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import { isMeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
@@ -603,6 +603,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         }
         if (error instanceof WakeRefusedError)
           return stoppedResult(error.refusal, prepared.child.ref);
+        if (isMeridianError(error)) return { status: "error", error };
         throw error;
       }
     }
@@ -630,6 +631,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       }
       if (error instanceof WakeRefusedError)
         return stoppedResult(error.refusal, prepared.child.ref);
+      if (isMeridianError(error)) return { status: "error", error };
       if (request.kind === "message" && error instanceof TurnStartConflictError) {
         return {
           status: "error",
@@ -660,6 +662,8 @@ function stoppedResult(refusal: WakeRefusal, handle: string | null): SpawnResult
 
 function readableFailureReason(error: unknown): string {
   if (error instanceof WakeRefusedError) return "Stopped before it started.";
+  // Run admission refuses with a MeridianError value (credits_exhausted), not an Error.
+  if (isMeridianError(error)) return error.message;
   if (error instanceof TurnStartConflictError) {
     return error.reason === "already_running"
       ? "Still working on its last task, so this message wasn't sent."
