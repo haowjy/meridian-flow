@@ -64,31 +64,69 @@ interface ChatSkills {
   usable: Map<string, RetainedSkillReference>;
 }
 
+type ChatBinding = NonNullable<Awaited<ReturnType<AgentRevisionStore["readThreadBinding"]>>>;
+
+interface SkillSource {
+  reference: RetainedSkillReference;
+  /** Whether this source puts the skill in the prompt's Skills list. */
+  listed: boolean;
+}
+
+/** The Agent's own choice, pinned at chat start. Ignores `model-invocable`. */
+function agentSkills(binding: ChatBinding): SkillSource[] {
+  const { load, available } = binding.configuration.skills;
+  return [
+    ...load.map((reference) => ({ reference, listed: false })),
+    ...available.map((reference) => ({ reference, listed: true })),
+  ];
+}
+
+/** Skills already used in this chat, such as one the writer ran from the slash menu. */
+function chatSkills(binding: ChatBinding): SkillSource[] {
+  return Object.values(binding.invokedSkills).map((reference) => ({ reference, listed: false }));
+}
+
+/** The Space's skills marked `model-invocable`, read live; the catalog owns that flag. */
+async function spaceSkills(
+  deps: ChatSkillDeps,
+  thread: ChatThread,
+  binding: ChatBinding,
+): Promise<SkillSource[]> {
+  const { configuration } = binding;
+  if (configuration["skill-profile-only"]) return [];
+  if (!projectToolPolicy(configuration, thread.kind).has("skill")) return [];
+  const skills = await deps.agentCatalog.modelSkills(thread.userId, {
+    projectId: thread.projectId,
+  });
+  return skills
+    .filter(({ reference }) => !skillDenied(configuration, reference.name))
+    .map(({ reference }) => ({ reference, listed: true }));
+}
+
+/**
+ * The one answer to "which skills can this chat's model use", read by the prompt's Skills list,
+ * the `skill` tool and `skills://` reads. The first source to name a skill supplies its copy, so the
+ * Agent's pinned copy beats the Space's live one; `load` skills are already in the prompt in full,
+ * so they are usable but never listed.
+ */
 export async function resolveChatSkills(
   deps: ChatSkillDeps,
   thread: ChatThread,
 ): Promise<ChatSkills> {
   const binding = await deps.agentRevisions.readThreadBinding(thread.id);
   if (!binding) return { listed: [], usable: new Map() };
-  const { configuration, invokedSkills } = binding;
-  const { load, available } = configuration.skills;
+  const preloaded = new Set(binding.configuration.skills.load.map((reference) => reference.name));
+  const sources = [
+    ...agentSkills(binding),
+    ...chatSkills(binding),
+    ...(await spaceSkills(deps, thread, binding)),
+  ];
   const usable = new Map<string, RetainedSkillReference>();
   const listed = new Map<string, RetainedSkillReference>();
-  const add = (reference: RetainedSkillReference, list: boolean) => {
+  for (const { reference, listed: list } of sources) {
     const kept = usable.get(reference.name) ?? reference;
     usable.set(reference.name, kept);
-    if (list && !load.includes(kept)) listed.set(reference.name, kept);
-  };
-  for (const reference of load) add(reference, false);
-  for (const reference of available) add(reference, true);
-  for (const reference of Object.values(invokedSkills)) add(reference, false);
-  const spaceSkills =
-    !configuration["skill-profile-only"] &&
-    projectToolPolicy(configuration, thread.kind).has("skill")
-      ? await deps.agentCatalog.modelSkills(thread.userId, { projectId: thread.projectId })
-      : [];
-  for (const { reference } of spaceSkills) {
-    if (!skillDenied(configuration, reference.name)) add(reference, true);
+    if (list && !preloaded.has(reference.name)) listed.set(reference.name, kept);
   }
   return { listed: [...listed.values()], usable };
 }
