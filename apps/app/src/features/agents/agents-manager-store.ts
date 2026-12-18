@@ -196,7 +196,7 @@ export function leftOutReason(reason: string): string {
     case "hooks-not-run":
       return t`Meridian Flow does not currently support hooks`;
     case "mcp-not-run":
-      return t`Meridian Flow does not currently support MCP servers in packages. Add them in Settings → Connections.`;
+      return t`Meridian Flow does not currently support MCP servers in packages. Add them in Settings → Chat tools.`;
     case "non-text":
       return t`Not a text file`;
     case "too-large":

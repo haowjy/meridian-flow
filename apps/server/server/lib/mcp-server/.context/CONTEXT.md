@@ -60,8 +60,9 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   turn's tool calls.
 - **Connected-app callers** get a static `tools/list` (MCP `2026-07-28`) projected through the same
   `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `connectedAppFixedArgs`, and
-  `description` overrides; `mcp.chatRefArgs` arguments also take the handle form) and server `instructions` telling the model to call `space(command:
-  "open")` once at the start of a conversation: one `space` tool (`command: "list" | "open"`) plus
+  `description` overrides; `mcp.chatRefArgs` arguments also take the handle form) and two static
+  sentences of server `instructions` (Flow is a cowriting workspace for fiction; call `space(command:
+  "open")` first, then pass `chat` on every call): one `space` tool (`command: "list" | "open"`) plus
   the offered tools with a single required `chat` argument injected on each schema (stripped before
   `toolExecutor.executeTool`, along with any legacy `space` key, because strict Zod schemas reject
   unknown keys).
@@ -124,6 +125,28 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
 - When a writer Forks an assistant-first connected-app chat, `context-builder.ts` prepends a minimal
   synthetic user frame (`[Earlier edits made via connected app.]`) before the first non-system
   message so Anthropic accepts the conversation.
+
+## The guide in `space open`
+
+`space open` returns two text blocks: the JSON handle (`chat`, `space`, `workspace`) and the guide,
+which is the Space's working instructions for the client's model. The guide is
+`composeConnectedAppGuide` (`domains/runtime/loop/prompt/turn-context-assembly.ts`): the same
+`assembleComposedSystemPrompt` in-app chats bake, called with `surface: "connectedApp"`, so the
+Paths and Meridian Markdown sections, and the No Agent chat's own instructions once it has some
+(issue #2484), reach MCP chats without a second copy.
+
+- It lives in the tool result, not the server `instructions`: those reach every conversation with
+  the connector on, Space or not, and can't know the Space. The chat stays on No Agent rather than
+  binding an Agent, whose prompt names Flow-only tools (`ask_user`, `skill`) and whose tool limits
+  the static `tools/list` can't show.
+- Everything comes from the chat's retained binding, as in-app, except the subagent list, which adds
+  the Space's saved Agents (`agentCatalog.list`, spawnable and available) after the binding's own
+  roster: `spawn` falls back to saved Agents by slug, and a No Agent binding has no roster. Binding
+  a connected-app chat to an Agent later changes the guide with no change here.
+- No skills section and no `skill` tool yet: a No Agent binding holds no skills, so both would
+  answer "This agent has no skills". Skills over MCP need their own source of truth first.
+- Each open composes for its own chat, so opening a second Space returns that Space's guide.
+- Runner turns (`fmcp1`) never call `space open`; their model already has Flow's system prompt.
 
 ## Connected-app chats as spawn parents
 

@@ -48,7 +48,7 @@ export { resolveFlowMcpOAuthConfig } from "./oauth.js";
 export { flowMcpResponseId, formatMcpChatHandle, spaceShortId };
 
 const CONNECTED_APP_MCP_INSTRUCTIONS =
-  'Call space(command: "open") once at the start of a conversation to open a Meridian Flow Space and get a `chat` handle (e.g. "a3f2:c14"), then pass `chat` on every other Space tool call. To work in a second Space, call space(command: "open", space: "...") again for that Space.';
+  'Meridian Flow is a cowriting workspace for fiction. Call space(command: "open") first to open a Space and get a `chat` handle and the guide for working in it, then pass `chat` on every other call.';
 
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
@@ -114,6 +114,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     workContext: deps.workContext,
     agentRevisions: deps.agentRevisions,
     agentCatalog: deps.agentCatalog,
+    toolRegistry: deps.toolRegistry,
     eventSink: deps.eventSink,
   });
 

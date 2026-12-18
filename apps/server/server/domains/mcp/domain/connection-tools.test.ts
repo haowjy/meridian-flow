@@ -212,7 +212,7 @@ describe("model-facing MCP result text", () => {
             ms: 2,
           }),
         ),
-      expected: "art needs the writer to sign in again in Connections.",
+      expected: "art needs the writer to sign in again in Settings → Chat tools.",
     },
     {
       name: "cut reply",

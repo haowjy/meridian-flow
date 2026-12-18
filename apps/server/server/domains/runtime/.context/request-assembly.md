@@ -19,6 +19,13 @@ Save; an unavailable override stays stored. Keep Mars's effort names
 through the gateway. `LIVE_TEST_MODEL` redirects there, not at the picker.
 Spawn overlays append to the system prompt rather than replacing it.
 
+The composer (`assembleComposedSystemPrompt`) also writes the guide a connected-app chat gets from
+`space open` (`surface: "connectedApp"`). That surface adds a short connected-app section, a
+stand-in cowriting line while the base instructions are empty, and a `spawn` lead on the Subagents
+list; the caller passes no skills, deferred tools or subagent guidance, because the MCP path has
+neither `skill` nor `mcp_call` nor `return_result`. In-app output must stay byte-identical, so every
+connected-app difference hangs off `surface`.
+
 Compaction can refresh a primary Agent and its invoked skills. The
 continuation may therefore use a new definition within one visible reply.
 A child keeps its revision and reapplies spawn overrides if its model is

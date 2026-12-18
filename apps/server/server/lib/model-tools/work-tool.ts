@@ -203,7 +203,7 @@ function formatTargetSummary(target: TargetPlacement, includeWork: boolean): str
   if (!includeWork) return target.targetLabel;
   const work = target.workHandle
     ? `${JSON.stringify(target.workName)} (${target.workHandle})`
-    : "No Work";
+    : "Not in a Work";
   return `${work}, ${target.targetLabel}`;
 }
 
@@ -242,7 +242,7 @@ async function resolveReplyTargets(
       return {
         workId: null,
         workHandle: null,
-        workName: "No Work",
+        workName: "Not in a Work",
         archived: false,
         draftId: null,
         draftLabel: null,
