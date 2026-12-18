@@ -459,7 +459,11 @@ async function runDrainTurn(
         lastAssistantTurn.draftId !== setupThread.draftId
       ) {
         const draftLabel = setupThread.draftId
-          ? ((await deps.workContext.readBinding(setupThread.id, replyBinding)).draftLabel ?? null)
+          ? ((
+              await deps.workContext.readBinding(setupThread.id, replyBinding, {
+                includeFingerprint: false,
+              })
+            ).draftLabel ?? null)
           : null;
         writeTargetDividerTurn = createLocalTurn({
           threadId: input.threadId,
