@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const DOMAINS = "apps/server/server/domains/";
 const files = execFileSync("git", ["ls-files", `${DOMAINS}**/*.ts`], { encoding: "utf8" })
   .split("\n")
-  .filter((file) => file && !/\.test\.|__tests__|test-support|\/tests\/|fixtures/.test(file));
+  .filter(
+    (file) =>
+      file && !/\.test\.|__tests__|test-support|\/tests\/|fixtures/.test(file) && existsSync(file),
+  );
 
 const statement =
   /(?:import|export)(\s+type)?\s*(?:\{([^}]*)\}|\*(?:\s+as\s+\w+)?|\w+)?[^;"']*?\bfrom\s*(["'])(\.[^"']+)\3|\bimport\s*(["'])(\.[^"']+)\5|\bimport\(\s*(["'])(\.[^"']+)\7\s*\)/gs;

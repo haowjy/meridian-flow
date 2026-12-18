@@ -115,6 +115,7 @@ export const works = pgTable(
     deletedAt: softDeleteAt(),
   },
   (table) => [
+    index("works_created_by_user_idx").on(table.createdByUserId),
     index("works_project_updated_active")
       .on(table.projectId, table.updatedAt.desc().nullsFirst())
       .where(sql`${table.deletedAt} IS NULL`),

@@ -16,7 +16,8 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
 - Derive database URLs through `applyDevEnvToProcess`; administer through
   `lib/dev-db.ts`. Never guess a mangled URL or fall back to shared data.
   Tests use owned databases with rollback or FK-ordered reset, not per-case
-  truncation. Change dev schema with `pnpm db:generate` then `pnpm db:reset`.
+  truncation. Change dev schema with `pnpm db:generate --name <slug>` then
+  `pnpm db:migrate` (`pnpm db:reset` only when re-running an edited branch migration).
 - The dev Postgres container is shared between checkouts. Test Compose
   changes under another project name and port. Within a major, only
   `pnpm dev:infra:upgrade` from merged main may replace the shared image.
@@ -34,7 +35,8 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
   Other scripts under `tools/dev/` run via `node --import tsx`.
 - `pnpm smoke:prod-boot` builds both apps, imports every reachable SSR/page
   chunk under `apps/app/.output/server` in a child Node process (`--ssr-bundles-only [dir]`
-  runs that check alone), checks `/`, `/login`, and `/healthz`, and checks
+  runs that check alone), checks `/`, `/login`, and `/healthz` (the server boots on a fresh
+  database migrated by the release step, as on Fly), and checks
   `apps/server/.output/server` for chunk import cycles.
 - Keep one route ownership inventory in the app launcher. Dev proxies
   preserve the original Host for sign-in.

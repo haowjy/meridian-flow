@@ -153,11 +153,9 @@ import {
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createWorkProjectionMutation,
-  type ProjectBootstrapRepository,
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
-  type ProvisionedUser,
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
@@ -186,6 +184,7 @@ import {
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createHandoffSeedRenderer,
+  createInboxWaker,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -195,7 +194,6 @@ import {
   createPreExpiryWakeScheduler,
   createPrefixCacheStateService,
   createReportPublisher,
-  createRunStarter,
   createSandboxTaskManager,
   createSandboxToolResultUpdater,
   createSpawnToolRegistrations,
@@ -213,7 +211,6 @@ import {
   type PreExpiryWakeScheduler,
   previewThreadSwap,
   type RunClaim,
-  type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
@@ -250,7 +247,6 @@ import {
   createDrizzleTopPrimaryChatResolver,
   type HandoffSeedRenderer,
   requireThreadOwner,
-  TurnStartConflictError,
 } from "../domains/threads/index.js";
 import type {
   EventJournalReader,
@@ -298,6 +294,11 @@ import { confirmScopedEdits } from "../shared/edit-confirmation.js";
 import { createSecretCipher, deriveSubkey } from "../shared/secret-cipher.js";
 import { addressesInReply } from "../shared/web-address.js";
 import { createAgentPresence } from "./agent-presence.js";
+import {
+  provisionAuthenticatedUser,
+  type ResolvedExternalUser,
+  resolveWorkOsUserById,
+} from "./auth.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
@@ -329,7 +330,6 @@ import {
   resolveFlowMcpOAuthConfig,
 } from "./mcp-server/flow-mcp-server.js";
 import { createFlowMcpTokens } from "./mcp-server/token.js";
-import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
 import { createWorkerBashRunner } from "./model-tools/mini-bash-runner.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
@@ -338,6 +338,7 @@ import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
 import { createSandboxFromEnv } from "./sandbox/create-from-env.js";
+import { resolveSecretsSealingKey } from "./secrets-sealing-key.js";
 import { APP_DRAIN_DEADLINE_MS } from "./shutdown-deadlines.js";
 import { createWebContent } from "./web/content.js";
 import { createWebFromEnv } from "./web/create-from-env.js";
@@ -376,11 +377,10 @@ export type AppServices = {
   projectWakeHub: ProjectWakeHub;
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
-  projects: ProjectBootstrapRepository;
   projectRepo: ProjectRepository;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
-  ensureWritingPack(user: ProvisionedUser): void;
+  provisionUser(user: ResolvedExternalUser): Promise<UserId>;
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContext: WorkContextReader;
@@ -434,7 +434,6 @@ export type AppServices = {
   runner: TurnRunner;
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
-  runStarter: RunStarter;
   delivery: ThreadControls &
     Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch" | "withThreadLock">;
   asks: AskService;
@@ -653,7 +652,7 @@ export async function createProductionApp(input: {
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
-  const mcpTokenKey = resolveMcpTokenKey(environment);
+  const secretsSealingKey = resolveSecretsSealingKey(environment);
   const mcpClient = createProcessMcpClient((event) => {
     if (event.type !== "stderr")
       emitEvent(eventSink, {
@@ -682,7 +681,7 @@ export async function createProductionApp(input: {
         });
       return reason;
     },
-    cipher: createTokenCipher(mcpTokenKey),
+    cipher: createTokenCipher(secretsSealingKey),
     sessionKey: (row) => sessionKey(row.accountId, row.id, row.settingsVersion),
     statusChanged: (row) =>
       projectWakeHub.publishToUser(row.accountId, (projectId) => ({
@@ -718,7 +717,7 @@ export async function createProductionApp(input: {
     : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined;
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
-    cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
+    cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "provider-credentials:v1")),
     backgroundTasks,
     baseUrls: anthropicBaseUrl ? { anthropic: anthropicBaseUrl } : undefined,
     onApiKeyActivated: (userId) => wakeCreditBlockedForUser?.(userId),
@@ -1025,6 +1024,8 @@ export async function createProductionApp(input: {
     documents: documentSync,
     treeLists,
   });
+  const provisionUser = (user: ResolvedExternalUser) =>
+    provisionAuthenticatedUser(user, { users, projects, ensureWritingPack });
   workRepo = createDrizzleProjectWorkRepository({
     db,
     projectionMutation: workProjectionMutation,
@@ -1137,7 +1138,10 @@ export async function createProductionApp(input: {
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
-  const runStarter = createRunStarter({ startDrain: (id) => runner.startDrain(id) }, eventSink);
+  const inboxWaker = createInboxWaker(
+    { threads: threadRepos.threads, runner: { startDrain: (id) => runner.startDrain(id) } },
+    eventSink,
+  );
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
@@ -1170,7 +1174,7 @@ export async function createProductionApp(input: {
     toolRegistry,
     commands: commandResolver,
   });
-  const flowMcpTokens = createFlowMcpTokens(mcpTokenKey);
+  const flowMcpTokens = createFlowMcpTokens(secretsSealingKey);
   const modelMaker: ModelMaker = (id) => (id ? registeredModels.get(id)?.maker : undefined);
   const sandbox = createSandboxFromEnv(environment, {
     eventSink,
@@ -1190,7 +1194,7 @@ export async function createProductionApp(input: {
     hostedHarness,
     runClaim,
     notices,
-    runStarter,
+    inboxWaker,
     onExecutionCancelled(threadId, executionId) {
       runner.abortExecution(threadId, executionId);
     },
@@ -1202,7 +1206,7 @@ export async function createProductionApp(input: {
         await publishReport(report.childThreadId, report.executionTurnId);
     },
   });
-  const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
+  const wakeIfRunnable = createWakeIfRunnable({ delivery, inboxWaker, shutdown });
   const enqueueSystemMessage = async (input: {
     threadId: ThreadId;
     text: string;
@@ -1380,6 +1384,8 @@ export async function createProductionApp(input: {
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     users,
+    provisionUser,
+    resolveWorkOsUser: resolveWorkOsUserById,
     projects: projectRepo,
     workRepo,
     threadRepos,
@@ -1458,22 +1464,7 @@ export async function createProductionApp(input: {
         if (!threadIds || threadIds.length === 0) return;
         const live = await runClaim.readMany(threadIds);
         await Promise.all(
-          threadIds.map(async (threadId) => {
-            if (live.has(threadId)) return;
-            try {
-              await runStarter.start(threadId);
-            } catch (error) {
-              if (!(error instanceof TurnStartConflictError)) {
-                emitEvent(eventSink, {
-                  level: "warn",
-                  source: "runtime.wake",
-                  name: "wake.failed",
-                  correlation: { threadId },
-                  payload: unknownToEventPayload(error),
-                });
-              }
-            }
-          }),
+          threadIds.map((threadId) => (live.has(threadId) ? undefined : inboxWaker.wake(threadId))),
         );
       })(),
       "wake credit-blocked threads on payer activation",
@@ -1485,10 +1476,9 @@ export async function createProductionApp(input: {
       const page = await sweepWakes({
         delivery,
         authority: runClaim,
-        runStarter,
+        inboxWaker,
         limit: WAKE_SWEEP_LIMIT,
         afterThreadId: wakeCursor,
-        eventSink,
       });
       wakeCursor = page.cursor;
       return page.count;
@@ -1712,7 +1702,6 @@ export async function createProductionApp(input: {
     projectWakeHub,
     documentLinks,
     linkScopes,
-    projects,
     projectRepo,
     spaceSharing: createDrizzleSpaceSharing({
       db,
@@ -1720,7 +1709,7 @@ export async function createProductionApp(input: {
       changes: fileAccessChanges,
     }),
     users,
-    ensureWritingPack,
+    provisionUser,
     workRepo,
     workAuthorityResolver,
     workContext,
@@ -1769,7 +1758,6 @@ export async function createProductionApp(input: {
     orchestrator,
     runner,
     stopThreads,
-    runStarter,
     delivery,
     asks,
     recovery,

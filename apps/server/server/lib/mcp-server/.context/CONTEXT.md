@@ -19,7 +19,7 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
    `(userId, projectId, threadId, turnId)`. Each request checks Space membership, chat access,
    and that the turn still exists on that chat with a non-terminal status so Stop cuts off a slow
    container immediately. Failure returns `401` without `resource_metadata`.
-   The signing key is derived from `MCP_TOKEN_KEY`; rotating `MCP_TOKEN_KEY` invalidates every
+   The signing key is derived from `SECRETS_SEALING_KEY`; rotating `SECRETS_SEALING_KEY` invalidates every
    outstanding hosted Flow MCP token.
 2. **Account-wide laptop callers (WorkOS AuthKit OAuth JWT, plus dev-only bearer token when
    `DEV_AUTH_BYPASS=1`):**
@@ -28,7 +28,12 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
      `WORKOS_AUTHKIT_DOMAIN` is configured).
    - JWTs are verified with `jose` against `https://<WORKOS_AUTHKIT_DOMAIN>/oauth2/jwks`
      (`iss`, `aud === "<MERIDIAN_APP_ORIGIN>/mcp"`, rejecting `sub_profile === "ai_agent"`),
-     mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
+     mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`. On a miss (first
+     connect before any browser sign-in), `/mcp` creates the account through the same
+     `provisionUser` as browser sign-in. The profile comes from the WorkOS API, not token claims,
+     so the email that links accounts is never client-supplied. An email collision answers `409`
+     `account_link_conflict` and a WorkOS outage `503`, not an OAuth challenge: re-authorizing
+     can't fix either, and a challenge would send the client into a sign-in loop.
    - A connected app's label never downgrades to the fallback, because only `initialize` carries
      `clientInfo`.
    - Revocation is tracked per grant `sid`, because refresh tokens mint new access tokens with the
@@ -72,6 +77,9 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   workspace part: a mutating one would echo the model's own change, and `list`/`show` already print
   it. A thread opened before the fingerprint existed sets its baseline silently on its next call.
   A tool that throws persists nothing, so the update comes with the next call.
+- **Flow never runs a turn on a change log.** An in-app `thread_message`, a writer message or a
+  report addressed to a change log queues in its inbox and wakes nothing
+  ([who runs a chat](../../../domains/runtime/.context/delivery.md#who-runs-a-chat)).
 - **Write-target changes apply immediately on the thread.** Both UI target picks (`PUT /threads/:id/draft`)
   and `work write_into` update `threads.draft_id` directly, so subsequent MCP reads and writes see
   the new target immediately without draining a control queue.

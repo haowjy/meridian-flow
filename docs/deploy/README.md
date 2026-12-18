@@ -5,14 +5,13 @@ This folder documents the first deployment shape for Meridian Flow's v3 stack:
 
 ## Route ownership
 
-One ingress ([`tools/deploy/ingress/Caddyfile`](../../tools/deploy/ingress/Caddyfile)) gives the app and API one
+One ingress ([`apps/app/Caddyfile`](../../apps/app/Caddyfile), running inside the app machine) gives the app and API one
 public origin.
 
 | Public route | Owner |
 |---|---|
 | `/api/auth/callback` | app (it owns the WorkOS callback; `apps/app/src/server/api-route-ownership.ts` lists app-owned paths) |
-| `/api/*` (the rest) | server |
-| `/ws/*` | server |
+| `/api/*` (the rest), `/ws/*`, `/mcp`, `/.well-known/oauth-protected-resource*` | server |
 | everything else, including `/healthz` | app |
 
 Browser clients use same-origin relative HTTP/WS paths. In dev the app's port proxies the server-owned paths, so the
@@ -39,7 +38,8 @@ TanStack Start prerenders the HTML, including the Pages `404.html` fallback. Pub
 when building for staging. The smoke check reads the build’s `MERIDIAN_RELEASE` from a meta tag in the landing
 HTML; Wrangler’s upload commit label does not identify the files served by the custom domain. A production
 build defaults to `https://studio.meridian-flow.com` and goes to a separate Pages project on
-`www.meridian-flow.com`; there is no production deploy workflow yet.
+`www.meridian-flow.com`, deployed via the manual `production` dispatch in
+[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml).
 
 ### Native dependency: sharp
 
@@ -61,27 +61,32 @@ Staging and production use Postgres. Dev uses a Docker container built from `too
 Postgres only; the app schema remains Drizzle-owned in `@meridian/database`.
 Auth is WorkOS AuthKit with `public.users` as the identity table.
 
+Local checkouts apply pending migrations against their own dev database with:
+
 ```bash
 pnpm --filter @meridian/database db:migrate
 ```
+
+Staging and production deploys apply migrations automatically via `node /app/migrate.mjs`
+in the server image's pre-deploy/release command (never run the local command against a
+deployed database).
 
 ### Production Postgres needs the pg_bigm image
 
 The database baseline (`0000_baseline.sql`) creates `pg_bigm`, `btree_gin`, and `pg_trgm`
 (for planned writer project search, [#1173](https://github.com/haowjy/meridian-flow/issues/1173);
 document `grep` currently reads stored block text and Loro rooms and matches in RE2 worker
-threads, with no `pg_bigm` index in the schema yet). Stock `postgres:19.0` and Railway's
-default Postgres lack `pg_bigm`. Before installing any release, use an image built from
+threads, with no `pg_bigm` index in the schema yet). Stock `postgres:19.0` and Fly Managed
+Postgres lack `pg_bigm`. Before installing any release, use an image built from
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
-1. **Back up first.** Take a dump or a platform snapshot of the database you can restore from.
-2. **Build the image.** Railway builds a database image from the repository: the
-   [runbook](./runbook.md#2-postgres) points the `postgres` service at `tools/postgres`.
-3. **Change only the image.** Stay on Postgres 19 and keep the existing data volume. A major
-   version change or a new, empty service means a dump and restore instead.
+1. **Back up first.** Take a WAL-G base backup or Fly volume snapshot you can restore from.
+2. **Build and deploy the image.** Deploy `tools/postgres` with `fly deploy tools/postgres -c "$PWD/fly/<env>/db.toml" --ha=false` from the repository root (see the [runbook](./runbook.md#7-first-deploy-order)).
+3. **Change only the image.** Stay on Postgres 19 and keep the existing `pg_data` volume. A major
+   version change or a new, empty volume means a dump and restore instead.
 4. **Keep the preload.** The image starts Postgres with `shared_preload_libraries=pg_bigm` on
-   its command line, so a data volume with an older `postgresql.conf` still loads it. A start
-   command set on the service replaces that flag and has to repeat it.
+   its command line, so a data volume with an older `postgresql.conf` still loads it. Do not
+   override CMD or entrypoint in `fly/<env>/db.toml`.
 5. **Check it.** `select name, default_version from pg_available_extensions where name in
    ('pg_bigm', 'btree_gin', 'pg_trgm')` returns all three, and `show shared_preload_libraries`
    includes `pg_bigm`.
@@ -91,20 +96,17 @@ an existing dev container onto a new tag within a major).
 `pnpm db:check-extensions` checks that `pg_bigm` is preloaded and that a `gin_bigm_ops` index
 serves a 1-character Han `LIKE` query.
 
-Before the first deploy with retained data, the baseline installs only where
-there is no installed baseline. A mismatch stops the deploy, except on
-[opted-in staging](./runbook.md#3-service-variables). In that case pre-deploy
-replaces the `public` and `drizzle` schemas and installs the new baseline in
-one transaction. This deletes staging rows, including documents and chats.
+Migrations are an ordered chain starting at `0000_baseline.sql`, listed in
+`packages/database/src/migrations/meta/_journal.json`. Pre-deploy (`node /app/migrate.mjs`)
+verifies that the database's installed ledger matches a prefix of the image's chain and
+applies any pending migrations in one transaction under a session advisory lock. A history
+mismatch always stops the deploy; deployments never wipe or repair a database automatically.
 
-At the first deploy with data worth keeping, remove the staging reset code and
-its opt-in variable, freeze the baseline and restore incremental migration
-generation, history checks and populated-table lint before any later schema
-change. “Freeze” means no deployed SQL or metadata may be rewritten: generation
-must append a new migration and CI must reject edits to applied history.
-The deployment owner makes that transition and proves an incremental upgrade
-against a populated fixture before accepting data worth keeping. See
-[database guidance](../../packages/database/AGENTS.md).
+The baseline is frozen (`packages/database/src/migrations/baseline.sha256`). When
+`APP_ENV=production`, pre-deploy refuses to migrate unless `baseline.sha256` exists and
+matches `0000_baseline.sql` and `meta/0000_snapshot.json`. Every migration merged to `main`
+is immutable (checked against `origin/main` by `pnpm check`), so staging and production keep
+their data across deploys. See [database guidance](../../packages/database/AGENTS.md).
 
 ## Environment variables
 
@@ -120,9 +122,9 @@ Required baseline:
 | `WORKOS_CLIENT_ID` | AuthKit client id |
 | `WORKOS_COOKIE_PASSWORD` | Sealed session cookie encryption (≥32 chars) |
 | `WORKOS_REDIRECT_URI` | AuthKit callback URL registered in WorkOS |
-| `MCP_TOKEN_KEY` | Key that encrypts writers' MCP connection tokens: 32 random bytes, base64 (`openssl rand -base64 32`). Losing or changing it makes every saved token unreadable, and each writer enters theirs again |
+| `SECRETS_SEALING_KEY` | Seals every stored secret: writers' MCP connection tokens, own provider API keys (via a derived subkey), and Flow MCP bearer signing. 32 random bytes, base64 (`openssl rand -base64 32`). Keep a copy outside Fly and R2: losing or rotating it makes every writer re-enter API keys and reconnect MCP |
 | `MERIDIAN_APP_ORIGIN` or `WORKOS_REDIRECT_URI` | The server accepts billing return URLs only on `MERIDIAN_APP_ORIGIN` or on the origin of `WORKOS_REDIRECT_URI`; with neither set, checkout and the billing portal are refused |
-| `MERIDIAN_API_ORIGIN` | Public server/API origin used by app SSR when the app and server are not same-process |
+| `MERIDIAN_API_ORIGIN` | Server origin used by Caddy and app SSR when the app and server are not same-process (`.flycast` on Fly.io so stopped staging servers wake on demand) |
 | `APP_ENV` | Set to `production` for production deploys and `staging` for staging; with `NODE_ENV=production` and `APP_ENV` unset, the server counts as production |
 
 Provider-conditioned model variables:

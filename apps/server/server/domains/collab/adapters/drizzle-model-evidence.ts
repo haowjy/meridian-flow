@@ -15,7 +15,11 @@ import {
   shownLinkLineage,
 } from "../../../shared/model-evidence.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
-import { activeLineageCteBodySql, activeLineageSeedsSql } from "../../threads/index.js";
+import {
+  activeLineageCteBodySql,
+  activeLineageSeedsSql,
+  clientRunChatSql,
+} from "../../threads/index.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
 
 export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
@@ -29,7 +33,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
           originType: schema.threads.originType,
           originTurnId: schema.threads.originTurnId,
           activeLeafTurnId: schema.threads.activeLeafTurnId,
-          isMcpChangeLog: sql<boolean>`COALESCE(${schema.threads.metadata} ? 'mcpChangeLog', false)`,
+          isMcpChangeLog: clientRunChatSql(schema.threads.metadata),
         })
         .from(schema.threads)
         .where(eq(schema.threads.id, threadId));

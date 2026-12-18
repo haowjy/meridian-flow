@@ -92,22 +92,22 @@ Postgres comes from a Docker container built from `tools/postgres/Dockerfile`: `
 | `pnpm dev:infra:upgrade` | Build the image and recreate the container onto the tag in `docker-compose.yml`; the data volume stays. The one command that moves the shared server to a new image (e.g. after merging `main` that bumps the pg_bigm tag) |
 | `pnpm db:check-extensions` | Prove pg_bigm is preloaded and the search extensions install and serve a 1-character Han `LIKE` (rolled back) |
 | `pnpm db:migrate` | Apply Drizzle migrations |
-| `pnpm db:generate` | Regenerate the baseline from schema and SQL inputs |
+| `pnpm db:generate --name <slug>` | Generate a forward Drizzle migration from `src/schema/` (see `packages/database/AGENTS.md`) |
 | `pnpm db:studio` | Drizzle Kit Studio |
 | `tools/dev/psql [args…]` | Run `psql` against this checkout's database |
-| `pnpm bootstrap` | What `pnpm dev` does before it starts the stack, on its own: start Postgres if it is down, create the checkout's database, install the baseline |
+| `pnpm bootstrap` | What `pnpm dev` does before it starts the stack, on its own: start Postgres if it is down, create the checkout's database, apply pending migrations |
 | `pnpm dev:gc-dbs -- --yes` | Drop stale worktree and stopped managed-test databases; preserve live worktrees, any database with a connection, active tests, reserved manual-test names, and reserved databases |
 
 **One-time move to Postgres 19 (a new container, `meridian-dev-postgres19-1`, on `:54423`; this note and the `:54422` rewrite go once every checkout has merged).** After merging `main`, a running stack still points at the old database: run `pnpm dev --stop && pnpm dev`. That starts the new container and creates your database from the baseline; a `.env` that still says `:54422` is pointed at `:54423` for you. Dev data is disposable, but to carry yours over, with both containers up: `pg_dump "postgresql://postgres:postgres@127.0.0.1:54422/<db>" | psql "postgresql://postgres:postgres@127.0.0.1:54423/<db>"` (after `pnpm dev` has created `<db>` on 54423, drop and recreate it empty first). The old `meridian-dev-postgres-1` keeps running for checkouts that haven't merged; the removal steps are in [tools/dev/AGENTS.md](tools/dev/AGENTS.md).
 
 ### Resetting a dev database
 
-Until launch, resetting a database is always an option. `pnpm db:reset`, run
-from the checkout that owns the database, destroys its schema and data, then
-installs the baseline from `0000_baseline` and the included SQL functions.
-Back up anything you need first. `pnpm db:migrate` cannot upgrade a database
-whose migration history predates `0000_baseline`; reset it instead. Never reset
-someone else's database or a shared deployment.
+`pnpm db:reset`, run from the checkout that owns the database, destroys its
+local schema and data, then reapplies the migration chain from `0000_baseline`.
+Use it only on your own local checkout (for example, after editing or squashing
+a branch migration you already ran, or once when moving off a pre-freeze dev
+database). Back up anything you need first. Never reset someone else's database
+or a deployed database.
 
 Against local Postgres, `pnpm test:db` runs on the RAM-backed (`tmpfs`)
 `postgres19-test` container (`127.0.0.1:54424`), reuses a schema-hashed
@@ -144,7 +144,7 @@ Details: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md), [packag
 
 | Hook | Runs |
 |------|------|
-| **pre-commit** | Staged Biome, `pnpm typecheck:staged`, then `node tools/ci/check-context.mjs --remind` |
+| **pre-commit** | Staged Biome, `pnpm typecheck:staged` |
 
 `typecheck:staged` skips documentation-only changes. Otherwise, `tools/ci/workspace-graph.mjs` selects projects
 and dependent consumers from staged paths, including both ends of a rename and
@@ -173,15 +173,15 @@ Prefer separate commits per package or layer when it helps review (e.g. `package
 
 ## Checks (manual)
 
-Full gates, beyond the staged selection used at commit time:
+Local gates, beyond the staged selection used at commit time:
 
 ```bash
-pnpm lint           # all static checks (pnpm lint:biome for Biome only)
+pnpm lint               # all static checks (pnpm lint:biome for Biome only)
 pnpm typecheck
-pnpm test
-pnpm check          # static/unit gates + DB suites when local Postgres is reachable
-pnpm test:db        # force the managed Postgres-backed suite
-pnpm test:all       # unit + managed DB suites in one Vitest run (requires Postgres)
+pnpm test               # full unit suite
+pnpm check              # static/typecheck + change-selected unit and DB suites since origin/main
+CHECK_FULL=1 pnpm check # full local gate: all static/typecheck checks plus full unit and DB suites
+pnpm test:db            # force the full managed Postgres-backed suite
 ```
 
 ## Dev server
@@ -210,9 +210,9 @@ pnpm dev:stacks             # every checkout's running stack, its memory and idl
 ```
 
 `pnpm dev` needs no setup step before it. It starts the Postgres container if it is
-down, creates this checkout's database if it is missing and installs the baseline if
-the database has none. It stops only when a different baseline is installed, because
-replacing one erases the database: run `pnpm db:reset`.
+down, creates this checkout's database if it is missing and applies any pending
+migrations. It stops only on a migration history mismatch, because resolving one
+locally erases the database: run `pnpm db:reset`.
 
 A flag adds to a running stack. `pnpm dev --www`, `--tailscale` or
 `pnpm dev:production-client` against a stack that lacks it (including a

@@ -1,6 +1,6 @@
 name: CI
 
-# Full CI: called by Deploy Staging (`workflow_call`) as the release gate, and
+# Full CI: called by Deploy (`workflow_call`) as the staging release gate, and
 # available on manual dispatch (`workflow_dispatch`) when the full DB, probe and
 # boot net is wanted on a branch. The local gate is the default for PRs (`pnpm check`).
 on:
@@ -129,31 +129,6 @@ jobs:
           echo "$NEEDS"
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success")'
 
-  migration-checks:
-    name: migration-checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # `drizzle-kit check` validates the snapshot chain offline and never
-      # connects, but the shared drizzle.config.ts requires DATABASE_URL to be
-      # set. A placeholder satisfies that without provisioning a database.
-      DATABASE_URL: postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @meridian/database exec drizzle-kit check
-      - name: Check generated baseline
-        run: |
-          pnpm db:generate
-          git diff --exit-code -- packages/database/src/migrations
-
   db-tests:
     name: db-tests
     runs-on: ubuntu-latest
@@ -196,30 +171,12 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Manual dispatch runs the headless and opt-in probes that do not require a running dev stack.
+      # Runs the headless and opt-in probes that do not require a running dev stack.
       - name: Run QA probes
         run: pnpm test:probes --all
         env:
           # package-fetch calls GitHub; unauthenticated calls from shared runners exhaust the rate limit.
           FLOW_GITHUB_TOKEN: ${{ github.token }}
-
-  app-dev-transform:
-    name: app-dev-transform
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Boots the app dev server and asserts the exact public route contract —
-      # catches transform/wiring-class runtime breaks `pnpm check` misses.
-      # No DB or WorkOS secrets needed: the smoke supplies dev-boot placeholders
-      # and never authenticates (see tools/dev/smoke-app-dev-transform.ts).
-      - run: pnpm smoke:app-dev-transform
 
   prod-boot:
     name: prod-boot

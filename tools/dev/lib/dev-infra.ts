@@ -1,7 +1,12 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { formatMigrationFailure, runMigrations } from "@meridian/database/migration-runner";
-import { devBaselineHint, ensureDatabaseForUrl, formatPgError, isLocalDevPostgres } from "./dev-db";
+import {
+  devHistoryMismatchHint,
+  ensureDatabaseForUrl,
+  formatPgError,
+  isLocalDevPostgres,
+} from "./dev-db";
 import { applyDevEnvToProcess, DEV_DATABASES } from "./dev-env";
 
 const DEV_POSTGRES_CONTAINER = "meridian-dev-postgres19-1";
@@ -66,7 +71,7 @@ export async function prepareDevDatabases(
       await runMigrations({
         databaseUrl,
         migrationsDirectory: path.join(repoRoot, db.migrationsDir),
-        differentBaselineHint: devBaselineHint(databaseUrl),
+        historyMismatchHint: devHistoryMismatchHint(databaseUrl),
       });
     } catch (error) {
       throw new Error(formatMigrationFailure(error, { repoRoot }));

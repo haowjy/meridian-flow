@@ -12,6 +12,10 @@ const EXTRA_EDGES = [
   { from: "tools/mf", to: "tools/dev" },
 ];
 
+// Nested-workspace tools kept outside root pnpm-workspace.yaml (e.g. so workerd build scripts stay
+// out of the root lockfile) that still have a tsconfig and participate in typecheck/ownership.
+const EXTRA_PROJECT_ROOTS = ["tools/backup-monitor"];
+
 function parseWorkspacePatterns(repoRoot) {
   const yamlPath = join(repoRoot, "pnpm-workspace.yaml");
   const lines = readFileSync(yamlPath, "utf8").split(/\r?\n/);
@@ -49,6 +53,11 @@ function discoverPackageRoots(repoRoot) {
       }
     } else if (existsSync(join(repoRoot, clean, "package.json"))) {
       roots.add(clean);
+    }
+  }
+  for (const rel of EXTRA_PROJECT_ROOTS) {
+    if (existsSync(join(repoRoot, rel, "package.json"))) {
+      roots.add(rel);
     }
   }
   return [...roots].sort();
@@ -111,7 +120,40 @@ export function loadWorkspaceGraph(repoRoot = REPO_ROOT) {
     }
   }
 
+  assertAcyclicWorkspaceGraph(projects);
+
   return { projects, byRoot, dependents };
+}
+
+function assertAcyclicWorkspaceGraph(projects) {
+  const nodes = [...projects.keys()].sort();
+  const state = new Map();
+  const stack = [];
+  const cycles = [];
+
+  function visit(node) {
+    state.set(node, "visiting");
+    stack.push(node);
+    for (const next of projects.get(node)?.dependencies ?? []) {
+      const nodeState = state.get(next);
+      if (nodeState === "visiting") {
+        cycles.push([...stack.slice(stack.indexOf(next)), next]);
+      } else if (nodeState === undefined) {
+        visit(next);
+      }
+    }
+    stack.pop();
+    state.set(node, "visited");
+  }
+
+  for (const node of nodes) {
+    if (!state.has(node)) visit(node);
+  }
+
+  if (cycles.length > 0) {
+    const details = cycles.map((cycle) => `- ${cycle.join(" -> ")}`).join("\n");
+    throw new Error(`Dependency cycles detected in workspace graph:\n${details}`);
+  }
 }
 
 export function ownerOfFile(graph, filePath) {

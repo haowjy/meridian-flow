@@ -40,6 +40,7 @@ export const drafts = pgTable(
     unique("drafts_work_number_unique").on(table.workId, table.number),
     index("drafts_project").on(table.projectId),
     index("drafts_work").on(table.workId),
+    index("drafts_created_by").on(table.createdBy),
     foreignKey({
       columns: [table.projectId, table.workId],
       foreignColumns: [works.projectId, works.id],

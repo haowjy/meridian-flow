@@ -74,6 +74,7 @@ export {
   createMcpFrontierLookups,
   recordStoredResult,
 } from "./loop/lifecycle/frontier-recording.js";
+export { createInboxWaker } from "./loop/lifecycle/inbox-waker.js";
 export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/lifecycle/orphaned-placeholder.js";
 export {
@@ -90,7 +91,6 @@ export {
   createRunSessions,
   type TurnRunner,
 } from "./loop/lifecycle/run-session.js";
-export { createRunStarter } from "./loop/lifecycle/run-starter.js";
 export type {
   ModelMaker,
   ResolveClaudeModelEndpoint,
@@ -104,11 +104,11 @@ export type {
   HeldRunClaim,
   InboxMessage,
   InboxReader,
+  InboxWaker,
   Lease,
   MessageBody,
   MessageDraft,
   RunClaim,
-  RunStarter,
   ThreadPhase,
   ThreadStatus,
 } from "./loop/ports.js";

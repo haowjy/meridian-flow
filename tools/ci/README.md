@@ -1,11 +1,11 @@
 # CI checks
 
 [CI](../../.github/workflows/ci.yml) runs as the release gate when
-[Deploy Staging](../../.github/workflows/deploy-staging.yml) calls it via
+[Deploy](../../.github/workflows/deploy.yml) calls it via
 `workflow_call` (whenever at least one service needs deploying), and on manual
 `workflow_dispatch`. Its five parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the workspace dependency graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), app `/` entry import boundaries (`check:app-entry`), server domain imports (`check:domains`: no cycle between domains, no value-imports of `server/lib/`, and cross-domain imports through `index.ts`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`: checks code-symbol fingerprints in `*.spec.json` against the source and runs Quint models plus deliberately broken mutant specs to prove invariants catch regressions; runs all models when `CI=true`), and migration history/schema/Drizzle snapshot validation (`check:migrations`).
 - `quality-typecheck`: parallel incremental `tsc --noEmit` across all workspace projects, with runner-local `.tsbuildinfo` caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script with
@@ -42,10 +42,11 @@ Each entry names a root `package.json` script, and both runners call it through 
 job starts the dev Postgres image, proves migrations from empty and runs the full DB suite,
 while `qa-probes` runs the [QA probes selected for manual CI](../qa/AGENTS.md) in parallel
 beside it. `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
-which builds `tools/postgres` with the GitHub Actions layer cache (`type=gha,scope=postgres`)
-so steady-state runs do not recompile `pg_bigm` from source.
+which caches the built `tools/postgres` image tarball in GitHub Actions cache
+keyed on `tools/postgres/**` so steady-state runs load it without hitting Docker Hub
+or recompiling `pg_bigm` from source.
 
-Do not cache `node_modules/.cache/tsc` across Actions runs. The pnpm dependency cache is
+Do not cache `node_modules/.cache/tsc` across Actions runs (stale incremental caches across unrelated refs can hide type errors). The pnpm dependency cache is
 independent. Local incremental `.tsbuildinfo` files live under `node_modules/.cache/tsc/` per worktree.
 
 ## Guide references
@@ -66,11 +67,6 @@ page, the nearest package, then the checkout root. Source names match whole
 identifiers, including in tests and comments. Names that never existed in
 the checkout, such as writer paths and external APIs, need no escape.
 
-The pre-commit hook compares the Git index with HEAD, reports stale references
-without blocking, and lists the staged source files each guide covers through
-links or backticked paths. Only staged .context pages over 800 prose words
-produce a size warning.
-
 ## Staged typechecking
 
 `pnpm typecheck:staged` selects work from the Git index. `pnpm typecheck`,
@@ -87,7 +83,7 @@ starting `tsc`. It does not skip executable MDX outside those knowledge director
 disabled rename detection preserve deleted paths and both rename endpoints.
 
 `tools/ci/workspace-graph.mjs` reads the workspace graph from `pnpm-workspace.yaml` and
-each package's `package.json`, plus the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
+each package's `package.json`, rejects dependency cycles, and adds the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
 `tools/dev` and `tools/qa` on the server, `tools/mf` on `tools/dev`). It traverses reverse
 dependencies to select affected projects and their consumers. A staged path no project owns
 selects every project, the same rule `tools/deploy/plan-deploy.mjs` uses to deploy everything. Each project uses its own `tsconfig.typecheck.json` (when present)

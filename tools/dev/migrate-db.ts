@@ -1,6 +1,6 @@
 import path from "node:path";
 import { formatMigrationFailure, runMigrations } from "@meridian/database/migration-runner";
-import { devBaselineHint } from "./lib/dev-db";
+import { devHistoryMismatchHint } from "./lib/dev-db";
 import { resolveDatabaseAdminTarget } from "./lib/dev-db-target";
 import { resolveCurrentRepoRoot } from "./lib/dev-env";
 
@@ -14,7 +14,7 @@ async function main(): Promise<void> {
     await runMigrations({
       databaseUrl: target.databaseUrl,
       migrationsDirectory,
-      differentBaselineHint: devBaselineHint(target.databaseUrl),
+      historyMismatchHint: devHistoryMismatchHint(target.databaseUrl),
     });
     console.log(`db:migrate: applied migrations to "${target.databaseName}"`);
   } catch (error) {

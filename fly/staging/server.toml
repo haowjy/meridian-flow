@@ -1,0 +1,35 @@
+app = "meridian-flow-server-staging"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+# Server shutdown deadline is 12 s; Fly's default 5 s would SIGKILL in-flight drain.
+kill_timeout = "20s"
+
+[deploy]
+  release_command = "node /app/migrate.mjs"
+
+[env]
+  APP_ENV = "staging"
+  HOST = "::"
+  PORT = "4000"
+  API_REPLICA_COUNT = "1"
+
+# Private Flycast service only (no public IPs; deploy with --no-public-ips).
+# force_https must stay false: Flycast is HTTP-only, including WebSocket upgrades.
+[http_service]
+  internal_port = 4000
+  force_https = false
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[checks.health]
+  type = "http"
+  port = 4000
+  path = "/healthz"
+  interval = "15s"
+  timeout = "5s"
+  grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

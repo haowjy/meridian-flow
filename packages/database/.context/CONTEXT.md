@@ -10,18 +10,39 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 - [room storage](../src/schema/loro.ts)
 - [retained drafts](../src/schema/drafts.ts)
 
-## Baseline inputs
+## Migration chain and freeze
 
-The baseline and its hash include extensions, generated DDL, functions and
-custom SQL; never synchronize functions separately. Snapshot input before
-taking the session advisory lock and compare the installed ledger under it.
-Generation is byte-stable across equivalent schema branches. Resolve schema
-conflicts then regenerate, never merge the SQL.
+The runner applies `0000_baseline.sql` followed by every later file in
+`meta/_journal.json`, reading all files from disk before taking the session advisory
+lock. Under the lock, the installed `drizzle.__drizzle_migrations` rows must match a
+prefix of the chain by SHA-256 hash; any mismatch or extra row is refused, never
+repaired or wiped. All pending migrations of one run commit in a single transaction
+with their ledger rows, so a failed release leaves the previous schema intact for
+rollback; statements that cannot run inside a transaction are therefore forbidden.
 
-Only [opted-in staging](../../../docs/deploy/runbook.md#3-service-variables)
-may replace a baseline in deployment. Reset, baseline and ledger commit under
-one lock; object bytes on the volume are not erased with their rows. Remove the
-reset path when data must be retained.
+`src/migrations/baseline.sha256` records the one-time freeze of 2026-12-17 (two standard
+`shasum -a 256` lines for `0000_baseline.sql` and `meta/0000_snapshot.json`). When
+`APP_ENV=production`, `deploy-migrate` refuses to run until `baseline.sha256` is present and
+matches `0000_baseline.sql` and `meta/0000_snapshot.json`:
+
+- The freeze deleted the pre-freeze sources the baseline was generated from (extension,
+  function and trigger SQL); `0000_baseline.sql` holds them verbatim, so `src/migrations/` is the
+  only history and a later migration that replaces a function leaves no stale copy behind.
+- Immutability starts at merge to `main`: `pnpm check:migrations` reads
+  `origin/main` via git (failing closed if `origin/main` is absent) and verifies that
+  `baseline.sha256` and every merged `.sql` and snapshot file are byte-for-byte unchanged,
+  and that `meta/_journal.json`'s leading entries (`0..N-1`) match `origin/main` structurally
+  while allowing new entries appended after them. It also checks journal monotonicity and
+  linear snapshot `prevId` links, verifies in-memory schema-to-snapshot parity via
+  `drizzle-kit/api`'s `generateDrizzleJson` (no TTY, no rename prompts), and lints branch
+  migrations ahead of `origin/main` for row-loss and rename statements unless acknowledged
+  inline with `-- migration-lint:allow <rule> <target> <reason>`.
+- `tools/dev/lib/migration-runner.db.test.ts` proves Postgres catalog parity between running
+  the migration chain and a fresh Drizzle schema install across columns, enum labels and sort
+  order (`pg_enum`), indexes, and constraints (stripping `DEFERRABLE`/`INITIALLY DEFERRED`
+  flags that Drizzle cannot express); triggers, functions, and table options (`fillfactor`)
+  sit outside Drizzle's TS schema and are checked by the upgraded-vs-fresh catalog test plus
+  `assertNoUnexpectedFunctionOverloads`.
 
 ## Schema contracts
 
@@ -42,7 +63,7 @@ reset path when data must be retained.
 - Snapshots have no FK so import can seed rooms before placement. Owner
   deletion triggers clean them up. Persist fork counts on save so Changes
   does not load rooms to count them. Pack schema versions only at the DB
-  edge with the shared packer; bump the column default and regenerate.
+  edge with the shared packer; bump the column default and generate a migration.
 - A stored object needs a MIME type; text documents do not. Export picks an
   output format, not a guessed MIME type for a purported original binary.
 - Write descending index columns as `.desc().nullsFirst()`: Drizzle's bare `.desc()`

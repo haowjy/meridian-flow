@@ -90,11 +90,6 @@ export async function runDbTests(input: {
 
   const testArgs = input.rawArgs.map((arg) => arg.replace(/^--reporters(?==|$)/u, "--reporter"));
   if (testArgs[0] === "--") testArgs.shift();
-  const allSuites = testArgs[0] === "--all";
-  if (allSuites) {
-    testArgs.shift();
-    if (testArgs[0] === "--") testArgs.shift();
-  }
 
   const ci = !local && isCiRunnerPostgres(databaseUrl);
   const configuredWorkers = Number(process.env.DB_TEST_WORKERS ?? (local ? "4" : ci ? "3" : "1"));
@@ -105,7 +100,7 @@ export async function runDbTests(input: {
   }
   const explicitTestFiles = testArgs.filter((arg) => /\.test\.[cm]?[jt]sx?$/.test(arg));
   const workerCount =
-    !allSuites && explicitTestFiles.length > 0
+    explicitTestFiles.length > 0
       ? Math.min(configuredWorkers, explicitTestFiles.length)
       : configuredWorkers;
   const workerDatabaseUrls =
@@ -143,7 +138,7 @@ export async function runDbTests(input: {
       [
         "run",
         "--config",
-        allSuites ? "vitest.config.mts" : "apps/server/vitest.db.config.ts",
+        "apps/server/vitest.db.config.ts",
         ...testArgs,
         ...(testArgs.some((arg) => arg === "--reporter" || arg.startsWith("--reporter="))
           ? []

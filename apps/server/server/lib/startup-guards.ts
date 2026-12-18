@@ -1,12 +1,12 @@
 import type { ObjectStoreProvider } from "./backend-policy.js";
-import { DEV_MCP_TOKEN_KEY } from "./mcp-token-key.js";
+import { DEV_SECRETS_SEALING_KEY } from "./secrets-sealing-key.js";
 
 const DEFAULT_DEV_SECRETS = new Set([
   "",
   "dev-workos-key",
   "dev-workos-client",
   "dev-object-store-secret",
-  DEV_MCP_TOKEN_KEY,
+  DEV_SECRETS_SEALING_KEY,
 ]);
 const WORKOS_TEST_API_KEY_PATTERN = /^sk_test_/i;
 
@@ -33,7 +33,7 @@ export type ApiStartupEnv = {
   WORKOS_API_KEY: string;
   WORKOS_CLIENT_ID: string;
   WORKOS_COOKIE_PASSWORD?: string;
-  MCP_TOKEN_KEY?: string;
+  SECRETS_SEALING_KEY?: string;
   FLOW_GITHUB_TOKEN?: string;
   API_REPLICA_COUNT?: number;
   DURABLE_EVENT_BACKEND: string;
@@ -133,8 +133,8 @@ export function evaluateApiStartupGuards(config: ApiStartupEnv): StartupGuardOut
     );
     requireRealSecret(
       errors,
-      "MCP_TOKEN_KEY",
-      config.MCP_TOKEN_KEY,
+      "SECRETS_SEALING_KEY",
+      config.SECRETS_SEALING_KEY,
       "must be set to 32 random bytes, base64 encoded (openssl rand -base64 32), in production.",
     );
     requireValue(
@@ -187,7 +187,7 @@ export async function assertApiStartupGuards(): Promise<StartupGuardOutcome> {
     WORKOS_API_KEY: env.WORKOS_API_KEY,
     WORKOS_CLIENT_ID: env.WORKOS_CLIENT_ID,
     WORKOS_COOKIE_PASSWORD: env.WORKOS_COOKIE_PASSWORD,
-    MCP_TOKEN_KEY: process.env.MCP_TOKEN_KEY,
+    SECRETS_SEALING_KEY: process.env.SECRETS_SEALING_KEY,
     FLOW_GITHUB_TOKEN: process.env.FLOW_GITHUB_TOKEN,
     API_REPLICA_COUNT: process.env.API_REPLICA_COUNT
       ? Number(process.env.API_REPLICA_COUNT)

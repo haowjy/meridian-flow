@@ -1,6 +1,11 @@
 import { devAuthAppliesToRequest, resolveDevAuthUser } from "@meridian/contracts/dev-auth";
 import type { UserId } from "@meridian/contracts/runtime";
-import { CookieSessionStorage, createAuthService, validateConfig } from "@workos/authkit-session";
+import {
+  CookieSessionStorage,
+  createAuthService,
+  validateConfig,
+  type User as WorkOsUser,
+} from "@workos/authkit-session";
 import { HTTPError } from "nitro/h3";
 import {
   AccountLinkConflictError,
@@ -66,6 +71,26 @@ function composeName(firstName: string | null, lastName: string | null): string 
   return name || null;
 }
 
+function toResolvedExternalUser(
+  user: Pick<WorkOsUser, "id" | "email" | "firstName" | "lastName" | "profilePictureUrl">,
+): ResolvedExternalUser {
+  return {
+    externalId: user.id,
+    email: user.email,
+    name: composeName(user.firstName, user.lastName),
+    avatarUrl: user.profilePictureUrl ?? null,
+  };
+}
+
+function isWorkOsNotFound(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    (error as { status: unknown }).status === 404
+  );
+}
+
 export async function validateAuthConfiguration(): Promise<void> {
   if (resolveDevAuthUser(process.env)) return;
   await ensureAuthConfig();
@@ -81,12 +106,20 @@ export async function resolveUser(request: Request): Promise<ResolvedExternalUse
   const { auth } = await authkit.withAuth(request);
   if (!auth.user) return null;
 
-  return {
-    externalId: auth.user.id,
-    email: auth.user.email,
-    name: composeName(auth.user.firstName, auth.user.lastName),
-    avatarUrl: auth.user.profilePictureUrl ?? null,
-  };
+  return toResolvedExternalUser(auth.user);
+}
+
+export async function resolveWorkOsUserById(
+  externalId: string,
+): Promise<ResolvedExternalUser | null> {
+  await ensureAuthConfig();
+  try {
+    const user = await authkit.getWorkOS().userManagement.getUser(externalId);
+    return toResolvedExternalUser(user);
+  } catch (error) {
+    if (isWorkOsNotFound(error)) return null;
+    throw error;
+  }
 }
 
 export async function provisionAuthenticatedUser(

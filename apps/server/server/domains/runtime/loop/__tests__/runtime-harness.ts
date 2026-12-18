@@ -35,9 +35,9 @@ import { createModelCall, type ModelCallCredits } from "../../model-call.js";
 import { createInMemoryModelRequestDebugStore } from "../../model-request-debug/index.js";
 import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
 import { createToolExecutor, createToolRegistry } from "../../tools/index.js";
+import { createInboxWaker } from "../lifecycle/inbox-waker.js";
 import type { OrchestratorDeps } from "../lifecycle/orchestrator.js";
 import { createOrchestrator } from "../lifecycle/orchestrator.js";
-import { createRunStarter } from "../lifecycle/run-starter.js";
 import { createWakeIfRunnable } from "../lifecycle/wake-if-runnable.js";
 import type { TurnCreditAdmission } from "../ports.js";
 import { admitted } from "./media-test-support.js";
@@ -233,8 +233,8 @@ export function createRuntimeHarness(
   const orchestrator = () => (runtime ??= createOrchestrator(deps));
   wakeIfRunnable = createWakeIfRunnable({
     delivery,
-    runStarter: createRunStarter(
-      { startDrain: (id) => orchestrator().startDrain(id) },
+    inboxWaker: createInboxWaker(
+      { threads: repos.threads, runner: { startDrain: (id) => orchestrator().startDrain(id) } },
       deps.eventSink,
     ),
     shutdown,
