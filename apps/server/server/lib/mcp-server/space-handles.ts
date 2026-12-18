@@ -126,6 +126,8 @@ function findChatAgent(
   const found = pickable.filter(matches);
   if (found.length === 1 && found[0]) return { ok: true, agent: found[0] };
   if (found.length > 1) {
+    const bySlug = found.filter((agent) => agent.slug === wanted);
+    if (bySlug.length === 1 && bySlug[0]) return { ok: true, agent: bySlug[0] };
     return {
       ok: false,
       message: `Several Agents match "${wanted}": ${found.map((agent) => `${agent.name} (${agent.slug})`).join(", ")}. Pass the one you mean by its slug.`,
