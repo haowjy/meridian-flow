@@ -6,6 +6,7 @@ import type { AiProviderId } from "@meridian/contracts/providers";
 import {
   answeredControlIds,
   type HandBackResult,
+  isClientRunChat,
   isHandoffSeed,
   NO_OVERRIDES,
   type PendingInboxItem,
@@ -359,10 +360,12 @@ export function ChatView({
   const unavailable = useThreadStore(
     (state) => state.syncedByThread[threadId]?.unavailable ?? null,
   );
+  const clientRun = isClientRunChat(activeThread?.metadata);
   const projectedFailureCards = useMemo(
     () =>
       chatCards({
         threadId,
+        clientRun,
         unavailable,
         turns: normalized,
         runState,
@@ -377,6 +380,7 @@ export function ChatView({
         ),
       }),
     [
+      clientRun,
       unavailable,
       controls.queued,
       submissions.presentation,

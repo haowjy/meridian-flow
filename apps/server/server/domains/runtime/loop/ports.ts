@@ -107,6 +107,7 @@ export interface RunClaim {
   abandon(lease: Lease): Promise<void>;
 }
 
-export interface RunStarter {
-  start(threadId: ThreadId): Promise<void>;
+/** Wakes a chat to take its pending inbox; only Flow-run chats start a Flow run. */
+export interface InboxWaker {
+  wake(threadId: ThreadId): Promise<void>;
 }
