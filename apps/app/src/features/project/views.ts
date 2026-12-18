@@ -232,7 +232,7 @@ export function useMainDocument(input: {
   const selfPersonalMount =
     mountAlias === PERSONAL_SPACE_ALIAS &&
     spaceMounts.isResolved &&
-    spaceMounts.personalMount === null;
+    spaceMounts.personalMountState === "self";
   const activeMount = useMemo(
     () => spaceMounts.resolveMount(mountAlias),
     [mountAlias, spaceMounts.resolveMount],
