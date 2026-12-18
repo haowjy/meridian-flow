@@ -8,6 +8,7 @@ import {
   documentFileTypeFor,
   fileKindOf,
   idHex,
+  readSegment,
   sourceAddress,
   splitExtension,
   storedExtensionMime,
@@ -56,8 +57,29 @@ const encoder = new TextEncoder();
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** A prose document is spelled with `.md` on disk, as export spells it; other kinds keep their name. */
-function diskPathOf(address: string, prose: boolean): string {
-  return prose && !/\.md$/i.test(address) ? `${address}.md` : address;
+function diskNameOf(name: string, prose: boolean): string {
+  return prose && !/\.md$/i.test(name) ? `${name}.md` : name;
+}
+
+/**
+ * Disk names for one folder's entries, from the tree alone so every sandbox spells them alike.
+ * A twin's `~id` is dropped unless two entries would share a disk name: prose `report` is
+ * `report.md`, so a text twin `report` keeps its plain name and the program that wrote it finds it.
+ */
+function diskNamesOf(
+  entries: readonly { segment: string; id: string | undefined; prose: boolean }[],
+): string[] {
+  const plain = entries.map(({ segment, id, prose }) => {
+    const { name, suffix } = readSegment(segment);
+    // A literal name may end in `~abcd`: only a suffix naming this entry's id is a twin's.
+    const bare = suffix !== undefined && id !== undefined && idHex(id).startsWith(suffix);
+    return diskNameOf(bare ? name : segment, prose);
+  });
+  const count = new Map<string, number>();
+  for (const name of plain) count.set(name, (count.get(name) ?? 0) + 1);
+  return entries.map(({ segment, prose }, i) =>
+    (count.get(plain[i] as string) ?? 0) > 1 ? diskNameOf(segment, prose) : (plain[i] as string),
+  );
 }
 
 interface ManifestEntry {
@@ -593,7 +615,7 @@ async function pullSpaceIntoSandbox(
   const candidates: PullCandidate[] = [];
 
   /** False when a folder couldn't be listed: its files would read as removed from the Space. */
-  async function walkSpace(address: string): Promise<boolean> {
+  async function walkSpace(address: string, diskDir: string): Promise<boolean> {
     const listed = await port.list(address === "" ? "/" : address);
     if (!listed.ok) return false;
 
@@ -606,15 +628,22 @@ async function pullSpaceIntoSandbox(
         ? await deps.fileAccess.listAccess(principal, fileIds)
         : new Map<DocumentId, { level: string }>();
 
-    for (const entry of entries) {
+    const named = entries.flatMap((entry) => {
       const uri = entry.uri.replace(/\/$/, "");
-      const name = uri.slice(uri.lastIndexOf("/") + 1);
-      if (!name) continue;
+      const segment = uri.slice(uri.lastIndexOf("/") + 1);
+      if (!segment) return [];
+      const prose = entry.kind === "file" && entry.editable && entry.schemaType === "document";
+      return [{ entry, segment, prose, id: entry.documentId ?? entry.folderId }];
+    });
+    const diskNames = diskNamesOf(named);
+
+    for (const [i, { entry, segment }] of named.entries()) {
       const relPath =
-        address === "" || address.endsWith("/") ? `${address}${name}` : `${address}/${name}`;
+        address === "" || address.endsWith("/") ? `${address}${segment}` : `${address}/${segment}`;
+      const diskPath = diskDir === "" ? diskNames[i] : `${diskDir}/${diskNames[i]}`;
 
       if (entry.kind === "directory") {
-        if (!(await walkSpace(relPath))) return false;
+        if (!(await walkSpace(relPath, diskPath))) return false;
         continue;
       }
 
@@ -622,7 +651,6 @@ async function pullSpaceIntoSandbox(
       if (!documentId || !access.get(documentId)?.level) continue;
       seen.add(documentId);
       const editable = Boolean(entry.editable);
-      const diskPath = diskPathOf(relPath, entry.editable && entry.schemaType === "document");
       const prev = state.entries.get(documentId);
       const sameVersion =
         prev !== undefined &&
@@ -648,7 +676,7 @@ async function pullSpaceIntoSandbox(
     return true;
   }
 
-  if (!(await walkSpace(""))) return { unread: "The Space couldn't be read, so nothing ran." };
+  if (!(await walkSpace("", ""))) return { unread: "The Space couldn't be read, so nothing ran." };
 
   const removedFromSpace = [...state.entries].filter(([documentId]) => !seen.has(documentId));
 
