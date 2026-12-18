@@ -1,4 +1,5 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
+import { ProtocolError } from "@modelcontextprotocol/server";
 import { type InboxMessage, inboxSender } from "../../../domains/runtime/index.js";
 
 export const INBOX_EVENT_NAME = "flow.chat.inbox";
@@ -69,4 +70,15 @@ export async function waitingAfter(
 export function parseCursor(cursor: unknown): number {
   if (typeof cursor !== "string" || !/^\d+$/.test(cursor)) return 0;
   return Number(cursor);
+}
+
+/** Validates `arguments` against `INBOX_EVENT_TYPE.inputSchema` (`{ chat }`, no extra keys). */
+export function chatArguments(args: Record<string, unknown> | undefined): { chat: string } {
+  const chat = typeof args?.chat === "string" ? args.chat.trim() : "";
+  if (!chat || Object.keys(args ?? {}).some((key) => key !== "chat"))
+    throw new ProtocolError(
+      -32602,
+      'arguments takes one field, chat: the handle from space(command: "open").',
+    );
+  return { chat };
 }

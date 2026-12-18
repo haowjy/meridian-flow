@@ -11,6 +11,7 @@ import { addressRefusal } from "../../mcp-client.js";
 import { publicFetch } from "../../public-address-dispatcher.js";
 import type { Authorized } from "../auth.js";
 import {
+  chatArguments,
   INBOX_EVENT_NAME,
   inboxOccurrence,
   parseCursor,
@@ -116,7 +117,10 @@ export function createWebhooks(deps: {
         `msg_verification_${randomBytes(12).toString("hex")}`,
         body,
       );
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`HTTP ${response.status}`);
+      }
       echoed = ((await response.json()) as { challenge?: unknown }).challenge;
     } catch (error) {
       throw new ProtocolError(
@@ -124,10 +128,12 @@ export function createWebhooks(deps: {
         `The callback did not answer Flow's verification: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+    const echoedBuf = typeof echoed === "string" ? Buffer.from(echoed, "utf8") : null;
+    const challengeBuf = Buffer.from(challenge, "utf8");
     if (
-      typeof echoed !== "string" ||
-      echoed.length !== challenge.length ||
-      !timingSafeEqual(Buffer.from(echoed), Buffer.from(challenge))
+      !echoedBuf ||
+      echoedBuf.length !== challengeBuf.length ||
+      !timingSafeEqual(echoedBuf, challengeBuf)
     )
       throw new ProtocolError(
         CALLBACK_ENDPOINT_ERROR,
@@ -147,15 +153,15 @@ export function createWebhooks(deps: {
       let status: number;
       try {
         // webhook-id is the eventId: ChatGPT requires it, and receivers deduplicate on it.
-        status = (
-          await post(
-            subscription.id,
-            subscription.callbackUrl,
-            subscription.secret,
-            occurrence.eventId,
-            JSON.stringify(occurrence),
-          )
-        ).status;
+        const response = await post(
+          subscription.id,
+          subscription.callbackUrl,
+          subscription.secret,
+          occurrence.eventId,
+          JSON.stringify(occurrence),
+        );
+        status = response.status;
+        await response.body?.cancel();
       } catch {
         status = 0;
       }
@@ -292,16 +298,6 @@ function isWebhookSecret(secret: string): boolean {
   return bytes >= 24 && bytes <= 64;
 }
 
-function chatArguments(args: Record<string, unknown> | undefined): { chat: string } {
-  const chat = typeof args?.chat === "string" ? args.chat.trim() : "";
-  if (!chat || Object.keys(args ?? {}).some((key) => key !== "chat"))
-    throw new ProtocolError(
-      INVALID_PARAMS,
-      'arguments takes one field, chat: the handle from space(command: "open").',
-    );
-  return { chat };
-}
-
 /** Deterministic over the spec's key (principal, url, name, arguments); a routing handle only. */
 function subscriptionId(
   auth: ConnectedAppAuth,
@@ -314,5 +310,8 @@ function subscriptionId(
 }
 
 function isLoopback(url: URL): boolean {
-  return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  );
 }

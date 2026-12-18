@@ -12,7 +12,12 @@ import {
 import type { ClientWaker } from "../../../domains/runtime/index.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { Authorized } from "../auth.js";
-import { INBOX_EVENT_NAME, INBOX_EVENT_TYPE, type WaitingReader } from "./inbox-event.js";
+import {
+  chatArguments,
+  INBOX_EVENT_NAME,
+  INBOX_EVENT_TYPE,
+  type WaitingReader,
+} from "./inbox-event.js";
 import { createPushStreams } from "./push-streams.js";
 import { createWebhooks } from "./webhooks.js";
 
@@ -98,7 +103,10 @@ export function createConnectedAppEvents(deps: {
       server.setRequestHandler("events/stream", { params: StreamParams }, async (params, ctx) => {
         if (params.name !== INBOX_EVENT_NAME)
           throw new ProtocolError(-32023, `Unknown event: ${params.name}.`);
-        const { chat, threadId } = await resolved(resolveChat, params.arguments?.chat);
+        const { chat, threadId } = await resolved(
+          resolveChat,
+          chatArguments(params.arguments).chat,
+        );
         return push.serve({
           threadId,
           chat,
