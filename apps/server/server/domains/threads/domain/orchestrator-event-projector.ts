@@ -18,6 +18,7 @@ import {
 import {
   ASK_UPDATED_EVENT,
   type BlockUpsertedRow,
+  isExternalCallTurn,
   type OrchestratorEvent,
   retryTargetOf,
   toolContentText,
@@ -39,6 +40,7 @@ type ProjectorState = {
   openReasoningId: string | null;
   nextBlockSequence: number;
   startedToolCalls: Set<string>;
+  externalTurnIds: Set<string>;
 };
 
 function createInitialProjectorState(): ProjectorState {
@@ -49,6 +51,7 @@ function createInitialProjectorState(): ProjectorState {
     openReasoningId: null,
     nextBlockSequence: 0,
     startedToolCalls: new Set(),
+    externalTurnIds: new Set(),
   };
 }
 
@@ -104,6 +107,7 @@ export function createOrchestratorEventProjector() {
     settledStatus?: "complete" | "awaiting_answer" | "cancelled";
   }): AGUIEvent[] {
     const { turn, errorMessage, settledStatus = "complete" } = options;
+    if (turn) state.externalTurnIds.delete(turn.id);
     const isActive = !turn || turn.id === state.activeRunId;
     const events = isActive ? [...closeOpenTextMessage(), ...closeOpenReasoningMessage()] : [];
     const targetThreadId = (isActive ? state.activeThreadId : null) ?? turn?.threadId ?? null;
@@ -149,7 +153,11 @@ export function createOrchestratorEventProjector() {
   function project(event: OrchestratorEvent): AGUIEvent[] {
     switch (event.type) {
       case "turn.created": {
-        if (event.turn.role !== "assistant") {
+        // An outside app's call is a stored turn, not a Flow run: projected as a run, the app
+        // would offer Stop and Send now for something Flow can't stop.
+        const external = isExternalCallTurn(event.turn);
+        if (external) state.externalTurnIds.add(event.turn.id);
+        if (event.turn.role !== "assistant" || external) {
           return [
             parseAguiEvent({
               type: EventType.CUSTOM,
@@ -172,7 +180,6 @@ export function createOrchestratorEventProjector() {
             rawEvent: {
               draftId: event.turn.draftId,
               ...(retryOf !== null ? { retryOf } : {}),
-              ...(event.turn.runnerKind ? { runnerKind: event.turn.runnerKind } : {}),
             } satisfies RunStartedMeta,
           }),
         ];
@@ -272,7 +279,8 @@ export function createOrchestratorEventProjector() {
 
       case "block.upserted": {
         advancePastProjectedBlock(event.block);
-        if (event.block.blockType !== "custom") return [];
+        if (event.block.blockType !== "custom" && !state.externalTurnIds.has(event.block.turnId))
+          return [];
 
         const events: AGUIEvent[] = closeOpenMessages();
         events.push(

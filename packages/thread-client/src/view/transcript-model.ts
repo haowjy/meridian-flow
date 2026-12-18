@@ -1,5 +1,6 @@
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/protocol";
 import {
+  isExternalCallTurn,
   isHandoffSeed,
   isOverflowShell,
   readCompactionFacts,
@@ -142,7 +143,7 @@ function isChildSeed(turn: Turn): boolean {
 // An MCP call turn settles before its client receives anything, so what is delivered after it
 // follows it in the transcript instead of joining it.
 function hostsDeliveries(turn: Turn): boolean {
-  return turn.role === "assistant" && turn.runnerKind !== "mcp";
+  return turn.role === "assistant" && !isExternalCallTurn(turn);
 }
 
 export function placeDeliveries(

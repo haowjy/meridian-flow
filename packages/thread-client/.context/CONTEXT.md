@@ -85,6 +85,12 @@ writer items as `awaiting_run` forever. The fold reads every one of them as wait
 `hasQueuedWork`. Without the runner, a message waiting hours for Claude.ai would show the chat
 as working. Send now needs an execution, so it never applies there.
 
+A connected app's tool call is a stored `pending` turn, never a run: the server projects it as
+`meridian.turn.created` plus its blocks as `meridian.block.upserted`, not `RUN_STARTED`, so the
+browser holds it as storage does. Stop, Send now and the stale-reply prune key on a `streaming`
+assistant turn, which only a Flow reply has. Projected as a run, the call showed Stop, which
+handed back the writer's waiting messages, stopped nothing, and pruned the call's turn.
+
 ## Hand-back operation
 
 Validate before changing command or transcript state. Only a complete,
