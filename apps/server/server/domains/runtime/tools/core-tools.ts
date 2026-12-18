@@ -98,7 +98,7 @@ const WORK_FIELDS = {
   archive: { required: ["work"], note: "chats continue; blocks switching to it" },
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files" },
-  switch: { optional: ["work"], note: 'omit or "none" for No Work; lands on Auto-apply' },
+  switch: { optional: ["work"], note: 'omit or "none" to leave the Work; lands on Auto-apply' },
   write_into: {
     required: ["target"],
     note: '"auto" (Auto-apply), "new" (new draft), or a draft number/name',

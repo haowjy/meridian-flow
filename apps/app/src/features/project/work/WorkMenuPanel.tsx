@@ -231,7 +231,7 @@ function WorkMenuPanelView({
   const noneCurrent = view.status === "ready" && currentWorkId === view.noWork.id;
   const query = view.query.trim();
   const needle = query.toLocaleLowerCase();
-  const noWorkLabel = t`No Work`;
+  const noWorkLabel = t`Not in a Work`;
   const showNoWork =
     view.status === "ready" && (!needle || noWorkLabel.toLocaleLowerCase().includes(needle));
   const hasActions = Boolean(onNewWork || onManage);

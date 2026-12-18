@@ -2,7 +2,7 @@ import { msg } from "@lingui/core/macro";
 
 import { i18n } from "./i18n";
 
-const NONE_MSG = msg`No Work`;
+const NONE_MSG = msg`Not in a Work`;
 
 export type WorkNaming = { name: string; isNoWork?: boolean };
 

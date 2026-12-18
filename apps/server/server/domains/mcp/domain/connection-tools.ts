@@ -466,7 +466,7 @@ function unreachableMessage(
   outcome: Extract<CallOutcome, { kind: "unreachable" }>,
 ): string {
   if (outcome.reason === "unauthorized") {
-    return `${connection} needs the writer to sign in again in Connections.`;
+    return `${connection} needs the writer to sign in again in Settings → Chat tools.`;
   }
   const may = outcome.sent ? " The call may have run." : "";
   return `${connection} failed (${outcome.message}).${may}`;

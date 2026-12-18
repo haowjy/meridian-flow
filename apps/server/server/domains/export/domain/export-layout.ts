@@ -32,7 +32,7 @@ export function buildExportLayout(
       const works = add("works", "", EXPORT_WORKS_FOLDER, "folder");
       const work = source.workId
         ? add(`work:${source.workId}`, works, source.workName ?? "Work", "folder")
-        : add("no-work", works, "No Work", "folder");
+        : add("no-work", works, "Not in a Work", "folder");
       parent = add(
         `${work}:${source.scheme}`,
         work,

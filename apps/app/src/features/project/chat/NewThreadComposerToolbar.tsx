@@ -91,7 +91,8 @@ function useProspectiveWorkControl({
   selectedWorkId: string | null;
   onWorkChange(work: WorkChoice): void;
 }): ComposerToolbarControl {
-  const unavailableLabel = selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`No Work`;
+  const unavailableLabel =
+    selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`Not in a Work`;
   const { nameOf } = useWorks(projectId);
   const name = work ? nameOf(work) : unavailableLabel;
   const label = t`Choose Work for new chat, currently ${name}`;
