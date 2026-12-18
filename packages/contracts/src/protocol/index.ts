@@ -72,6 +72,7 @@ export * from "./document-stats.js";
 export * from "./entry-segment.js";
 export * from "./event-seq.js";
 export * from "./file-access.js";
+export * from "./file-kind.js";
 export * from "./filetype.js";
 export * from "./http-types.js";
 export * from "./image-proxy.js";

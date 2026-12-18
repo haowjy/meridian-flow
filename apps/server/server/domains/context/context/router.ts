@@ -9,6 +9,7 @@ import { validateContextEntryPath } from "@meridian/contracts/context-entry-vali
 import {
   documentFilenameAt,
   entrySegment,
+  type FileArrival,
   filenameForBinary,
   type ParsedDocumentFilename,
   readSegment,
@@ -376,8 +377,12 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
 
   function fileDispatch<T extends Dispatch>(
     dispatch: T,
+    arrival?: FileArrival,
   ): Result<T & { filename: ParsedDocumentFilename }, ContextError> {
-    const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path));
+    const parsed = documentFilenameAt(
+      sourceAddress(dispatch.scheme, dispatch.path),
+      arrival ? { arrival } : {},
+    );
     return parsed.ok
       ? Ok(withFilename(dispatch, parsed.value))
       : Err({ ...parsed.error, uri: dispatch.canonical });
@@ -498,7 +503,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     ): Promise<Result<ContextEnsureTrackedDocumentResult, ContextError>> {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value);
+      const r = fileDispatch(resolved.value, options?.arrival);
       if (!r.ok) return r;
       const { adapter, path, canonical } = r.value;
       const creation = r.value.requireCreation();

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  documentFilenameAt,
   filenameForBinary,
   type NamedRow,
   parseDocumentFilename,
   renderFilename,
   storedFilename,
 } from "./document-filename.js";
+import { documentFilenameAt } from "./file-kind.js";
 import {
   classifyFiletype,
   filetypeForKnownMimeType,
@@ -25,7 +25,7 @@ describe("document filename codec", () => {
         "",
         "markdown",
       ]),
-      [" config.toml ", "config", "toml", "text"],
+      [" config.toml ", "config", "toml", "source"],
       ["app.tsx", "app", "tsx", "typescript"],
       ["Pic.PNG", "Pic", "png", "png"],
       ...["Vol. 2", "Chapter 1.5", "ch12.draft", "foo.constructor", "foo.__proto__"].map((name) => [

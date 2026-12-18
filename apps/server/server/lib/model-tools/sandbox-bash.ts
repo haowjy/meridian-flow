@@ -3,7 +3,13 @@ import type { LinkShowing, ObservationFrontier } from "@meridian/agent-edit/inte
 import type { DocumentId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import { isReservedCommentPath } from "@meridian/contracts/address";
 import { AGENTS_ROOT, LEGACY_AGENTS_ROOT } from "@meridian/contracts/agents";
-import { documentFileTypeFor, splitExtension } from "@meridian/contracts/protocol";
+import {
+  documentFileTypeFor,
+  fileKindOf,
+  isTextBytes,
+  sourceAddress,
+  splitExtension,
+} from "@meridian/contracts/protocol";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import { type Sandbox, SandboxEndedError } from "@meridian-flow/runtime/sandbox";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
@@ -34,67 +40,23 @@ import {
 
 const MAX_CHANGED_FILES = 500;
 const MAX_BATCH_BYTES = 100 * 1024 * 1024;
-const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_CHAT_WORKSPACES = 10;
-const NUL_SNIFF_BYTES = 8 * 1024;
 const PULL_READ_CONCURRENCY = 16;
 const PULL_BATCH_BYTES = 32 * 1024 * 1024;
 const PULL_UNKNOWN_SIZE_BYTES = 64 * 1024;
 
 const encoder = new TextEncoder();
-const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
+const utf8 = new TextDecoder();
 
-const BINARY_EXTENSIONS = new Set([
-  ".epub",
-  ".docx",
-  ".pdf",
-  ".mp3",
-  ".m4b",
-  ".wav",
-  ".m4a",
-  ".ogg",
-  ".flac",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-  ".gif",
-  ".zip",
-  ".gz",
-  ".tar",
-  ".wasm",
-  ".woff2",
-  ".ttf",
-  ".otf",
-]);
-
-const EXTENSION_MIME: Record<string, string> = {
-  ".epub": "application/epub+zip",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".pdf": "application/pdf",
-  ".mp3": "audio/mpeg",
-  ".m4b": "audio/mp4",
-  ".m4a": "audio/mp4",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".flac": "audio/flac",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".svg": "image/svg+xml",
-  ".zip": "application/zip",
-  ".gz": "application/gzip",
-  ".tar": "application/x-tar",
-  ".wasm": "application/wasm",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf",
-};
+/** A prose document is spelled with `.md` on disk, as export spells it; other kinds keep their name. */
+function diskPathOf(address: string, prose: boolean): string {
+  return prose && !/\.md$/i.test(address) ? `${address}.md` : address;
+}
 
 interface ManifestEntry {
   documentId: string;
+  /** The Space path this disk file stands for (a prose document's has no `.md`). */
+  address: string;
   kind: "text" | "binary";
   baseFrontier?: ObservationFrontier;
   showing?: LinkShowing;
@@ -523,43 +485,6 @@ async function bulkReadSandboxFiles(
   return results;
 }
 
-type ClassifiedFile =
-  | { kind: "binary" }
-  | { kind: "text"; text: string }
-  | { kind: "text_too_large"; sizeBytes: number };
-
-function classifyFile(path: string, bytes: Uint8Array): ClassifiedFile {
-  const dot = path.lastIndexOf(".");
-  if (dot !== -1 && BINARY_EXTENSIONS.has(path.slice(dot).toLowerCase())) {
-    return { kind: "binary" };
-  }
-  const sniffLen = Math.min(bytes.byteLength, NUL_SNIFF_BYTES);
-  for (let i = 0; i < sniffLen; i += 1) {
-    if (bytes[i] === 0) return { kind: "binary" };
-  }
-  try {
-    const text = strictUtf8Decoder.decode(bytes);
-    if (bytes.byteLength > MAX_TEXT_BYTES) {
-      return { kind: "text_too_large", sizeBytes: bytes.byteLength };
-    }
-    return { kind: "text", text };
-  } catch {
-    return { kind: "binary" };
-  }
-}
-
-async function detectBinaryMime(path: string, bytes: Uint8Array): Promise<string> {
-  const sniffed = await sniffMime(bytes);
-  if (sniffed) return normalizeMime(sniffed);
-  const dot = path.lastIndexOf(".");
-  if (dot !== -1) {
-    const ext = path.slice(dot).toLowerCase();
-    const mapped = EXTENSION_MIME[ext];
-    if (mapped) return normalizeMime(mapped);
-  }
-  return "application/octet-stream";
-}
-
 function topLevelFolder(path: string): string {
   const slash = path.indexOf("/");
   return slash === -1 ? "." : path.slice(0, slash);
@@ -630,6 +555,7 @@ async function pullSpaceIntoSandbox(
 
   interface PullCandidate {
     relPath: string;
+    address: string;
     documentId: DocumentId;
     editable: boolean;
     updatedAt?: string;
@@ -664,9 +590,10 @@ async function pullSpaceIntoSandbox(
       }
 
       if (!entry.documentId || !access.get(entry.documentId as DocumentId)?.level) continue;
-      seenPaths.add(relPath);
+      const diskPath = diskPathOf(relPath, entry.editable && entry.schemaType === "document");
+      seenPaths.add(diskPath);
 
-      const prev = state.entries[relPath];
+      const prev = state.entries[diskPath];
       if (entry.editable) {
         const unchanged =
           prev &&
@@ -687,7 +614,8 @@ async function pullSpaceIntoSandbox(
       }
 
       candidates.push({
-        relPath,
+        relPath: diskPath,
+        address: relPath,
         documentId: entry.documentId as DocumentId,
         editable: Boolean(entry.editable),
         ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
@@ -761,9 +689,9 @@ async function pullSpaceIntoSandbox(
   }
 
   async function fetchCandidate(candidate: PullCandidate): Promise<FetchedFile | null> {
-    const { relPath } = candidate;
+    const { relPath, address } = candidate;
     if (candidate.editable) {
-      const resolved = await resolveDocumentAddress(call.context, "read", relPath);
+      const resolved = await resolveDocumentAddress(call.context, "read", address);
       if (isToolError(resolved)) return null;
       const grant = await documentGrant(deps, principal, "read", resolved, "read");
       if (isToolError(grant)) return null;
@@ -783,6 +711,7 @@ async function pullSpaceIntoSandbox(
           : {}),
         manifestEntry: {
           documentId: resolved.documentId,
+          address,
           kind: "text",
           ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
           ...(outcome.showing ? { showing: outcome.showing } : {}),
@@ -794,7 +723,7 @@ async function pullSpaceIntoSandbox(
       };
     }
 
-    const ref = await port.stat(relPath);
+    const ref = await port.stat(address);
     if (!ref.ok || ref.value.kind !== "binary") return null;
     const storageUrl = ref.value.storageUrl;
     const key = objectStoreKeyFromStorageUrl(storageUrl);
@@ -806,6 +735,7 @@ async function pullSpaceIntoSandbox(
       bytes: stored.value.bytes,
       manifestEntry: {
         documentId: candidate.documentId,
+        address,
         kind: "binary",
         storageUrl,
         ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
@@ -1022,13 +952,15 @@ async function pushSandboxToSpace(
   }
 
   // Classify changed files and build one unified flush (moves -> text writes -> binary writes -> deletes).
+  // A plan names Space addresses; `diskOf` maps each back to the disk path its baseline entry is keyed by.
+  const diskOf = new Map<string, string>();
   const textWrites: FlowPlan["writes"] = [];
   const textWriteMeta = new Map<string, { stat: StatEntry; existing?: ManifestEntry }>();
   const preFailed: BashFileChange[] = [];
   const binaryWrites: (() => Promise<BashFileChange>)[] = [];
   const succeededBinaries = new Map<
     string,
-    { documentId: string; storageUrl: string; stat: StatEntry }
+    { documentId: string; address: string; storageUrl: string; stat: StatEntry }
   >();
 
   const readByPath = await bulkReadSandboxFiles(
@@ -1039,31 +971,44 @@ async function pushSandboxToSpace(
   );
 
   for (const { path: relPath, stat, existing } of toWrite) {
+    const change = existing ? "edited" : "created";
+    const failed = (message: string) => preFailed.push({ change, path: relPath, failed: message });
     const read = readByPath.get(relPath) ?? { ok: false as const, reason: "missing" as const };
     if (!read.ok) {
-      preFailed.push({
-        change: existing ? "edited" : "created",
-        path: relPath,
-        failed:
-          read.reason === "too_large" ? "file exceeds 100 MB limit" : "file vanished before sync",
-      });
+      failed(
+        read.reason === "too_large" ? "file exceeds 100 MB limit" : "file vanished before sync",
+      );
       continue;
     }
+    const bytes = read.bytes;
 
-    const classified = classifyFile(relPath, read.bytes);
-    if (classified.kind === "text_too_large") {
-      preFailed.push({
-        change: existing ? "edited" : "created",
-        path: relPath,
-        failed: `text file exceeds ${formatMiB(MAX_TEXT_BYTES)} limit (${formatMiB(classified.sizeBytes)}); split it into smaller documents or add it to .flowignore`,
+    // A file Flow already holds keeps its stored kind; only a new file is classified.
+    let storedMime: string | null = null;
+    if (existing) {
+      if (existing.kind === "binary") storedMime = (await sniffMime(bytes)) ?? "";
+      else if (!isTextBytes(bytes)) {
+        failed(
+          "holds binary content, but it is a text document in the Space; write it to a new name",
+        );
+        continue;
+      }
+    } else {
+      const kind = fileKindOf({
+        address: sourceAddress("space", relPath),
+        arrival: "program",
+        bytes,
       });
-      continue;
+      if (!kind.ok) {
+        failed(kind.error.message);
+        continue;
+      }
+      if (kind.value.kind === "stored")
+        storedMime = (await sniffMime(bytes)) ?? kind.value.mimeType;
     }
 
-    if (classified.kind === "binary") {
-      const bytes = read.bytes;
+    if (storedMime !== null) {
+      const sniffed = storedMime;
       binaryWrites.push(async (): Promise<BashFileChange> => {
-        const change = existing ? "edited" : "created";
         const failed = (message: string): BashFileChange => ({
           change,
           path: relPath,
@@ -1073,7 +1018,7 @@ async function pushSandboxToSpace(
         if (!target) return failed("file destination not found");
         const grant = await deps.fileAccess.authorize(call.principal, target, "edit");
         if (isFileAccessDenied(grant)) return failed(grant.reason);
-        const mimeType = await detectBinaryMime(relPath, bytes);
+        const mimeType = normalizeMime(sniffed || "application/octet-stream");
         const fileType = documentFileTypeFor({ filetype: null, mimeType }) ?? "binary";
         const key = `sandbox/${projectId}/${randomUUID()}`;
         const put = await deps.objectStore.put(key, bytes, mimeType);
@@ -1103,6 +1048,7 @@ async function pushSandboxToSpace(
           );
         succeededBinaries.set(relPath, {
           documentId: written.value.documentId,
+          address: written.value.uri || relPath,
           storageUrl,
           stat,
         });
@@ -1119,9 +1065,11 @@ async function pushSandboxToSpace(
           ...(existing.showing ? { showing: existing.showing } : {}),
         });
       }
+      const path = existing?.kind === "text" ? existing.address : relPath;
+      diskOf.set(path, relPath);
       textWrites.push({
-        path: relPath,
-        text: classified.text,
+        path,
+        text: utf8.decode(bytes),
         documentId: existing?.kind === "text" ? existing.documentId : null,
       });
       textWriteMeta.set(relPath, { stat, existing });
@@ -1139,21 +1087,33 @@ async function pushSandboxToSpace(
   );
   for (const files of packageDeletes.values()) for (const file of files) deletedFiles.delete(file);
 
+  const deleteAddresses = [...deletedFiles].map((file) => {
+    const address = state.entries[file]?.address ?? file;
+    diskOf.set(address, file);
+    return address;
+  });
   const plan: FlowPlan = {
-    steps: moves.map((move) => ({ op: "mv" as const, from: move.from, to: move.to })),
+    steps: moves.map((move) => ({
+      op: "mv" as const,
+      from: move.entry.address,
+      to: move.to,
+    })),
     writes: textWrites,
-    deletes: [...packageDeletes.keys(), ...deletedFiles],
+    deletes: [...packageDeletes.keys(), ...deleteAddresses],
   };
 
-  const write = createWriteHandler({
-    ...deps,
-    shownLinks: {
-      forDocument: async (threadId, documentId) => [
-        ...(await deps.shownLinks.forDocument(threadId, documentId)),
-        ...shownInCall(bases.get(documentId)?.showing),
-      ],
+  const write = createWriteHandler(
+    {
+      ...deps,
+      shownLinks: {
+        forDocument: async (threadId, documentId) => [
+          ...(await deps.shownLinks.forDocument(threadId, documentId)),
+          ...shownInCall(bases.get(documentId)?.showing),
+        ],
+      },
     },
-  });
+    "program",
+  );
 
   const syncCtx: ToolHandlerContext = {
     ...ctx,
@@ -1166,7 +1126,8 @@ async function pushSandboxToSpace(
 
   for (const item of landed) {
     if (item.change.failed) continue;
-    const diskPath = item.sourcePath ?? item.change.path;
+    const planPath = item.sourcePath ?? item.change.path;
+    const diskPath = diskOf.get(planPath) ?? planPath;
     if (item.change.change === "moved" || item.change.change === "copied") {
       const move = moveByTo.get(diskPath);
       if (move) {
@@ -1174,6 +1135,7 @@ async function pushSandboxToSpace(
         delete state.entries[move.from];
         state.entries[move.to] = {
           ...move.entry,
+          address: item.change.path,
           // If content also changed, keep old size/mtimeNs until the content write succeeds below.
           size: move.contentChanged ? move.entry.size : move.afterStat.size,
           mtimeNs: move.contentChanged ? move.entry.mtimeNs : move.afterStat.mtimeNs,
@@ -1191,6 +1153,7 @@ async function pushSandboxToSpace(
       if (textMeta) {
         state.entries[diskPath] = {
           documentId: textMeta.existing?.documentId ?? "",
+          address: item.change.path,
           kind: "text",
           size: textMeta.stat.size,
           mtimeNs: textMeta.stat.mtimeNs,
@@ -1203,6 +1166,7 @@ async function pushSandboxToSpace(
   for (const [relPath, bin] of succeededBinaries) {
     state.entries[relPath] = {
       documentId: bin.documentId,
+      address: bin.address,
       kind: "binary",
       storageUrl: bin.storageUrl,
       size: bin.stat.size,

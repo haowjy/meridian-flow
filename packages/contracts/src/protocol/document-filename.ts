@@ -1,6 +1,4 @@
-import type { AddressParts } from "../address.js";
-import { agentsLocationOf } from "../agents/location.js";
-import { readSegment, withSegmentName } from "./entry-segment.js";
+import { withSegmentName } from "./entry-segment.js";
 import {
   classifyFiletype,
   type Filetype,
@@ -66,23 +64,6 @@ export function parseDocumentFilename(
     ok: true,
     value: { name, extension, filetype: filetypeForExtension(extension) ?? "markdown" },
   };
-}
-
-export function documentFilenameAt(
-  address: AddressParts,
-  options: { sourceExtension?: string } = {},
-): DocumentFilenameResult {
-  const { path } = address;
-  const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
-  if (
-    (address.mount.kind === "space" && path === "AGENTS.md") ||
-    (address.mount.kind === "home" &&
-      (path === ".meridian/AGENTS.md" || path === ".meridian/config.toml"))
-  )
-    return sourceFilename(leaf);
-  const location = agentsLocationOf(address);
-  if (!location || location.path === "") return parseDocumentFilename(leaf, options);
-  return packageDocumentFilename(leaf);
 }
 
 export function packageDocumentFilename(leaf: string): DocumentFilenameResult {

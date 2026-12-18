@@ -89,8 +89,26 @@ const extToFiletype: Record<string, Filetype> = {
   yml: "yaml",
   csv: "csv",
   txt: "markdown",
-  toml: "text",
-  xml: "text",
+  toml: "source",
+  xml: "source",
+  typ: "source",
+  tex: "source",
+  bib: "source",
+  cls: "source",
+  sty: "source",
+  lua: "source",
+  rb: "source",
+  go: "source",
+  rs: "source",
+  ini: "source",
+  cfg: "source",
+  conf: "source",
+  sql: "source",
+  diff: "source",
+  patch: "source",
+  tsv: "source",
+  srt: "source",
+  vtt: "source",
   ipynb: "notebook",
   pdf: "pdf",
   docx: "docx",
@@ -99,6 +117,37 @@ const extToFiletype: Record<string, Filetype> = {
   jpeg: "jpg",
   svg: "svg",
 };
+
+const STORED_EXTENSION_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  epub: "application/epub+zip",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  m4b: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  zip: "application/zip",
+  gz: "application/gzip",
+  tar: "application/x-tar",
+  wasm: "application/wasm",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
+};
+
+/** The MIME type a registered stored-file extension implies, or null when the extension isn't one. */
+export function storedExtensionMime(extension: string): string | null {
+  const key = extension.toLowerCase();
+  return Object.hasOwn(STORED_EXTENSION_MIME, key) ? (STORED_EXTENSION_MIME[key] ?? null) : null;
+}
 
 export const PROSE_EXTENSIONS: ReadonlySet<string> = new Set(
   Object.entries(extToFiletype)

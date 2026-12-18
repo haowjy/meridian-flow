@@ -22,6 +22,8 @@ import type {
 
 export type ContextEnsureTrackedOptions = ContextWriteOptions & {
   parsedFilename?: ParsedDocumentFilename;
+  /** How a new document's content arrived; decides its kind with the name (`fileKindOf`). */
+  arrival?: import("@meridian/contracts/protocol").FileArrival;
   /**
    * The folder node the path's folders mean, as the names the model was shown resolved them: the
    * document goes in it, standing or in Trash (where it brings the folder back), instead of in

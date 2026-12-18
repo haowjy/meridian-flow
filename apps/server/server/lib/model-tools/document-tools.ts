@@ -22,7 +22,7 @@ import {
 import type { DocumentId, ScratchOwnerId, ThreadId } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
-import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
+import type { DocumentRemovalRecord, FileArrival } from "@meridian/contracts/protocol";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { ModelEditRefusal } from "../../domains/collab/index.js";
@@ -97,6 +97,7 @@ export async function resolveDocumentAddress(
       import("../../domains/context/ports/context-adapter.js").ContextEnsureTrackedPortOptions["recordCreate"]
     >;
     into?: string;
+    arrival?: FileArrival;
   } = {},
 ): Promise<ResolvedDocumentAddress | WriteToolErrorOutput> {
   const port = context.port;
@@ -110,6 +111,7 @@ export async function resolveDocumentAddress(
       ...(options.origin ? { origin: options.origin } : {}),
       ...(options.recordCreate ? { recordCreate: options.recordCreate } : {}),
       ...(options.into ? { into: options.into } : {}),
+      ...(options.arrival ? { arrival: options.arrival } : {}),
     };
     const ensured = await port.ensureTrackedDocument(
       basePath,
@@ -482,7 +484,8 @@ export function createReadHandler(deps: ToolWiringDeps) {
   };
 }
 
-export function createWriteHandler(deps: ToolWiringDeps) {
+/** `arrival` is how new documents' content reached Flow: typed by the model, or written by a program (bash). */
+export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = "typed") {
   const write = async (
     written: DocumentToolCommand,
     ctx: ToolHandlerContext,
@@ -623,6 +626,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
               turnId: ctx.turnId,
             },
             ...(creates && reached?.node?.kind === "folder" ? { into: reached.node.id } : {}),
+            arrival,
             ...(creates
               ? {
                   recordCreate: async ({ documentId, record, folders, draftId, uri }) => {
