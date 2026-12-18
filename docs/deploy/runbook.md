@@ -248,7 +248,7 @@ managed through the `cf` CLI (`cf cli search "<task>"`) or the Cloudflare dashbo
    Caddy answers 403 to any request without it (including direct hits to `*.fly.dev`, which Fly
    keeps active while an app has public IPs) and strips the header before proxying.
 2. **Access (staging only).** Zero Trust → Access → Applications → Self-hosted. The most specific
-   path wins, so create five applications:
+   path wins, so create six applications:
    - `<host>` (whole host): **Allow** your email, and **Service Auth** for a service token
      (Access → Service Auth → Create token; used by the smoke check). No Bypass here.
    - `<host>/api/billing/webhooks/stripe`: **Bypass** Everyone (Stripe verifies via signature).
