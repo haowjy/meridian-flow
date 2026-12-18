@@ -42,12 +42,19 @@ export type ContextWorkDraft = Pick<
   "id" | "number" | "name" | "pendingDocumentCount" | "pendingFolderCount"
 >;
 
+export interface SpaceInstructionEntry {
+  address: string;
+  content: string;
+  hash: string;
+}
+
 export function workspaceFingerprintFor(input: {
   workId: string;
   draftId: string | null;
   workDrafts?: readonly ContextWorkDraft[];
   work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
   attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
+  instructions?: readonly Pick<SpaceInstructionEntry, "address" | "hash">[];
 }): string {
   const payload = {
     workId: input.workId,
@@ -65,6 +72,11 @@ export function workspaceFingerprintFor(input: {
     attachedSpaces: [...input.attachedSpaces]
       .map(({ alias, mode }) => ({ alias, mode }))
       .sort((a, b) => a.alias.localeCompare(b.alias)),
+    ...(input.instructions?.length
+      ? {
+          instructions: input.instructions.map(({ address, hash }) => ({ address, hash })),
+        }
+      : {}),
   };
   return hashWorkspaceState(payload);
 }
@@ -125,6 +137,7 @@ export function renderWorkspaceText(input: {
   chatRef?: string;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
   connections?: readonly string[];
+  instructions?: readonly Pick<SpaceInstructionEntry, "address" | "content">[];
 }): string {
   const workScratch = input.current.handle
     ? dirAddress(
@@ -185,7 +198,15 @@ export function renderWorkspaceText(input: {
   const connectionsLine = input.connections?.length
     ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
     : undefined;
-  return [workSection, spacesSection, connectionsLine].filter(Boolean).join("\n\n");
+  const instructionsSection = input.instructions?.length
+    ? [
+        "Instructions:",
+        ...input.instructions.map(({ address, content }) => `## ${address}\n${content}`),
+      ].join("\n\n")
+    : undefined;
+  return [workSection, spacesSection, connectionsLine, instructionsSection]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function createWorkContextReader(deps: {
@@ -196,7 +217,11 @@ export function createWorkContextReader(deps: {
   listSpaceMounts?: (input: {
     spaceId: ProjectId;
     userId: UserId;
-  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit"; targetSpaceId?: ProjectId }[]>;
+  readInstructions?: (input: {
+    spaceId: ProjectId;
+    mounts: readonly { alias: string; targetSpaceId: ProjectId }[];
+  }) => Promise<readonly SpaceInstructionEntry[]>;
 }): WorkContextReader {
   async function loadThreadAndWork(threadId: ThreadId, workBinding?: ThreadWorkBinding) {
     const thread = await deps.threads.findById(threadId);
@@ -211,6 +236,18 @@ export function createWorkContextReader(deps: {
     return { thread, work, current: { projectId: thread.projectId, execution } };
   }
 
+  function loadInstructions(
+    spaceId: ProjectId,
+    attachedSpaces: readonly { alias: string; mode: "read" | "edit"; targetSpaceId?: ProjectId }[],
+  ) {
+    if (!deps.readInstructions) return Promise.resolve(undefined);
+    const mounts = attachedSpaces.filter(
+      (mount): mount is { alias: string; mode: "read" | "edit"; targetSpaceId: ProjectId } =>
+        mount.targetSpaceId !== undefined,
+    );
+    return deps.readInstructions({ spaceId, mounts });
+  }
+
   return {
     async readBinding(threadId, workBinding) {
       const { thread, work, current } = await loadThreadAndWork(threadId, workBinding);
@@ -218,6 +255,7 @@ export function createWorkContextReader(deps: {
         deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId }) ?? [],
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
+      const instructions = await loadInstructions(thread.projectId, attachedSpaces);
       const matchedDraft = current.execution.draftId
         ? workDrafts?.find((draft) => draft.id === current.execution.draftId)
         : undefined;
@@ -231,6 +269,7 @@ export function createWorkContextReader(deps: {
           work,
           workDrafts,
           attachedSpaces,
+          instructions,
         }),
       };
     },
@@ -248,6 +287,7 @@ export function createWorkContextReader(deps: {
           : Promise.resolve([]),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
+      const instructions = await loadInstructions(thread.projectId, attachedSpaces);
       return renderWorkspaceText({
         current: work,
         workDrafts,
@@ -256,6 +296,7 @@ export function createWorkContextReader(deps: {
         chatRef: chat?.chatRef,
         attachedSpaces,
         connections: input.connections,
+        instructions,
       });
     },
   };
