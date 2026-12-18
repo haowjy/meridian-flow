@@ -3,15 +3,11 @@ import { estimateTokens, READ_TOKEN_LIMIT } from "@meridian/agent-edit";
 import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { documents } from "@meridian/database/schema";
-import { inArray } from "drizzle-orm";
-import { currentDrizzleDb, isInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../../collab/index.js";
 import { LIVE_TREE } from "../../tree/index.js";
 import { createContextDocumentStore } from "../context-document-store.js";
 
 const AGENTS_MD_PATH = "AGENTS.md";
-const CACHED_FILES = 500;
 
 export interface LoadedSpaceInstruction {
   address: string;
@@ -26,10 +22,6 @@ type TruncationInfo = {
   end: number;
   total: number;
 };
-
-type CachedEntry =
-  | { version: bigint; empty: true }
-  | { version: bigint; empty: false; body: string; truncation?: TruncationInfo };
 
 function cutParagraphBlocks(blocks: readonly { body: string; gap: string }[]): {
   body: string;
@@ -76,19 +68,8 @@ function formatEntry(
 
 export function createSpaceInstructionsReader(deps: {
   db: Database;
-  documentSync: Pick<CollabDomain, "readLiveBlocks" | "hasBufferedLiveWrites">;
+  documentSync: Pick<CollabDomain, "readLiveBlocks">;
 }) {
-  const cache = new Map<string, CachedEntry>();
-
-  function putCache(documentId: string, entry: CachedEntry) {
-    cache.delete(documentId);
-    cache.set(documentId, entry);
-    if (cache.size > CACHED_FILES) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-  }
-
   return async function readSpaceInstructions(input: {
     spaceId: ProjectId;
     mounts: readonly { alias: string; targetSpaceId: ProjectId }[];
@@ -114,7 +95,7 @@ export function createSpaceInstructionsReader(deps: {
       { spaceId: input.spaceId, address: AGENTS_MD_PATH },
     ];
 
-    const resolved = await Promise.all(
+    const loaded = await Promise.all(
       targets.map(async (target) => {
         try {
           const store = createContextDocumentStore(deps.db, {
@@ -124,69 +105,17 @@ export function createSpaceInstructionsReader(deps: {
           const match = await store.resolveDocumentAt(LIVE_TREE, AGENTS_MD_PATH);
           if (match.kind !== "found") return null;
           const doc = match.node;
-          if (doc.fileType !== null) return null;
-          if (doc.filetype !== "markdown") return null;
-          return { address: target.address, documentId: doc.id as DocumentId };
-        } catch {
-          return null;
-        }
-      }),
-    );
-
-    const present = resolved.filter(
-      (item): item is { address: string; documentId: DocumentId } => item !== null,
-    );
-    if (present.length === 0) return [];
-
-    const versionRows = await currentDrizzleDb(deps.db)
-      .select({ id: documents.id, seq: documents.contentSeq })
-      .from(documents)
-      .where(
-        inArray(
-          documents.id,
-          present.map((item) => item.documentId),
-        ),
-      );
-    const versions = new Map(versionRows.map((row) => [row.id, row.seq]));
-    const inWrite = isInDrizzleTransaction();
-
-    const loaded = await Promise.all(
-      present.map(async ({ address, documentId }) => {
-        const version = versions.get(documentId);
-        const buffered = deps.documentSync.hasBufferedLiveWrites(documentId);
-        if (!buffered && version !== undefined) {
-          const hit = cache.get(documentId);
-          if (hit && hit.version === version) {
-            return hit.empty ? null : formatEntry(address, hit.body, hit.truncation);
-          }
-        }
-        try {
-          const read = await deps.documentSync.readLiveBlocks(documentId);
+          if (doc.fileType !== null || doc.filetype !== "markdown") return null;
+          const read = await deps.documentSync.readLiveBlocks(doc.id as DocumentId);
           if (!read.ok) return null;
           const blocks = read.value;
           const rawText = blocks.map((b) => b.body).join("");
           if (blocks.length === 0 || rawText.includes("\0") || rawText.trim().length === 0) {
-            if (
-              !inWrite &&
-              !buffered &&
-              version !== undefined &&
-              !deps.documentSync.hasBufferedLiveWrites(documentId)
-            ) {
-              putCache(documentId, { version, empty: true });
-            }
             return null;
           }
           const { body, truncation } = cutParagraphBlocks(blocks);
           if (body.trim().length === 0) return null;
-          if (
-            !inWrite &&
-            !buffered &&
-            version !== undefined &&
-            !deps.documentSync.hasBufferedLiveWrites(documentId)
-          ) {
-            putCache(documentId, { version, empty: false, body, truncation });
-          }
-          return formatEntry(address, body, truncation);
+          return formatEntry(target.address, body, truncation);
         } catch {
           return null;
         }
