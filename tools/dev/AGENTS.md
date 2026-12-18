@@ -35,7 +35,8 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
   Other scripts under `tools/dev/` run via `node --import tsx`.
 - `pnpm smoke:prod-boot` builds both apps, imports every reachable SSR/page
   chunk under `apps/app/.output/server` in a child Node process (`--ssr-bundles-only [dir]`
-  runs that check alone), checks `/`, `/login`, and `/healthz`, and checks
+  runs that check alone), checks `/`, `/login`, and `/healthz` (the server boots on a fresh
+  database migrated by the release step, as on Fly), and checks
   `apps/server/.output/server` for chunk import cycles.
 - Keep one route ownership inventory in the app launcher. Dev proxies
   preserve the original Host for sign-in.

@@ -14,6 +14,7 @@ export * from "./package-store";
 export * from "./provider-credentials";
 export * from "./recent-documents";
 export * from "./results";
+export * from "./secrets-sealing";
 
 export * from "./space-sharing";
 export * from "./thread-asks";

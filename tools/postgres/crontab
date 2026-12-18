@@ -1,0 +1,10 @@
+# Meridian Flow Postgres backup schedule (UTC), run by supercronic when WALG_S3_PREFIX is set.
+
+# Every 5 minutes: verify WAL archiving health and write heartbeats/archive.json to R2.
+*/5 * * * * /usr/local/bin/pg-archive-check
+
+# Daily at 03:00 UTC: full base backup + retain 7 full backups, write heartbeats/backup.json to R2.
+0 3 * * * /usr/local/bin/pg-backup
+
+# Weekly Sunday at 04:00 UTC: restore drill into scratch dir on volume, write heartbeats/drill.json to R2.
+0 4 * * 0 /usr/local/bin/pg-restore-drill
