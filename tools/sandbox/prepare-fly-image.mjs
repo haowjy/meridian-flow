@@ -167,7 +167,7 @@ const image = (args.image || process.env.SANDBOX_IMAGE || baseSpec.image).trim()
 const cpu = Number.isFinite(args.cpu) && args.cpu > 0 ? args.cpu : baseSpec.cpu;
 const memoryMiB =
   Number.isFinite(args.memoryMiB) && args.memoryMiB > 0 ? args.memoryMiB : baseSpec.memoryMiB;
-const baseUrl = (args.baseUrl || process.env.FLY_SPRITES_BASE_URL || "").trim() || undefined;
+const baseUrl = (args.baseUrl || "").trim() || undefined;
 
 const { prepareImage, pruneGoldens } = await loadFlyModule();
 

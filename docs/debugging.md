@@ -541,7 +541,7 @@ instead of `console.log`.
   8 MiB segments under `logs/events/` regardless of each service's working
   directory. An absolute `LOG_DIR` override is honored; relative overrides are
   ignored. Segments are pruned after 14 days and when the worktree exceeds
-  128 MiB (`LOG_MAX_BYTES` overrides the byte cap). Allocation, append, and
+  128 MiB. Allocation, append, and
   pruning share a worktree lock so overlapping server generations keep both
   ceilings hard. This is not an audit log.
 - Nitro's active dev watcher is Rolldown's module-graph watcher

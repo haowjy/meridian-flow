@@ -305,8 +305,8 @@ import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/model-catalog.js";
 import {
   agentModelUnavailableReasons,
-  compactionSummarizerModel,
   createWriterModelAvailability,
+  MODEL_REGISTRY,
   modelFor,
   offeredModelRows,
   registeredModels,
@@ -1033,7 +1033,7 @@ export async function createProductionApp(input: {
     hints: projectHints,
     arrivals: linkAheadRegistry,
   });
-  const summarizerModel = compactionSummarizerModel(environment.COMPACTION_SUMMARIZER_MODEL);
+  const summarizerModel = MODEL_REGISTRY.compactionSummarizerModel;
 
   const documentTrash = createDrizzleDocumentTrash({
     db,
@@ -1720,12 +1720,8 @@ export async function createProductionApp(input: {
     agentCatalog,
     agentUploadStaging: createAgentUploadStaging(objectStore),
     agentCommandHistory: createAgentCommandHistory(db, packageWorkspace),
-    previewThreadSwap: (thread, candidate, actorId) => {
-      const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
-      const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;
-      const coldCacheWarningMinInputTokens =
-        Number.isInteger(minTokensParsed) && minTokensParsed >= 0 ? minTokensParsed : undefined;
-      return previewThreadSwap(
+    previewThreadSwap: (thread, candidate, actorId) =>
+      previewThreadSwap(
         {
           repos: threadRepos,
           resolveCandidateSetup: agentCatalog.previewThreadAgent,
@@ -1734,7 +1730,6 @@ export async function createProductionApp(input: {
           offeredModel: (id) => registeredModels.get(id),
           rateSource,
           margin: BILLING_MARGIN,
-          coldCacheWarningMinInputTokens,
           modelMaker,
           readActiveRoute: providerCredentials.readActiveRoute,
           hostedHarness,
@@ -1742,8 +1737,7 @@ export async function createProductionApp(input: {
         thread,
         candidate,
         { actorId },
-      );
-    },
+      ),
     agentImports,
     marketplace,
     eventSink,
