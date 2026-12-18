@@ -1057,8 +1057,8 @@ msgstr "3×3，含表头行"
 #~ msgstr "7 天"
 
 #: src/features/home/NewProjectView.tsx
-msgid "A book"
-msgstr ""
+#~ msgid "A book"
+#~ msgstr ""
 
 #: src/features/draft-review/tree-line.ts
 #~ msgid "A chat is deleting this."
@@ -1109,8 +1109,8 @@ msgid "A Work groups the chats and drafts for one piece of writing."
 msgstr "一个工作项把同一篇写作的对话和草稿归在一起。"
 
 #: src/features/home/NewProjectView.tsx
-msgid "A world"
-msgstr ""
+#~ msgid "A world"
+#~ msgstr ""
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "A ZIP of Markdown files and folders from this space."
@@ -1657,8 +1657,8 @@ msgid "An Agent named {name} is already here."
 msgstr "名为 {name} 的智能体已存在。"
 
 #: src/features/home/NewProjectView.tsx
-msgid "an empty Space"
-msgstr ""
+#~ msgid "an empty Space"
+#~ msgstr ""
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 #~ msgid "another draft"
@@ -1765,6 +1765,10 @@ msgstr "已归档工作项 {name}"
 
 #: src/features/editor/references/useReferenceBrowserCatalog.ts
 msgid "area"
+msgstr ""
+
+#: src/features/home/NewProjectView.tsx
+msgid "Article template"
 msgstr ""
 
 #: src/features/agents/definition/AgentToolsField.tsx
@@ -1995,6 +1999,10 @@ msgstr "块 {0}–{1}"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
 msgstr "粗体"
+
+#: src/features/home/NewProjectView.tsx
+msgid "Book template"
+msgstr ""
 
 #: src/features/project/chat/ChatHome.tsx
 msgid "Brainstorm a scene"
@@ -2363,7 +2371,11 @@ msgstr "正在更改 {source} 的位置…"
 #~ msgstr "章节"
 
 #: src/features/home/NewProjectView.tsx
-msgid "characters, places, factions, timeline, rules"
+#~ msgid "characters, places, factions, timeline, rules"
+#~ msgstr ""
+
+#: src/features/home/NewProjectView.tsx
+msgid "characters, places, timeline"
 msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -3539,6 +3551,10 @@ msgstr "无法打开此空间"
 msgid "Couldn’t open this."
 msgstr "无法打开此项。"
 
+#: src/features/home/ProjectLibrary.tsx
+msgid "Couldn’t open Your files"
+msgstr ""
+
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t pin {title}"
 msgstr "无法置顶 {title}"
@@ -4532,6 +4548,10 @@ msgstr ""
 msgid "Draft gone. Change not saved."
 msgstr "草稿已不存在。更改未保存。"
 
+#: src/features/home/NewProjectView.tsx
+msgid "draft, research"
+msgstr ""
+
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Draft: {currentDraftName}"
 msgstr ""
@@ -4761,6 +4781,10 @@ msgstr "请输入 USD 金额。"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
 msgstr "题记"
+
+#: src/features/home/NewProjectView.tsx
+msgid "episodes, notes"
+msgstr ""
 
 #: src/features/agents/definition/DefinitionRow.tsx
 msgid "Error on this field"
@@ -6125,7 +6149,6 @@ msgstr "正在加载工作项…"
 #: src/features/billing/UsageCard.tsx
 #: src/features/chat/tool-renderers.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
-#: src/features/home/YourFilesPanel.tsx
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/side/DocumentChoices.tsx
@@ -6241,7 +6264,11 @@ msgid "Manual"
 msgstr ""
 
 #: src/features/home/NewProjectView.tsx
-msgid "manuscript folder with a first chapter, and kb"
+#~ msgid "manuscript folder with a first chapter, and kb"
+#~ msgstr ""
+
+#: src/features/home/NewProjectView.tsx
+msgid "manuscript, kb"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -7016,6 +7043,7 @@ msgid "No files match “{query}”."
 msgstr "没有匹配“{query}”的文件。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
+#: src/features/project/side/SideExplorer.tsx
 msgid "No files yet."
 msgstr "还没有文件。"
 
@@ -7390,7 +7418,6 @@ msgstr ""
 msgid "Nothing from it will be kept."
 msgstr "其中的内容都不会保留。"
 
-#: src/features/home/YourFilesPanel.tsx
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Nothing here yet"
 msgstr "此处还没有内容"
@@ -9179,6 +9206,10 @@ msgstr "脚本"
 #: src/features/chat/script-copy.ts
 msgid "Script couldn't run:"
 msgstr "脚本无法运行："
+
+#: src/features/home/NewProjectView.tsx
+msgid "Script template"
+msgstr ""
 
 #: src/features/chat/TurnList.tsx
 msgid "Scroll to latest"
@@ -11586,8 +11617,8 @@ msgstr "整页"
 #~ msgstr "与 {keptWith} 一起"
 
 #: src/features/home/YourFilesPanel.tsx
-msgid "With you in every Space"
-msgstr ""
+#~ msgid "With you in every Space"
+#~ msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Withdrawn"
@@ -11656,6 +11687,10 @@ msgstr "工作项无法加载"
 #: src/features/project/shell/LeftSidebar.tsx
 msgid "Workspace navigation"
 msgstr "工作区导航"
+
+#: src/features/home/NewProjectView.tsx
+msgid "Worldbuilding template"
+msgstr ""
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"
@@ -11805,8 +11840,8 @@ msgid "Your files"
 msgstr "你的文件"
 
 #: src/features/home/YourFilesPanel.tsx
-msgid "Your files couldn’t load."
-msgstr ""
+#~ msgid "Your files couldn’t load."
+#~ msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Your imports in this space"
