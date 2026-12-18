@@ -28,7 +28,11 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
      `WORKOS_AUTHKIT_DOMAIN` is configured).
    - JWTs are verified with `jose` against `https://<WORKOS_AUTHKIT_DOMAIN>/oauth2/jwks`
      (`iss`, `aud === "<MERIDIAN_APP_ORIGIN>/mcp"`, rejecting `sub_profile === "ai_agent"`),
-     mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
+     mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`. On a miss (first
+     connect before any browser sign-in), `/mcp` fetches the WorkOS user profile via
+     `resolveWorkOsUserById` and provisions the account through the same `provisionAuthenticatedUser`
+     path as browser sign-in (`409` with `account_link_conflict` on email collision, `401` if
+     WorkOS reports 404, `503` on transient WorkOS lookup failure).
    - A connected app's label never downgrades to the fallback, because only `initialize` carries
      `clientInfo`.
    - Revocation is tracked per grant `sid`, because refresh tokens mint new access tokens with the

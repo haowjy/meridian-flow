@@ -4,7 +4,7 @@ import { HTTPError } from "nitro/h3";
 import { throwHttpInterrupt } from "../shared/interrupt-boundary.js";
 import { type AppServices, getApp } from "./app.js";
 import type { ResolvedUser } from "./auth.js";
-import { provisionAuthenticatedUser, resolveUser } from "./auth.js";
+import { resolveUser } from "./auth.js";
 import { limitUser, type UserLimit } from "./rate-limit.js";
 
 export interface AppUser {
@@ -41,11 +41,7 @@ export async function requireAppUserFromRequest(request: Request): Promise<AppUs
   }
 
   const app = await getApp();
-  const userId = await provisionAuthenticatedUser(externalUser, {
-    users: app.users,
-    projects: app.projects,
-    ensureWritingPack: app.ensureWritingPack,
-  });
+  const userId = await app.provisionUser(externalUser);
   return { app, user: { ...externalUser, userId } };
 }
 
