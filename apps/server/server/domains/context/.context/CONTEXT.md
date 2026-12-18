@@ -127,7 +127,10 @@ One rule, `fileKindOf` in `@meridian/contracts/protocol`, decides whether a new 
 document, a text file, or a stored file from its address, how it arrived (`typed`, `upload`, or
 `program`), and its bytes and sniffed MIME type when present. Kind is decided once at creation
 and stored on the node; callers that already have a node read its stored filetype and never
-recompute it from the path.
+recompute it from the path. A `program` create at a name the Space holds lands in that node only
+when it has the same kind (prose, text or stored, for `ensureTracked` and `writeBinary` alike);
+otherwise the two files are twins, so a build output never overwrites a chapter. An address
+pinned by `~<id hex>` names its node, whatever kind its name implies.
 
 Resolve the persisted schema before reading, writing or seeding text. Do not let a rename
 convert between document and code schemas or between tracked text and a stored file: a name

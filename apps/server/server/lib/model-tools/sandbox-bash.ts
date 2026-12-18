@@ -4,12 +4,14 @@ import type { DocumentId, ProjectId, ThreadId, TurnId, UserId } from "@meridian/
 import { isReservedCommentPath } from "@meridian/contracts/address";
 import { AGENTS_ROOT, LEGACY_AGENTS_ROOT } from "@meridian/contracts/agents";
 import {
+  type DocumentFileType,
   documentFileTypeFor,
   fileKindOf,
   idHex,
-  isTextBytes,
   sourceAddress,
   splitExtension,
+  storedExtensionMime,
+  textEncodingOf,
 } from "@meridian/contracts/protocol";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import { ROOT, segmentOf, type TreeNode } from "@meridian/project-tree";
@@ -50,7 +52,8 @@ const PULL_BATCH_BYTES = 32 * 1024 * 1024;
 const PULL_UNKNOWN_SIZE_BYTES = 64 * 1024;
 
 const encoder = new TextEncoder();
-const utf8 = new TextDecoder();
+// A text file round-trips byte for byte, so a leading byte-order mark stays in its text.
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** A prose document is spelled with `.md` on disk, as export spells it; other kinds keep their name. */
 function diskPathOf(address: string, prose: boolean): string {
@@ -567,7 +570,7 @@ async function pullSpaceIntoSandbox(
   lease: ChatLease,
   chatId: ThreadId,
   bases: Map<string, Base>,
-): Promise<void> {
+): Promise<{ unread: string } | undefined> {
   const { port } = call.context;
   const { principal } = call;
   const { state, chats } = touchChatSyncState(lease.sandbox, chatId);
@@ -589,9 +592,10 @@ async function pullSpaceIntoSandbox(
   }
   const candidates: PullCandidate[] = [];
 
-  async function walkSpace(address: string): Promise<void> {
+  /** False when a folder couldn't be listed: its files would read as removed from the Space. */
+  async function walkSpace(address: string): Promise<boolean> {
     const listed = await port.list(address === "" ? "/" : address);
-    if (!listed.ok) return;
+    if (!listed.ok) return false;
 
     const entries = listed.value.entries.filter((entry) => !isReservedCommentPath(entry.uri));
     const fileIds = entries.flatMap((entry) =>
@@ -610,7 +614,7 @@ async function pullSpaceIntoSandbox(
         address === "" || address.endsWith("/") ? `${address}${name}` : `${address}/${name}`;
 
       if (entry.kind === "directory") {
-        await walkSpace(relPath);
+        if (!(await walkSpace(relPath))) return false;
         continue;
       }
 
@@ -641,9 +645,10 @@ async function pullSpaceIntoSandbox(
         ...(prev ? { prev } : {}),
       });
     }
+    return true;
   }
 
-  await walkSpace("");
+  if (!(await walkSpace(""))) return { unread: "The Space couldn't be read, so nothing ran." };
 
   const removedFromSpace = [...state.entries].filter(([documentId]) => !seen.has(documentId));
 
@@ -826,18 +831,20 @@ interface Placed {
   uri?: string;
   /** An address that reaches this node by id, in Trash or not. */
   pinned: string;
+  /** A stored file's current MIME type. */
+  mime?: string;
 }
 
 /**
  * Where the tree has each document now, read in one pass: a file the sandbox tracks is written by
  * id, so a writer's move is followed and a trashed node can be moved back before the write.
- * `idAt` answers which document a landed address names.
+ * `idAt` answers which document a landed address names. Null when the tree couldn't be read.
  */
 async function readPlaces(
   call: ToolCall,
   ids: readonly string[],
   uris: readonly string[] = [],
-): Promise<{ byId: Map<string, Placed>; idAt: Map<string, string> }> {
+): Promise<{ byId: Map<string, Placed>; idAt: Map<string, string> } | null> {
   const empty = { byId: new Map<string, Placed>(), idAt: new Map<string, string>() };
   // Every sandbox path is relative to the Space root, so they share one tree.
   const area = areaOfPath("x")?.area;
@@ -862,9 +869,11 @@ async function readPlaces(
         if (nodes.length === 0 || nodes.some((node) => node.purged)) continue;
         const pinned = joinPath(base, ...nodes.map((node) => `${node.name}~${idHex(node.id)}`));
         const live = !nodes.some((node) => node.trashed);
+        const mime = nodes.at(-1)?.blob?.mime;
         byId.set(id, {
           pinned,
           ...(live ? { uri: joinPath(base, ...nodes.map((node) => segmentOf(node))) } : {}),
+          ...(mime ? { mime } : {}),
         });
       }
       const idAt = new Map<string, string>();
@@ -879,7 +888,7 @@ async function readPlaces(
       return { byId, idAt };
     },
   });
-  return read.ok ? read.value : empty;
+  return read.ok ? read.value : null;
 }
 
 interface PendingMove {
@@ -992,6 +1001,13 @@ async function pushSandboxToSpace(
       ...deleted.map((path) => idAtDisk.get(path) as string),
     ]),
   ]);
+  // Without the tree, a tracked file would read as new and a deleted one as gone: sync nothing.
+  if (!places)
+    return {
+      files: [],
+      stderrAppend:
+        "Skipped syncing: the Space couldn't be read. The sandbox's changes stay on disk and sync after the next command.",
+    };
 
   // A plan names Space addresses; `diskOf` maps each back to the disk path it came from.
   const diskOf = new Map<string, string>();
@@ -1013,7 +1029,7 @@ async function pushSandboxToSpace(
   const binaryWrite = (
     relPath: string,
     bytes: Uint8Array,
-    sniffed: string,
+    kind: { mimeType: string; fileType: DocumentFileType },
     stat: StatEntry,
     change: BashFileChange["change"],
     known?: { documentId: string; address: string },
@@ -1029,8 +1045,7 @@ async function pushSandboxToSpace(
       if (!target) return failed("file destination not found");
       const grant = await deps.fileAccess.authorize(call.principal, target, "edit");
       if (isFileAccessDenied(grant)) return failed(grant.reason);
-      const mimeType = normalizeMime(sniffed || "application/octet-stream");
-      const fileType = documentFileTypeFor({ filetype: null, mimeType }) ?? "binary";
+      const { mimeType, fileType } = kind;
       const key = `sandbox/${projectId}/${randomUUID()}`;
       const put = await deps.objectStore.put(key, bytes, mimeType);
       if (!put.ok) return failed(put.error.message);
@@ -1044,7 +1059,7 @@ async function pushSandboxToSpace(
           mimeType,
           sizeBytes: bytes.byteLength,
           filename: splitExtension(basename),
-          ...(known ? { documentId: known.documentId } : {}),
+          ...(known ? { documentId: known.documentId } : { arrival: "program" as const }),
           origin: {
             type: "agent",
             agentSlug: ctx.agentSlug,
@@ -1108,7 +1123,7 @@ async function pushSandboxToSpace(
     if (existing && documentId && place) {
       // A file Flow already tracks keeps its stored kind and is written by id, wherever the node
       // is now. Moving it (to its new disk name, or back where it was) restores it from Trash.
-      const mismatch = existing.kind === "text" && !isTextBytes(bytes);
+      const mismatch = existing.kind === "text" && textEncodingOf(bytes) !== "utf-8";
       const to = move ? relPath : place.uri === undefined ? existing.address : undefined;
       if (to !== undefined && !mismatch) {
         steps.push({ op: "mv", from: place.uri ?? place.pinned, to });
@@ -1119,42 +1134,54 @@ async function pushSandboxToSpace(
         touched.set(relPath, stat);
         continue;
       }
-      if (mismatch) {
-        // Binary bytes replace a text or prose document: it goes to Trash, a stored file takes its name.
-        if (place.uri !== undefined) {
-          steps.push({ op: "rm", path: place.uri });
-          diskOf.set(place.uri, relPath);
-        }
-        binaryWrite(relPath, bytes, (await sniffMime(bytes)) ?? "", stat, "created");
-        continue;
-      }
       if (existing.kind === "binary") {
-        binaryWrite(relPath, bytes, (await sniffMime(bytes)) ?? "", stat, change, {
-          documentId,
-          address: to ?? place.uri ?? existing.address,
-        });
+        // A stored file keeps its type when the new bytes carry no signature (SVG, plain text).
+        const mimeType = normalizeMime(
+          (await sniffMime(bytes)) ??
+            place.mime ??
+            storedExtensionMime(splitExtension(existing.address).extension) ??
+            "application/octet-stream",
+        );
+        binaryWrite(
+          relPath,
+          bytes,
+          { mimeType, fileType: documentFileTypeFor({ filetype: null, mimeType }) ?? "binary" },
+          stat,
+          change,
+          { documentId, address: to ?? place.uri ?? existing.address },
+        );
         continue;
       }
-      const path = to === undefined ? (place.uri as string) : `${to}~${idHex(documentId)}`;
-      const base = baseOf(existing);
-      if (base) bases.set(documentId, base);
-      diskOf.set(path, relPath);
-      textWrites.push({ path, text: utf8.decode(bytes), documentId });
-      written.set(relPath, { stat, hash, documentId });
-      continue;
+      if (!mismatch) {
+        const path = to ?? (place.uri as string);
+        const base = baseOf(existing);
+        if (base) bases.set(documentId, base);
+        diskOf.set(path, relPath);
+        textWrites.push({ path, text: utf8.decode(bytes), documentId });
+        written.set(relPath, { stat, hash, documentId });
+        continue;
+      }
+      // Binary bytes replace a text or prose document: it goes to Trash, and the bytes arrive as
+      // a new file at its name.
+      if (place.uri !== undefined) {
+        steps.push({ op: "rm", path: place.uri });
+        diskOf.set(place.uri, relPath);
+      }
     }
 
+    const sniffed = await sniffMime(bytes);
     const kind = fileKindOf({
       address: sourceAddress("space", relPath),
       arrival: "program",
       bytes,
+      ...(sniffed ? { mimeType: sniffed } : {}),
     });
     if (!kind.ok) {
-      preFailed.push({ change, path: relPath, failed: kind.error.message });
+      preFailed.push({ change: "created", path: relPath, failed: kind.error.message });
       continue;
     }
     if (kind.value.kind === "stored") {
-      binaryWrite(relPath, bytes, (await sniffMime(bytes)) ?? kind.value.mimeType, stat, change);
+      binaryWrite(relPath, bytes, kind.value, stat, "created");
       continue;
     }
     diskOf.set(relPath, relPath);
@@ -1259,9 +1286,10 @@ async function pushSandboxToSpace(
   }
 
   if (createdEntries.size > 0) {
-    const { idAt } = await readPlaces(call, [], [...createdEntries.keys()]);
+    // Unread, a created file stays out of the baseline until the next pull adopts it.
+    const placed = await readPlaces(call, [], [...createdEntries.keys()]);
     for (const [uri, entry] of createdEntries) {
-      const id = idAt.get(uri);
+      const id = placed?.idAt.get(uri);
       if (id) state.entries.set(id, entry);
     }
   }
@@ -1321,9 +1349,13 @@ export async function runSandboxBash(
       const bases = new Map<string, Base>();
 
       // 1. Sync-In: serialized per chat so concurrent bash calls share one baseline.
-      await taskManager.withChatSyncLock(chatId, async () => {
-        await pullSpaceIntoSandbox(deps, call, ctx, activeLease, chatId, bases);
-      });
+      const pulled = await taskManager.withChatSyncLock(chatId, () =>
+        pullSpaceIntoSandbox(deps, call, ctx, activeLease, chatId, bases),
+      );
+      if (pulled) {
+        await activeLease.release();
+        return toolError({ message: pulled.unread });
+      }
 
       // 2. Run via SandboxTaskManager (takes ownership of releasing lease).
       leaseOwnedByTaskManager = true;

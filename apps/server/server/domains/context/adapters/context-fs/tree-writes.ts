@@ -185,7 +185,12 @@ export interface SourceTree {
     dir: readonly string[],
     filename: string,
     into?: string,
-  ): Promise<{ id: string; kind: "document" | "file" | "folder"; path: string } | null>;
+  ): Promise<{
+    id: string;
+    kind: "document" | "file" | "folder";
+    filetype?: string;
+    path: string;
+  } | null>;
   insertTree(
     target: TreeWriteTarget,
     input: {
@@ -308,7 +313,12 @@ export function createSourceTree(deps: {
           const parent = into ?? findFolder(projection, dir);
           const found = parent === null ? undefined : childNamed(projection, parent, leaf);
           return found && found.kind !== "mount" && visible(projection, found.id)
-            ? { id: found.id, kind: found.kind, path: pathOf(projection, found.id).join("/") }
+            ? {
+                id: found.id,
+                kind: found.kind,
+                ...(found.filetype ? { filetype: found.filetype } : {}),
+                path: pathOf(projection, found.id).join("/"),
+              }
             : null;
         },
       });

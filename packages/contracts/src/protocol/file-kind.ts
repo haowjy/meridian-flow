@@ -45,17 +45,35 @@ export type FileKindResult =
 export const TRACKED_TEXT_LIMIT_BYTES = 5 * 1024 * 1024;
 
 const SNIFF_BYTES = 8 * 1024;
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
-/** Bytes a text kind can hold: no NUL in the head and valid UTF-8 throughout. */
-export function isTextBytes(bytes: Uint8Array): boolean {
-  const head = Math.min(bytes.byteLength, SNIFF_BYTES);
-  for (let i = 0; i < head; i += 1) if (bytes[i] === 0) return false;
+export type TextEncodingName = "utf-8" | "utf-16le" | "utf-16be";
+
+/**
+ * The encoding these bytes are text in, or null when they aren't text. A byte-order mark names
+ * the encoding; without one the bytes must hold no NUL in their first 8 KiB and be valid UTF-8.
+ * `head`: the bytes are the start of a longer file, so a character cut at the end still counts.
+ */
+export function textEncodingOf(
+  bytes: Uint8Array,
+  options: { head?: boolean } = {},
+): TextEncodingName | null {
+  const encoding: TextEncodingName =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? "utf-16le"
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? "utf-16be"
+        : "utf-8";
+  const marked =
+    encoding !== "utf-8" || (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf);
+  if (!marked) {
+    const sniffed = Math.min(bytes.byteLength, SNIFF_BYTES);
+    for (let i = 0; i < sniffed; i += 1) if (bytes[i] === 0) return null;
+  }
   try {
-    strictUtf8.decode(bytes);
-    return true;
+    new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: options.head === true });
+    return encoding;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -66,9 +84,14 @@ export function isTextBytes(bytes: Uint8Array): boolean {
 export function fileKindOf(input: {
   address: AddressParts;
   arrival: FileArrival;
-  /** The content, when it exists. */
+  /** The content, or its head when `sizeBytes` says the file is longer. */
   bytes?: Uint8Array;
-  /** The sniffed (or, without bytes, declared) MIME type. */
+  /** The whole file's size, when `bytes` is only its head. */
+  sizeBytes?: number;
+  /**
+   * With bytes, the MIME type sniffed from their signature; without, the declared one. A declared
+   * type never beats a registered extension.
+   */
   mimeType?: string;
   /** For a typed name with no registered extension: the extension of the file it came from. */
   sourceExtension?: string;
@@ -77,14 +100,15 @@ export function fileKindOf(input: {
   const leaf = readSegment(address.path.slice(address.path.lastIndexOf("/") + 1)).name.trim();
   const literal = splitExtension(leaf);
   const extension = literal.extension.toLowerCase();
-
   const storedMime = storedExtensionMime(extension);
-  if (bytes && !isTextBytes(bytes))
-    return stored(literal, input.mimeType ?? storedMime ?? undefined);
-  if (storedMime) return stored(literal, input.mimeType ?? storedMime);
-  if (isStoredMime(input.mimeType)) return stored(literal, input.mimeType);
-  if (bytes && bytes.byteLength > TRACKED_TEXT_LIMIT_BYTES)
-    return stored(literal, input.mimeType ?? "text/plain");
+
+  if (bytes) {
+    const size = input.sizeBytes ?? bytes.byteLength;
+    const encoding = textEncodingOf(bytes, { head: size > bytes.byteLength });
+    // A program's text file round-trips byte for byte, which only UTF-8 text can.
+    if (encoding === null || (arrival === "program" && encoding !== "utf-8"))
+      return stored(literal, input.mimeType ?? storedMime ?? undefined);
+  }
 
   if (
     (address.mount.kind === "space" && address.path === "AGENTS.md") ||
@@ -92,10 +116,16 @@ export function fileKindOf(input: {
       (address.path === ".meridian/AGENTS.md" || address.path === ".meridian/config.toml"))
   )
     return tracked(literalSource(leaf));
+  if (storedMime) return stored(literal, input.mimeType ?? storedMime);
   const location = agentsLocationOf(address);
   if (location && location.path !== "") return tracked(packageDocumentFilename(leaf));
 
   const named = filetypeForExtension(extension);
+  if ((bytes || named === null) && isStoredMime(input.mimeType))
+    return stored(literal, input.mimeType);
+  if (bytes && (input.sizeBytes ?? bytes.byteLength) > TRACKED_TEXT_LIMIT_BYTES)
+    return stored(literal, input.mimeType ?? "text/plain");
+
   if (arrival !== "typed" && named === null) return tracked(literalSource(leaf));
   if (arrival === "program") {
     // On disk only `.md` spells prose, and a program's file is never refused for its name.

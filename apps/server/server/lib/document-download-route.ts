@@ -1,4 +1,4 @@
-import type { DocumentId } from "@meridian/contracts";
+import type { DocumentId, DraftId } from "@meridian/contracts";
 import { readSegment, splitExtension, splitRendered } from "@meridian/contracts/protocol";
 import { createError, type H3Event, sendRedirect, setHeader } from "nitro/h3";
 import { exportFilename } from "../domains/context/index.js";
@@ -11,8 +11,12 @@ export async function downloadDocument(
   services: Pick<AppServices, "liveDocuments" | "chatUploads" | "objectStore" | "documentSync">,
   documentId: string,
   event: H3Event,
+  draftId: DraftId | null,
 ) {
-  const found = await services.liveDocuments.findById(LIVE_TREE, documentId as DocumentId);
+  const found = await services.liveDocuments.findById(
+    draftId ? { kind: "draft", draftId } : LIVE_TREE,
+    documentId as DocumentId,
+  );
   const upload =
     found.kind !== "found" ? await services.chatUploads.byDocumentId(documentId) : null;
   const document =

@@ -38,7 +38,9 @@ A matching copy proves nothing about the pick. Both contribute to "needs a look"
 ## Conversion
 
 A file that can't become a document remains a binary under its literal
-name. For example, a document `binary` and a kept file `binary.md` both
+name, with reason `kept_as_file`: `fileKindOf` would make its name a document (a
+registered text extension, or none, which an upload reads as a text file) but its
+bytes or size make it a stored file. HTML is a text file like any source file. For example, a document `binary` and a kept file `binary.md` both
 resolve: look up literal paths before suffix aliases and use the row's
 kind, not its suffix, when renaming, moving or copying. Embedded DOCX and EPUB images are separate file nodes under `.meridian/assets/`, not data URLs
 and not wrapped in a sibling folder beside the document; originals live as

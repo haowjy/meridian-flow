@@ -104,7 +104,6 @@ export async function prepareReceipts(
       finalKey,
       filename,
       sizeBytes: part.sizeBytes,
-      keepHtmlAsFile: true,
       recognizeDocx: true,
       recognizeEpub: true,
       onPreviewFailure: previewFailed,

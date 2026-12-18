@@ -1,6 +1,11 @@
 import type { DocumentId, DraftId, ThreadId, UserId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
-import { entrySegment, renderFilename, sourceMount } from "@meridian/contracts/protocol";
+import {
+  classifyFiletype,
+  entrySegment,
+  renderFilename,
+  sourceMount,
+} from "@meridian/contracts/protocol";
 import { LIVE } from "@meridian/project-tree";
 import { Ok, type Result } from "../../../../shared/result.js";
 import { DocumentSyncError, type MarkdownDocumentStore } from "../../../collab/index.js";
@@ -119,7 +124,14 @@ export function createPlacement(
           const at = resolved.value;
           const leaf = entrySegment(renderFilename(at.name, at.extension), at.suffix);
           const existing = await tree.find(target, at.dir, leaf, options?.into);
-          if (existing?.kind === "document")
+          // A program's new file merges by name only into a document of its kind; beside a prose
+          // document it is a second file, and the two are twins. A `~id` address names its node.
+          if (
+            existing?.kind === "document" &&
+            (options?.arrival !== "program" ||
+              at.suffix !== undefined ||
+              schemaOf(existing.filetype) === schemaOf(at.filetype))
+          )
             return Ok({ documentId: existing.id, path: existing.path, created: false });
           const created = await createTracked(target, at, options, options?.into);
           if (!created.ok) return created;
@@ -151,9 +163,12 @@ export function createPlacement(
             ? { previewDimensions: options.previewDimensions }
             : {}),
         };
-        const replaced = options.documentId
-          ? await tree.replace(target, options.documentId, blob)
-          : Ok(null);
+        const sameName =
+          !options.documentId && options.arrival === "program"
+            ? await tree.find(target, dir, renderFilename(name, extension))
+            : null;
+        const replacing = options.documentId ?? (sameName?.kind === "file" ? sameName.id : null);
+        const replaced = replacing ? await tree.replace(target, replacing, blob) : Ok(null);
         if (!replaced.ok) return replaced;
         const draft = view.kind === "draft" ? { draftId: view.draftId } : {};
         if (replaced.value) {
@@ -191,6 +206,11 @@ export function createPlacement(
       });
     },
   };
+}
+
+function schemaOf(filetype: string | undefined) {
+  const classification = classifyFiletype(filetype);
+  return classification.kind === "tracked" ? classification.schemaType : null;
 }
 
 export type CreatePlacement = ReturnType<typeof createPlacement>;

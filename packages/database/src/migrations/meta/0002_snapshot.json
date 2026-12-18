@@ -1,5 +1,5 @@
 {
-  "id": "ff326a41-6657-4b14-a33a-f519e7f48047",
+  "id": "04f27a77-917c-40c0-a8b6-b441a42413c1",
   "prevId": "857878fc-8ce3-416b-b0e7-9a99843d212c",
   "version": "7",
   "dialect": "postgresql",
@@ -6823,7 +6823,7 @@
       "checkConstraints": {
         "tree_edit_receipts_op_valid": {
           "name": "tree_edit_receipts_op_valid",
-          "value": "\"tree_edit_receipts\".\"op\" IN ('create','move','delete','restore')"
+          "value": "\"tree_edit_receipts\".\"op\" IN ('create','move','delete','restore','replace')"
         },
         "tree_edit_receipts_kind_valid": {
           "name": "tree_edit_receipts_kind_valid",

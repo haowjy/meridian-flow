@@ -1,9 +1,4 @@
-import {
-  classifyFiletype,
-  type Filetype,
-  filetypeForKnownPath,
-  splitExtension,
-} from "@meridian/contracts/protocol";
+import { classifyFiletype, type Filetype, splitExtension } from "@meridian/contracts/protocol";
 import { classifyUpload, intakeFilename } from "../../file-intake/index.js";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -26,21 +21,12 @@ export async function classify(filename: string, bytes: Uint8Array) {
       keptAsFile: false,
     });
   }
-  const html = /\.html?$/i.test(filename);
-  const { fileType, mimeType, sniffed } = html
-    ? { fileType: "binary" as const, mimeType: "text/html", sniffed: null }
-    : await classifyUpload({ filename, mimeType: "application/octet-stream", bytes });
-  const asText = classifyFiletype(fileType).kind === "tracked";
-  const declared = filetypeForKnownPath(filename);
-  const keptAsFile =
-    html ||
-    (!asText && !sniffed && declared !== null && classifyFiletype(declared).kind === "tracked");
-  return importFacts(filename, {
-    docx: false,
-    filetype: fileType,
-    mimeType,
-    keptAsFile,
+  const { fileType, mimeType, keptAsFile } = await classifyUpload({
+    filename,
+    mimeType: "application/octet-stream",
+    bytes,
   });
+  return importFacts(filename, { docx: false, filetype: fileType, mimeType, keptAsFile });
 }
 
 /** Names an import file from its classification; a name that can't be parsed keeps the file as is. */

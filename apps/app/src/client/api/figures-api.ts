@@ -13,8 +13,9 @@ type AssetRouteInput = {
  * The server route that saves a stored file under its own name. A store's signed URL can't be
  * relied on for that: browsers ignore `download=` on another origin.
  */
-export function documentDownloadUrl(documentId: string): string {
-  return `/api/documents/${encodeURIComponent(documentId)}/download`;
+export function documentDownloadUrl(documentId: string, draftId: string | null = null): string {
+  const path = `/api/documents/${encodeURIComponent(documentId)}/download`;
+  return draftId ? `${path}?draft=${encodeURIComponent(draftId)}` : path;
 }
 
 export type GetFigureSignedUrlInput = AssetRouteInput & {

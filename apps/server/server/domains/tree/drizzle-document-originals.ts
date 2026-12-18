@@ -4,6 +4,8 @@ import { documentOriginals, documents, treeNodes } from "@meridian/database/sche
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+// An original is a tree file: its bytes are on its tree row, and its `documents` copy is stale.
+
 export type DocumentOriginal = {
   documentId: DocumentId;
   originalDocumentId: DocumentId;
@@ -35,10 +37,10 @@ export function createDrizzleDocumentOriginals(db: Database): DocumentOriginalsR
         .select({
           documentId: documentOriginals.documentId,
           originalDocumentId: documentOriginals.originalDocumentId,
-          storageUrl: originalDoc.storageUrl,
+          storageUrl: treeNodes.storageUrl,
           filename: treeNodes.name,
-          mimeType: originalDoc.mimeType,
-          sizeBytes: originalDoc.sizeBytes,
+          mimeType: treeNodes.mimeType,
+          sizeBytes: treeNodes.sizeBytes,
         })
         .from(documentOriginals)
         .innerJoin(documents, eq(documents.id, documentOriginals.documentId))
@@ -49,7 +51,7 @@ export function createDrizzleDocumentOriginals(db: Database): DocumentOriginalsR
             eq(documentOriginals.documentId, documentId),
             isNull(documents.contentPurgedAt),
             isNull(originalDoc.contentPurgedAt),
-            isNotNull(originalDoc.storageUrl),
+            isNotNull(treeNodes.storageUrl),
             isNull(treeNodes.trashRecord),
           ),
         )
@@ -71,8 +73,8 @@ export function createDrizzleDocumentOriginals(db: Database): DocumentOriginalsR
           documentId: documentOriginals.documentId,
           originalDocumentId: documentOriginals.originalDocumentId,
           filename: treeNodes.name,
-          mimeType: originalDoc.mimeType,
-          sizeBytes: originalDoc.sizeBytes,
+          mimeType: treeNodes.mimeType,
+          sizeBytes: treeNodes.sizeBytes,
         })
         .from(documentOriginals)
         .innerJoin(documents, eq(documents.id, documentOriginals.documentId))
@@ -83,7 +85,7 @@ export function createDrizzleDocumentOriginals(db: Database): DocumentOriginalsR
             eq(documents.projectId, projectId),
             isNull(documents.contentPurgedAt),
             isNull(originalDoc.contentPurgedAt),
-            isNotNull(originalDoc.storageUrl),
+            isNotNull(treeNodes.storageUrl),
             isNull(treeNodes.trashRecord),
           ),
         );

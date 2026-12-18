@@ -1,8 +1,9 @@
 import {
   classifyFiletype,
   type Filetype,
-  filetypeForKnownPath,
-  TRACKED_TEXT_LIMIT_BYTES,
+  splitExtension,
+  storedExtensionMime,
+  textEncodingOf,
 } from "@meridian/contracts/protocol";
 import { createObjectStorageUrl, type ObjectStorePort } from "../storage/index.js";
 import { classifyUpload } from "./classify.js";
@@ -18,20 +19,15 @@ import { isPdfHeadReadable } from "./pdf-check.js";
 // Enough of an image's start to read dimensions past EXIF; file type is judged from CLASSIFY_BYTES.
 const HEAD_BYTES = 64 * 1024;
 const CLASSIFY_BYTES = 8 * 1024;
-const BINARY_IMAGE_EXT = /\.(?:heic|heif|avif|webp|gif|bmp|tiff?|png|jpe?g)$/i;
 
 export function decodeText(bytes: Uint8Array): string | null {
-  const label =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? "utf-16le"
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? "utf-16be"
-        : "utf-8";
-  try {
-    return new TextDecoder(label, { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
+  const encoding = textEncodingOf(bytes);
+  return encoding === null ? null : new TextDecoder(encoding).decode(bytes);
+}
+
+function isRasterImageName(filename: string): boolean {
+  const mime = storedExtensionMime(splitExtension(filename).extension);
+  return mime?.startsWith("image/") === true && mime !== "image/svg+xml";
 }
 
 type IngestStoredObjectInput = {
@@ -42,8 +38,6 @@ type IngestStoredObjectInput = {
   filename: string;
   sizeBytes: number;
   declaredMimeType?: string;
-  /** Treat `.html`/`.htm` as binary files rather than tracked documents. */
-  keepHtmlAsFile?: boolean;
   /** Recognize `.docx` as kind `"docx"` rather than binary. */
   recognizeDocx?: boolean;
   /** Recognize `.epub` as kind `"epub"` rather than binary. */
@@ -91,11 +85,11 @@ export async function ingestStoredObject(
   const declaredMime = input.declaredMimeType ?? "application/octet-stream";
   const isDocx = Boolean(input.recognizeDocx && /\.docx$/i.test(input.filename));
   const isEpub = Boolean(input.recognizeEpub && /\.epub$/i.test(input.filename));
-  const isHtml = Boolean(input.keepHtmlAsFile && /\.html?$/i.test(input.filename));
 
   let fileType: Filetype;
   let mimeType: string;
   let sniffed: string | null;
+  let keptAsFile = false;
   if (isDocx) {
     fileType = "markdown";
     mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -104,15 +98,12 @@ export async function ingestStoredObject(
     fileType = "binary";
     mimeType = "application/epub+zip";
     sniffed = null;
-  } else if (isHtml) {
-    fileType = "binary";
-    mimeType = "text/html";
-    sniffed = null;
   } else {
-    ({ fileType, mimeType, sniffed } = await classifyUpload({
+    ({ fileType, mimeType, sniffed, keptAsFile } = await classifyUpload({
       filename: input.filename,
       mimeType: declaredMime,
       bytes: sample,
+      sizeBytes: input.sizeBytes,
     }));
   }
 
@@ -132,49 +123,29 @@ export async function ingestStoredObject(
   }
 
   const headWasText = !isDocx && !isEpub && classifyFiletype(fileType).kind === "tracked";
-  const declaredByPath = filetypeForKnownPath(input.filename);
   const storageUrl = createObjectStorageUrl(input.finalKey);
 
   let text: string | null = null;
   let textBytes: Uint8Array | null = null;
-  let keptAsFile =
-    isHtml ||
-    (!isDocx &&
-      !isEpub &&
-      !headWasText &&
-      !sniffed &&
-      declaredByPath !== null &&
-      classifyFiletype(declaredByPath).kind === "tracked");
   let hasPreview = false;
   let imageDimensions: ImageDimensions | null = null;
   let previewDimensions: ImageDimensions | null = null;
   let unreadable = false;
 
   if (headWasText) {
-    if (input.sizeBytes <= TRACKED_TEXT_LIMIT_BYTES) {
-      const whole = await input.objectStore.get(input.finalKey, { maxBytes: input.sizeBytes });
-      if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
-        return { ok: false, error: "storage_failed" };
-      }
-      const full = await classifyUpload({
-        filename: input.filename,
-        mimeType: declaredMime,
-        bytes: whole.value.bytes,
-      });
-      fileType = full.fileType;
-      mimeType = full.mimeType;
-      const decoded =
-        classifyFiletype(fileType).kind === "tracked" ? decodeText(whole.value.bytes) : null;
-      if (decoded !== null) {
-        text = decoded;
-        textBytes = whole.value.bytes;
-      } else {
-        if (classifyFiletype(fileType).kind === "tracked") fileType = "binary";
-        keptAsFile = true;
-      }
-    } else {
-      fileType = "binary";
-      keptAsFile = true;
+    // The head was text and the file is within the tracked-text limit: the whole file decides.
+    const whole = await input.objectStore.get(input.finalKey, { maxBytes: input.sizeBytes });
+    if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
+      return { ok: false, error: "storage_failed" };
+    }
+    ({ fileType, mimeType, keptAsFile } = await classifyUpload({
+      filename: input.filename,
+      mimeType: declaredMime,
+      bytes: whole.value.bytes,
+    }));
+    if (classifyFiletype(fileType).kind === "tracked") {
+      text = decodeText(whole.value.bytes);
+      textBytes = whole.value.bytes;
     }
   } else if (!isDocx && !isEpub) {
     if (fileType === "pdf") {
@@ -204,7 +175,7 @@ export async function ingestStoredObject(
       // A file named or declared as a raster image whose bytes carry no image signature.
       if (
         sniffed === null &&
-        (BINARY_IMAGE_EXT.test(input.filename) ||
+        (isRasterImageName(input.filename) ||
           (mimeType.startsWith("image/") && mimeType !== "image/svg+xml"))
       ) {
         unreadable = true;

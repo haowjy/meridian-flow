@@ -185,9 +185,11 @@ export async function getProjectDocumentRead(
   projectId: string,
   documentId: string,
   init?: RequestInitOptions,
+  draftId: string | null = null,
 ): Promise<ContextReadResponse> {
+  const path = apiProjectDocumentReadPath(projectId, documentId);
   return getJson<ContextReadResponse>(
-    urlFor(apiProjectDocumentReadPath(projectId, documentId), init),
+    urlFor(draftId ? `${path}?draft=${encodeURIComponent(draftId)}` : path, init),
     {
       headers: init?.headers,
       signal: init?.signal,

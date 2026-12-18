@@ -280,7 +280,7 @@ export function createUploadIntake(deps: {
       if ((owner.kind === "source") !== Boolean(source))
         throw new Error("A source upload needs its destination, and a chat upload has none");
       const mimeType = normalizeMime(raw.mimeType);
-      const { fileType } = await classifyUpload({ filename, mimeType, bytes: new Uint8Array() });
+      const { fileType } = await classifyUpload({ filename, mimeType });
       const named = intakeFilename(filename, fileType, mimeType);
       if (!named.ok) return invalidFilename;
       const reserved = await deps.repository.reserve({

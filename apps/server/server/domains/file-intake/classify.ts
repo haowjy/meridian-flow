@@ -3,9 +3,9 @@ import {
   classifyFiletype,
   fileKindOf,
   filenameForBinary,
-  isTextBytes,
   parseDocumentFilename,
   splitExtension,
+  textEncodingOf,
 } from "@meridian/contracts/protocol";
 import { isTextLikeMime, normalizeMime, sniffMime } from "./mime.js";
 
@@ -25,42 +25,57 @@ export function normalizeFilename(filename: string): string {
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const EPUB_MIME_TYPE = "application/epub+zip";
 
+/**
+ * What an uploaded file becomes, through `fileKindOf`. `keptAsFile`: its name made it a document,
+ * but its bytes (or its size) made it a stored file. Without `bytes`, the name and the declared
+ * MIME type decide.
+ */
 export async function classifyUpload(input: {
   filename: string;
   mimeType: string;
-  bytes: Uint8Array;
-}) {
-  const sniffed = await sniffMime(input.bytes);
+  bytes?: Uint8Array;
+  /** The whole file's size, when `bytes` is only its head. */
+  sizeBytes?: number;
+}): Promise<{ fileType: Filetype; mimeType: string; sniffed: string | null; keptAsFile: boolean }> {
+  const { bytes } = input;
+  const sniffed = bytes ? await sniffMime(bytes) : null;
   // ZIP-based OOXML archives whose word/ entry starts past the 8 KiB head sample sniff as zip.
   if (sniffed === "application/zip" && /\.docx$/i.test(input.filename)) {
-    return { fileType: "docx" as Filetype, mimeType: DOCX_MIME_TYPE, sniffed };
+    return { fileType: "docx", mimeType: DOCX_MIME_TYPE, sniffed, keptAsFile: false };
   }
   if (
     (sniffed === "application/zip" || sniffed === EPUB_MIME_TYPE) &&
     /\.epub$/i.test(input.filename)
   ) {
-    return { fileType: "binary" as Filetype, mimeType: EPUB_MIME_TYPE, sniffed };
+    return { fileType: "binary", mimeType: EPUB_MIME_TYPE, sniffed, keptAsFile: false };
   }
   const declared = normalizeMime(input.mimeType);
-  const hintMime =
-    sniffed ??
-    (declared !== "application/octet-stream" &&
-    (isTextBytes(input.bytes) || !isTextLikeMime(declared))
+  const sizeBytes = input.sizeBytes ?? bytes?.byteLength ?? 0;
+  // A declared type decides nothing over text bytes; over other bytes it names the stored file.
+  const declaredHint =
+    declared !== "application/octet-stream" &&
+    (!bytes ||
+      (textEncodingOf(bytes, { head: sizeBytes > bytes.byteLength }) === null &&
+        !isTextLikeMime(declared)))
       ? declared
-      : undefined);
+      : undefined;
+  const hintMime = sniffed ?? declaredHint;
+  const address = { mount: { kind: "space" as const }, path: input.filename };
   const kind = fileKindOf({
-    address: { mount: { kind: "space" }, path: input.filename },
+    address,
     arrival: "upload",
-    bytes: input.bytes,
+    ...(bytes ? { bytes, sizeBytes } : {}),
     ...(hintMime ? { mimeType: hintMime } : {}),
   });
   if (!kind.ok) {
-    return { fileType: "binary" as Filetype, mimeType: sniffed ?? declared, sniffed };
+    return { fileType: "binary", mimeType: sniffed ?? declared, sniffed, keptAsFile: false };
   }
+  const byName = bytes ? fileKindOf({ address, arrival: "upload" }) : kind;
   return {
     fileType: kind.value.filetype,
     mimeType: kind.value.kind === "stored" ? kind.value.mimeType : (sniffed ?? declared),
     sniffed,
+    keptAsFile: kind.value.kind === "stored" && byName.ok && byName.value.kind !== "stored",
   };
 }
 

@@ -53,6 +53,12 @@ guessing from the path. Identity parsing never depends on storage kind, and stor
 selection receives parsed parts explicitly. Move and copy pass the source extension explicitly,
 never infer it from filetype.
 
+With bytes, the bytes decide: bytes that aren't text, or a sniffed signature (a real `%PDF`),
+make a stored file, and a program's text must be UTF-8 to round-trip byte for byte. A declared
+MIME type never beats a registered extension. Pass `sizeBytes` when `bytes` is only a head, so a
+character cut at its end still reads as text. The location rule (root `AGENTS.md`, home config,
+`.mars/`) runs before the size fence, and a stored-file extension under `.mars/` stays stored.
+
 ## Addresses and owners
 
 Writer-facing address grammar is in [Document Addresses](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/addresses.md). Rules for code:

@@ -8,6 +8,7 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { ProjectId, UserId } from "@meridian/contracts";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
+import { entrySegment, idHex, readSegment } from "@meridian/contracts/protocol";
 import type { BashFileChange, JsonValue } from "@meridian/contracts/threads";
 import {
   addDelta,
@@ -91,7 +92,12 @@ export async function flush(
           : deleteCommand(step.path),
     ),
     ...plan.writes.map(({ path, text, documentId }) => ({
-      command: { command: "create", path, content: text } as DocumentToolCommand,
+      command: {
+        command: "create",
+        // A file the call already knows is written to its node by id, whatever its name says.
+        path: documentId ? pinnedTo(path, documentId) : path,
+        content: text,
+      } as DocumentToolCommand,
       change: { change: documentId ? "edited" : "created", path } satisfies BashFileChange,
     })),
   ];
@@ -184,6 +190,12 @@ export async function flush(
   }
 
   return landed;
+}
+
+function pinnedTo(path: string, documentId: string): string {
+  const slash = path.lastIndexOf("/");
+  const leaf = readSegment(path.slice(slash + 1)).name;
+  return `${path.slice(0, slash + 1)}${entrySegment(leaf, idHex(documentId))}`;
 }
 
 export function settled(change: BashFileChange, outcome: unknown): BashFileChange {

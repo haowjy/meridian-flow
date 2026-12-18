@@ -24,10 +24,7 @@ UPDATE "draft_tree_nodes" b SET "storage_url" = d."storage_url", "mime_type" = d
   "size_bytes" = d."size_bytes", "has_preview" = d."has_preview", "image_width" = d."image_width",
   "image_height" = d."image_height", "preview_width" = d."preview_width",
   "preview_height" = d."preview_height"
-FROM "documents" d WHERE d."id" = b."id" AND d."storage_url" IS NOT NULL;--> statement-breakpoint
--- A tree's list records name its files' bytes and the view rows hold them; only a document no tree
--- holds (a chat upload) keeps its bytes on its documents row.
-UPDATE "documents" d SET "storage_url" = NULL, "mime_type" = NULL, "size_bytes" = NULL,
-  "has_preview" = false, "image_width" = NULL, "image_height" = NULL, "preview_width" = NULL,
-  "preview_height" = NULL
-WHERE d."storage_url" IS NOT NULL AND EXISTS (SELECT 1 FROM "tree_node_ids" n WHERE n."id" = d."id");
+FROM "documents" d WHERE d."id" = b."id" AND d."storage_url" IS NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "tree_edit_receipts" DROP CONSTRAINT "tree_edit_receipts_op_valid";--> statement-breakpoint
+ALTER TABLE "tree_edit_receipts" ADD CONSTRAINT "tree_edit_receipts_op_valid" CHECK ("tree_edit_receipts"."op" IN ('create','move','delete','restore','replace'));

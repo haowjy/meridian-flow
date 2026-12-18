@@ -36,8 +36,9 @@ const mockTextFiles = new Map<string, { text: string; updatedAt: string; id?: st
 const textIdOf = (path: string) => mockTextFiles.get(path)?.id ?? `doc:${path}`;
 /** A `name~hex` path names a document by id, as the tree reads it. */
 function pathOfWrite(path: string): string {
-  const suffix = /~([0-9a-z]+)$/.exec(path)?.[1];
-  if (!suffix) return path;
+  const tilde = path.lastIndexOf("~");
+  if (tilde < 0) return path;
+  const suffix = path.slice(tilde + 1);
   for (const known of mockTextFiles.keys())
     if (textIdOf(known).replaceAll("-", "").toLowerCase().startsWith(suffix)) return known;
   return path;
@@ -433,7 +434,12 @@ describe("sandbox-bash", () => {
       ]),
     );
     expect(mockWriteCommands).toEqual([
-      { command: "create", path: "chapters/ch1.md", content: "Updated chapter one.\n" },
+      // A file the sandbox tracks is written to its node by id.
+      {
+        command: "create",
+        path: "chapters/ch1.md~doc:chapters/ch1.md",
+        content: "Updated chapter one.\n",
+      },
       { command: "create", path: "report.md", content: "Summary\n" },
       { command: "delete", path: "scratch.md" },
     ]);
@@ -558,7 +564,9 @@ describe("sandbox-bash", () => {
 
     expect(second.output.exitCode).toBe(0);
     expect(mockWriteCommands).toEqual(
-      expect.arrayContaining([{ command: "create", path: "ch1.md", content: "After.\n" }]),
+      expect.arrayContaining([
+        { command: "create", path: "ch1.md~doc:ch1.md", content: "After.\n" },
+      ]),
     );
   });
 
@@ -593,7 +601,9 @@ describe("sandbox-bash", () => {
     expect(second.output.files).toEqual([
       expect.objectContaining({ change: "edited", path: "ch1.md", edit: expect.any(String) }),
     ]);
-    expect(mockWriteCommands).toEqual([{ command: "create", path: "ch1.md", content: "After.\n" }]);
+    expect(mockWriteCommands).toEqual([
+      { command: "create", path: "ch1.md~doc:ch1.md", content: "After.\n" },
+    ]);
   });
 
   it("writes a 2.5 MB UTF-8 text file as text, not as a stored file or a refusal", async () => {
@@ -775,7 +785,7 @@ describe("sandbox-bash", () => {
       expect.objectContaining({ change: "edited", path: "ch1.md", edit: expect.any(String) }),
     ]);
     expect(mockWriteCommands).toEqual([
-      { command: "create", path: "ch1.md", content: "AgentEdit\n" },
+      { command: "create", path: "ch1.md~doc:ch1.md", content: "AgentEdit\n" },
     ]);
   });
 

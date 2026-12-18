@@ -63,12 +63,11 @@ async function main(): Promise<number> {
   const db = createDb(databaseUrl);
   try {
     const rows = await db.execute<CandidateRow>(sql`
-      SELECT tn.id::text AS id, tn.list_id::text AS list_id, tn.name AS name, d.file_type AS file_type
+      SELECT tn.id::text AS id, tn.list_id::text AS list_id, tn.name AS name, tn.file_type AS file_type
       FROM tree_nodes tn
-      JOIN documents d ON d.id = tn.id
       WHERE tn.kind = 'document'
         AND tn.trash_record IS NULL
-        AND d.file_type IN ('markdown', 'text')
+        AND tn.file_type IN ('markdown', 'text')
       ORDER BY tn.list_id, tn.name, tn.id
     `);
 

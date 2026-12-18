@@ -38,6 +38,10 @@ function diskNameOf(name: string, prose: boolean): string {
   return prose && !/\.md$/i.test(name) ? `${name}.md` : name;
 }
 
+function sameMdSpelling(leaf: string, name: string): boolean {
+  return /\.md$/i.test(leaf) && leaf.slice(0, -3) === name;
+}
+
 /** Flow's tree for one call: what this agent may list and read, and where it may write. */
 function flowTree(
   deps: ToolWiringDeps,
@@ -94,7 +98,9 @@ function flowTree(
       const prose = ref.value.kind === "tracked" && ref.value.schemaType === "document";
       const refLeaf = ref.value.uri.slice(ref.value.uri.lastIndexOf("/") + 1);
       const addressLeaf = address.slice(address.lastIndexOf("/") + 1);
-      if (addressLeaf !== diskNameOf(refLeaf, prose)) return null;
+      // A prose document answers to its Space name and to its `.md` spelling; other kinds only
+      // to their own name.
+      if (addressLeaf !== refLeaf && !(prose && sameMdSpelling(addressLeaf, refLeaf))) return null;
       return {
         kind: "file",
         documentId: id,

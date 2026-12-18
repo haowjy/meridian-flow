@@ -7,7 +7,8 @@ The [list store](tree-list-store.md) owns the tree's durable record and its SQL 
 when the draft removes a node. Placement and a stored file's bytes (`storage_url`, MIME type,
 size, preview) come from the view, because a Work's draft can replace them; text content and
 ownership come from the document. Only a document no tree holds (a chat upload) keeps its bytes
-on its `documents` row.
+on its `documents` row. Tree files stored before the bytes moved to the view rows still carry a
+stale copy there; never read it for a tree file (a later migration clears it).
 
 ## Trash and unviewed content
 
