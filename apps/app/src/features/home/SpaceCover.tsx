@@ -24,11 +24,13 @@ export function SpaceCover({
     <div
       aria-hidden
       className={cn(
-        "flex aspect-[2/3] flex-col overflow-hidden rounded-r-lg rounded-l-sm py-4 pr-3.5 pl-4.5 text-foreground shadow-[var(--shadow-raise),inset_3px_0_0_var(--color-border-subtle)]",
+        "relative flex aspect-[2/3] flex-col overflow-hidden rounded-r-lg rounded-l-sm py-4 pr-3.5 pl-4.5 text-foreground shadow-raise",
         coverTint(id),
         className,
       )}
     >
+      {/* The spine is its own element: a hover shadow on the cover would replace an inset one. */}
+      <span className="absolute inset-y-0 left-0 w-0.75 bg-border-subtle" />
       <div className="min-w-0">
         <p className="line-clamp-4 font-cover text-balance text-xl leading-tight font-medium break-words">
           {title}
