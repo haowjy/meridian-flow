@@ -987,11 +987,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       if (!externalUser) {
         return oauthChallengeResponse("Account not found. Sign in again.");
       }
-      if (!externalUser.email.trim()) {
-        return forbiddenJsonResponse(
-          "Your sign-in account has no email address. Add an email to your account and reconnect.",
-        );
-      }
       try {
         userId = await deps.provisionUser(externalUser);
       } catch (error) {
