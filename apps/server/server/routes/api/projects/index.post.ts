@@ -10,7 +10,6 @@ import { parseOptionalRequestId } from "../../../lib/request-id.js";
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const { projectRepo } = app;
   const { userId } = user;
   const { commandId, body } = splitCommandBody(await readBody(event)) as {
     commandId: CommandId;
@@ -30,7 +29,7 @@ export default defineEventHandler(async (event) => {
     async () => ({
       status: "done",
       project: projectDto(
-        await projectRepo.create({
+        await app.createProject({
           id,
           userId,
           title: body.title?.trim(),

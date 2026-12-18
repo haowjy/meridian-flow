@@ -137,7 +137,6 @@ export function createExtractToSpace(deps: {
             id: targetId,
             userId,
             title: input.title,
-            template: "blank",
           });
           const copied = await prepared.value.write();
           if (!copied.ok) throw new FailedExtraction(copied.error);
