@@ -34,10 +34,6 @@ export function useLiveTabs(): LiveTabs {
   return live;
 }
 
-export function useOptionalLiveTabs(): LiveTabs | null {
-  return useContext(LiveTabsContext);
-}
-
 function currentTab(trees: ProjectTrees, tab: OpenDocument): OpenDocument | null {
   const place = trees.find(tab.documentId);
   if (!place) return null;

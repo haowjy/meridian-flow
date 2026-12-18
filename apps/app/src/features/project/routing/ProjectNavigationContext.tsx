@@ -82,10 +82,6 @@ export function useTrashNavigation(): TrashNavigation {
   return trash;
 }
 
-export function useOptionalTrashNavigation(): TrashNavigation | null {
-  return useContext(ProjectNavigationContext)?.trash ?? null;
-}
-
 export function useProjectRouteCommands(): ProjectRouteCommands {
   const commands = useContext(ProjectNavigationContext)?.routeCommands;
   if (!commands) throw new Error("Project route commands are required");

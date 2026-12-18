@@ -46,7 +46,7 @@ export function YourFilesPanel({
       className="flex h-full min-h-0 flex-col bg-chrome text-foreground"
     >
       <DocumentTrashRestoreProvider key={personalSpaceId} projectId={personalSpaceId}>
-        <ProjectDocumentNavigationProvider key={personalSpaceId} projectId={personalSpaceId}>
+        <ProjectDocumentNavigationProvider route={null} projectId={personalSpaceId}>
           <SideViewProvider
             projectId={personalSpaceId}
             main={SIDE_ONLY_MAIN}
@@ -117,6 +117,7 @@ function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () 
         />
         <div className={cn(pageSheetClass(true), "relative flex min-h-0 flex-1 flex-col")}>
           <TrashedDocumentHost
+            openChat={null}
             key={sideTrashedId}
             projectId={projectId}
             documentId={sideTrashedId}
@@ -145,7 +146,6 @@ function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () 
           <DocumentChoices
             projectId={projectId}
             current={null}
-            showOpenTabs={false}
             folderId={folderId}
             onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
             toolbarLeading={<SideHistoryButtons projectId={projectId} active />}

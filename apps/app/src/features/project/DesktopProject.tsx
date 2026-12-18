@@ -181,6 +181,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
             />
           ) : place === "side" ? (
             <SideDocumentHeader
+              openTabs={tabs}
               projectId={projectId}
               document={tab}
               onOpenInMain={() => openInMain(tab)}
@@ -322,6 +323,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               <ProjectRouteBoundary {...mask}>
                 {!props.contextLive ? null : trashedId ? (
                   <TrashedDocumentHost
+                    openChat={chat.openChat}
                     key={trashedId}
                     projectId={projectId}
                     documentId={trashedId}
@@ -350,12 +352,14 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
       children: (
         <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
           <SideTrashedDocumentHeader
+            openTabs={tabs}
             projectId={projectId}
             documentId={sideTrashedId}
             onOpenInMain={() => void trashNavigation.open(sideTrashedId)}
           />
           <div className={cn(pageSheetClass(true), "relative flex min-h-0 flex-1 flex-col")}>
             <TrashedDocumentHost
+              openChat={chat.openChat}
               key={sideTrashedId}
               projectId={projectId}
               documentId={sideTrashedId}
@@ -438,7 +442,6 @@ function SideEmpty({
           <DocumentChoices
             projectId={projectId}
             current={null}
-            showOpenTabs={false}
             folderId={folderId}
             onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
             toolbarLeading={<SideHistoryButtons projectId={projectId} active={active} />}

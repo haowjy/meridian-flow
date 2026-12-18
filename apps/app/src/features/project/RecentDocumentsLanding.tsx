@@ -35,7 +35,6 @@ export function RecentDocumentsLanding({
           projectId={projectId}
           current={null}
           editableOnly={false}
-          showOpenTabs={false}
           recentLinks
           folderId={folderId}
           onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}

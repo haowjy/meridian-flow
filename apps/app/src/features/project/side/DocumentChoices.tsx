@@ -4,7 +4,7 @@ import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useOptionalLiveTabs } from "@/client/project-shell/live-tabs";
+import type { Lane } from "@/client/project-shell/main-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useRecentDocuments } from "@/client/query/useRecentDocuments";
@@ -78,7 +78,7 @@ export function DocumentChoices({
   choose,
   onNewDocument,
   editableOnly = true,
-  showOpenTabs = true,
+  openTabs = [],
   recentLinks = false,
   folderId,
   onNavigateFolder,
@@ -91,7 +91,7 @@ export function DocumentChoices({
   choose: (documentId: string) => void;
   onNewDocument?: (folder?: ProjectMenuFolder | null) => void;
   editableOnly?: boolean;
-  showOpenTabs?: boolean;
+  openTabs?: Lane<"document">["tabs"];
   recentLinks?: boolean;
   folderId?: string | null;
   onNavigateFolder?: (folderId: string | null) => void;
@@ -104,7 +104,6 @@ export function DocumentChoices({
   const canCreateHere = !inFolder || Boolean(explorer.folderTarget?.writable);
   const createHere =
     onNewDocument && canCreateHere ? () => onNewDocument(explorer.folderTarget) : undefined;
-  const openTabs = useOptionalLiveTabs()?.lanes.document.tabs ?? [];
   const project = useProject(projectId);
   const recent = useRecentDocuments(projectId);
   const deleteEntries = useDeleteContextEntries(projectId, "main", LIVE_VERSION);
@@ -155,11 +154,9 @@ export function DocumentChoices({
           query,
         ).slice(0, FIND_LIMIT)
       : [];
-  const tabs = showOpenTabs
-    ? openTabs.filter(
-        ({ document }) => !editableOnly || document.kind === "new" || document.editable,
-      )
-    : [];
+  const tabs = openTabs.filter(
+    ({ document }) => !editableOnly || document.kind === "new" || document.editable,
+  );
   const openIds = new Set(tabs.map((tab) => tab.document.documentId));
   const recents = recent.documents
     .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))

@@ -25,7 +25,7 @@ import { definitionTargetOf } from "@/features/agents/definition/definition-targ
 import { MainSurface } from "@/features/editor/MainSurface";
 import { cn } from "@/lib/utils";
 import { daysUntilPurge } from "../deletion-retention";
-import { useOptionalChatNavigation } from "../routing/chat-navigation";
+import type { ChatNavigation } from "../routing/chat-navigation";
 import { schemeLocation } from "./context-schemes";
 import { useDocumentTrashRestore } from "./DocumentTrashRestoreProvider";
 import { useOpenInEditor } from "./open-project-document";
@@ -38,10 +38,12 @@ export function TrashedDocument({
   projectId,
   documentId,
   place = "main",
+  openChat,
 }: {
   projectId: string;
   documentId: string;
   place?: "main" | "side";
+  openChat: ChatNavigation["openChat"] | null;
 }) {
   const { i18n } = useLingui();
   const accountId = useAccountId();
@@ -64,7 +66,6 @@ export function TrashedDocument({
   });
   const originTree = details?.isPersonal ? personalTree.tree : localOriginTree.tree;
   const folderId = details ? resolveOriginFolderId(originTree, details.folders) : null;
-  const openChat = useOptionalChatNavigation()?.openChat;
   const bindingKeys = useRef(new WeakMap<object, string>());
   const binding = useLiveDocumentBinding({
     projectId: ownerSpaceId,

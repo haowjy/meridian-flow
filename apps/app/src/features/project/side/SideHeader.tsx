@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { ArrowLeftRight, Home, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import type { Lane } from "@/client/project-shell/main-tabs";
 import { navigateBrowse } from "@/client/project-shell/store";
 import { useChatState } from "@/client/query/chat-state";
 import type { OpenDocument } from "@/client/stores";
@@ -34,6 +35,7 @@ function SideBand({
   leading,
   actions,
   onOpenInMain,
+  openTabs,
   reservePanelToggle = true,
 }: {
   projectId: string;
@@ -42,6 +44,7 @@ function SideBand({
   leading?: ReactNode;
   actions?: ReactNode;
   onOpenInMain?: () => void;
+  openTabs?: Lane<"document">["tabs"];
   reservePanelToggle?: boolean;
 }) {
   const side = useSideItem();
@@ -52,7 +55,15 @@ function SideBand({
     <PaneHeader
       className={flushStart ? "pl-2" : undefined}
       leading={leading}
-      title={<SidePicker projectId={projectId} name={name} icon={icon} flushStart={flushStart} />}
+      title={
+        <SidePicker
+          projectId={projectId}
+          name={name}
+          icon={icon}
+          flushStart={flushStart}
+          openTabs={openTabs}
+        />
+      }
       actions={
         <div className="flex items-center gap-0.5">
           {actions}
@@ -81,12 +92,14 @@ export function SideDocumentHeader({
   projectId,
   document,
   onOpenInMain,
+  openTabs,
   actions,
   reservePanelToggle,
 }: {
   projectId: string;
   document: OpenDocument;
   onOpenInMain?: () => void;
+  openTabs?: Lane<"document">["tabs"];
   actions?: ReactNode;
   reservePanelToggle?: boolean;
 }) {
@@ -105,6 +118,7 @@ export function SideDocumentHeader({
           <Home aria-hidden />
         </BandIconButton>
       }
+      openTabs={openTabs}
       actions={actions}
       onOpenInMain={onOpenInMain}
       reservePanelToggle={reservePanelToggle}
@@ -116,12 +130,14 @@ export function SideTrashedDocumentHeader({
   projectId,
   documentId,
   onOpenInMain,
+  openTabs,
   actions,
   reservePanelToggle,
 }: {
   projectId: string;
   documentId: string;
   onOpenInMain?: () => void;
+  openTabs?: Lane<"document">["tabs"];
   actions?: ReactNode;
   reservePanelToggle?: boolean;
 }) {
@@ -141,6 +157,7 @@ export function SideTrashedDocumentHeader({
           <Home aria-hidden />
         </BandIconButton>
       }
+      openTabs={openTabs}
       actions={actions}
       onOpenInMain={onOpenInMain}
       reservePanelToggle={reservePanelToggle}

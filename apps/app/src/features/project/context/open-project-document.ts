@@ -59,11 +59,7 @@ import type { ProjectStandings } from "@/core/tree-list/project-standings";
 import type { LinkDocumentRef } from "@/features/links";
 import type { TreeLocation } from "@/lib/tree-address";
 import type { PanePlace } from "../pane-place";
-import {
-  type OpenContextRoute,
-  useOpenContextRoute,
-  useOptionalTrashNavigation,
-} from "../routing/ProjectNavigationContext";
+import type { OpenContextRoute, TrashNavigation } from "../routing/ProjectNavigationContext";
 import type { CompareBase } from "../routing/project-address";
 import { openDocumentFromDraftGroup } from "./open-document-from-draft";
 import { UploadViewerDialog } from "./UploadViewerDialog";
@@ -809,15 +805,21 @@ const ProjectDocumentNavigationContext = createContext<ProjectDocumentNavigation
 export function ProjectDocumentNavigationProvider({
   projectId,
   children,
-  captureNavigation,
+  route,
 }: {
   projectId: string;
   children: ReactNode;
-  captureNavigation?: () => () => boolean;
+  route: {
+    open: OpenContextRoute;
+    openTrash: TrashNavigation["open"];
+    capture: () => () => boolean;
+  } | null;
 }) {
   const accountId = useAccountId();
   const queryClient = useQueryClient();
-  const trashNavigation = useOptionalTrashNavigation();
+  const openRoute = route?.open ?? null;
+  const captureNavigation = route?.capture;
+  const openTrash = route?.openTrash;
   const standings = useProjectStandings();
   const trees = useProjectTrees(projectId);
   const treesRef = useRef(trees);
@@ -831,7 +833,6 @@ export function ProjectDocumentNavigationProvider({
     locatable.current.clear();
     for (const resolve of waiting) resolve();
   }, [trees]);
-  const openContextRoute = useOpenContextRoute();
   const [upload, setUpload] = useState<ServerOpenDocument | null>(null);
   const owner = useMemo<ProjectDocumentNavigationOwner>(
     () => ({
@@ -844,10 +845,10 @@ export function ProjectDocumentNavigationProvider({
       },
       adapter: new ProjectDocumentNavigationAdapter({
         standings,
-        openRoute: openContextRoute,
+        openRoute,
         captureNavigation,
         openTrash: (documentId, options) => {
-          if (trashNavigation) return trashNavigation.open(documentId, options);
+          if (openTrash) return openTrash(documentId, options);
           placeRef.current?.({ kind: "document", documentId });
           return Promise.resolve();
         },
@@ -933,15 +934,7 @@ export function ProjectDocumentNavigationProvider({
           }),
       }),
     }),
-    [
-      accountId,
-      queryClient,
-      openContextRoute,
-      trashNavigation,
-      standings,
-      projectId,
-      captureNavigation,
-    ],
+    [accountId, queryClient, openRoute, openTrash, standings, projectId, captureNavigation],
   );
   useEffect(() => () => owner.adapter.dispose(), [owner]);
 

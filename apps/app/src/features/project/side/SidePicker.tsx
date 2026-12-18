@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquare, Pin, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import type { Lane } from "@/client/project-shell/main-tabs";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
@@ -34,11 +35,13 @@ export function SidePicker({
   name,
   icon,
   flushStart = false,
+  openTabs,
 }: {
   projectId: string;
   name: string | null;
   icon: ReactNode;
   flushStart?: boolean;
+  openTabs?: Lane<"document">["tabs"];
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
@@ -72,13 +75,27 @@ export function SidePicker({
           focusPickerOnOpen(contentRef.current);
         }}
       >
-        {open ? <SidePickerLists projectId={projectId} onDone={() => setOpen(false)} /> : null}
+        {open ? (
+          <SidePickerLists
+            projectId={projectId}
+            openTabs={openTabs}
+            onDone={() => setOpen(false)}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
   );
 }
 
-function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+function SidePickerLists({
+  projectId,
+  openTabs,
+  onDone,
+}: {
+  projectId: string;
+  openTabs?: Lane<"document">["tabs"];
+  onDone: () => void;
+}) {
   const main = useMainForSide();
   const place = usePlace();
   const shown = useSideItem().item;
@@ -102,6 +119,7 @@ function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () 
   return mainMode(main) === "chat" ? (
     <DocumentChoices
       projectId={projectId}
+      openTabs={openTabs}
       current={shown?.kind === "document" ? shown.documentId : null}
       choose={openDocumentInSide}
       onNewDocument={onNewDocument}
