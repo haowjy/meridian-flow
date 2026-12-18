@@ -32,7 +32,7 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
     RUNTIME_URI_SYSTEM_INSTRUCTION,
     DOCUMENT_DIALECT_CORE_INSTRUCTION,
     input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
-    inventorySection("# Skills", input.availableSkills, "Load one with the `skill` tool."),
+    inventorySection("# Skills", input.availableSkills, "Invoke one with the `skill` tool."),
     inventorySection("# Subagents", input.namedSubagents),
     deferredToolsSection(input.deferredTools),
   ]
