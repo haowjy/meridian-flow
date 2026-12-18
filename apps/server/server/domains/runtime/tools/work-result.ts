@@ -199,7 +199,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     const pinnedTarget =
       !immediate && typeof value.pinnedTarget === "string" ? value.pinnedTarget : null;
     const destination =
-      value.handle === null ? "No Work" : `${JSON.stringify(value.name)} (${value.handle})`;
+      value.handle === null ? "Not in a Work" : `${JSON.stringify(value.name)} (${value.handle})`;
     const current =
       value.handle === null ? "None" : `${JSON.stringify(value.name)} (${value.handle})`;
     const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;

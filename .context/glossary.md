@@ -4,7 +4,7 @@ The full [vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/
 lives in the knowledge base. These distinctions help when changing the code:
 
 - A **Space** is a body of work (such as a book); the code and API call it a **Project**. A **Work** groups chats
-  and drafts for one task inside a Space (such as "Revise Act 2") and owns Scratch. **No Work** is the locked
+  and drafts for one task inside a Space (such as "Revise Act 2") and owns Scratch. **Not in a Work** (internal `isNoWork` row) is the locked
   selection for ungrouped chats without a named task (they have no drafts), not a missing database row.
 - **Context** is the file-system-like view of everything the writer and model can address (this Space, Personal Space
   for Your files, attached Spaces mounted into this one, Scratch, and Uploads), distinct from **model context** (the

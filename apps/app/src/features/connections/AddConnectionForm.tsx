@@ -58,7 +58,7 @@ export function AddConnectionForm({
   const name = addName(values);
   return (
     <form
-      aria-label={t`Add a connection`}
+      aria-label={t`Add a chat tool`}
       className="space-y-3 rounded-lg border border-border-subtle p-4"
       onSubmit={(event) => {
         event.preventDefault();

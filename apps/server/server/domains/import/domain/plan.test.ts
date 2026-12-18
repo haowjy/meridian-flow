@@ -53,7 +53,7 @@ it("routes a marked export without recreating wrapper or area folders", async ()
   const value = selection([
     "Manuscript/Chapter.md",
     "Knowledge Base/Lore/Sects.md",
-    "Works/No Work/Scratch/Note.md",
+    "Works/Not in a Work/Scratch/Note.md",
   ]);
   value.roots[0].meridianExport = JSON.stringify({
     formatVersion: 1,
