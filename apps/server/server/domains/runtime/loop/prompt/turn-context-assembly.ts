@@ -210,26 +210,33 @@ export async function composeLivePromptBake(
 }
 
 /**
- * The guide a connected-app chat gets from `space open`: the No Agent chat's instructions plus the
- * Space's spawnable Agents. A No Agent binding names no subagents, and `spawn` falls back to the
- * Space's saved Agents, so the inventory comes from the catalog rather than the binding.
+ * The guide a connected-app chat gets from `space open`, composed from the chat's retained binding
+ * like an in-app prompt. Its subagent list adds the Space's saved Agents after the binding's own
+ * roster, because `spawn` falls back to them by slug and a No Agent binding has no roster.
  */
 export async function composeConnectedAppGuide(input: {
   thread: Thread;
-  agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSavedRevision">;
+  agentRevisions: Pick<
+    AgentRevisionStore,
+    "readThreadBinding" | "readRevision" | "readSavedRevision"
+  >;
   agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "list">;
   threads: ResolveAgentThreadTurnContextInput["threads"];
   toolRegistry: ResolveAgentThreadTurnContextInput["toolRegistry"];
 }): Promise<string> {
   const { thread } = input;
-  const [agent, catalog] = await Promise.all([
+  const [agent, roster, catalog] = await Promise.all([
     resolveAgentThreadTurnContext({ ...input, baseTools: undefined }),
+    resolveNamedSubagentListings(input),
     input.agentCatalog.list(thread.userId, { projectId: thread.projectId }),
   ]);
-  const namedSubagents = (
+  const named = new Set(roster.map((listing) => listing.slug));
+  const saved = (
     await Promise.all(
       catalog.agents.map(async (item) => {
-        if (!item.selection || item.unavailableReasons.length > 0) return [];
+        if (!item.selection || item.unavailableReasons.length > 0 || named.has(item.slug)) {
+          return [];
+        }
         const revision = await input.agentRevisions.readSavedRevision(
           thread.userId,
           thread.projectId,
@@ -245,7 +252,7 @@ export async function composeConnectedAppGuide(input: {
     basePrompt: agent.agentBody,
     appendPrompt: agent.appendPrompt,
     permissionGuidance: agent.permissionGuidance,
-    namedSubagents,
+    namedSubagents: [...roster, ...saved],
   });
 }
 

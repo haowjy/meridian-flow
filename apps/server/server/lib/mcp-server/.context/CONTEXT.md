@@ -139,9 +139,10 @@ Paths and Meridian Markdown sections, and the No Agent chat's own instructions o
   the connector on, Space or not, and can't know the Space. The chat stays on No Agent rather than
   binding an Agent, whose prompt names Flow-only tools (`ask_user`, `skill`) and whose tool limits
   the static `tools/list` can't show.
-- The subagent list comes from the Space's saved Agents (`agentCatalog.list`, spawnable and
-  available), not the binding: a No Agent binding names no subagents, and `spawn` falls back to the
-  Space's saved Agents by slug.
+- Everything comes from the chat's retained binding, as in-app, except the subagent list, which adds
+  the Space's saved Agents (`agentCatalog.list`, spawnable and available) after the binding's own
+  roster: `spawn` falls back to saved Agents by slug, and a No Agent binding has no roster. Binding
+  a connected-app chat to an Agent later changes the guide with no change here.
 - No skills section and no `skill` tool yet: a No Agent binding holds no skills, so both would
   answer "This agent has no skills". Skills over MCP need their own source of truth first.
 - Each open composes for its own chat, so opening a second Space returns that Space's guide.
