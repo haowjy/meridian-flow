@@ -37,7 +37,7 @@ import {
 import { preparationFailureError } from "../lifecycle/preparation-failure.js";
 import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../lifecycle/runner-selection.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
-import type { InboxMessage, Lease, MessageDraft, RunClaim, RunStarter } from "../ports.js";
+import type { InboxMessage, InboxWaker, Lease, MessageDraft, RunClaim } from "../ports.js";
 import { drainInbox, planMessageTurns } from "../prompt/inbox-context.js";
 import { hasReferenceEvidence } from "../prompt/reference-context.js";
 import type { WorkContextReader } from "../prompt/work-context.js";
@@ -82,7 +82,7 @@ export function createRuntimeDelivery(
     >;
     workContext: WorkContextReader;
     notices: NoticePort;
-    runStarter: RunStarter;
+    inboxWaker: InboxWaker;
     scheduleWake(task: () => Promise<void>): void;
     onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
     hostedHarness?: Pick<HostedHarness, "resolveRunner">;
@@ -297,7 +297,7 @@ export function createRuntimeDelivery(
     }
     const message = await inbox.enqueue(draft);
     if (draft.intent === "message" || draft.intent === "control")
-      deps.scheduleWake(() => deps.runStarter.start(draft.threadId));
+      deps.scheduleWake(() => deps.inboxWaker.wake(draft.threadId));
     return message;
   };
   async function materializePrefix(threadId: ThreadId) {

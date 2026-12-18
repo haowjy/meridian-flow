@@ -205,6 +205,7 @@ export type {
   ThreadVisibility,
 } from "./thread.js";
 export {
+  isClientRunChat,
   NO_OVERRIDES,
   readMcpChangeLog,
   threadOverridesSchema,

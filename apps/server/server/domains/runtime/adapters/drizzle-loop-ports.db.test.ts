@@ -615,8 +615,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const writer = createQuietDrizzleJournalWriter(db);
         let wakes = 0;
         const visible: number[][] = [];
-        const runStarter = {
-          async start() {
+        const inboxWaker = {
+          async wake() {
             wakes++;
             visible.push([
               (await db.select().from(schema.threadInboxMessages)).length,
@@ -625,13 +625,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         };
         await expect(
-          createTestDrizzleDelivery(db, { eventWriter: failure, runStarter }).enqueue(
+          createTestDrizzleDelivery(db, { eventWriter: failure, inboxWaker }).enqueue(
             message("atomic"),
           ),
         ).rejects.toThrow("projection unavailable");
         expect(await db.select().from(schema.threadInboxMessages)).toHaveLength(0);
         expect(wakes).toBe(0);
-        const delivery = createTestDrizzleDelivery(db, { eventWriter: writer, runStarter });
+        const delivery = createTestDrizzleDelivery(db, { eventWriter: writer, inboxWaker });
         const accepted = await delivery.enqueue(message("atomic"));
         await processDetachedWork.drain();
         expect(wakes).toBe(1);

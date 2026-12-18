@@ -138,7 +138,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         typeof value.currentTargetLabel === "string" ? value.currentTargetLabel : "Auto-apply";
       const diverted =
         current === "Auto-apply" ? ", diverted to a draft until the writer unarchives it" : "";
-      return `This Work is archived, so this chat stays on ${current}${diverted}.`;
+      return `This Work is archived, so this chat stays on ${current}${diverted}. Unarchive it with work unarchive or switch to another Work (work switch).`;
     }
     if (value.outcome === "work_moved") {
       const destination = workDestination(value);
@@ -176,8 +176,13 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         Array.isArray(value.draftLabels) && value.draftLabels.length === 0
           ? 'This Work has no drafts yet; pass target: "new" to create one.'
           : undefined;
+      const nextStep = emptyNote
+        ? undefined
+        : Array.isArray(value.draftLabels) && value.draftLabels.length > 0
+          ? 'Pass a listed draft or target: "new".'
+          : 'Run work drafts to list drafts, or pass target: "new".';
       return [
-        draftNotFoundMessage(value.requested, stay),
+        draftNotFoundMessage(value.requested, stay, nextStep),
         emptyNote ?? draftLabelLine(value.draftLabels),
       ]
         .filter(Boolean)
@@ -236,8 +241,10 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   }
   if (isObject(value) && typeof value.name === "string" && command in DONE) {
     const work = value as unknown as ModelWork;
-    if (value.closed === "archived" || value.closed === "deleted")
-      return `Nothing changed: ${workRef(work)} is ${value.closed}, so the ${command} wasn't made.\n${workLines(work, verbose, LIST_GOAL_LENGTH)}`;
+    if (value.closed === "archived")
+      return `Nothing changed: ${workRef(work)} is archived, so the ${command} wasn't made. Unarchive it first with work unarchive.\n${workLines(work, verbose, LIST_GOAL_LENGTH)}`;
+    if (value.closed === "deleted")
+      return `Nothing changed: ${workRef(work)} is deleted, so the ${command} wasn't made.\n${workLines(work, verbose, LIST_GOAL_LENGTH)}`;
     return `${DONE[command]?.(workRef(work))}\n${workLines(work, verbose, LIST_GOAL_LENGTH)}`;
   }
   if (isObject(value) && typeof value.message === "string") return value.message;

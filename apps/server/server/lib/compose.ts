@@ -184,6 +184,7 @@ import {
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createHandoffSeedRenderer,
+  createInboxWaker,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -193,7 +194,6 @@ import {
   createPreExpiryWakeScheduler,
   createPrefixCacheStateService,
   createReportPublisher,
-  createRunStarter,
   createSandboxTaskManager,
   createSandboxToolResultUpdater,
   createSpawnToolRegistrations,
@@ -211,7 +211,6 @@ import {
   type PreExpiryWakeScheduler,
   previewThreadSwap,
   type RunClaim,
-  type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
@@ -248,7 +247,6 @@ import {
   createDrizzleTopPrimaryChatResolver,
   type HandoffSeedRenderer,
   requireThreadOwner,
-  TurnStartConflictError,
 } from "../domains/threads/index.js";
 import type {
   EventJournalReader,
@@ -436,7 +434,6 @@ export type AppServices = {
   runner: TurnRunner;
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
-  runStarter: RunStarter;
   delivery: ThreadControls &
     Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch" | "withThreadLock">;
   asks: AskService;
@@ -1141,7 +1138,10 @@ export async function createProductionApp(input: {
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
-  const runStarter = createRunStarter({ startDrain: (id) => runner.startDrain(id) }, eventSink);
+  const inboxWaker = createInboxWaker(
+    { threads: threadRepos.threads, runner: { startDrain: (id) => runner.startDrain(id) } },
+    eventSink,
+  );
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
@@ -1194,7 +1194,7 @@ export async function createProductionApp(input: {
     hostedHarness,
     runClaim,
     notices,
-    runStarter,
+    inboxWaker,
     onExecutionCancelled(threadId, executionId) {
       runner.abortExecution(threadId, executionId);
     },
@@ -1206,7 +1206,7 @@ export async function createProductionApp(input: {
         await publishReport(report.childThreadId, report.executionTurnId);
     },
   });
-  const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
+  const wakeIfRunnable = createWakeIfRunnable({ delivery, inboxWaker, shutdown });
   const enqueueSystemMessage = async (input: {
     threadId: ThreadId;
     text: string;
@@ -1464,22 +1464,7 @@ export async function createProductionApp(input: {
         if (!threadIds || threadIds.length === 0) return;
         const live = await runClaim.readMany(threadIds);
         await Promise.all(
-          threadIds.map(async (threadId) => {
-            if (live.has(threadId)) return;
-            try {
-              await runStarter.start(threadId);
-            } catch (error) {
-              if (!(error instanceof TurnStartConflictError)) {
-                emitEvent(eventSink, {
-                  level: "warn",
-                  source: "runtime.wake",
-                  name: "wake.failed",
-                  correlation: { threadId },
-                  payload: unknownToEventPayload(error),
-                });
-              }
-            }
-          }),
+          threadIds.map((threadId) => (live.has(threadId) ? undefined : inboxWaker.wake(threadId))),
         );
       })(),
       "wake credit-blocked threads on payer activation",
@@ -1491,10 +1476,9 @@ export async function createProductionApp(input: {
       const page = await sweepWakes({
         delivery,
         authority: runClaim,
-        runStarter,
+        inboxWaker,
         limit: WAKE_SWEEP_LIMIT,
         afterThreadId: wakeCursor,
-        eventSink,
       });
       wakeCursor = page.cursor;
       return page.count;
@@ -1774,7 +1758,6 @@ export async function createProductionApp(input: {
     orchestrator,
     runner,
     stopThreads,
-    runStarter,
     delivery,
     asks,
     recovery,
