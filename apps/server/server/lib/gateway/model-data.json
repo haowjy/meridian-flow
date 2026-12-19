@@ -196,7 +196,7 @@
             "note": "The page says \"Maximum image size: 20MB\", but DeepInfra converts every image to a base64 data URL, by link too, and refuses one over 16,777,216 bytes (including the `data:image/<type>;base64,` prefix): \"image_url data: URL is 16954978 bytes (base64-encoded), exceeds the 16777216-byte limit.\" Measured 2026-12-11 on DeepSeek V4.1 Flash: a 12.42 MB PNG answered, 12.72 MB was refused. Subtracting the 23-byte jpeg/webp prefix leaves floor((16,777,216 - 23) / 4) x 3 = 12,582,894 bytes of raw file; a larger picture goes as its preview. No count, request size or dimension limit is stated (a 6000x6000 PNG was accepted); jpg, png and webp only."
           }
         },
-        "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
           "maxOutputTokens": {
             "value": 65536,
             "source": "https://deepinfra.com/blog/deepseek-v4-1-flash-model-overview-integration#output-limits",
@@ -279,6 +279,54 @@
             "source": "https://ai.google.dev/gemini-api/docs/image-understanding",
             "checked": "2026-11-30",
             "note": "\"A maximum of 3,600 image files per request\". \"Inline image data limits your total request size (text prompts, system instructions, and inline bytes) to 20MB.\" The page says nothing about images sent by link; the gateway sends them that way, and counting them for nothing is an inference."
+          }
+        }
+      }
+    },
+    "openrouter": {
+      "adapter": "openai-compatible",
+      "apiKeyEnv": "FLOW_OPENROUTER_API_KEY",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "imageLinks": {
+        "value": true,
+        "source": "https://openrouter.ai/docs/guides/overview/multimodal/overview",
+        "checked": "2026-12-18",
+        "note": "OpenRouter accepts public HTTPS image URLs on Chat Completions; Flow's BYO OpenRouter gateway sends imageLinks: true."
+      },
+      "models": {
+        "*": {
+          "promptCache": {
+            "value": {
+              "kind": "automatic",
+              "shortTtlSeconds": null,
+              "longTtlSeconds": null
+            },
+            "source": "https://openrouter.ai/docs/guides/best-practices/prompt-caching",
+            "checked": "2026-12-18",
+            "note": "The OpenAI-compatible wire sends no cache_control and OpenRouter routes across upstream backends without a guaranteed TTL, so prediction reads cold."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 7500000,
+              "maxSide": 2048
+            },
+            "source": "https://openrouter.ai/docs/guides/overview/multimodal/overview",
+            "checked": "2026-12-18",
+            "note": "OpenRouter does not auto-resize oversized images and returns 400 image_too_large; matches OPENROUTER_DEFAULT_IMAGE_LIMITS in openrouter.ts."
+          }
+        },
+        "x-ai/grok-4.7": {
+          "tokenizer": {
+            "value": "anthropic",
+            "source": "https://docs.grok.com/developers/rest-api-reference/inference/responses",
+            "checked": "2026-12-18",
+            "note": "xAI uses a proprietary byte-level BPE tokenizer and publishes no offline counter (only POST /v1/tokenize-text). Using Flow's most conservative family (anthropic: 2.0 UTF-8 bytes/token non-CJK, 1.4 tokens/CJK char) avoids undercounting until probed. Returned usage is authoritative."
+          },
+          "thinksByDefault": {
+            "value": true,
+            "source": "https://docs.grok.com/developers/model-capabilities/text/reasoning",
+            "checked": "2026-12-18",
+            "note": "Grok 4.7 is a reasoning model whose effort levels are low/medium/high/xhigh with no off toggle."
           }
         }
       }

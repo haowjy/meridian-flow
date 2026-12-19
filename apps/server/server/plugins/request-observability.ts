@@ -14,6 +14,7 @@ import {
   shouldEmitUnexpectedRouteFailure,
   unexpectedRouteFailureWasEmitted,
 } from "../lib/request-observability.js";
+import { captureServerException } from "../lib/sentry.js";
 
 const eventSink = getProcessEventSink();
 
@@ -44,6 +45,7 @@ export default function requestObservabilityPlugin(app: unknown) {
   nitroApp.hooks.hook("error", (error, { event }) => {
     if (!event) return;
     if (!shouldEmitUnexpectedRouteFailure(error)) return;
+    captureServerException(error);
     const context = getRequestObservabilityContext(event);
     if (!context) return;
     markUnexpectedRouteFailureEmitted(event);

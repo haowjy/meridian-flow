@@ -1,4 +1,6 @@
 import { countWords } from "@meridian/agent-edit/diff";
+import type { ParagraphOrigin } from "@meridian/contracts/telemetry";
+import { trackTelemetry } from "@/core/telemetry/telemetry-client";
 import {
   addIgnoredFindingKeys,
   clearIgnoredFindingKeys,
@@ -60,6 +62,8 @@ type Block = {
   score: CachedScoreEntry | null;
   /** The last score this paragraph had, kept through edits so Undo restores it at once. */
   lastScore: CachedScoreEntry | null;
+  /** Prior score carried across an edit until a fresh worker rescore lands. */
+  editedFrom: { score: number; band: CheckBand; wordCount: number } | null;
   result: ParagraphCheckResult;
 };
 
@@ -163,6 +167,8 @@ class DocumentCheckScheduler {
   private order: readonly string[] = [];
   private editedBlockId: string | null = null;
   private viewportStartBlockId: (() => string | null) | null = null;
+  private originOf: ((blockId: string) => { origin: ParagraphOrigin; model?: string }) | null =
+    null;
 
   private backend: Backend | null = null;
   private active = false;
@@ -233,14 +239,27 @@ class DocumentCheckScheduler {
   ignore = (blockId: string, id: string): void => {
     const block = this.blocks.get(blockId);
     if (!block?.prep) return;
+    const band = block.result.meld?.band;
+    const originInfo = this.originOf?.(blockId);
     this.applyIgnoredKeys(new Map([[block.prep.textHash, [keyOfFinding(blockId, id)]]]));
+    trackTelemetry({
+      event: "meld_action",
+      properties: {
+        action: "ignore",
+        ...(band ? { band } : {}),
+        ...(originInfo ? { origin: originInfo.origin } : {}),
+        ...(originInfo?.model ? { originModel: originInfo.model } : {}),
+      },
+    });
   };
 
   ignoreAll = (blockIds: readonly string[]): void => {
     const grouped = new Map<string, Set<string>>();
+    const ignoredBlocks: Block[] = [];
     for (const blockId of blockIds) {
       const block = this.blocks.get(blockId);
       if (!block?.prep || block.result.findings.length === 0) continue;
+      ignoredBlocks.push(block);
       let keys = grouped.get(block.prep.textHash);
       if (!keys) {
         keys = new Set();
@@ -254,14 +273,28 @@ class DocumentCheckScheduler {
     const updates = new Map<string, readonly string[]>();
     for (const [textHash, keys] of grouped) updates.set(textHash, [...keys]);
     this.applyIgnoredKeys(updates);
+    const single = ignoredBlocks.length === 1 ? ignoredBlocks[0] : undefined;
+    const singleOrigin = single ? this.originOf?.(single.blockId) : undefined;
+    trackTelemetry({
+      event: "meld_action",
+      properties: {
+        action: "ignore_all",
+        count: ignoredBlocks.length,
+        ...(single?.result.meld?.band ? { band: single.result.meld.band } : {}),
+        ...(singleOrigin ? { origin: singleOrigin.origin } : {}),
+        ...(singleOrigin?.model ? { originModel: singleOrigin.model } : {}),
+      },
+    });
   };
 
   restoreAll = (): void => {
     const hashes = new Set<string>();
+    let restoredCount = 0;
     for (const block of this.blocks.values()) {
       const hash = block.prep?.textHash;
       if (hash && this.ignoredByHash.has(hash)) {
         hashes.add(hash);
+        restoredCount++;
       }
     }
     if (hashes.size === 0) return;
@@ -273,6 +306,13 @@ class DocumentCheckScheduler {
     }
     this.flush();
     void clearIgnoredFindingKeys([...hashes]);
+    trackTelemetry({
+      event: "meld_action",
+      properties: {
+        action: "restore_all",
+        count: restoredCount,
+      },
+    });
   };
 
   private applyIgnoredKeys(updates: ReadonlyMap<string, readonly string[]>): void {
@@ -375,6 +415,7 @@ class DocumentCheckScheduler {
     this.order = [];
     this.editedBlockId = null;
     this.viewportStartBlockId = null;
+    this.originOf = null;
     this.mountHold = false;
     this.typingHold = false;
     if (this.mountTimer) clearTimeout(this.mountTimer);
@@ -397,6 +438,7 @@ class DocumentCheckScheduler {
     }
     this.editedBlockId = input.editedBlockId;
     this.viewportStartBlockId = input.viewportStartBlockId ?? null;
+    this.originOf = input.originOf ?? null;
 
     let edited = false;
     for (const { blockId, text } of input.blocks) {
@@ -452,6 +494,7 @@ class DocumentCheckScheduler {
       lookup: "done",
       score: null,
       lastScore: prior?.score ?? prior?.lastScore ?? null,
+      editedFrom: prior?.editedFrom ?? null,
       result: prior?.result ?? { blockId, status: "queued", findings: [], ignoredCount: 0 },
     };
     if (countWords(rawText) >= MELD_MODEL_SPEC.minProseWords) {
@@ -474,10 +517,23 @@ class DocumentCheckScheduler {
       ) {
         // Back to text it was scored for (Undo): restore that score, no lookup.
         block.score = block.lastScore;
+        block.editedFrom = null;
       } else {
+        if (prior?.score) {
+          const prevBand = percentToBand(
+            probabilityToPercent(scoreToProbability(prior.score.score)),
+          );
+          block.editedFrom = {
+            score: prior.score.score,
+            band: prevBand,
+            wordCount: countWords(prior.rawText),
+          };
+        }
         block.lookup = "pending";
         block.stale = prior !== undefined && blockId === this.editedBlockId;
       }
+    } else {
+      block.editedFrom = null;
     }
     this.setResult(block);
     return block;
@@ -522,6 +578,7 @@ class DocumentCheckScheduler {
         if (!block || block.prep?.textHash !== textHash || block.lookup !== "loading") continue;
         block.lookup = "done";
         block.score = hits.get(key) ?? null;
+        if (block.score) block.editedFrom = null;
         this.setResult(block);
       }
       this.flush();
@@ -548,6 +605,7 @@ class DocumentCheckScheduler {
     this.setResult(next);
     this.flush();
 
+    const wordCount = countWords(next.rawText);
     meldRuntime.scoreParagraph(next.prep.canonical).then(
       (scored) => {
         const entry: CachedScoreEntry = {
@@ -564,7 +622,51 @@ class DocumentCheckScheduler {
         };
         // Cached by input even when the view moved on: Undo back to it is a free hit.
         // Fake scores stay in memory so turning the fake off never serves them as real.
-        if (!scored.fake) void putCachedScore(entry);
+        if (!scored.fake) {
+          void putCachedScore(entry);
+          const pAi = scoreToProbability(scored.score);
+          const percent = probabilityToPercent(pAi);
+          const band = percentToBand(percent);
+          const originInfo = this.originOf?.(job.blockId) ?? { origin: "unknown" as const };
+          trackTelemetry({
+            event: "meld_paragraph_scored",
+            properties: {
+              score: scored.score,
+              percent,
+              band,
+              wordCount,
+              truncated: scored.truncated,
+              backend: scored.backend,
+              modelVersion: MELD_MODEL_SPEC.modelVersion,
+              scoringVersion: MELD_MODEL_SPEC.scoringVersion,
+              origin: originInfo.origin,
+              ...(originInfo.model ? { originModel: originInfo.model } : {}),
+            },
+          });
+          const liveBlock = this.blocks.get(job.blockId);
+          if (
+            job.generation === this.generation &&
+            liveBlock?.prep?.textHash === job.textHash &&
+            liveBlock.editedFrom
+          ) {
+            const prev = liveBlock.editedFrom;
+            liveBlock.editedFrom = null;
+            trackTelemetry({
+              event: "meld_edited_then_rescored",
+              properties: {
+                prevScore: prev.score,
+                prevBand: prev.band,
+                newScore: scored.score,
+                newBand: band,
+                wordCountDelta: wordCount - prev.wordCount,
+                backend: scored.backend,
+                modelVersion: MELD_MODEL_SPEC.modelVersion,
+                origin: originInfo.origin,
+                ...(originInfo.model ? { originModel: originInfo.model } : {}),
+              },
+            });
+          }
+        }
         this.finish(job, entry);
       },
       () => this.finish(job, null),

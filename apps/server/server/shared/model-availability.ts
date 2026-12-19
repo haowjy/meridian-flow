@@ -14,10 +14,6 @@ const BYO_PROVIDER_BY_GATEWAY: Readonly<Record<string, DirectByoProviderId>> = O
   Object.entries(GATEWAY_PROVIDER_BY_BYO).map(([byo, gateway]) => [gateway, byo]),
 ) as Record<string, DirectByoProviderId>;
 
-export const BYO_DIRECT_GATEWAY_PROVIDERS: ReadonlySet<string> = new Set(
-  Object.values(GATEWAY_PROVIDER_BY_BYO),
-);
-
 export function gatewayProviderForByo(provider: DirectByoProviderId): string {
   return GATEWAY_PROVIDER_BY_BYO[provider];
 }
@@ -33,7 +29,7 @@ export function directByoProviderForMaker(maker: string | undefined): DirectByoP
 
 /** Explicit OpenRouter slugs for catalog models whose Flow ID differs from `${maker}/${id}`. */
 const EXPLICIT_OPENROUTER_SLUGS: Readonly<Record<string, string>> = {
-  "deepseek-flash": "deepseek/deepseek-v4.1-flash-1017",
+  "deepseek-flash": "deepseek/deepseek-v4.1-flash-1214",
   "hy4-flash": "tencent/hy4-flash",
 };
 
@@ -48,6 +44,9 @@ export function openrouterSlugFor(modelId: string | undefined, maker?: string): 
   }
   if (maker === "openai" || maker === "google" || maker === "deepseek") {
     return `${maker}/${modelId}`;
+  }
+  if (maker === "xai") {
+    return `x-ai/${modelId}`;
   }
   return null;
 }

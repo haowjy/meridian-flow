@@ -15,7 +15,7 @@ export const draftTextKey = (id: BlockId, peer: string, counter: number): TextDo
 export const DRAFT_TEXT_MAP = "d.text";
 export const DISCARDED_MAP = "d.discarded";
 
-export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "pieces"] as const;
+export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "pieces", "origin"] as const;
 export type StructureMap = (typeof STRUCTURE_MAPS)[number];
 export const overrideMap = (name: StructureMap) => `d.${name}` as const;
 

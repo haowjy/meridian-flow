@@ -18,6 +18,7 @@ export class AccountLinkConflictError extends Error {
 export interface ProvisionedUser {
   id: UserId;
   writingPackGivenAt: string | null;
+  created: boolean;
 }
 
 export interface UserRepository {

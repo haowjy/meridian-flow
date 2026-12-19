@@ -23,7 +23,7 @@ export const DEVICE_CHANGE_STORAGE_KEY = "flow:meld-device-change";
 export type DownloadErrorKind = "storage" | "network" | "verify";
 
 type DownloadOutcome =
-  | { ok: true }
+  | { ok: true; cached: boolean }
   | { ok: false; cancelled: true }
   | { ok: false; cancelled: false; error: DownloadErrorKind };
 
@@ -128,7 +128,7 @@ export async function downloadAndInstallModel(options: {
   const run = async (): Promise<DownloadOutcome> => {
     if (options.signal.aborted) return { ok: false, cancelled: true };
     // Another tab may have installed while this one waited on the lock.
-    if (await isModelInstalled()) return { ok: true };
+    if (await isModelInstalled()) return { ok: true, cached: true };
 
     const hasQuota = await checkFreeStorageQuota();
     if (!hasQuota) {
@@ -252,7 +252,7 @@ export async function downloadAndInstallModel(options: {
       options.onProgress(totalBytes, totalBytes);
       announceDeviceChange();
       void navigator.storage?.persist?.().catch(() => {});
-      return { ok: true };
+      return { ok: true, cached: false };
     } catch (err) {
       await deleteUnpublished();
       if (options.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {

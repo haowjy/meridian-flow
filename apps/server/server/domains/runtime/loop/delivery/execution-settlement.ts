@@ -24,6 +24,7 @@ export type ExecutionSettlementDeps = PersistenceDeps & {
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   publishFinalizedReports(reports: readonly SavedExecutionReport[]): Promise<void>;
   recoverCommands: Parameters<typeof finalizeExecution>[0]["recoverCommands"];
+  onGenerationCompleted?: Parameters<typeof finalizeExecution>[0]["onGenerationCompleted"];
   publishStatus?(threadId: ThreadId): Promise<void>;
   inbox: DeliveryStore;
   leaseStore: DeliveryLeaseStore;

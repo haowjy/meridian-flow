@@ -9,6 +9,7 @@ flowchart LR
   mcp["mcp<br/><small>connections to MCP servers</small>"]:::domain
   providers["providers<br/><small>per-writer AI provider credentials and routing</small>"]:::domain
   observability["observability<br/><small>events and failures, sanitized</small>"]:::domain
+  telemetry["telemetry<br/><small>product telemetry sink (PostHog / noop)</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   stripe["stripe<br/><small>payments</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
@@ -28,6 +29,7 @@ flowchart LR
   conversation -->|"reads active route and decrypts key at exec time"| providers
   providers -.->|"asks whether the writer has an active subscription"| billing
   conversation -->|"emits events"| observability
+  browser -->|"posts client batches to /api/m/e"| telemetry
   note1["Every group sends events here, not only conversation. observability sanitizes them before any log or sink, so writer text stays out of logs."]:::note
   note1 -.- observability
 ```
@@ -79,6 +81,13 @@ Sanitized diagnostics.
 - Kind: domain
 - Paths: `apps/server/server/domains/observability`
 - Docs: [CONTEXT](../../apps/server/server/domains/observability/.context/CONTEXT.md)
+
+## telemetry
+
+Product telemetry sink (PostHog when `FLOW_POSTHOG_API_KEY` is set, no-op otherwise). Separate from `observability`, with zero imports from other domains.
+
+- Kind: domain
+- Paths: `apps/server/server/domains/telemetry`
 
 ## browser
 

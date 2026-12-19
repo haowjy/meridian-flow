@@ -34,6 +34,7 @@ import {
 } from "./codec.js";
 import { resolveCursor, type SelectionCursors, selectionCursors, textblockOf } from "./cursors.js";
 import { UNTRACKED_ORIGIN, type UndoHistory } from "./history.js";
+import { stampTransactionOrigins, stampTypingOrigin } from "./origin.js";
 import { movedPieces } from "./pieces.js";
 import { attachCompositionHold, listenToImports } from "./room-imports.js";
 
@@ -167,6 +168,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
             history?.beforeWrite(oldState, { joins: typing !== null, composition, appended });
           else history?.endStep();
           const origin = recorded ? tracked : UNTRACKED_ORIGIN;
+          const pieces = fast || code ? [] : movedPieces(tr);
           const changes = fast
             ? writeTyping(docs, fast, origin)
             : code
@@ -180,8 +182,23 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
                   origin,
                   previous: oldState.doc,
                   kept,
-                  pieces: movedPieces(tr),
+                  pieces,
                 });
+          if (!code) {
+            if (fast) {
+              stampTypingOrigin(
+                docs,
+                fast.id,
+                fast.content,
+                fast.wasEmpty,
+                Boolean(tr.getMeta("paste")),
+                origin,
+                changes,
+              );
+            } else {
+              stampTransactionOrigins(docs, oldState, newState, tr, pieces, origin, changes);
+            }
+          }
           // The code block is the file itself, not something typing adds or Undo removes.
           if (recorded)
             history?.record(code ? changes.filter(({ key }) => key !== STRUCTURE_KEY) : changes);
@@ -340,6 +357,7 @@ type Typing = {
   to: number;
   content: Fragment;
   stores: boolean;
+  wasEmpty: boolean;
 };
 
 function typingOf(
@@ -378,6 +396,7 @@ function typingOf(
     to: from + step.to - step.from,
     content: slice.content,
     stores: id !== was,
+    wasEmpty: block.textContent.length === 0,
   };
 }
 
