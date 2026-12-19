@@ -4,11 +4,15 @@ import {
   canRestoreDraftBlock,
   decodeEnvelope,
   editSince,
+  emptyParagraphOf,
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
+  mergeParagraphOrigin,
   RoomDocs,
+  readBlockOrigin,
   STRUCTURE_KEY,
+  writeBlockOrigin,
   writeDocument,
 } from "@meridian/document-model";
 import { nodeOf, blocksOf as shapeBlocksOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
@@ -718,6 +722,36 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const planned = snapshotProjected(planDoc.project(), edit.links.codec);
     const textBefore = blocksOf(copy);
     const since = read.docs.writeVersion();
+    const stampAiOrigin = actor.kind === "agent" && planDoc.codeFiletype === null;
+    const beforeText = stampAiOrigin ? textblockContents(blocksOf(planDoc)) : null;
+    const fullReplaced = new Set<string>();
+    const editedWithInsert = new Set<string>();
+    if (stampAiOrigin && "edits" in plan) {
+      for (const item of plan.edits) {
+        if (item.kind !== "ops") continue;
+        const blockId = item.block.id;
+        const oldLen = beforeText?.get(blockId)?.length ?? 0;
+        let hasInsert = false;
+        for (const op of item.ops) {
+          if (op.kind === "insert") {
+            hasInsert = true;
+          } else if (op.kind === "text" && op.splices.some((s) => s.content.size > 0)) {
+            hasInsert = true;
+            const onlySplice = op.splices.length === 1 ? op.splices[0] : undefined;
+            if (
+              oldLen > 0 &&
+              op.path.length === 0 &&
+              onlySplice &&
+              onlySplice.from === 0 &&
+              onlySplice.to >= oldLen
+            ) {
+              fullReplaced.add(blockId);
+            }
+          }
+        }
+        if (hasInsert) editedWithInsert.add(blockId);
+      }
+    }
     planDoc.write = actor.kind === "agent" ? { by: { turn: actor.turnId } } : {};
     let changed: string[] = [];
     let deleted: string[] = [];
@@ -729,6 +763,32 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       ({ changedBlocks: changed, deletedBlocks: deleted, textEnds } = applied);
     } else {
       changed = planDoc.insertBlocks(null, { blocks: [...plan.blocks] }).map((ref) => ref.id);
+    }
+    if (stampAiOrigin && beforeText) {
+      const model = context.responseIdentity?.model;
+      let originMutated = false;
+      for (const [id, text, topId] of textblocksWithTop(blocksOf(planDoc))) {
+        if (text.length === 0) continue;
+        const oldText = beforeText.get(id);
+        let event: { kind: "ai_create" | "ai_edit"; model?: string } | null = null;
+        if (oldText === undefined || fullReplaced.has(id)) {
+          event = { kind: "ai_create", model };
+        } else if (
+          editedWithInsert.has(id) ||
+          (topId !== id && editedWithInsert.has(topId) && text !== oldText)
+        ) {
+          event = { kind: "ai_edit", model };
+        }
+        if (!event) continue;
+        const prev = readBlockOrigin(planDoc.docs, id);
+        const next = mergeParagraphOrigin(prev, event, (oldText?.length ?? 0) === 0);
+        if (next !== undefined && next !== prev && writeBlockOrigin(planDoc.docs, id, next)) {
+          originMutated = true;
+        }
+      }
+      if (originMutated) {
+        planDoc.docs.commit(planDoc.docs.structure, { by: { turn: actor.turnId } });
+      }
     }
     const plannedCaret = planCaret({
       docs: planDoc.docs,
@@ -936,4 +996,30 @@ function caretKind(command: WriteCommand) {
     return "blocks";
   }
   return "blocks";
+}
+
+function textblocksWithTop(blocks: readonly PMNode[]): Array<[string, string, string]> {
+  const out: Array<[string, string, string]> = [];
+  for (const top of blocks) {
+    const topId = typeof top.attrs.id === "string" ? top.attrs.id : "";
+    if (top.isTextblock) {
+      if (topId && emptyParagraphOf(topId) === undefined) out.push([topId, top.textContent, topId]);
+      continue;
+    }
+    top.descendants((node) => {
+      if (!node.isTextblock) return true;
+      const id = node.attrs.id;
+      if (typeof id === "string" && emptyParagraphOf(id) === undefined) {
+        out.push([id, node.textContent, topId || id]);
+      }
+      return false;
+    });
+  }
+  return out;
+}
+
+function textblockContents(blocks: readonly PMNode[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, text] of textblocksWithTop(blocks)) out.set(id, text);
+  return out;
 }
