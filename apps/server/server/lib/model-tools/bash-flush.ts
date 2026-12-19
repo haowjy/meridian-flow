@@ -43,13 +43,12 @@ export function landedBashInstructionTargets(
   const targets: InstructionTarget[] = [];
   for (const { change, documentId } of items) {
     if (change.failed) continue;
-    if (change.change === "created" || change.change === "edited") {
-      targets.push({
-        ...(documentId ? { documentId } : {}),
-        uri: change.path,
-        marksSelfShown: true,
-      });
-    } else if (change.change === "moved" || change.change === "copied") {
+    if (
+      change.change === "created" ||
+      change.change === "edited" ||
+      change.change === "moved" ||
+      change.change === "copied"
+    ) {
       targets.push({
         ...(documentId ? { documentId } : {}),
         uri: change.path,

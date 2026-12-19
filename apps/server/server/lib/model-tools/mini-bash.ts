@@ -213,8 +213,10 @@ export function createBashHandler(deps: ToolWiringDeps) {
     const output: BashResult = { ...run, files: landed.map((item) => item.change) };
     const evidence = mergedEvidence(landed, bases);
     const instructionTargets: InstructionTarget[] = landedBashInstructionTargets(landed);
+    const writtenUris = new Set(instructionTargets.map((target) => target.uri));
     if (run.exitCode === 0 && reads) {
       const spaceReads = reads.filter((read) => {
+        if (writtenUris.has(read.uri)) return false;
         const parsed = parseToolAddress(read.uri);
         return parsed !== null && (parsed.mount.kind === "space" || parsed.mount.kind === "mount");
       });
