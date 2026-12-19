@@ -26,8 +26,11 @@ export interface ShownLinkShowing {
 
 export const TREE_NAMES_ROOM = "tree";
 
+export const instructionRoomKey = (documentId: string) => `instructions:${documentId}`;
+
 export type FrontierRooms =
   | { room: string }
+  | { rooms: readonly string[] }
   | { documentId: string }
   | { documentIds: readonly string[] };
 
@@ -36,16 +39,23 @@ export interface ResultEvidence {
   frontier?: ObservationFrontier;
   documents?: readonly ObservationFrontier[];
   names?: ObservationFrontier;
+  instructions?: readonly string[];
 }
 
 export function evidenceFrontiers(
   blockId: string,
-  evidence: Pick<ResultEvidence, "frontier" | "names" | "documents">,
+  evidence: Pick<ResultEvidence, "frontier" | "names" | "documents" | "instructions">,
 ): { blockId: string; frontier: ObservationFrontier }[] {
+  const instructionFrontiers: ObservationFrontier[] = (evidence.instructions ?? []).map(
+    (documentId) => ({ room: instructionRoomKey(documentId), snapshot: new Uint8Array() }),
+  );
   const byRoom = new Map(
-    [evidence.frontier, evidence.names, ...(evidence.documents ?? [])].flatMap((frontier) =>
-      frontier ? [[frontier.room, frontier] as const] : [],
-    ),
+    [
+      evidence.frontier,
+      evidence.names,
+      ...(evidence.documents ?? []),
+      ...instructionFrontiers,
+    ].flatMap((frontier) => (frontier ? [[frontier.room, frontier] as const] : [])),
   );
   return [...byRoom.values()].map((frontier) => ({ blockId, frontier }));
 }

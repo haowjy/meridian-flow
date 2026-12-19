@@ -6,13 +6,14 @@ import {
   isAgentEditResultEnvelope,
   type ShownBlock,
 } from "@meridian/agent-edit/integration";
-import type { ProjectId, TurnBlockId } from "@meridian/contracts";
+import type { DocumentId, ProjectId, TurnBlockId } from "@meridian/contracts";
 import { type DocumentRevisionEvidence, parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, JsonValue } from "@meridian/contracts/threads";
+import type { Block, JsonValue, Turn } from "@meridian/contracts/threads";
 import {
   type DocumentObservation,
   evidenceFrontiers,
+  instructionRoomKey,
   type ResultEvidence,
   TREE_NAMES_ROOM,
 } from "../../../../shared/model-evidence.js";
@@ -25,6 +26,7 @@ import type {
 } from "../../ports/document-evidence.js";
 
 import { type GrepToolResult, isGrepResult } from "../../tools/grep-result.js";
+import { LOOP_RUNNER } from "../controls/thread-setup.js";
 
 export interface FrontierRecordingDeps {
   documentEvidence: DocumentEvidence;
@@ -190,13 +192,76 @@ function groupByDocument(
   return out;
 }
 
+export function loopCreditedBlockIds(
+  turns: readonly Turn[],
+  blocks: readonly Block[],
+  creditedIds: readonly string[],
+): string[] {
+  const allowedTurnIds = new Set(
+    turns
+      .filter(
+        (turn) => turn.role === "compaction" || (turn.runnerKind ?? LOOP_RUNNER) === LOOP_RUNNER,
+      )
+      .map((turn) => turn.id),
+  );
+  const blockTurnById = new Map(blocks.map((block) => [block.id, block.turnId]));
+  return creditedIds.filter((id) => {
+    const turnId = blockTurnById.get(id);
+    return turnId !== undefined && allowedTurnIds.has(turnId);
+  });
+}
+
+const INSTRUCTION_ROOM_PREFIX = "instructions:";
+
+function instructionDocumentIdsFromRows(rows: readonly RecordedFrontier[]): Set<DocumentId> {
+  const out = new Set<DocumentId>();
+  for (const row of rows) {
+    if (row.roomKey.startsWith(INSTRUCTION_ROOM_PREFIX)) {
+      out.add(row.roomKey.slice(INSTRUCTION_ROOM_PREFIX.length) as DocumentId);
+    }
+  }
+  return out;
+}
+
+export function shownInstructionsLookup(
+  deps: FrontierRecordingDeps,
+  blockIds: () => readonly string[] | Promise<readonly string[]>,
+  correlation: { threadId: string; turnId: string },
+): (candidateIds: readonly DocumentId[]) => Promise<ReadonlySet<DocumentId>> {
+  return async (candidateIds) => {
+    if (candidateIds.length === 0) return new Set();
+    try {
+      const ids = await blockIds();
+      if (ids.length === 0) return new Set();
+      const rows = await deps.documentEvidence.frontiersIn(
+        { rooms: candidateIds.map(instructionRoomKey) },
+        ids,
+      );
+      return instructionDocumentIdsFromRows(rows);
+    } catch (error) {
+      emitEvent(deps.eventSink, {
+        level: "warn",
+        source: "runtime.orchestrator",
+        name: "observation_frontier.lookup_failed",
+        correlation,
+        payload: unknownToEventPayload(error),
+      });
+      return new Set();
+    }
+  };
+}
+
 export function createMcpFrontierLookups(
   deps: FrontierRecordingDeps & {
     blocks: Pick<BlockRepository, "listByIds">;
   },
   threadId: ThreadId,
   turnId: TurnId,
-): { frontiers: FrontierLookups; shownNames: () => Promise<Uint8Array[]> } {
+): {
+  frontiers: FrontierLookups;
+  shownNames: () => Promise<Uint8Array[]>;
+  shownInstructions: (candidateIds: readonly DocumentId[]) => Promise<ReadonlySet<DocumentId>>;
+} {
   const correlation = { threadId, turnId };
   const logFailure = (error: unknown) => {
     emitEvent(deps.eventSink, {
@@ -254,6 +319,21 @@ export function createMcpFrontierLookups(
       return [];
     }
   };
+  const shownInstructions = async (
+    candidateIds: readonly DocumentId[],
+  ): Promise<ReadonlySet<DocumentId>> => {
+    if (candidateIds.length === 0) return new Set();
+    try {
+      const rows = await deps.documentEvidence.frontiersByThread(
+        { rooms: candidateIds.map(instructionRoomKey) },
+        threadId,
+      );
+      return instructionDocumentIdsFromRows(rows);
+    } catch (error) {
+      logFailure(error);
+      return new Set();
+    }
+  };
   return {
     frontiers: {
       recording,
@@ -263,6 +343,7 @@ export function createMcpFrontierLookups(
       reply: createReplyMutations(),
     },
     shownNames,
+    shownInstructions,
   };
 }
 

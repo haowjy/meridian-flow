@@ -18,7 +18,12 @@ export {
 export { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
 export {
   createSpaceInstructionsReader,
+  formatFolderInstructionsUpdate,
+  type InstructionTarget,
   type LoadedSpaceInstruction,
+  type SpaceInstructionsReader,
+  stripAttachedInstructions,
+  withoutAttachedInstructions,
 } from "./adapters/space-instructions.js";
 export { exportFilename, joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
