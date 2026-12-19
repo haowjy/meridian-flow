@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useContextRemovalCoordinator,
   useDocumentSessionRegistry,
+  useOptionalPresentedDocuments,
   useProjectStandings,
 } from "@/client/account/account-context";
 import type { ContextRemovalRoutePort } from "@/client/project-shell/context-removal-coordinator";
@@ -30,6 +31,7 @@ export function ProjectContextRemovalController({
   const coordinator = useContextRemovalCoordinator();
   const standings = useProjectStandings();
   const registry = useDocumentSessionRegistry();
+  const presented = useOptionalPresentedDocuments();
   const recent = useRecentDocuments(projectId);
   const openDocument = useOpenInEditor(projectId);
   const openRoute = useOpenContextRoute();
@@ -84,6 +86,7 @@ export function ProjectContextRemovalController({
       standings,
       removal: coordinator,
       registry,
+      observePresented: presented ? (listener) => presented.subscribe(listener) : undefined,
       signInRequired: () =>
         notifyFailure({
           key: SIGN_IN_EXPIRED,
@@ -97,7 +100,7 @@ export function ProjectContextRemovalController({
       created.stop();
       setObserver(null);
     };
-  }, [coordinator, projectId, registry, standings]);
+  }, [coordinator, presented, projectId, registry, standings]);
 
   useLayoutEffect(() => {
     const registration = coordinator.registerRoutePort(projectId, stableRoute);

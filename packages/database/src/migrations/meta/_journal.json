@@ -19,8 +19,22 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1797636763398,
-      "tag": "0002_stored_bytes_per_view",
+      "when": 1797626146209,
+      "tag": "0002_personal-space-detach",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797626148006,
+      "tag": "0003_backfill-personal-spaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797641101405,
+      "tag": "0004_stored_bytes_per_view",
       "breakpoints": true
     }
   ]

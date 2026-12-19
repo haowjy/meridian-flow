@@ -33,7 +33,7 @@ describe("fileKindOf", () => {
 
   it("decides by location before size, and keeps a package image stored", () => {
     const big = new Uint8Array(TRACKED_TEXT_LIMIT_BYTES + 1).fill(0x61);
-    expect(kindOf("AGENTS.md", "program", { bytes: big })).toBe("text");
+    expect(kindOf("AGENTS.md", "program", { bytes: big })).toBe("prose");
     expect(kindOf("notes.md", "program", { bytes: big })).toBe("stored");
     const svg = new TextEncoder().encode("<svg/>");
     expect(kindOf(".mars/skills/style/diagram.svg", "program", { bytes: svg })).toBe("stored");

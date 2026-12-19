@@ -1,5 +1,5 @@
 {
-  "id": "04f27a77-917c-40c0-a8b6-b441a42413c1",
+  "id": "46b54451-125e-4e1b-81aa-c14f51cc05b8",
   "prevId": "857878fc-8ce3-416b-b0e7-9a99843d212c",
   "version": "7",
   "dialect": "postgresql",
@@ -6823,7 +6823,7 @@
       "checkConstraints": {
         "tree_edit_receipts_op_valid": {
           "name": "tree_edit_receipts_op_valid",
-          "value": "\"tree_edit_receipts\".\"op\" IN ('create','move','delete','restore','replace')"
+          "value": "\"tree_edit_receipts\".\"op\" IN ('create','move','delete','restore')"
         },
         "tree_edit_receipts_kind_valid": {
           "name": "tree_edit_receipts_kind_valid",
@@ -9725,6 +9725,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "personal_detached_at": {
+          "name": "personal_detached_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10106,55 +10112,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "storage_url": {
-          "name": "storage_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "has_preview": {
-          "name": "has_preview",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "image_width": {
-          "name": "image_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_height": {
-          "name": "image_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_width": {
-          "name": "preview_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_height": {
-          "name": "preview_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted": {
           "name": "deleted",
           "type": "boolean",
@@ -10488,55 +10445,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "storage_url": {
-          "name": "storage_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "has_preview": {
-          "name": "has_preview",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "image_width": {
-          "name": "image_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_height": {
-          "name": "image_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_width": {
-          "name": "preview_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_height": {
-          "name": "preview_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "location_version": {
           "name": "location_version",

@@ -103,8 +103,8 @@ export type ChangesScope = {
 };
 
 export function useChangesScope(projectId: string): ChangesScope {
-  const { personalMount } = useSpaceMounts(projectId);
-  const personalSpaceId = personalMount?.targetSpaceId ?? null;
+  const { personal } = useSpaceMounts(projectId);
+  const personalSpaceId = personal?.state === "attached" ? personal.mount.targetSpaceId : null;
   const shell = useShellTreeVersion();
   const work = shell?.work ?? null;
   const draftId = shell?.draftId ?? "";

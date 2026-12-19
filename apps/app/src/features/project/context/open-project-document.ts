@@ -828,7 +828,7 @@ export function ProjectDocumentNavigationProvider({
   const queryClient = useQueryClient();
   const { open: openTrash } = useTrashNavigation();
   const standings = useProjectStandings();
-  const trees = useProjectTrees(projectId);
+  const trees = useProjectTrees(projectId, { includeMounts: true });
   const treesRef = useRef(trees);
   treesRef.current = trees;
   const placeRef = useRef<DocumentPlacementPort | null>(null);

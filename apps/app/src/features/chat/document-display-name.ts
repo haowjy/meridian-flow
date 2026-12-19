@@ -1,24 +1,30 @@
 import { t } from "@lingui/core/macro";
-import { splitDocumentHrefSuffix, titleFromPath } from "@meridian/contracts";
+import { addressTitle, documentTitleAt, splitDocumentHrefSuffix } from "@meridian/contracts";
 import {
   type Address,
   parseToolAddress,
   type ScratchOwner,
   sameMount,
 } from "@meridian/contracts/address";
+import { AGENTS_ROOT } from "@meridian/contracts/agents";
 import {
   type ProjectContextTreeScheme,
   readSegment,
+  sourceAddress,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import { humanizeSkillSlug, skillFile } from "@meridian/thread-client";
-import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
+import { areaOf, mountLabel, schemeLabel } from "@/features/project/context/context-schemes";
 
 type DisplayOwner = ScratchOwner | { kind: "lineage"; rootThreadRef: string };
 
 export type OwnerNames = (
-  owner: DisplayOwner | { kind: "work-id"; workId: string },
+  owner: DisplayOwner | { kind: "work-id"; workId: string } | { kind: "mount"; alias: string },
 ) => string | null;
+
+function mountDisplayLabel(alias: string, names: OwnerNames): string {
+  return names({ kind: "mount", alias }) ?? mountLabel(alias) ?? alias;
+}
 
 export const noOwnerNames: OwnerNames = () => null;
 
@@ -66,17 +72,31 @@ export const folderOf = (path: string) => {
   return trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
 };
 
+export function locationDisplayName(location: DisplayLocation | null | undefined): string {
+  if (!location) return t`Untitled document`;
+  const address = location.mount
+    ? { mount: location.mount, path: location.path }
+    : location.scheme
+      ? sourceAddress(location.scheme, location.path)
+      : null;
+  return (address ? documentTitleAt(address) : addressTitle(location.path)) ?? t`Untitled document`;
+}
+
 export function documentDisplayName(uriOrPath: string): string {
   const skillFileName = skillFileDisplayName(uriOrPath);
   if (skillFileName) return skillFileName;
-  const { path } = parseContextLocation(uriOrPath);
-  return titleFromPath(path) ?? t`Untitled document`;
+  const { path } = splitDocumentHrefSuffix(uriOrPath);
+  return addressTitle(path) ?? t`Untitled document`;
 }
 
 function skillFileDisplayName(uriOrPath: string): string | null {
   const file = skillFile(uriOrPath);
   if (!file) return null;
-  const name = titleFromPath(file.path) ?? file.path;
+  const name =
+    documentTitleAt({
+      mount: { kind: "space" },
+      path: `${AGENTS_ROOT}/skills/${file.skill}/${file.path}`,
+    }) ?? file.path;
   const skill = humanizeSkillSlug(file.skill);
   return t`${name} (${skill})`;
 }
@@ -93,11 +113,14 @@ export function describeModelMove(from: string, to: string, names?: OwnerNames) 
 function describeMove(
   source: DisplayLocation,
   destination: DisplayLocation,
-  name = titleFromPath(destination.path) ?? t`Untitled document`,
+  name = locationDisplayName(destination),
   names: OwnerNames = noOwnerNames,
 ): { kind: "rename" | "move" | "reorder"; place: string } {
   const path = `${folderOf(destination.path)}${name}`;
-  const mounted = destination.mount?.kind === "mount" ? `${destination.mount.alias}/${path}` : null;
+  const mounted =
+    destination.mount?.kind === "mount"
+      ? `${mountDisplayLabel(destination.mount.alias, names)}/${path}`
+      : null;
   const otherArea =
     destination.scheme !== null &&
     (source.scheme !== destination.scheme ||
@@ -123,7 +146,7 @@ export function writeDestinationName(
   const { scheme, owner, path, mount } = parseContextLocation(uri);
   const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
   const fullPath = `${folderOf(path.replace(/\/+$/, ""))}${name}`;
-  if (mount?.kind === "mount") return `${mount.alias}/${fullPath}`;
+  if (mount?.kind === "mount") return `${mountDisplayLabel(mount.alias, names)}/${fullPath}`;
   if (
     scheme === "home" ||
     (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)

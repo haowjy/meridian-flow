@@ -83,11 +83,12 @@ export function useProjectTreesAt(
   });
   const {
     mounts,
-    personalMount,
+    personal,
     isResolved: mountsResolved,
   } = useSpaceMounts(projectId, {
     enabled: Boolean(projectId) && includeMounts,
   });
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const allMounts = useMemo(
     () => (includeMounts ? [...(personalMount ? [personalMount] : []), ...mounts] : []),
     [includeMounts, personalMount, mounts],
@@ -244,6 +245,11 @@ export function useProjectTreesAt(
         isError,
         isCurrent: () =>
           !scratchPending &&
+          (!includeMounts ||
+            (mountsResolved &&
+              allMounts.every((mount) =>
+                mountStates.has(treeRootId({ kind: "project", projectId: mount.targetSpaceId })),
+              ))) &&
           (registry?.scratchRevision() ?? 0) === scratchRevision &&
           entries.every((entry) => entry.session.replay(entry.replayView) === entry.projection),
         sourceStatus: (sourceId) => {

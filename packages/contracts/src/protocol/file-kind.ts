@@ -110,14 +110,14 @@ export function fileKindOf(input: {
       return stored(literal, input.mimeType ?? storedMime ?? undefined);
   }
 
-  if (
-    (address.mount.kind === "space" && address.path === "AGENTS.md") ||
-    (address.mount.kind === "home" &&
-      (address.path === ".meridian/AGENTS.md" || address.path === ".meridian/config.toml"))
-  )
+  const spaceOrHome: AddressParts =
+    address.mount.kind === "mount" ? { mount: { kind: "space" }, path: address.path } : address;
+  if (spaceOrHome.mount.kind === "space" && address.path === "AGENTS.md")
+    return tracked(packageDocumentFilename(leaf));
+  if (address.mount.kind === "home" && address.path === ".meridian/config.toml")
     return tracked(literalSource(leaf));
   if (storedMime) return stored(literal, input.mimeType ?? storedMime);
-  const location = agentsLocationOf(address);
+  const location = agentsLocationOf(spaceOrHome);
   if (location && location.path !== "") return tracked(packageDocumentFilename(leaf));
 
   const named = filetypeForExtension(extension);

@@ -2,16 +2,26 @@ import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type {
   AttachSpaceMountInput,
   ExtractToSpaceRequest,
+  PersonalMount,
+  ProjectMountsResponse,
   SpaceMountSummary,
   UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import {
+  hashKey,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useMemo } from "react";
+import { useProjectStandings } from "@/client/account/account-context";
 import {
   attachSpaceMount,
   detachSpaceMount,
   extractToSpace,
   listSpaceMounts,
+  updatePersonalMount,
   updateSpaceMount,
 } from "@/client/api/space-mounts-api";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
@@ -90,24 +100,58 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
     enabled: projectReadEnabled(Boolean(projectId) && (options?.enabled ?? true)),
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
-  const personalMount = query.data?.personalMount ?? null;
+  const personal: PersonalMount | undefined = query.data?.personal;
   const resolveMount = useCallback(
     (alias: string | null | undefined): SpaceMountSummary | null => {
       if (!alias) return null;
-      if (alias === PERSONAL_SPACE_ALIAS) return personalMount;
+      if (alias === PERSONAL_SPACE_ALIAS) {
+        return personal?.state === "attached" ? personal.mount : null;
+      }
       return mounts.find((mount) => mount.alias === alias) ?? null;
     },
-    [mounts, personalMount],
+    [mounts, personal],
   );
   return {
     mounts,
-    personalMount,
+    personal,
     resolveMount,
     isResolved: query.isSuccess,
     isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,
   };
+}
+
+export function useMountsInStandings(projectId: string): void {
+  const standings = useProjectStandings();
+  const queryClient = useQueryClient();
+  useLayoutEffect(() => {
+    const release = standings.beginMountSync(projectId);
+    const key = projectQueryKeys.mounts(projectId);
+    const keyHash = hashKey(key);
+    // A failed refetch keeps its data; dropping it would hold every unlisted document waiting.
+    const sync = () => {
+      const data = queryClient.getQueryData<ProjectMountsResponse>(key);
+      if (!data) {
+        standings.setMounts(projectId, null);
+        return;
+      }
+      const ids = data.mounts.map((mount) => mount.targetSpaceId);
+      if (data.personal.state === "attached") ids.unshift(data.personal.mount.targetSpaceId);
+      standings.setMounts(projectId, ids);
+    };
+    sync();
+    // Subscribed to the cache, not read in an effect: standings must hear of a detach before
+    // React renders the mount gone, or main stops presenting the document before removal can
+    // move it away and is left on "This destination is unavailable."
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.query.queryHash === keyHash) sync();
+    });
+    return () => {
+      unsubscribe();
+      release();
+    };
+  }, [projectId, queryClient, standings]);
 }
 
 export function useAttachSpaceMount(projectId: string) {
@@ -136,6 +180,36 @@ export function useDetachSpaceMount(projectId: string) {
   return useMutation({
     mutationFn: (nodeId: string) => detachSpaceMount(projectId, nodeId),
     onSuccess: () => {
+      refreshMountDraftQueries(queryClient, projectId);
+    },
+  });
+}
+
+export function useSetPersonalSpaceDetached(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (detached: boolean) => updatePersonalMount(projectId, { detached }),
+    onMutate: async (detached) => {
+      const key = projectQueryKeys.mounts(projectId);
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<ProjectMountsResponse>(key);
+      if (previous && previous.personal.state !== "self") {
+        queryClient.setQueryData<ProjectMountsResponse>(key, {
+          ...previous,
+          personal: {
+            state: detached ? "detached" : "attached",
+            mount: previous.personal.mount,
+          },
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _detached, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(projectQueryKeys.mounts(projectId), context.previous);
+      }
+    },
+    onSettled: () => {
       refreshMountDraftQueries(queryClient, projectId);
     },
   });

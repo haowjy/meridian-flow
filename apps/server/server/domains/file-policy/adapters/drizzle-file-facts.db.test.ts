@@ -167,7 +167,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         mode: "read",
       });
       if (!attached) throw new Error("Attachment missing");
-      expect(await mounts.list(scope)).toMatchObject([{ alias: "me-space" }]);
+      expect((await mounts.listForViewer(scope)).mounts).toMatchObject([{ alias: "me-space" }]);
       await mounts.update(scope, attached.nodeId, { alias: "other" });
       await expect(mounts.update(scope, attached.nodeId, { alias: "Me" })).resolves.toBe(true);
 
@@ -175,11 +175,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const theirs = await mounts.listForViewer({ spaceId: p, userId: other });
       expect(ours.mounts).toMatchObject([{ alias: "me-space" }]);
       expect(theirs.mounts).toEqual([]);
-      expect(ours.personalMount).toMatchObject({ targetSpaceId: oursId, writable: true });
-      expect(theirs.personalMount).toMatchObject({ targetSpaceId: theirsId, writable: true });
+      expect(ours.personal).toEqual({
+        state: "attached",
+        mount: expect.objectContaining({ targetSpaceId: oursId, writable: true }),
+      });
+      expect(theirs.personal).toEqual({
+        state: "attached",
+        mount: expect.objectContaining({ targetSpaceId: theirsId, writable: true }),
+      });
       await expect(mounts.listForViewer({ spaceId: oursId, userId: u })).resolves.toEqual({
         mounts: [],
-        personalMount: null,
+        personal: { state: "self" },
       });
       const [personal] = await db
         .select({ listId: projects.treeListId })
@@ -205,13 +211,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const through = { spaceId: p, alias: "me-space", path: "notes" };
       const entry = { kind: "document" as const, documentId: source, through };
-      expect(await mounts.list({ spaceId: p, userId: other })).toEqual([]);
+      expect((await mounts.listForViewer({ spaceId: p, userId: other })).mounts).toEqual([]);
       await expect(access.authorize({ accountId: other }, entry, "read")).resolves.toMatchObject({
         denied: true,
         level: "none",
       });
       await db.insert(spaceMembers).values({ spaceId: target, userId: other, role: "edit" });
-      expect(await mounts.list({ spaceId: p, userId: other })).toMatchObject([
+      expect((await mounts.listForViewer({ spaceId: p, userId: other })).mounts).toMatchObject([
         { targetSpaceId: target },
       ]);
       await expect(access.authorize({ accountId: other }, entry, "edit")).resolves.toMatchObject({
@@ -225,7 +231,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db
         .delete(spaceMembers)
         .where(and(eq(spaceMembers.spaceId, p), eq(spaceMembers.userId, other)));
-      expect(await mounts.list({ spaceId: p, userId: other })).toEqual([]);
+      expect((await mounts.listForViewer({ spaceId: p, userId: other })).mounts).toEqual([]);
       await expect(access.authorize({ accountId: other }, entry, "read")).resolves.toMatchObject({
         denied: true,
         level: "none",

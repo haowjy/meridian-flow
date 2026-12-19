@@ -16,6 +16,10 @@ export {
   createDrizzleProjectContextAvailability,
 } from "./adapters/project-context-availability.js";
 export { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
+export {
+  createSpaceInstructionsReader,
+  type LoadedSpaceInstruction,
+} from "./adapters/space-instructions.js";
 export { exportFilename, joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
 export {

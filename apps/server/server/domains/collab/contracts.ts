@@ -194,6 +194,10 @@ export type MarkdownDocumentStore = LinkBinder & {
   ): Promise<Result<VersionedDocumentRead<string>, SyncError>>;
   /** The markdown of the document's text, even one in the trash; empty when it holds none. */
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
+  /** Live blocks serialized with the same block numbering the read tool uses. */
+  readLiveBlocks(
+    documentId: string,
+  ): Promise<Result<readonly { body: string; gap: string }[], SyncError>>;
   /** Reads a Live room with the destinations spelled as written. */
   readWrittenText(documentId: DocumentId): Promise<string>;
   hasBufferedLiveWrites(documentId: DocumentId): boolean;
