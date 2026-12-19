@@ -35,7 +35,9 @@ export async function prepareCopies(
   command: { from: readonly string[]; path: string; many: boolean; position?: Placement },
   viewOf: (path: string) => FileDestination | undefined,
   destination?: FileDestination,
+  options: { exact?: boolean } = {},
 ): Promise<{ refused: unknown } | PreparedCopies> {
+  const exact = options.exact === true;
   const to = areaOfPath(command.path) as NonNullable<ReturnType<typeof areaOfPath>>;
   const shown = await shownNamesOf(ctx);
   const notCopied: string[] = [];
@@ -50,7 +52,7 @@ export async function prepareCopies(
     const source = areaOfPath(from) as NonNullable<ReturnType<typeof areaOfPath>>;
     const view = viewOf(from);
     if (parseToolAddress(source.area)?.mount.kind === "uploads") {
-      const file = await call.context.port.stat(from);
+      const file = await call.context.port.stat(from, exact ? { exact: true } : undefined);
       if (file.ok && file.value.documentId)
         sources.push({ from, uri: file.value.uri, kind: "file", nodeId: file.value.documentId });
       else notCopied.push(`${from} (not found)`);
@@ -58,7 +60,7 @@ export async function prepareCopies(
     }
     const found = await call.context.port.readTree(source.area, {
       version: view?.kind === "draft" ? "draft" : "live",
-      read: (scope) => reachPath(scope, source.area, shown, source.rest),
+      read: (scope) => reachPath(scope, source.area, shown, source.rest, { exact }),
     });
     const reached = found.ok ? found.value : undefined;
     if (reached?.kind !== "node") {
@@ -82,7 +84,7 @@ export async function prepareCopies(
     (await (async () => {
       const named = await call.context.port.readTree(to.area, {
         version: destination?.kind === "draft" ? "draft" : "live",
-        read: (scope) => reachPath(scope, to.area, shown, to.rest, { destination: true }),
+        read: (scope) => reachPath(scope, to.area, shown, to.rest, { destination: true, exact }),
       });
       const isFolder =
         named.ok && named.value.kind === "node" && named.value.node.kind === "folder";
@@ -99,7 +101,7 @@ export async function prepareCopies(
         sibling?.area === to.area
           ? await call.context.port.readTree(to.area, {
               version: destination?.kind === "draft" ? "draft" : "live",
-              read: (scope) => reachPath(scope, to.area, shown, sibling.rest),
+              read: (scope) => reachPath(scope, to.area, shown, sibling.rest, { exact }),
             })
           : null;
       position =
@@ -150,6 +152,7 @@ export async function recordCopies(
   port: ContextPort,
   { area, sources, notCopied, name, copy }: PreparedCopies,
   drafted: boolean,
+  options: { exact?: boolean } = {},
 ): Promise<CopiedAcross | { refused: unknown }> {
   if (!copy) return { landed: [], notCopied, names: undefined };
   const done = await copy.write();
@@ -185,7 +188,7 @@ export async function recordCopies(
         ]),
       ]);
       const names = roots.map(({ entry }) => {
-        const renamed = name ? renameCopy(scope, entry.id, name) : undefined;
+        const renamed = name ? renameCopy(scope, entry.id, name, options.exact) : undefined;
         if (renamed) records.push({ record: renamed, node: entry.id });
         const shown = scope.writer.view(scope.view).nodes.get(entry.id);
         return shown && segmentOf(shown);
@@ -238,11 +241,18 @@ export async function recordCopies(
   };
 }
 
-function renameCopy(scope: TreeScope, node: string, name: string): string | undefined {
+function renameCopy(
+  scope: TreeScope,
+  node: string,
+  name: string,
+  exact = false,
+): string | undefined {
   const copied = scope.writer.view(scope.view).nodes.get(node);
   if (!copied) return undefined;
   // A destination spelled as the copy's name (or as the chapter a typed name means) keeps it.
   const keeps =
-    copied.kind === "folder" ? name === copied.name : addressLeaves(name).includes(copied.name);
+    copied.kind === "folder"
+      ? name === copied.name
+      : addressLeaves(name, exact).includes(copied.name);
   return keeps ? undefined : scope.writer.rename(scope.view, scope.actor, node, name).id;
 }

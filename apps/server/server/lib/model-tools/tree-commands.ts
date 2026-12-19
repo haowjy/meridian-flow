@@ -409,6 +409,7 @@ async function prepareTreeWrite(
     { ...across, from: leaving },
     (path) => copyViews.get(located.get(path)?.key ?? ""),
     destination,
+    options,
   );
   if ("refused" in copies) return copies;
   return {
@@ -416,7 +417,7 @@ async function prepareTreeWrite(
     async run() {
       const stayed = staying.length > 0 ? await withinList() : undefined;
       const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
-        recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft"),
+        recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft", options),
       );
       if (!copiedRun.ok)
         return refused(
