@@ -1,61 +1,27 @@
-import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import {
-  useAccountId,
-  useProjectStandings,
-  useShownDocuments,
-} from "@/client/account/account-context";
-import {
-  type DraftPin,
-  setDocumentView,
-  useDocumentView,
-} from "@/client/project-shell/document-views";
-import {
-  openDocumentFromFile,
-  treeFileFromMountedLink,
-} from "@/client/project-shell/open-document-from-file";
+import { useAccountId } from "@/client/account/account-context";
+import type { DraftPin } from "@/client/project-shell/document-views";
 import {
   navigateBrowse,
-  navigateDocument,
   type ShownMount,
   useLastShownChat,
-  useLastShownDocument,
   writeLastShownChat,
 } from "@/client/project-shell/store";
-import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
-import { scratchListOf, useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
-import type { DocumentStanding } from "@/core/tree-list/standing";
-import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
-import {
-  useDescribeProjectDocument,
-  useRegisterDocumentPlacement,
-} from "../context/open-project-document";
-import { recentOpening } from "../context/recent-opening";
-import { useRecordOpenedDocument } from "../context/use-record-opened-document";
+import { useRegisterDocumentPlacement } from "../context/open-project-document";
 import type { PanePlace } from "../pane-place";
 import { useChatNavigation } from "../routing/chat-navigation";
-import { type Item, useShownDraft } from "../views";
-import {
-  type Described,
-  type Describing,
-  fitsBeside,
-  type MainForSide,
-  mainMode,
-  placeIn,
-  resolveSide,
-  type SettledSide,
-  type SideFailure,
-} from "./side-item";
+import type { Item } from "../views";
+import { OpenProjectFolderProvider, useDocumentSlot } from "./document-slot";
+import { type MainForSide, mainMode, placeIn, type SideFailure } from "./side-item";
 
 export type SideItem = {
   item: Item | null;
@@ -73,191 +39,11 @@ type SideView = {
   showingChat: string | null | undefined;
   hostChatId: string | null;
   revealed: number;
-  openFolder: (folderId: string) => void;
   showEditorRecents: (options: { replace: boolean }) => void;
   place: Place;
-  descriptions: Descriptions;
 };
 
 const SideViewContext = createContext<SideView | null>(null);
-
-const describeKey = (
-  { documentId, workId, rootThreadId, mount }: Describing,
-  pin: DraftPin | undefined,
-) =>
-  `${documentId}|${workId ?? ""}|${rootThreadId ?? ""}|${mount ? `${mount.alias}:${mount.path}` : ""}|${pin ? `${pin.draftId}:${pin.itemKey}` : ""}`;
-
-type Descriptions = {
-  pinOf: (documentId: string) => DraftPin | undefined;
-  read: (document: Describing) => Described;
-  request: (documents: readonly Describing[]) => void;
-};
-
-function useDescriptions(projectId: string, documentSlot: Describing | null): Descriptions {
-  const describeLive = useDescribeProjectDocument(projectId);
-  const accountId = useAccountId();
-  const standings = useProjectStandings();
-  const queryClient = useQueryClient();
-  const shownOf = useShownDraft(projectId);
-  const documentId = documentSlot?.documentId ?? null;
-  // shownOf reads the store without subscribing: this keeps a foreign pin's change re-rendering.
-  const storedPin = useDocumentView(accountId, projectId, documentId)?.pin;
-  const scratchRef = useMemo(
-    () =>
-      documentSlot
-        ? scratchListOf({ workId: documentSlot.workId, rootThreadId: documentSlot.rootThreadId })
-        : null,
-    [documentSlot?.workId, documentSlot?.rootThreadId],
-  );
-  const scratchList = useTreeList(scratchRef);
-  const scratchWaiting = Boolean(scratchRef && !scratchList.session);
-  const [standingVersion, setStandingVersion] = useState(0);
-  useEffect(
-    () => standings.watch(projectId, () => setStandingVersion((version) => version + 1)),
-    [standings, projectId],
-  );
-  const describeDocument = useCallback(
-    async (document: Describing) => {
-      if (document.mount) {
-        return openDocumentFromFile(
-          "space",
-          treeFileFromMountedLink({
-            documentId: document.documentId,
-            mountAlias: document.mount.alias,
-            path: document.mount.path,
-            title: document.mount.title,
-          }),
-        );
-      }
-      const pin = shownOf(document.documentId);
-      if (pin) {
-        const drafts = await queryClient
-          .fetchQuery(ownerDraftsQueryOptions(projectId, pin.draftId))
-          .catch(() => null);
-        const row = drafts?.items.find(
-          (item) => item.itemKey === pin.itemKey && item.documentId === document.documentId,
-        );
-        if (row?.isNew) return openDocumentFromDraftGroup(row);
-      }
-      return describeLive(document.documentId, document.workId);
-    },
-    [describeLive, shownOf, projectId, queryClient],
-  );
-  const shown = useShownDocuments(projectId);
-  const [answers, setAnswers] = useState<ReadonlyMap<string, OpenDocument | null | "failed">>(
-    () => new Map(),
-  );
-  const asked = useRef(new Set<string>());
-  const standingOf = (targetId: string): DocumentStanding => {
-    if (scratchWaiting && targetId === documentId) return { kind: "waiting" };
-    const pin = shownOf(targetId);
-    return standings.standing(projectId, targetId, pin?.draftId);
-  };
-  const lifecycle = useRef((targetId: string) => standingOf(targetId).kind);
-  lifecycle.current = (targetId: string) => standingOf(targetId).kind;
-  const refused = useRef(new Map<string, string | null>());
-  const store = useCallback((key: string, value: OpenDocument | null | "failed" | undefined) => {
-    if (value === null) refused.current.set(key, lifecycle.current(key.split("|")[0] ?? ""));
-    else refused.current.delete(key);
-    setAnswers((current) => {
-      const next = new Map(current);
-      if (value === undefined) next.delete(key);
-      else next.set(key, value);
-      return next;
-    });
-  }, []);
-  useEffect(() => {
-    const mounted = new Set(shown.map((tab) => tab.documentId));
-    const stale = [...asked.current].filter((key) => mounted.has(key.split("|")[0] ?? ""));
-    if (stale.length === 0) return;
-    for (const key of stale) {
-      asked.current.delete(key);
-      refused.current.delete(key);
-    }
-    setAnswers((current) => {
-      const next = new Map(current);
-      for (const key of stale) next.delete(key);
-      return next;
-    });
-  }, [shown]);
-  useEffect(() => {
-    const changed = [...refused.current].filter(
-      ([key, was]) => standingOf(key.split("|")[0] ?? "").kind !== was,
-    );
-    if (changed.length === 0) return;
-    for (const [key] of changed) {
-      refused.current.delete(key);
-      asked.current.delete(key);
-    }
-    setAnswers((current) => {
-      const next = new Map(current);
-      for (const [key] of changed) next.delete(key);
-      return next;
-    });
-  }, [standingVersion, scratchWaiting, shownOf, storedPin]);
-  const request = useCallback(
-    (documents: readonly Describing[]) => {
-      for (const document of documents) {
-        const key = describeKey(document, shownOf(document.documentId));
-        if (asked.current.has(key)) continue;
-        asked.current.add(key);
-        void describeDocument(document).then(
-          (tab) => store(key, tab),
-          () => store(key, "failed"),
-        );
-      }
-    },
-    [describeDocument, store, shownOf],
-  );
-  return useMemo(
-    () => ({
-      pinOf: shownOf,
-      read: (document) => {
-        const standing = document.mount ? null : standingOf(document.documentId);
-        if (standing?.kind === "in-trash") {
-          return { status: "trashed", documentId: document.documentId };
-        }
-        const mounted = shown.find((tab) => tab.documentId === document.documentId);
-        const opens = (tab: OpenDocument | null): Described => {
-          if (!tab) return { status: "ready", document: null };
-          if (tab.kind === "new" || tab.mountAlias) return { status: "ready", document: tab };
-          const gone =
-            standing?.kind === "deleted" ||
-            standing?.kind === "purged" ||
-            standing?.kind === "not-in-list";
-          return { status: "ready", document: gone ? null : tab };
-        };
-        if (mounted) return opens(mounted);
-        const key = describeKey(document, shownOf(document.documentId));
-        const known = answers.get(key);
-        if (known === undefined) return { status: "pending" };
-        if (known === "failed")
-          return {
-            status: "failed",
-            retry: () => {
-              asked.current.delete(key);
-              store(key, undefined);
-            },
-          };
-        return opens(known);
-      },
-      request,
-    }),
-    [
-      shown,
-      answers,
-      request,
-      store,
-      standingVersion,
-      scratchWaiting,
-      shownOf,
-      storedPin,
-      standings,
-      projectId,
-      documentId,
-    ],
-  );
-}
 
 export function SideViewProvider({
   projectId,
@@ -274,64 +60,48 @@ export function SideViewProvider({
 }) {
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
-  const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(projectId, documentSlot);
-  const resolution = resolveSide({
-    main,
-    chatSlot: lastShownChatId,
-    documentSlot,
-    describe: descriptions.read,
-  });
-  const describing = resolution.kind === "pending" ? resolution.describing : null;
-  const describingKey = describing
-    ? describeKey(describing, descriptions.pinOf(describing.documentId))
-    : null;
-  useEffect(() => {
-    if (describing) descriptions.request([describing]);
-  }, [describingKey, descriptions.request]);
+  const mode = mainMode(main);
+  const docSlot = useDocumentSlot(projectId, { enabled: mode === "chat" });
 
-  const [kept, setKept] = useState<SettledSide | null>(null);
-  if (resolution.kind === "settled" && JSON.stringify(resolution.side) !== JSON.stringify(kept))
-    setKept(resolution.side);
-  const settled =
-    resolution.kind === "settled"
-      ? resolution.side
-      : kept?.item && fitsBeside(kept.item, main)
-        ? kept
-        : null;
-  const sideKey = JSON.stringify([settled, resolution.kind]);
-  const failed = resolution.kind === "failed" ? resolution.failed : null;
-  const side = useMemo<SideItem>(
-    () => ({
-      item: settled?.item ?? null,
-      document: settled?.document ?? null,
-      trashed: settled?.trashed ?? false,
-      pending: resolution.kind === "pending",
-      failed,
-    }),
-    [sideKey],
-  );
-
-  // Persist a Scratch document's owner on the slot so reload opens its list even with no Work picked.
-  useEffect(() => {
-    if (side.item?.kind !== "document" || !side.document || !documentSlot) return;
-    if (side.document.documentId !== documentSlot.documentId) return;
-    if (side.document.kind === "new" || side.document.scheme !== "scratch") return;
-    const workId = side.document.workId;
-    const rootThreadId = side.document.rootThreadId;
-    if (
-      (workId && workId !== documentSlot.workId) ||
-      (rootThreadId && rootThreadId !== documentSlot.rootThreadId)
-    ) {
-      navigateDocument(accountId, projectId, {
-        ...documentSlot,
-        ...(workId ? { workId } : {}),
-        ...(rootThreadId ? { rootThreadId } : {}),
-      });
+  const resolvedSide = useMemo<SideItem>(() => {
+    if (mode === "document") {
+      return {
+        item: { kind: "chat", chatId: lastShownChatId },
+        document: null,
+        trashed: false,
+        pending: false,
+        failed: null,
+      };
     }
-  }, [accountId, projectId, side.item, side.document, documentSlot]);
+    if (mode === "chat") {
+      const item: Item | null = docSlot.document
+        ? { kind: "document", documentId: docSlot.document.documentId }
+        : docSlot.trashedId
+          ? { kind: "document", documentId: docSlot.trashedId }
+          : null;
+      return {
+        item,
+        document: docSlot.document,
+        trashed: docSlot.trashedId !== null,
+        pending: docSlot.pending,
+        failed: docSlot.failed,
+      };
+    }
+    return { item: null, document: null, trashed: false, pending: true, failed: null };
+  }, [mode, lastShownChatId, docSlot]);
 
-  useRecordBesideDocument(projectId, side.item?.kind === "document" ? side.document : null);
+  // Keep the previous side item visible while main is resolving its opening destination.
+  const [keptDuringOpening, setKeptDuringOpening] = useState<SideItem | null>(null);
+  if (mode !== null && keptDuringOpening !== resolvedSide) {
+    setKeptDuringOpening(resolvedSide);
+  }
+  const side = useMemo<SideItem>(
+    () =>
+      mode === null && keptDuringOpening
+        ? { ...keptDuringOpening, pending: true, failed: null }
+        : resolvedSide,
+    [mode, keptDuringOpening, resolvedSide],
+  );
 
   const mainChat = main.kind === "chat" ? main.chatId : null;
   const sideChat = side.item?.kind === "chat" ? side.item : null;
@@ -368,23 +138,14 @@ export function SideViewProvider({
       const pane = placeIn(item.kind, mainRef.current);
       if (pane === "main") return pane;
       if (item.kind === "document") {
-        if (draft)
-          setDocumentView(accountId, projectId, item.documentId, {
-            pin: { draftId: draft.draftId, itemKey: draft.itemKey },
-          });
-        navigateDocument(accountId, projectId, {
-          documentId: item.documentId,
-          ...(item.workId ? { workId: item.workId } : {}),
-          ...(item.rootThreadId ? { rootThreadId: item.rootThreadId } : {}),
-          ...(item.mount ? { mount: item.mount } : {}),
-          ...(draft?.review ? { review: true as const } : {}),
-          ...(draft?.review && draft.changeId ? { changeId: draft.changeId } : {}),
-        });
-      } else writeLastShownChat(accountId, projectId, item.chatId);
+        docSlot.openDocument(item, draft);
+      } else {
+        writeLastShownChat(accountId, projectId, item.chatId);
+      }
       setRevealed((count) => count + 1);
       return pane;
     },
-    [accountId, projectId],
+    [accountId, projectId, docSlot.openDocument],
   );
   useRegisterDocumentPlacement(phone ? null : place);
 
@@ -396,10 +157,8 @@ export function SideViewProvider({
       showingChat: showing,
       hostChatId,
       revealed,
-      openFolder,
       showEditorRecents,
       place,
-      descriptions,
     }),
     [
       side,
@@ -408,29 +167,15 @@ export function SideViewProvider({
       showing,
       hostChatId,
       revealed,
-      openFolder,
       showEditorRecents,
       place,
-      descriptions,
     ],
   );
-  return <SideViewContext.Provider value={value}>{children}</SideViewContext.Provider>;
-}
-
-function useRecordBesideDocument(projectId: string, beside: OpenDocument | null) {
-  const record = useRecordOpenedDocument();
-  const recorded = useRef<string | null>(null);
-  useEffect(() => {
-    if (!beside) {
-      recorded.current = null;
-      return;
-    }
-    if (recorded.current === beside.documentId) return;
-    const opening = recentOpening(projectId, beside, new Date().toISOString());
-    if (!opening) return;
-    recorded.current = beside.documentId;
-    record(opening);
-  }, [beside, projectId, record]);
+  return (
+    <OpenProjectFolderProvider value={openFolder}>
+      <SideViewContext.Provider value={value}>{children}</SideViewContext.Provider>
+    </OpenProjectFolderProvider>
+  );
 }
 
 function useSideView(): SideView {
@@ -506,8 +251,4 @@ export function useOptionalShowEditorRecents():
   | ((options: { replace: boolean }) => void)
   | undefined {
   return useContext(SideViewContext)?.showEditorRecents;
-}
-
-export function useOptionalOpenProjectFolder(): ((folderId: string) => void) | undefined {
-  return useContext(SideViewContext)?.openFolder;
 }

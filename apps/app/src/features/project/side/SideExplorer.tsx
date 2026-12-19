@@ -15,13 +15,13 @@ import { useBrowseDocumentStats } from "@/client/query/useBrowseDocumentStats";
 import { useProject } from "@/client/query/useProjectList";
 import { type DrillNode, type DrillTree, useDrill } from "@/components/app/DrillInMenu";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow, ListRowField } from "@/components/ui/list-row";
+import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { cn } from "@/lib/utils";
 import { useOnScreenChatScratchSource } from "../chat/use-chat-scratch-source";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
-import { EntryNameField } from "../context/EntryNameField";
+import { EntryRenameRow } from "../context/EntryRenameRow";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import { type EntryCapabilities, useEntryInteraction } from "../context/use-entry-interaction";
 import {
@@ -29,7 +29,6 @@ import {
   type ProjectMenuSource,
   useProjectMenuSource,
 } from "../context/use-project-menu-source";
-import { useRenameEntryForm } from "../context/use-rename-entry-form";
 
 const NO_TRAIL: readonly DrillNode[] = [];
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -663,20 +662,5 @@ function BrowseEntryRow({
         revealActions
       />
     </EntryDestinationPicker>
-  );
-}
-
-export function EntryRenameRow({
-  options,
-  icon,
-}: {
-  options: Parameters<typeof useRenameEntryForm>[0];
-  icon: DrillNode["icon"];
-}) {
-  const form = useRenameEntryForm(options);
-  return (
-    <ListRowField icon={icon}>
-      <EntryNameField form={form} label={t`Rename`} />
-    </ListRowField>
   );
 }

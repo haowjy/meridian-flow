@@ -17,7 +17,7 @@ import {
   useOpenInEditor,
   useProjectDocumentNavigationProjectId,
 } from "@/features/project/context/open-project-document";
-import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/document-slot";
 
 import { useEditorScope } from "../../editor-scope";
 

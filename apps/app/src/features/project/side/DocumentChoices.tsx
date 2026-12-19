@@ -24,6 +24,7 @@ import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace } from "../context/context-schemes";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
+import { EntryRenameRow } from "../context/EntryRenameRow";
 import { type DragEntry, entryKey, LIVE_VIEW } from "../context/entry-drag/entry";
 import {
   EntrySelectionProvider,
@@ -40,7 +41,6 @@ import {
   BrowseColumnButton,
   type ColumnSort,
   compareBrowseNames,
-  EntryRenameRow,
   SideExplorerBreadcrumbs,
   SideExplorerHeader,
   SideExplorerList,

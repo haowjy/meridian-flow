@@ -1,17 +1,16 @@
 import { t } from "@lingui/core/macro";
 import { FileQuestion, Trash2 } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useAccountId, useShownDocuments } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { mainTabKey } from "@/client/project-shell/main-tabs";
-import { navigateBrowse, useCurrentBrowseFolder } from "@/client/project-shell/store";
+import { navigateBrowse } from "@/client/project-shell/store";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { ignoreFieldEscape } from "@/components/ui/field-escape";
 import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressCommands";
 import { focusMain } from "@/features/editor/focus-on-open";
-import { cn } from "@/lib/utils";
 import { ChatPaneController } from "./ChatPaneController";
 import { ChatHome } from "./chat/ChatHome";
 import { ChatSurface } from "./chat/ChatSurface";
@@ -43,15 +42,9 @@ import { UntabbedChip, useMainTabCommands } from "./shell/MainTabStrip";
 import type { PaneHeaderRailToggle } from "./shell/PaneHeader";
 import { ProjectShell } from "./shell/ProjectShell";
 import { useSidebarTabs } from "./shell/sidebar/sidebar-tabs-store";
-import { SideHistoryButtons, TabHistoryButtons } from "./shell/TabHistoryButtons";
-import { pageSheetClass } from "./shell/tab-chip";
-import { DocumentChoices } from "./side/DocumentChoices";
-import {
-  SideChatHeader,
-  SideDocumentHeader,
-  SideEmptyHeader,
-  SideTrashedDocumentHeader,
-} from "./side/SideHeader";
+import { TabHistoryButtons } from "./shell/TabHistoryButtons";
+import { DocumentPaneBrowse, DocumentPaneTrashed } from "./side/DocumentPane";
+import { SideChatHeader, SideDocumentHeader } from "./side/SideHeader";
 import {
   useChatOnScreen,
   useHostChatId,
@@ -154,6 +147,13 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   };
   const mainKey = mainTab ? mainTabKey({ kind: "document", document: mainTab }) : null;
   const tabCommands = useMainTabCommands({ projectId, kind: "document", open, mainKey });
+  const place = usePlace();
+  const openDocumentInSide = useCallback(
+    (documentId: string, meta?: NewDocumentSideMeta) => {
+      place({ kind: "document", documentId, ...meta });
+    },
+    [place],
+  );
 
   const documentHost = (tab: OpenDocument, place: "main" | "side" | "kept"): SlotGridHost => ({
     key: `document:${tab.documentId}`,
@@ -184,6 +184,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               openTabs={tabs}
               projectId={projectId}
               document={tab}
+              failed={side.failed}
+              onOpenDocument={openDocumentInSide}
               onOpenInMain={() => openInMain(tab)}
             />
           ) : null
@@ -350,24 +352,16 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
       key: `trashed:${sideTrashedId}`,
       slot: "side",
       children: (
-        <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-          <SideTrashedDocumentHeader
-            openTabs={tabs}
-            projectId={projectId}
-            documentId={sideTrashedId}
-            onOpenInMain={() => void trashNavigation.open(sideTrashedId)}
-          />
-          <div className={cn(pageSheetClass(true), "relative flex min-h-0 flex-1 flex-col")}>
-            <TrashedDocumentHost
-              openChat={chat.openChat}
-              key={sideTrashedId}
-              projectId={projectId}
-              documentId={sideTrashedId}
-              place="side"
-              toolbarLeading={<SideHistoryButtons projectId={projectId} active={sideOpen} />}
-            />
-          </div>
-        </div>
+        <DocumentPaneTrashed
+          projectId={projectId}
+          documentId={sideTrashedId}
+          active={sideOpen}
+          failed={side.failed}
+          onOpenDocument={openDocumentInSide}
+          openTabs={tabs}
+          openChat={chat.openChat}
+          onOpenInMain={() => void trashNavigation.open(sideTrashedId)}
+        />
       ),
     });
   if (
@@ -380,10 +374,13 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
       key: "side-empty",
       slot: "side",
       children: (
-        <SideEmpty
+        <DocumentPaneBrowse
           projectId={projectId}
-          contextLive={props.contextLive}
           active={sideOpen}
+          pending={side.pending}
+          failed={side.failed}
+          canCreate={props.contextLive}
+          onOpenDocument={openDocumentInSide}
           onOpenInMain={showDocumentRecents}
         />
       ),
@@ -405,52 +402,6 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
         <NotePopoutHost projectId={projectId} editorWorkId={props.editorWorkId} />
       </TreeCreationProvider>
     </NotePopoutProvider>
-  );
-}
-
-function SideEmpty({
-  projectId,
-  contextLive,
-  active,
-  onOpenInMain,
-}: {
-  projectId: string;
-  contextLive: boolean;
-  active: boolean;
-  onOpenInMain: () => void;
-}) {
-  const accountId = useAccountId();
-  const { pending, failed } = useSideItem();
-  const folderId = useCurrentBrowseFolder(accountId, projectId);
-  const place = usePlace();
-  const openInSide = useCallback(
-    (documentId: string, meta?: NewDocumentSideMeta) => {
-      place({ kind: "document", documentId, ...meta });
-    },
-    [place],
-  );
-  const sideOpener = useMemo(
-    () => (contextLive ? { kind: "side" as const, openInSide } : null),
-    [contextLive, openInSide],
-  );
-  const onNewDocument = useNewDocument(projectId, sideOpener);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <SideEmptyHeader projectId={projectId} onOpenInMain={onOpenInMain} />
-      <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1 flex-col")}>
-        {pending || failed ? null : (
-          <DocumentChoices
-            projectId={projectId}
-            current={null}
-            folderId={folderId}
-            onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
-            toolbarLeading={<SideHistoryButtons projectId={projectId} active={active} />}
-            choose={openInSide}
-            onNewDocument={onNewDocument}
-          />
-        )}
-      </div>
-    </div>
   );
 }
 

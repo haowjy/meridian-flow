@@ -39,15 +39,12 @@ export function ProjectLibrary() {
   const wideOpen = useYourFilesOpen(accountId);
   const narrow = useNarrowViewport();
   const [visitOpen, setVisitOpen] = useState<boolean | null>(null);
-  const [seenNarrow, setSeenNarrow] = useState(narrow);
-  // Narrow screens open on the library first; wide screens remember whether the panel was open.
-  const defaultOpen = narrow === null ? false : !narrow && wideOpen;
-  // Resizing or rotating across the breakpoint keeps whatever the writer was looking at.
-  if (narrow !== seenNarrow) {
-    setSeenNarrow(narrow);
-    if (seenNarrow !== null && visitOpen === null) setVisitOpen(!seenNarrow && wideOpen);
+  if (visitOpen === null && narrow !== null) {
+    // Narrow screens open on the library first; wide screens remember whether the panel was open.
+    // After initialization, resizing changes how the panel is presented, not whether it is open.
+    setVisitOpen(!narrow && wideOpen);
   }
-  const yourFilesOpen = visitOpen ?? defaultOpen;
+  const yourFilesOpen = visitOpen ?? false;
   const setYourFilesOpen = (open: boolean) => {
     setVisitOpen(open);
     if (narrow === false) writeYourFilesOpen(accountId, open);

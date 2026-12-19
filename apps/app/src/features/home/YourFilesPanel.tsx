@@ -2,34 +2,25 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { useAccountId } from "@/client/account/account-context";
-import { navigateBrowse, useCurrentBrowseFolder } from "@/client/project-shell/store";
 import { useProjectWake } from "@/client/query/useProjectWake";
 import { IconButton } from "@/components/ui/icon-button";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { DraftNoticeLine, useDocumentNotice } from "@/features/draft-review/CommandNotice";
-import { DocumentHost, TrashedDocumentHost } from "@/features/project/context/DocumentHost";
+import { DocumentHost } from "@/features/project/context/DocumentHost";
 import { DocumentTrashRestoreProvider } from "@/features/project/context/DocumentTrashRestoreProvider";
-import { ProjectDocumentNavigationProvider } from "@/features/project/context/open-project-document";
 import {
-  type NewDocumentSideMeta,
-  useNewDocument,
-} from "@/features/project/context/use-new-document";
+  type DocumentPlacementPort,
+  ProjectDocumentNavigationProvider,
+  useRegisterDocumentPlacement,
+} from "@/features/project/context/open-project-document";
+import type { NewDocumentSideMeta } from "@/features/project/context/use-new-document";
 import { TrashSource } from "@/features/project/shell/sidebar/TrashSource";
 import { useSidebarUndo } from "@/features/project/shell/sidebar/use-sidebar-undo";
-import { SideHistoryButtons } from "@/features/project/shell/TabHistoryButtons";
 import { pageSheetClass } from "@/features/project/shell/tab-chip";
-import { DocumentChoices } from "@/features/project/side/DocumentChoices";
-import {
-  SideDocumentHeader,
-  SideEmptyHeader,
-  SideTrashedDocumentHeader,
-} from "@/features/project/side/SideHeader";
-import { SideViewProvider, usePlace, useSideItem } from "@/features/project/side/SideView";
-import type { MainForSide } from "@/features/project/side/side-item";
+import { DocumentPaneBrowse, DocumentPaneTrashed } from "@/features/project/side/DocumentPane";
+import { OpenProjectFolderProvider, useDocumentSlot } from "@/features/project/side/document-slot";
+import { SideDocumentHeader, SideEmptyHeader } from "@/features/project/side/SideHeader";
 import { cn } from "@/lib/utils";
-
-const SIDE_ONLY_MAIN: MainForSide = { kind: "chat-home" };
 
 export function YourFilesPanel({
   personalSpaceId,
@@ -38,12 +29,7 @@ export function YourFilesPanel({
   personalSpaceId: string;
   onClose: () => void;
 }) {
-  const accountId = useAccountId();
   useProjectWake(personalSpaceId);
-  const showBrowse = useCallback(
-    () => navigateBrowse(accountId, personalSpaceId, null),
-    [accountId, personalSpaceId],
-  );
   return (
     <section
       aria-label={t`Your files`}
@@ -51,14 +37,7 @@ export function YourFilesPanel({
     >
       <DocumentTrashRestoreProvider key={personalSpaceId} projectId={personalSpaceId}>
         <ProjectDocumentNavigationProvider route={null} projectId={personalSpaceId}>
-          <SideViewProvider
-            projectId={personalSpaceId}
-            main={SIDE_ONLY_MAIN}
-            phone={false}
-            onShowEditorRecents={showBrowse}
-          >
-            <YourFilesPane projectId={personalSpaceId} onClose={onClose} />
-          </SideViewProvider>
+          <YourFilesPane projectId={personalSpaceId} onClose={onClose} />
         </ProjectDocumentNavigationProvider>
       </DocumentTrashRestoreProvider>
     </section>
@@ -66,31 +45,48 @@ export function YourFilesPanel({
 }
 
 function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () => void }) {
-  const accountId = useAccountId();
-  const side = useSideItem();
-  const folderId = useCurrentBrowseFolder(accountId, projectId);
-  const place = usePlace();
+  const slot = useDocumentSlot(projectId);
   const [trashOpen, setTrashOpen] = useState(false);
   const discarded = useDocumentNotice(projectId, null);
   const undo = useSidebarUndo(projectId, LIVE_VERSION);
-  const openInSide = useCallback(
+
+  const openDocument = useCallback(
     (documentId: string, meta?: NewDocumentSideMeta) => {
       setTrashOpen(false);
-      place({ kind: "document", documentId, ...meta });
+      slot.openDocument({ documentId, ...meta });
     },
-    [place],
+    [slot.openDocument],
   );
-  const sideOpener = useMemo(() => ({ kind: "side" as const, openInSide }), [openInSide]);
-  const onNewDocument = useNewDocument(projectId, sideOpener);
+  const placeDocument = useCallback<DocumentPlacementPort>(
+    (item, draft) => {
+      setTrashOpen(false);
+      slot.openDocument(item, draft);
+      return "side";
+    },
+    [slot.openDocument],
+  );
+  useRegisterDocumentPlacement(placeDocument);
+
+  const openFolder = useCallback(
+    (folderId: string) => {
+      setTrashOpen(false);
+      slot.browseFolder(folderId);
+    },
+    [slot.browseFolder],
+  );
+
   const trashTarget = useMemo(
     () => ({
-      shown: side.item?.kind === "document" && side.trashed ? side.item.documentId : null,
-      open: (documentId: string) => {
-        setTrashOpen(false);
-        place({ kind: "document", documentId });
-      },
+      shown: slot.trashedId,
+      open: (documentId: string) => openDocument(documentId),
     }),
-    [side.item, side.trashed, place],
+    [slot.trashedId, openDocument],
+  );
+
+  const panelTitle = (
+    <span className="truncate px-2 text-xs font-medium text-foreground">
+      <Trans>Your files</Trans>
+    </span>
   );
   const panelActions = (
     <>
@@ -108,31 +104,18 @@ function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () 
     </>
   );
 
-  const sideTab = side.item?.kind === "document" ? side.document : null;
-  const sideTrashedId =
-    side.item?.kind === "document" && side.trashed ? side.item.documentId : null;
-
+  let body: React.ReactNode;
   if (trashOpen) {
-    return (
-      // biome-ignore lint/a11y/noStaticElementInteractions: catches Cmd/Ctrl+Z bubbling from focusable rows inside the panel.
-      <div
-        className="flex min-h-0 flex-1 flex-col"
-        onKeyDown={(event) => {
-          if (undo.handles(event)) undo.press("project");
-        }}
-      >
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col">
         <SideEmptyHeader
           projectId={projectId}
           browseActive={false}
           onBrowse={() => {
             setTrashOpen(false);
-            navigateBrowse(accountId, projectId, null);
+            slot.browseFolder(null);
           }}
-          title={
-            <span className="truncate px-2 text-xs font-medium text-foreground">
-              <Trans>Your files</Trans>
-            </span>
-          }
+          title={panelTitle}
           actions={panelActions}
           reservePanelToggle={false}
         />
@@ -141,14 +124,12 @@ function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () 
         </div>
       </div>
     );
-  }
-
-  if (sideTab) {
-    return (
+  } else if (slot.document) {
+    body = (
       <DocumentHost
-        key={`document:${sideTab.documentId}`}
+        key={`document:${slot.document.documentId}`}
         projectId={projectId}
-        document={sideTab}
+        document={slot.document}
         place="side"
         visible
         presentation="desktop"
@@ -156,70 +137,54 @@ function YourFilesPane({ projectId, onClose }: { projectId: string; onClose: () 
         header={
           <SideDocumentHeader
             projectId={projectId}
-            document={sideTab}
+            document={slot.document}
+            failed={slot.failed}
+            onOpenDocument={openDocument}
             actions={panelActions}
             reservePanelToggle={false}
           />
         }
       />
     );
-  }
-
-  if (sideTrashedId) {
-    return (
-      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-        <SideTrashedDocumentHeader
-          projectId={projectId}
-          documentId={sideTrashedId}
-          actions={panelActions}
-          reservePanelToggle={false}
-        />
-        <div className={cn(pageSheetClass(true), "relative flex min-h-0 flex-1 flex-col")}>
-          <TrashedDocumentHost
-            openChat={null}
-            key={sideTrashedId}
-            projectId={projectId}
-            documentId={sideTrashedId}
-            place="side"
-            toolbarLeading={<SideHistoryButtons projectId={projectId} active />}
-          />
-        </div>
-      </div>
+  } else if (slot.trashedId) {
+    body = (
+      <DocumentPaneTrashed
+        projectId={projectId}
+        documentId={slot.trashedId}
+        active
+        failed={slot.failed}
+        onOpenDocument={openDocument}
+        actions={panelActions}
+        reservePanelToggle={false}
+      />
+    );
+  } else {
+    body = (
+      <DocumentPaneBrowse
+        projectId={projectId}
+        active
+        pending={slot.pending}
+        failed={slot.failed}
+        onOpenDocument={openDocument}
+        title={panelTitle}
+        actions={panelActions}
+        reservePanelToggle={false}
+        notice={discarded ? <DraftNoticeLine notice={discarded} className="px-0" /> : null}
+      />
     );
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: catches Cmd/Ctrl+Z bubbling from focusable rows inside the panel.
-    <div
-      className="flex min-h-0 flex-1 flex-col"
-      onKeyDown={(event) => {
-        if (undo.handles(event)) undo.press("project");
-      }}
-    >
-      <SideEmptyHeader
-        projectId={projectId}
-        title={
-          <span className="truncate px-2 text-xs font-medium text-foreground">
-            <Trans>Your files</Trans>
-          </span>
-        }
-        actions={panelActions}
-        reservePanelToggle={false}
-      />
-      <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1 flex-col")}>
-        {side.pending || side.failed ? null : (
-          <DocumentChoices
-            projectId={projectId}
-            current={null}
-            folderId={folderId}
-            onNavigateFolder={(next) => navigateBrowse(accountId, projectId, next)}
-            toolbarLeading={<SideHistoryButtons projectId={projectId} active />}
-            choose={openInSide}
-            onNewDocument={onNewDocument}
-            notice={discarded ? <DraftNoticeLine notice={discarded} className="px-0" /> : null}
-          />
-        )}
+    <OpenProjectFolderProvider value={openFolder}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: catches Cmd/Ctrl+Z bubbling from focusable rows inside the panel. */}
+      <div
+        className="flex min-h-0 flex-1 flex-col"
+        onKeyDown={(event) => {
+          if (undo.handles(event)) undo.press("project");
+        }}
+      >
+        {body}
       </div>
-    </div>
+    </OpenProjectFolderProvider>
   );
 }
