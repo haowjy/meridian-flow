@@ -454,17 +454,19 @@ interface Placed {
 }
 
 /**
- * Where the tree has each tracked document now, read in one pass: a file the sandbox tracks is
- * written by id, so a writer's move is followed and a trashed node can be moved back before the
- * write. Null when the tree couldn't be read.
+ * Where the tree has each tracked document now, plus any tracked-file folder that vanished on disk
+ * and has no live files left once this push's moves and deletes run. Read in one pass; null when
+ * the tree couldn't be read.
  */
 async function readPlaces(
   call: ToolCall,
   ids: readonly string[],
-): Promise<Map<string, Placed> | null> {
-  const empty = new Map<string, Placed>();
+  missingDirs: readonly string[],
+  departingIds: ReadonlySet<string>,
+): Promise<{ places: Map<string, Placed>; emptiedDirs: string[] } | null> {
+  const empty = { places: new Map<string, Placed>(), emptiedDirs: [] as string[] };
   const area = spaceArea();
-  if (area === undefined || ids.length === 0) return empty;
+  if (area === undefined || (ids.length === 0 && missingDirs.length === 0)) return empty;
   const read = await call.context.port.readTree(area, {
     read: (scope) => {
       const projection = scope.writer.view(scope.view);
@@ -479,20 +481,54 @@ async function readPlaces(
           nodes.unshift(node);
         return nodes;
       };
-      const byId = new Map<string, Placed>();
+      const places = new Map<string, Placed>();
       for (const id of ids) {
         const nodes = chain(id);
         if (nodes.length === 0 || nodes.some((node) => node.purged)) continue;
         const pinned = joinPath(base, ...nodes.map((node) => `${node.name}~${idHex(node.id)}`));
         const live = !nodes.some((node) => node.trashed);
         const mime = nodes.at(-1)?.blob?.mime;
-        byId.set(id, {
+        places.set(id, {
           pinned,
           ...(live ? { uri: joinPath(base, ...nodes.map((node) => segmentOf(node))) } : {}),
           ...(mime ? { mime } : {}),
         });
       }
-      return byId;
+      const emptiedDirs: string[] = [];
+      if (missingDirs.length > 0) {
+        const childrenByParent = new Map<string, TreeNode[]>();
+        for (const node of projection.nodes.values()) {
+          if (node.trashed || node.purged) continue;
+          const list = childrenByParent.get(node.parent);
+          if (list) list.push(node);
+          else childrenByParent.set(node.parent, [node]);
+        }
+        const isEmptied = (folderId: string): boolean => {
+          for (const child of childrenByParent.get(folderId) ?? []) {
+            if (child.kind === "folder") {
+              if (!isEmptied(child.id)) return false;
+            } else if (!departingIds.has(child.id)) {
+              return false;
+            }
+          }
+          return true;
+        };
+        const sorted = [...missingDirs].sort((a, b) => a.length - b.length);
+        for (const dir of sorted) {
+          if (emptiedDirs.some((parent) => dir.startsWith(`${parent}/`))) continue;
+          let curId = scope.root;
+          let found: TreeNode | undefined;
+          for (const segment of dir.split("/")) {
+            found = (childrenByParent.get(curId) ?? []).find(
+              (child) => child.kind === "folder" && segmentOf(child) === segment,
+            );
+            if (!found) break;
+            curId = found.id;
+          }
+          if (found && isEmptied(found.id)) emptiedDirs.push(dir);
+        }
+      }
+      return { places, emptiedDirs };
     },
   });
   return read.ok ? read.value : null;
@@ -642,20 +678,27 @@ export async function pushSandboxToSpace(
     MAX_BATCH_BYTES,
     signal,
   );
-  const places = await readPlaces(call, [
-    ...new Set([
-      ...edited.map((item) => item.documentId),
-      ...moves.map((move) => move.documentId),
-      ...deleted,
-    ]),
-  ]);
+  const departingIds = new Set([...deleted, ...moves.map((move) => move.documentId)]);
+  const tree = await readPlaces(
+    call,
+    [
+      ...new Set([
+        ...edited.map((item) => item.documentId),
+        ...moves.map((move) => move.documentId),
+        ...deleted,
+      ]),
+    ],
+    scan.missingDirs,
+    departingIds,
+  );
   // Without the tree, a tracked file would read as new and a deleted one as gone: sync nothing.
-  if (!places)
+  if (!tree)
     return {
       files: [],
       stderrAppend:
         "Skipped syncing: the Space couldn't be read. The sandbox's changes stay on disk and sync after the next command.",
     };
+  const { places, emptiedDirs } = tree;
 
   // A plan names Space addresses, which can differ from the disk path the item came from.
   const sources = new Map<string, PlanSource>();
@@ -785,14 +828,11 @@ export async function pushSandboxToSpace(
 
   const deletedIds = new Set(deleted);
   const deletes: string[] = [];
-  for (const pkg of scan.missingPackages) {
-    const ids = [...state.entries]
-      .filter(([, entry]) => entry.path.startsWith(`${pkg}/`))
-      .map(([id]) => id);
-    if (ids.length === 0 || !ids.every((id) => deletedIds.has(id))) continue;
+  for (const dir of emptiedDirs) {
+    const ids = [...deletedIds].filter((id) => places.get(id)?.uri?.startsWith(`${dir}/`));
     for (const id of ids) deletedIds.delete(id);
-    source(`${pkg}/`, { deletes: ids });
-    deletes.push(`${pkg}/`);
+    source(`${dir}/`, { deletes: ids });
+    deletes.push(`${dir}/`);
   }
   /** Files deleted on disk whose node is already gone from the Space: nothing to send. */
   const alreadyGone: string[] = [];

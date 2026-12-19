@@ -39,7 +39,7 @@ export type Landed = {
   change: BashFileChange;
   /** The path the program wrote, before the write settled where it landed. */
   sourcePath?: string;
-  /** Document id the write landed on (created or edited). */
+  /** Tree node id the change landed on (created, edited, moved, copied, or folder). */
   documentId?: string;
   /** Stored-object URL for a binary write that landed. */
   storageUrl?: string;
@@ -228,12 +228,12 @@ export async function flush(
 }
 
 /**
- * Re-reads each landed node's path after the whole batch has landed, so a step that briefly
- * collided with a not-yet-moved sibling (such as a swap) reports where the file ended up rather
- * than its momentary `~id` twin name.
+ * Re-reads every landed node's path from the tree after the flush finishes, so one source decides
+ * every receipt path (files and folders, single changes and batches) and a step that briefly
+ * collided with a not-yet-moved sibling (such as a swap) reports where it ended up rather than its
+ * momentary `~id` twin name.
  */
 async function settleFinalPaths(call: ToolCall, landed: Landed[]): Promise<void> {
-  if (landed.filter((item) => !item.change.failed).length < 2) return;
   const lastMoveIndex = new Map<string, number>();
   landed.forEach((item, index) => {
     if (!item.change.failed && item.change.change === "moved" && item.documentId) {
@@ -247,7 +247,7 @@ async function settleFinalPaths(call: ToolCall, landed: Landed[]): Promise<void>
     // A node moved again later in the same batch (e.g. mini-bash `mv a t; mv t b`) keeps the earlier hop's path.
     const movedAgain = lastMoveIndex.get(item.documentId);
     if (movedAgain !== undefined && movedAgain > index) return;
-    const area = areaOfPath(item.change.path)?.area;
+    const area = areaOfPath(item.sourcePath ?? item.change.path)?.area;
     if (!area) return;
     const version = item.change.destination;
     const key = `${area}\0${version ?? ""}`;

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import type { ProjectId } from "@meridian/contracts/runtime";
 import type { createAuthService } from "@workos/authkit-session";
 import { createApp, toWebHandler } from "nitro/h3";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -105,17 +103,6 @@ function createTestProjectBootstrap(): {
   let readinessChecks = 0;
   let ready = false;
 
-  async function ensureDefaultBootstrap() {
-    bootstrapCalls += 1;
-    ready = true;
-    return {
-      projectId: randomUUID() as ProjectId,
-      documentId: randomUUID() as never,
-      manuscriptSourceId: randomUUID() as never,
-      uri: "manuscript/chapter-1.md" as never,
-    };
-  }
-
   return {
     get bootstrapCalls() {
       return bootstrapCalls;
@@ -126,10 +113,12 @@ function createTestProjectBootstrap(): {
     projects: {
       async ensureDefaultBootstrapReady() {
         readinessChecks += 1;
-        if (!ready) await ensureDefaultBootstrap();
+        if (!ready) {
+          bootstrapCalls += 1;
+          ready = true;
+        }
         return true;
       },
-      ensureDefaultBootstrap,
     },
   };
 }
@@ -306,9 +295,6 @@ describe("auth principal provisioning", () => {
     const projects: ProjectBootstrapRepository = {
       async ensureDefaultBootstrapReady() {
         return false;
-      },
-      async ensureDefaultBootstrap() {
-        throw new Error("deep bootstrap should remain behind the readiness port");
       },
     };
 

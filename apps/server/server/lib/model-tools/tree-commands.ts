@@ -401,7 +401,7 @@ async function prepareTreeWrite(
     return {
       payload,
       delta: result.delta,
-      ...(result.made.length > 0 ? { nodeId: result.subject } : {}),
+      ...(command.command === "move" && command.many ? {} : { nodeId: result.subject }),
     };
   };
 

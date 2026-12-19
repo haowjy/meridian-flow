@@ -120,9 +120,6 @@ describe("WorkOS first-connect MCP provisioning", () => {
               options.onBootstrap?.(userId);
               return true;
             },
-            async ensureDefaultBootstrap() {
-              return null;
-            },
           },
           ensureWritingPack() {},
         }),

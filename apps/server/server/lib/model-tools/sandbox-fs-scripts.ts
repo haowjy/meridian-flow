@@ -21,7 +21,7 @@ export type TrackedScanResult =
 export interface AfterExecScan {
   tracked: Map<string, TrackedScanResult>;
   untracked: { path: string; stat: StatEntry }[];
-  missingPackages: string[];
+  missingDirs: string[];
 }
 
 export type BulkReadResult =
@@ -205,7 +205,7 @@ process.stdout.write(JSON.stringify(out));
  * Post-exec scan inside `space/` against tracked keys passed as a JSON array on stdin:
  * 1. Explicitly `lstat`s every tracked path, even inside ignored folders or `.flowignore`.
  * 2. Walks `space/`, skipping ignored directories/patterns ONLY for untracked paths.
- * Outputs `{ tracked: Record<string, null | "other" | [size, mtimeNs, ino]>, untracked: [rel, size, mtimeNs, ino][], missingPackages: string[] }`.
+ * Outputs `{ tracked: Record<string, null | "other" | [size, mtimeNs, ino]>, untracked: [rel, size, mtimeNs, ino][], missingDirs: string[] }`.
  */
 const AFTER_EXEC_SCAN_SCRIPT = `
 const fs = require("node:fs");
@@ -253,16 +253,18 @@ for (const rel of trackedKeys) {
   }
 }
 
-const missingPackages = [];
-const packageDirs = new Set(trackedKeys.flatMap((rel) => {
-  const [agentRoot, packages, folder, file] = rel.split("/");
-  return agentRoot === ${JSON.stringify(AGENTS_ROOT)} && packages === "packages" && folder && file
-    ? [agentRoot + "/packages/" + folder]
-    : [];
-}));
-for (const pkg of packageDirs) {
-  try { fs.lstatSync(path.join(root, pkg)); }
-  catch (err) { if (err && err.code === "ENOENT") missingPackages.push(pkg); }
+const missingDirs = [];
+const trackedDirs = new Set();
+for (const rel of trackedKeys) {
+  const parts = rel.split("/");
+  for (let i = 1; i < parts.length; i++) trackedDirs.add(parts.slice(0, i).join("/"));
+}
+for (const dir of trackedDirs) {
+  try {
+    if (!fs.lstatSync(path.join(root, dir)).isDirectory()) missingDirs.push(dir);
+  } catch (err) {
+    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) missingDirs.push(dir);
+  }
 }
 const rules = loadFlowIgnore(root);
 const agentRoots = new Set(${JSON.stringify([AGENTS_ROOT, LEGACY_AGENTS_ROOT])});
@@ -298,7 +300,7 @@ function walk(dir, prefix) {
   }
 }
 walk(root, "");
-process.stdout.write(JSON.stringify({ tracked, untracked, missingPackages }));
+process.stdout.write(JSON.stringify({ tracked, untracked, missingDirs }));
 `.trim();
 
 /**
@@ -419,10 +421,10 @@ export async function scanAfterExec(
     stdin: JSON.stringify(trackedKeys),
     signal,
   });
-  const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[],"missingPackages":[]}') as {
+  const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[],"missingDirs":[]}') as {
     tracked: Record<string, null | "other" | [number, string, string]>;
     untracked: [string, number, string, string][];
-    missingPackages: string[];
+    missingDirs: string[];
   };
   const tracked = new Map<string, TrackedScanResult>();
   for (const [rel, value] of Object.entries(parsed.tracked)) {
@@ -441,7 +443,7 @@ export async function scanAfterExec(
     path,
     stat: { size, mtimeNs, ino },
   }));
-  return { tracked, untracked, missingPackages: parsed.missingPackages };
+  return { tracked, untracked, missingDirs: parsed.missingDirs };
 }
 
 export async function bulkReadSandboxFiles(

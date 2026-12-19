@@ -149,9 +149,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           bootstrapUserIds.push(userId);
           return true;
         },
-        async ensureDefaultBootstrap() {
-          throw new Error("Composition test must use only the auth readiness seam");
-        },
       } satisfies ProjectBootstrapRepository;
       const inputs = [
         {
