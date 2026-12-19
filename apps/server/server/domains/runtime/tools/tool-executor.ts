@@ -585,7 +585,14 @@ export function createToolExecutor(
       ...(attempted.instructionTargets ?? []),
     ];
     if (targets.length === 0) return res;
-    const attached = await ctx.folderInstructions.load(targets);
+    let attached: Awaited<
+      ReturnType<NonNullable<ToolExecutionContext["folderInstructions"]>["load"]>
+    >;
+    try {
+      attached = await ctx.folderInstructions.load(targets);
+    } catch {
+      return res;
+    }
     if (!attached.section && attached.seenIds.length === 0) return res;
     const evidence =
       attached.seenIds.length > 0
