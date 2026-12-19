@@ -106,6 +106,7 @@ export function createInMemoryCollabDomain(
       readMarkdownRoom: runtime.markdownDocuments.readRoom,
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
+      readLiveBlocks: runtime.markdownDocuments.readLiveBlocks,
       readWrittenText: runtime.markdownDocuments.readWrittenText,
       hasBufferedLiveWrites: () => false,
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,

@@ -21,7 +21,8 @@ function mergeStats(results: UseQueryResult<SpaceDocumentStatsResponse>[]): Stat
 
 /** Stats for every document Browse lists: the space's own files and the viewer's "Your files" mount. */
 export function useBrowseDocumentStats(projectId: string, enabled: boolean): Stats {
-  const { personalMount } = useSpaceMounts(projectId, { enabled });
+  const { personal } = useSpaceMounts(projectId, { enabled });
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const spaceIds = personalMount ? [projectId, personalMount.targetSpaceId] : [projectId];
   return useQueries({
     queries: spaceIds.map((spaceId) => ({

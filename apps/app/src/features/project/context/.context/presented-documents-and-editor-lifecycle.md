@@ -56,7 +56,9 @@ recents and retained sessions.
 
 The writer's own delete or draft-only Discard replaces main's removed entry
 through Recently opened or Browse files; a removal elsewhere keeps the address
-in its removed/Trash state ([Existence and Removal][existence]). Don't add an
+in its removed/Trash state ([Existence and Removal][existence]). A package
+deletion, a purge, or a detach of the Space holding the document leaves the
+project's trees with nothing to show, so main leaves it the same way. Don't add an
 attribution toast for a remote removal: the Trash view already shows who removed
 it and Restore, and a tab toast gave the writer nothing to act on while
 requiring an otherwise unused attribution record. A Discard of edits doesn't

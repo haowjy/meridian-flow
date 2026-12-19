@@ -8,6 +8,7 @@ import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useRecentDocuments } from "@/client/query/useRecentDocuments";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { type AccountRecentItem, readableRecentPath } from "@/client/recents";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
@@ -23,7 +24,7 @@ import { formatElapsed } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
-import { documentPlace } from "../context/context-schemes";
+import { documentPlace, mountLabel } from "../context/context-schemes";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
 import { type DragEntry, entryKey, LIVE_VIEW } from "../context/entry-drag/entry";
 import {
@@ -107,6 +108,7 @@ export function DocumentChoices({
   const { lanes } = useLiveTabs();
   const openTabs = lanes.document.tabs;
   const project = useProject(projectId);
+  const { resolveMount } = useSpaceMounts(projectId);
   const recent = useRecentDocuments(projectId);
   const deleteEntries = useDeleteContextEntries(projectId, "main", LIVE_VERSION);
   const now = useClock(60_000);
@@ -241,7 +243,11 @@ export function DocumentChoices({
                   detail:
                     document.kind === "new"
                       ? undefined
-                      : documentPlace(document.scheme, document.path),
+                      : documentPlace(
+                          document.scheme,
+                          document.path,
+                          mountLabel(document.mountAlias, resolveMount),
+                        ),
                   suffix: document.kind === "new" ? undefined : twinSuffix(document.path),
                 }),
               )}

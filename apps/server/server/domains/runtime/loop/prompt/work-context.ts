@@ -1,5 +1,5 @@
 import type { DraftId, WorkId } from "@meridian/contracts";
-import { formatAddress } from "@meridian/contracts/address";
+import { formatAddress, PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
@@ -41,6 +41,11 @@ export type ContextWorkDraft = Pick<
   WorkDraft,
   "id" | "number" | "name" | "pendingDocumentCount" | "pendingFolderCount"
 >;
+
+export interface SpaceInstructionEntry {
+  address: string;
+  content: string;
+}
 
 export function workspaceFingerprintFor(input: {
   workId: string;
@@ -125,6 +130,7 @@ export function renderWorkspaceText(input: {
   chatRef?: string;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
   connections?: readonly string[];
+  instructions?: readonly SpaceInstructionEntry[];
 }): string {
   const workScratch = input.current.handle
     ? dirAddress(
@@ -185,7 +191,16 @@ export function renderWorkspaceText(input: {
   const connectionsLine = input.connections?.length
     ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
     : undefined;
-  return [workSection, spacesSection, connectionsLine].filter(Boolean).join("\n\n");
+  const instructionsSection = [
+    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, then this Space's `AGENTS.md`; the later file wins where they disagree), as they stood when this section was sent. Later edits to these files are not resent: an edit you make yourself holds from the moment you make it.\n" +
+      'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit (add it without rewriting earlier text, create the file if missing, say so in one line): general style or habits (voice, words to avoid, how to talk to them) in `~/spaces/me/AGENTS.md` (if attached); Space specifics (characters, setting, conventions) in `AGENTS.md`. Skip one-off requests or guesses.',
+    ...(input.instructions?.length
+      ? input.instructions.map(({ address, content }) => `## ${address}\n${content}`)
+      : ["No `AGENTS.md` files yet (create `~/spaces/me/AGENTS.md` or `AGENTS.md` when needed)."]),
+  ].join("\n\n");
+  return [workSection, spacesSection, connectionsLine, instructionsSection]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function createWorkContextReader(deps: {
@@ -196,7 +211,11 @@ export function createWorkContextReader(deps: {
   listSpaceMounts?: (input: {
     spaceId: ProjectId;
     userId: UserId;
-  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit"; targetSpaceId: ProjectId }[]>;
+  readInstructions?: (input: {
+    spaceId: ProjectId;
+    personalSpaceId?: ProjectId;
+  }) => Promise<readonly SpaceInstructionEntry[]>;
 }): WorkContextReader {
   async function loadThreadAndWork(threadId: ThreadId, workBinding?: ThreadWorkBinding) {
     const thread = await deps.threads.findById(threadId);
@@ -211,11 +230,27 @@ export function createWorkContextReader(deps: {
     return { thread, work, current: { projectId: thread.projectId, execution } };
   }
 
+  async function loadAttachedSpaces(thread: { projectId: ProjectId; userId: UserId }) {
+    return (
+      (await deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? []
+    );
+  }
+
+  async function loadSpaces(thread: { projectId: ProjectId; userId: UserId }) {
+    const attachedSpaces = await loadAttachedSpaces(thread);
+    const instructions = await deps.readInstructions?.({
+      spaceId: thread.projectId,
+      personalSpaceId: attachedSpaces.find(({ alias }) => alias === PERSONAL_SPACE_ALIAS)
+        ?.targetSpaceId,
+    });
+    return { attachedSpaces, instructions };
+  }
+
   return {
     async readBinding(threadId, workBinding) {
       const { thread, work, current } = await loadThreadAndWork(threadId, workBinding);
       const [attachedSpaces, workDrafts] = await Promise.all([
-        deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId }) ?? [],
+        loadAttachedSpaces(thread),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
       const matchedDraft = current.execution.draftId
@@ -239,13 +274,11 @@ export function createWorkContextReader(deps: {
         loadThreadAndWork(input.threadId, input.workBinding),
         deps.topPrimaryChats.resolveTopPrimaryChat(input.threadId),
       ]);
-      const [root, attachedSpaces, workDrafts] = await Promise.all([
+      const [root, { attachedSpaces, instructions }, workDrafts] = await Promise.all([
         work.handle
           ? Promise.resolve(null)
           : deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
-        deps.listSpaceMounts
-          ? deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
-          : Promise.resolve([]),
+        loadSpaces(thread),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
       return renderWorkspaceText({
@@ -256,6 +289,7 @@ export function createWorkContextReader(deps: {
         chatRef: chat?.chatRef,
         attachedSpaces,
         connections: input.connections,
+        instructions,
       });
     },
   };

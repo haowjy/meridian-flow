@@ -45,7 +45,7 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
   const lanes = useMainTabs(accountId, projectId);
   const views = useDocumentViews(accountId, projectId);
   const recorded = lanes.document.tabs;
-  const trees = useProjectTrees(projectId);
+  const trees = useProjectTrees(projectId, { includeMounts: true });
   const project = useCallback(
     (document: OpenDocument) => currentTab(trees, document) ?? document,
     [trees],
@@ -54,8 +54,7 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
     () =>
       recorded.flatMap((tab): Lane<"document">["tabs"][number][] => {
         const { document } = tab;
-        if (document.kind === "new" || document.mountAlias || !isUnownedSource(document.scheme))
-          return [tab];
+        if (document.kind === "new" || !isUnownedSource(document.scheme)) return [tab];
         const current = currentTab(trees, document);
         if (current) return [{ ...tab, document: current }];
         return trees.isComplete && views[document.documentId]?.version !== "draft" ? [] : [tab];

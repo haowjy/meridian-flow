@@ -12,9 +12,16 @@ export const spaceMountSummarySchema = z.object({
   mode: spaceMountModeSchema,
   writable: z.boolean(),
 });
+export const personalMountSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("self") }),
+  z.object({ state: z.literal("attached"), mount: spaceMountSummarySchema }),
+  z.object({ state: z.literal("detached"), mount: spaceMountSummarySchema }),
+]);
+export type PersonalMount = z.infer<typeof personalMountSchema>;
+
 export const projectMountsResponseSchema = z.object({
   mounts: z.array(spaceMountSummarySchema),
-  personalMount: spaceMountSummarySchema.nullable(),
+  personal: personalMountSchema,
 });
 export type ProjectMountsResponse = z.infer<typeof projectMountsResponseSchema>;
 export type SpaceMountSummary = z.infer<typeof spaceMountSummarySchema>;
@@ -56,6 +63,16 @@ export const updateSpaceMountSchema = z
 
 export type UpdateSpaceMountInput = z.infer<typeof updateSpaceMountSchema>;
 
+export const updatePersonalMountSchema = z.object({
+  detached: z.boolean(),
+});
+
+export type UpdatePersonalMountInput = z.infer<typeof updatePersonalMountSchema>;
+
 export function apiProjectMountsPath(projectId: string): string {
   return `${apiProjectPath(projectId)}/mounts`;
+}
+
+export function apiPersonalMountPath(projectId: string): string {
+  return `${apiProjectMountsPath(projectId)}/personal`;
 }

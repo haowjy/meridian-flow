@@ -30,9 +30,10 @@ export type TrashEntry = {
 
 export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
   const accountId = useAccountId();
-  const { personalMount, isLoading: mountsLoading } = useSpaceMounts(projectId, {
+  const { personal: personalState, isLoading: mountsLoading } = useSpaceMounts(projectId, {
     enabled: Boolean(projectId),
   });
+  const personalMount = personalState?.state === "attached" ? personalState.mount : null;
   const project = useTreeList(projectId ? { kind: "project", projectId } : null);
   const personal = useTreeList(
     personalMount ? { kind: "project", projectId: personalMount.targetSpaceId } : null,
