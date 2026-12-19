@@ -1,5 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
+import { systemUpdate } from "./system-update.js";
 
 export interface LoadedSpaceInstruction {
   documentId: DocumentId;
@@ -39,8 +40,9 @@ export interface SpaceInstructionsReader {
 const FOLDER_INSTRUCTIONS_HEADER =
   "Folder instructions loaded on access (more specific scope wins where instructions disagree; later edits are not resent):";
 
-const WRAPPED_FOLDER_INSTRUCTIONS_PREFIX = `<system_update>\n${FOLDER_INSTRUCTIONS_HEADER}`;
-const WRAPPED_SYSTEM_UPDATE_SUFFIX = "\n</system_update>";
+const [WRAPPED_SYSTEM_UPDATE_PREFIX = "", WRAPPED_SYSTEM_UPDATE_SUFFIX = ""] =
+  systemUpdate("\0").split("\0");
+const WRAPPED_FOLDER_INSTRUCTIONS_PREFIX = `${WRAPPED_SYSTEM_UPDATE_PREFIX}${FOLDER_INSTRUCTIONS_HEADER}`;
 
 export function formatFolderInstructionsSection(
   instructions: readonly LoadedSpaceInstruction[],
