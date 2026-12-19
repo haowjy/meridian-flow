@@ -59,7 +59,6 @@ import {
   completeQuestions,
   completeUploadStep,
   entriesToOnboardingAnswers,
-  initialWelcomeState,
   isUnderwayEntries,
   readWelcomeDraft,
   reopenUploadStep,
@@ -76,15 +75,19 @@ export function WelcomeView() {
   const threadActions = useThreadActions();
   const importCoordinator = useImportCoordinator();
 
-  const [state, setState] = useState<WelcomeDraftState>(initialWelcomeState);
-  const [restoredComposerDraft, setRestoredComposerDraft] = useState<{
-    seq: number;
-    draft: {
-      doc: ReturnType<typeof plainComposerDoc>;
-      revision: number;
-      selection: { anchor: number; head: number };
-    };
-  } | null>(null);
+  const [state, setState] = useState<WelcomeDraftState>(() => readWelcomeDraft(accountId));
+  const [restoredComposerDraft] = useState(() =>
+    state.ideaText
+      ? {
+          seq: 1,
+          draft: {
+            doc: plainComposerDoc(state.ideaText),
+            revision: 0,
+            selection: { anchor: 1, head: 1 },
+          },
+        }
+      : null,
+  );
   const [stagedUploads, setStagedUploads] = useState<readonly StagedUploadItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -92,21 +95,6 @@ export function WelcomeView() {
   useEffect(() => {
     preloadProjectWorkspace();
   }, []);
-
-  useEffect(() => {
-    const restored = readWelcomeDraft(accountId);
-    setState(restored);
-    if (restored.ideaText) {
-      setRestoredComposerDraft({
-        seq: 1,
-        draft: {
-          doc: plainComposerDoc(restored.ideaText),
-          revision: 0,
-          selection: { anchor: 1, head: 1 },
-        },
-      });
-    }
-  }, [accountId]);
 
   const updateState = useCallback(
     (updater: (current: WelcomeDraftState) => WelcomeDraftState) => {
