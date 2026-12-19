@@ -146,7 +146,10 @@ export const onboardingAnswersSchema = z.object({
   kindOfWork: z.string().nullish(),
   stage: z.string().nullish(),
   workingStyle: z.string().nullish(),
-  helpWanted: z.array(z.string()).nullish(),
+  helpWanted: z.preprocess(
+    (value) => (typeof value === "string" ? [value] : value),
+    z.array(z.string()).nullish(),
+  ),
 }) satisfies z.ZodType<Partial<Record<OnboardingQuestionId, unknown>>>;
 export type OnboardingAnswers = z.infer<typeof onboardingAnswersSchema>;
 

@@ -33,9 +33,9 @@ export function createInMemoryUserRepository(): UserRepository {
     async markOnboarded(userId: UserId, at = now()): Promise<string> {
       const row = [...rowsByExternalId.values()].find((candidate) => candidate.id === userId);
       if (!row) throw new Error(`User ${userId} not found while marking onboarded`);
-      row.onboardedAt = at;
+      row.onboardedAt ??= at;
       row.updatedAt = at;
-      return at;
+      return row.onboardedAt;
     },
     async clearOnboarded(identifier: string): Promise<{ userId: UserId; email: string } | null> {
       const trimmed = identifier.trim();

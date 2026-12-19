@@ -93,6 +93,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
           },
         }),
       resolveWorkOsUser: options.resolveWorkOsUser,
+      completeOnboarding: () => Promise.reject(new Error("not used")),
       projects: {} as FlowMcpServerDeps["projects"],
       spaceSlugs: {} as FlowMcpServerDeps["spaceSlugs"],
       workRepo: {} as FlowMcpServerDeps["workRepo"],

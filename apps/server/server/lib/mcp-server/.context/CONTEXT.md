@@ -64,7 +64,7 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `connectedAppFixedArgs`, and
   `description` overrides; `mcp.chatRefArgs` arguments also take the cross-Space chat ID form) and two static
   sentences of server `instructions` (Flow is a cowriting workspace for fiction; call `space(command:
-  "open")` first, then pass `chat` on every call): one `space` tool (`command: "list" | "open"`) plus
+  "open")` first, then pass `chat` on every call): one `space` tool (`command: "list" | "open" | "create"`) plus
   the offered tools with a single required `chat` argument injected on each schema (stripped before
   `toolExecutor.executeTool`, along with any legacy `space` key, because strict Zod schemas reject
   unknown keys).
@@ -186,6 +186,21 @@ Paths and Meridian Markdown sections, and the No Agent chat's own instructions o
   connected apps get `skill` (a read) and `read`/`ls` of `skills://` for that chat.
 - Each open composes for its own chat, so opening a second Space returns that Space's guide.
 - Runner turns (`fmcp1`) never call `space open`; their model already has Flow's system prompt.
+
+## A new writer who starts in their own app
+
+The browser welcome and a connected app onboard through one service, `completeOnboarding`
+(`domains/projects/complete-onboarding.ts`), so a writer who connects Claude before ever opening
+Flow ends up with the same Space and the same AGENTS.md files.
+
+- `space open` with no `space`, for a writer whose `onboarded_at` is still null, succeeds with the
+  welcome questions (`ONBOARDING_QUESTIONS`) and no chat: a refusal would make the client retry or
+  give up, and Flow's own `ask_user` card isn't available to the client. The client asks in its own
+  reply. Naming a Space still opens it, so an invited writer can work before onboarding.
+- `space create` runs the onboarding service, then returns exactly what `open` returns for the new
+  Space. An onboarded writer gets the same path: About me in `~/spaces/me/AGENTS.md` is written only
+  by the first onboarding, and `markOnboarded` keeps the first date, so a later create only adds a
+  Space.
 
 ## Connected-app chats as spawn parents
 

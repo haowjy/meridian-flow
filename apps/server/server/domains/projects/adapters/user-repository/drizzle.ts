@@ -39,7 +39,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
     async markOnboarded(userId: UserId, at = new Date().toISOString()): Promise<string> {
       const [updated] = await currentDrizzleDb(db)
         .update(users)
-        .set({ onboardedAt: at, updatedAt: at })
+        .set({ onboardedAt: sql`coalesce(${users.onboardedAt}, ${at})`, updatedAt: at })
         .where(eq(users.id, userId))
         .returning({ onboardedAt: users.onboardedAt });
       if (!updated?.onboardedAt) {

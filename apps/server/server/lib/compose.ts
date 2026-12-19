@@ -400,7 +400,9 @@ export type AppServices = {
   projectRepo: ProjectRepository;
   spaceSlugs: SpaceSlugs;
   createProject(input: CreateProjectWithTemplateInput): Promise<Project>;
-  completeOnboarding(input: CompleteOnboardingInput): Promise<CompleteOnboardingResult>;
+  completeOnboarding(
+    input: CompleteOnboardingInput,
+  ): Promise<CompleteOnboardingResult & { slug: string | null }>;
   ensurePersonalSpace(userId: UserId): Promise<{ id: ProjectId; name: string }>;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
@@ -1650,7 +1652,21 @@ export async function createProductionApp(input: {
     agentCatalog,
     eventSink,
   });
+  const completeOnboardingWithSlug = async (input: CompleteOnboardingInput) => {
+    const completed = await completeOnboarding(
+      { db, users, documents: documentSync, treeLists, createProject: createSeededProject },
+      input,
+    );
+    const slug = await spaceSlugs.issue(completed.project.id);
+    telemetrySink.capture({
+      distinctId: input.userId,
+      event: "space_created",
+      properties: { template: completed.template },
+    });
+    return { ...completed, slug };
+  };
   const flowMcp = createFlowMcpServer({
+    completeOnboarding: completeOnboardingWithSlug,
     tokens: flowMcpTokens,
     users,
     provisionUser,
@@ -1827,17 +1843,7 @@ export async function createProductionApp(input: {
     projectRepo,
     spaceSlugs,
     createProject: createSeededProject,
-    completeOnboarding: (input) =>
-      completeOnboarding(
-        {
-          db,
-          users,
-          documents: documentSync,
-          treeLists,
-          createProject: createSeededProject,
-        },
-        input,
-      ),
+    completeOnboarding: completeOnboardingWithSlug,
     ensurePersonalSpace: async (userId) => {
       const space = await ensurePersonalSpace(db, userId);
       return { id: space.id as ProjectId, name: space.name };

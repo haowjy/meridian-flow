@@ -122,7 +122,7 @@ export function appendSpaceOnboardingSection(
 
 export type CompleteOnboardingDeps = {
   db: Database;
-  users: Pick<UserRepository, "markOnboarded">;
+  users: Pick<UserRepository, "findOnboardedAt" | "markOnboarded">;
   documents: Pick<
     MarkdownDocumentStore,
     "readAsMarkdown" | "writeDocument" | "seedFromMarkdown" | "bindStatic"
@@ -257,7 +257,8 @@ export async function completeOnboarding(
         );
       }
 
-      if (aboutMe) {
+      const alreadyOnboarded = (await deps.users.findOnboardedAt(input.userId)) !== null;
+      if (aboutMe && !alreadyOnboarded) {
         await upsertRootAgentsMd(deps, personalSpaceId, (existing) =>
           upsertAboutMeSection(existing ?? "", aboutMe),
         );
