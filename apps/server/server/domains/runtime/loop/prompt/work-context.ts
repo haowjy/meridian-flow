@@ -1,5 +1,5 @@
 import type { DraftId, WorkId } from "@meridian/contracts";
-import { formatAddress } from "@meridian/contracts/address";
+import { formatAddress, PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
@@ -199,7 +199,7 @@ export function renderWorkspaceText(input: {
     ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
     : undefined;
   const instructionsSection = [
-    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, attached Spaces `~/spaces/<alias>/AGENTS.md`, then this Space's `AGENTS.md`; later files win where they disagree). Only the latest workspace update's Instructions apply: an instruction missing from it no longer holds.\n" +
+    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, then this Space's `AGENTS.md`; the later file wins where they disagree). Only the latest workspace update's Instructions apply: an instruction missing from it no longer holds.\n" +
       'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit (add it without rewriting earlier text, create the file if missing, say so in one line): general style or habits (voice, words to avoid, how to talk to them) in `~/spaces/me/AGENTS.md` (if attached); Space specifics (characters, setting, conventions) in `AGENTS.md`. Skip one-off requests or guesses.',
     ...(input.instructions?.length
       ? input.instructions.map(({ address, content }) => `## ${address}\n${content}`)
@@ -221,7 +221,7 @@ export function createWorkContextReader(deps: {
   }) => Promise<readonly { alias: string; mode: "read" | "edit"; targetSpaceId: ProjectId }[]>;
   readInstructions?: (input: {
     spaceId: ProjectId;
-    mounts: readonly { alias: string; targetSpaceId: ProjectId }[];
+    personalSpaceId?: ProjectId;
   }) => Promise<readonly SpaceInstructionEntry[]>;
 }): WorkContextReader {
   async function loadThreadAndWork(threadId: ThreadId, workBinding?: ThreadWorkBinding) {
@@ -242,7 +242,8 @@ export function createWorkContextReader(deps: {
       (await deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [];
     const instructions = await deps.readInstructions?.({
       spaceId: thread.projectId,
-      mounts: attachedSpaces,
+      personalSpaceId: attachedSpaces.find(({ alias }) => alias === PERSONAL_SPACE_ALIAS)
+        ?.targetSpaceId,
     });
     return { attachedSpaces, instructions };
   }

@@ -92,8 +92,9 @@ bind every tool in the response, including a spawn and hosted Claude MCP calls.
 Target changes do not move scratch pad files or rebake the prompt: a refresh takes
 effect on the next reply. Workspace details (Work, goal, status, write target,
 scratch pad and upload paths, attached Spaces, connections, and Live root `AGENTS.md`
-instructions from Personal Space unless detached, attached Spaces, and the current Space,
-each capped at `READ_TOKEN_LIMIT` on a paragraph boundary) are not in the
+instructions from Personal Space unless detached and from the current Space,
+each capped at `READ_TOKEN_LIMIT` on a paragraph boundary; an attached Space's
+`AGENTS.md` is not loaded up front, because it was written for chats in that Space) are not in the
 static system prompt, so `system` and `tools` stay byte-identical across chats of
 one Agent on every provider. Instead, the rendered workspace block
 (`renderWorkspaceText`) carries the active write-target and archived-Work rules

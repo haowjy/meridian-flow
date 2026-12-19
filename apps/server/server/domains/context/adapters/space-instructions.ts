@@ -72,26 +72,17 @@ export function createSpaceInstructionsReader(deps: {
 }) {
   return async function readSpaceInstructions(input: {
     spaceId: ProjectId;
-    mounts: readonly { alias: string; targetSpaceId: ProjectId }[];
+    personalSpaceId?: ProjectId;
   }): Promise<readonly LoadedSpaceInstruction[]> {
-    const personal = input.mounts.find((mount) => mount.alias === PERSONAL_SPACE_ALIAS);
-    const attached = input.mounts
-      .filter((mount) => mount.alias !== PERSONAL_SPACE_ALIAS)
-      .sort((a, b) => a.alias.localeCompare(b.alias));
-
     const targets: { spaceId: ProjectId; address: string }[] = [
-      ...(personal
+      ...(input.personalSpaceId
         ? [
             {
-              spaceId: personal.targetSpaceId,
+              spaceId: input.personalSpaceId,
               address: `~/spaces/${PERSONAL_SPACE_ALIAS}/${AGENTS_MD_PATH}`,
             },
           ]
         : []),
-      ...attached.map((mount) => ({
-        spaceId: mount.targetSpaceId,
-        address: `~/spaces/${mount.alias}/${AGENTS_MD_PATH}`,
-      })),
       { spaceId: input.spaceId, address: AGENTS_MD_PATH },
     ];
 
