@@ -47,7 +47,6 @@ export const Route = createFileRoute("/_authenticated/spaces/$space")({
         recordSpaceKey(record, project);
         projectId = project.id;
       }
-      recordSpaceKey(record, { id: projectId, slug: null }, key);
       const current = record.slugs.get(projectId);
       if (current && current !== key) throw redirectToSpaceKey(location, current);
       if (user && (await awaitPendingProjectCreation(user.userId, projectId)))
@@ -107,14 +106,13 @@ function ResolvedProjectRoute({
   loaderData: ReturnType<typeof Route.useLoaderData>;
 }) {
   const { user } = AuthenticatedRoute.useLoaderData();
-  const spaceParam = Route.useParams().space;
   const record = useSpaceKeyRecord();
   const creation = useProjectCreationState(projectId);
   const project = useProject(projectId, loaderData.project ?? creation.project);
   const currentSlug = project?.slug ?? null;
   useEffect(() => {
-    recordSpaceKey(record, { id: projectId, slug: currentSlug }, spaceParam);
-  }, [record, projectId, currentSlug, spaceParam]);
+    recordSpaceKey(record, { id: projectId, slug: currentSlug });
+  }, [record, projectId, currentSlug]);
   useSettleConfirmedCreation(projectId, loaderData.data !== null, currentSlug !== null);
   useCanonicalSpaceKey(projectId, currentSlug);
   if (!project || (!loaderData.data && creation.status === "none")) return <PendingProject />;

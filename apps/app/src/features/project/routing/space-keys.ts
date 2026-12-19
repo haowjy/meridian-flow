@@ -3,9 +3,10 @@ import { type AnyRouter, redirect, useRouter, useRouterState } from "@tanstack/r
 import { useMemo } from "react";
 
 /**
- * The keys this router has seen name each Space. An entry can go stale after a rename or takeover,
- * in which case the loader redirects to the Space's current slug. Lives in router context, one per
- * router, never in a module: server rendering serves many writers from one process.
+ * The current slugs this router knows for each Space, replacing a Space's entry whenever its slug
+ * changes so an old or taken-over slug always resolves through the server. Lives in router
+ * context, one per router, never in a module: server rendering serves many writers from one
+ * process.
  */
 export type SpaceKeyRecord = { ids: Map<string, string>; slugs: Map<string, string> };
 
@@ -13,16 +14,23 @@ export function createSpaceKeyRecord(): SpaceKeyRecord {
   return { ids: new Map(), slugs: new Map() };
 }
 
-/** Records that `key` names the Space, and the Space's current slug when it has one. */
+/** Records a Space's current slug, dropping any previous slug entry for that Space. */
 export function recordSpaceKey(
   record: SpaceKeyRecord,
   space: { id: string; slug: string | null },
-  key?: string,
 ): void {
-  if (key) record.ids.set(key.toLowerCase(), space.id);
   if (!space.slug) return;
-  record.ids.set(space.slug, space.id);
-  record.slugs.set(space.id, space.slug);
+  const slug = space.slug.toLowerCase();
+  const previousSlug = record.slugs.get(space.id);
+  if (previousSlug && previousSlug !== slug && record.ids.get(previousSlug) === space.id) {
+    record.ids.delete(previousSlug);
+  }
+  const previousHolder = record.ids.get(slug);
+  if (previousHolder && previousHolder !== space.id && record.slugs.get(previousHolder) === slug) {
+    record.slugs.delete(previousHolder);
+  }
+  record.ids.set(slug, space.id);
+  record.slugs.set(space.id, slug);
 }
 
 /**

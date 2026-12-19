@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
       });
       return {
         status: "done",
-        project: projectDto({ ...created, slug: await app.spaceSlugs.issue(created) }),
+        project: projectDto({ ...created, slug: await app.spaceSlugs.issue(created.id) }),
       };
     },
     () => undefined,

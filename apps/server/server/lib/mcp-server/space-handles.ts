@@ -74,9 +74,10 @@ export async function findChatByHandle(
 }
 
 function formatSpacesList(
-  spaces: ReadonlyArray<{ slug: string; name: string; role: string }>,
+  spaces: ReadonlyArray<{ slug: string | null; name: string; role: string }>,
 ): string {
   return spaces
+    .filter((space): space is { slug: string; name: string; role: string } => space.slug !== null)
     .map((space) => `- ${space.name} (slug: ${space.slug}, role: ${space.role})`)
     .join("\n");
 }
@@ -260,7 +261,9 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
             type: "text",
             text: JSON.stringify(
               {
-                spaces: slugged.map(({ slug, name, role }) => ({ slug, name, role })),
+                spaces: slugged.flatMap(({ slug, name, role }) =>
+                  slug ? [{ slug, name, role }] : [],
+                ),
               },
               null,
               2,
@@ -322,8 +325,15 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         throw error;
       }
       if (!thread.ref) throw new Error(`Connected-app chat ${thread.id} has no ref`);
+      const [slugged] = await deps.spaceSlugs.withSlugs([resolvedSpace.project]);
+      if (!slugged?.slug) {
+        return {
+          content: [{ type: "text", text: `Space "${resolvedSpace.project.name}" not found.` }],
+          isError: true,
+        };
+      }
       const chat = await deps.outsideHandles.record({
-        slug: await deps.spaceSlugs.issue(resolvedSpace.project),
+        slug: slugged.slug,
         ref: thread.ref,
         threadId: thread.id,
       });

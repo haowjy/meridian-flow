@@ -88,7 +88,7 @@ export function createDrizzleProjectRepository(
             });
           }
           await deps.ensureNoWork(row.id);
-          await issueSpaceSlug(tx, { id: row.id, name: row.name });
+          await issueSpaceSlug(tx, row.id);
           return mapProject(row);
         },
       );
@@ -167,7 +167,7 @@ export function createDrizzleProjectRepository(
           .where(eq(projects.id, id))
           .returning();
         if (!row) throw new Error(`Project not found: ${id}`);
-        await issueSpaceSlug(currentDrizzleDb(db), { id: row.id, name: row.name });
+        await issueSpaceSlug(currentDrizzleDb(db), row.id);
         return mapProject(row);
       };
       const scope = { label: "project.rename", writeKeys: { projects: [id] } };
@@ -212,7 +212,7 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
-          await issueSpaceSlug(currentDrizzleDb(db), { id: row.id, name: row.name });
+          await issueSpaceSlug(currentDrizzleDb(db), row.id);
           return mapProject(row);
         },
       );

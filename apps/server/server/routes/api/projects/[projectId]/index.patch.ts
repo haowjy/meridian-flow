@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
       const renamed = await projectRepo.rename(project.id, title);
       return {
         status: "done",
-        project: projectDto({ ...renamed, slug: await app.spaceSlugs.issue(renamed) }),
+        project: projectDto({ ...renamed, slug: await app.spaceSlugs.issue(renamed.id) }),
       };
     },
     () => undefined,

@@ -22,7 +22,7 @@ are separate from [address admission](editor-document-lifecycle.md). See also
 `/spaces/<key>/…` takes the Space's UUID, its current slug, or an old slug that no other Space has
 taken over; inside the app the Space
 is always its UUID. The `$space` loader resolves the key (the router's
-[key record](../routing/space-keys.ts), else `GET /api/projects/<key>`) and redirects to the
+[key record](../routing/space-keys.ts), which keeps current slugs only, else `GET /api/projects/<key>`) and redirects to the
 current slug before loading anything else; anything that needs "the Space in the URL" reads the
 loader's `projectId`, never the param (`useRouteProjectId`). The codec prints the shown Space with
 the URL's own key, so every href compared against the address bar agrees until the one canonical

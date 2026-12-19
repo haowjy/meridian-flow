@@ -15,7 +15,7 @@ import * as schema from "@meridian/database/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createNoopEventSink } from "../../domains/observability/index.js";
-import { createWork } from "../../domains/projects/index.js";
+import { createDrizzleSpaceSlugs, createWork } from "../../domains/projects/index.js";
 import type { InternalThreadRepositories } from "../../domains/threads/index.js";
 import {
   DOCUMENT_RUNTIME_RESET_TABLES,
@@ -409,7 +409,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       'Missing chat. Call space(command: "open") first to open a Space and get its chat ID (e.g. "ashen-vale/c14"), then pass it in the `chat` argument.',
     );
 
-    const slug = await app.spaceSlugs.issue({ id: projectId, name: "Novel Space" });
+    const slug = await app.spaceSlugs.issue(projectId);
 
     // Malformed and retired chat IDs return teaching error
     for (const badChat of [
@@ -580,13 +580,11 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // renaming back before takeover reuses the Space's own row.
     const renamedTitle = uniqueTitle("Ember Vale");
     await app.projectRepo.rename(spaceA.id as ProjectId, renamedTitle);
-    expect(await app.spaceSlugs.issue({ id: spaceA.id as ProjectId, name: renamedTitle })).toBe(
-      slugOf(renamedTitle),
-    );
+    expect(await app.spaceSlugs.issue(spaceA.id as ProjectId)).toBe(slugOf(renamedTitle));
     expect((await chatIn(userId, slugA)).chat).toBe(`${slugOf(renamedTitle)}/c2`);
     expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).toContain("OnlyInA");
     await app.projectRepo.rename(spaceA.id as ProjectId, titleA);
-    expect(await app.spaceSlugs.issue({ id: spaceA.id as ProjectId, name: titleA })).toBe(slugA);
+    expect(await app.spaceSlugs.issue(spaceA.id as ProjectId)).toBe(slugA);
 
     // Rename A away again, then let another Space take over A's old slug:
     // - the slug now resolves to the new holder;
@@ -594,9 +592,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     // - the new holder's c1 gets the `~2` twin handle so handles never collide.
     await app.projectRepo.rename(spaceA.id as ProjectId, renamedTitle);
     const spaceTakeover = await app.projectRepo.create({ userId, title: titleA });
-    expect(await app.spaceSlugs.issue({ id: spaceTakeover.id as ProjectId, name: titleA })).toBe(
-      slugA,
-    );
+    expect(await app.spaceSlugs.issue(spaceTakeover.id as ProjectId)).toBe(slugA);
     const openTakeover = await chatIn(userId, slugA);
     expect(openTakeover.chat).toBe(`${slugA}~2/c1`);
     expect(
@@ -636,7 +632,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       (await callMcpTool(app, userId, "space", { command: "open", space: slugB })).text,
     ).toMatch(/^Space ".*" not found/);
     const spaceB2 = await app.projectRepo.create({ userId, title: titleB });
-    expect(await app.spaceSlugs.issue({ id: spaceB2.id as ProjectId, name: titleB })).toBe(slugB);
+    expect(await app.spaceSlugs.issue(spaceB2.id as ProjectId)).toBe(slugB);
     expect((await callMcpTool(app, userId, "ls", { chat: openB.chat })).text).toBe(
       UNKNOWN_CHAT_ERROR,
     );
@@ -647,9 +643,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const titleC = uniqueTitle("Tome");
     const slugC = slugOf(titleC);
     const tome2 = await app.projectRepo.create({ userId, title: `${titleC} 2` });
-    expect(await app.spaceSlugs.issue({ id: tome2.id as ProjectId, name: tome2.name })).toBe(
-      `${slugC}-2`,
-    );
+    expect(await app.spaceSlugs.issue(tome2.id as ProjectId)).toBe(`${slugC}-2`);
     const rawTomeIds = [
       randomUUID() as ProjectId,
       randomUUID() as ProjectId,
@@ -659,7 +653,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       await db.insert(schema.projects).values({ id, userId, name: titleC });
     }
     const concurrent = await Promise.all(
-      [...rawTomeIds, ...rawTomeIds].map((id) => app.spaceSlugs.issue({ id, name: titleC })),
+      [...rawTomeIds, ...rawTomeIds].map((id) => app.spaceSlugs.issue(id)),
     );
     expect(concurrent.slice(0, 3)).toEqual(concurrent.slice(3));
     expect([...concurrent.slice(0, 3)].sort()).toEqual([slugC, `${slugC}-3`, `${slugC}-4`]);
@@ -673,13 +667,14 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       await db.insert(schema.users).values(conformanceUserValues(id, `ext-${id}`));
     const title = uniqueTitle("Shared Vale");
     const space = await app.projectRepo.create({ userId: ownerId, title });
-    const slug = await app.spaceSlugs.issue({ id: space.id as ProjectId, name: title });
+    const slug = await app.spaceSlugs.issue(space.id as ProjectId);
+    expect(slug).not.toBeNull();
     await db.insert(schema.spaceMembers).values([
       { spaceId: space.id, userId: memberId, role: "edit" },
       { spaceId: space.id, userId: viewerId, role: "read" },
     ]);
 
-    const opened = await callMcpTool(app, memberId, "space", { command: "open", space: slug });
+    const opened = await callMcpTool(app, memberId, "space", { command: "open", space: slug! });
     const { chat } = JSON.parse(opened.first) as { chat: string };
     expect(chat).toBe(`${slug}/c1`);
     expect((await callMcpTool(app, memberId, "ls", { chat })).isError).toBe(false);
@@ -691,7 +686,10 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
         UNKNOWN_CHAT_ERROR,
       );
 
-    const viewerOpen = await callMcpTool(app, viewerId, "space", { command: "open", space: slug });
+    const viewerOpen = await callMcpTool(app, viewerId, "space", {
+      command: "open",
+      space: slug!,
+    });
     expect(viewerOpen.text).toBe("You need edit access to this Space to run MCP tools in it.");
 
     await db
@@ -701,7 +699,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       );
     expect((await callMcpTool(app, memberId, "ls", { chat })).text).toBe(UNKNOWN_CHAT_ERROR);
     expect(
-      (await callMcpTool(app, memberId, "space", { command: "open", space: slug })).text,
+      (await callMcpTool(app, memberId, "space", { command: "open", space: slug! })).text,
     ).toMatch(/not found|do not have any/);
 
     // A long run of numbered titles (`Book 2`..`Book 21`) jumps straight past the block in one
@@ -709,22 +707,137 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const bookTitle = uniqueTitle("Book");
     const bookSlug = bookTitle.toLowerCase().replaceAll(" ", "-");
     const firstBook = await app.projectRepo.create({ userId: ownerId, title: bookTitle });
-    expect(await app.spaceSlugs.issue({ id: firstBook.id as ProjectId, name: bookTitle })).toBe(
-      bookSlug,
-    );
+    expect(await app.spaceSlugs.issue(firstBook.id as ProjectId)).toBe(bookSlug);
     for (let n = 2; n <= 21; n++) {
       const numbered = await app.projectRepo.create({
         userId: ownerId,
         title: `${bookTitle} ${n}`,
       });
-      expect(
-        await app.spaceSlugs.issue({ id: numbered.id as ProjectId, name: numbered.name }),
-      ).toBe(`${bookSlug}-${n}`);
+      expect(await app.spaceSlugs.issue(numbered.id as ProjectId)).toBe(`${bookSlug}-${n}`);
     }
     const secondBook = await app.projectRepo.create({ userId: ownerId, title: bookTitle });
-    expect(await app.spaceSlugs.issue({ id: secondBook.id as ProjectId, name: bookTitle })).toBe(
-      `${bookSlug}-22`,
-    );
+    expect(await app.spaceSlugs.issue(secondBook.id as ProjectId)).toBe(`${bookSlug}-22`);
+
+    // Stale reader after a rename must not revive the old slug or let another Space take the
+    // renamed Space's real slug.
+    const staleAlphaTitle = uniqueTitle("Stale Alpha");
+    const staleBetaTitle = uniqueTitle("Stale Beta");
+    const staleBetaSlug = staleBetaTitle.toLowerCase().replaceAll(" ", "-");
+    const renamedSpace = await app.projectRepo.create({ userId: ownerId, title: staleAlphaTitle });
+    const preRenameSnapshot = { id: renamedSpace.id as ProjectId, name: staleAlphaTitle };
+    await app.projectRepo.rename(renamedSpace.id as ProjectId, staleBetaTitle);
+    const [afterRenameRead] = await app.spaceSlugs.withSlugs([preRenameSnapshot]);
+    expect(afterRenameRead?.slug).toBe(staleBetaSlug);
+    const betaClaimant = await app.projectRepo.create({ userId: ownerId, title: staleBetaTitle });
+    const [betaClaimantSlugged] = await app.spaceSlugs.withSlugs([
+      { id: betaClaimant.id as ProjectId, name: staleBetaTitle },
+    ]);
+    expect(betaClaimantSlugged?.slug).toBe(`${staleBetaSlug}-2`);
+
+    // Stale reader after a delete must not revive the deleted Space's slug.
+    const staleDelTitle = uniqueTitle("Stale Deleted");
+    const staleDelSlug = staleDelTitle.toLowerCase().replaceAll(" ", "-");
+    const deletedSpace = await app.projectRepo.create({ userId: ownerId, title: staleDelTitle });
+    const preDeleteSnapshot = { id: deletedSpace.id as ProjectId, name: staleDelTitle };
+    await app.projectRepo.softDelete(deletedSpace.id as ProjectId);
+    const [afterDeleteRead] = await app.spaceSlugs.withSlugs([preDeleteSnapshot]);
+    expect(afterDeleteRead?.slug).toBeNull();
+    const afterDeleteClaimant = await app.projectRepo.create({
+      userId: ownerId,
+      title: staleDelTitle,
+    });
+    const [afterDeleteClaimantSlugged] = await app.spaceSlugs.withSlugs([
+      { id: afterDeleteClaimant.id as ProjectId, name: staleDelTitle },
+    ]);
+    expect(afterDeleteClaimantSlugged?.slug).toBe(staleDelSlug);
+
+    // Two paused first reads of one Space must serialize and agree on a single slug.
+    const pausedTitle = uniqueTitle("Paused Alpha");
+    const pausedBase = pausedTitle.toLowerCase().replaceAll(" ", "-");
+    await app.projectRepo.create({ userId: ownerId, title: pausedTitle });
+    await app.projectRepo.create({ userId: ownerId, title: pausedTitle });
+    const unsluggedId = randomUUID() as ProjectId;
+    await db
+      .insert(schema.projects)
+      .values({ id: unsluggedId, userId: ownerId, name: pausedTitle });
+    let markPaused!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      markPaused = resolve;
+    });
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let intercepted = false;
+    const pausingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return (cb: (tx: unknown) => Promise<unknown>, ...rest: unknown[]) =>
+          (
+            target.transaction as (
+              fn: (tx: unknown) => Promise<unknown>,
+              ...a: unknown[]
+            ) => Promise<unknown>
+          )(
+            (tx) => {
+              if (intercepted) return cb(tx);
+              intercepted = true;
+              let pausedOwnLookup = false;
+              const wrappedTx = new Proxy(tx as object, {
+                get(txTarget, txProp, txReceiver) {
+                  if (txProp !== "select") return Reflect.get(txTarget, txProp, txReceiver);
+                  return (...selectArgs: unknown[]) => {
+                    const builder = (
+                      txTarget as { select: (...a: unknown[]) => { from: (t: unknown) => unknown } }
+                    ).select(...selectArgs);
+                    const origFrom = builder.from.bind(builder);
+                    builder.from = (table: unknown) => {
+                      const query = origFrom(table);
+                      if (table !== schema.slugs || pausedOwnLookup) return query;
+                      pausedOwnLookup = true;
+                      return new Proxy(query as object, {
+                        get(qTarget, qProp, qReceiver) {
+                          if (qProp === "then") {
+                            return (
+                              onFulfilled?: (v: unknown) => unknown,
+                              onRejected?: (e: unknown) => unknown,
+                            ) =>
+                              Promise.resolve(qTarget)
+                                .then(async (rows) => {
+                                  markPaused();
+                                  await gate;
+                                  return rows;
+                                })
+                                .then(onFulfilled, onRejected);
+                          }
+                          return Reflect.get(qTarget, qProp, qReceiver);
+                        },
+                      });
+                    };
+                    return builder;
+                  };
+                },
+              });
+              return cb(wrappedTx);
+            },
+            ...rest,
+          );
+      },
+    });
+    const pausingSlugs = createDrizzleSpaceSlugs(pausingDb);
+    const firstRead = pausingSlugs.withSlugs([{ id: unsluggedId, name: pausedTitle }]);
+    await paused;
+    const secondRead = app.spaceSlugs.withSlugs([{ id: unsluggedId, name: pausedTitle }]);
+    await Promise.race([secondRead, new Promise<void>((resolve) => setTimeout(resolve, 100))]);
+    releaseFirst();
+    const [[firstResult], [secondResult]] = await Promise.all([firstRead, secondRead]);
+    expect(firstResult?.slug).toBe(`${pausedBase}-3`);
+    expect(secondResult?.slug).toBe(`${pausedBase}-3`);
+    const issuedRows = await db
+      .select({ slug: schema.slugs.slug, current: schema.slugs.current })
+      .from(schema.slugs)
+      .where(eq(schema.slugs.target, unsluggedId));
+    expect(issuedRows).toEqual([{ slug: `${pausedBase}-3`, current: true }]);
   });
 
   it("4. soft-deleting a chat rejects its handle, allows opening a new chat, and Trash restore re-enables the old handle", async () => {

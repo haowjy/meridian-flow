@@ -11,8 +11,8 @@ const SCOPE = "space";
 
 export function createDrizzleSpaceSlugs(db: Database): SpaceSlugs {
   return {
-    issue(space) {
-      return issueSpaceSlug(currentDrizzleDb(db), space);
+    issue(spaceId) {
+      return issueSpaceSlug(currentDrizzleDb(db), spaceId);
     },
     release(spaceId) {
       return releaseSpaceSlug(currentDrizzleDb(db), spaceId);
@@ -41,7 +41,7 @@ export function createDrizzleSpaceSlugs(db: Database): SpaceSlugs {
       for (const space of spaces) {
         slugged.push({
           ...space,
-          slug: current.get(space.id) ?? (await issueSpaceSlug(currentDrizzleDb(db), space)),
+          slug: current.get(space.id) ?? (await issueSpaceSlug(currentDrizzleDb(db), space.id)),
         });
       }
       return slugged;

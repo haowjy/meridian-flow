@@ -38,7 +38,7 @@ export async function createPersonalSpace(tx: DrizzleDb, userId: UserId) {
     .returning(identity);
   if (created) {
     await insertNoWork(tx, created.id, userId);
-    await issueSpaceSlug(tx, created);
+    await issueSpaceSlug(tx, created.id);
   }
   return created;
 }

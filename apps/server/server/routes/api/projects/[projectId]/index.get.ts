@@ -13,5 +13,6 @@ export default defineEventHandler(async (event) => {
   const projectId = (await app.spaceSlugs.resolve(key)) ?? key;
 
   const project = await requireSpaceRole({ projects: projectRepo }, projectId, userId, "read");
-  return serializeTransport(projectDto({ ...project, slug: await app.spaceSlugs.issue(project) }));
+  const [slugged] = await app.spaceSlugs.withSlugs([project]);
+  return serializeTransport(projectDto(slugged ?? { ...project, slug: null }));
 });
