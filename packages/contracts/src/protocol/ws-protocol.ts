@@ -155,6 +155,7 @@ const messageProvenanceSchema: z.ZodType<import("../threads/index.js").MessagePr
     z.object({
       kind: z.literal("agent"),
       threadId: z.string().min(1),
+      sender: z.object({ ref: z.string().nullable(), title: z.string().nullable() }).optional(),
       notify: z.object({ turnId: z.string().min(1), toolCallId: z.string().min(1) }).optional(),
     }),
     z.object({

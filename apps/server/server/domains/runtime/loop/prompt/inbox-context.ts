@@ -1,3 +1,4 @@
+import { formatHandleLabel } from "@meridian/contracts/handles";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, BlockUpsertedRow, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
@@ -299,6 +300,51 @@ export function inboxMessageText(message: InboxMessage): string {
       return message.body.parts.map((part) => part.text).join("\n\n");
     case "ask_resolved":
       return "";
+  }
+}
+
+export function clientDeliveryText(
+  batch: readonly InboxMessage[],
+  notices: readonly Notice[],
+): string {
+  const sections = batch
+    .filter((message) => message.intent === "message")
+    .map((message) => `${senderLine(message)}\n${inboxMessageText(message)}`);
+  const noticeText = formatNotices([
+    ...notices,
+    ...batch.filter((message) => message.intent === "notice").map(inboxMessageNotice),
+  ]).trim();
+  if (noticeText) sections.push(noticeText);
+  return sections.join("\n\n");
+}
+
+function senderLine(message: InboxMessage): string {
+  switch (message.provenance.kind) {
+    case "child":
+      return `From ${inboxSender(message)}:`;
+    case "system":
+      return `Update from ${inboxSender(message)}:`;
+    default:
+      return `Message from ${inboxSender(message)}:`;
+  }
+}
+
+/** Who an inbox item is from, as a connected app's model reads it. */
+export function inboxSender(message: InboxMessage): string {
+  const provenance = message.provenance;
+  switch (provenance.kind) {
+    case "writer":
+      return "the writer";
+    case "agent": {
+      const ref = provenance.sender?.ref;
+      const title = provenance.sender?.title?.trim();
+      if (!ref) return title || "another chat";
+      return formatHandleLabel(ref, title);
+    }
+    case "child":
+      return `subagent ${formatHandleLabel(provenance.handle, provenance.agentName)}`;
+    case "system":
+      return provenance.source;
   }
 }
 

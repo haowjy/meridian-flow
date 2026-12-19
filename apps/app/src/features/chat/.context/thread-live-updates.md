@@ -18,7 +18,7 @@ run lifecycle events (`RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, `meridian.usag
 refetching the full snapshot: `meridian.usage` carries both the settled `ModelResponse`
 (upserted onto the turn's `responses`) and running `threadUsage` totals, every
 non-assistant turn (user, handoff seed, compaction, system, write-target
-divider) arrives as `meridian.turn.created`, and cancelled autocompactions emit
+divider) and a connected app's tool-call turn arrive as `meridian.turn.created`, and cancelled autocompactions emit
 `RUN_FINISHED` / `RUN_ERROR`. Snapshot refetches are only for replay gaps.
 Missing targets request history, not synthetic turns.
 

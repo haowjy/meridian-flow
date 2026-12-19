@@ -4,7 +4,7 @@ import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type { AttachSpaceMountInput, UpdateSpaceMountInput } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { projects, spaceMembers, spaceMounts } from "@meridian/database/schema";
+import { projects, slugs, spaceMembers, spaceMounts } from "@meridian/database/schema";
 import { LIVE, ROOT, userActor } from "@meridian/project-tree";
 import { and, eq, isNull } from "drizzle-orm";
 import {
@@ -13,6 +13,7 @@ import {
   runInDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
 import { findPersonalSpace } from "../../shared/personal-space.js";
+import { slugify } from "../../shared/slugify.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { FileAccessChanges } from "../file-policy/index.js";
 import { accessibleSpace, projectSpaceMounts, type TreeListStore } from "../tree/index.js";
@@ -76,14 +77,25 @@ export function createSpaceMounts(
           accessibleSpace(db, scope.userId, input.targetSpaceId),
         ]);
         if (!space || !target || target.isPersonal) return null;
+        let mountAlias: string;
+        if (input.alias !== undefined) {
+          mountAlias = settleAlias(input.alias);
+        } else {
+          const [currentSlug] = await currentDrizzleDb(db)
+            .select({ slug: slugs.slug })
+            .from(slugs)
+            .where(
+              and(eq(slugs.scope, "space"), eq(slugs.target, target.id), eq(slugs.current, true)),
+            );
+          mountAlias = currentSlug ? settleAlias(currentSlug.slug) : defaultAlias(target.name);
+        }
         const { result: nodeId } = await tree.submit({
           lists: [{ kind: "project", projectId: scope.spaceId }],
           make: ([{ writer }]) =>
             writer.create(LIVE, userActor(scope.userId), {
               node: randomUUID(),
               parent: ROOT,
-              name:
-                input.alias === undefined ? defaultAlias(target.name) : settleAlias(input.alias),
+              name: mountAlias,
               kind: "mount",
             }).node as DocumentId,
         });
@@ -138,14 +150,7 @@ export function createSpaceMounts(
 }
 
 function defaultAlias(name: string): string {
-  const alias =
-    name
-      .normalize("NFKD")
-      .toLowerCase()
-      .replace(/\p{Mark}/gu, "")
-      .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "space";
-  return settleAlias(alias);
+  return settleAlias(slugify(name, { maxLength: 40, fallback: "space" }));
 }
 
 function settleAlias(alias: string): string {

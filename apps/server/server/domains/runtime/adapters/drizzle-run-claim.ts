@@ -90,9 +90,17 @@ export function createDrizzleRunClaim(
       .from(schema.threadRunLeases);
 
   return {
-    hold,
     async withExclusiveThread(threadId, operation) {
       const claim = await hold(threadId);
+      if (!claim) return null;
+      try {
+        return await operation();
+      } finally {
+        await claim.release();
+      }
+    },
+    async withExclusiveExternalTurn(turnId, operation) {
+      const claim = await lock.tryAcquire(`meridian:mcp-turn:${turnId}`);
       if (!claim) return null;
       try {
         return await operation();
@@ -265,8 +273,36 @@ export function createDrizzleRunClaim(
           and(eq(leases.threadId, sender.threadId), eq(leases.executionId, sender.executionId)),
         )
         .limit(1);
-      if (!lease || lease.cancelRequested) return "sender_stopped";
-      return lease.fenced ? "receiver_stopped" : null;
+      if (lease) {
+        if (lease.cancelRequested) return "sender_stopped";
+        return lease.fenced ? "receiver_stopped" : null;
+      }
+      // An MCP call holds no lease: its pending external turn stands in for one, started at the
+      // turn's database time, and Trash of its chat fences it through the chat's own wake fence.
+      const turns = schema.turns;
+      const [external] = await db_()
+        .select({
+          senderFenced: sql<boolean>`EXISTS (SELECT 1 FROM ${schema.threads} AS sender
+            WHERE sender.id = ${turns.threadId}
+              AND sender.wake_fence_at > ${turns.createdAt})`,
+          fenced: receiver
+            ? sql<boolean>`EXISTS (SELECT 1 FROM ${schema.threads} AS receiver
+                WHERE receiver.id = ${receiver}
+                  AND receiver.wake_fence_at > ${turns.createdAt})`
+            : sql<boolean>`FALSE`,
+        })
+        .from(turns)
+        .where(
+          and(
+            sql`${turns.id}::text = ${sender.executionId}`,
+            eq(turns.threadId, sender.threadId),
+            eq(turns.runnerKind, "mcp"),
+            eq(turns.status, "pending"),
+          ),
+        )
+        .limit(1);
+      if (!external || external.senderFenced) return "sender_stopped";
+      return external.fenced ? "receiver_stopped" : null;
     },
 
     async cancelExecution(threadId, turnId) {

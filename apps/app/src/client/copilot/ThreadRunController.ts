@@ -249,7 +249,9 @@ export class ThreadRunController {
     result: { userTurnId: string; runStateVersion: string | null },
   ): void {
     if (this.disposed || this.accountSignal.aborted) return;
-    if (!isBusy(this.actions.runState(threadId))) this.actions.pruneStaleAssistantTurns(threadId);
+    // Only a Flow reply streams, so this asks as Flow; a connected-app chat has no tail to prune.
+    if (!isBusy(this.actions.runState(threadId), "flow"))
+      this.actions.pruneStaleAssistantTurns(threadId);
     if (result.runStateVersion !== null)
       this.actions.dispatchRunState(threadId, {
         type: "intent",

@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { waitingWriterMessages } from "@meridian/thread-client";
+import { type ChatRunner, waitingWriterMessages } from "@meridian/thread-client";
 import { useCallback, useRef } from "react";
 import { announce } from "@/client/announcements";
 import { useRunState, useThreadAsks } from "@/client/stores";
@@ -10,13 +10,17 @@ export type QueueControls = {
   cancelQueue: () => void;
 };
 
-export function useQueueControls(input: { threadId: string; handBack: ChatHandBack }) {
-  const { threadId, handBack } = input;
+export function useQueueControls(input: {
+  threadId: string;
+  runner: ChatRunner;
+  handBack: ChatHandBack;
+}) {
+  const { threadId, runner, handBack } = input;
   const { operation } = handBack;
   const view = useRunState(threadId);
   const asks = useThreadAsks(threadId);
-  const latest = useRef({ view, asks });
-  latest.current = { view, asks };
+  const latest = useRef({ view, asks, runner });
+  latest.current = { view, asks, runner };
 
   const press = useCallback(
     (ids: readonly string[]) => {
@@ -33,9 +37,11 @@ export function useQueueControls(input: { threadId: string; handBack: ChatHandBa
   const cancelQueue = useCallback(
     () =>
       press(
-        waitingWriterMessages(latest.current.view, latest.current.asks.byId.values()).map(
-          (item) => item.id,
-        ),
+        waitingWriterMessages(
+          latest.current.view,
+          latest.current.asks.byId.values(),
+          latest.current.runner,
+        ).map((item) => item.id),
       ),
     [press],
   );

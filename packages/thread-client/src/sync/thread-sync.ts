@@ -192,12 +192,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           }
           if (event.type === EventType.CUSTOM && event.name === TURN_CREATED_EVENT) {
             const created = readTurnCreated(event.value);
-            if (
-              created &&
-              created.turn.role !== "assistant" &&
-              created.turn.threadId === threadId &&
-              parseSeq(seq) !== null
-            ) {
+            if (created && created.turn.threadId === threadId && parseSeq(seq) !== null) {
               flush();
               state.set(receiveTurn(state.get(), created.turn));
               delivered(seq);

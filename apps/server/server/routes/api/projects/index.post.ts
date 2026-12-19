@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
         description: body.description ?? null,
         template: body.template,
       });
+      const slug = await app.spaceSlugs.issue(created.id);
       app.telemetrySink.capture({
         distinctId: userId,
         event: "space_created",
@@ -43,7 +44,7 @@ export default defineEventHandler(async (event) => {
       });
       return {
         status: "done",
-        project: projectDto(created),
+        project: projectDto({ ...created, slug }),
       };
     },
     () => undefined,

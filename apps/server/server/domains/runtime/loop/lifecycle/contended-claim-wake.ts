@@ -17,22 +17,6 @@ export function wakeOnContendedRelease(
 
   return {
     ...claim,
-    async hold(threadId) {
-      const claimed = await claim.hold(threadId);
-      if (!claimed) {
-        turnedAway(threadId);
-        return null;
-      }
-      const entry = { contended: false };
-      held.set(threadId, entry);
-      return {
-        async release() {
-          await claimed.release();
-          released(threadId, entry);
-        },
-        onLost: (listener) => claimed.onLost(listener),
-      };
-    },
     async withExclusiveThread(threadId, operation) {
       let entry: { contended: boolean } | undefined;
       try {

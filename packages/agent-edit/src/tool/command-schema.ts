@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { splitDocumentFile } from "../document-address.js";
-import { parseEditHandle } from "../ports/write-ordinals.js";
+import { editHandle, parseEditHandle } from "../ports/write-ordinals.js";
 import type { DocumentViewDescriptions } from "../view/document-view.js";
 
 const BLOCK_SELECTOR_JSON_SCHEMA = {
@@ -29,6 +29,7 @@ const readFields = (description?: DocumentViewDescriptions) => ({
   before: z
     .string()
     .refine((value) => parseEditHandle(value) !== undefined, EDIT_HANDLE_MESSAGE)
+    .transform((value) => editHandle(parseEditHandle(value) as number))
     .optional()
     .describe("With `edits` only: list edits older than this handle."),
   in: blockSelector(description?.readIn ?? "").optional(),
@@ -41,7 +42,8 @@ const readFields = (description?: DocumentViewDescriptions) => ({
 
 const WRITE_HANDLE = z
   .string()
-  .refine((value) => parseEditHandle(value) !== undefined, EDIT_HANDLE_MESSAGE);
+  .refine((value) => parseEditHandle(value) !== undefined, EDIT_HANDLE_MESSAGE)
+  .transform((value) => editHandle(parseEditHandle(value) as number));
 const INVERSE_COUNT = z
   .int()
   .min(1)

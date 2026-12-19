@@ -102,6 +102,7 @@ import {
   createDrizzleCallStore,
   createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
+  createDrizzleEventSubscriptionStore,
   createMcpConnections,
   createTokenCipher,
   type McpConnections,
@@ -153,6 +154,7 @@ import {
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
   createDrizzleSpaceSharing,
+  createDrizzleSpaceSlugs,
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createProject,
@@ -160,6 +162,7 @@ import {
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
+  type SpaceSlugs,
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
@@ -335,6 +338,10 @@ import {
   sessionKey,
 } from "./mcp-client.js";
 import {
+  type ConnectedAppEvents,
+  createConnectedAppEvents,
+} from "./mcp-server/events/connected-app-events.js";
+import {
   createFlowMcpServer,
   type FlowMcpServer,
   resolveFlowMcpOAuthConfig,
@@ -388,6 +395,7 @@ export type AppServices = {
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
   projectRepo: ProjectRepository;
+  spaceSlugs: SpaceSlugs;
   createProject(input: CreateProjectWithTemplateInput): Promise<Project>;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
@@ -455,6 +463,7 @@ export type AppServices = {
   recovery: {
     scanWakes(): Promise<number>;
     repairOrphans(): Promise<number>;
+    ringConnectedApps(): Promise<number>;
     publishReports(): Promise<number>;
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
@@ -531,6 +540,7 @@ export async function createProductionApp(input: {
 }): Promise<{
   app: AppServices;
   listenForFileAccessChanges: PgFileAccessChanges["listen"];
+  listenForConnectedAppInbox: ConnectedAppEvents["listen"];
   listenForTreeChanges: PgTreeListStore["listen"];
   fixtures: {
     rawRunClaim: Pick<RunClaim, "startExecution" | "release">;
@@ -682,6 +692,7 @@ export async function createProductionApp(input: {
     hints: projectHints,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
+  const spaceSlugs = createDrizzleSpaceSlugs(db);
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
   const posthogApiKey = environment.FLOW_POSTHOG_API_KEY?.trim();
@@ -1213,8 +1224,28 @@ export async function createProductionApp(input: {
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
+  const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
+  const connectedAppEvents = createConnectedAppEvents({
+    db,
+    store: createDrizzleEventSubscriptionStore({
+      db,
+      cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "mcp-event-webhooks:v1")),
+    }),
+    connectedApps,
+    threads: threadRepos.threads,
+    spaceSlugs,
+    selectPending: (threadId) => delivery.selectPending(threadId),
+    eventSink,
+    track: (work, name) => void backgroundTasks.track(work, name),
+    allowLoopbackCallbacks: devAuthUser !== null,
+  });
   const inboxWaker = createInboxWaker(
-    { threads: threadRepos.threads, runner: { startDrain: (id) => runner.startDrain(id) } },
+    {
+      threads: threadRepos.threads,
+      runner: { startDrain: (id) => runner.startDrain(id) },
+      clientWaker: connectedAppEvents.clientWaker,
+    },
     eventSink,
   );
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
@@ -1469,37 +1500,6 @@ export async function createProductionApp(input: {
     objects: objectStore,
     eventSink,
   });
-  const devAuthUser = resolveDevAuthUser(environment);
-  const connectedApps = createDrizzleConnectedAppStore({ db });
-  const flowMcp = createFlowMcpServer({
-    tokens: flowMcpTokens,
-    users,
-    provisionUser,
-    resolveWorkOsUser: resolveWorkOsUserById,
-    projects: projectRepo,
-    workRepo,
-    threadRepos,
-    blocks: threadRepos.blocks,
-    documentEvidence: documentSync.modelEvidence(),
-    workContext,
-    notices,
-    agentRevisions,
-    agentCatalog,
-    toolRegistry,
-    toolExecutor,
-    mediaResolver,
-    delivery,
-    eventSink,
-    connectedApps,
-    oauth: resolveFlowMcpOAuthConfig(environment),
-    devAuth: devAuthUser
-      ? {
-          enabled: true,
-          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
-          defaultExternalUserId: devAuthUser.externalId,
-        }
-      : { enabled: false },
-  });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
@@ -1574,6 +1574,7 @@ export async function createProductionApp(input: {
       return page.count;
     },
     repairOrphans: () => orphanRepair.sweep(WAKE_SWEEP_LIMIT),
+    ringConnectedApps: () => connectedAppEvents.sweep(),
     publishReports: () => reportPublisher.sweep(WAKE_SWEEP_LIMIT),
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => documentTrash.purge(),
@@ -1649,6 +1650,38 @@ export async function createProductionApp(input: {
     agentRevisions,
     agentCatalog,
     eventSink,
+  });
+  const flowMcp = createFlowMcpServer({
+    tokens: flowMcpTokens,
+    users,
+    provisionUser,
+    resolveWorkOsUser: resolveWorkOsUserById,
+    projects: projectRepo,
+    spaceSlugs,
+    workRepo,
+    threadRepos,
+    blocks: threadRepos.blocks,
+    documentEvidence: documentSync.modelEvidence(),
+    workContext,
+    agentRevisions,
+    agentCatalog,
+    toolRegistry,
+    toolExecutor,
+    mediaResolver,
+    delivery,
+    childRunCoordinator,
+    providerCredentials,
+    eventSink,
+    connectedApps,
+    events: connectedAppEvents,
+    oauth: resolveFlowMcpOAuthConfig(environment),
+    devAuth: devAuthUser
+      ? {
+          enabled: true,
+          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
+          defaultExternalUserId: devAuthUser.externalId,
+        }
+      : { enabled: false },
   });
   const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
     backgroundTasks,
@@ -1793,6 +1826,7 @@ export async function createProductionApp(input: {
     documentLinks,
     linkScopes,
     projectRepo,
+    spaceSlugs,
     createProject: createSeededProject,
     spaceSharing: createDrizzleSpaceSharing({
       db,
@@ -1877,6 +1911,7 @@ export async function createProductionApp(input: {
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
+        async () => connectedAppEvents.closeStreams(),
       ]);
       const producersSettled = producersClosed.catch(() => {});
       await settleCleanups([
@@ -1921,6 +1956,7 @@ export async function createProductionApp(input: {
   return {
     app,
     listenForFileAccessChanges: fileAccessChanges.listen,
+    listenForConnectedAppInbox: connectedAppEvents.listen,
     listenForTreeChanges: treeLists.listen,
     fixtures: {
       rawRunClaim,

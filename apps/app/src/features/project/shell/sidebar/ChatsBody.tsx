@@ -444,7 +444,7 @@ type RowChat = {
   title: string | null;
   workId?: string | null;
   work?: { id: string } | null;
-  isLocalChangeLog?: boolean;
+  connectedAppLabel?: string;
   visibility?: ThreadVisibility;
   userId?: string;
   chatState?: ChatState;
@@ -531,7 +531,17 @@ const ChatRow = memo(function ChatRow({
             icon={pinned ? Pin : undefined}
             title={title}
             detail={chat.match ? <MatchSnippet {...chat.match} /> : undefined}
-            meta={chat.isLocalChangeLog ? <Trans>Local</Trans> : undefined}
+            meta={
+              chat.connectedAppLabel &&
+              chat.connectedAppLabel.trim().toLocaleLowerCase() !==
+                title.trim().toLocaleLowerCase() ? (
+                chat.connectedAppLabel === "Connected app" ? (
+                  <Trans>Connected app</Trans>
+                ) : (
+                  chat.connectedAppLabel
+                )
+              ) : undefined
+            }
             controlProps={
               chatState.state === "needs_you"
                 ? { title: needsYouLabel(chatState.reason) }

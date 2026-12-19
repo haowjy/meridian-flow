@@ -1,5 +1,7 @@
 export { durableControls } from "./durable-controls";
 export {
+  type ChatRunner,
+  chatRunnerOf,
   type FailedStop,
   failedStopIsMoot,
   handBackCandidates,
@@ -9,6 +11,7 @@ export {
   isBusy,
   isOwed,
   isUsageBlocked,
+  messagesFromOthers,
   type StopStatus,
   sendNowRequest,
   stopRequest,

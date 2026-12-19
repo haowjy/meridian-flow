@@ -74,19 +74,34 @@ const ROUTE_WORD_SEGMENT = /^[a-z][a-z0-9_-]{0,31}$/;
 const ADDRESS_ROOTS = new Set(["spaces", "p"]);
 
 /**
- * Reduces a path to its route shape. Page addresses carry the writer's document paths after the
- * Space id, and invite and signed-upload routes carry secret tokens, so only ids and short
- * lowercase route words survive.
+ * Reduces a path to its route shape. Page addresses carry the writer's Space slug and document
+ * paths after `/spaces/` or `/p/`, `/api/projects/<slug>` can carry a Space slug, and invite and
+ * signed-upload routes carry secret tokens, so only ids and short lowercase route words survive.
  */
 function redactPath(pathname: string): string {
   const out: string[] = [];
   const segments = pathname.split("/");
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i] as string;
-    if (i > 0 && ADDRESS_ROOTS.has(segments[i - 1] as string) && UUID_SEGMENT.test(segment)) {
-      out.push(segment);
+    if (
+      i > 0 &&
+      ADDRESS_ROOTS.has(segments[i - 1] as string) &&
+      segment !== "" &&
+      segment !== "new"
+    ) {
+      out.push(UUID_SEGMENT.test(segment) ? segment : ":param");
       if (i + 1 < segments.length) out.push(":path");
       break;
+    }
+    if (
+      i > 1 &&
+      segments[i - 2] === "api" &&
+      segments[i - 1] === "projects" &&
+      segment !== "" &&
+      !UUID_SEGMENT.test(segment)
+    ) {
+      out.push(":param");
+      continue;
     }
     out.push(
       segment === "" || UUID_SEGMENT.test(segment) || ROUTE_WORD_SEGMENT.test(segment)

@@ -32,6 +32,7 @@ function useContinueDestination(spaces: readonly ProjectListItem[]): Destination
   );
   return useMemo(() => {
     const byId = new Map(spaces.map((space) => [space.id, space]));
+    const keys = { keyOf: (id: string) => byId.get(id)?.slug ?? id };
     let document: Destination | null = null;
     for (const item of recents.items) {
       const space = byId.get(item.projectId);
@@ -41,10 +42,13 @@ function useContinueDestination(spaces: readonly ProjectListItem[]): Destination
         space,
         place: item.name,
         at: item.openedAt,
-        href: projectAddressHref({
-          projectId: space.id,
-          destination: { ...item.address, path },
-        }),
+        href: projectAddressHref(
+          {
+            projectId: space.id,
+            destination: { ...item.address, path },
+          },
+          keys,
+        ),
       };
     }
     const active = spaces.reduce<ProjectListItem | null>(
@@ -61,7 +65,7 @@ function useContinueDestination(spaces: readonly ProjectListItem[]): Destination
       space: active,
       place: null,
       at: active.lastActivityAt,
-      href: projectAddressHref({ projectId: active.id, destination: { kind: "chat-home" } }),
+      href: projectAddressHref({ projectId: active.id, destination: { kind: "chat-home" } }, keys),
     };
   }, [recents.items, spaces]);
 }

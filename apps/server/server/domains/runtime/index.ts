@@ -91,17 +91,19 @@ export {
   createRunSessions,
   type TurnRunner,
 } from "./loop/lifecycle/run-session.js";
-export type {
-  ModelMaker,
-  ResolveClaudeModelEndpoint,
-  TurnRoute,
+export {
+  adoptTurnPayer,
+  type ModelMaker,
+  type ResolveClaudeModelEndpoint,
+  type TurnRoute,
+  withTurnPayer,
 } from "./loop/lifecycle/runner-selection.js";
 export { sweepWakes } from "./loop/lifecycle/sweep-wakes.js";
 export * from "./loop/permissions/index.js";
 export type {
+  ClientWaker,
   ContextPart,
   ExecutionId,
-  HeldRunClaim,
   InboxMessage,
   InboxReader,
   InboxWaker,
@@ -125,7 +127,7 @@ export {
   type PrefixCacheStateRequest,
   type PrefixCacheStateServiceDeps,
 } from "./loop/prefix-cache-state.js";
-export { formatNotices } from "./loop/prompt/context-builder.js";
+export { inboxSender } from "./loop/prompt/inbox-context.js";
 export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/prompt/media-context.js";
 export { linkExpirySeconds } from "./loop/prompt/media-link-window.js";
 export type { ReferenceReader } from "./loop/prompt/reference-context.js";
@@ -135,6 +137,7 @@ export {
   SKILLS_URI_ROOT,
   type SkillFilesDeps,
 } from "./loop/prompt/skill-files.js";
+export { composeConnectedAppGuide } from "./loop/prompt/turn-context-assembly.js";
 export {
   type CurrentWorkBinding,
   createWorkContextReader,
@@ -224,5 +227,7 @@ export {
 export { createLineageCancellation } from "./spawn/lineage-cancellation.js";
 export { createOrphanReportRepair } from "./spawn/orphan-report-repair.js";
 export { createReportPublisher, type ReportPublisher } from "./spawn/report-publisher.js";
+export { spawnCapabilities } from "./spawn/spawn-capabilities.js";
+export type { SpawnTranscript } from "./spawn/spawn-transcript.js";
 export { createConversationSummarizer } from "./summary/conversation-summarizer.js";
 export * from "./tools/index.js";

@@ -15,6 +15,7 @@ import {
 import { PhoneSheet } from "@/components/ui/phone-shell";
 import { Progress } from "@/components/ui/progress";
 import { projectAddressHref } from "@/features/project/routing/project-address";
+import { useSpaceKeys } from "@/features/project/routing/space-keys";
 import { cn } from "@/lib/utils";
 import { type PickKind, useOptionalImports } from "./ImportProvider";
 import type { TrackedImport } from "./import-coordinator";
@@ -43,6 +44,7 @@ function ImportCard({
   const folder = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const keys = useSpaceKeys();
   const scheme = importScheme(summary);
   const { tree } = useProjectTreeView(summary.projectId, scheme, {});
   if (!coordinator) return null;
@@ -74,12 +76,15 @@ function ImportCard({
       .map((entry) => tree?.findDocument(entry.documentId))
       .find(Boolean);
     void navigate({
-      to: projectAddressHref({
-        projectId: summary.projectId,
-        destination: file
-          ? { kind: "document", scheme, path: file.path.replace(/^\/+/, "") }
-          : { kind: "editor" },
-      }),
+      to: projectAddressHref(
+        {
+          projectId: summary.projectId,
+          destination: file
+            ? { kind: "document", scheme, path: file.path.replace(/^\/+/, "") }
+            : { kind: "editor" },
+        },
+        keys,
+      ),
     });
     onClose();
   };

@@ -1,6 +1,12 @@
 import { I18nProvider } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from "@tanstack/react-router";
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useMatches,
+} from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { AuthKitProvider, getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import type { ReactNode } from "react";
@@ -10,6 +16,7 @@ import { installReleaseWatch } from "@/client/release/release";
 import { AnnouncementRegion } from "@/components/app/AnnouncementRegion";
 import { LINK_CHIP_ICON_CSS } from "@/components/app/link-chip/family-icons";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { SpaceKeyRecord } from "@/features/project/routing/space-keys";
 import { trackInputModality } from "@/lib/focus-follow";
 import {
   activateLocale,
@@ -26,7 +33,7 @@ import { createUiThemeBootScript } from "@/lib/ui-theme";
 import { PERSISTENT_SHELL_OPTIONS } from "@/router-shell";
 import globalCssUrl from "@/styles/globals.css?url";
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{ spaceKeys: SpaceKeyRecord }>()({
   ...PERSISTENT_SHELL_OPTIONS,
   head: () => ({
     meta: [

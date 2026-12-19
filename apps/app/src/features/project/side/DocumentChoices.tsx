@@ -37,6 +37,7 @@ import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestion
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { ProjectMenuFolder } from "../context/use-project-menu-source";
 import { projectAddressHref } from "../routing/project-address";
+import { type SpaceKeys, useSpaceKeys } from "../routing/space-keys";
 import {
   BrowseColumnBar,
   BrowseColumnButton,
@@ -60,18 +61,25 @@ const NONE: readonly EntryAction[] = [];
 type RecentSort = ColumnSort<"opened" | "name">;
 const DEFAULT_RECENT_SORT: RecentSort = { by: "opened", dir: "desc" };
 
-function recentDocumentHref(item: AccountRecentItem, projectId: string | undefined): string | null {
+function recentDocumentHref(
+  item: AccountRecentItem,
+  projectId: string | undefined,
+  keys: SpaceKeys,
+): string | null {
   if (!projectId || item.address.kind !== "document") return null;
   const path = readableRecentPath(item.address.path);
   if (!path) return null;
-  return projectAddressHref({
-    projectId,
-    destination: {
-      kind: "document",
-      scheme: item.address.scheme,
-      path,
+  return projectAddressHref(
+    {
+      projectId,
+      destination: {
+        kind: "document",
+        scheme: item.address.scheme,
+        path,
+      },
     },
-  });
+    keys,
+  );
 }
 
 export function DocumentChoices({
@@ -495,7 +503,8 @@ function RecentChoiceRow({
   onChoose: (documentId: string) => void;
   onDelete: (entries: readonly DragEntry[]) => void;
 }) {
-  const href = linkable ? recentDocumentHref(item, projectId) : null;
+  const keys = useSpaceKeys();
+  const href = linkable ? recentDocumentHref(item, projectId, keys) : null;
   const address = item.address.kind === "document" ? item.address : null;
   const entry = useMemo<DragEntry>(
     () => ({
