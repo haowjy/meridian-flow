@@ -1,11 +1,17 @@
 import type { AgentCatalog, AgentCatalogItem, AgentSelection } from "@meridian/contracts/agents";
+import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import { CONNECTED_APP_METADATA_KEY, NO_OVERRIDES, type Thread } from "@meridian/contracts/threads";
 import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
+import type { OutsideHandles } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
-import type { ProjectRepository, WorkRepository } from "../../domains/projects/index.js";
+import type {
+  ProjectRepository,
+  SpaceSlugs,
+  WorkRepository,
+} from "../../domains/projects/index.js";
 import {
   composeConnectedAppGuide,
   type ToolRegistry,
@@ -15,12 +21,10 @@ import type { ThreadRepositories, ThreadRepository } from "../../domains/threads
 import { createThreadForProject } from "../thread-creation.js";
 import { CONNECTED_APP_MCP_POLICY, mcpToolList } from "./tool-list.js";
 
-const HEX_PREFIX_PATTERN = /^[0-9a-f]{4,32}$/;
-
 export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   name: "space",
   description:
-    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "chat-1482"). Call space(command: "open") before using other Space tools; it also returns the guide for working in that Space. Open each Space you work in: every open gives that Space its own chat handle.',
+    'List your Meridian Flow Spaces or open one to get a chat ID (e.g. "ashen-vale/c14"). Call space(command: "open") before using other Space tools; it also returns the guide for working in that Space. Open each Space you work in: every open gives that Space its own chat.',
   inputSchema: {
     type: "object",
     properties: {
@@ -31,7 +35,8 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
       },
       space: {
         type: "string",
-        description: 'Space ID or exact name for "open" (optional if you only have one Space).',
+        description:
+          'For "open": the Space\'s slug (as space(command: "list") shows it), ID, or exact name (optional if you only have one Space).',
       },
       title: {
         type: "string",
@@ -49,60 +54,36 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   },
 };
 
-function compactSpaceId(id: string): string {
-  return id.replace(/-/g, "").toLowerCase();
-}
-
-const CHAT_HANDLE_PATTERN = /^@?chat-0*(\d+)$/i;
-
 /**
- * Normalizes a chat handle as the model typed it (`Chat-1482` → `chat-1482`), or null when it isn't
- * one. Only `chat-<n>` is a handle: the retired `<space prefix>:cN` form never parses, so no address
- * issued before handles came from one sequence can reach a chat.
- */
-export function parseChatHandle(value: string): string | null {
-  const match = CHAT_HANDLE_PATTERN.exec(value.trim());
-  return match ? `chat-${match[1]}` : null;
-}
-
-/**
- * The chat a handle was issued for, while `userId` may still read it. Tool calls and every Events
- * send go through this one rule.
+ * The connected-app chat a recorded outside handle names, while `userId` may still read it.
+ * Tool calls and every Events send go through this one rule: normalize the handle, look up the
+ * whole string in `outside_handles`, then verify it is a connected-app chat this user opened and
+ * may still read. Never split into slug plus ref.
  */
 export async function findChatByHandle(
-  threads: Pick<ThreadRepository, "findConnectedAppChat">,
+  deps: {
+    outsideHandles: Pick<OutsideHandles, "resolve">;
+    threads: Pick<ThreadRepository, "findConnectedAppChat">;
+  },
   userId: UserId,
   rawChat: string,
 ): Promise<Thread | null> {
-  const handle = parseChatHandle(rawChat);
-  return handle ? threads.findConnectedAppChat(userId, handle) : null;
-}
-
-export function spaceShortId(targetId: string, allSpaceIds: readonly string[]): string {
-  const target = compactSpaceId(targetId);
-  const others = allSpaceIds.map(compactSpaceId).filter((id) => id !== target);
-  let len = Math.min(4, target.length);
-  while (len < target.length) {
-    const candidate = target.slice(0, len);
-    if (!others.some((other) => other.startsWith(candidate))) {
-      return candidate;
-    }
-    len += 1;
-  }
-  return target;
+  const handle = normalizeOutsideChatHandle(rawChat);
+  const threadId = handle && (await deps.outsideHandles.resolve(handle));
+  return threadId ? deps.threads.findConnectedAppChat(userId, threadId) : null;
 }
 
 function formatSpacesList(
-  spaces: ReadonlyArray<{ id: string; name: string; role: string }>,
-  allProjectIds: readonly string[],
+  spaces: ReadonlyArray<{ slug: string | null; name: string; role: string }>,
 ): string {
   return spaces
-    .map(
-      (space) =>
-        `- ${space.name} (id: ${spaceShortId(space.id, allProjectIds)}, role: ${space.role})`,
-    )
+    .filter((space): space is { slug: string; name: string; role: string } => space.slug !== null)
+    .map((space) => `- ${space.name} (slug: ${space.slug}, role: ${space.role})`)
     .join("\n");
 }
+
+export const UNKNOWN_CHAT =
+  'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.';
 
 type ChatAgent = AgentCatalogItem & { selection: AgentSelection };
 
@@ -150,6 +131,8 @@ function findChatAgent(
 
 export interface SpaceHandleResolverDeps {
   projects: ProjectRepository;
+  spaceSlugs: SpaceSlugs;
+  outsideHandles: OutsideHandles;
   workRepo: WorkRepository;
   threadRepos: Pick<ThreadRepositories, "threads" | "threadWorks" | "transaction">;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
@@ -158,6 +141,8 @@ export interface SpaceHandleResolverDeps {
   toolRegistry: ToolRegistry;
   eventSink: EventSink;
 }
+
+type OpenedSpace = { id: ProjectId; name: string; role: string };
 
 export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
   async function listAccessibleSpaces(userId: UserId) {
@@ -170,50 +155,31 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     return { all, visible };
   }
 
+  async function listed(spaces: ReadonlyArray<OpenedSpace>): Promise<string> {
+    return formatSpacesList(await deps.spaceSlugs.withSlugs(spaces));
+  }
+
+  /** A UUID, then a slug (current or redirecting old slug), then an exact name; only Spaces `userId` may read. */
   async function resolveSpaceForAccount(
     userId: UserId,
     spaceArg: string | undefined,
-  ): Promise<
-    | {
-        ok: true;
-        project: { id: ProjectId; name: string; role: string };
-      }
-    | { ok: false; message: string }
-  > {
+  ): Promise<{ ok: true; project: OpenedSpace } | { ok: false; message: string }> {
     const { all, visible } = await listAccessibleSpaces(userId);
-    const allProjectIds = all.map((project) => project.id);
+    const opened = (project: OpenedSpace) => ({
+      ok: true as const,
+      project: { id: project.id as ProjectId, name: project.name, role: project.role },
+    });
     if (spaceArg) {
-      const byId = all.find((project) => project.id === spaceArg);
-      if (byId)
-        return {
-          ok: true,
-          project: { id: byId.id as ProjectId, name: byId.name, role: byId.role },
-        };
+      const keyed = await deps.spaceSlugs.resolve(spaceArg);
+      const byKey = keyed && all.find((project) => project.id === keyed);
+      if (byKey) return opened(byKey);
       const exactNameMatches = all.filter((project) => project.name === spaceArg);
-      if (exactNameMatches.length === 1 && exactNameMatches[0]) {
-        const match = exactNameMatches[0];
-        return {
-          ok: true,
-          project: { id: match.id as ProjectId, name: match.name, role: match.role },
-        };
-      }
+      if (exactNameMatches.length === 1 && exactNameMatches[0]) return opened(exactNameMatches[0]);
       if (exactNameMatches.length > 1) {
         return {
           ok: false,
-          message: `Multiple Spaces are named "${spaceArg}". Pass the Space ID instead:\n${formatSpacesList(exactNameMatches, allProjectIds)}`,
+          message: `Multiple Spaces are named "${spaceArg}". Pass the Space's slug instead:\n${await listed(exactNameMatches)}`,
         };
-      }
-      const normalizedPrefix = compactSpaceId(spaceArg);
-      if (HEX_PREFIX_PATTERN.test(normalizedPrefix)) {
-        const byPrefix = all.find((project) =>
-          compactSpaceId(project.id).startsWith(normalizedPrefix),
-        );
-        if (byPrefix) {
-          return {
-            ok: true,
-            project: { id: byPrefix.id as ProjectId, name: byPrefix.name, role: byPrefix.role },
-          };
-        }
       }
       if (visible.length === 0) {
         return {
@@ -223,38 +189,30 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
       }
       return {
         ok: false,
-        message: `Space "${spaceArg}" not found. Available Spaces:\n${formatSpacesList(visible, allProjectIds)}\nPass the Space ID or exact name in the \`space\` argument.`,
+        message: `Space "${spaceArg}" not found. Available Spaces:\n${await listed(visible)}\nPass the Space's slug or exact name in the \`space\` argument.`,
       };
     }
 
-    if (visible.length === 1 && visible[0]) {
-      const only = visible[0];
-      return {
-        ok: true,
-        project: { id: only.id as ProjectId, name: only.name, role: only.role },
-      };
-    }
+    if (visible.length === 1 && visible[0]) return opened(visible[0]);
     if (visible.length === 0) {
       return { ok: false, message: "You do not have any Meridian Flow Spaces yet." };
     }
     return {
       ok: false,
-      message: `Multiple Spaces are available. Pass the \`space\` argument with a Space ID or exact name:\n${formatSpacesList(visible, allProjectIds)}`,
+      message: `Multiple Spaces are available. Pass the \`space\` argument with a Space's slug or exact name:\n${await listed(visible)}`,
     };
   }
 
-  /** Handles issued before handles were recorded on the chat resolve to nothing. */
   async function resolveMcpChatHandle(
     userId: UserId,
     rawChat: string,
   ): Promise<{ ok: true; thread: Thread } | { ok: false; message: string }> {
-    const thread = await findChatByHandle(deps.threadRepos.threads, userId, rawChat);
-    if (!thread)
-      return {
-        ok: false,
-        message:
-          'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.',
-      };
+    const thread = await findChatByHandle(
+      { outsideHandles: deps.outsideHandles, threads: deps.threadRepos.threads },
+      userId,
+      rawChat,
+    );
+    if (!thread) return { ok: false, message: UNKNOWN_CHAT };
     return { ok: true, thread };
   }
 
@@ -264,12 +222,11 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     clientLabel: string,
     title: string | undefined,
     agent: ChatAgent | null,
-  ): Promise<{ thread: Thread; handle: string }> {
+  ): Promise<Thread> {
     const trimmedTitle = title?.trim();
     const resolvedTitle =
       trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : (agent?.name ?? clientLabel);
-    const handle = await deps.threadRepos.threads.issueConnectedAppHandle();
-    const thread = await createThreadForProject(
+    return createThreadForProject(
       {
         projects: deps.projects,
         workRepo: deps.workRepo,
@@ -286,12 +243,9 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         title: resolvedTitle,
         agentSelection: agent?.selection ?? null,
         overrides: NO_OVERRIDES,
-        metadata: {
-          [CONNECTED_APP_METADATA_KEY]: { clientLabel, handle },
-        },
+        metadata: { [CONNECTED_APP_METADATA_KEY]: { clientLabel } },
       },
     );
-    return { thread, handle };
   }
 
   async function handleSpaceToolCall(
@@ -299,19 +253,17 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     args: Record<string, unknown>,
   ): Promise<CallToolResult> {
     if (args.command === "list") {
-      const { all, visible } = await listAccessibleSpaces(auth.userId);
-      const allProjectIds = all.map((project) => project.id);
+      const { visible } = await listAccessibleSpaces(auth.userId);
+      const slugged = await deps.spaceSlugs.withSlugs(visible);
       return {
         content: [
           {
             type: "text",
             text: JSON.stringify(
               {
-                spaces: visible.map((space) => ({
-                  id: spaceShortId(space.id, allProjectIds),
-                  name: space.name,
-                  role: space.role,
-                })),
+                spaces: slugged.flatMap(({ slug, name, role }) =>
+                  slug ? [{ slug, name, role }] : [],
+                ),
               },
               null,
               2,
@@ -349,9 +301,9 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         if (!found.ok) return { content: [{ type: "text", text: found.message }], isError: true };
         agent = found.agent;
       }
-      let opened: { thread: Thread; handle: string };
+      let thread: Thread;
       try {
-        opened = await createSessionThread(
+        thread = await createSessionThread(
           auth.userId,
           projectId,
           auth.clientLabel,
@@ -372,7 +324,19 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         }
         throw error;
       }
-      const { thread, handle: chat } = opened;
+      if (!thread.ref) throw new Error(`Connected-app chat ${thread.id} has no ref`);
+      const [slugged] = await deps.spaceSlugs.withSlugs([resolvedSpace.project]);
+      if (!slugged?.slug) {
+        return {
+          content: [{ type: "text", text: `Space "${resolvedSpace.project.name}" not found.` }],
+          isError: true,
+        };
+      }
+      const chat = await deps.outsideHandles.record({
+        slug: slugged.slug,
+        ref: thread.ref,
+        threadId: thread.id,
+      });
       const connectedAppTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,
         surface: "connectedApp",

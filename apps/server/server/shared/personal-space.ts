@@ -8,6 +8,7 @@ import {
   runInDrizzleTransaction,
 } from "./drizzle-transaction.js";
 import { insertNoWork } from "./insert-no-work.js";
+import { issueSpaceSlug } from "./space-slugs.js";
 import { isUuid } from "./uuid.js";
 
 const identity = { id: projects.id, name: projects.name };
@@ -35,7 +36,10 @@ export async function createPersonalSpace(tx: DrizzleDb, userId: UserId) {
     .values({ userId, name: "Personal", isPersonal: true })
     .onConflictDoNothing()
     .returning(identity);
-  if (created) await insertNoWork(tx, created.id, userId);
+  if (created) {
+    await insertNoWork(tx, created.id, userId);
+    await issueSpaceSlug(tx, created.id);
+  }
   return created;
 }
 

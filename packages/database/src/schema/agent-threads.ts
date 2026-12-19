@@ -38,7 +38,6 @@ import {
   jsonb,
   numeric,
   type PgColumn,
-  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -60,10 +59,6 @@ import { documents, projects, works } from "./content";
 import { drafts } from "./drafts";
 import { pendingPlaceholderPredicate } from "./pending-placeholder";
 import { users } from "./users";
-
-// Numbers the handles `space open` issues connected-app chats (`chat-<n>`). A sequence never returns
-// a value twice, so no handle is ever issued again, whatever happens to Spaces or chats.
-export const connectedAppChatHandle = pgSequence("connected_app_chat_handle");
 
 export const threads = pgTable(
   "threads",
@@ -143,10 +138,6 @@ export const threads = pgTable(
     index("threads_mcp_changelog_active")
       .on(table.createdByUserId, table.projectId)
       .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),
-    // Backstop: `connected_app_chat_handle` already makes every issued handle unique.
-    uniqueIndex("threads_connected_app_handle")
-      .on(table.createdByUserId, sql`(${table.metadata}->'mcpChangeLog'->>'handle')`)
-      .where(sql`${table.metadata} ? 'mcpChangeLog'`),
     foreignKey({
       columns: [table.projectId, table.draftId],
       foreignColumns: [drafts.projectId, drafts.id],

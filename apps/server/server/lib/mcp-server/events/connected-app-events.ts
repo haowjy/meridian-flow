@@ -1,10 +1,15 @@
+import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
 import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { ProtocolError, type Server } from "@modelcontextprotocol/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import type { ConnectedAppStore, EventSubscriptionStore } from "../../../domains/mcp/index.js";
+import type {
+  ConnectedAppStore,
+  EventSubscriptionStore,
+  OutsideHandles,
+} from "../../../domains/mcp/index.js";
 import {
   type EventSink,
   emitEvent,
@@ -14,7 +19,7 @@ import type { ClientWaker } from "../../../domains/runtime/index.js";
 import type { ThreadRepository } from "../../../domains/threads/ports/index.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { Authorized } from "../auth.js";
-import { findChatByHandle, parseChatHandle } from "../space-handles.js";
+import { findChatByHandle, UNKNOWN_CHAT } from "../space-handles.js";
 import {
   chatArguments,
   INBOX_EVENT_NAME,
@@ -66,6 +71,7 @@ export function createConnectedAppEvents(deps: {
   store: EventSubscriptionStore;
   connectedApps: Pick<ConnectedAppStore, "isGrantActive">;
   threads: Pick<ThreadRepository, "findConnectedAppChat">;
+  outsideHandles: Pick<OutsideHandles, "resolve">;
   selectPending: WaitingReader;
   eventSink: EventSink;
   track: (work: Promise<unknown>, name: string) => void;
@@ -84,7 +90,7 @@ export function createConnectedAppEvents(deps: {
   }): Promise<boolean> {
     if (!(await deps.connectedApps.isGrantActive(target.connectedAppId, target.grantSid)))
       return false;
-    const thread = await findChatByHandle(deps.threads, target.userId, target.chat);
+    const thread = await findChatByHandle(deps, target.userId, target.chat);
     return thread?.id === target.threadId;
   }
 
@@ -99,16 +105,12 @@ export function createConnectedAppEvents(deps: {
     if (typeof chat !== "string" || !chat.trim())
       throw new ProtocolError(
         -32602,
-        'arguments takes one field, chat: the handle from space(command: "open").',
+        'arguments takes one field, chat: the chat ID from space(command: "open").',
       );
-    const handle = parseChatHandle(chat);
-    const thread = handle && (await deps.threads.findConnectedAppChat(auth.userId, handle));
-    if (!handle || !thread)
-      throw new ProtocolError(
-        -32602,
-        'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.',
-      );
-    return { chat: handle, threadId: thread.id };
+    const normalized = normalizeOutsideChatHandle(chat);
+    const thread = normalized && (await findChatByHandle(deps, auth.userId, normalized));
+    if (!normalized || !thread) throw new ProtocolError(-32602, UNKNOWN_CHAT);
+    return { chat: normalized, threadId: thread.id };
   }
 
   return {

@@ -18,6 +18,11 @@ export interface Project {
 export type ProjectDto = Omit<Project, "name" | "systemPrompt"> & {
   title: string;
   description: string | null;
+  /**
+   * The Space's current slug, issued for its title; every older slug still resolves to it. Null
+   * only on the app's optimistic Space before its create answers.
+   */
+  slug: string | null;
 };
 
 export type ProjectCounts = {

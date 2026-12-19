@@ -33,8 +33,15 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1797641020039,
+      "when": 1797648681961,
       "tag": "0004_mcp_event_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797651381670,
+      "tag": "0005_slugs_and_outside_handles",
       "breakpoints": true
     }
   ]

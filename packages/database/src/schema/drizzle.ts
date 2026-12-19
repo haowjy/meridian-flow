@@ -15,6 +15,7 @@ export * from "./provider-credentials";
 export * from "./recent-documents";
 export * from "./results";
 export * from "./secrets-sealing";
+export * from "./slugs";
 
 export * from "./space-sharing";
 export * from "./thread-asks";

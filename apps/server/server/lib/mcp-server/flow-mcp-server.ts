@@ -6,11 +6,12 @@ import {
   type ListToolsResult,
   Server,
 } from "@modelcontextprotocol/server";
-import type { ConnectedAppStore } from "../../domains/mcp/index.js";
+import type { ConnectedAppStore, OutsideHandles } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import type {
   ProjectRepository,
+  SpaceSlugs,
   UserRepository,
   WorkRepository,
 } from "../../domains/projects/index.js";
@@ -34,17 +35,17 @@ import { createMcpCallExecutor } from "./call-execution.js";
 import { type ConnectedAppEvents, EVENTS_CAPABILITIES } from "./events/connected-app-events.js";
 import { createMcpMediaBlockConverter } from "./media-blocks.js";
 import { type FlowMcpOAuthConfig, protectedResourceMetadataHttpResponse } from "./oauth.js";
-import { createSpaceHandleResolver, SPACE_TOOL_DEFINITION, spaceShortId } from "./space-handles.js";
+import { createSpaceHandleResolver, SPACE_TOOL_DEFINITION } from "./space-handles.js";
 import type { FlowMcpTokens } from "./token.js";
 import { CONNECTED_APP_MCP_POLICY, mcpToolList, resolveMcpTool } from "./tool-list.js";
 
 export type { FlowMcpDevAuthConfig } from "./auth.js";
 export type { FlowMcpOAuthConfig } from "./oauth.js";
 export { resolveFlowMcpOAuthConfig } from "./oauth.js";
-export { flowMcpResponseId, spaceShortId };
+export { flowMcpResponseId };
 
 const CONNECTED_APP_MCP_INSTRUCTIONS =
-  'Meridian Flow is a cowriting workspace for fiction. Call space(command: "open") first to open a Space and get a `chat` handle and the guide for working in it, then pass `chat` on every other call.';
+  'Meridian Flow is a cowriting workspace for fiction. Call space(command: "open") first to open a Space and get its chat ID (e.g. "ashen-vale/c14") and the guide for working in it, then pass that ID as `chat` on every other call.';
 
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
@@ -52,6 +53,8 @@ export interface FlowMcpServerDeps {
   provisionUser: (user: ResolvedExternalUser) => Promise<UserId>;
   resolveWorkOsUser: (externalUserId: string) => Promise<ResolvedExternalUser | null>;
   projects: ProjectRepository;
+  spaceSlugs: SpaceSlugs;
+  outsideHandles: OutsideHandles;
   workRepo: WorkRepository;
   threadRepos: Pick<
     ThreadRepositories,
@@ -106,6 +109,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
   const spaceHandles = createSpaceHandleResolver({
     projects: deps.projects,
+    spaceSlugs: deps.spaceSlugs,
+    outsideHandles: deps.outsideHandles,
     workRepo: deps.workRepo,
     threadRepos: deps.threadRepos,
     workContext: deps.workContext,
@@ -118,6 +123,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   const toMcpContentBlock = createMcpMediaBlockConverter(deps.mediaResolver);
 
   const callExecutor = createMcpCallExecutor({
+    projects: deps.projects,
+    outsideHandles: deps.outsideHandles,
     threadRepos: deps.threadRepos,
     blocks: deps.blocks,
     documentEvidence: deps.documentEvidence,
@@ -228,7 +235,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           content: [
             {
               type: "text",
-              text: 'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "chat-1482"), then pass it in the `chat` argument.',
+              text: 'Missing chat. Call space(command: "open") first to open a Space and get its chat ID (e.g. "ashen-vale/c14"), then pass it in the `chat` argument.',
             },
           ],
           isError: true,

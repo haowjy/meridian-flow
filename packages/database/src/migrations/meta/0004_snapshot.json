@@ -1,5 +1,5 @@
 {
-  "id": "a55e5da7-5eba-4be2-a43d-bbf581c6987e",
+  "id": "8e18ecf2-a87e-4cdb-a120-a25fafec7484",
   "prevId": "962fb635-bb53-4ece-8c53-d96ffe47dec6",
   "version": "7",
   "dialect": "postgresql",
@@ -2521,28 +2521,6 @@
           ],
           "isUnique": false,
           "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\" ? 'mcpChangeLog'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "threads_connected_app_handle": {
-          "name": "threads_connected_app_handle",
-          "columns": [
-            {
-              "expression": "created_by_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "(\"metadata\"->'mcpChangeLog'->>'handle')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"threads\".\"metadata\" ? 'mcpChangeLog'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -11006,18 +10984,7 @@
     }
   },
   "schemas": {},
-  "sequences": {
-    "public.connected_app_chat_handle": {
-      "name": "connected_app_chat_handle",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
+  "sequences": {},
   "roles": {},
   "policies": {},
   "views": {},

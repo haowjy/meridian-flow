@@ -7,7 +7,10 @@ import {
 } from "@tanstack/react-router";
 import { expect, it } from "vitest";
 import { parseProjectAddress } from "./features/project/routing/project-address";
+import { createSpaceKeyRecord, spaceKeys } from "./features/project/routing/space-keys";
 import { originalBrowserSearch, parseBrowserSearch, stringifyBrowserSearch } from "./router-search";
+
+const keys = spaceKeys(createSpaceKeyRecord(), null);
 
 it("validates the original duplicate query through the installed router", async () => {
   const root = createRootRoute();
@@ -28,6 +31,7 @@ it("validates the original duplicate query through the installed router", async 
     parseProjectAddress(
       router.state.location.pathname,
       originalBrowserSearch(router.state.location.search),
+      keys,
     ),
   ).toEqual({ kind: "invalid", reason: "duplicate:settings" });
   await router.navigate({
@@ -41,6 +45,7 @@ it("validates the original duplicate query through the installed router", async 
     parseProjectAddress(
       router.state.location.pathname,
       originalBrowserSearch(router.state.location.search),
+      keys,
     ),
   ).toMatchObject({
     kind: "valid",

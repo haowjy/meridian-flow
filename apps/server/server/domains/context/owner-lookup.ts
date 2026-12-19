@@ -2,9 +2,11 @@ import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   classifyHandleToken,
   decodeWorkHandle,
+  parseModelHandle,
   type WorkHandle,
 } from "@meridian/contracts/handles";
 import type { WorkLifecycleState } from "@meridian/contracts/works";
+import { slugify } from "../../shared/slugify.js";
 import type { ScratchLineages } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 
@@ -52,12 +54,7 @@ export interface OwnerLookupDeps {
 }
 
 function workNameKey(name: string): string {
-  return name
-    .normalize("NFKD")
-    .replace(/\p{Mark}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return slugify(name);
 }
 
 export const NAMED_WORK_CANDIDATES = 5;
@@ -171,7 +168,9 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
     chat,
     unknownWork,
     async workReference(projectId, ref) {
-      const work = await deps.workByHandle(projectId, ref);
+      const normalized = parseModelHandle(ref);
+      const handle = normalized?.kind === "work" ? normalized.handle : ref;
+      const work = await deps.workByHandle(projectId, handle);
       if (work) return { ok: true, work };
       const named = await workNamed(projectId, ref);
       return {

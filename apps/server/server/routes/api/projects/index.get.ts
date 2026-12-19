@@ -11,7 +11,9 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const q = typeof query.q === "string" ? query.q.trim() : "";
 
-  const projects = await projectRepo.listByUser(userId, { search: q });
+  const projects = await app.spaceSlugs.withSlugs(
+    await projectRepo.listByUser(userId, { search: q }),
+  );
 
   return serializeTransport({
     projects: projects.map(({ documentCount, wordCount, role, ...project }) => ({

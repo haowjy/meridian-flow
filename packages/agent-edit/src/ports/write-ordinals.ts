@@ -1,13 +1,14 @@
+import { formatHandle, parseModelHandle } from "@meridian/contracts/handles";
+
 export interface WriteOrdinals {
   reserveWriteOrdinal(documentId: string, threadId: string): Promise<number>;
 }
 
 export function editHandle(wId: number): string {
-  return `e${wId}`;
+  return formatHandle("edit", wId);
 }
 
 export function parseEditHandle(handle: string): number | undefined {
-  if (!/^e[1-9]\d*$/.test(handle)) return undefined;
-  const ordinal = Number(handle.slice(1));
-  return Number.isSafeInteger(ordinal) ? ordinal : undefined;
+  const parsed = parseModelHandle(handle);
+  return parsed?.kind === "edit" ? parsed.n : undefined;
 }

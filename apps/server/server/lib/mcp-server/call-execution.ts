@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   CONNECTED_APP_METADATA_KEY,
@@ -7,7 +9,9 @@ import {
   type ToolContentPart,
 } from "@meridian/contracts/threads";
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import type { OutsideHandles } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
+import type { ProjectRepository } from "../../domains/projects/index.js";
 import type { ProviderCredentialsService } from "../../domains/providers/index.js";
 import {
   adoptTurnPayer,
@@ -15,6 +19,7 @@ import {
   createMcpFrontierLookups,
   type DocumentEvidence,
   type ExternalTurnDelivery,
+  errorResult,
   recordStoredResult,
   type SpawnTranscript,
   spawnCapabilities,
@@ -27,7 +32,6 @@ import {
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
 import type { McpContentBlock } from "./media-blocks.js";
-import { parseChatHandle } from "./space-handles.js";
 import type { FlowMcpScope } from "./token.js";
 import { agentToolLimit, applyConnectedAppFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
 
@@ -63,6 +67,8 @@ function resolveCallId(meta?: Record<string, unknown>): string {
 }
 
 export interface McpCallExecutorDeps {
+  projects: Pick<ProjectRepository, "findForMember">;
+  outsideHandles: Pick<OutsideHandles, "resolve">;
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "executionReports" | "readSnapshot">;
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
@@ -109,22 +115,41 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     };
   }
 
-  /** A chat handle in a chat-ref argument becomes its ref when it names a chat in this Space. */
+  /**
+   * A chat-ref argument written as a recorded outside handle (`ashen-vale/c3`, `ashen-vale~2/c3`)
+   * resolves through `outside_handles` whole: one in the calling chat's Space becomes its ref; one
+   * in another readable Space answers without running the tool; an unknown one answers as an
+   * unknown ref. Bare refs pass through to the tool's own normalization.
+   */
   async function withLocalChatRefs(
     registration: ToolRegistration,
     args: Record<string, unknown>,
-    thread: Thread,
-  ): Promise<Record<string, unknown>> {
-    const keys = registration.mcp?.chatRefArgs ?? [];
+    caller: { userId: UserId; thread: Thread },
+  ): Promise<{ ok: true; args: Record<string, unknown> } | { ok: false; result: ToolCallResult }> {
     const next = { ...args };
-    for (const key of keys) {
+    for (const key of registration.mcp?.chatRefArgs ?? []) {
       const value = next[key];
-      const handle = typeof value === "string" ? parseChatHandle(value) : null;
+      const handle = typeof value === "string" ? normalizeOutsideChatHandle(value) : null;
       if (!handle) continue;
-      const named = await deps.threadRepos.threads.findConnectedAppChat(thread.userId, handle);
-      if (named?.ref && named.projectId === thread.projectId) next[key] = named.ref;
+      const threadId = await deps.outsideHandles.resolve(handle);
+      const target =
+        threadId && (await deps.threadRepos.threads.findConnectedAppChat(caller.userId, threadId));
+      if (target && target.projectId === caller.thread.projectId && target.ref) {
+        next[key] = target.ref;
+        continue;
+      }
+      const space =
+        target && (await deps.projects.findForMember(target.projectId as ProjectId, caller.userId));
+      const error =
+        space && target?.ref
+          ? meridianErrorFromSystem(
+              "thread_in_other_space",
+              `${target.ref} is in ${space.name}; messages and history stay in one Space: open that Space and call from its chat.`,
+            )
+          : meridianErrorFromSystem("thread_not_found", "Thread not found");
+      return { ok: false, result: errorResult(randomUUID(), error) };
     }
-    return next;
+    return { ok: true, args: next };
   }
 
   /**
@@ -151,7 +176,13 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     // sidebar instead of staying hidden.
     let result: ToolCallResult;
     if (input.agent.policy.has(name)) {
-      result = await runTool(input);
+      const localArgs = await withLocalChatRefs(input.registration, input.strippedArgs, {
+        userId: auth.userId,
+        thread,
+      });
+      result = localArgs.ok
+        ? await runTool({ ...input, strippedArgs: localArgs.args })
+        : localArgs.result;
     } else {
       const callId = resolveCallId(input.meta);
       const refusal = agentToolLimit(input.agent.name ?? "This Agent", name);
@@ -228,10 +259,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     const { auth, thread, registration, name, strippedArgs, meta, signal } = input;
     const agentSlug = input.agent.slug;
     const projectId = thread.projectId as ProjectId;
-    const toolArgs = applyConnectedAppFixedArgs(
-      registration,
-      await withLocalChatRefs(registration, strippedArgs, thread),
-    );
+    const toolArgs = applyConnectedAppFixedArgs(registration, strippedArgs);
     const callId = resolveCallId(meta);
 
     const executeWithTurn = (

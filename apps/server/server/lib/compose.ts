@@ -102,6 +102,7 @@ import {
   createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
   createDrizzleEventSubscriptionStore,
+  createDrizzleOutsideHandles,
   createMcpConnections,
   createTokenCipher,
   type McpConnections,
@@ -152,12 +153,14 @@ import {
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
   createDrizzleSpaceSharing,
+  createDrizzleSpaceSlugs,
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createWorkProjectionMutation,
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
+  type SpaceSlugs,
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
@@ -385,6 +388,7 @@ export type AppServices = {
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
   projectRepo: ProjectRepository;
+  spaceSlugs: SpaceSlugs;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
   provisionUser(user: ResolvedExternalUser): Promise<UserId>;
@@ -659,6 +663,8 @@ export async function createProductionApp(input: {
     fileAccessChanges,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
+  const spaceSlugs = createDrizzleSpaceSlugs(db);
+  const outsideHandles = createDrizzleOutsideHandles(db);
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
   const secretsSealingKey = resolveSecretsSealingKey(environment);
@@ -1158,6 +1164,7 @@ export async function createProductionApp(input: {
     }),
     connectedApps,
     threads: threadRepos.threads,
+    outsideHandles,
     selectPending: (threadId) => delivery.selectPending(threadId),
     eventSink,
     track: (work, name) => void backgroundTasks.track(work, name),
@@ -1566,6 +1573,8 @@ export async function createProductionApp(input: {
     provisionUser,
     resolveWorkOsUser: resolveWorkOsUserById,
     projects: projectRepo,
+    spaceSlugs,
+    outsideHandles,
     workRepo,
     threadRepos,
     blocks: threadRepos.blocks,
@@ -1734,6 +1743,7 @@ export async function createProductionApp(input: {
     documentLinks,
     linkScopes,
     projectRepo,
+    spaceSlugs,
     spaceSharing: createDrizzleSpaceSharing({
       db,
       projects: projectRepo,

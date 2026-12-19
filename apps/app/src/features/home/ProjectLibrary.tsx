@@ -139,8 +139,8 @@ function ProjectGrid({ projects, now }: { projects: readonly ProjectListItem[]; 
         return (
           <li key={project.id} className="min-w-0">
             <Link
-              to="/spaces/$projectId/$"
-              params={{ projectId: project.id, _splat: "chats" }}
+              to="/spaces/$space/$"
+              params={{ space: project.slug ?? project.id, _splat: "chats" }}
               onFocus={preloadProjectWorkspace}
               onMouseEnter={preloadProjectWorkspace}
               className="group focus-ring block rounded-xl"
