@@ -1,7 +1,9 @@
 import { numberedView } from "@meridian/agent-edit";
 import type { Block, JsonObject, Turn } from "@meridian/contracts/threads";
 import { expect, it } from "vitest";
+import { formatFolderInstructionsSection } from "../../../../shared/space-instructions.js";
 import { createCoreToolRegistrations } from "../../tools/core-tools.js";
+import { systemUpdate } from "../system-update.js";
 import { collectRecordedDocuments, planModelElisions } from "./elide.js";
 
 const registrations = createCoreToolRegistrations(numberedView, {
@@ -63,8 +65,13 @@ it("absent evidence fails closed but an explicit empty list carries no text", ()
 it("strips attached folder instructions from retained-tail tool results and @-references", () => {
   const docId = "00000000-0000-4000-8000-000000000001";
   const unchangedDocId = "00000000-0000-4000-8000-000000000002";
+  const wrappedInstructions = systemUpdate(
+    formatFolderInstructionsSection([
+      { documentId: docId as never, address: "chapters/AGENTS.md", content: "Folder rule" },
+    ]),
+  );
   const blocks: Block[] = [
-    // 1. Stale read with attached instructions -> single stale_read elision clears attachedInstructions
+    // 1. Stale read with attached instructions -> single stale_read elision drops trailing part
     block("call-stale", "tool_use", {
       toolCallId: "stale-id",
       toolName: "read",
@@ -75,11 +82,10 @@ it("strips attached folder instructions from retained-tail tool results and @-re
       toolName: "read",
       content: [
         { type: "text", text: "OLD CHAPTER" },
-        { type: "text", text: "<system_update>\nFolder instructions\n</system_update>" },
+        { type: "text", text: wrappedInstructions },
       ],
       metadata: {
         documentRevisions: [{ documentId: docId, uri: "chapters/ch1", revision: "old" }],
-        attachedInstructions: true,
       },
     }),
     // 2. Unchanged move with attached instructions -> "instructions" elision drops final part
@@ -93,9 +99,9 @@ it("strips attached folder instructions from retained-tail tool results and @-re
       toolName: "move",
       content: [
         { type: "text", text: "Moved drafts/ch2 to chapters/ch2." },
-        { type: "text", text: "<system_update>\nFolder instructions\n</system_update>" },
+        { type: "text", text: wrappedInstructions },
       ],
-      metadata: { treeWrite: true, attachedInstructions: true },
+      metadata: { treeWrite: true },
     }),
     // 3. Unchanged @-reference with instructionsText -> "instructions" elision strips instructionsText
     block("ref-unchanged", "text", {
@@ -107,7 +113,7 @@ it("strips attached folder instructions from retained-tail tool results and @-re
       read: {
         result: "CHAPTER TWO",
         revision: "same",
-        instructionsText: "<system_update>\nFolder instructions\n</system_update>",
+        instructionsText: wrappedInstructions,
       },
     }),
     // 4. Stale @-reference with instructionsText -> single stale_read elision strips instructionsText
@@ -120,7 +126,7 @@ it("strips attached folder instructions from retained-tail tool results and @-re
       read: {
         result: "OLD CHAPTER",
         revision: "old",
-        instructionsText: "<system_update>\nFolder instructions\n</system_update>",
+        instructionsText: wrappedInstructions,
       },
     }),
   ];
@@ -141,9 +147,7 @@ it("strips attached folder instructions from retained-tail tool results and @-re
 
   const staleRes = elisions.find((e) => e.blockId === "res-stale");
   expect(staleRes?.treatment).toBe("stale_read");
-  expect((staleRes?.content as JsonObject | undefined)?.metadata).not.toHaveProperty(
-    "attachedInstructions",
-  );
+  expect((staleRes?.content as JsonObject | undefined)?.content).toHaveLength(1);
 
   const moveRes = elisions.find((e) => e.blockId === "res-move");
   expect(moveRes?.treatment).toBe("instructions");

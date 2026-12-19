@@ -10,8 +10,8 @@ import {
 } from "@meridian/contracts/threads";
 import { ToolCallPairing } from "@meridian-flow/runtime/gateway";
 import {
+  hasAttachedInstructions,
   stripAttachedInstructions,
-  withoutAttachedInstructions,
 } from "../../../../shared/space-instructions.js";
 import type { CompactionMetadata } from "../../../threads/index.js";
 import { type DocumentTextPolicy, showsDocumentText } from "../../tools/document-text.js";
@@ -147,29 +147,22 @@ export function planModelElisions(input: {
           uris,
           content: { ...(call.content as JsonObject), input: replacement.input },
         });
-      const resultContent = result.content as JsonObject;
-      const cleanedMetadata = withoutAttachedInstructions(
-        resultContent.metadata as JsonObject | undefined,
-      );
       elidedBlockIds.add(result.id);
       elisions.push({
         blockId: result.id,
         treatment,
         uris,
         content: {
-          ...resultContent,
+          ...(result.content as JsonObject),
           content: textContent(replacement.text),
-          ...(cleanedMetadata !== undefined ? { metadata: cleanedMetadata } : {}),
         },
       });
     }
     for (const block of blocks) {
       if (block.blockType === "tool_result" && !elidedBlockIds.has(block.id)) {
         const resultContent = block.content as JsonObject;
-        const metadata = resultContent.metadata as JsonObject | undefined;
-        if (metadata?.attachedInstructions === true) {
-          const parts = (resultContent.content ?? []) as unknown as ToolContentPart[];
-          const cleanedMetadata = withoutAttachedInstructions(metadata);
+        const parts = (resultContent.content ?? []) as unknown as ToolContentPart[];
+        if (hasAttachedInstructions(parts)) {
           elidedBlockIds.add(block.id);
           elisions.push({
             blockId: block.id,
@@ -177,8 +170,7 @@ export function planModelElisions(input: {
             uris: [],
             content: {
               ...resultContent,
-              content: stripAttachedInstructions(parts, metadata),
-              ...(cleanedMetadata !== undefined ? { metadata: cleanedMetadata } : {}),
+              content: stripAttachedInstructions(parts),
             },
           });
         }

@@ -2,7 +2,7 @@ import { splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
-import { formatFolderInstructionsUpdate } from "../../../../shared/space-instructions.js";
+import { formatFolderInstructionsSection } from "../../../../shared/space-instructions.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import {
   bakedToolSurface,
@@ -34,6 +34,7 @@ import {
   composeLivePromptBake,
 } from "../prompt/turn-context-assembly.js";
 import { type RunLoopInput, UnsettledPlaceholderError } from "../run-turn-port.js";
+import { systemUpdate } from "../system-update.js";
 import { queryCompactionRevisions } from "./compaction-revisions.js";
 import {
   type CompactionDecision,
@@ -172,7 +173,7 @@ async function reshowImportantFiles(args: {
               new Set(candidateIds.filter((id) => epochShownIds.has(id))),
           });
           if (attached.instructions.length > 0) {
-            instructionsText = formatFolderInstructionsUpdate(attached.instructions);
+            instructionsText = systemUpdate(formatFolderInstructionsSection(attached.instructions));
           }
           seenInstructionIds = attached.seenIds;
         }

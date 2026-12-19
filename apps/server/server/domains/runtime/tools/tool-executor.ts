@@ -586,11 +586,7 @@ export function createToolExecutor(
     ];
     if (targets.length === 0) return res;
     const attached = await ctx.folderInstructions.load(targets);
-    if (!attached.text && attached.seenIds.length === 0) return res;
-    const content = attached.text
-      ? [...res.content, { type: "text" as const, text: attached.text }]
-      : res.content;
-    const metadata = attached.text ? { ...res.metadata, attachedInstructions: true } : res.metadata;
+    if (!attached.section && attached.seenIds.length === 0) return res;
     const evidence =
       attached.seenIds.length > 0
         ? {
@@ -601,8 +597,7 @@ export function createToolExecutor(
         : res.evidence;
     return {
       ...res,
-      content,
-      ...(metadata ? { metadata } : {}),
+      ...(attached.section ? { folderInstructions: attached.section } : {}),
       ...(evidence ? { evidence } : {}),
     };
   }

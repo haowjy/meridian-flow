@@ -16,12 +16,12 @@ import { createContextDocumentStore } from "../context-document-store.js";
 const AGENTS_MD_PATH = "AGENTS.md";
 
 export {
-  formatFolderInstructionsUpdate,
+  formatFolderInstructionsSection,
+  hasAttachedInstructions,
   type InstructionTarget,
   type LoadedSpaceInstruction,
   type SpaceInstructionsReader,
   stripAttachedInstructions,
-  withoutAttachedInstructions,
 } from "../../../shared/space-instructions.js";
 
 type TruncationInfo = {

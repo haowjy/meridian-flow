@@ -3,7 +3,7 @@ import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type { DocumentId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
-import { formatFolderInstructionsUpdate } from "../../../../shared/space-instructions.js";
+import { formatFolderInstructionsSection } from "../../../../shared/space-instructions.js";
 import {
   activeCompaction,
   encodeMediaInclusionMetadata,
@@ -31,6 +31,7 @@ import type { ControlMessage } from "../lifecycle/next-inbox-work.js";
 import type { OrchestratorDeps, OrchestratorRepositories } from "../lifecycle/orchestrator.js";
 import type { TurnPayer } from "../lifecycle/runner-selection.js";
 import { createPrefixCacheStateService } from "../prefix-cache-state.js";
+import { systemUpdate } from "../system-update.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
 import {
   loadReferenceReads,
@@ -393,7 +394,11 @@ export async function prepareReferenceReads(input: {
             });
             return {
               ...(loadedInstructions.instructions.length > 0
-                ? { text: formatFolderInstructionsUpdate(loadedInstructions.instructions) }
+                ? {
+                    text: systemUpdate(
+                      formatFolderInstructionsSection(loadedInstructions.instructions),
+                    ),
+                  }
                 : {}),
               seenIds: loadedInstructions.seenIds,
             };

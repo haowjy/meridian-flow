@@ -13,7 +13,7 @@ import type {
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import {
-  formatFolderInstructionsUpdate,
+  formatFolderInstructionsSection,
   type SpaceInstructionsReader,
 } from "../../../../shared/space-instructions.js";
 import { testHook } from "../../../../shared/test-hooks.js";
@@ -47,6 +47,7 @@ import {
 } from "../lifecycle/frontier-recording.js";
 import type { PersistenceDeps } from "../persistence.js";
 import type { Lease, RunClaim } from "../ports.js";
+import { systemUpdate } from "../system-update.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import { persistToolResult } from "./request-settlement.js";
 import { toJsonValue } from "./streaming.js";
@@ -422,7 +423,7 @@ export async function dispatchToolCall(
                 });
                 return {
                   ...(loaded.instructions.length > 0
-                    ? { text: formatFolderInstructionsUpdate(loaded.instructions) }
+                    ? { section: formatFolderInstructionsSection(loaded.instructions) }
                     : {}),
                   seenIds: loaded.seenIds,
                 };
@@ -457,7 +458,12 @@ export async function dispatchToolCall(
       ...(settled.endsBatch ? { end: { cause: "success" as const } } : {}),
     };
   }
-  const persistedContent = execResult.content;
+  const persistedContent = execResult.folderInstructions
+    ? [
+        ...execResult.content,
+        { type: "text" as const, text: systemUpdate(execResult.folderInstructions) },
+      ]
+    : execResult.content;
   const persistedIsError = execResult.isError;
   const persistedMetadata = execResult.metadata;
   const persistedResult = execResult.result;

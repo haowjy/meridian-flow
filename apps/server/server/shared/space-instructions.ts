@@ -1,6 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
-import type { JsonObject } from "@meridian/contracts/threads";
 
 export interface LoadedSpaceInstruction {
   documentId: DocumentId;
@@ -37,30 +36,36 @@ export interface SpaceInstructionsReader {
   }>;
 }
 
-export function formatFolderInstructionsUpdate(
+const FOLDER_INSTRUCTIONS_HEADER =
+  "Folder instructions loaded on access (more specific scope wins where instructions disagree; later edits are not resent):";
+
+const WRAPPED_FOLDER_INSTRUCTIONS_PREFIX = `<system_update>\n${FOLDER_INSTRUCTIONS_HEADER}`;
+const WRAPPED_SYSTEM_UPDATE_SUFFIX = "\n</system_update>";
+
+export function formatFolderInstructionsSection(
   instructions: readonly LoadedSpaceInstruction[],
 ): string {
-  const body = [
-    "Folder instructions loaded on access (more specific scope wins where instructions disagree; later edits are not resent):",
+  return [
+    FOLDER_INSTRUCTIONS_HEADER,
     ...instructions.map(({ address, content }) => `## ${address}\n${content}`),
   ].join("\n\n");
-  return `<system_update>\n${body}\n</system_update>`;
 }
 
-export function stripAttachedInstructions<T>(
+export function hasAttachedInstructions(
+  parts: readonly { type?: unknown; text?: unknown }[],
+): boolean {
+  if (parts.length < 2) return false;
+  const last = parts.at(-1);
+  return (
+    last?.type === "text" &&
+    typeof last.text === "string" &&
+    last.text.startsWith(WRAPPED_FOLDER_INSTRUCTIONS_PREFIX) &&
+    last.text.endsWith(WRAPPED_SYSTEM_UPDATE_SUFFIX)
+  );
+}
+
+export function stripAttachedInstructions<T extends { type?: unknown; text?: unknown }>(
   parts: readonly T[],
-  metadata: JsonObject | undefined,
 ): T[] {
-  if (metadata?.attachedInstructions === true && parts.length > 0) {
-    return parts.slice(0, -1);
-  }
-  return [...parts];
-}
-
-export function withoutAttachedInstructions(
-  metadata: JsonObject | undefined,
-): JsonObject | undefined {
-  if (!metadata || !("attachedInstructions" in metadata)) return metadata;
-  const { attachedInstructions: _, ...rest } = metadata;
-  return rest;
+  return hasAttachedInstructions(parts) ? parts.slice(0, -1) : [...parts];
 }

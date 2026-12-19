@@ -130,10 +130,8 @@ export function describeBlock(input: {
     const documents = ((result?.metadata as JsonObject | undefined)?.documentRevisions ??
       []) as DocumentRevisionEvidence[];
     const isError = result?.isError === true;
-    const resultMetadata = result?.metadata as JsonObject | undefined;
     const modelContent = stripAttachedInstructions(
       (result?.content ?? []) as unknown as ToolContentPart[],
-      resultMetadata,
     );
     const typed = result?.result as JsonValue | undefined;
     const held = heldCallReason(typed);

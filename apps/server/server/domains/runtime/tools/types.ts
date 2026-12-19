@@ -83,7 +83,7 @@ export interface ToolExecutionContext {
   shownNames?: () => Promise<Uint8Array[]>;
   folderInstructions?: {
     load(targets: readonly InstructionTarget[]): Promise<{
-      text?: string;
+      section?: string;
       seenIds: readonly DocumentId[];
     }>;
   };
@@ -104,6 +104,7 @@ export interface ToolExecutionResult {
   returnResult?: ReturnResultOutcome;
   result: JsonValue;
   evidence?: ResultEvidence;
+  folderInstructions?: string;
   blockId?: string;
 }
 
@@ -134,7 +135,7 @@ export interface ToolHandlerContext {
   shownNames?: () => Promise<Uint8Array[]>;
   folderInstructions?: {
     load(targets: readonly InstructionTarget[]): Promise<{
-      text?: string;
+      section?: string;
       seenIds: readonly DocumentId[];
     }>;
   };
