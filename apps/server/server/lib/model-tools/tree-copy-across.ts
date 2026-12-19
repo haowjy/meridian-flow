@@ -1,5 +1,5 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { type AddressParts, parseToolAddress } from "@meridian/contracts/address";
 import {
   type ContextSiblingPosition,
   canonicalLeaf,
@@ -189,8 +189,15 @@ export async function recordCopies(
           ...roots.flatMap(({ entry }) => descendantsOf(before, entry.id)),
         ]),
       ]);
+      const dest = parseToolAddress(area);
       const names = roots.map(({ entry }) => {
-        const renamed = name ? renameCopy(scope, entry.id, name) : undefined;
+        const address = dest
+          ? {
+              mount: dest.mount,
+              path: `${dest.path ? `${dest.path}/` : ""}${entry.path.replace(/^\/+|\/+$/g, "")}`,
+            }
+          : undefined;
+        const renamed = name ? renameCopy(scope, entry.id, name, address) : undefined;
         if (renamed) records.push({ record: renamed, node: entry.id });
         const shown = scope.writer.view(scope.view).nodes.get(entry.id);
         return shown && segmentOf(shown);
@@ -243,7 +250,12 @@ export async function recordCopies(
   };
 }
 
-function renameCopy(scope: TreeScope, node: string, name: string): string | undefined {
+function renameCopy(
+  scope: TreeScope,
+  node: string,
+  name: string,
+  address?: AddressParts,
+): string | undefined {
   const copied = scope.writer.view(scope.view).nodes.get(node);
   if (!copied) return undefined;
   if (copied.kind === "folder") {
@@ -251,11 +263,15 @@ function renameCopy(scope: TreeScope, node: string, name: string): string | unde
     return scope.writer.rename(scope.view, scope.actor, node, name).id;
   }
   if (canonicalLeaf(name) === canonicalLeaf(copied.name)) return undefined;
-  const parsed = storedFilename(name, {
-    extension: entryExtension(copied),
-    editable: copied.kind === "document",
-    filetype: copied.filetype,
-  });
+  const parsed = storedFilename(
+    name,
+    {
+      extension: entryExtension(copied),
+      editable: copied.kind === "document",
+      filetype: copied.filetype,
+    },
+    address,
+  );
   if (!parsed.ok) return undefined;
   const filetype = parsed.filename.filetype;
   return scope.writer.rename(

@@ -509,11 +509,15 @@ function decideMove(
   if (!keepsName && toLeaf !== undefined) {
     if (node.kind === "folder") name = nameOf(toLeaf);
     else {
-      const parsed = storedFilename(nameOf(toLeaf), {
-        extension: entryExtension(node),
-        editable: node.kind === "document",
-        filetype: node.filetype,
-      });
+      const parsed = storedFilename(
+        nameOf(toLeaf),
+        {
+          extension: entryExtension(node),
+          editable: node.kind === "document",
+          filetype: node.filetype,
+        },
+        parseToolAddress(toUri) ?? undefined,
+      );
       if (!parsed.ok)
         return viaMany
           ? { skip: { notMoved: `${fromUri} (${parsed.message})` } }

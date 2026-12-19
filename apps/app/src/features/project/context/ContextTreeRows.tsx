@@ -1,7 +1,15 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { classifyTreeEntry, visibleMountedPath } from "@meridian/contracts/address";
-import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import {
+  classifyTreeEntry,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
+import {
+  type ContextOwner,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import {
   ChevronDown,
@@ -1154,6 +1162,7 @@ function NoteReferenceRow({
           entryId: item.file.entryId,
           currentName: item.file.name,
           row: item.file,
+          address: parseToolAddress(item.file.uri) ?? sourceAddress(env.scheme, item.file.path),
           kind: "file",
           onDone: () => setRenaming(false),
         }}

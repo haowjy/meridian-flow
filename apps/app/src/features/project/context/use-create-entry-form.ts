@@ -62,8 +62,9 @@ export function useCreateEntryForm({
 
   const storeName = (typed: string): StoredFilenameResult => {
     const leaf = normalEntryName("folder", typed);
-    const parsed = documentFilenameAt(sourceAddress(scheme, joinContextEntryPath(parent, leaf)));
-    if (!parsed.ok) return storedDocumentName(typed);
+    const address = sourceAddress(scheme, joinContextEntryPath(parent, leaf));
+    const parsed = documentFilenameAt(address);
+    if (!parsed.ok) return storedDocumentName(typed, undefined, address);
     const { name, extension } = parsed.value;
     return { ok: true, name: renderFilename(name, extension), filename: parsed.value };
   };

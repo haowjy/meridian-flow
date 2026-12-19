@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import type { AddressParts } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import {
   type NamedRow,
@@ -12,11 +13,15 @@ export function entryNameStemEnd(name: string, row?: NamedRow): number {
   return splitRendered(name, row?.extension ?? "").name.length;
 }
 
-export function storedDocumentName(typed: string, current?: NamedRow): StoredFilenameResult {
-  const stored = storedFilename(typed, current);
+export function storedDocumentName(
+  typed: string,
+  current?: NamedRow,
+  address?: AddressParts,
+): StoredFilenameResult {
+  const stored = storedFilename(typed, current, address);
   if (stored.ok || (current && (!current.editable || current.filetype === "source"))) return stored;
   const name = normalEntryName("document", typed);
-  const normal = storedFilename(name, current);
+  const normal = storedFilename(name, current, address);
   // A name that would read as another type (`data.json.md`) is kept whole, as the replay keeps it.
   return normal.ok ? normal : { ok: true, name, filename: { name, extension: "", filetype: null } };
 }

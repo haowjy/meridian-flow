@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import {
   type NamedRow,
   type ProjectContextTreeScheme,
+  sourceAddress,
   storedFilename,
 } from "@meridian/contracts/protocol";
 import {
@@ -13,6 +14,7 @@ import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/clien
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import type { OpenContextOptions } from "../routing/ProjectNavigationContext";
+import { joinContextEntryPath } from "./context-entry-name";
 import { useEntryActions } from "./entry-drag/entry-actions";
 import { sameTreeList } from "./entry-drag/move-plan";
 import { type DesiredIdentity, identityDestination, tabLocation } from "./identity-location";
@@ -62,9 +64,17 @@ export function deriveIdentityCommitPlan(
   row?: NamedRow,
 ): IdentityCommitPlan {
   const location = tabLocation(tab);
-  const stored = storedFilename(target.name, row);
+  const destination = identityDestination(location, editorWorkId, target.destination);
+  const stored = storedFilename(
+    target.name,
+    row,
+    sourceAddress(
+      destination.scheme,
+      joinContextEntryPath(destination.folderPath, target.name.trim()),
+    ),
+  );
   const desired = {
-    destination: identityDestination(location, editorWorkId, target.destination),
+    destination,
     name: stored.ok ? stored.name : target.name.trim(),
   };
 
@@ -122,7 +132,14 @@ export function useIdentityCommit({
 
       const moved = parentId !== file.parentId;
       if (moved) actions.move(file.entryId, parentId);
-      const stored = storedFilename(plan.desired.name, file);
+      const stored = storedFilename(
+        plan.desired.name,
+        file,
+        sourceAddress(
+          destination.scheme,
+          joinContextEntryPath(destination.folderPath, plan.desired.name),
+        ),
+      );
       const renamed =
         plan.desired.name !== file.name || file.provisionalName
           ? actions.rename(
