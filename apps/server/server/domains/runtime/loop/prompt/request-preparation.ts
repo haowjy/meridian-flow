@@ -1,7 +1,9 @@
+import type { DraftId, ProjectId, UserId } from "@meridian/contracts";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { DocumentId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
+import { formatFolderInstructionsUpdate } from "../../../../shared/space-instructions.js";
 import {
   activeCompaction,
   encodeMediaInclusionMetadata,
@@ -20,7 +22,11 @@ import { projectActiveHistory } from "../compaction/index.js";
 import { hasUncompactedCompactionNotes, prepareCompactionNotes } from "../compaction/notes-step.js";
 import { createLocalTurn } from "../controls/local-turn.js";
 import { toolUpdateTurn } from "../execution/tool-updates.js";
-import { frontierLookup } from "../lifecycle/frontier-recording.js";
+import {
+  frontierLookup,
+  loopCreditedBlockIds,
+  shownInstructionsLookup,
+} from "../lifecycle/frontier-recording.js";
 import type { ControlMessage } from "../lifecycle/next-inbox-work.js";
 import type { OrchestratorDeps, OrchestratorRepositories } from "../lifecycle/orchestrator.js";
 import type { TurnPayer } from "../lifecycle/runner-selection.js";
@@ -99,7 +105,9 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           threadId: input.threadId,
           userTurnId: input.referenceTurnId,
           assistantTurnId: input.currentTurnId,
+          turns: input.turns,
           blocks: input.blocks,
+          draftId: input.workBinding?.draftId ?? input.thread.draftId ?? null,
           creditedIds: requestCreditedIds,
           signal: input.signal,
         });
@@ -331,10 +339,27 @@ export async function prepareReferenceReads(input: {
   threadId: ThreadId;
   userTurnId: string;
   assistantTurnId: string;
+  turns?: readonly Turn[];
   blocks: readonly Block[];
+  draftId?: DraftId | null;
   creditedIds: () => readonly string[] | Promise<readonly string[]>;
   signal?: AbortSignal;
 }): Promise<{ blocks: Block[]; events: OrchestratorEvent[]; evidence: ReferenceEvidence }> {
+  const correlation = {
+    threadId: input.threadId,
+    turnId: input.assistantTurnId,
+  };
+  const spaceInstructions = input.deps.spaceInstructions;
+  const shownLookup = spaceInstructions
+    ? shownInstructionsLookup(
+        input.deps,
+        async () => {
+          const ids = await input.creditedIds();
+          return input.turns ? loopCreditedBlockIds(input.turns, input.blocks, ids) : ids;
+        },
+        correlation,
+      )
+    : undefined;
   const { blocks: loaded, evidence } = await loadReferenceReads({
     blocks: input.blocks,
     userTurnId: input.userTurnId,
@@ -348,10 +373,33 @@ export async function prepareReferenceReads(input: {
       gateway: input.deps.gateway,
     }),
     signal: input.signal,
-    recordingFrontier: frontierLookup(input.deps, input.creditedIds, {
-      threadId: input.threadId,
-      turnId: input.assistantTurnId,
-    }),
+    recordingFrontier: frontierLookup(input.deps, input.creditedIds, correlation),
+    ...(spaceInstructions && shownLookup
+      ? {
+          loadFolderInstructions: async (target, seenInTurn) => {
+            const loadedInstructions = await spaceInstructions.readForTargets({
+              spaceId: input.thread.projectId as ProjectId,
+              userId: input.thread.userId as UserId,
+              draftId: input.draftId ?? input.thread.draftId ?? null,
+              targets: [{ documentId: target.documentId, uri: target.uri, marksSelfShown: true }],
+              alreadyShown: async (candidateIds) => {
+                const persisted = await shownLookup(candidateIds);
+                const merged = new Set<DocumentId>(persisted);
+                for (const id of candidateIds) {
+                  if (seenInTurn.has(id)) merged.add(id);
+                }
+                return merged;
+              },
+            });
+            return {
+              ...(loadedInstructions.instructions.length > 0
+                ? { text: formatFolderInstructionsUpdate(loadedInstructions.instructions) }
+                : {}),
+              seenIds: loadedInstructions.seenIds,
+            };
+          },
+        }
+      : {}),
   });
   if (loaded.length === 0) return { blocks: [...input.blocks], events: [], evidence };
   const events = loaded.map((block) => ({

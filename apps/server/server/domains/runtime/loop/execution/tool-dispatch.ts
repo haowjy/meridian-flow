@@ -12,6 +12,10 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
+import {
+  formatFolderInstructionsUpdate,
+  type SpaceInstructionsReader,
+} from "../../../../shared/space-instructions.js";
 import { testHook } from "../../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import type { ThreadRepositories } from "../../../threads/index.js";
@@ -35,7 +39,9 @@ import {
   type FrontierRecordingDeps,
   frontierLookup,
   frontierLookupMany,
+  loopCreditedBlockIds,
   recordStoredResult,
+  shownInstructionsLookup,
   shownLookup,
   shownNamesLookup,
 } from "../lifecycle/frontier-recording.js";
@@ -54,6 +60,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   readSnapshot: ThreadRepositories["readSnapshot"];
   runClaim: Pick<RunClaim, "readMany" | "setCurrentTool">;
   askRequests: Pick<AskService, "request">;
+  spaceInstructions?: SpaceInstructionsReader;
 }
 
 export interface ToolDispatchContext extends Pick<ToolExecutionContext, "modelRoute"> {
@@ -395,6 +402,34 @@ export async function dispatchToolCall(
         reply: ctx.replyMutations,
       },
       shownNames: shownNamesLookup(deps, () => ctx.credited.ids(), correlation),
+      ...(deps.spaceInstructions
+        ? {
+            folderInstructions: {
+              load: async (targets) => {
+                const spaceInstructions = deps.spaceInstructions;
+                if (!spaceInstructions) return { seenIds: [] };
+                const alreadyShown = shownInstructionsLookup(
+                  deps,
+                  () => loopCreditedBlockIds(ctx.allTurns, ctx.allBlocks, ctx.credited.ids()),
+                  correlation,
+                );
+                const loaded = await spaceInstructions.readForTargets({
+                  spaceId: ctx.thread.projectId as ProjectId,
+                  userId: ctx.thread.userId as UserId,
+                  draftId: ctx.workBinding?.draftId ?? ctx.currentTurn.draftId ?? null,
+                  targets,
+                  alreadyShown,
+                });
+                return {
+                  ...(loaded.instructions.length > 0
+                    ? { text: formatFolderInstructionsUpdate(loaded.instructions) }
+                    : {}),
+                  seenIds: loaded.seenIds,
+                };
+              },
+            },
+          }
+        : {}),
     },
   );
   outputJournal.seal();

@@ -1082,6 +1082,7 @@ export async function executeLoop({
               runClaim: deps.runClaim,
               documentEvidence: deps.documentEvidence,
               askRequests: deps.askRequests,
+              ...(deps.spaceInstructions ? { spaceInstructions: deps.spaceInstructions } : {}),
             },
             call,
             {

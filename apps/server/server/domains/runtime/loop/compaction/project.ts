@@ -188,10 +188,15 @@ export function projectActiveHistory(
     .flatMap((block) => {
       const reference = referenceOccurrenceContent(block);
       if (reference?.kind !== "document" || !reference.read) return [];
-      const textContent = importantFileText(
-        reference.read.input ?? { path: reference.uri },
-        referenceReadText(reference.read.result),
-      );
+      const textContent = [
+        importantFileText(
+          reference.read.input ?? { path: reference.uri },
+          referenceReadText(reference.read.result),
+        ),
+        reference.read.instructionsText,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
       return [{ ...block, turnId: synthetic.turn.id, textContent, content: textContent }];
     })
     .sort((a, b) => a.sequence - b.sequence);

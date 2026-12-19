@@ -2,8 +2,17 @@ import {
   type DocumentRevisionEvidence,
   referenceOccurrenceContent,
 } from "@meridian/contracts/protocol";
-import { type Block, heldCallReason, type JsonObject } from "@meridian/contracts/threads";
+import {
+  type Block,
+  heldCallReason,
+  type JsonObject,
+  type ToolContentPart,
+} from "@meridian/contracts/threads";
 import { ToolCallPairing } from "@meridian-flow/runtime/gateway";
+import {
+  stripAttachedInstructions,
+  withoutAttachedInstructions,
+} from "../../../../shared/space-instructions.js";
 import type { CompactionMetadata } from "../../../threads/index.js";
 import { type DocumentTextPolicy, showsDocumentText } from "../../tools/document-text.js";
 import { textContent } from "../../tools/tool-content.js";
@@ -114,6 +123,7 @@ export function planModelElisions(input: {
   const { retainedSuffix, recorded, current, policies } = input;
   const reshown = input.reshown ?? new Set<string>();
   const elisions: ModelElisions = [];
+  const elidedBlockIds = new Set<string>();
   for (const { blocks } of retainedSuffix) {
     for (const { call, result, input: toolInput, policy, kind } of documentPairs(
       bySequence(blocks),
@@ -137,24 +147,64 @@ export function planModelElisions(input: {
           uris,
           content: { ...(call.content as JsonObject), input: replacement.input },
         });
+      const resultContent = result.content as JsonObject;
+      const cleanedMetadata = withoutAttachedInstructions(
+        resultContent.metadata as JsonObject | undefined,
+      );
+      elidedBlockIds.add(result.id);
       elisions.push({
         blockId: result.id,
         treatment,
         uris,
-        content: { ...(result.content as JsonObject), content: textContent(replacement.text) },
+        content: {
+          ...resultContent,
+          content: textContent(replacement.text),
+          ...(cleanedMetadata !== undefined ? { metadata: cleanedMetadata } : {}),
+        },
       });
     }
     for (const block of blocks) {
+      if (block.blockType === "tool_result" && !elidedBlockIds.has(block.id)) {
+        const resultContent = block.content as JsonObject;
+        const metadata = resultContent.metadata as JsonObject | undefined;
+        if (metadata?.attachedInstructions === true) {
+          const parts = (resultContent.content ?? []) as unknown as ToolContentPart[];
+          const cleanedMetadata = withoutAttachedInstructions(metadata);
+          elidedBlockIds.add(block.id);
+          elisions.push({
+            blockId: block.id,
+            treatment: "instructions",
+            uris: [],
+            content: {
+              ...resultContent,
+              content: stripAttachedInstructions(parts, metadata),
+              ...(cleanedMetadata !== undefined ? { metadata: cleanedMetadata } : {}),
+            },
+          });
+        }
+        continue;
+      }
       const reference = referenceOccurrenceContent(block);
       if (reference?.kind !== "document" || !reference.read) continue;
       const elision = elisionOf(recorded.get(block.id), current, reshown);
-      if (!elision) continue;
-      elisions.push({
-        blockId: block.id,
-        treatment: elision.treatment === "reshown" ? "reshown" : "stale_read",
-        uris: [reference.uri],
-        content: elideReferenceRead(reference, elision.treatment),
-      });
+      if (elision) {
+        elidedBlockIds.add(block.id);
+        elisions.push({
+          blockId: block.id,
+          treatment: elision.treatment === "reshown" ? "reshown" : "stale_read",
+          uris: [reference.uri],
+          content: elideReferenceRead(reference, elision.treatment),
+        });
+      } else if (reference.read.instructionsText !== undefined) {
+        const { instructionsText: _, ...restRead } = reference.read;
+        elidedBlockIds.add(block.id);
+        elisions.push({
+          blockId: block.id,
+          treatment: "instructions",
+          uris: [],
+          content: { ...reference, read: restRead },
+        });
+      }
     }
   }
   return structuredClone(elisions);
