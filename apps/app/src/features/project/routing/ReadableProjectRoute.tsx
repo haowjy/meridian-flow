@@ -697,7 +697,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       <ChatNavigationProvider value={chat}>
         <ProjectDocumentNavigationProvider
           projectId={projectId}
-          captureNavigation={captureNavigation}
+          route={{ open: openContext, openTrash: trash.open, capture: captureNavigation }}
         >
           {presentedDestination ? (
             <ProjectAddressDocument

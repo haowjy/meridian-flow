@@ -24,6 +24,7 @@ function mediaQuery(query: string) {
 
 const shell = mediaQuery(PHONE_SHELL_QUERY);
 const sheet = mediaQuery(`${NARROW}, ${SHORT_TOUCH}`);
+const narrow = mediaQuery(NARROW);
 const serverSnapshot = () => null;
 
 export function usePhoneShell(): boolean | null {
@@ -32,4 +33,8 @@ export function usePhoneShell(): boolean | null {
 
 export function usePhoneSheet(): boolean | null {
   return useSyncExternalStore(sheet.subscribe, sheet.snapshot, serverSnapshot);
+}
+
+export function useNarrowViewport(): boolean | null {
+  return useSyncExternalStore(narrow.subscribe, narrow.snapshot, serverSnapshot);
 }

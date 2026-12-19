@@ -12,6 +12,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { createError } from "nitro/h3";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole } from "../../../shared/space-membership.js";
+import type { ProjectHintPort } from "../../context/index.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
 import { requireSpaceRole } from "../project-access.js";
@@ -38,11 +39,20 @@ export function createDrizzleSpaceSharing(deps: {
   db: Database;
   projects: Pick<ProjectRepository, "findForMember">;
   changes: Pick<FileAccessChanges, "publish">;
+  hints: Pick<ProjectHintPort, "publishSpacesHint">;
 }) {
-  const { db, changes } = deps;
+  const { db, changes, hints } = deps;
   const tx = () => currentDrizzleDb(db);
   const memberWhere = (spaceId: ProjectId, userId: UserId) =>
     and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId));
+
+  async function memberUserIds(spaceId: ProjectId): Promise<UserId[]> {
+    const rows = await tx()
+      .select({ userId: spaceMembers.userId })
+      .from(spaceMembers)
+      .where(eq(spaceMembers.spaceId, spaceId));
+    return rows.map((row) => row.userId);
+  }
 
   function write<T>(spaceId: ProjectId, label: string, op: () => Promise<T>) {
     return runInDrizzleTransaction(db, { label, writeKeys: { projects: [spaceId] } }, op);
@@ -88,7 +98,10 @@ export function createDrizzleSpaceSharing(deps: {
             statusCode: 409,
             message: "Transfer ownership before changing the owner's role",
           });
-        if (current !== role) await setRole(spaceId, userId, role);
+        if (current !== role) {
+          await setRole(spaceId, userId, role);
+          hints.publishSpacesHint(spaceId, await memberUserIds(spaceId));
+        }
         if (!hasSpaceRole(role, current)) await changes.publish({ projectId: spaceId, userId });
         return { userId, role };
       });
@@ -103,6 +116,7 @@ export function createDrizzleSpaceSharing(deps: {
           });
         await tx().delete(spaceMembers).where(memberWhere(spaceId, userId));
         await changes.publish({ projectId: spaceId, userId });
+        hints.publishSpacesHint(spaceId, [...(await memberUserIds(spaceId)), userId]);
       });
     },
     transferOwnership(spaceId: ProjectId, actor: UserId, userId: UserId) {
@@ -118,6 +132,7 @@ export function createDrizzleSpaceSharing(deps: {
             .where(eq(projects.id, spaceId));
           await changes.publish({ projectId: spaceId, userId: actor });
           await changes.publish({ projectId: spaceId, userId });
+          hints.publishSpacesHint(spaceId, await memberUserIds(spaceId));
         }
         return { userId, role: "owner" as const };
       });
@@ -223,6 +238,7 @@ export function createDrizzleSpaceSharing(deps: {
             set: { role: invite.role, updatedAt: new Date() },
             setWhere: inArray(spaceMembers.role, lowerRoles),
           });
+        hints.publishSpacesHint(spaceId, await memberUserIds(spaceId));
         return { spaceId, role: await memberRole(spaceId, userId) };
       });
     },

@@ -26,6 +26,7 @@ export function CreationDialog({
   initialName = "",
   namePlaceholder,
   details,
+  preview,
   children,
   submitLabel,
   onClose,
@@ -36,6 +37,7 @@ export function CreationDialog({
   initialName?: string;
   namePlaceholder: string;
   details?: { label: string; placeholder: string };
+  preview?: (name: string) => ReactNode;
   children?: ReactNode;
   submitLabel: string;
   onClose: () => void;
@@ -52,7 +54,10 @@ export function CreationDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="form" className="grid-rows-[auto_minmax(0,1fr)]">
+      <DialogContent
+        size={preview ? "wide-form" : "form"}
+        className="grid-rows-[auto_minmax(0,1fr)]"
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
@@ -65,41 +70,44 @@ export function CreationDialog({
           }}
           noValidate
         >
-          <DialogBody className="flex flex-col gap-4">
-            <div className="grid shrink-0 gap-2">
-              <label htmlFor={nameId} className={labelClass}>
-                {nameLabel}
-              </label>
-              <Input
-                id={nameId}
-                autoFocus
-                autoComplete="off"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder={namePlaceholder}
-              />
-            </div>
-            {children}
-            {details ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-2">
-                <label htmlFor={detailsId} className={`${labelClass} shrink-0`}>
-                  {details.label}
+          <DialogBody className="flex gap-6">
+            {preview ? <div className="hidden w-40 shrink-0 sm:block">{preview(name)}</div> : null}
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              <div className="grid shrink-0 gap-2">
+                <label htmlFor={nameId} className={labelClass}>
+                  {nameLabel}
                 </label>
-                <Textarea
-                  id={detailsId}
-                  value={detailsText}
-                  onChange={(event) => setDetailsText(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                      event.preventDefault();
-                      create();
-                    }
-                  }}
-                  placeholder={details.placeholder}
-                  className="min-h-40 flex-1 resize-none"
+                <Input
+                  id={nameId}
+                  autoFocus
+                  autoComplete="off"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder={namePlaceholder}
                 />
               </div>
-            ) : null}
+              {children}
+              {details ? (
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  <label htmlFor={detailsId} className={`${labelClass} shrink-0`}>
+                    {details.label}
+                  </label>
+                  <Textarea
+                    id={detailsId}
+                    value={detailsText}
+                    onChange={(event) => setDetailsText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        create();
+                      }
+                    }}
+                    placeholder={details.placeholder}
+                    className="min-h-40 flex-1 resize-none"
+                  />
+                </div>
+              ) : null}
+            </div>
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>

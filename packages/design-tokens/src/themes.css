@@ -12,6 +12,11 @@
   --color-note-border: oklch(0.43 0.05 87);
   --color-note-chip: oklch(0.32 0.038 88);
   --color-note-chip-hover: oklch(0.36 0.048 87);
+  --color-cover-1: oklch(0.34 0.03 165);
+  --color-cover-2: oklch(0.34 0.03 30);
+  --color-cover-3: oklch(0.34 0.025 250);
+  --color-cover-4: oklch(0.35 0.03 85);
+  --color-cover-5: oklch(0.34 0.02 310);
 
   --color-foreground: oklch(0.93 0.006 60);
   --color-muted-foreground: oklch(0.75 0.006 60);

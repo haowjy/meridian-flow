@@ -1,26 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { childAtSegment } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database";
-import { childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { and, eq } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../../collab/index.js";
 import type { TreeListStore } from "../../tree/index.js";
+import { seedProjectTemplate, TemplateSeedError } from "../create-project.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
 
-const CHAPTER_TITLE = "Chapter 1";
-
-class BootstrapDocumentSeedError extends Error {
-  constructor(cause: unknown) {
-    super(
-      cause instanceof Error ? cause.message : `Failed to seed chapter document: ${String(cause)}`,
-      { cause },
-    );
-  }
-}
+const STARTER_CHAPTER_PATH = "manuscript/Chapter 1";
 
 export type ProjectBootstrapResult = {
   projectId: ProjectId;
@@ -37,8 +27,8 @@ export function createDrizzleProjectBootstrapRepository(deps: {
   db: Database;
   projects: Pick<ProjectRepository, "create">;
   documents: Pick<MarkdownDocumentStore, "seedFromMarkdown" | "bindStatic"> &
-    Pick<DocumentCreationAggregate, "createDocument">;
-  treeLists: TreeListStore;
+    Pick<DocumentCreationAggregate, "createDocuments">;
+  treeLists: Pick<TreeListStore, "submit">;
 }): ProjectBootstrapRepository {
   const { db } = deps;
   type BootstrapDb = Pick<Database, "select">;
@@ -50,53 +40,6 @@ export function createDrizzleProjectBootstrapRepository(deps: {
       .where(and(spaceAccessFor(userId, "owner"), eq(projects.isPersonal, false)))
       .limit(1);
     return existing !== undefined;
-  }
-
-  async function createChapter(projectId: ProjectId): Promise<DocumentId> {
-    async function seedDocument(documentId: DocumentId): Promise<void> {
-      try {
-        const seeded = await deps.documents.seedFromMarkdown(
-          documentId,
-          deps.documents.bindStatic(`# ${CHAPTER_TITLE}\n\n`),
-          { type: "system" },
-        );
-        if (!seeded.ok) {
-          throw new Error(`Failed to seed chapter document: ${seeded.error.code}`);
-        }
-      } catch (cause) {
-        throw new BootstrapDocumentSeedError(cause);
-      }
-    }
-
-    const documentId = randomUUID() as DocumentId;
-    const created = await deps.documents.createDocument({
-      persistIdentity: async () => {
-        await deps.treeLists.submit({
-          lists: [{ kind: "project", projectId }],
-          make: ([{ writer }]) => {
-            const folder = childAtSegment(
-              childrenOf(writer.view(LIVE), ROOT),
-              "manuscript",
-              "folder",
-            );
-            if (!folder) throw new Error("Book template has no manuscript folder");
-            writer.create(LIVE, SYSTEM_ACTOR, {
-              kind: "document",
-              filetype: "markdown",
-              name: CHAPTER_TITLE,
-              parent: folder.id,
-              node: documentId,
-            });
-          },
-        });
-        return documentId;
-      },
-      initializeContent: (claimedId) => seedDocument(claimedId),
-    });
-    if (!created.created) {
-      throw new Error("Failed to claim default chapter document path");
-    }
-    return documentId;
   }
 
   async function attemptDefaultBootstrap(userId: UserId): Promise<ProjectBootstrapResult | null> {
@@ -112,11 +55,15 @@ export function createDrizzleProjectBootstrapRepository(deps: {
           userId,
           description: "You are a helpful writing assistant for long-form fiction.",
         });
-        const documentId = await createChapter(project.id);
+        const seeded = await seedProjectTemplate(deps, project.id, "book");
+        const chapter = seeded.find((file) => file.path === STARTER_CHAPTER_PATH);
+        if (!chapter) {
+          throw new TemplateSeedError(new Error("Book template has no starter chapter"));
+        }
         return {
           projectId: project.id,
-          documentId,
-          uri: `manuscript/${CHAPTER_TITLE}`,
+          documentId: chapter.documentId,
+          uri: chapter.path,
         } satisfies ProjectBootstrapResult;
       },
     );
@@ -129,7 +76,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
         await attemptDefaultBootstrap(userId);
         return true;
       } catch (cause) {
-        if (!(cause instanceof BootstrapDocumentSeedError)) throw cause;
+        if (!(cause instanceof TemplateSeedError)) throw cause;
         return false;
       }
     },

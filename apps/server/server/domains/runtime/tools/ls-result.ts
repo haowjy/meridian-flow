@@ -1,9 +1,11 @@
+import { formatHandleLabel } from "@meridian/contracts/handles";
 import type { DocumentFileType } from "@meridian/contracts/protocol";
 import type { JsonValue } from "@meridian/contracts/threads";
 
 export interface LsEntry {
   uri: string;
   title?: string | null;
+  archived?: boolean;
   kind: "file" | "directory";
   readonly: boolean;
   fileType?: DocumentFileType;
@@ -60,12 +62,10 @@ function entryLine(entry: LsEntry, folder?: string): string {
       ? undefined
       : formatBytes(entry.sizeBytes),
     entry.updatedAt === undefined ? undefined : `edited ${formatUtc(entry.updatedAt)}`,
+    entry.archived ? "archived" : undefined,
     entry.readonly ? "read-only" : undefined,
   ].filter((note) => note !== undefined);
-  const label =
-    entry.title === undefined
-      ? name
-      : `${name} (${(entry.title || "Untitled chat").replace(/\s+/g, " ")})`;
+  const label = entry.title === undefined ? name : formatHandleLabel(name, entry.title);
   return notes.length > 0 ? `${label} (${notes.join(", ")})` : label;
 }
 

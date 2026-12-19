@@ -1,3 +1,4 @@
+import { formatHandleLabel } from "@meridian/contracts/handles";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, BlockUpsertedRow, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
@@ -338,10 +339,10 @@ export function inboxSender(message: InboxMessage): string {
       const ref = provenance.sender?.ref;
       const title = provenance.sender?.title?.trim();
       if (!ref) return title || "another chat";
-      return title ? `${ref} (${title})` : ref;
+      return formatHandleLabel(ref, title);
     }
     case "child":
-      return `subagent ${provenance.handle} (${provenance.agentName})`;
+      return `subagent ${formatHandleLabel(provenance.handle, provenance.agentName)}`;
     case "system":
       return provenance.source;
   }

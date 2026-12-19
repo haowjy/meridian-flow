@@ -96,6 +96,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
             {
               uri: entry.uri,
               title: entry.title,
+              ...(entry.archived ? { archived: true } : {}),
               kind: "directory",
               readonly: readonly ?? entry.readonly ?? false,
             },

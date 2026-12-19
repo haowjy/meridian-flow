@@ -8,7 +8,7 @@ import { getLinkAnswerCache, getLinkSurface } from "@/core/editor/links/editor";
 import { createProjectLinkResolver } from "@/features/links/project-link-resolver";
 import { useLinkableDocuments } from "@/features/links/useLinkableDocuments";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
-import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/document-slot";
 
 export type OpenComposerReference = (reference: { documentId: string; uri: string }) => void;
 

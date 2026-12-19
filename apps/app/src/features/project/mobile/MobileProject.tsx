@@ -4,6 +4,7 @@ import { Maximize2, MessageSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { isThreadAwaitingCreation } from "@/client/chat-submissions";
+import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useDismissalFocus } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -94,10 +95,12 @@ export function MobileProject(props: MobileProjectProps) {
     },
     enableBeforeUnload: false,
   });
+  const { tabs } = useLiveTabs().lanes.document;
   const sheetTitle = sheetName ? (
     <SidePicker
       projectId={props.projectId}
       name={sheetName}
+      openTabs={tabs}
       icon={<SheetIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
     />
   ) : null;
@@ -253,6 +256,7 @@ function renderActiveView(props: MobileProjectProps) {
 function PhoneMain(props: MobileProjectProps) {
   const main = useMainItem();
   const trashedId = useTrashNavigation().shown;
+  const { openChat } = useChatNavigation();
   const onNewDocument = useNewDocument(
     props.projectId,
     props.contextLive ? props.onOpenContextTarget : null,
@@ -261,7 +265,12 @@ function PhoneMain(props: MobileProjectProps) {
   if (props.routeIssues?.editor && !props.retainEditorWhileLoading) return null;
   if (trashedId)
     return (
-      <TrashedDocumentHost key={trashedId} projectId={props.projectId} documentId={trashedId} />
+      <TrashedDocumentHost
+        openChat={openChat}
+        key={trashedId}
+        projectId={props.projectId}
+        documentId={trashedId}
+      />
     );
   if (!main.document.requested)
     return (

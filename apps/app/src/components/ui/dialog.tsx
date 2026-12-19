@@ -47,6 +47,7 @@ function DialogOverlay({
 const DIALOG_SIZES = {
   compact: "max-w-md",
   form: "max-w-xl",
+  "wide-form": "max-w-2xl",
   manager: "max-w-4xl max-h-[85svh]",
   viewer: "max-w-[min(72rem,calc(100vw-2rem))]",
 } as const;

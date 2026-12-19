@@ -13,4 +13,6 @@ export interface ProjectHintPort {
   publishChatUploadsHint(projectId: string, privateTo?: string): void;
   /** A Work of the project was created, renamed, archived, deleted or restored, or its defaults changed. */
   publishProjectWorksHint(projectId: string): void;
+  /** A Space's metadata, lifecycle (delete/restore), or membership changed. */
+  publishSpacesHint(spaceId: string, userIds: readonly string[]): void;
 }

@@ -18,6 +18,15 @@ export {
 } from "./adapters/work-projection-mutation.js";
 export { createDrizzleWorkRepository as createDrizzleProjectWorkRepository } from "./adapters/work-repository/drizzle.js";
 export { createInMemoryWorkRepository } from "./adapters/work-repository/in-memory.js";
+export {
+  type CreateProjectDeps,
+  type CreateProjectWithTemplateInput,
+  createProject,
+  type SeededTemplateFile,
+  seedProjectTemplate,
+  type TemplateSeedDeps,
+  TemplateSeedError,
+} from "./create-project.js";
 export { createWork } from "./create-work.js";
 export { restoreWork, softDeleteWork } from "./delete-work.js";
 export {

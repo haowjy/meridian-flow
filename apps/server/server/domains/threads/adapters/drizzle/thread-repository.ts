@@ -610,7 +610,7 @@ export function createDrizzleThreadRepository(
           limit: boundedLimit,
           actorUserId,
         })})
-        SELECT t.title,
+        SELECT t.ref, t.title,
           to_char(t.updated_at AT TIME ZONE 'UTC',
             'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at_exact
         FROM candidates JOIN threads t ON t.id = candidates.thread_id
@@ -618,10 +618,12 @@ export function createDrizzleThreadRepository(
       `);
       return Array.from(
         rows as unknown as Iterable<{
+          ref: string | null;
           title: string | null;
           updated_at_exact: string;
         }>,
       ).map((row) => ({
+        ref: row.ref,
         title: row.title,
         updatedAt: row.updated_at_exact,
       }));

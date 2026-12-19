@@ -160,11 +160,11 @@ describe("owner lookup", () => {
     });
     await expect(lookup.workOwners("project")).resolves.toEqual([
       { uri: ".meridian/works/w3/scratch", label: "Tea Notes" },
-      { uri: ".meridian/works/w4/scratch", label: "w9 (archived)" },
+      { uri: ".meridian/works/w4/scratch", label: "w9", archived: true },
     ]);
     await expect(lookup.chatOwners("project")).resolves.toEqual([
-      { uri: ".meridian/chats/c15/scratch", label: '"Map research"' },
-      { uri: ".meridian/chats/c15/uploads", label: '"Map research"' },
+      { uri: ".meridian/chats/c15/scratch", label: "Map research" },
+      { uri: ".meridian/chats/c15/uploads", label: "Map research" },
     ]);
   });
 });
