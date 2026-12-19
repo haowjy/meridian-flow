@@ -81,19 +81,21 @@ fs.mkdirSync(root, { recursive: true });
  */
 const PULL_PLAN_SCRIPT = `${PULL_SCRIPT_PRELUDE}
 const req = JSON.parse(fs.readFileSync(0, "utf8"));
+const journal = path.join(tmp, "moves.json");
 if (req.fresh) {
   fs.rmSync(root, { recursive: true, force: true });
   fs.mkdirSync(root, { recursive: true });
+  fs.rmSync(tmp, { recursive: true, force: true });
+} else {
+  let cut = [];
+  try { cut = JSON.parse(fs.readFileSync(journal, "utf8")); } catch {}
+  for (const m of cut) {
+    const st = lst(abs(m.to));
+    if (st && st.ino.toString() === m.ino && !lst(m.tmp)) fs.renameSync(abs(m.to), m.tmp);
+  }
+  for (const m of cut) if (lst(m.tmp) && !lst(abs(m.from))) place(m.tmp, m.from);
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
-const journal = path.join(tmp, "moves.json");
-let cut = [];
-try { cut = JSON.parse(fs.readFileSync(journal, "utf8")); } catch {}
-for (const m of cut) {
-  const st = lst(abs(m.to));
-  if (st && st.ino.toString() === m.ino && !lst(m.tmp)) fs.renameSync(abs(m.to), m.tmp);
-}
-for (const m of cut) if (lst(m.tmp) && !lst(abs(m.from))) place(m.tmp, m.from);
-fs.rmSync(tmp, { recursive: true, force: true });
 
 const at = {};
 const removed = [];

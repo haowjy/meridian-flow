@@ -553,20 +553,27 @@ export async function pushSandboxToSpace(
     // status === "other" (e.g. symlink replacing a tracked file): leave tracked entry alone, do not delete.
   }
 
-  // Detect moves by matching inode of a newly created regular file to a missing tracked file.
-  const missingByIno = new Map<string, string[]>();
-  for (const documentId of missing) {
+  // Detect moves by matching inode of a newly created regular file, or a tracked path whose inode
+  // changed (a swap `mv a tmp && mv b a && mv tmp b` or overwrite `mv a b`), to a departed tracked
+  // file's inode.
+  const departedByIno = new Map<string, string[]>();
+  const addDeparted = (documentId: string) => {
     const ino = state.entries.get(documentId)?.ino;
-    if (!ino || ino === "0") continue;
-    missingByIno.set(ino, [...(missingByIno.get(ino) ?? []), documentId]);
+    if (!ino || ino === "0") return;
+    departedByIno.set(ino, [...(departedByIno.get(ino) ?? []), documentId]);
+  };
+  for (const documentId of missing) addDeparted(documentId);
+  for (const item of modified) {
+    if (item.stat.ino !== state.entries.get(item.documentId)?.ino) addDeparted(item.documentId);
   }
 
   const moves: PendingMove[] = [];
   const movedIds = new Set<string>();
   const created: { path: string; stat: StatEntry }[] = [];
+  const displaced: string[] = [];
 
   for (const item of scan.untracked) {
-    const documentId = missingByIno.get(item.stat.ino)?.shift();
+    const documentId = departedByIno.get(item.stat.ino)?.shift();
     const entry = documentId && state.entries.get(documentId);
     if (documentId && entry) {
       movedIds.add(documentId);
@@ -576,12 +583,37 @@ export async function pushSandboxToSpace(
     created.push(item);
   }
 
-  const deleted = missing.filter((documentId) => !movedIds.has(documentId));
+  const edited: { path: string; stat: StatEntry; documentId: string }[] = [];
+  for (const item of modified) {
+    const ownEntry = state.entries.get(item.documentId);
+    if (ownEntry && item.stat.ino !== ownEntry.ino) {
+      const arrivedId = departedByIno.get(item.stat.ino)?.shift();
+      const arrived = arrivedId && state.entries.get(arrivedId);
+      if (arrivedId && arrived) {
+        movedIds.add(arrivedId);
+        moves.push({
+          from: arrived.path,
+          to: item.path,
+          documentId: arrivedId,
+          afterStat: item.stat,
+        });
+        displaced.push(item.documentId);
+        continue;
+      }
+      if (movedIds.has(item.documentId)) {
+        created.push({ path: item.path, stat: item.stat });
+        continue;
+      }
+    }
+    edited.push(item);
+  }
+
+  const deleted = [...missing, ...displaced].filter((documentId) => !movedIds.has(documentId));
   const pathOf = (documentId: string) => state.entries.get(documentId)?.path as string;
 
   // Every file whose bytes may have changed: a move's are compared by hash like any edit's.
   const toRead: { path: string; stat: StatEntry; documentId?: string; move?: PendingMove }[] = [
-    ...modified,
+    ...edited,
     ...created,
     ...moves.map((move) => ({
       path: move.to,
@@ -592,7 +624,7 @@ export async function pushSandboxToSpace(
   ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
   // Enforce batch cap before reading/syncing (without touching sync state).
-  const totalChangedFiles = modified.length + created.length + moves.length + deleted.length;
+  const totalChangedFiles = edited.length + created.length + moves.length + deleted.length;
   const totalChangedBytes = toRead.reduce((sum, item) => sum + item.stat.size, 0);
   if (totalChangedFiles > MAX_CHANGED_FILES || totalChangedBytes > MAX_BATCH_BYTES) {
     const folder = largestTopLevelFolder(
@@ -612,7 +644,7 @@ export async function pushSandboxToSpace(
   );
   const places = await readPlaces(call, [
     ...new Set([
-      ...modified.map((item) => item.documentId),
+      ...edited.map((item) => item.documentId),
       ...moves.map((move) => move.documentId),
       ...deleted,
     ]),
