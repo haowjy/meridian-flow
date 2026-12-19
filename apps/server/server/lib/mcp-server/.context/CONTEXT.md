@@ -193,10 +193,12 @@ The browser welcome and a connected app onboard through one service, `completeOn
 (`domains/projects/complete-onboarding.ts`), so a writer who connects Claude before ever opening
 Flow ends up with the same Space and the same AGENTS.md files.
 
-- `space open` with no `space`, for a writer whose `onboarded_at` is still null, succeeds with the
-  welcome questions (`ONBOARDING_QUESTIONS`) and no chat: a refusal would make the client retry or
-  give up, and Flow's own `ask_user` card isn't available to the client. The client asks in its own
-  reply. Naming a Space still opens it, so an invited writer can work before onboarding.
+- `space open` with no `space`, for a writer whose `onboarded_at` is still null and who has no Space
+  besides Your files, succeeds with the welcome questions (`ONBOARDING_QUESTIONS`) and no chat: a
+  refusal would make the client retry or give up, and Flow's own `ask_user` card isn't available to
+  the client. The client asks in its own reply. This is the app library's rule too
+  (`routes/_authenticated/index.tsx`): a writer who already has a Space, from an invite or the
+  landing page, is never sent back to the welcome.
 - `space create` runs the onboarding service, then returns exactly what `open` returns for the new
   Space. An onboarded writer gets the same path: About me in `~/spaces/me/AGENTS.md` is written only
   by the first onboarding, and `markOnboarded` keeps the first date, so a later create only adds a

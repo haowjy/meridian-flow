@@ -97,7 +97,7 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   },
 };
 
-function onboardingGuide(spaces: string | null): string {
+function onboardingGuide(): string {
   const questions = ONBOARDING_QUESTIONS.map((question, index) => {
     const choices = question.options.map((option) => option.label).join(" / ");
     const many = "multiSelect" in question && question.multiSelect ? " (any that apply)" : "";
@@ -107,9 +107,6 @@ function onboardingGuide(spaces: string | null): string {
     "This writer is new to Meridian Flow, a cowriting workspace for fiction writers, and hasn't set up their first Space: a Space holds one body of work (a book, a serial, a world) with its files and chats.",
     `Before anything else, welcome them and ask these in your own reply, all in one message, and say any can be skipped:\n${questions}\n${ONBOARDING_QUESTIONS.length + 1}. ${ONBOARDING_OPEN_PROMPT}`,
     'Then call space(command: "create", answers: {...}, idea: "...", name: "...") with what they said, naming the Space from their idea. It creates their first Space, set up for their kind of work, and returns its chat ID and guide like space(command: "open") does. Their answers about themselves are saved where every later chat reads them, so don\'t ask again.',
-    ...(spaces
-      ? [`Spaces they can already open, with space(command: "open", space: "<slug>"):\n${spaces}`]
-      : []),
   ].join("\n\n");
 }
 
@@ -237,6 +234,13 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     const nonPersonal = all.filter((project) => !project.isPersonal);
     const visible = nonPersonal.length > 0 ? nonPersonal : all;
     return { all, visible };
+  }
+
+  /** Same rule as the app's library: not onboarded, and no Space besides Your files. */
+  async function needsWelcome(userId: UserId): Promise<boolean> {
+    if ((await deps.users.findOnboardedAt(userId)) !== null) return false;
+    const { all } = await listAccessibleSpaces(userId);
+    return all.every((project) => project.isPersonal);
   }
 
   async function listed(spaces: ReadonlyArray<OpenedSpace>): Promise<string> {
@@ -477,15 +481,8 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
       typeof args[key] === "string" && args[key].trim().length > 0 ? args[key].trim() : undefined;
     if (args.command === "open") {
       const spaceArg = stringArg("space");
-      if (!spaceArg && (await deps.users.findOnboardedAt(auth.userId)) === null) {
-        const { visible } = await listAccessibleSpaces(auth.userId);
-        const shared = visible.filter((project) => !project.isPersonal);
-        return {
-          content: [
-            { type: "text", text: onboardingGuide(shared.length ? await listed(shared) : null) },
-          ],
-          isError: false,
-        };
+      if (!spaceArg && (await needsWelcome(auth.userId))) {
+        return { content: [{ type: "text", text: onboardingGuide() }], isError: false };
       }
       const resolvedSpace = await resolveSpaceForAccount(auth.userId, spaceArg);
       if (!resolvedSpace.ok) {

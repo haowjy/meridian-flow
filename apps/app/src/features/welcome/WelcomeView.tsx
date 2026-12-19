@@ -76,15 +76,12 @@ export function WelcomeView() {
   const importCoordinator = useImportCoordinator();
 
   const [state, setState] = useState<WelcomeDraftState>(() => readWelcomeDraft(accountId));
-  const [restoredComposerDraft] = useState(() =>
+  const [restoredIdea] = useState(() =>
     state.ideaText
       ? {
-          seq: 1,
-          draft: {
-            doc: plainComposerDoc(state.ideaText),
-            revision: 0,
-            selection: { anchor: 1, head: 1 },
-          },
+          doc: plainComposerDoc(state.ideaText),
+          revision: 0,
+          selection: { anchor: 1, head: 1 },
         }
       : null,
   );
@@ -285,7 +282,7 @@ export function WelcomeView() {
             title={t`Welcome to Meridian`}
             footer={
               <Composer
-                externalChange={restoredComposerDraft ?? undefined}
+                initialDraft={restoredIdea}
                 placeholder={t`A line or a page…`}
                 ariaLabel={t`Tell Meridian about your story`}
                 allowEmptySubmit
