@@ -72,7 +72,10 @@ export {
 export { createCommandRecovery } from "./loop/lifecycle/command-recovery.js";
 export {
   createMcpFrontierLookups,
+  type ModelContextScope,
+  modelContextBlockIds,
   recordStoredResult,
+  shownInstructionsLookup,
 } from "./loop/lifecycle/frontier-recording.js";
 export { createInboxWaker } from "./loop/lifecycle/inbox-waker.js";
 export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";

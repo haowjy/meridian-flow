@@ -1,5 +1,9 @@
 import { parseToolAddress } from "@meridian/contracts/address";
-import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import {
+  type ContextOwner,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OpenDocumentOwner } from "@/client/stores";
 import type { TreeDirectory, TreeEntry } from "@/core/project-tree/tree-view";
@@ -149,7 +153,9 @@ export function useEntryInteraction({
     projectId,
     entryId: id,
     currentName: node.name,
-    ...(node.kind === "file" ? { row: node } : {}),
+    ...(node.kind === "file"
+      ? { row: node, address: parseToolAddress(node.uri) ?? sourceAddress(scheme, node.path) }
+      : {}),
     kind,
     onDone: () => {
       refocus.current = true;

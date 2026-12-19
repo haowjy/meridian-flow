@@ -37,7 +37,14 @@ uncuttable prefix can trigger compaction on every turn. See the
 
 Re-show reads belong to the new epoch. Record links and observation
 frontiers for exactly the reference blocks kept by the winning completion,
-not for speculative successor attempts.
+not for speculative successor attempts. Each kept re-show read also acts as
+the new epoch's first touch for its folder `AGENTS.md` (outermost first,
+counted inside `reshowBudgetTokens`, with `instructions:<documentId>`
+recorded in `ModelEvidence` only on the winning completion). Retained-tail
+`tool_result` and `@`-reference copies of pre-compaction folder instructions
+are stripped once via `elisions` (`treatment: "instructions"` or cleared
+alongside document elision) so post-compaction reloads never sit beside
+stale copies.
 
 ## Projection
 

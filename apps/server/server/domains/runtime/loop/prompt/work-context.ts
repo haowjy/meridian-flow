@@ -191,8 +191,14 @@ export function renderWorkspaceText(input: {
     ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
     : undefined;
   const instructionsSection = [
-    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, then this Space's `AGENTS.md`; the later file wins where they disagree), as they stood when this section was sent. Later edits to these files are not resent: an edit you make yourself holds from the moment you make it.\n" +
-      'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit (add it without rewriting earlier text, create the file if missing, say so in one line): general style or habits (voice, words to avoid, how to talk to them) in `~/spaces/me/AGENTS.md` (if attached); Space specifics (characters, setting, conventions) in `AGENTS.md`. Skip one-off requests or guesses.',
+    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md` and this Space's `AGENTS.md`), as they stood when this section was sent. " +
+      "An `AGENTS.md` inside any folder of this Space or `~/spaces/me/`, or anywhere in an attached Space (`~/spaces/<alias>/AGENTS.md` and its subfolders), loads automatically the first time you access a document there. " +
+      "Where instructions disagree, more specific scope wins (`~/spaces/me/AGENTS.md` → this Space's `AGENTS.md` → outer folders → inner folders; and for an attached Space, its root `AGENTS.md` → outer folders → inner folders). " +
+      "Later edits to any `AGENTS.md` are not resent: an edit you make yourself holds from the moment you make it.\n" +
+      'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit (add it without rewriting earlier text, create the file if missing, say so in one line): ' +
+      "general style or habits (voice, words to avoid, how to talk to them) in `~/spaces/me/AGENTS.md` (if attached); " +
+      "Space-wide specifics (characters, setting, conventions) in `AGENTS.md`; " +
+      "rules for one folder or an attached Space in that folder's `AGENTS.md` (for example `chapters/AGENTS.md`, or `~/spaces/<alias>/AGENTS.md` if editable). Skip one-off requests or guesses.",
     ...(input.instructions?.length
       ? input.instructions.map(({ address, content }) => `## ${address}\n${content}`)
       : ["No `AGENTS.md` files yet (create `~/spaces/me/AGENTS.md` or `AGENTS.md` when needed)."]),

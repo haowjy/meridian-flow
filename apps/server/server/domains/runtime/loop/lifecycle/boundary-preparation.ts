@@ -3,6 +3,7 @@ import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { nextTurnPosition } from "../../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
 import { createLocalTurn } from "../controls/local-turn.js";
+import { LOOP_RUNNER } from "../controls/thread-setup.js";
 import type { InboxMessage } from "../ports.js";
 import {
   formatInvokedSkills,
@@ -92,14 +93,34 @@ export async function prepareAdoptedWriterTurn(input: {
   turn: Turn;
   blocks: readonly Block[];
   existingTurns: readonly Turn[];
+  existingBlocks: readonly Block[];
   creditedIds: () => readonly string[];
   signal?: AbortSignal;
 }) {
-  const references = await prepareReferenceReads({ ...input, userTurnId: input.turn.id });
+  const workBinding = input.turn.workId
+    ? { workId: input.turn.workId, draftId: input.turn.draftId }
+    : undefined;
+  const turns = [...input.existingTurns, input.turn];
+  const references = await prepareReferenceReads({
+    deps: input.deps,
+    thread: input.thread,
+    threadId: input.threadId,
+    userTurnId: input.turn.id,
+    assistantTurnId: input.assistantTurnId,
+    turns,
+    blocks: input.blocks,
+    contextBlocks: [...input.existingBlocks, ...input.blocks],
+    runner: LOOP_RUNNER,
+    creditedIds: input.creditedIds,
+    signal: input.signal,
+    ...(workBinding ? { workBinding } : {}),
+  });
   const skill = await prepareSkillBodies({
-    ...input,
+    deps: input.deps,
+    thread: input.thread,
+    threadId: input.threadId,
     invokingTurnId: input.turn.id,
-    existingTurns: [...input.existingTurns, input.turn],
+    existingTurns: turns,
     slugs: readActivatedSkillSlugs(input.turn),
   });
   return {

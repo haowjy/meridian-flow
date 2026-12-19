@@ -312,6 +312,7 @@ export type ReadReferenceOccurrence =
         revision: string | null;
         input?: JsonObject;
         media?: JsonValue;
+        instructionsText?: string;
       };
     })
   | (Extract<ReferenceOccurrence, { kind: "folder" }> & { unavailable?: true });
@@ -360,9 +361,12 @@ export function referenceOccurrenceContent(block: {
       !read ||
       typeof read !== "object" ||
       Array.isArray(read) ||
-      Object.keys(read).filter((key) => key !== "input" && key !== "media").length !== 2 ||
+      Object.keys(read).filter(
+        (key) => key !== "input" && key !== "media" && key !== "instructionsText",
+      ).length !== 2 ||
       ("input" in read &&
         (!read.input || typeof read.input !== "object" || Array.isArray(read.input))) ||
+      ("instructionsText" in read && typeof read.instructionsText !== "string") ||
       !("result" in read) ||
       read.result === undefined ||
       !("revision" in read) ||

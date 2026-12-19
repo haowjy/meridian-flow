@@ -165,7 +165,9 @@ export function documentsSection(labels: readonly string[]): string {
   return [KEEP_OPEN_HEADING, ...labels.map((label) => `- ${label}`)].join("\n");
 }
 
-export async function chooseImportantFiles<T extends { text: string }>(input: {
+export async function chooseImportantFiles<
+  T extends { text: string; instructionsText?: string },
+>(input: {
   candidates: readonly ImportantFileCandidate[];
   budgetTokens: number;
   tokenizer: TokenizerFamily;
@@ -173,6 +175,11 @@ export async function chooseImportantFiles<T extends { text: string }>(input: {
     reference: Extract<ReferenceOccurrence, { kind: "document" }>,
     input: ReadToolInput,
   ) => Promise<T | null>;
+  onKeep?: (item: {
+    reference: Extract<ReferenceOccurrence, { kind: "document" }>;
+    input: ReadToolInput;
+    read: T;
+  }) => void;
 }): Promise<
   {
     reference: Extract<ReferenceOccurrence, { kind: "document" }>;
@@ -205,13 +212,15 @@ export async function chooseImportantFiles<T extends { text: string }>(input: {
     };
     const read = await input.read(reference, candidate.input);
     if (!read) continue;
-    const tokens = estimateModelPartTokens(
-      { type: "text", text: importantFileText(candidate.input, read.text) },
-      input.tokenizer,
-    );
+    const rendered = [importantFileText(candidate.input, read.text), read.instructionsText]
+      .filter(Boolean)
+      .join("\n\n");
+    const tokens = estimateModelPartTokens({ type: "text", text: rendered }, input.tokenizer);
     if (tokens > remaining) continue;
     remaining -= tokens;
-    kept.push({ reference, input: candidate.input, read });
+    const item = { reference, input: candidate.input, read };
+    input.onKeep?.(item);
+    kept.push(item);
   }
   return kept;
 }

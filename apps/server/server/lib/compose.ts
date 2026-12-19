@@ -1213,14 +1213,14 @@ export async function createProductionApp(input: {
     },
     pendingDraft: workProjectionMutation,
   });
-  const readSpaceInstructions = createSpaceInstructionsReader({ db, documentSync });
+  const spaceInstructions = createSpaceInstructionsReader({ db, documentSync });
   const workContext = createWorkContextReader({
     listDrafts: (workId) => workDraftSummaries(db, workId),
     threads: threadRepos.threads,
     works: workRepo,
     topPrimaryChats: contextPorts.topPrimaryChats,
     listSpaceMounts: ({ spaceId, userId }) => contextSpaceMounts(db, spaceId, userId),
-    readInstructions: readSpaceInstructions,
+    readInstructions: (input) => spaceInstructions.readRoot(input),
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
@@ -1662,6 +1662,7 @@ export async function createProductionApp(input: {
     threadRepos,
     blocks: threadRepos.blocks,
     documentEvidence: documentSync.modelEvidence(),
+    spaceInstructions,
     workContext,
     agentRevisions,
     agentCatalog,
@@ -1739,6 +1740,7 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     workContext,
+    spaceInstructions,
     connections,
     childRunCoordinator,
     billingUsage,

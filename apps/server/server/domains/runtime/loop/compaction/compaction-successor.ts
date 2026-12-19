@@ -1,10 +1,12 @@
 import { splitDocumentFile } from "@meridian/agent-edit/integration";
-import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
+import { folderInstructionsLoader } from "../../../../shared/space-instructions.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import {
   bakedToolSurface,
+  chatWrite,
   compactionFailureMetadata,
   orderTurnsByPosition,
   promptEpochMetadata,
@@ -103,6 +105,7 @@ function estimateContextTokens(context: AssembledNextTurnContext) {
 async function reshowImportantFiles(args: {
   deps: OrchestratorDeps;
   input: RunLoopInput;
+  thread: Thread;
   placeholder: Turn;
   allTurns: Turn[];
   allBlocks: Block[];
@@ -111,7 +114,7 @@ async function reshowImportantFiles(args: {
   tokenizer: TokenizerFamily;
   listedLines: readonly string[];
 }): Promise<ReshownDocuments> {
-  const { deps, input, placeholder, allBlocks } = args;
+  const { deps, input, thread, placeholder, allBlocks } = args;
   const blocksByTurn = new Map<string, Block[]>();
   for (const block of allBlocks) {
     const blocks = blocksByTurn.get(block.turnId) ?? [];
@@ -135,6 +138,7 @@ async function reshowImportantFiles(args: {
       payload: { count: unknownUriCount },
     });
   }
+  const epochShownIds = new Set<DocumentId>();
   const kept = await chooseImportantFiles({
     candidates,
     budgetTokens: args.budgetTokens,
@@ -150,7 +154,37 @@ async function reshowImportantFiles(args: {
           input: readInput,
         });
         input.signal?.throwIfAborted();
-        return read.evidence ? { ...read, text: referenceReadText(read.result) } : null;
+        if (!read.evidence) return null;
+        let instructionsText: string | undefined;
+        let seenInstructionIds: readonly DocumentId[] = [];
+        if (deps.spaceInstructions) {
+          const workBinding = placeholder.workId
+            ? { workId: placeholder.workId, draftId: placeholder.draftId }
+            : undefined;
+          const attached = await folderInstructionsLoader(
+            deps.spaceInstructions,
+            {
+              spaceId: thread.projectId as ProjectId,
+              userId: thread.userId as UserId,
+              draftId: chatWrite(workBinding ?? thread).draftId,
+            },
+            async (candidateIds) => new Set(candidateIds.filter((id) => epochShownIds.has(id))),
+          )([
+            {
+              documentId: reference.documentId as DocumentId,
+              uri: reference.uri,
+              marksSelfShown: true,
+            },
+          ]);
+          instructionsText = attached.section;
+          seenInstructionIds = attached.seenIds;
+        }
+        return {
+          ...read,
+          text: referenceReadText(read.result),
+          ...(instructionsText ? { instructionsText } : {}),
+          seenInstructionIds,
+        };
       } catch (error) {
         if (input.signal?.aborted) throw error;
         emitEvent(deps.eventSink, {
@@ -163,6 +197,9 @@ async function reshowImportantFiles(args: {
         return null;
       }
     },
+    onKeep: ({ read }) => {
+      for (const id of read.seenInstructionIds) epochShownIds.add(id);
+    },
   });
   const blocks = kept.map(({ reference, input: readInput, read }, index) =>
     contentForBlockInput({
@@ -172,7 +209,12 @@ async function reshowImportantFiles(args: {
       status: "complete",
       content: {
         ...reference,
-        read: { result: read.result, revision: read.revision, input: readInput },
+        read: {
+          result: read.result,
+          revision: read.revision,
+          input: readInput,
+          ...(read.instructionsText ? { instructionsText: read.instructionsText } : {}),
+        },
       },
     }),
   );
@@ -181,12 +223,15 @@ async function reshowImportantFiles(args: {
     evidence: {
       shown: kept.flatMap(({ read }) => read.evidence?.shown ?? []),
       frontiers: kept.flatMap(({ read }, index) =>
-        read.evidence?.frontier || read.evidence?.names
+        read.evidence?.frontier || read.evidence?.names || read.seenInstructionIds.length > 0
           ? [
               {
                 sourceBlockId: blocks[index]?.id as string,
-                ...(read.evidence.frontier ? { frontier: read.evidence.frontier } : {}),
-                ...(read.evidence.names ? { names: read.evidence.names } : {}),
+                ...(read.evidence?.frontier ? { frontier: read.evidence.frontier } : {}),
+                ...(read.evidence?.names ? { names: read.evidence.names } : {}),
+                ...(read.seenInstructionIds.length > 0
+                  ? { instructions: read.seenInstructionIds }
+                  : {}),
               },
             ]
           : [],

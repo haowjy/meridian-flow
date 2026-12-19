@@ -1,6 +1,7 @@
 import { isMeridianError } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
+import type { SpaceInstructionsReader } from "../../../../shared/space-instructions.js";
 import type { DocumentRevisions } from "../../../context/index.js";
 import type { EventSink } from "../../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../../packages/index.js";
@@ -93,6 +94,7 @@ export interface OrchestratorDeps {
   >;
   toolRegistry: ToolRegistry;
   workContext: WorkContextReader;
+  spaceInstructions?: SpaceInstructionsReader;
   connections?: ConnectionsPort;
   billingUsage: TurnCreditAdmission;
   childRunCoordinator: ChildRunCoordinator;

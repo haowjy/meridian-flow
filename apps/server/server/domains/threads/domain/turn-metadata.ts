@@ -95,7 +95,7 @@ export const DerivationSeedMetadataCodec = z.object({
 const modelElisionsCodec = z.array(
   z.object({
     blockId: z.string(),
-    treatment: z.enum(["stale_read", "stale_write", "reshown"]),
+    treatment: z.enum(["stale_read", "stale_write", "reshown", "instructions"]),
     uris: z.array(z.string()),
     content: z.json(),
   }),

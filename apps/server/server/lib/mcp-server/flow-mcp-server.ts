@@ -28,6 +28,7 @@ import {
 } from "../../domains/runtime/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
+import type { SpaceInstructionsReader } from "../../shared/space-instructions.js";
 import type { ResolvedExternalUser } from "../auth.js";
 import { limitUser } from "../rate-limit.js";
 import { type Authorized, createFlowMcpAuthorizer, type FlowMcpDevAuthConfig } from "./auth.js";
@@ -59,8 +60,9 @@ export interface FlowMcpServerDeps {
     ThreadRepositories,
     "threads" | "turns" | "threadWorks" | "transaction" | "executionReports" | "readSnapshot"
   >;
-  blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
+  blocks: Pick<ThreadRepositories["blocks"], "listByIds" | "listByTurnIds">;
   documentEvidence: DocumentEvidence;
+  spaceInstructions: SpaceInstructionsReader;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
@@ -126,6 +128,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     threadRepos: deps.threadRepos,
     blocks: deps.blocks,
     documentEvidence: deps.documentEvidence,
+    spaceInstructions: deps.spaceInstructions,
     workContext: deps.workContext,
     toolExecutor: deps.toolExecutor,
     delivery: deps.delivery,
@@ -176,6 +179,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
       return callExecutor.executeRunnerCall({
         scope,
+        thread,
         agentSlug,
         name,
         args,

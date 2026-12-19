@@ -1,5 +1,5 @@
-import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import type { DocumentId, DraftId, ThreadId, TurnId } from "@meridian/contracts";
+import { type AddressParts, parseToolAddress } from "@meridian/contracts/address";
 import {
   type ContextSiblingPosition,
   canonicalLeaf,
@@ -7,6 +7,7 @@ import {
   storedFilename,
 } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
+import type { InstructionTarget } from "../../domains/context/index.js";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
 import type { ContextPort, PreparedContextCopy } from "../../domains/context/ports/context-port.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -29,6 +30,7 @@ const folderPart = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
 type CopiedAcross = {
   landed: Array<{ from: string; to: string }>;
+  instructionTargets: InstructionTarget[];
   notCopied: string[];
   handle?: string;
   names: ShownDelta | undefined;
@@ -156,7 +158,7 @@ export async function recordCopies(
   { area, sources, notCopied, name, copy }: PreparedCopies,
   drafted: boolean,
 ): Promise<CopiedAcross | { refused: unknown }> {
-  if (!copy) return { landed: [], notCopied, names: undefined };
+  if (!copy) return { landed: [], instructionTargets: [], notCopied, names: undefined };
   const done = await copy.write();
   if (!done.ok)
     return {
@@ -167,7 +169,7 @@ export async function recordCopies(
     const entry = entries.find((entry) => entry.copiedFrom === source.nodeId);
     return entry ? [{ source, entry }] : [];
   });
-  if (!roots.length) return { landed: [], notCopied, names: undefined };
+  if (!roots.length) return { landed: [], instructionTargets: [], notCopied, names: undefined };
   const made = await port.treeCommand(area, {
     drafted,
     make: (scope) => {
@@ -189,8 +191,15 @@ export async function recordCopies(
           ...roots.flatMap(({ entry }) => descendantsOf(before, entry.id)),
         ]),
       ]);
+      const dest = parseToolAddress(area);
       const names = roots.map(({ entry }) => {
-        const renamed = name ? renameCopy(scope, entry.id, name) : undefined;
+        const address = dest
+          ? {
+              mount: dest.mount,
+              path: `${dest.path ? `${dest.path}/` : ""}${entry.path.replace(/^\/+|\/+$/g, "")}`,
+            }
+          : undefined;
+        const renamed = name ? renameCopy(scope, entry.id, name, address) : undefined;
         if (renamed) records.push({ record: renamed, node: entry.id });
         const shown = scope.writer.view(scope.view).nodes.get(entry.id);
         return shown && segmentOf(shown);
@@ -208,6 +217,7 @@ export async function recordCopies(
       from: source.from,
       to: `${area === "." ? "" : `${area.replace(/\/$/, "")}/`}${path}${entry.kind === "folder" ? "/" : ""}`,
       node: entry.id,
+      kind: entry.kind,
     };
   });
   const first = landed[0];
@@ -232,6 +242,9 @@ export async function recordCopies(
     : undefined;
   return {
     landed: landed.map(({ from, to }) => ({ from, to })),
+    instructionTargets: landed.flatMap(({ node, to, kind }) =>
+      kind === "file" ? [{ documentId: node as DocumentId, uri: to, marksSelfShown: false }] : [],
+    ),
     notCopied,
     ...(recorded ? { handle: recorded.handle } : {}),
     names: await printedNames(
@@ -243,7 +256,12 @@ export async function recordCopies(
   };
 }
 
-function renameCopy(scope: TreeScope, node: string, name: string): string | undefined {
+function renameCopy(
+  scope: TreeScope,
+  node: string,
+  name: string,
+  address?: AddressParts,
+): string | undefined {
   const copied = scope.writer.view(scope.view).nodes.get(node);
   if (!copied) return undefined;
   if (copied.kind === "folder") {
@@ -251,11 +269,15 @@ function renameCopy(scope: TreeScope, node: string, name: string): string | unde
     return scope.writer.rename(scope.view, scope.actor, node, name).id;
   }
   if (canonicalLeaf(name) === canonicalLeaf(copied.name)) return undefined;
-  const parsed = storedFilename(name, {
-    extension: entryExtension(copied),
-    editable: copied.kind === "document",
-    filetype: copied.filetype,
-  });
+  const parsed = storedFilename(
+    name,
+    {
+      extension: entryExtension(copied),
+      editable: copied.kind === "document",
+      filetype: copied.filetype,
+    },
+    address,
+  );
   if (!parsed.ok) return undefined;
   const filetype = parsed.filename.filetype;
   return scope.writer.rename(

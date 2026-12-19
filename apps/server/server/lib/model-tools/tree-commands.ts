@@ -1,6 +1,6 @@
 import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
-import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import {
   isReservedCommentPath,
   parseToolAddress,
@@ -8,7 +8,7 @@ import {
 } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { pathOf } from "@meridian/project-tree";
-import { contextPortForThread } from "../../domains/context/index.js";
+import { contextPortForThread, type InstructionTarget } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
 import {
   type Placement,
@@ -128,7 +128,7 @@ export async function runTreeToolCommand(
         if (outcomes.length === 1)
           return "refused" in first
             ? first.refused
-            : answerOf(input.command, first.payload, first.delta);
+            : answerOf(input.command, first.payload, first.delta, first.instructionTargets);
         const done = outcomes.filter((result) => "payload" in result);
         if (!done.length && "refused" in first) return first.refused;
         const trees = done.flatMap(({ payload }) => (payload.tree ? [payload.tree] : []));
@@ -167,6 +167,7 @@ export async function runTreeToolCommand(
             whole: done.flatMap(({ delta }) => delta?.whole ?? []),
             names: done.flatMap(({ delta }) => delta?.names ?? []),
           },
+          done.flatMap(({ instructionTargets }) => instructionTargets ?? []),
         );
       },
       paths.some((path) => parseToolAddress(path)?.mount.kind === "home"),
@@ -395,7 +396,25 @@ async function prepareTreeWrite(
         ...(result.concurrent.length > 0 ? { concurrent: result.concurrent } : {}),
       },
     };
-    return { payload, delta: result.delta };
+    const instructionTargets: InstructionTarget[] =
+      command.command === "move"
+        ? result.touched.flatMap((touched) =>
+            touched.kind === "document" && touched.after
+              ? [
+                  {
+                    documentId: touched.node as DocumentId,
+                    uri: areaOfPath(touched.after)?.uri ?? touched.after,
+                    marksSelfShown: false,
+                  },
+                ]
+              : [],
+          )
+        : [];
+    return {
+      payload,
+      delta: result.delta,
+      ...(instructionTargets.length > 0 ? { instructionTargets } : {}),
+    };
   };
 
   if (!across) return { run: withinList };
@@ -461,6 +480,7 @@ async function prepareTreeWrite(
           whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
           names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
         },
+        instructionTargets: [...(kept?.instructionTargets ?? []), ...copied.instructionTargets],
       };
     },
   };
@@ -470,7 +490,11 @@ type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
 
 type InList =
   | { refused: unknown; notMoved: string[] }
-  | { payload: Payload; delta: ShownDelta | undefined };
+  | {
+      payload: Payload;
+      delta: ShownDelta | undefined;
+      instructionTargets?: InstructionTarget[];
+    };
 
 const refused = (answer: {
   output: { message?: string };
@@ -483,10 +507,12 @@ function answerOf(
   command: TreeToolInput["command"],
   payload: Payload,
   delta: ShownDelta | undefined,
+  instructionTargets?: InstructionTarget[],
 ) {
   return {
     output: modelResult({ command, status: "success", payload }),
     metadata: { treeWrite: true },
     evidence: { shown: [], ...namesEvidence(delta) },
+    ...(instructionTargets && instructionTargets.length > 0 ? { instructionTargets } : {}),
   };
 }

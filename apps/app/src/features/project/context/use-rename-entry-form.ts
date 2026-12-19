@@ -1,3 +1,4 @@
+import type { AddressParts } from "@meridian/contracts/address";
 import type { NamedRow, TreeListRef } from "@meridian/contracts/protocol";
 import { useCallback } from "react";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
@@ -14,6 +15,7 @@ export type UseRenameEntryFormOptions = {
   entryId: string;
   currentName: string;
   row?: NamedRow;
+  address?: AddressParts;
   kind: ContextCreateKind;
   list?: TreeListRef;
   onDone: () => void;
@@ -26,12 +28,13 @@ export function useRenameEntryForm({
   entryId,
   currentName,
   row,
+  address,
   kind,
   list,
   onDone,
 }: UseRenameEntryFormOptions): RenameEntryForm {
   const actions = useEntryActions(projectId);
-  const storeName = (typed: string) => storedDocumentName(typed, row);
+  const storeName = (typed: string) => storedDocumentName(typed, row, address);
 
   const select = useCallback(
     (input: HTMLInputElement) => {

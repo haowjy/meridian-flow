@@ -68,6 +68,21 @@ Start from your symptom in [Strategies](#strategies), or scan the
   to the JSONL mirror with `jq`, remembering it is best-effort and bounded.
 - **Polling from a script or agent.** Use `sinceEventId` cursors — event IDs
   are stable at emit time, so incremental polls never re-read history.
+- **Running hosted Claude locally.** Start the dev stack with the local sandbox
+  backend and the dev-only runner force flag:
+
+  ```bash
+  SANDBOX_BACKEND=local SANDBOX_LOCAL_ROOT=/tmp/flow-sb FLOW_CLAUDE_HARNESS_FORCE=1 LIVE_TEST_MODEL=deepseek-flash pnpm dev
+  ```
+
+  Requires `claude` on `PATH` (or `FLOW_CLAUDE_BINARY`) and `FLOW_DEEPSEEK_API_KEY`
+  in the environment (local hosted Claude routes through DeepSeek's
+  Anthropic-compatible endpoint). Passing an explicit `SANDBOX_LOCAL_ROOT` under
+  `/tmp` overrides any placeholder value in `.env` and keeps sandbox directories
+  out of the checkout; without `SANDBOX_LOCAL_ROOT` set anywhere, the server
+  uses an auto-cleaned directory under `os.tmpdir()`. Compaction and subagents
+  still run on the in-app loop. Stop the stack (`pnpm dev --stop`) and restart
+  without `FLOW_CLAUDE_HARNESS_FORCE=1` to switch back.
 
 ## Set Up and Debug with the CLI
 

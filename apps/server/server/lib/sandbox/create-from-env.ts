@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { UserId } from "@meridian/contracts";
 import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import { createDockerSandboxBackend } from "@meridian-flow/runtime/sandbox/docker";
@@ -124,10 +124,13 @@ function selectBackend(
       return undefined;
     }
 
-    const ownedLocalSandboxRoot = !environment.SANDBOX_LOCAL_ROOT
+    const configuredRoot = environment.SANDBOX_LOCAL_ROOT?.trim();
+    const ownedLocalSandboxRoot = !configuredRoot
       ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
       : null;
-    const localSandboxRoot = environment.SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
+    // Resolve to an absolute path so child processes (e.g. hosted Claude CLI with cwd inside the
+    // sandbox) never re-resolve relative --mcp-config or CLAUDE_CONFIG_DIR paths against cwd.
+    const localSandboxRoot = resolve(configuredRoot || ownedLocalSandboxRoot || tmpdir());
     mkdirSync(localSandboxRoot, { recursive: true });
     const cleanupOwnedSandboxRoot = () => {
       if (!ownedLocalSandboxRoot) return;

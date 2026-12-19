@@ -3,7 +3,7 @@ import type { DocumentId } from "@meridian/contracts";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -62,9 +62,11 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
   const inRooms = (rooms: FrontierRooms) =>
     "room" in rooms
       ? eq(frontiers.roomKey, rooms.room)
-      : "documentIds" in rooms
-        ? ofDocuments(rooms.documentIds)
-        : ofDocuments([rooms.documentId]);
+      : "rooms" in rooms
+        ? inArray(frontiers.roomKey, [...rooms.rooms])
+        : "documentIds" in rooms
+          ? ofDocuments(rooms.documentIds)
+          : ofDocuments([rooms.documentId]);
 
   return {
     async resultStored(evidence) {
@@ -73,8 +75,14 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
         threadId: evidence.threadId as ThreadId,
       };
       if (evidence.frontiers.length > 0) {
-        const blockIds = evidence.frontiers.map(({ blockId }) => blockId as never);
-        await db_().delete(frontiers).where(inArray(frontiers.sourceBlockId, blockIds));
+        // Delete only the exact (source_block_id, room_key) pairs being written so a post-settlement
+        // instructions write never wipes document frontiers recorded inside modelEdits().run().
+        const pairs = evidence.frontiers.map(({ blockId, frontier }) =>
+          and(eq(frontiers.sourceBlockId, blockId as never), eq(frontiers.roomKey, frontier.room)),
+        );
+        await db_()
+          .delete(frontiers)
+          .where(or(...pairs));
         await db_()
           .insert(frontiers)
           .values(
@@ -118,6 +126,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
 
     async frontiersIn(rooms, blockIds) {
       if (blockIds.length === 0) return [];
+      if ("rooms" in rooms && rooms.rooms.length === 0) return [];
       if ("documentIds" in rooms && rooms.documentIds.length === 0) return [];
       const rows = await runIsolatedFromAmbientTransaction(db, () =>
         db_()
@@ -140,6 +149,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
     },
 
     async frontiersByThread(rooms, threadId) {
+      if ("rooms" in rooms && rooms.rooms.length === 0) return [];
       if ("documentIds" in rooms && rooms.documentIds.length === 0) return [];
       const rows = await runIsolatedFromAmbientTransaction(db, async () => {
         const result = await db_().execute(sql`

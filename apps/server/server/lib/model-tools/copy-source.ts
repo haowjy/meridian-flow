@@ -29,7 +29,15 @@ export async function readCopySource(
     ToolHandlerContext,
     "threadId" | "turnId" | "responseIdentity" | "shownNames" | "frontiers"
   >,
-): Promise<{ path: string; nodes: NonNullable<WriteOutcome["nodes"]> } | WriteToolErrorOutput> {
+): Promise<
+  | {
+      path: string;
+      documentId: string;
+      uri: string;
+      nodes: NonNullable<WriteOutcome["nodes"]>;
+    }
+  | WriteToolErrorOutput
+> {
   const command = "edit";
   const fromMessage = (message: string) => `from ${source.path}: ${message}`;
   const { resolution } = call.context;
@@ -98,5 +106,10 @@ export async function readCopySource(
       },
     };
   }
-  return { path: formatDocumentFile(address), nodes: [...(outcome.nodes ?? [])] };
+  return {
+    path: formatDocumentFile(address),
+    documentId: address.documentId,
+    uri: address.uri,
+    nodes: [...(outcome.nodes ?? [])],
+  };
 }

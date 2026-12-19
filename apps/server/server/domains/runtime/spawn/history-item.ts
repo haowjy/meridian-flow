@@ -14,6 +14,7 @@ import {
   isConversationTurn,
   toolContentText,
 } from "@meridian/contracts/threads";
+import { stripAttachedInstructions } from "../../../shared/space-instructions.js";
 import { classifyHistoryItem } from "../../threads/index.js";
 import { componentHistoryText } from "../loop/prompt/component-model-text.js";
 import type { ToolRegistry } from "../tools/types.js";
@@ -129,7 +130,9 @@ export function describeBlock(input: {
     const documents = ((result?.metadata as JsonObject | undefined)?.documentRevisions ??
       []) as DocumentRevisionEvidence[];
     const isError = result?.isError === true;
-    const modelContent = (result?.content ?? []) as unknown as ToolContentPart[];
+    const modelContent = stripAttachedInstructions(
+      (result?.content ?? []) as unknown as ToolContentPart[],
+    );
     const typed = result?.result as JsonValue | undefined;
     const held = heldCallReason(typed);
     const summary = !result

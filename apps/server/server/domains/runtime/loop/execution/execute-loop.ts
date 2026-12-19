@@ -301,6 +301,7 @@ export async function executeLoop({
           turn,
           blocks,
           existingTurns: allTurns,
+          existingBlocks: allBlocks,
           creditedIds: () => [...credited.ids(), ...blocks.map((block) => block.id)],
           signal: input.signal,
         }),
@@ -1082,6 +1083,7 @@ export async function executeLoop({
               runClaim: deps.runClaim,
               documentEvidence: deps.documentEvidence,
               askRequests: deps.askRequests,
+              ...(deps.spaceInstructions ? { spaceInstructions: deps.spaceInstructions } : {}),
             },
             call,
             {

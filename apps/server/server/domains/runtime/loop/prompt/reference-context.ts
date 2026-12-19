@@ -6,7 +6,7 @@ import {
   type ReadToolInput,
   renderAgentEditResult,
 } from "@meridian/agent-edit/integration";
-import type { ProjectId } from "@meridian/contracts";
+import type { DocumentId, ProjectId } from "@meridian/contracts";
 import type { ReadReferenceOccurrence } from "@meridian/contracts/protocol";
 import { type ReferenceOccurrence, referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type { Block, JsonValue } from "@meridian/contracts/threads";
@@ -43,6 +43,7 @@ export interface ReferenceEvidence {
     sourceBlockId: string;
     frontier?: ObservationFrontier;
     names?: ObservationFrontier;
+    instructions?: readonly string[];
   }[];
 }
 
@@ -89,6 +90,10 @@ export async function loadReferenceReads(input: {
   signal?: AbortSignal;
   recordingFrontier?: FrontierLookup;
   model?: () => Promise<ModelInfo | undefined>;
+  loadFolderInstructions?: (
+    target: { documentId: DocumentId; uri: string },
+    seenInTurn: ReadonlySet<DocumentId>,
+  ) => Promise<{ text?: string; seenIds: readonly DocumentId[] }>;
 }): Promise<LoadedReferenceReads> {
   const images = new Set(
     input.blocks
@@ -102,6 +107,7 @@ export async function loadReferenceReads(input: {
     string,
     ReferenceRead & { frontier?: ObservationFrontier; names?: ObservationFrontier }
   >();
+  const seenInTurn = new Set<DocumentId>();
   const updated: Block[] = [];
   const evidence: ReferenceEvidence = { shown: [], frontiers: [] };
   for (const block of input.blocks) {
@@ -117,6 +123,8 @@ export async function loadReferenceReads(input: {
     input.signal?.throwIfAborted();
     const key = `${reference.documentId}\0${reference.uri}`;
     let result = reads.get(key);
+    let instructionsText: string | undefined;
+    let instructionsSeen: readonly DocumentId[] | undefined;
     if (result === undefined) {
       const read = await input.reader.read(reference, {
         threadId: input.threadId,
@@ -125,6 +133,17 @@ export async function loadReferenceReads(input: {
         ...(input.recordingFrontier ? { recordingFrontier: input.recordingFrontier } : {}),
         ...(input.model ? { model: input.model } : {}),
       });
+      if (input.loadFolderInstructions) {
+        const attached = await input.loadFolderInstructions(
+          { documentId: reference.documentId as DocumentId, uri: reference.uri },
+          seenInTurn,
+        );
+        instructionsText = attached.text;
+        if (attached.seenIds.length > 0) {
+          instructionsSeen = attached.seenIds;
+          for (const id of attached.seenIds) seenInTurn.add(id);
+        }
+      }
       result = {
         result: read.result,
         revision: read.revision,
@@ -135,15 +154,23 @@ export async function loadReferenceReads(input: {
       evidence.shown.push(...(read.evidence?.shown ?? []));
     }
     input.signal?.throwIfAborted();
-    if (result.frontier || result.names)
+    if (result.frontier || result.names || instructionsSeen?.length)
       evidence.frontiers.push({
         sourceBlockId: block.id,
         ...(result.frontier ? { frontier: result.frontier } : {}),
         ...(result.names ? { names: result.names } : {}),
+        ...(instructionsSeen?.length ? { instructions: instructionsSeen } : {}),
       });
     updated.push({
       ...block,
-      content: { ...reference, read: { result: result.result, revision: result.revision } },
+      content: {
+        ...reference,
+        read: {
+          result: result.result,
+          revision: result.revision,
+          ...(instructionsText ? { instructionsText } : {}),
+        },
+      },
     });
   }
   return { blocks: updated, evidence };
@@ -165,7 +192,12 @@ export function referenceAttachments(blocks: readonly Block[]): ReferenceAttachm
     if (attached.has(key)) continue;
     attached.add(key);
     attachments.push({
-      text: `Reference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
+      text: [
+        `Reference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
+        reference.read.instructionsText,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
       media: referenceMedia(reference.read.media),
     });
   }
@@ -195,5 +227,6 @@ export function elideReferenceRead(
       : treatment === "reshown"
         ? reshownReadStub
         : staleReadStub;
-  return { ...reference, read: { ...reference.read, result: stub(reference.uri) } };
+  const { instructionsText: _, ...restRead } = reference.read ?? {};
+  return { ...reference, read: { ...restRead, result: stub(reference.uri) } };
 }

@@ -18,7 +18,13 @@ import {
   objectStoreKeyFromStorageUrl,
 } from "../../domains/storage/index.js";
 import { threadContainerTarget } from "../file-targets.js";
-import { type Base, flush, mergedEvidence, shownInCall } from "./bash-flush.js";
+import {
+  type Base,
+  flush,
+  landedBashInstructionTargets,
+  mergedEvidence,
+  shownInCall,
+} from "./bash-flush.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
 import type { FlowPlan } from "./mini-bash-fs.js";
@@ -1282,9 +1288,13 @@ export async function runSandboxBash(
       if (started.detached) {
         return { output: started.output };
       }
+      const instructionTargets = landedBashInstructionTargets(
+        (started.output.files ?? []).map((change) => ({ change })),
+      );
       return {
         output: started.output,
         ...(started.evidence ? { evidence: started.evidence } : {}),
+        ...(instructionTargets.length > 0 ? { instructionTargets } : {}),
       };
     } catch (error) {
       if (error instanceof SandboxEndedError && lease) {

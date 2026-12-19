@@ -27,7 +27,7 @@ export function toCanonicalTurn(turn: Turn, blocks: readonly Block[]): Canonical
   const parts: CanonicalPart[] = [];
 
   const runs =
-    turn.role === "user"
+    turn.role === "user" && !update.success
       ? userTurnRuns(ordered)
       : ordered.map((block) => ({ kind: "block" as const, block }));
 

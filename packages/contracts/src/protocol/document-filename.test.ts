@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseToolAddress } from "../address.js";
 import {
   documentFilenameAt,
   filenameForBinary,
@@ -146,15 +147,45 @@ it("keeps literal filenames for Markdown and source documents in packages", () =
     ["space", ".mars/agents/coder.md"],
     ["home", ".agents/packages/writers/agents/coder.md"],
     ["space", "AGENTS.md"],
+    ["space", "chapters/AGENTS.md"],
+    ["space", "chapters/arc2/AGENTS.md~a1b2"],
   ] as const) {
     const result = documentFilenameAt(sourceAddress(scheme, path));
     expect(result).toEqual({
       ok: true,
       value: {
-        name: path.split("/").at(-1)?.replace(/\.md$/, ""),
+        name: path
+          .split("/")
+          .at(-1)
+          ?.replace(/\.md(?:~[0-9a-f]+)?$/, ""),
         extension: "md",
         filetype: "markdown",
       },
+    });
+  }
+  for (const mounted of [
+    "~/spaces/me/AGENTS.md",
+    "~/spaces/me/style/AGENTS.md",
+    "~/spaces/world/AGENTS.md",
+    "~/spaces/world/factions/AGENTS.md~a1b2",
+  ]) {
+    const address = parseToolAddress(mounted);
+    expect(address).not.toBeNull();
+    if (!address) continue;
+    expect(documentFilenameAt(address)).toEqual({
+      ok: true,
+      value: { name: "AGENTS", extension: "md", filetype: "markdown" },
+    });
+  }
+  for (const nonSpace of [
+    sourceAddress("home", "AGENTS.md"),
+    sourceAddress("home", "notes/AGENTS.md"),
+    sourceAddress("scratch", "AGENTS.md"),
+    sourceAddress("uploads", "AGENTS.md"),
+  ]) {
+    expect(documentFilenameAt(nonSpace)).toEqual({
+      ok: true,
+      value: { name: "AGENTS", extension: "", filetype: "markdown" },
     });
   }
   for (const [scheme, path] of [
@@ -207,5 +238,49 @@ describe("storedFilename", () => {
       /^refused: .*data\.json\.md.*would show as .*data\.json/,
     );
     expect(stored(".md")).toMatch(/^refused: /);
+  });
+
+  it("stores AGENTS.md as Markdown at any depth in a Space or mounted Space only", () => {
+    const spaceRoot = sourceAddress("space", "AGENTS.md");
+    const spaceNested = sourceAddress("space", "chapters/AGENTS.md");
+    const mountPersonal = parseToolAddress("~/spaces/me/style/AGENTS.md") ?? undefined;
+    const mountAttached = parseToolAddress("~/spaces/world/AGENTS.md") ?? undefined;
+    for (const address of [spaceRoot, spaceNested, mountPersonal, mountAttached]) {
+      expect(address).toBeDefined();
+      expect(storedFilename("AGENTS.md", undefined, address)).toEqual({
+        ok: true,
+        name: "AGENTS.md",
+        filename: { name: "AGENTS", extension: "md", filetype: "markdown" },
+      });
+      expect(
+        storedFilename(
+          "AGENTS.md",
+          { extension: "", editable: true, filetype: "markdown" },
+          address,
+        ),
+      ).toEqual({
+        ok: true,
+        name: "AGENTS.md",
+        filename: { name: "AGENTS", extension: "md", filetype: "markdown" },
+      });
+    }
+    expect(
+      storedFilename(
+        "AGENTS.md",
+        { extension: "toml", editable: true, filetype: "text" },
+        spaceNested,
+      ),
+    ).toMatchObject({ ok: true, name: "AGENTS" });
+    for (const nonSpace of [
+      sourceAddress("home", "AGENTS.md"),
+      sourceAddress("scratch", "chapters/AGENTS.md"),
+      sourceAddress("uploads", "AGENTS.md"),
+    ]) {
+      expect(storedFilename("AGENTS.md", undefined, nonSpace)).toEqual({
+        ok: true,
+        name: "AGENTS",
+        filename: { name: "AGENTS", extension: "", filetype: "markdown" },
+      });
+    }
   });
 });

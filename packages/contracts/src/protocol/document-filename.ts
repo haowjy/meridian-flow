@@ -68,6 +68,10 @@ export function parseDocumentFilename(
   };
 }
 
+function isAgentsMdInSpace(address: AddressParts, leaf: string): boolean {
+  return (address.mount.kind === "space" || address.mount.kind === "mount") && leaf === "AGENTS.md";
+}
+
 export function documentFilenameAt(
   address: AddressParts,
   options: { sourceExtension?: string } = {},
@@ -76,8 +80,7 @@ export function documentFilenameAt(
   const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
   const spaceOrHome =
     address.mount.kind === "mount" ? { mount: { kind: "space" as const }, path } : address;
-  if (spaceOrHome.mount.kind === "space" && path === "AGENTS.md")
-    return packageDocumentFilename(leaf);
+  if (isAgentsMdInSpace(address, leaf)) return packageDocumentFilename(leaf);
   if (address.mount.kind === "home" && path === ".meridian/config.toml")
     return sourceFilename(leaf);
   const location = agentsLocationOf(spaceOrHome);
@@ -186,7 +189,11 @@ function invalidName(message: string): StoredFilenameResult {
   return { ok: false, message, error: { code: "invalid_name", message } };
 }
 
-export function storedFilename(typed: string, row?: NamedRow): StoredFilenameResult {
+export function storedFilename(
+  typed: string,
+  row?: NamedRow,
+  address?: AddressParts,
+): StoredFilenameResult {
   if (row?.filetype === "source") {
     const parsed = sourceFilename(typed);
     return parsed.ok
@@ -202,6 +209,20 @@ export function storedFilename(typed: string, row?: NamedRow): StoredFilenameRes
     return { ok: true, name, filename: { ...splitExtension(name), filetype: null } };
   }
   if (row && !row.editable) return fileName(typed, row);
+  if (
+    address &&
+    (!row || (row.editable && (!row.filetype || row.filetype === "markdown"))) &&
+    isAgentsMdInSpace(address, typed.trim())
+  ) {
+    const parsed = packageDocumentFilename(typed.trim());
+    return parsed.ok
+      ? {
+          ok: true,
+          name: renderFilename(parsed.value.name, parsed.value.extension),
+          filename: parsed.value,
+        }
+      : invalidName(parsed.error.message);
+  }
   const parsed = parseDocumentFilename(typed, { sourceExtension: row?.extension });
   return parsed.ok
     ? {

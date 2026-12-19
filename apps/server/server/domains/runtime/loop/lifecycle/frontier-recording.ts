@@ -6,13 +6,14 @@ import {
   isAgentEditResultEnvelope,
   type ShownBlock,
 } from "@meridian/agent-edit/integration";
-import type { ProjectId, TurnBlockId } from "@meridian/contracts";
+import type { DocumentId, ProjectId, TurnBlockId } from "@meridian/contracts";
 import { type DocumentRevisionEvidence, parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, JsonValue } from "@meridian/contracts/threads";
+import type { Block, JsonValue, Turn } from "@meridian/contracts/threads";
 import {
   type DocumentObservation,
   evidenceFrontiers,
+  instructionRoomKey,
   type ResultEvidence,
   TREE_NAMES_ROOM,
 } from "../../../../shared/model-evidence.js";
@@ -25,6 +26,7 @@ import type {
 } from "../../ports/document-evidence.js";
 
 import { type GrepToolResult, isGrepResult } from "../../tools/grep-result.js";
+import { LOOP_RUNNER } from "../controls/thread-setup.js";
 
 export interface FrontierRecordingDeps {
   documentEvidence: DocumentEvidence;
@@ -190,13 +192,127 @@ function groupByDocument(
   return out;
 }
 
+export type ModelContextScope =
+  | {
+      runner: "loop";
+      turns: readonly Turn[];
+      blocks: readonly Block[];
+      creditedIds: readonly string[];
+    }
+  | {
+      runner: "claude";
+      /** Active conversation-path turns (excluding forgotten and handed-back turns). */
+      turns: readonly Turn[];
+      /** First turn of the running Claude session, or null/undefined on a cold start. */
+      sessionStartTurnId: TurnId | null | undefined;
+      /**
+       * True on live hosted-Claude MCP calls so pre-deploy tokens without `sessionStartTurnId`
+       * degrade to the current turn (last on the path).
+       */
+      fallbackToCurrentTurn?: boolean;
+      blocks: readonly Block[];
+    }
+  | {
+      runner: "claude";
+      turns: readonly Turn[];
+      sessionStartTurnId: TurnId | null | undefined;
+      fallbackToCurrentTurn?: boolean;
+      listBlocksByTurnIds: (turnIds: readonly TurnId[]) => Promise<readonly Pick<Block, "id">[]>;
+    };
+
+/**
+ * The block IDs whose shown folder instructions are in the model's context for this turn:
+ * - `loop`: credited blocks since compaction belonging to `compaction` or `loop` turns.
+ * - `claude`: blocks on the active conversation path from `sessionStartTurnId` onward (empty on a
+ *   cold start).
+ */
+export async function modelContextBlockIds(scope: ModelContextScope): Promise<string[]> {
+  if (scope.runner === "loop") {
+    const allowedTurnIds = new Set(
+      scope.turns
+        .filter(
+          (turn) => turn.role === "compaction" || (turn.runnerKind ?? LOOP_RUNNER) === LOOP_RUNNER,
+        )
+        .map((turn) => turn.id),
+    );
+    const blockTurnById = new Map(scope.blocks.map((block) => [block.id, block.turnId]));
+    return scope.creditedIds.filter((id) => {
+      const turnId = blockTurnById.get(id);
+      return turnId !== undefined && allowedTurnIds.has(turnId);
+    });
+  }
+
+  const start = scope.sessionStartTurnId
+    ? scope.turns.findIndex((turn) => turn.id === scope.sessionStartTurnId)
+    : -1;
+  const sessionTurns =
+    start >= 0
+      ? scope.turns.slice(start)
+      : scope.fallbackToCurrentTurn
+        ? scope.turns.slice(-1)
+        : [];
+  if (sessionTurns.length === 0) return [];
+  const turnIds = sessionTurns.map((turn) => turn.id as TurnId);
+  if ("blocks" in scope) {
+    const allowedTurnIds = new Set<string>(turnIds);
+    return scope.blocks
+      .filter((block) => allowedTurnIds.has(block.turnId))
+      .map((block) => block.id);
+  }
+  return (await scope.listBlocksByTurnIds(turnIds)).map((block) => block.id);
+}
+
+const INSTRUCTION_ROOM_PREFIX = "instructions:";
+
+function instructionDocumentIdsFromRows(rows: readonly RecordedFrontier[]): Set<DocumentId> {
+  const out = new Set<DocumentId>();
+  for (const row of rows) {
+    if (row.roomKey.startsWith(INSTRUCTION_ROOM_PREFIX)) {
+      out.add(row.roomKey.slice(INSTRUCTION_ROOM_PREFIX.length) as DocumentId);
+    }
+  }
+  return out;
+}
+
+export function shownInstructionsLookup(
+  deps: FrontierRecordingDeps,
+  blockIds: () => readonly string[] | Promise<readonly string[]>,
+  correlation: { threadId: string; turnId: string },
+): (candidateIds: readonly DocumentId[]) => Promise<ReadonlySet<DocumentId>> {
+  return async (candidateIds) => {
+    if (candidateIds.length === 0) return new Set();
+    try {
+      const ids = await blockIds();
+      if (ids.length === 0) return new Set();
+      const rows = await deps.documentEvidence.frontiersIn(
+        { rooms: candidateIds.map(instructionRoomKey) },
+        ids,
+      );
+      return instructionDocumentIdsFromRows(rows);
+    } catch (error) {
+      emitEvent(deps.eventSink, {
+        level: "warn",
+        source: "runtime.orchestrator",
+        name: "observation_frontier.lookup_failed",
+        correlation,
+        payload: unknownToEventPayload(error),
+      });
+      return new Set();
+    }
+  };
+}
+
 export function createMcpFrontierLookups(
   deps: FrontierRecordingDeps & {
     blocks: Pick<BlockRepository, "listByIds">;
   },
   threadId: ThreadId,
   turnId: TurnId,
-): { frontiers: FrontierLookups; shownNames: () => Promise<Uint8Array[]> } {
+): {
+  frontiers: FrontierLookups;
+  shownNames: () => Promise<Uint8Array[]>;
+  shownInstructions: (candidateIds: readonly DocumentId[]) => Promise<ReadonlySet<DocumentId>>;
+} {
   const correlation = { threadId, turnId };
   const logFailure = (error: unknown) => {
     emitEvent(deps.eventSink, {
@@ -254,6 +370,21 @@ export function createMcpFrontierLookups(
       return [];
     }
   };
+  const shownInstructions = async (
+    candidateIds: readonly DocumentId[],
+  ): Promise<ReadonlySet<DocumentId>> => {
+    if (candidateIds.length === 0) return new Set();
+    try {
+      const rows = await deps.documentEvidence.frontiersByThread(
+        { rooms: candidateIds.map(instructionRoomKey) },
+        threadId,
+      );
+      return instructionDocumentIdsFromRows(rows);
+    } catch (error) {
+      logFailure(error);
+      return new Set();
+    }
+  };
   return {
     frontiers: {
       recording,
@@ -263,6 +394,7 @@ export function createMcpFrontierLookups(
       reply: createReplyMutations(),
     },
     shownNames,
+    shownInstructions,
   };
 }
 

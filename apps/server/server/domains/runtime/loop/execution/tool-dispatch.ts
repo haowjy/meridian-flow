@@ -12,10 +12,14 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
+import {
+  folderInstructionsLoader,
+  type SpaceInstructionsReader,
+} from "../../../../shared/space-instructions.js";
 import { testHook } from "../../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import type { ThreadRepositories } from "../../../threads/index.js";
-import { readThreadActivity } from "../../../threads/index.js";
+import { chatWrite, readThreadActivity } from "../../../threads/index.js";
 import type { AskRequestOutcome, AskService } from "../../asks/ask-service.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../../spawn/activity-event.js";
 import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
@@ -28,12 +32,15 @@ import {
   type FrontierRecordingDeps,
   frontierLookup,
   frontierLookupMany,
+  modelContextBlockIds,
   recordStoredResult,
+  shownInstructionsLookup,
   shownLookup,
   shownNamesLookup,
 } from "../lifecycle/frontier-recording.js";
 import type { PersistenceDeps } from "../persistence.js";
 import type { Lease, RunClaim } from "../ports.js";
+import { systemUpdate } from "../system-update.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import { persistToolResult } from "./request-settlement.js";
 import { toJsonValue } from "./streaming.js";
@@ -47,6 +54,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   readSnapshot: ThreadRepositories["readSnapshot"];
   runClaim: Pick<RunClaim, "readMany" | "setCurrentTool">;
   askRequests: Pick<AskService, "request">;
+  spaceInstructions?: SpaceInstructionsReader;
 }
 
 export interface ToolDispatchContext extends Pick<ToolExecutionContext, "modelRoute"> {
@@ -323,6 +331,31 @@ export async function dispatchToolCall(
         reply: ctx.replyMutations,
       },
       shownNames: shownNamesLookup(deps, () => ctx.credited.ids(), correlation),
+      ...(deps.spaceInstructions
+        ? {
+            folderInstructions: {
+              load: folderInstructionsLoader(
+                deps.spaceInstructions,
+                {
+                  spaceId: ctx.thread.projectId as ProjectId,
+                  userId: ctx.thread.userId as UserId,
+                  draftId: chatWrite(ctx.workBinding ?? ctx.thread).draftId,
+                },
+                shownInstructionsLookup(
+                  deps,
+                  () =>
+                    modelContextBlockIds({
+                      runner: "loop",
+                      turns: ctx.allTurns,
+                      blocks: ctx.allBlocks,
+                      creditedIds: ctx.credited.ids(),
+                    }),
+                  correlation,
+                ),
+              ),
+            },
+          }
+        : {}),
     },
   );
   outputJournal.seal();
@@ -350,7 +383,12 @@ export async function dispatchToolCall(
       ...(settled.endsBatch ? { end: { cause: "success" as const } } : {}),
     };
   }
-  const persistedContent = execResult.content;
+  const persistedContent = execResult.folderInstructions
+    ? [
+        ...execResult.content,
+        { type: "text" as const, text: systemUpdate(execResult.folderInstructions) },
+      ]
+    : execResult.content;
   const persistedIsError = execResult.isError;
   const persistedMetadata = execResult.metadata;
   const persistedResult = execResult.result;
