@@ -1,4 +1,4 @@
-import { formatHandleLabel } from "@meridian/contracts/handles";
+import { formatHandleLabel, UNTITLED_CHAT_LABEL } from "@meridian/contracts/handles";
 import type { Thread } from "@meridian/contracts/threads";
 import { z } from "zod";
 import type { ThreadRepositories } from "../../threads/index.js";
@@ -50,7 +50,7 @@ export async function searchThreads({
     } satisfies ThreadSearchResult;
   const lines = page.items.flatMap((item) => [
     [
-      `${formatHandleLabel(item.ref ?? item.id, item.title || "Untitled")}${item.id === caller.id ? " (you)" : ""}`,
+      `${formatHandleLabel(item.ref ?? item.id, item.title, UNTITLED_CHAT_LABEL)}${item.id === caller.id ? " (you)" : ""}`,
       item.lastActivityAt.slice(0, 16).replace("T", " "),
     ].join("  "),
     ...(item.match ? [`     ${JSON.stringify(item.match.snippet)}`] : []),

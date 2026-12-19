@@ -65,8 +65,7 @@ function entryLine(entry: LsEntry, folder?: string): string {
     entry.archived ? "archived" : undefined,
     entry.readonly ? "read-only" : undefined,
   ].filter((note) => note !== undefined);
-  const label =
-    entry.title === undefined ? name : formatHandleLabel(name, entry.title || "Untitled chat");
+  const label = entry.title === undefined ? name : formatHandleLabel(name, entry.title);
   return notes.length > 0 ? `${label} (${notes.join(", ")})` : label;
 }
 

@@ -4,7 +4,7 @@ import {
   draftNotFoundMessage,
   noWorkDraftsMessage,
 } from "@meridian/contracts/drafts";
-import { formatHandleLabel } from "@meridian/contracts/handles";
+import { formatHandleLabel, UNTITLED_CHAT_LABEL } from "@meridian/contracts/handles";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { writeTargetLine } from "../loop/prompt/work-context.js";
@@ -298,8 +298,9 @@ function renderShow(result: WorkShowResult, verbose: boolean): string {
           const notes = [verbose ? `updated ${formatUtc(thread.updatedAt)}` : undefined].filter(
             (note) => note !== undefined,
           );
-          const title = thread.title?.trim() || "Untitled chat";
-          const label = thread.ref ? formatHandleLabel(thread.ref, title) : JSON.stringify(title);
+          const label = thread.ref
+            ? formatHandleLabel(thread.ref, thread.title, UNTITLED_CHAT_LABEL)
+            : JSON.stringify(thread.title?.trim() || UNTITLED_CHAT_LABEL);
           return `  ${label}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
         }),
       ].join("\n"),

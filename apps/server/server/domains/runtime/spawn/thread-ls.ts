@@ -1,4 +1,4 @@
-import { formatHandleLabel } from "@meridian/contracts/handles";
+import { formatHandleLabel, UNTITLED_CHAT_LABEL } from "@meridian/contracts/handles";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import { z } from "zod";
@@ -88,8 +88,8 @@ export async function listReadableThreads({
       path.unshift(parent);
       node = parent;
     }
-    const label = (thread: Thread) =>
-      `${thread.ref}${thread.id === caller.id ? " (you)" : ""}${thread.deletedAt ? " (in trash)" : ""}`;
+    const label = (thread: Thread, withTitle = false) =>
+      `${withTitle ? formatHandleLabel(thread.ref as string, thread.title, UNTITLED_CHAT_LABEL) : thread.ref}${thread.id === caller.id ? " (you)" : ""}${thread.deletedAt ? " (in trash)" : ""}`;
     const edge = (thread: Thread) =>
       thread.kind === "primary" && (thread.originType === "fork" || thread.originType === "handoff")
         ? thread.originType
@@ -162,14 +162,12 @@ export async function listReadableThreads({
       nodes.map((node) => node.thread.id as ThreadId),
     );
     const status = await statusReader.readMany(nodes.map((n) => n.thread.id));
-    const heading = (thread: Thread) =>
-      `${formatHandleLabel(thread.ref as string, thread.title)}${thread.id === caller.id ? " (you)" : ""}${thread.deletedAt ? " (in trash)" : ""}`;
     const render = (thread: Thread, level: number): string[] => {
       const snippet = lastAsked.get(thread.id as ThreadId);
       const awake = status.has(thread.id);
       return [
         `${"  ".repeat(level)}${[
-          heading(thread),
+          label(thread, true),
           ...(awake ? ["awake"] : []),
           ...(thread.spawnStatus && (thread.spawnStatus !== "running" || awake)
             ? [thread.spawnStatus]
