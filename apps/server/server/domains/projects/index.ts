@@ -39,7 +39,7 @@ export type {
   ListProjectsOptions,
   ProjectRepository,
 } from "./ports/project-repository.js";
-export type { SluggedSpace, SpaceSlugs } from "./ports/space-slugs.js";
+export type { ResolvedSpaceSlug, SluggedSpace, SpaceSlugs } from "./ports/space-slugs.js";
 export {
   AccountLinkConflictError,
   type EnsureUserInput,

@@ -2,6 +2,14 @@ import type { ProjectId } from "@meridian/contracts/runtime";
 
 export type SluggedSpace = { id: ProjectId; name: string };
 
+export interface ResolvedSpaceSlug {
+  projectId: ProjectId;
+  /** True for a UUID or the Space's current slug; false for a redirecting old slug. */
+  current: boolean;
+  /** The Space's current slug when resolved by slug (`null` for a UUID or a deleted Space). */
+  currentSlug: string | null;
+}
+
 /**
  * Space slugs: readable names unique Flow-wide while current. An old slug redirects until another
  * Space claims it; deleting a Space clears `current` so its slug can be taken.
@@ -24,7 +32,8 @@ export interface SpaceSlugs {
   ): Promise<Array<T & { slug: string | null }>>;
   /**
    * The Space a key names today: a UUID as given, else the current holder of `slug` (current or
-   * redirecting old slug). Checks no access: the caller checks the reader may read it.
+   * redirecting old slug) with whether it is current and the Space's current slug. Checks no
+   * access: the caller checks the reader may read it.
    */
-  resolve(key: string): Promise<ProjectId | null>;
+  resolve(key: string): Promise<ResolvedSpaceSlug | null>;
 }

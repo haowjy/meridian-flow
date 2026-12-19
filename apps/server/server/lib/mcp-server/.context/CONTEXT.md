@@ -112,7 +112,11 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   refs): one whose slug resolves to the caller's Space becomes its ref; one in another readable
   Space answers "messages and history stay in one Space", and an unknown handle answers "Thread not
   found", both without running the tool (after the Agent's tool limit is checked; the inbox still
-  drains). Cross-Space messaging would be a spawn-rules change.
+  drains). Cross-Space messaging would be a spawn-rules change. Whenever `spaceSlugs.resolve`
+  resolves a redirecting old slug (`current = false`) on a readable Space—in `space open`, a tool
+  call's `chat`, or a `mcp.chatRefArgs` handle—the response adds a `<system_update>` section naming
+  the current slug/chat ID so the model switches; `flow.chat.inbox` event sends append the same note
+  to `summary`.
   A connected-app chat stays out of chat listings until it has a turn
   (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.

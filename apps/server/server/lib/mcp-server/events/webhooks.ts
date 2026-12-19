@@ -74,7 +74,7 @@ export function createWebhooks(deps: {
   eventSink: EventSink;
   track: (work: Promise<unknown>, name: string) => void;
   /** Whether the subscription may still be told about its chat; checked before every POST. */
-  allowed(subscription: EventSubscription): Promise<boolean>;
+  allowed(subscription: EventSubscription): Promise<{ renamedSlugNote: string | null } | null>;
   /** Local development only: accept http callbacks on loopback, for a receiver on this machine. */
   allowLoopbackCallbacks: boolean;
 }): Webhooks {
@@ -188,7 +188,8 @@ export function createWebhooks(deps: {
         seq: attempt.seq,
       };
       const { subscription } = attempt;
-      if (!(await deps.allowed(subscription))) {
+      const access = await deps.allowed(subscription);
+      if (!access) {
         await deps.store.removeClaimed(claim);
         return delivered;
       }
@@ -200,7 +201,7 @@ export function createWebhooks(deps: {
       if (!(await deps.store.stillHeld(claim))) return delivered;
       const status = await send(
         attempt,
-        inboxOccurrence(String(subscription.arguments.chat ?? ""), message),
+        inboxOccurrence(String(subscription.arguments.chat ?? ""), message, access.renamedSlugNote),
       );
       const ok = status >= 200 && status < 300;
       // 410 and 413 are never retried; a message that keeps failing is given up on. Either way it

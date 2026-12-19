@@ -43,13 +43,20 @@ export interface InboxOccurrence {
 }
 
 /** Never the message body: bodies are delivered by the chat's next tool call. */
-export function inboxOccurrence(chat: string, message: InboxMessage): InboxOccurrence {
+export function inboxOccurrence(
+  chat: string,
+  message: InboxMessage,
+  renamedSlugNote: string | null = null,
+): InboxOccurrence {
   const from = inboxSender(message);
+  const summary = renamedSlugNote
+    ? `A message from ${from} is waiting in chat ${chat}. ${renamedSlugNote}`
+    : `A message from ${from} is waiting in chat ${chat}.`;
   return {
     eventId: message.id,
     name: INBOX_EVENT_NAME,
     timestamp: new Date(message.enqueuedAt).toISOString(),
-    data: { chat, from, summary: `A message from ${from} is waiting in chat ${chat}.` },
+    data: { chat, from, summary },
     cursor: String(message.seq),
   };
 }

@@ -252,6 +252,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       return callExecutor.executeConnectedAppCall({
         auth,
         thread: resolvedChat.thread,
+        renamedSlugNote: resolvedChat.renamedSlugNote,
         agent: { slug: chatAgent.agentSlug, name: chatAgent.agentName, policy: chatAgent.policy },
         registration,
         name,
