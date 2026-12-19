@@ -1,5 +1,5 @@
 import {
-  classifyFiletype,
+  type FileKind,
   type Filetype,
   splitExtension,
   storedExtensionMime,
@@ -49,6 +49,9 @@ type IngestedKind = "note" | "code" | "docx" | "epub" | "binary";
 
 type IngestedStoredObject = {
   kind: IngestedKind;
+  name: string;
+  extension: string;
+  invalidName?: true;
   fileType: Filetype;
   mimeType: string;
   sizeBytes: number;
@@ -86,25 +89,41 @@ export async function ingestStoredObject(
   const isDocx = Boolean(input.recognizeDocx && /\.docx$/i.test(input.filename));
   const isEpub = Boolean(input.recognizeEpub && /\.epub$/i.test(input.filename));
 
+  let fileKind: FileKind["kind"];
+  let name: string;
+  let extension: string;
+  let invalidName: true | undefined;
   let fileType: Filetype;
   let mimeType: string;
   let sniffed: string | null;
   let keptAsFile = false;
   if (isDocx) {
+    fileKind = "stored";
+    ({ name, extension } = splitExtension(input.filename.trim()));
     fileType = "markdown";
     mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     sniffed = null;
   } else if (isEpub) {
+    fileKind = "stored";
+    ({ name, extension } = splitExtension(input.filename.trim()));
     fileType = "binary";
     mimeType = "application/epub+zip";
     sniffed = null;
   } else {
-    ({ fileType, mimeType, sniffed, keptAsFile } = await classifyUpload({
+    const classified = await classifyUpload({
       filename: input.filename,
       mimeType: declaredMime,
       bytes: sample,
       sizeBytes: input.sizeBytes,
-    }));
+    });
+    fileKind = classified.kind;
+    name = classified.name;
+    extension = classified.extension;
+    invalidName = classified.invalidName;
+    fileType = classified.fileType;
+    mimeType = classified.mimeType;
+    sniffed = classified.sniffed;
+    keptAsFile = classified.keptAsFile;
   }
 
   // Seal incoming -> final in one copy carrying the sniffed Content-Type; ifMatch prevents a late
@@ -122,7 +141,7 @@ export async function ingestStoredObject(
     }
   }
 
-  const headWasText = !isDocx && !isEpub && classifyFiletype(fileType).kind === "tracked";
+  const headWasText = !isDocx && !isEpub && fileKind !== "stored";
   const storageUrl = createObjectStorageUrl(input.finalKey);
 
   let text: string | null = null;
@@ -138,13 +157,22 @@ export async function ingestStoredObject(
     if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
       return { ok: false, error: "storage_failed" };
     }
-    ({ fileType, mimeType, keptAsFile } = await classifyUpload({
+    const classified = await classifyUpload({
       filename: input.filename,
       mimeType: declaredMime,
       bytes: whole.value.bytes,
-    }));
-    if (classifyFiletype(fileType).kind === "tracked") {
-      text = decodeText(whole.value.bytes);
+    });
+    fileKind = classified.kind;
+    name = classified.name;
+    extension = classified.extension;
+    invalidName = classified.invalidName;
+    fileType = classified.fileType;
+    mimeType = classified.mimeType;
+    keptAsFile = classified.keptAsFile;
+    if (fileKind !== "stored") {
+      text = classified.encoding
+        ? new TextDecoder(classified.encoding).decode(whole.value.bytes)
+        : decodeText(whole.value.bytes);
       textBytes = whole.value.bytes;
     }
   } else if (!isDocx && !isEpub) {
@@ -183,21 +211,23 @@ export async function ingestStoredObject(
     }
   }
 
-  const tracked = classifyFiletype(fileType);
   const kind: IngestedKind = isDocx
     ? "docx"
     : isEpub
       ? "epub"
-      : tracked.kind === "tracked"
-        ? tracked.schemaType === "code"
-          ? "code"
-          : "note"
-        : "binary";
+      : fileKind === "text"
+        ? "code"
+        : fileKind === "prose"
+          ? "note"
+          : "binary";
 
   return {
     ok: true,
     value: {
       kind,
+      name,
+      extension,
+      ...(invalidName ? { invalidName } : {}),
       fileType,
       mimeType,
       sizeBytes: input.sizeBytes,

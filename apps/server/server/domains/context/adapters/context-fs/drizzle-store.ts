@@ -61,7 +61,7 @@ function binaryKind(fileType: string | null): DocumentFileType {
 
 export function mapDocument(row: DocumentRow): ContextDocument {
   const { kind } = classifyFiletype(row.fileType);
-  const isBinary = kind === "binary" || kind === "custom";
+  const isBinary = kind === "binary";
   return {
     id: row.id,
     folderId: row.folderId,

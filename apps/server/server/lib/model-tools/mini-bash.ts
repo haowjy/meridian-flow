@@ -5,6 +5,7 @@ import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type Base, flush, mergedEvidence, shownInCall } from "./bash-flush.js";
 import { evaluateBashPolicy } from "./bash-policy.js";
+import { diskNamesOf } from "./disk-names.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
 import type { FlowEntry, FlowTree, FlowWriteDenial } from "./mini-bash-fs.js";
@@ -31,11 +32,6 @@ const MINI_BASH_MAX_TIMEOUT_MS = 30_000;
 
 class BinaryFile extends Error {
   readonly code = "EINVAL";
-}
-
-/** A prose document is spelled with `.md` in bash, matching the sandbox; other kinds keep their name. */
-function diskNameOf(name: string, prose: boolean): string {
-  return prose && !/\.md$/i.test(name) ? `${name}.md` : name;
 }
 
 function sameMdSpelling(leaf: string, name: string): boolean {
@@ -65,11 +61,16 @@ function flowTree(
     );
     const canRead = await readable(ids);
     const entries = new Map<string, FlowEntry>();
-    for (const entry of listed.value.entries) {
+    const named = listed.value.entries.flatMap((entry) => {
       const uri = entry.uri.replace(/\/$/, "");
-      const rawName = uri.slice(uri.lastIndexOf("/") + 1);
+      const segment = uri.slice(uri.lastIndexOf("/") + 1);
+      if (!segment) return [];
       const prose = entry.kind === "file" && entry.editable && entry.schemaType === "document";
-      const name = entry.kind === "directory" ? rawName : diskNameOf(rawName, prose);
+      return [{ entry, segment, prose, id: entry.documentId ?? entry.folderId }];
+    });
+    const diskNames = diskNamesOf(named);
+    for (const [i, { entry }] of named.entries()) {
+      const name = diskNames[i] as string;
       const child: FlowEntry | null =
         entry.kind === "directory"
           ? { kind: "directory" }

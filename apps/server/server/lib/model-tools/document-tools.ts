@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   AgentEditResultV1,
   DocumentCommandName,
@@ -19,11 +20,15 @@ import {
   splitDocumentFile,
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
-import type { DocumentId, ScratchOwnerId, ThreadId } from "@meridian/contracts";
+import type { DocumentId, ScratchOwnerId, ThreadId, TurnId } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
-import type { DocumentRemovalRecord, FileArrival } from "@meridian/contracts/protocol";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import type {
+  DocumentFileType,
+  DocumentRemovalRecord,
+  FileArrival,
+} from "@meridian/contracts/protocol";
+import { sourcePathOf, splitExtension } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { ModelEditRefusal } from "../../domains/collab/index.js";
 import {
@@ -33,6 +38,7 @@ import {
   type FileGrant,
   isFileAccessDenied,
   type Principal,
+  runWithEditGrants,
 } from "../../domains/file-policy/index.js";
 import {
   isSkillsUri,
@@ -42,6 +48,7 @@ import {
   refuseSkillWrite,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
+import { createObjectStorageUrl } from "../../domains/storage/index.js";
 import { scratchOwnerFor } from "../../domains/tree/index.js";
 import type { OwnerFate } from "../../shared/chat-drafts.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
@@ -98,6 +105,7 @@ export async function resolveDocumentAddress(
     >;
     into?: string;
     arrival?: FileArrival;
+    mergeSameKind?: boolean;
   } = {},
 ): Promise<ResolvedDocumentAddress | WriteToolErrorOutput> {
   const port = context.port;
@@ -112,6 +120,7 @@ export async function resolveDocumentAddress(
       ...(options.recordCreate ? { recordCreate: options.recordCreate } : {}),
       ...(options.into ? { into: options.into } : {}),
       ...(options.arrival ? { arrival: options.arrival } : {}),
+      ...(options.mergeSameKind ? { mergeSameKind: true } : {}),
     };
     const ensured = await port.ensureTrackedDocument(
       basePath,
@@ -484,6 +493,111 @@ export function createReadHandler(deps: ToolWiringDeps) {
   };
 }
 
+export interface BinaryWriteCommand {
+  address: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  fileType: DocumentFileType;
+  documentId?: string;
+  mergeSameKind?: boolean;
+}
+
+/**
+ * Writes a stored file through the same `modelEdits` settlement, grant check, and tree-receipt
+ * path as text writes, so binary writes share idempotency, closed-owner handling, and retry.
+ */
+export function createBinaryWriteHandler(deps: ToolWiringDeps) {
+  return async (
+    input: BinaryWriteCommand,
+    call: ToolCall,
+    ctx: ToolHandlerContext,
+  ): Promise<ModelEditHandlerResult> => {
+    const edit = ctx.modelEdit;
+    if (!edit) throw new Error("A binary write is a document command: the executor keys it");
+    let planned: OwnerFate = null;
+    for (;;) {
+      const settle = effectSettler(deps, ctx, edit, "create", planned);
+      try {
+        return await settle(async () => {
+          const target = await threadContainerTarget(call.context.resolution, input.address);
+          if (!target) return writeToolError("create", "file destination not found");
+          const grant = await deps.fileAccess.authorize(call.principal, target, "edit");
+          if (isFileAccessDenied(grant)) return writeToolError("create", grant.reason);
+          const projectId = call.context.resolution.thread.projectId;
+          const key = `sandbox/${projectId}/${randomUUID()}`;
+          const put = await deps.objectStore.put(key, input.bytes, input.mimeType);
+          if (!put.ok) return writeToolError("create", put.error.message);
+          const storageUrl = createObjectStorageUrl(key);
+          const basename = input.address.slice(input.address.lastIndexOf("/") + 1);
+          let editHandle: string | undefined;
+          const admitted = await runWithEditGrants(deps.fileAccess, [grant], () =>
+            call.context.port.writeBinary(input.address, {
+              fileType: input.fileType,
+              storageUrl,
+              mimeType: input.mimeType,
+              sizeBytes: input.bytes.byteLength,
+              filename: splitExtension(basename),
+              ...(input.documentId
+                ? { documentId: input.documentId }
+                : input.mergeSameKind
+                  ? { mergeSameKind: true }
+                  : {}),
+              origin: {
+                type: "agent",
+                agentSlug: ctx.agentSlug,
+                threadId: ctx.threadId,
+                turnId: ctx.turnId,
+              },
+              recordWrite: async ({ op, documentId, record, folders, draftId, uri }) => {
+                const receipt = await deps.documentSync.treeHistory().recordAgentTreeChange({
+                  subject: documentId,
+                  nodes: [
+                    { nodeId: documentId, beforeAt: op === "create" ? null : uri, afterAt: uri },
+                  ],
+                  records: [...folders, { record, node: documentId }],
+                  op,
+                  threadId: ctx.threadId as ThreadId,
+                  ...(ctx.turnId ? { turnId: ctx.turnId as TurnId } : {}),
+                  ...(ctx.responseIdentity ? { responseIdentity: ctx.responseIdentity } : {}),
+                  toolCallId: edit.key.toolCallId,
+                  ...(draftId ? { draftId } : {}),
+                  shownAt: uri,
+                });
+                editHandle = receipt.handle;
+              },
+            }),
+          );
+          if (!admitted.ok)
+            return writeToolError("create", admitted.refusal.refused[0]?.reason ?? "not saved");
+          const result = admitted.value;
+          if (!result.ok) {
+            return writeToolError(
+              "create",
+              ("message" in result.error && result.error.message) || result.error.code,
+            );
+          }
+          const landedPath = result.value.uri || input.address;
+          return {
+            output: {
+              status: "success",
+              path: landedPath,
+              ...(editHandle ? { write: { id: editHandle } } : {}),
+              destination: result.value.placement,
+            },
+            metadata: {
+              documentRevisions: [{ documentId: result.value.documentId }],
+              storageUrl,
+            },
+          };
+        }, parseToolAddress(input.address)?.mount.kind === "home");
+      } catch (cause) {
+        if (!(cause instanceof ModelWriteOwnerChanged)) throw cause;
+        planned = cause.why;
+      }
+    }
+  };
+}
+
 /** `arrival` is how new documents' content reached Flow: typed by the model, or written by a program (bash). */
 export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = "typed") {
   const write = async (
@@ -627,6 +741,7 @@ export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = 
             },
             ...(creates && reached?.node?.kind === "folder" ? { into: reached.node.id } : {}),
             arrival,
+            ...(arrival === "program" ? { mergeSameKind: true } : {}),
             ...(creates
               ? {
                   recordCreate: async ({ documentId, record, folders, draftId, uri }) => {
@@ -768,7 +883,10 @@ function effectSettler(
   command: DocumentToolCommand["command"],
   planned: OwnerFate,
   destinationOwner?: ScratchOwnerId,
-): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
+): (
+  effect: () => Promise<unknown>,
+  writesAccountFiles?: boolean,
+) => Promise<ModelEditHandlerResult> {
   // What a command's effect leaves in memory outlives its rollback. The reply's own updates are
   // the one such state an effect writes; each attempt, including the command transaction's own
   // rerun after a deadlock, starts from what the reply held before it, and a rolled-back or

@@ -10,7 +10,6 @@ import {
   documentFilenameAt,
   entrySegment,
   type FileArrival,
-  filenameForBinary,
   type ParsedDocumentFilename,
   readSegment,
   renderFilename,
@@ -18,6 +17,7 @@ import {
   sourceAddress,
   sourceMount,
   sourcePathOf,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import { Err, Ok, type Result } from "../../../shared/result.js";
@@ -393,11 +393,17 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
   ): Result<T & { filename: { name: string; extension: string } }, ContextError> {
     let parts: { name: string; extension: string } | undefined = binary.filename;
     if (!parts) {
-      const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path));
-      if (!parsed.ok) return Err({ ...parsed.error, uri: dispatch.canonical });
-      parts = parsed.value;
+      const leaf = readSegment(dispatch.path.slice(dispatch.path.lastIndexOf("/") + 1)).name.trim();
+      if (!leaf || leaf === "." || leaf === "..") {
+        return Err({
+          code: "invalid_name",
+          message: "A document name must have a nonempty stem",
+          uri: dispatch.canonical,
+        });
+      }
+      parts = splitExtension(leaf);
     }
-    return Ok(withFilename(dispatch, filenameForBinary(parts, binary.fileType, binary.mimeType)));
+    return Ok(withFilename(dispatch, parts));
   }
 
   function landedAt<T extends { path: string }>(

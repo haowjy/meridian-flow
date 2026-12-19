@@ -46,12 +46,11 @@ export type TreeFile =
   | (TreeFileBase & { editable: true; filetype: Filetype; schemaType: TrackedSchemaType })
   | (TreeFileBase & {
       editable: false;
-      disposition: "binary" | "custom";
+      disposition: "binary";
       fileType: DocumentFileType;
       mimeType?: string;
       // Changes when the file's bytes are replaced in place.
       storageKey?: string;
-      filetype?: Filetype;
     });
 
 export type TreeDirectory = {
@@ -128,17 +127,10 @@ function classification(node: TreeNode) {
       filetype: node.filetype as Filetype,
       schemaType: classified.schemaType,
     };
-  if (classified.kind === "custom")
-    return {
-      editable: false as const,
-      disposition: "custom" as const,
-      fileType: classified.fileType,
-      filetype: node.filetype as Filetype,
-    };
   return {
     editable: false as const,
     disposition: "binary" as const,
-    fileType: "binary" as const,
+    fileType: classified.kind === "binary" ? classified.fileType : ("binary" as const),
   };
 }
 

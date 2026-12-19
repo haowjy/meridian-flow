@@ -251,8 +251,8 @@ export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   imageDimensions?: ImageDimensions | null;
   previewDimensions?: ImageDimensions | null;
   filename?: { name: string; extension: string };
-  /** `program`: with no `documentId`, the bytes replace the stored file already at this name. */
-  arrival?: import("@meridian/contracts/protocol").FileArrival;
+  /** When true and no `documentId` is given, replace the stored file already at this name. */
+  mergeSameKind?: boolean;
 }
 
 export interface ContextPort {

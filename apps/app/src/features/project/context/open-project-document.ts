@@ -12,7 +12,6 @@ import {
   type ContextOwner,
   classifyFiletype,
   type Filetype,
-  fileKindOf,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
   type ProjectMountsResponse,
@@ -115,6 +114,7 @@ export type OpenInEditorRequest = {
   documentId: string;
   uri?: string;
   chatId?: string;
+  filetype?: Filetype;
   known?: KnownDocumentIdentity;
   mount?: MountedDocumentRef;
   draftId?: string | null;
@@ -215,6 +215,7 @@ export class ProjectDocumentNavigationAdapter {
       documentId,
       uri,
       chatId,
+      filetype,
       known,
       mount,
       draftId,
@@ -335,6 +336,7 @@ export class ProjectDocumentNavigationAdapter {
         documentId,
         uri,
         chatId,
+        filetype,
         known,
         signal: controller.signal,
         isCurrent,
@@ -662,10 +664,11 @@ export class ProjectDocumentNavigationAdapter {
       documentId,
       uri,
       chatId,
+      filetype,
       known,
       signal,
       isCurrent,
-    }: Pick<OpenInEditorRequest, "documentId" | "uri" | "chatId" | "known"> & {
+    }: Pick<OpenInEditorRequest, "documentId" | "uri" | "chatId" | "filetype" | "known"> & {
       signal: AbortSignal;
       isCurrent: () => boolean;
     },
@@ -680,7 +683,9 @@ export class ProjectDocumentNavigationAdapter {
     // predate a delete.
     if (standings.standing(projectId, documentId).kind === "in-trash") return { kind: "trashed" };
     const placed =
-      known ?? uploadIdentity(documentId, uri, chatId) ?? this.dependencies.locate(documentId);
+      known ??
+      this.dependencies.locate(documentId) ??
+      uploadIdentity(documentId, uri, chatId, filetype);
     if (placed) return { kind: "identified", identity: placed };
     if (standings.standing(projectId, documentId).kind === "waiting") {
       try {
@@ -1052,14 +1057,14 @@ function uploadIdentity(
   documentId: string,
   uri?: string,
   chatId?: string,
+  filetype?: Filetype,
 ): KnownDocumentIdentity | null {
   if (!uri || !chatId) return null;
   const parsed = parseToolAddress(uri);
   if (parsed?.mount.kind !== "uploads") return null;
   const segment = parsed.path.split("/").at(-1) ?? "";
   const name = readSegment(segment).name || documentId;
-  const guessed = fileKindOf({ address: parsed, arrival: "upload" });
-  const fileType: Filetype = guessed.ok ? guessed.value.filetype : "binary";
+  const fileType: Filetype = filetype ?? "binary";
   const classified = classifyFiletype(fileType);
   const file = treeFileFromChatUpload(
     {

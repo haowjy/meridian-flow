@@ -6,6 +6,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [mini-bash handler](../mini-bash.ts)
 - [sandbox-bash handler](../sandbox-bash.ts)
+- [sandbox sync](../sandbox-sync.ts) and [sandbox fs scripts](../sandbox-fs-scripts.ts)
 - [bash flush](../bash-flush.ts)
 - [document filesystem](../mini-bash-fs.ts)
 - [worker runner](../mini-bash-runner.ts)

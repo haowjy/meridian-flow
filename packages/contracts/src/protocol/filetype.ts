@@ -26,8 +26,7 @@ export type Filetype =
 
 export type FiletypeDisposition =
   | { kind: "tracked"; schemaType: TrackedSchemaType }
-  | { kind: "binary"; fileType: DocumentFileType }
-  | { kind: "custom"; fileType: DocumentFileType };
+  | { kind: "binary"; fileType: DocumentFileType };
 
 export type FiletypeClassification = FiletypeDisposition | { kind: "unknown" };
 
@@ -42,7 +41,7 @@ const FILETYPE_DISPOSITIONS = {
   text: { kind: "tracked", schemaType: "document" },
   csv: { kind: "tracked", schemaType: "code" },
   source: { kind: "tracked", schemaType: "code" },
-  notebook: { kind: "custom", fileType: "binary" },
+  notebook: { kind: "binary", fileType: "binary" },
   pdf: { kind: "binary", fileType: "pdf" },
   png: { kind: "binary", fileType: "image" },
   jpg: { kind: "binary", fileType: "image" },
@@ -227,7 +226,5 @@ export function documentFileTypeFor(input: {
 
   if (input.filetype === null) return "binary";
   const classification = classifyFiletype(input.filetype);
-  return classification.kind === "binary" || classification.kind === "custom"
-    ? classification.fileType
-    : null;
+  return classification.kind === "binary" ? classification.fileType : null;
 }

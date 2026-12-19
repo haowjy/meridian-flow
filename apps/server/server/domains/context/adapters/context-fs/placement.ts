@@ -128,7 +128,7 @@ export function createPlacement(
           // document it is a second file, and the two are twins. A `~id` address names its node.
           if (
             existing?.kind === "document" &&
-            (options?.arrival !== "program" ||
+            (!options?.mergeSameKind ||
               at.suffix !== undefined ||
               schemaOf(existing.filetype) === schemaOf(at.filetype))
           )
@@ -164,7 +164,7 @@ export function createPlacement(
             : {}),
         };
         const sameName =
-          !options.documentId && options.arrival === "program"
+          !options.documentId && options.mergeSameKind
             ? await tree.find(target, dir, renderFilename(name, extension))
             : null;
         const replacing = options.documentId ?? (sameName?.kind === "file" ? sameName.id : null);

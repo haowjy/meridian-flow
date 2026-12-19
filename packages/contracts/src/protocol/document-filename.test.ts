@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  filenameForBinary,
   type NamedRow,
   parseDocumentFilename,
   renderFilename,
@@ -98,25 +97,6 @@ describe("document filename codec", () => {
     }
     for (const path of ["chapter.txt", "chapter.mdx", "chapter.MD"])
       expect(filetypeForKnownPath(path)).toBe("markdown");
-  });
-  it("chooses binary storage suffixes without a second identity parser", () => {
-    for (const [input, type, mime, name, extension] of [
-      ["x.txt", "pdf", "application/pdf", "x", "pdf"],
-      ["image.md.md", "image", "image/png", "image", "png"],
-      ["LICENSE", "binary", "application/octet-stream", "LICENSE", ""],
-      ["notes.txt", "binary", "text/plain", "notes", ""],
-      ["x.PNG", "pdf", "application/pdf", "x", "png"],
-    ]) {
-      const parsed = parseDocumentFilename(input ?? "");
-      expect(parsed.ok).toBe(true);
-      if (!parsed.ok) continue;
-      const result = filenameForBinary(parsed.value, type ?? "", mime);
-      expect(result).toMatchObject({ name, extension });
-      expect(parseDocumentFilename(renderFilename(result.name, result.extension))).toEqual({
-        ok: true,
-        value: result,
-      });
-    }
   });
   it("refuses empty stems and prose names that impersonate registered non-prose files", () => {
     for (const input of ["", " ", ".", "..", ".md", " .TXT ", "data.json.md", "data.json.txt.md"]) {

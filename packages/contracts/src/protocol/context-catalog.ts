@@ -67,14 +67,6 @@ export type CatalogFileClassification = { extension: string } & (
       filetype?: never;
       schemaType?: never;
     }
-  | {
-      editable: false;
-      disposition: "custom";
-      fileType: DocumentFileType;
-      mimeType: string | null;
-      filetype: Filetype;
-      schemaType?: never;
-    }
 );
 
 export type CatalogFileEntry = CatalogFileEntryBase & CatalogFileClassification;

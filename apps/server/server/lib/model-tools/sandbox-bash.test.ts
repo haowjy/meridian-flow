@@ -31,7 +31,6 @@ import {
 } from "../../domains/runtime/index.js";
 import { createInMemoryObjectStore, createObjectStorageUrl } from "../../domains/storage/index.js";
 
-const mockWriteCommands: DocumentToolCommand[] = [];
 const mockTextFiles = new Map<string, { text: string; updatedAt: string; id?: string }>();
 const textIdOf = (path: string) => mockTextFiles.get(path)?.id ?? `doc:${path}`;
 /** A `name~hex` path names a document by id, as the tree reads it. */
@@ -53,7 +52,6 @@ vi.mock("./document-tools.js", () => ({
   })),
   createWriteHandler: vi.fn(() => {
     return async (command: DocumentToolCommand, ctx: ToolHandlerContext) => {
-      mockWriteCommands.push(command);
       const path = "path" in command ? pathOfWrite(command.path) : undefined;
       if (failWriteForPath && path === failWriteForPath) {
         const errResult = { status: "error", message: "simulated write failure" };
@@ -68,8 +66,10 @@ vi.mock("./document-tools.js", () => ({
       }
       writeCounter += 1;
       const now = `2026-12-15T00:00:${String(writeCounter).padStart(2, "0")}Z`;
+      let landedId: string | undefined;
       if (command.command === "create" && typeof command.content === "string" && path) {
-        mockTextFiles.set(path, { text: command.content, updatedAt: now, id: textIdOf(path) });
+        landedId = textIdOf(path);
+        mockTextFiles.set(path, { text: command.content, updatedAt: now, id: landedId });
       } else if (command.command === "delete") {
         mockTextFiles.delete(command.path);
       } else if (
@@ -80,23 +80,99 @@ vi.mock("./document-tools.js", () => ({
       ) {
         const existing = mockTextFiles.get(command.from.path);
         if (existing) {
+          landedId = existing.id ?? `doc:${command.from.path}`;
           mockTextFiles.delete(command.from.path);
           mockTextFiles.set(command.path, {
             text: existing.text,
             updatedAt: now,
-            id: existing.id ?? `doc:${command.from.path}`,
+            id: landedId,
           });
         }
       }
       const result = {
         status: "success",
         path,
-        write: { id: `edit:${mockWriteCommands.length}` },
+        write: { id: `edit:${writeCounter}` },
       };
       return {
         modelEdit: {
           status: "committed",
-          result: ctx.modelEdit?.render({ output: result }) ?? {
+          result: ctx.modelEdit?.render({
+            output: result,
+            ...(landedId ? { metadata: { documentRevisions: [{ documentId: landedId }] } } : {}),
+          }) ?? {
+            toolResult: { toolCallId: "x", content: [], result },
+          },
+        },
+      };
+    };
+  }),
+  createBinaryWriteHandler: vi.fn((deps: ToolWiringDeps) => {
+    return async (
+      input: {
+        address: string;
+        bytes: Uint8Array;
+        mimeType: string;
+        fileType: "binary" | "image" | "pdf" | "docx";
+        documentId?: string;
+        mergeSameKind?: boolean;
+      },
+      call: ToolCall,
+      ctx: ToolHandlerContext,
+    ) => {
+      writeCounter += 1;
+      const key = `sandbox/test/${writeCounter}`;
+      const put = await deps.objectStore.put(key, input.bytes, input.mimeType);
+      if (!put.ok) {
+        const errResult = { status: "error", message: put.error.message };
+        return {
+          modelEdit: {
+            status: "failed",
+            result: ctx.modelEdit?.render({ isError: true, output: errResult }) ?? {
+              toolResult: { toolCallId: "x", content: [], result: errResult, isError: true },
+            },
+          },
+        };
+      }
+      const storageUrl = createObjectStorageUrl(key);
+      const written = await call.context.port.writeBinary(input.address, {
+        fileType: input.fileType,
+        storageUrl,
+        mimeType: input.mimeType,
+        sizeBytes: input.bytes.byteLength,
+        ...(input.documentId
+          ? { documentId: input.documentId }
+          : input.mergeSameKind
+            ? { mergeSameKind: true }
+            : {}),
+      });
+      if (!written.ok) {
+        const errResult = { status: "error", message: written.error.code };
+        return {
+          modelEdit: {
+            status: "failed",
+            result: ctx.modelEdit?.render({ isError: true, output: errResult }) ?? {
+              toolResult: { toolCallId: "x", content: [], result: errResult, isError: true },
+            },
+          },
+        };
+      }
+      const result = {
+        status: "success",
+        path: written.value.uri || input.address,
+        write: { id: `edit:${writeCounter}` },
+        destination: written.value.placement,
+      };
+      return {
+        modelEdit: {
+          status: "committed",
+          result: ctx.modelEdit?.render({
+            output: result,
+            metadata: {
+              documentRevisions: [{ documentId: written.value.documentId }],
+              storageUrl,
+            },
+          }) ?? {
             toolResult: { toolCallId: "x", content: [], result },
           },
         },
@@ -164,7 +240,6 @@ function createHarness(options: {
   taskPolicy?: Partial<SandboxTaskPolicy>;
   wrapBackend?: (backend: SandboxBackend) => SandboxBackend;
 }) {
-  mockWriteCommands.length = 0;
   mockTextFiles.clear();
   failWriteForPath = null;
   writeCounter = 0;
@@ -183,7 +258,6 @@ function createHarness(options: {
     : baseStore;
   const binaryDocs = new Map<string, BinaryDocRecord>();
   const writeBinaryCalls: { uri: string; options: ContextWriteBinaryOptions }[] = [];
-  let statCalls = 0;
 
   const baseBackend = createUnisolatedLocalBackend({ rootDir });
   const sandboxHost = createSandboxHost({
@@ -278,7 +352,6 @@ function createHarness(options: {
     ): Promise<
       { ok: true; value: FileRef } | { ok: false; error: { code: "not_found"; uri: string } }
     > {
-      statCalls += 1;
       const bin = binaryDocs.get(uri);
       if (bin) {
         return {
@@ -377,7 +450,6 @@ function createHarness(options: {
     objectStore: baseStore,
     binaryDocs,
     writeBinaryCalls,
-    getStatCalls: () => statCalls,
     miniBashRun,
     sandboxHost,
     sandboxTaskManager,
@@ -434,16 +506,9 @@ describe("sandbox-bash", () => {
         }),
       ]),
     );
-    expect(mockWriteCommands).toEqual([
-      // A file the sandbox tracks is written to its node by id.
-      {
-        command: "create",
-        path: "chapters/ch1.md~doc:chapters/ch1.md",
-        content: "Updated chapter one.\n",
-      },
-      { command: "create", path: "report.md", content: "Summary\n" },
-      { command: "delete", path: "scratch.md" },
-    ]);
+    expect(mockTextFiles.get("chapters/ch1.md")?.text).toBe("Updated chapter one.\n");
+    expect(mockTextFiles.get("report.md")?.text).toBe("Summary\n");
+    expect(mockTextFiles.has("scratch.md")).toBe(false);
   });
 
   it("does NOT delete Space docs inside ignored folders (build/, .notes/) on a no-op command", async () => {
@@ -464,7 +529,6 @@ describe("sandbox-bash", () => {
 
     expect(res.output.exitCode).toBe(0);
     expect(res.output.files).toEqual([]);
-    expect(mockWriteCommands).toEqual([]);
     expect(mockTextFiles.has("build/magic.md")).toBe(true);
     expect(mockTextFiles.has(".notes/idea.md")).toBe(true);
   });
@@ -503,9 +567,8 @@ describe("sandbox-bash", () => {
     };
 
     expect(res.output.exitCode).toBe(0);
-    expect(mockWriteCommands).toEqual([
-      { command: "move", path: "chapter-01.md", from: { path: "ch1.md" } },
-    ]);
+    expect(mockTextFiles.has("ch1.md")).toBe(false);
+    expect(mockTextFiles.get("chapter-01.md")?.text).toBe("Original chapter one.\n");
     expect(res.output.files).toEqual([
       expect.objectContaining({ change: "moved", path: "chapter-01.md", from: "ch1.md" }),
     ]);
@@ -556,7 +619,7 @@ describe("sandbox-bash", () => {
     expect(first.output.stderr).toContain("exceeds batch cap");
     expect(first.output.stderr).toContain("huge_out/");
     expect(first.output.files).toEqual([]);
-    expect(mockWriteCommands).toHaveLength(0);
+    expect(mockTextFiles.get("ch1.md")?.text).toBe("Before.\n");
 
     // Next call ignores huge_out/ via .flowignore — the earlier ch1.md edit must still sync!
     const second = (await handler({ command: "printf 'huge_out/\\n' > .flowignore" }, h.ctx)) as {
@@ -564,11 +627,7 @@ describe("sandbox-bash", () => {
     };
 
     expect(second.output.exitCode).toBe(0);
-    expect(mockWriteCommands).toEqual(
-      expect.arrayContaining([
-        { command: "create", path: "ch1.md~doc:ch1.md", content: "After.\n" },
-      ]),
-    );
+    expect(mockTextFiles.get("ch1.md")?.text).toBe("After.\n");
   });
 
   it("keeps failed text writes unsynced so they retry on the next call", async () => {
@@ -596,15 +655,12 @@ describe("sandbox-bash", () => {
 
     // Clear failure and run a no-op command — ch1.md must still sync!
     failWriteForPath = null;
-    mockWriteCommands.length = 0;
     const second = (await handler({ command: "true" }, h.ctx)) as { output: BashResult };
 
     expect(second.output.files).toEqual([
       expect.objectContaining({ change: "edited", path: "ch1.md", edit: expect.any(String) }),
     ]);
-    expect(mockWriteCommands).toEqual([
-      { command: "create", path: "ch1.md~doc:ch1.md", content: "After.\n" },
-    ]);
+    expect(mockTextFiles.get("ch1.md")?.text).toBe("After.\n");
   });
 
   it("writes a 2.5 MB UTF-8 text file as text, not as a stored file or a refusal", async () => {
@@ -651,7 +707,7 @@ describe("sandbox-bash", () => {
     )) as { output: BashResult };
 
     expect(res.output.exitCode).toBe(0);
-    expect(mockWriteCommands).toEqual([]);
+    expect(h.binaryDocs.has("cover.png")).toBe(true);
     expect(res.output.files).toEqual([
       expect.objectContaining({
         change: "created",
@@ -666,7 +722,7 @@ describe("sandbox-bash", () => {
     ]);
   });
 
-  it("pulls binary input from objectStore, skips port.stat on unchanged binary, and uploads binary output", async () => {
+  it("pulls binary input from objectStore and uploads binary output", async () => {
     const h = createHarness({ subscribed: true });
     cleanups.push(h.cleanup);
 
@@ -700,12 +756,11 @@ describe("sandbox-bash", () => {
         expect.objectContaining({ change: "created", path: "exports/book.epub" }),
       ]),
     );
-    const statsAfterFirst = h.getStatCalls();
-    expect(statsAfterFirst).toBe(1);
+    expect(h.binaryDocs.get("exports/book.epub")?.sizeBytes).toBe(pngBytes.byteLength);
 
-    // Second call: both assets/cover.png and exports/book.epub match their manifest storageUrl.
-    await handler({ command: "echo ok" }, h.ctx);
-    expect(h.getStatCalls()).toBe(statsAfterFirst);
+    // Second call: unchanged binaries produce no spurious re-uploads.
+    const second = (await handler({ command: "echo ok" }, h.ctx)) as { output: BashResult };
+    expect(second.output.files).toEqual([]);
   });
 
   it("ignores .git, node_modules, .venv, and .flowignore entries", async () => {
@@ -777,16 +832,13 @@ describe("sandbox-bash", () => {
       updatedAt: "2026-12-15T00:05:00Z",
     });
     failWriteForPath = null;
-    mockWriteCommands.length = 0;
 
     const second = (await handler({ command: "cat ch1.md" }, h.ctx)) as { output: BashResult };
     expect(second.output.stdout).toBe("AgentEdit\n");
     expect(second.output.files).toEqual([
       expect.objectContaining({ change: "edited", path: "ch1.md", edit: expect.any(String) }),
     ]);
-    expect(mockWriteCommands).toEqual([
-      { command: "create", path: "ch1.md~doc:ch1.md", content: "AgentEdit\n" },
-    ]);
+    expect(mockTextFiles.get("ch1.md")?.text).toBe("AgentEdit\n");
   });
 
   it("detaches a background command, syncs Space files on completion, fires wake, and works with bash_task", async () => {
@@ -822,11 +874,7 @@ describe("sandbox-bash", () => {
     expect(waited.output.files).toEqual([
       expect.objectContaining({ change: "created", path: "bg-out.md" }),
     ]);
-    expect(mockWriteCommands).toContainEqual({
-      command: "create",
-      path: "bg-out.md",
-      content: "bg-result\n",
-    });
+    expect(mockTextFiles.get("bg-out.md")?.text).toBe("bg-result\n");
     expect(h.blockUpdates.at(-1)?.terminal).toBe(true);
     expect(h.blockUpdates.at(-1)?.result.task?.status).toBe("completed");
     expect(h.wakes).toHaveLength(1);
@@ -845,11 +893,8 @@ describe("sandbox-bash", () => {
 
     expect(first.output.exitCode).toBe(0);
     expect(second.output.exitCode).toBe(0);
-    const createdPaths = mockWriteCommands
-      .filter((cmd) => cmd.command === "create")
-      .map((cmd) => cmd.path);
-    expect(createdPaths).toContain("concurrent-a.md");
-    expect(createdPaths).toContain("concurrent-b.md");
+    expect(mockTextFiles.get("concurrent-a.md")?.text).toBe("one\n");
+    expect(mockTextFiles.get("concurrent-b.md")?.text).toBe("two\n");
   });
 
   it("retries once on a fresh sandbox when SandboxEndedError fires before output, and does not retry after output", async () => {

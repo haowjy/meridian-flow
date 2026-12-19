@@ -77,7 +77,8 @@ it("routes a marked export without recreating wrapper or area folders", async ()
 it("uses actual signatures rather than trusting text-looking file names", async () => {
   expect((await classify("scan.txt", Buffer.from("%PDF-1.5"))).facts).toMatchObject({
     kind: "binary",
-    extension: "pdf",
+    filetype: "pdf",
+    mimeType: "application/pdf",
   });
   expect((await classify("Draft.md", Buffer.from("{\\rtf1\\ansi Chapter}"))).facts).toMatchObject({
     kind: "binary",

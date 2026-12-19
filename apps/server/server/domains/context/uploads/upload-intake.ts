@@ -30,7 +30,6 @@ import {
   type DocxComment,
   type ExtractedImage,
   ingestStoredObject,
-  intakeFilename,
   normalizeFilename,
   normalizeMime,
   saveImagePreview,
@@ -280,9 +279,8 @@ export function createUploadIntake(deps: {
       if ((owner.kind === "source") !== Boolean(source))
         throw new Error("A source upload needs its destination, and a chat upload has none");
       const mimeType = normalizeMime(raw.mimeType);
-      const { fileType } = await classifyUpload({ filename, mimeType });
-      const named = intakeFilename(filename, fileType, mimeType);
-      if (!named.ok) return invalidFilename;
+      const classified = await classifyUpload({ filename, mimeType });
+      if (classified.invalidName) return invalidFilename;
       const reserved = await deps.repository.reserve({
         intakeId: raw.intakeId,
         actorUserId: raw.actorUserId,
@@ -296,7 +294,7 @@ export function createUploadIntake(deps: {
         return { ok: false, error: { code: "owner_unavailable" } };
       const { reservation } = reserved;
       const { documentId } = reservation;
-      const name = renderFilename(named.value.name, named.value.extension);
+      const name = renderFilename(classified.name, classified.extension);
       switch (reservation.state) {
         case "finalized": {
           const placed = placedOf(claimedOf(reservation));
@@ -384,6 +382,9 @@ export function createUploadIntake(deps: {
       }
 
       const {
+        name: parsedName,
+        extension: parsedExtension,
+        invalidName,
         fileType,
         mimeType,
         sizeBytes,
@@ -393,11 +394,14 @@ export function createUploadIntake(deps: {
         imageDimensions,
         previewDimensions,
       } = ingested.value;
-      const parsed = intakeFilename(current.filename, fileType, mimeType);
-      if (!parsed.ok) {
+      if (invalidName) {
         await releaseAll(current);
         return invalidFilename;
       }
+      const parsed = {
+        ok: true as const,
+        value: { name: parsedName, extension: parsedExtension, filetype: fileType },
+      };
 
       let claimed: ClaimedUpload;
       if (current.state === "reserved") {

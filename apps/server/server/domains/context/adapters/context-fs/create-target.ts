@@ -2,11 +2,11 @@ import {
   classifyFiletype,
   documentFilenameAt,
   type Filetype,
-  filenameForBinary,
   type ParsedDocumentFilename,
   type ProjectContextTreeScheme,
   readSegment,
   sourceAddress,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import { splitPath } from "../../context/paths.js";
@@ -52,19 +52,21 @@ export function resolveCreateTarget(
 }
 
 export function resolveBinaryTarget(
-  scheme: ProjectContextTreeScheme,
+  _scheme: ProjectContextTreeScheme,
   path: string,
   storage: { fileType: string; mimeType?: string; filename?: { name: string; extension: string } },
 ): Result<{ dir: string[]; name: string; extension: string }, AdapterFault> {
-  if (storage.filename) return Ok({ dir: splitPath(path).dir, ...storage.filename });
-  const target = parseTarget(scheme, path, {});
-  if (!target.ok) return target;
-  const { name, extension } = filenameForBinary(
-    target.value.parsed,
-    storage.fileType,
-    storage.mimeType,
-  );
-  return Ok({ dir: target.value.dir, name, extension });
+  const { dir, filename } = splitPath(path);
+  if (!filename) return Err({ code: "io_error", message: "Cannot create source root" });
+  if (storage.filename) return Ok({ dir, ...storage.filename });
+  const leaf = readSegment(filename).name.trim();
+  if (!leaf || leaf === "." || leaf === "..") {
+    return Err({
+      code: "invalid_name",
+      message: "A document name must have a nonempty stem",
+    });
+  }
+  return Ok({ dir, ...splitExtension(leaf) });
 }
 
 export const DEFAULT_EDITABLE_FILETYPE = "markdown";

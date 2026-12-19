@@ -17,13 +17,18 @@ import {
 } from "../../domains/context/tree-commands/names-shown.js";
 import type { ResultEvidence, ToolHandlerContext } from "../../domains/runtime/index.js";
 import { linkViewKey, type ShownLink } from "../../shared/model-evidence.js";
-import type { createWriteHandler } from "./document-tools.js";
+import type {
+  BinaryWriteCommand,
+  createBinaryWriteHandler,
+  createWriteHandler,
+} from "./document-tools.js";
 import type { FlowPlan } from "./mini-bash-fs.js";
 import { evidenceOf } from "./shown-link-capture.js";
 import { namesEvidence } from "./shown-paths.js";
 import type { ToolCall } from "./tool-context.js";
 
 export type WriteHandler = ReturnType<typeof createWriteHandler>;
+export type BinaryWriteHandler = ReturnType<typeof createBinaryWriteHandler>;
 
 /** What one read inside the call showed: the base its writes plan against, and its evidence. */
 export type Base = { frontier?: ObservationFrontier; showing?: LinkShowing };
@@ -32,6 +37,10 @@ export type Landed = {
   change: BashFileChange;
   /** Original pre-settled path (e.g. sandbox disk relPath before Space URI normalization strips `.md`). */
   sourcePath?: string;
+  /** Document id the write landed on (created or edited). */
+  documentId?: string;
+  /** Stored-object URL for a binary write that landed. */
+  storageUrl?: string;
   evidence?: ResultEvidence;
 };
 
@@ -51,10 +60,15 @@ const deleteCommand = (path: string) => ({
   change: { change: "deleted", path } satisfies BashFileChange,
 });
 
+export interface FlushBinaryWrite {
+  command: BinaryWriteCommand;
+  change: BashFileChange;
+}
+
 export interface FlushExtras {
   preFailed?: readonly BashFileChange[];
-  /** Each takes its write index under this call, so its receipt's tool-call id is its own. */
-  binaryWrites?: readonly ((index: number) => Promise<BashFileChange>)[];
+  binaryWrite?: BinaryWriteHandler;
+  binaryWrites?: readonly FlushBinaryWrite[];
 }
 
 /**
@@ -106,7 +120,7 @@ export async function flush(
 
   const landed: Landed[] = preFailed.map((change) => ({ change }));
 
-  const needsDocumentWrite = commands.length + deletes.length > 0;
+  const needsDocumentWrite = commands.length + binaryWrites.length + deletes.length > 0;
   let responseId: string | undefined;
   let frontiers: ToolHandlerContext["frontiers"];
   const thread = call.context.resolution.thread;
@@ -133,8 +147,8 @@ export async function flush(
   }
 
   let writeIndex = 0;
-  async function runDocumentCommand(
-    command: DocumentToolCommand,
+  async function runWrite(
+    run: (editCtx: ToolHandlerContext) => Promise<unknown>,
     change: BashFileChange,
   ): Promise<Landed> {
     const index = writeIndex++;
@@ -146,14 +160,26 @@ export async function flush(
       projectId: thread.projectId as ProjectId,
     };
     let evidence: ResultEvidence | undefined;
-    const outcome = await write(command, {
+    let documentId: string | undefined;
+    let storageUrl: string | undefined;
+    const outcome = await run({
       ...ctx,
       ...(frontiers ? { frontiers } : {}),
       modelEdit: {
         key,
         render(raw) {
-          const answer = raw as { isError?: boolean; output?: unknown; evidence?: ResultEvidence };
+          const answer = raw as {
+            isError?: boolean;
+            output?: unknown;
+            evidence?: ResultEvidence;
+            metadata?: {
+              documentRevisions?: { documentId?: string }[];
+              storageUrl?: string;
+            };
+          };
           evidence = answer.evidence;
+          documentId = answer.metadata?.documentRevisions?.[0]?.documentId;
+          storageUrl = answer.metadata?.storageUrl;
           return {
             toolResult: {
               toolCallId: key.toolCallId,
@@ -168,16 +194,20 @@ export async function flush(
     return {
       change: settled(change, outcome),
       sourcePath: change.path,
+      ...(documentId ? { documentId } : {}),
+      ...(storageUrl ? { storageUrl } : {}),
       ...(evidence ? { evidence } : {}),
     };
   }
 
   for (const { command, change } of commands) {
-    landed.push(await runDocumentCommand(command, change));
+    landed.push(await runWrite((editCtx) => write(command, editCtx), change));
   }
 
-  for (const runBinary of binaryWrites) {
-    landed.push({ change: await runBinary(writeIndex++) });
+  const binaryWrite = extras?.binaryWrite;
+  for (const { command, change } of binaryWrites) {
+    if (!binaryWrite) throw new Error("binaryWrites require extras.binaryWrite");
+    landed.push(await runWrite((editCtx) => binaryWrite(command, call, editCtx), change));
   }
 
   const hadEarlierFailure = landed.some((item) => item.change.failed);
@@ -186,7 +216,7 @@ export async function flush(
       landed.push({ change: { ...change, failed: "not deleted, as an earlier change failed" } });
       continue;
     }
-    landed.push(await runDocumentCommand(command, change));
+    landed.push(await runWrite((editCtx) => write(command, editCtx), change));
   }
 
   return landed;

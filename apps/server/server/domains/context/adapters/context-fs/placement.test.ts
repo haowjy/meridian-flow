@@ -64,7 +64,11 @@ function placementOver() {
   const program = (path: string) => {
     const parsed = documentFilenameAt({ mount: { kind: "space" }, path }, { arrival: "program" });
     if (!parsed.ok) throw new Error(parsed.error.message);
-    return placement.ensureTracked(path, { arrival: "program", parsedFilename: parsed.value });
+    return placement.ensureTracked(path, {
+      arrival: "program",
+      mergeSameKind: true,
+      parsedFilename: parsed.value,
+    });
   };
   return { nodes, placement, program };
 }
@@ -87,7 +91,7 @@ describe("a program's create at a name the Space holds", () => {
     });
 
     const png = await placement.writeBinary("book/cover.png", {
-      arrival: "program",
+      mergeSameKind: true,
       fileType: "image",
       storageUrl: "new",
       mimeType: "image/png",

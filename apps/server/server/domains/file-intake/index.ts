@@ -1,6 +1,6 @@
 export {
+  type ClassifiedUpload,
   classifyUpload,
-  intakeFilename,
   normalizeFilename,
 } from "./classify.js";
 export {

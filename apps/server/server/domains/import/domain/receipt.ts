@@ -123,6 +123,9 @@ export async function prepareReceipts(
     const { keptAsFile, facts } = importFacts(filename, {
       docx: result.kind === "docx",
       epub: result.kind === "epub",
+      kind: result.kind === "code" ? "text" : result.kind === "note" ? "prose" : "stored",
+      name: result.name,
+      extension: result.extension,
       filetype: result.fileType,
       mimeType: result.mimeType,
       keptAsFile: result.keptAsFile,

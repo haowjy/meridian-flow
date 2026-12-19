@@ -1,12 +1,5 @@
 import { withSegmentName } from "./entry-segment.js";
-import {
-  classifyFiletype,
-  type Filetype,
-  filetypeForExtension,
-  filetypeForKnownMimeType,
-  PROSE_EXTENSIONS,
-  registeredExtensionForFiletype,
-} from "./filetype.js";
+import { type Filetype, filetypeForExtension, PROSE_EXTENSIONS } from "./filetype.js";
 
 export interface ParsedDocumentFilename {
   name: string;
@@ -86,19 +79,6 @@ function sourceFilename(leaf: string): DocumentFilenameResult {
     };
   }
   return { ok: true, value: { ...splitExtension(input), filetype: "source" } };
-}
-
-export function filenameForBinary<
-  T extends { name: string; extension: string; filetype?: Filetype | null },
->(parsed: T, filetype: string, mimeType?: string): T {
-  if (parsed.extension) return parsed;
-  const mimeFiletype = mimeType ? filetypeForKnownMimeType(mimeType) : null;
-  const type =
-    mimeFiletype && classifyFiletype(mimeFiletype).kind === "binary" ? mimeFiletype : filetype;
-  const extension = registeredExtensionForFiletype(type);
-  return extension
-    ? { ...parsed, extension, filetype: filetypeForExtension(extension) ?? parsed.filetype }
-    : parsed;
 }
 
 export function renderFilename(name: string, extension: string): string {
