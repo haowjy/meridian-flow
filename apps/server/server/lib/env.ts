@@ -16,6 +16,8 @@ export const env = createEnv({
     WORKOS_REDIRECT_URI: z.string().url().optional(),
     WORKOS_AUTHKIT_DOMAIN: z.string().min(1).optional(),
     FLOW_MARKETPLACE_ADMIN_TOKEN: z.string().min(1).optional(),
+    FLOW_POSTHOG_API_KEY: z.string().min(1).optional(),
+    FLOW_POSTHOG_HOST: z.string().url().optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

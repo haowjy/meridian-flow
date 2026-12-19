@@ -135,6 +135,15 @@ function compactionFailureForFinalizer(cause: Extract<TerminalCause, { kind: "fa
   };
 }
 
+export type GenerationCompletedEvent = {
+  userId: string;
+  outcome: "succeeded" | "cancelled" | "failed";
+  model: string | null;
+  provider: string | null;
+  responseCount: number;
+  costMillicredits: number;
+};
+
 export async function finalizeExecution(
   deps: {
     repos: Pick<
@@ -153,6 +162,7 @@ export async function finalizeExecution(
     eventWriter: LiveEventWriter;
     toolRegistry?: Pick<ToolRegistry, "getRegistration">;
     recoverCommands(threadId: ThreadId, turn: Turn): Promise<void>;
+    onGenerationCompleted?(event: GenerationCompletedEvent): void;
   },
   input: {
     threadId: ThreadId;
@@ -164,6 +174,8 @@ export async function finalizeExecution(
   },
 ): Promise<FinalizedExecution> {
   let report: SavedExecutionReport | null = null;
+  let generationUserId: string | null = null;
+  let generationCause: TerminalCause | null = null;
   const persisted = await persistAndAppendEvents(
     deps,
     input.threadId,
@@ -301,6 +313,10 @@ export async function finalizeExecution(
       if (effectiveCause.kind === "success" || effectiveCause.kind === "asked") {
         await deps.repos.threads.updateCost(input.threadId, "0", 1);
       }
+      if (turn.role === "assistant" && thread) {
+        generationUserId = thread.userId;
+        generationCause = effectiveCause;
+      }
       return {
         result: updated,
         events: [turnEvent(updated, effectiveCause), ...(askEvent ? [askEvent] : [])],
@@ -308,6 +324,37 @@ export async function finalizeExecution(
     },
     {
       async afterEvents(turn) {
+        let turnResponses: Awaited<ReturnType<typeof deps.repos.modelResponses.listByTurn>> | null =
+          null;
+        if (generationUserId && generationCause && deps.onGenerationCompleted) {
+          turnResponses = await deps.repos.modelResponses.listByTurn(turn.id);
+          const turnCost = turnResponses.reduce(
+            (sum, row) => sum + BigInt(row.millicredits ?? "0"),
+            0n,
+          );
+          const lastResponse = turnResponses.at(-1);
+          const generationOutcome =
+            generationCause.kind === "success" || generationCause.kind === "asked"
+              ? "succeeded"
+              : generationCause.kind === "cancelled"
+                ? "cancelled"
+                : "failed";
+          try {
+            deps.onGenerationCompleted({
+              userId: generationUserId,
+              outcome: generationOutcome,
+              model: lastResponse?.model ?? null,
+              provider: lastResponse?.provider ?? null,
+              responseCount: turnResponses.length,
+              costMillicredits:
+                turnCost > BigInt(Number.MAX_SAFE_INTEGER)
+                  ? Number.MAX_SAFE_INTEGER
+                  : Number(turnCost),
+            });
+          } catch {
+            // Telemetry is best-effort and never blocks execution finalization.
+          }
+        }
         const admitted = await deps.repos.executionReports.findByTurn(input.threadId, input.turnId);
         if (!admitted || (turn.role === "compaction" && admitted.outcome !== null)) return;
         if (admitted.outcome !== null) {
@@ -321,7 +368,7 @@ export async function finalizeExecution(
             : input.cause.kind === "cancelled"
               ? "cancelled"
               : "failed";
-        const responses = await deps.repos.modelResponses.listByTurn(turn.id);
+        const responses = turnResponses ?? (await deps.repos.modelResponses.listByTurn(turn.id));
         const content = await resolveReportContent(
           {
             turnId: turn.id,

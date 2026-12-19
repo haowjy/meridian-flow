@@ -9,12 +9,14 @@ const accountAppearanceSchema = z.strictObject({
   language: z.enum(ACCOUNT_LANGUAGES),
   theme: z.enum(ACCOUNT_THEMES),
   statsForNerds: z.boolean(),
+  telemetryEnabled: z.boolean(),
 });
 export type AccountAppearancePreferences = z.infer<typeof accountAppearanceSchema>;
 export const DEFAULT_ACCOUNT_APPEARANCE: AccountAppearancePreferences = {
   language: "en",
   theme: "ink-jade",
   statsForNerds: false,
+  telemetryEnabled: true,
 };
 
 const preferenceId = z.string().min(1);

@@ -363,7 +363,10 @@ export async function dispatchToolCall(
     {
       threadId: ctx.threadId,
       turnId: ctx.currentTurn.id,
-      responseIdentity: { modelResponseId: ctx.responseId },
+      responseIdentity: {
+        modelResponseId: ctx.responseId,
+        ...(ctx.model ? { model: ctx.model.id } : {}),
+      },
       held: ctx.held,
       modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,

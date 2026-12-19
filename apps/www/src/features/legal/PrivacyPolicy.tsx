@@ -32,6 +32,10 @@ export function PrivacyPolicy() {
           <b>Technical data.</b> Logs with your IP address, browser type and errors.
         </li>
         <li>
+          <b>Usage data.</b> Basic product telemetry about which features you use and how they
+          perform, without collecting your writing text. You can turn this off in Settings.
+        </li>
+        <li>
           <b>Messages.</b> What you send us when you contact us.
         </li>
       </ul>
@@ -63,6 +67,10 @@ export function PrivacyPolicy() {
           carries, possibly including parts of your content.
         </li>
         <li>Companies that host our servers, database and file storage.</li>
+        <li>
+          PostHog, which stores basic product telemetry (no writing text), and Sentry, which
+          collects error and crash reports (no writing text).
+        </li>
         <li>
           Others when the law requires it, to protect rights and safety, or as part of a sale or
           transfer of the service.

@@ -239,6 +239,11 @@ import {
   type LocalObjectStoreAdapter,
   type ObjectStorePort,
 } from "../domains/storage/index.js";
+import {
+  createNoopTelemetrySink,
+  createPostHogTelemetrySink,
+  type TelemetrySink,
+} from "../domains/telemetry/index.js";
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
 import { createDrizzleEventJournalWriter } from "../domains/threads/adapters/drizzle/event-writer.js";
 import {
@@ -429,6 +434,8 @@ export type AppServices = {
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
+  telemetrySink: TelemetrySink;
+  rawTelemetrySink: TelemetrySink;
   accountSettings: AccountSettingsRepository;
   providerCredentials: ProviderCredentialsService;
   modelAvailability: WriterModelAvailability;
@@ -492,6 +499,25 @@ function createLaneWakeHub(): LaneWakeHub {
     wake(lane) {
       listener?.(lane);
     },
+  };
+}
+
+function createPreferenceGatedTelemetrySink(
+  rawSink: TelemetrySink,
+  accountSettings: Pick<AccountSettingsRepository, "read">,
+): TelemetrySink {
+  return {
+    capture(input) {
+      void accountSettings.read(input.distinctId as UserId).then(
+        (settings) => {
+          if (settings.telemetryEnabled !== false) rawSink.capture(input);
+        },
+        () => {
+          // Best-effort: never throw or block callers on preference lookup errors.
+        },
+      );
+    },
+    shutdown: () => rawSink.shutdown(),
   };
 }
 
@@ -657,6 +683,23 @@ export async function createProductionApp(input: {
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
+  const posthogApiKey = environment.FLOW_POSTHOG_API_KEY?.trim();
+  const rawTelemetrySink: TelemetrySink = posthogApiKey
+    ? createPostHogTelemetrySink({
+        apiKey: posthogApiKey,
+        host: environment.FLOW_POSTHOG_HOST?.trim() || undefined,
+        onError: (error) =>
+          emitEvent(eventSink, {
+            level: "warn",
+            source: "telemetry.posthog",
+            name: "telemetry.error",
+            payload: unknownToEventPayload(error),
+          }),
+      })
+    : createNoopTelemetrySink();
+  const telemetrySink = posthogApiKey
+    ? createPreferenceGatedTelemetrySink(rawTelemetrySink, accountSettings)
+    : rawTelemetrySink;
   const secretsSealingKey = resolveSecretsSealingKey(environment);
   const mcpClient = createProcessMcpClient((event) => {
     if (event.type !== "stderr")
@@ -715,6 +758,16 @@ export async function createProductionApp(input: {
     stripeGateway,
     stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
     env: environment,
+    onSubscriptionStarted({ userId, entryId, stripeEventId }) {
+      telemetrySink.capture({
+        distinctId: userId,
+        event: "subscription_started",
+        properties: {
+          ...(entryId ? { entryId } : {}),
+        },
+        ...(stripeEventId ? { uuid: stripeEventId } : {}),
+      });
+    },
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const anthropicBaseUrl = isProductionEnv
@@ -1040,7 +1093,12 @@ export async function createProductionApp(input: {
       input,
     );
   const provisionUser = (user: ResolvedExternalUser) =>
-    provisionAuthenticatedUser(user, { users, projects, ensureWritingPack });
+    provisionAuthenticatedUser(user, {
+      users,
+      projects,
+      ensureWritingPack,
+      telemetry: telemetrySink,
+    });
   workRepo = createDrizzleProjectWorkRepository({
     db,
     projectionMutation: workProjectionMutation,
@@ -1205,6 +1263,19 @@ export async function createProductionApp(input: {
     backgroundTasks,
     toolRegistry,
     recoverCommands,
+    onGenerationCompleted(event) {
+      telemetrySink.capture({
+        distinctId: event.userId,
+        event: "ai_generation_completed",
+        properties: {
+          outcome: event.outcome,
+          model: event.model,
+          provider: event.provider,
+          responseCount: event.responseCount,
+          costMillicredits: event.costMillicredits,
+        },
+      });
+    },
     repos: threadRepos,
     eventWriter: threadEventHub,
     hostedHarness,
@@ -1760,6 +1831,8 @@ export async function createProductionApp(input: {
     marketplace,
     eventSink,
     eventQuery: input.eventQuery,
+    telemetrySink,
+    rawTelemetrySink,
     accountSettings,
     providerCredentials,
     modelAvailability,
@@ -1835,6 +1908,7 @@ export async function createProductionApp(input: {
               () => hostedHarness?.close() ?? Promise.resolve(),
               () => sandbox?.close() ?? Promise.resolve(),
               () => flowMcp.close(),
+              () => rawTelemetrySink.shutdown(),
             ]);
           }
         },
