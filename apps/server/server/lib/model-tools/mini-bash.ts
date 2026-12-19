@@ -1,9 +1,17 @@
 import type { DocumentId, UserId } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { BashResult } from "@meridian/contracts/threads";
+import type { InstructionTarget } from "../../domains/context/index.js";
 import { isFileAccessDenied } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
-import { type Base, flush, mergedEvidence, shownInCall } from "./bash-flush.js";
+import {
+  type Base,
+  flush,
+  landedBashInstructionTargets,
+  mergedEvidence,
+  shownInCall,
+} from "./bash-flush.js";
 import { evaluateBashPolicy } from "./bash-policy.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
@@ -183,10 +191,14 @@ export function createBashHandler(deps: ToolWiringDeps) {
       });
     }
     const bases = new Map<string, Base>();
-    const { run, plan } = await deps.bashRunner.run(flowTree(deps, call, ctx, bases), command, {
-      signal: ctx.signal,
-      timeoutMs: Math.min(timeoutMs ?? DEFAULT_TIMEOUT_MS, MINI_BASH_MAX_TIMEOUT_MS),
-    });
+    const { run, plan, reads } = await deps.bashRunner.run(
+      flowTree(deps, call, ctx, bases),
+      command,
+      {
+        signal: ctx.signal,
+        timeoutMs: Math.min(timeoutMs ?? DEFAULT_TIMEOUT_MS, MINI_BASH_MAX_TIMEOUT_MS),
+      },
+    );
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
     const write = createWriteHandler({
       ...deps,
@@ -200,6 +212,27 @@ export function createBashHandler(deps: ToolWiringDeps) {
     const landed = await flush(write, call, ctx, plan, bases);
     const output: BashResult = { ...run, files: landed.map((item) => item.change) };
     const evidence = mergedEvidence(landed, bases);
-    return { output, ...(evidence ? { evidence } : {}) };
+    const instructionTargets: InstructionTarget[] = landedBashInstructionTargets(landed);
+    if (run.exitCode === 0 && reads) {
+      const spaceReads = reads.filter((read) => {
+        const parsed = parseToolAddress(read.uri);
+        return parsed !== null && (parsed.mount.kind === "space" || parsed.mount.kind === "mount");
+      });
+      if (spaceReads.length === 1) {
+        const only = spaceReads[0];
+        if (only) {
+          instructionTargets.push({
+            ...(only.documentId ? { documentId: only.documentId as DocumentId } : {}),
+            uri: only.uri,
+            marksSelfShown: true,
+          });
+        }
+      }
+    }
+    return {
+      output,
+      ...(evidence ? { evidence } : {}),
+      ...(instructionTargets.length > 0 ? { instructionTargets } : {}),
+    };
   };
 }

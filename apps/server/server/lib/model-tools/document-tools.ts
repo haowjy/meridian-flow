@@ -26,6 +26,7 @@ import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { ModelEditRefusal } from "../../domains/collab/index.js";
+import type { InstructionTarget } from "../../domains/context/index.js";
 import {
   type FileAccessDenied,
   type FileDestination,
@@ -367,6 +368,7 @@ export async function readTrackedDocument(
   isError?: true;
   metadata?: ReturnType<typeof documentRevisionMetadata>;
   evidence?: ResultEvidence;
+  instructionTargets?: readonly InstructionTarget[];
 }> {
   const { path, format, version, ...selection } = input;
   const call = await resolveToolCall(deps, "read", ctx, version);
@@ -564,6 +566,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
     const target = creates ? await threadContainerTarget(context.resolution, parsed.path) : null;
 
     let editCopies: WriteContext["editCopies"];
+    const copyInstructionTargets: InstructionTarget[] = [];
     if (parsed.command === "edit") {
       const copies = await Promise.all(
         parsed.edits.map(({ from }) => (from ? readCopySource(deps, call, from, ctx) : undefined)),
@@ -576,6 +579,11 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         const item = edits[index];
         if (item?.from) edits[index] = { ...item, from: { ...item.from, path: source.path } };
         nodes.set(index, source.nodes);
+        copyInstructionTargets.push({
+          documentId: source.documentId as DocumentId,
+          uri: source.uri,
+          marksSelfShown: true,
+        });
       }
       parsed = { ...parsed, edits };
       if (nodes.size) editCopies = nodes;
@@ -706,6 +714,9 @@ export function createWriteHandler(deps: ToolWiringDeps) {
             await printedOf(call, address, creates || isInverse ? null : (reached ?? null)),
           ),
         },
+        ...(copyInstructionTargets.length > 0
+          ? { instructionTargets: copyInstructionTargets }
+          : {}),
       };
     };
     const result = await settle(

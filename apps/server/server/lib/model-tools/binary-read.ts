@@ -6,9 +6,10 @@ import {
   readStaticMarkdown,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
+import type { DocumentId } from "@meridian/contracts";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { type ModelInfo, placeMedia } from "@meridian-flow/runtime/gateway";
-import type { BinaryFileRef } from "../../domains/context/index.js";
+import type { BinaryFileRef, InstructionTarget } from "../../domains/context/index.js";
 import { PREVIEW_MIME_TYPE } from "../../domains/file-intake/image-preview.js";
 import { countPdfPages } from "../../domains/file-intake/text/convert.js";
 import { extractedText, type TextSource } from "../../domains/file-intake/text/extracted-text.js";
@@ -39,7 +40,12 @@ export async function readBinaryFile(
   input: ReadToolInput,
   model: ModelInfo | undefined,
   placement: ReadPlacement,
-): Promise<{ output: AgentEditResultV1; revision: null; isError?: true }> {
+): Promise<{
+  output: AgentEditResultV1;
+  revision: null;
+  isError?: true;
+  instructionTargets?: readonly InstructionTarget[];
+}> {
   const { filePath, fragment } = splitDocumentFile(input.path);
   const found = await call.context.port.stat(filePath);
   if (!found.ok || found.value.kind !== "binary" || !found.value.documentId)
@@ -73,6 +79,11 @@ export async function readBinaryFile(
       message: `${file.name} (${file.mediaType}, ${file.sizeBytes} bytes): ${reason}`,
     });
 
+  const target: InstructionTarget = {
+    documentId: file.documentId as DocumentId,
+    uri: file.uri,
+    marksSelfShown: true,
+  };
   const isDocx = file.mediaType === DOCX_MIME_TYPE || ref.extension.toLowerCase() === "docx";
   const isEpub = file.mediaType === EPUB_MIME_TYPE || ref.extension.toLowerCase() === "epub";
   if (isDocx || isEpub) {
@@ -84,14 +95,11 @@ export async function readBinaryFile(
       fragment,
       isDocx ? "docx" : "epub",
     );
-    if (convertedRead) return done(convertedRead);
+    if (convertedRead) return done(convertedRead, target);
   }
   const source = textSource(ref, file.mediaType);
   if (source === "epub")
-    return {
-      output: await text(deps, ref, file, input, fragment, "epub", describe),
-      revision: null,
-    };
+    return done(await text(deps, ref, file, input, fragment, "epub", describe), target);
   const where = placement === "tool-result" ? ({ inToolResult: true } as const) : {};
   if (file.mediaType === "application/pdf") {
     const pages = model
@@ -101,6 +109,7 @@ export async function readBinaryFile(
       pages !== null
         ? result({ ...file, pageCount: pages }, "media", {})
         : await text(deps, ref, file, input, fragment, "pdf", describe),
+      target,
     );
   }
   if (file.mediaType.startsWith("image/")) {
@@ -120,20 +129,27 @@ export async function readBinaryFile(
     );
     return done(
       viewable ? result(file, "media", {}) : describe("this model can't view images of this kind."),
+      target,
     );
   }
-  return done(describe("this model can't read files of this type."));
+  return done(describe("this model can't read files of this type."), target);
 }
 
-function done(output: AgentEditResultV1): {
+function done(
+  output: AgentEditResultV1,
+  target: InstructionTarget,
+): {
   output: AgentEditResultV1;
   revision: null;
   isError?: true;
+  instructionTargets?: readonly InstructionTarget[];
 } {
   return {
     output,
     revision: null,
-    ...(output.status === "success" ? {} : { isError: true as const }),
+    ...(output.status === "success"
+      ? { instructionTargets: [target] }
+      : { isError: true as const }),
   };
 }
 

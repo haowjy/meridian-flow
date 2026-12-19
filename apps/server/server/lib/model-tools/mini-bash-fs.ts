@@ -140,10 +140,15 @@ class FlowDocumentFs implements IFileSystem {
   readonly #steps: FlowStep[] = [];
   readonly #staged = new Map<string, Staged>();
   readonly #texts = new Map<string, Promise<string>>();
+  readonly #reads = new Map<string, { uri: string; documentId?: string }>();
 
   constructor(tree: FlowTree) {
     this.#tree = tree;
     this.#local.mkdirSync("/tmp", { recursive: true });
+  }
+
+  reads(): { uri: string; documentId?: string }[] {
+    return [...this.#reads.values()];
   }
 
   plan(): FlowPlan {
@@ -287,7 +292,16 @@ class FlowDocumentFs implements IFileSystem {
     const found = await this.#find(path);
     if (!found) throw fail("ENOENT", "open", path);
     if (found.kind === "dir") throw fail("EISDIR", "read", path);
-    return this.#text(found, path);
+    const text = await this.#text(found, path);
+    const uri = found.base ?? (flowAddress(path) as string);
+    const key = found.documentId ?? uri;
+    if (!this.#reads.has(key)) {
+      this.#reads.set(key, {
+        uri,
+        ...(found.documentId ? { documentId: found.documentId } : {}),
+      });
+    }
+    return text;
   }
 
   async readFileBuffer(path: string): Promise<Uint8Array> {
@@ -567,7 +581,11 @@ function capped(text: string): string {
   return `${head}\n[... truncated ${cut} bytes; narrow the command or pipe through head/tail ...]\n${tail}`;
 }
 
-export type BashRun = { run: Omit<BashResult, "files">; plan: FlowPlan };
+export type BashRun = {
+  run: Omit<BashResult, "files">;
+  plan: FlowPlan;
+  reads?: readonly { uri: string; documentId?: string }[];
+};
 
 /**
  * Runs one command over Flow's tree. A host that shares its thread with other projects runs this
@@ -596,5 +614,6 @@ export async function runMiniBash(tree: FlowTree, command: string): Promise<Bash
   return {
     run: { exitCode: run.exitCode, stdout: capped(run.stdout), stderr: capped(run.stderr) },
     plan: fs.plan(),
+    reads: fs.reads(),
   };
 }

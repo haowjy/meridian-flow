@@ -6,9 +6,11 @@ import {
   type LinkShowing,
   type ObservationFrontier,
 } from "@meridian/agent-edit/integration";
-import type { ProjectId, UserId } from "@meridian/contracts";
+import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
+import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { BashFileChange, JsonValue } from "@meridian/contracts/threads";
+import type { InstructionTarget } from "../../domains/context/index.js";
 import {
   addDelta,
   decodeDelta,
@@ -31,8 +33,32 @@ export type Landed = {
   change: BashFileChange;
   /** Original pre-settled path (e.g. sandbox disk relPath before Space URI normalization strips `.md`). */
   sourcePath?: string;
+  documentId?: DocumentId;
   evidence?: ResultEvidence;
 };
+
+export function landedBashInstructionTargets(
+  items: readonly Pick<Landed, "change" | "documentId">[],
+): InstructionTarget[] {
+  const targets: InstructionTarget[] = [];
+  for (const { change, documentId } of items) {
+    if (change.failed) continue;
+    if (change.change === "created" || change.change === "edited") {
+      targets.push({
+        ...(documentId ? { documentId } : {}),
+        uri: change.path,
+        marksSelfShown: true,
+      });
+    } else if (change.change === "moved" || change.change === "copied") {
+      targets.push({
+        ...(documentId ? { documentId } : {}),
+        uri: change.path,
+        marksSelfShown: false,
+      });
+    }
+  }
+  return targets;
+}
 
 /** Links this call's reads showed, as the latest showing until the call's evidence is stored. */
 export function shownInCall(showing: LinkShowing | undefined): ShownLink[] {
@@ -139,14 +165,22 @@ export async function flush(
       projectId: thread.projectId as ProjectId,
     };
     let evidence: ResultEvidence | undefined;
+    let documentId: DocumentId | undefined;
     const outcome = await write(command, {
       ...ctx,
       ...(frontiers ? { frontiers } : {}),
       modelEdit: {
         key,
         render(raw) {
-          const answer = raw as { isError?: boolean; output?: unknown; evidence?: ResultEvidence };
+          const answer = raw as {
+            isError?: boolean;
+            output?: unknown;
+            metadata?: { documentRevisions?: readonly DocumentRevisionEvidence[] };
+            evidence?: ResultEvidence;
+          };
           evidence = answer.evidence;
+          const revId = answer.metadata?.documentRevisions?.[0]?.documentId;
+          if (revId) documentId = revId as DocumentId;
           return {
             toolResult: {
               toolCallId: key.toolCallId,
@@ -161,6 +195,7 @@ export async function flush(
     return {
       change: settled(change, outcome),
       sourcePath: change.path,
+      ...(documentId ? { documentId } : {}),
       ...(evidence ? { evidence } : {}),
     };
   }

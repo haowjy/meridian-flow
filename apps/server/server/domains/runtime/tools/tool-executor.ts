@@ -7,9 +7,12 @@ import {
   TOOL_NOT_RUN_CODE,
 } from "@meridian/contracts/errors";
 import type { ToolWrongCallKind } from "@meridian/contracts/observability";
+import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
+import type { DocumentId } from "@meridian/contracts/runtime";
 import { isReturnResultOutcome } from "@meridian/contracts/spawn";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { modelEditIds } from "../../../shared/model-edit-ids.js";
+import type { InstructionTarget } from "../../../shared/space-instructions.js";
 import type { EventSink } from "../../observability/index.js";
 import type { CommandResolver } from "../ports/command-resolver.js";
 import {
@@ -40,10 +43,6 @@ import type {
   WrongCallAttempt,
 } from "./types.js";
 import { emitWrongCall } from "./wrong-call.js";
-
-export type ToolExecutorWithBatch = ToolExecutor & {
-  executeTools(calls: ToolCallInput[], ctx: ToolExecutionContext): Promise<ToolExecutionResult[]>;
-};
 
 export function toolFailureResult(result: { ok: false; error: MeridianError }) {
   return { isError: true, output: meridianErrorToJson(result.error) };
@@ -169,7 +168,7 @@ function isModelEditHandlerResult(value: unknown): value is ModelEditHandlerResu
   return typeof value === "object" && value !== null && "modelEdit" in value;
 }
 
-const HOST_ONLY = ["evidence", "showing", "frontier"] as const;
+const HOST_ONLY = ["evidence", "showing", "frontier", "instructionTargets"] as const;
 
 function withoutHostOnly(value: unknown): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
@@ -179,11 +178,24 @@ function withoutHostOnly(value: unknown): unknown {
   return rest;
 }
 
+function hostInstructionTargets(output: unknown): readonly InstructionTarget[] | undefined {
+  if (typeof output !== "object" || output === null || !("instructionTargets" in output)) {
+    return undefined;
+  }
+  const targets = (output as { instructionTargets?: readonly InstructionTarget[] })
+    .instructionTargets;
+  return Array.isArray(targets) && targets.length > 0 ? targets : undefined;
+}
+
 function hostEvidence(output: unknown): Pick<ToolExecutionResult, "evidence"> {
   if (typeof output !== "object" || output === null || !("evidence" in output)) return {};
   const evidence = (output as Pick<ToolExecutionResult, "evidence">).evidence;
   return evidence &&
-    (evidence.shown.length > 0 || evidence.frontier || evidence.names || evidence.documents?.length)
+    (evidence.shown.length > 0 ||
+      evidence.frontier ||
+      evidence.names ||
+      evidence.documents?.length ||
+      evidence.instructions?.length)
     ? { evidence }
     : {};
 }
@@ -254,10 +266,6 @@ async function runWithTimeout(
   }
 }
 
-function isSequentialTool(registry: ToolRegistry, name: string): boolean {
-  return registry.getRegistration(name)?.sequential === true;
-}
-
 function handlerContextForRegistration(
   registration: Exclude<ReturnType<ToolRegistry["getRegistration"]>, undefined>,
   baseContext: ToolHandlerContext,
@@ -305,12 +313,36 @@ function handlerContextForRegistration(
 }
 
 type CallExit = { exit: ToolExecutionError };
+type AttemptOutcome =
+  | { result: ToolExecutionResult; instructionTargets?: readonly InstructionTarget[] }
+  | CallExit;
+
+function derivedInstructionTargets(
+  toolName: string,
+  metadata: JsonObject | undefined,
+): InstructionTarget[] {
+  if (toolName !== "read" && toolName !== "edit" && toolName !== "write") return [];
+  const revisions = metadata?.documentRevisions as readonly DocumentRevisionEvidence[] | undefined;
+  if (!Array.isArray(revisions) || revisions.length === 0) return [];
+  const marksSelfShown = toolName === "read" || toolName === "write";
+  return revisions.flatMap((rev) =>
+    rev.uri
+      ? [
+          {
+            ...(rev.documentId ? { documentId: rev.documentId as DocumentId } : {}),
+            uri: rev.uri,
+            marksSelfShown,
+          },
+        ]
+      : [],
+  );
+}
 
 export function createToolExecutor(
   registry: ToolRegistry,
   commands?: CommandResolver,
   eventSink?: EventSink,
-): ToolExecutorWithBatch {
+): ToolExecutor {
   function commandKey(
     registration: ToolRegistration | undefined,
     call: ToolCallInput,
@@ -347,13 +379,20 @@ export function createToolExecutor(
     ctx: ToolExecutionContext,
     registration: ToolRegistration | undefined,
     key: ModelEditKey | undefined,
-  ): Promise<ToolExecutionResult | CallExit> {
+  ): Promise<AttemptOutcome> {
     const blockId = key ? modelEditIds(key).blockId : undefined;
-    const ran = (result: Omit<ToolExecutionResult, "toolCallId">): ToolExecutionResult => ({
-      toolCallId: call.id,
-      ...result,
-      ...(blockId ? { blockId } : {}),
+    const ran = (
+      result: Omit<ToolExecutionResult, "toolCallId">,
+      instructionTargets?: readonly InstructionTarget[],
+    ): AttemptOutcome => ({
+      result: {
+        toolCallId: call.id,
+        ...result,
+        ...(blockId ? { blockId } : {}),
+      },
+      ...(instructionTargets?.length ? { instructionTargets } : {}),
     });
+    const plain = (result: ToolExecutionResult): AttemptOutcome => ({ result });
     const reportWrongCall = (errorKind: ToolWrongCallKind, attempted?: WrongCallAttempt) => {
       if (eventSink)
         emitWrongCall(
@@ -373,11 +412,13 @@ export function createToolExecutor(
     try {
       if (!registration) {
         reportWrongCall("unknown_tool");
-        return errorResult(call.id, meridianErrorFromTool(`Tool not found: ${call.name}.`));
+        return plain(errorResult(call.id, meridianErrorFromTool(`Tool not found: ${call.name}.`)));
       }
 
       if (registration.execution.type === "client") {
-        return errorResult(call.id, meridianErrorFromTool("Client tool dispatch not implemented"));
+        return plain(
+          errorResult(call.id, meridianErrorFromTool("Client tool dispatch not implemented")),
+        );
       }
 
       const showSchema = ctx.held?.builtins.has(call.name) ?? false;
@@ -385,11 +426,13 @@ export function createToolExecutor(
         reportWrongCall("arguments_parse");
         const { raw, message } = call.argumentsParseError;
         const fragment = raw.length > 200 ? `${raw.slice(0, 200)}…` : raw;
-        return executionErrorResult(call.id, registration, {
-          kind: "arguments_parse",
-          message: `Tool arguments for "${call.name}" were not valid JSON and could not be parsed or repaired (${message}). Received: ${fragment}${showSchema ? `\n${renderInputSchema(registration.definition)}` : ""}`,
-          arguments: call.arguments,
-        });
+        return plain(
+          executionErrorResult(call.id, registration, {
+            kind: "arguments_parse",
+            message: `Tool arguments for "${call.name}" were not valid JSON and could not be parsed or repaired (${message}). Received: ${fragment}${showSchema ? `\n${renderInputSchema(registration.definition)}` : ""}`,
+            arguments: call.arguments,
+          }),
+        );
       }
 
       let input: unknown = call.arguments;
@@ -401,26 +444,29 @@ export function createToolExecutor(
           const issues = legacy.length
             ? [...parsed.issues.filter((issue) => issue.path !== "command"), ...legacy]
             : parsed.issues;
-          return {
+          return plain({
             toolCallId: call.id,
             content: textContent(
               renderInvalidArguments(call.name, issues, registration.definition, showSchema),
             ),
             result: toJsonValue(invalidArgumentsResult(issues)),
             isError: true,
-          };
+          });
         }
         input = parsed.value;
       }
 
       if (ctx.signal?.aborted) {
-        return executionErrorResult(call.id, registration, {
-          kind: "abort",
-          message: "Tool aborted",
-          arguments: call.arguments,
-        });
+        return plain(
+          executionErrorResult(call.id, registration, {
+            kind: "abort",
+            message: "Tool aborted",
+            arguments: call.arguments,
+          }),
+        );
       }
 
+      let renderedInstructionTargets: readonly InstructionTarget[] | undefined;
       const handlerContext: ToolHandlerContext = {
         signal: ctx.signal ?? new AbortController().signal,
         toolCallId: call.id,
@@ -448,6 +494,7 @@ export function createToolExecutor(
               modelEdit: {
                 key,
                 render(raw) {
+                  renderedInstructionTargets = hostInstructionTargets(raw);
                   const { evidence, ...rendered } = handlerToolResult(
                     raw,
                     registration,
@@ -464,6 +511,15 @@ export function createToolExecutor(
         handlerContext,
         ctx,
       );
+
+      const finishHandler = (rawResult: unknown): AttemptOutcome => {
+        const targets =
+          hostInstructionTargets(rawResult) ??
+          (isModelEditHandlerResult(rawResult) && rawResult.modelEdit.status === "done"
+            ? renderedInstructionTargets
+            : undefined);
+        return ran(handlerToolResult(rawResult, registration, inputObject(input)), targets);
+      };
 
       if (registration.timeoutMs !== undefined) {
         const outcome = await runWithTimeout(
@@ -486,7 +542,7 @@ export function createToolExecutor(
             },
           };
         }
-        return ran(handlerToolResult(outcome.result, registration, inputObject(input)));
+        return finishHandler(outcome.result);
       }
 
       const handler = registration.execution.handler as (
@@ -503,7 +559,7 @@ export function createToolExecutor(
       if ("aborted" in outcome) {
         return { exit: { kind: "abort", message: "Tool aborted", arguments: call.arguments } };
       }
-      return ran(handlerToolResult(outcome.result, registration, inputObject(input)));
+      return finishHandler(outcome.result);
     } catch (err) {
       if (key && ctx.signal?.aborted)
         return { exit: { kind: "abort", message: "Tool aborted", arguments: call.arguments } };
@@ -519,31 +575,37 @@ export function createToolExecutor(
     const registration = registry.getRegistration(call.name);
     const key = commandKey(registration, call, ctx);
     const attempted = await attempt(call, ctx, registration, key);
-    return "exit" in attempted ? settleExit(call, registration, key, attempted.exit) : attempted;
-  }
-
-  async function executeTools(
-    calls: ToolCallInput[],
-    ctx: ToolExecutionContext,
-  ): Promise<ToolExecutionResult[]> {
-    const indexed = calls.map((call, index) => ({ call, index }));
-    const parallel = indexed.filter(({ call }) => !isSequentialTool(registry, call.name));
-    const sequential = indexed.filter(({ call }) => isSequentialTool(registry, call.name));
-
-    const results: ToolExecutionResult[] = new Array(calls.length);
-
-    await Promise.all(
-      parallel.map(async ({ call, index }) => {
-        results[index] = await executeTool(call, ctx);
-      }),
-    );
-
-    for (const { call, index } of sequential) {
-      results[index] = await executeTool(call, ctx);
+    if ("exit" in attempted) {
+      return settleExit(call, registration, key, attempted.exit);
     }
-
-    return results;
+    const res = attempted.result;
+    if (res.isError || !ctx.folderInstructions) return res;
+    const targets = [
+      ...derivedInstructionTargets(call.name, res.metadata),
+      ...(attempted.instructionTargets ?? []),
+    ];
+    if (targets.length === 0) return res;
+    const attached = await ctx.folderInstructions.load(targets);
+    if (!attached.text && attached.seenIds.length === 0) return res;
+    const content = attached.text
+      ? [...res.content, { type: "text" as const, text: attached.text }]
+      : res.content;
+    const metadata = attached.text ? { ...res.metadata, attachedInstructions: true } : res.metadata;
+    const evidence =
+      attached.seenIds.length > 0
+        ? {
+            shown: res.evidence?.shown ?? [],
+            ...(res.evidence ?? {}),
+            instructions: [...(res.evidence?.instructions ?? []), ...attached.seenIds],
+          }
+        : res.evidence;
+    return {
+      ...res,
+      content,
+      ...(metadata ? { metadata } : {}),
+      ...(evidence ? { evidence } : {}),
+    };
   }
 
-  return { executeTool, executeTools, getDefinitions: () => registry.getDefinitions() };
+  return { executeTool, getDefinitions: () => registry.getDefinitions() };
 }
