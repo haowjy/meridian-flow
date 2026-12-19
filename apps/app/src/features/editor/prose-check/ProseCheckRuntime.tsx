@@ -1,3 +1,6 @@
+import type { ParagraphOrigin } from "@meridian/contracts/telemetry";
+import { parseParagraphOrigin, readBlockOrigin } from "@meridian/document-model";
+import { loroSyncKey } from "@meridian/loro-prosemirror";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
@@ -13,6 +16,16 @@ import {
   syncProseCheckDecorations,
 } from "./ProseCheckExtension";
 import { useShowInText } from "./useShowInText";
+
+export function readEditorBlockOrigin(
+  editor: Editor | null,
+  blockId: string,
+): { origin: ParagraphOrigin; model?: string } {
+  if (!editor || editor.isDestroyed) return { origin: "unknown" };
+  const sync = loroSyncKey.getState(editor.state);
+  if (!sync) return { origin: "unknown" };
+  return parseParagraphOrigin(readBlockOrigin(sync.docs, blockId));
+}
 
 const noSubscription = () => () => {};
 
@@ -109,12 +122,14 @@ export function ProseCheckRuntime({
     const currentBlocks = () => getProseCheckState(editor)?.blocks ?? [];
     const viewportStartBlockId = () =>
       firstVisibleBlockId(editor, scrollRef.current, currentBlocks());
+    const originOf = (blockId: string) => readEditorBlockOrigin(editor, blockId);
     const push = () => {
       seat.update({
         viewKey,
         blocks: currentBlocks(),
         editedBlockId,
         viewportStartBlockId,
+        originOf,
       });
     };
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {

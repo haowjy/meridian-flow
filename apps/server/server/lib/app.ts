@@ -42,16 +42,17 @@ async function createAppServices(): Promise<AppServices> {
 
   const observability = getOrBindProcessObservability(createEventSinkFromEnv);
   const eventSink = observability.sink;
-  const { app, listenForFileAccessChanges, listenForTreeChanges } = await acquire(
-    () =>
-      createProductionApp({
-        db,
-        eventSink,
-        eventQuery: observability.eventQuery,
-        environment: process.env,
-      }),
-    ({ app }) => app.shutdown(),
-  );
+  const { app, listenForFileAccessChanges, listenForTreeChanges, listenForConnectedAppInbox } =
+    await acquire(
+      () =>
+        createProductionApp({
+          db,
+          eventSink,
+          eventQuery: observability.eventQuery,
+          environment: process.env,
+        }),
+      ({ app }) => app.shutdown(),
+    );
   assertAppRunning();
 
   type Listener = Awaited<ReturnType<typeof listenForThreadEvents>>;
@@ -60,6 +61,7 @@ async function createAppServices(): Promise<AppServices> {
     acquire(() => listenForThreadEvents({ db, eventHub: app.threadEventHub, eventSink }), unlisten),
     acquire(listenForFileAccessChanges, unlisten),
     acquire(listenForTreeChanges, unlisten),
+    acquire(listenForConnectedAppInbox, unlisten),
   ]);
   assertAppRunning();
 
@@ -82,6 +84,11 @@ async function createAppServices(): Promise<AppServices> {
       },
       { name: "wake-scan", delayMs: WAKE_SWEEP_INTERVAL_MS, run: app.recovery.scanWakes },
       { name: "orphan-repair", delayMs: WAKE_SWEEP_INTERVAL_MS, run: app.recovery.repairOrphans },
+      {
+        name: "connected-app-ring",
+        delayMs: WAKE_SWEEP_INTERVAL_MS,
+        run: app.recovery.ringConnectedApps,
+      },
       {
         name: "mcp-removed-purge",
         delayMs: RETENTION_PURGE_INTERVAL_MS,

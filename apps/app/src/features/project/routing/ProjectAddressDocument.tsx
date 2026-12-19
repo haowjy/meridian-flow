@@ -10,6 +10,7 @@ import { canonicalDocumentAddress } from "./document-address-canonical";
 import type { ProjectRouteIssue } from "./ProjectRouteBoundary";
 import { type ProjectAddress, projectAddressHref } from "./project-address";
 import type { createProjectNavigation } from "./project-navigation";
+import { type SpaceKeys, useSpaceKeys } from "./space-keys";
 
 export type AddressAdmission = {
   key: string;
@@ -44,11 +45,12 @@ export function canonicalAddressIssue(
   address: ProjectAddress,
   href: string,
   result: DocumentAddressResult | undefined,
+  keys: SpaceKeys,
 ): ProjectRouteIssue | undefined {
   if (!result || result.kind === "unavailable") return "loading";
   const canonical = canonicalDocumentAddress(address, result.document.entry);
   if (!canonical) return "unavailable";
-  return projectAddressHref(canonical) === href ? undefined : "loading";
+  return projectAddressHref(canonical, keys) === href ? undefined : "loading";
 }
 
 export function ProjectAddressDocument({
@@ -70,11 +72,12 @@ export function ProjectAddressDocument({
   navigation: ReturnType<typeof createProjectNavigation> | null;
   onAdmission: Dispatch<SetStateAction<AddressAdmission | null>>;
 }) {
-  const admissionInput = useRef({ address, result, draftItemKey });
-  admissionInput.current = { address, result, draftItemKey };
+  const keys = useSpaceKeys();
+  const admissionInput = useRef({ address, result, draftItemKey, keys });
+  admissionInput.current = { address, result, draftItemKey, keys };
   const admissionFingerprint = JSON.stringify({ result, draftItemKey });
   useEffect(() => {
-    const { address, result, draftItemKey } = admissionInput.current;
+    const { address, result, draftItemKey, keys } = admissionInput.current;
     if (!workId || !navigation || !result || result.kind === "unavailable") return;
     const ticket = navigation.captureForEntry(entryKey);
     if (!ticket) return;
@@ -84,10 +87,10 @@ export function ProjectAddressDocument({
     if (!canonical) return;
     if (draftItemKey) {
       const next = { ...canonical, itemKey: draftItemKey };
-      if (projectAddressHref(next) !== href) void navigation.replaceIfCurrent(ticket, next);
+      if (projectAddressHref(next, keys) !== href) void navigation.replaceIfCurrent(ticket, next);
       return;
     }
-    if (projectAddressHref(canonical) === href) return;
+    if (projectAddressHref(canonical, keys) === href) return;
     let current = true;
     publish("loading");
     void navigation.replaceIfCurrent(ticket, canonical).then(

@@ -256,6 +256,20 @@ const TurnItemView = memo(function TurnItemView({
     if (!item.visible) return null;
     const hasReasoning = item.runs.some((run) => run.kind === "reasoning");
     if (!digest && !hasReasoning && item.digest.failed === 0) return null;
+    // A fold of one call shows that call's own row: a count ("1 step") would hide what it did.
+    const [onlyRun, ...otherRuns] = item.runs;
+    if (
+      onlyRun?.kind === "activity" &&
+      otherRuns.length === 0 &&
+      onlyRun.tools.length === 1 &&
+      !item.digest.returnedWrite
+    ) {
+      return (
+        <div data-turn-item-kind="process">
+          <FoldRun run={onlyRun} threadId={threadId} />
+        </div>
+      );
+    }
     return (
       <div data-turn-item-kind="process">
         <ProcessDisclosure

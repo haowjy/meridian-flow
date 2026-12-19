@@ -13,7 +13,7 @@ export type ForgottenRooms =
  * Two lookup scopes match the two thread lifecycles:
  * - Branched Flow chats use `frontiersIn(rooms, blockIds)` (lineage / credited-block lookup), so
  *   only committed blocks on the active branch are read and rows left behind by a crash are ignored.
- * - Linear external MCP change logs have no branches or compaction and run pure reads without turn
+ * - Linear connected-app chats have no branches or compaction and run pure reads without turn
  *   rows, so they use `frontiersByThread(rooms, threadId)` (bounded per room). Reading a row left
  *   behind by a post-commit client disconnect is desirable there: a retried edit plans against the
  *   committed state instead of duplicating the edit.

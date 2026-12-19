@@ -39,6 +39,18 @@ export {
   versionOf,
 } from "./invert.js";
 export {
+  combineParagraphOrigins,
+  encodeParagraphOrigin,
+  mergeParagraphOrigin,
+  type ParagraphOriginEvent,
+  type ParagraphOriginKind,
+  type ParsedParagraphOrigin,
+  parseParagraphOrigin,
+  readBlockOrigin,
+  type StoredParagraphOrigin,
+  writeBlockOrigin,
+} from "./origin.js";
+export {
   freshPeerId,
   freshServerPeerId,
   isServerPeer,

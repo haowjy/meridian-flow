@@ -1,6 +1,7 @@
 import type { DraftId, WorkId } from "@meridian/contracts";
 import { formatAddress, PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
+import { formatHandleLabel } from "@meridian/contracts/handles";
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 import {
@@ -83,9 +84,7 @@ type ContextWork = Pick<Work, "handle" | "name" | "goal" | "status" | "archivedA
 
 function currentWorkLines(work: ContextWork): string[] {
   if (work.isNoWork) return ["Not in a Work"];
-  const title = work.handle
-    ? `${JSON.stringify(work.name)} (${work.handle})`
-    : JSON.stringify(work.name);
+  const title = work.handle ? formatHandleLabel(work.handle, work.name) : JSON.stringify(work.name);
   const lines = [`Current Work: ${title}`];
   const goal = normalizedGoal(work.goal);
   if (goal === null) lines.push("Goal: none");

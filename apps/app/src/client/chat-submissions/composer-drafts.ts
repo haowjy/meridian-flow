@@ -501,10 +501,15 @@ export class ComposerSessionDraft {
     snapshot: ComposerDraftSnapshot | null,
   ): boolean {
     if (!held || !snapshot) return false;
-    return (
-      held.revision === snapshot.revision &&
-      JSON.stringify(held.doc) === JSON.stringify(snapshot.doc)
-    );
+    if (held.revision !== snapshot.revision) return false;
+    try {
+      return (
+        JSON.stringify(canonicalComposerDoc(held.doc)) ===
+        JSON.stringify(canonicalComposerDoc(snapshot.doc))
+      );
+    } catch {
+      return JSON.stringify(held.doc) === JSON.stringify(snapshot.doc);
+    }
   }
 
   holds(snapshot: ComposerDraftSnapshot | null): boolean {

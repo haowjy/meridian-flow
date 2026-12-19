@@ -8,6 +8,7 @@ import {
   type LinkTarget,
 } from "@/core/editor/links";
 import { projectAddressHref } from "@/features/project/routing/project-address";
+import { routerSpaceKeys } from "@/features/project/routing/space-keys";
 import {
   type FollowPolicy,
   type FollowReporter,
@@ -209,14 +210,17 @@ export function useLinkFollower({
             router &&
             holderProjectId
           ) {
-            const href = projectAddressHref({
-              projectId: document.crossSpace.projectId,
-              destination: {
-                kind: "document",
-                scheme: "space",
-                path: document.crossSpace.path,
+            const href = projectAddressHref(
+              {
+                projectId: document.crossSpace.projectId,
+                destination: {
+                  kind: "document",
+                  scheme: "space",
+                  path: document.crossSpace.path,
+                },
               },
-            });
+              routerSpaceKeys(router),
+            );
             return router.navigate({ href });
           }
           return (policy?.open ?? latest.current.open)(

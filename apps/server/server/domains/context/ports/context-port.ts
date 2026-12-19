@@ -84,6 +84,7 @@ export interface ContextCreateTrackedDocumentResult {
 interface BaseListEntry {
   uri: string;
   title?: string | null;
+  archived?: boolean;
   documentId?: string;
   folderId?: string;
   sizeBytes?: number;

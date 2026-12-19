@@ -134,6 +134,7 @@ export const threads = pgTable(
     index("threads_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
+    // `mcpChangeLog` is the connected-app chat key's stored name (`CONNECTED_APP_METADATA_KEY`).
     index("threads_mcp_changelog_active")
       .on(table.createdByUserId, table.projectId)
       .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),

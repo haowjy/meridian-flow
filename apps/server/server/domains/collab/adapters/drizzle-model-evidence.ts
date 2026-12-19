@@ -18,7 +18,7 @@ import { spaceAccessFor } from "../../../shared/space-membership.js";
 import {
   activeLineageCteBodySql,
   activeLineageSeedsSql,
-  clientRunChatSql,
+  connectedAppChatSql,
 } from "../../threads/index.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
 
@@ -33,7 +33,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
           originType: schema.threads.originType,
           originTurnId: schema.threads.originTurnId,
           activeLeafTurnId: schema.threads.activeLeafTurnId,
-          isMcpChangeLog: clientRunChatSql(schema.threads.metadata),
+          isConnectedAppChat: connectedAppChatSql(schema.threads.metadata),
         })
         .from(schema.threads)
         .where(eq(schema.threads.id, threadId));
@@ -187,7 +187,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
         seq: string | number;
       };
       let rows: ShownLinkRow[];
-      if (head.isMcpChangeLog) {
+      if (head.isConnectedAppChat) {
         rows = (await db_().execute(sql`
           SELECT ref, address, holder_uri, view, seq FROM (
             SELECT DISTINCT ON (l.ref, l.address, l.holder_uri, l.view)

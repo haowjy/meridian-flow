@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { useProjectWake } from "@/client/query/useProjectWake";
 import { useMountsInStandings } from "@/client/query/useSpaceMounts";
 import { IconButton } from "@/components/ui/icon-button";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -30,7 +29,6 @@ export function YourFilesPanel({
   personalSpaceId: string;
   onClose: () => void;
 }) {
-  useProjectWake(personalSpaceId);
   useMountsInStandings(personalSpaceId);
   return (
     <section

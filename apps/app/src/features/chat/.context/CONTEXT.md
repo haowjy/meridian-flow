@@ -26,6 +26,14 @@ URL.
 Child-thread doors use the project shell's `ChatThreadNavigationProvider`, so a
 child opens in the same project address space rather than in a second chat shell.
 
+A connected-app chat (Claude.ai and others over MCP) takes the same `ChatComposer` with
+`plainText`: no references, skills, chat commands, attachments or Agent picker. Its app reads
+only the message's text (`inboxMessageText` returns `body.text`), so a picture or a skill would
+send and vanish, and a reference pill would reach it as a bare link it may not resolve. Allow one
+when delivery renders it for the client. What the writer sends there waits as a queued message
+until the app's next tool call, under one "Waiting for … to check in" line; Fork sits in the
+header as Continue in chat.
+
 Durable change detail renders only through the owning turn receipt; the transcript
 adds no conversation-wide aggregate record.
 

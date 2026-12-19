@@ -24,7 +24,8 @@ export function parseSettingsCachePayload(
     languages.includes(s.language) &&
     typeof s.theme === "string" &&
     themes.includes(s.theme) &&
-    typeof s.statsForNerds === "boolean"
+    typeof s.statsForNerds === "boolean" &&
+    typeof s.telemetryEnabled === "boolean"
     ? { settings: settings as AccountSettings, writeId: payload.writeId }
     : undefined;
 }

@@ -27,6 +27,7 @@ import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { projectAddressHref } from "../routing/project-address";
+import { useSpaceKeys } from "../routing/space-keys";
 
 const CONTINUE_LIMIT = 5;
 
@@ -259,15 +260,19 @@ function ContinueChatRow({
   onOpen: (chatId: string) => void;
 }) {
   const title = displayThreadTitle(item.title);
+  const keys = useSpaceKeys();
   const hasNamedWork = Boolean(item.work && noWorkId && item.work.id !== noWorkId);
 
   return (
     <a
       data-list-item
-      href={projectAddressHref({
-        projectId,
-        destination: { kind: "chat", chatId: item.id },
-      })}
+      href={projectAddressHref(
+        {
+          projectId,
+          destination: { kind: "chat", chatId: item.id },
+        },
+        keys,
+      )}
       title={chatState.state === "needs_you" ? needsYouLabel(chatState.reason) : undefined}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

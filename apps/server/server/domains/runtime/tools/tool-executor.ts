@@ -48,7 +48,7 @@ export function toolFailureResult(result: { ok: false; error: MeridianError }) {
   return { isError: true, output: meridianErrorToJson(result.error) };
 }
 
-function errorResult(toolCallId: string, error: MeridianError): ToolExecutionResult {
+export function errorResult(toolCallId: string, error: MeridianError): ToolExecutionResult {
   const value = meridianErrorToJson(error);
   return { toolCallId, content: textContent(renderRefusal(value)), result: value, isError: true };
 }

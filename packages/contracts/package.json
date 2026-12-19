@@ -32,7 +32,9 @@
     "./errors": "./src/errors/index.ts",
     "./artifacts": "./src/artifacts/index.ts",
     "./mcp": "./src/mcp/index.ts",
-    "./providers": "./src/providers/index.ts"
+    "./providers": "./src/providers/index.ts",
+    "./sentry": "./src/sentry/index.ts",
+    "./telemetry": "./src/telemetry/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

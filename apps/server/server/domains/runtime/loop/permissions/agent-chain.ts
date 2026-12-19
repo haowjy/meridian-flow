@@ -1,6 +1,5 @@
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ThreadId } from "@meridian/contracts/runtime";
-import { readMcpChangeLog } from "@meridian/contracts/threads";
 import type { AgentChain, AgentLink } from "../../../file-policy/index.js";
 import type { AgentRevisionStore } from "../../../packages/index.js";
 import type { ThreadRepository } from "../../../threads/index.js";
@@ -39,11 +38,6 @@ export async function readAgentChain(
       deps.agentRevisions.readThreadBinding(id),
     ]);
     if (!thread) throw new Error(`Agent chain thread is missing: ${id}`);
-    if (readMcpChangeLog(thread.metadata) !== null) {
-      links.push({ threadId: id, permission: "edit" });
-      current = thread.parentThreadId as ThreadId | null;
-      continue;
-    }
     if (!binding) throw new Error(`Agent chain thread has no Agent binding: ${id}`);
     links.push({ threadId: id, permission: binding.configuration.permission });
     current = thread.parentThreadId as ThreadId | null;

@@ -1,5 +1,5 @@
 import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { getProject, listProjects } from "@/client/api/projects-api";
@@ -8,24 +8,10 @@ import { unwrapListQuery } from "./list-query";
 import { projectProjectTitles } from "./project-commands";
 import { projectQueryKeys } from "./project-query-keys";
 
-function mergeApiProjects(
-  prev: ProjectListItem[] | null,
-  apiProjects: ProjectListItem[],
-): ProjectListItem[] {
-  const apiIds = new Set(apiProjects.map((project) => project.id));
-  const optimisticOnly = (prev ?? []).filter((project) => !apiIds.has(project.id));
-  return [...optimisticOnly, ...apiProjects];
-}
-
 function useProjectListQuery() {
-  const queryClient = useQueryClient();
   return useQuery({
     queryKey: projectQueryKeys.list,
-    queryFn: async () => {
-      const apiProjects = await listProjects();
-      const prev = queryClient.getQueryData<ProjectListItem[] | null>(projectQueryKeys.list);
-      return mergeApiProjects(prev ?? null, apiProjects);
-    },
+    queryFn: listProjects,
     staleTime: 60_000,
   });
 }

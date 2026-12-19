@@ -2,10 +2,13 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import { parseProjectAddress } from "./project-address";
 import { createProjectNavigation } from "./project-navigation";
+import { createSpaceKeyRecord, spaceKeys } from "./space-keys";
+
+const keys = spaceKeys(createSpaceKeyRecord(), null);
 
 function address(href: string) {
   const [path, query] = href.split("?");
-  const parsed = parseProjectAddress(path, query);
+  const parsed = parseProjectAddress(path, query ?? "", keys);
   if (parsed.kind !== "valid") throw new Error(parsed.reason);
   return parsed.address;
 }
@@ -13,6 +16,7 @@ function setup(initial: string, restore?: () => undefined | Promise<boolean>) {
   const history = createMemoryHistory({ initialEntries: [initial] });
   const changes: string[] = [];
   const navigation = createProjectNavigation({
+    keys: () => keys,
     read: () => ({
       href: history.location.href,
       key: history.location.state.__TSR_key ?? "",
@@ -225,6 +229,7 @@ it("writes the accepted native history entry before committing the workspace", a
   let nativeHref = source;
   let listener = () => {};
   const navigation = createProjectNavigation({
+    keys: () => keys,
     read: () => entry,
     subscribe: (next) => {
       listener = next;

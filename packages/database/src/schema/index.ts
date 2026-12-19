@@ -15,6 +15,7 @@ export * from "./provider-credentials";
 export * from "./recent-documents";
 export * from "./results";
 export * from "./secrets-sealing";
+export * from "./slugs";
 export * from "./space-sharing";
 export * from "./thread-asks";
 export * from "./tree-nodes";
@@ -38,6 +39,7 @@ import * as providerCredentials from "./provider-credentials";
 import * as recentDocuments from "./recent-documents";
 import * as results from "./results";
 import * as secretsSealing from "./secrets-sealing";
+import * as slugs from "./slugs";
 import * as spaceSharing from "./space-sharing";
 import * as threadAsks from "./thread-asks";
 import * as treeNodes from "./tree-nodes";
@@ -49,6 +51,7 @@ export const schema = {
   ...billing,
   ...content,
   ...imports,
+  ...slugs,
   ...mcp,
   ...drafts,
   ...agentThreads,

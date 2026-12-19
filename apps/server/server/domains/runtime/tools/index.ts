@@ -37,13 +37,13 @@ export {
   SpawnInputSchema,
   type SpawnToolArgs,
   type ThreadMessageArgs,
-  type ThreadMessageMode,
   type ThreadReportArgs,
 } from "./spawn-tools.js";
 export { renderAsText } from "./tool-content.js";
 export {
   createToolExecutor,
   didNotRunResult,
+  errorResult,
   handlerToolResult,
 } from "./tool-executor.js";
 export { createToolRegistry } from "./tool-registry.js";
@@ -58,6 +58,7 @@ export type {
   ToolExecutor,
   ToolHandler,
   ToolHandlerContext,
+  ToolMcpOverride,
   ToolRegistration,
   ToolRegistry,
 } from "./types.js";

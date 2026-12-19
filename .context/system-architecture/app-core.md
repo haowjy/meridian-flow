@@ -12,6 +12,7 @@ flowchart LR
   core-uploads["core-uploads<br/><small>the upload store</small>"]:::module
   core-completion["core-completion<br/><small>what a suggestion menu offers</small>"]:::module
   core-prose-check["core-prose-check<br/><small>browser MELD detector, worker, cache and scheduler</small>"]:::module
+  core-telemetry["core-telemetry<br/><small>batched client telemetry sender</small>"]:::module
   documents["documents<br/><small>editor and draft review</small>"]:::context
   server["server<br/><small>the document socket</small>"]:::context
   documents -->|"1. opens a document session"| core-editor
@@ -26,6 +27,7 @@ flowchart LR
   core-editor -->|"tracks uploads in"| core-uploads
   core-editor -->|"offers suggestions from"| core-completion
   documents -->|"checks open prose with"| core-prose-check
+  core-telemetry -->|"posts batches to /api/m/e on"| server
   %% at documents 0 170
   %% at core-editor 310 170
   %% at core-transport 675 170
@@ -36,6 +38,7 @@ flowchart LR
   %% at core-project-tree 675 555
   %% at core-tree-list 675 365
   %% at core-local-copy 310 365
+  %% at core-telemetry 1000 365
 ```
 
 ## core-editor
@@ -119,6 +122,15 @@ Only `index.ts` crosses into the editor UI.
 - Paths: `apps/app/src/core/prose-check`
 - Docs: [CONTEXT](../../apps/app/src/core/prose-check/.context/CONTEXT.md)
 - Machines: [local detector](../../apps/app/src/core/prose-check/.context/state-machines.md)
+
+## core-telemetry
+
+Batched, account-scoped client product telemetry sender posting allowlisted non-text events to `/api/m/e`.
+
+Respects the writer's `telemetryEnabled` preference and drops events locally when opted out.
+
+- Kind: module
+- Paths: `apps/app/src/core/telemetry`
 
 ## documents
 

@@ -154,6 +154,11 @@ export function isCompactionNotesTurn(turn: Pick<Turn, "role" | "metadata">): bo
   );
 }
 
+/** A turn an outside app's tool call wrote: stored, never a Flow reply anyone can stop. */
+export function isExternalCallTurn(turn: Pick<Turn, "role" | "runnerKind">): boolean {
+  return turn.role === "assistant" && turn.runnerKind === "mcp";
+}
+
 export function retryTargetOf(turn: Turn): string | null {
   const target = record(turn.metadata)?.retryOf;
   return typeof target === "string" ? target : null;

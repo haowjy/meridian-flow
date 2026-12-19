@@ -202,6 +202,11 @@ function deletePressed(
   }
   for (const { blocks, hidden } of chosen) {
     const ids = [...blocks, ...hidden];
+    for (const id of ids) {
+      if (view.override("origin", id) !== undefined) {
+        inMap(draft.structure, overrideMap("origin"), (map) => map.delete(id));
+      }
+    }
     const read = ids.flatMap((id) => [
       ...(discard?.keep.has(id) ? [] : overridesOf(view, id)),
       ...(byBlock.get(id) ?? []),
@@ -357,7 +362,7 @@ export function applyBlocks(
 
   const liveStructure = live.structure.frontiers();
   const writer = new StructureWriter(live, liveView);
-  for (const id of blocks)
+  for (const id of blocks) {
     for (const [name, key] of overridesOf(forkView, id)) {
       const value = forkView.override(name, key);
       const removal = name === "order" ? removalOf(value) : null;
@@ -375,6 +380,9 @@ export function applyBlocks(
         : removal.at;
       writer.set("order", id, encodeRemoval({ at, seen, keepCaret: false }));
     }
+    const origin = forkView.override("origin", id);
+    if (typeof origin === "string") writer.set("origin", id, origin);
+  }
   const liveCommit = commitStructure(live, liveStructure, { by: options.by });
   if (liveCommit) result.live.push(liveCommit);
 

@@ -2295,13 +2295,17 @@ msgstr "更改"
 msgid "Changes couldn’t load."
 msgstr "无法加载更改。"
 
-#: src/features/chat/McpChangeLogChrome.tsx
+#: src/features/chat/ConnectedAppChatChrome.tsx
 msgid "Changes from {clientLabel} land here."
-msgstr ""
+msgstr "来自 {clientLabel} 的更改会记录在这里。"
+
+#: src/features/chat/ConnectedAppChatChrome.tsx
+msgid "Changes from your connected app land here."
+msgstr "来自已连接应用的更改会记录在这里。"
 
 #: src/features/chat/McpChangeLogChrome.tsx
-msgid "Changes from your local tool land here."
-msgstr ""
+#~ msgid "Changes from your local tool land here."
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Changes in {spaceName}"
@@ -2828,6 +2832,11 @@ msgstr ""
 msgid "Connected {connectedDate}"
 msgstr ""
 
+#: src/features/chat/ConnectedAppChatChrome.tsx
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "Connected app"
+msgstr "已连接应用"
+
 #: src/features/account/SettingsDialog.tsx
 #: src/features/connected-apps/ConnectedAppsSection.tsx
 msgid "Connected apps"
@@ -2867,9 +2876,9 @@ msgstr "连接已移除"
 #~ msgid "Continue"
 #~ msgstr "继续"
 
-#: src/features/chat/McpChangeLogChrome.tsx
+#: src/features/chat/ConnectedAppChatChrome.tsx
 msgid "Continue in chat"
-msgstr ""
+msgstr "在对话中继续"
 
 #: src/routes/login.tsx
 msgid "Continue to sign in"
@@ -6100,16 +6109,16 @@ msgid "Loading…"
 msgstr "正在加载…"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "Local"
-msgstr ""
+#~ msgid "Local"
+#~ msgstr ""
 
 #: src/features/chat/McpChangeLogChrome.tsx
-msgid "Local edits"
-msgstr ""
+#~ msgid "Local edits"
+#~ msgstr ""
 
 #: src/features/chat/McpChangeLogChrome.tsx
-msgid "Local edits · {clientLabel}"
-msgstr ""
+#~ msgid "Local edits · {clientLabel}"
+#~ msgstr ""
 
 #: src/features/agents/PackageImportPane.tsx
 msgid "Local upload"
@@ -6162,9 +6171,9 @@ msgstr "低"
 msgid "Make read-only"
 msgstr "设为只读"
 
-#: src/features/chat/McpChangeLogChrome.tsx
+#: src/features/chat/ConnectedAppChatChrome.tsx
 msgid "Manage"
-msgstr ""
+msgstr "管理"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Manage Agents"
@@ -6351,6 +6360,10 @@ msgstr "向其他对话发送消息"
 #: src/features/chat/bash-renderer.tsx
 #~ msgid "Messages"
 #~ msgstr ""
+
+#: src/features/chat/ConnectedAppChatChrome.tsx
+msgid "Messages waiting for the connected app"
+msgstr "等待已连接应用接收的消息"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "metadata"
@@ -6944,9 +6957,9 @@ msgstr ""
 msgid "No earlier document to return to."
 msgstr ""
 
-#: src/features/chat/McpChangeLogChrome.tsx
+#: src/features/chat/ConnectedAppChatChrome.tsx
 msgid "No edits to continue from yet"
-msgstr ""
+msgstr "暂无可继续的编辑"
 
 #: src/features/agents/definition/GenericFieldRow.tsx
 msgid "No entries yet"
@@ -11400,6 +11413,10 @@ msgstr ""
 msgid "Waited on task"
 msgstr ""
 
+#: src/features/chat/ConnectedAppChatChrome.tsx
+msgid "Waiting for {client} to check in"
+msgstr "等待 {client} 接入"
+
 #: src/features/chat/bash-renderer.tsx
 msgid "Waiting for output…"
 msgstr ""
@@ -11419,6 +11436,10 @@ msgstr ""
 #: src/client/query/owner-fate-copy.ts
 #~ msgid "Waiting for review in the deleted Work. Restore it to review the change."
 #~ msgstr "正在已删除的工作项中等待审阅。恢复该工作项即可审阅更改。"
+
+#: src/features/chat/ConnectedAppChatChrome.tsx
+msgid "Waiting for your connected app to check in"
+msgstr "等待已连接应用接入"
 
 #: src/features/draft-review/DraftImagePreview.tsx
 msgid "Waiting for your review"

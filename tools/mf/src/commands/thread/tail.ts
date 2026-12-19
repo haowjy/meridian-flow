@@ -5,6 +5,7 @@ import {
   threadSnapshotSchema,
 } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
+import { type ChatRunner, chatRunnerOf } from "@meridian/thread-client";
 import { CliError, usageError } from "../../core/cli-error";
 import {
   type CommandContext,
@@ -102,6 +103,7 @@ async function untilIdleTail(
   };
   let proof: Proof | null = null;
   let join: ThreadSnapshotResponse | null = null;
+  const runner = (): ChatRunner => chatRunnerOf(join?.thread.metadata);
   const observer: Observer = createObserver({
     session,
     threadId,
@@ -114,14 +116,14 @@ async function untilIdleTail(
       if (event.type !== "event") return;
       if (event.name === STATUS_EVENT) return observer.refresh();
       const record = runStateOfEvent(event);
-      if (record !== null && recordIsIdle({ runState: record })) observer.refresh();
+      if (record !== null && recordIsIdle({ runState: record }, runner())) observer.refresh();
     },
     onLive: (state) => {
-      if (recordIsIdle(state)) observer.refresh();
+      if (recordIsIdle(state, runner())) observer.refresh();
     },
     onRead(read) {
       join ??= read;
-      if (proof !== null || !isIdle(read.liveState)) return;
+      if (proof !== null || !isIdle(read.liveState, runner())) return;
       const immediate = join === read;
       const initial = new Map(join.turns.map((turn) => [turn.id, turn]));
       const claimed = immediate
@@ -205,8 +207,8 @@ async function untilIdleTail(
   }
 }
 
-function isIdle(state: ThreadLiveState): boolean {
-  return state.status.kind === "asleep" && recordIsIdle(state);
+function isIdle(state: ThreadLiveState, runner: ChatRunner): boolean {
+  return state.status.kind === "asleep" && recordIsIdle(state, runner);
 }
 
 function tailResult(

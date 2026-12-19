@@ -14,12 +14,14 @@ import {
   stopProcess,
 } from "../lib/process-shutdown";
 import { claimSecretsSealingKey, resolveSecretsSealingKey } from "../lib/secrets-sealing-key";
+import { captureServerException, flushServerSentry, initServerSentry } from "../lib/sentry";
 import { assertApiStartupGuards } from "../lib/startup-guards";
 import { installTestHookController } from "../shared/test-hook-controller";
 
 const eventSink = getOrBindProcessObservability(createEventSinkFromEnv).sink;
 
 installOutboundHttp1();
+initServerSentry();
 installApiProcessCrashPolicy({ eventSink });
 installTestHookController();
 
@@ -58,6 +60,7 @@ async function boot() {
 export default definePlugin((nitro) => {
   nitro.hooks.hook("close", async () => {
     await stopProcess();
+    await flushServerSentry();
   });
   if (isMainThread) installProcessSignalHandlers();
 
@@ -65,6 +68,7 @@ export default definePlugin((nitro) => {
     if (isProcessStopping()) return;
     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
     process.stderr.write(`Server startup failed: ${detail}\n`);
+    captureServerException(error);
     try {
       emitEvent(eventSink, {
         level: "error",
@@ -74,6 +78,7 @@ export default definePlugin((nitro) => {
       });
     } finally {
       await stopProcess();
+      await flushServerSentry();
       if (isMainThread) process.exit(1);
     }
   });

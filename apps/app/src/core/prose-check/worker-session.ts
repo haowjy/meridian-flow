@@ -16,8 +16,16 @@ export class WorkerCancelledError extends Error {
 /** Cache API lost the model files (Remove in another tab, or browser eviction). */
 export class ModelFilesMissingError extends Error {}
 
+export type WorkerFailureKind = "device_lost" | "error";
+
 export type StartOutcome =
-  | { kind: "ready"; session: WorkerSession }
+  | {
+      kind: "ready";
+      session: WorkerSession;
+      ortEntry: "jspi" | "webgpu" | "wasm";
+      initMs: number;
+      crossOriginIsolated: boolean;
+    }
   | { kind: "cancelled" }
   | { kind: "files_missing" }
   | { kind: "failed"; reason: string };
@@ -43,7 +51,7 @@ export class WorkerSession {
   private disposed = false;
   private transport: Transport | null = null;
   /** Set once the session is ready; failures before then settle the start attempt instead. */
-  onFailure: ((reason: string) => void) | null = null;
+  onFailure: ((reason: string, kind: WorkerFailureKind) => void) | null = null;
 
   constructor(readonly backend: Backend) {}
 
@@ -61,7 +69,7 @@ export class WorkerSession {
 
   receive(msg: WorkerResponse): void {
     if (msg.type === "device-lost") {
-      this.fail(msg.reason);
+      this.fail(msg.reason, "device_lost");
       return;
     }
     const call = this.pending.get(msg.id);
@@ -78,10 +86,10 @@ export class WorkerSession {
   }
 
   /** A backend failure (worker error, device lost). Rejects pending calls with it. */
-  fail(reason: string): void {
+  fail(reason: string, kind: WorkerFailureKind = "error"): void {
     if (this.disposed) return;
     this.rejectAll(() => new Error(reason));
-    this.onFailure?.(reason);
+    this.onFailure?.(reason, kind);
   }
 
   rpc(request: DistributiveOmit<WorkerRequest, "id">, timeoutMs: number): Promise<WorkerResponse> {
@@ -241,10 +249,15 @@ export async function startWorker(
     session.own(await acquireWorkerLock(signal));
     if (signal.aborted) throw new WorkerCancelledError();
 
+    let crossOriginIsolated =
+      typeof window !== "undefined" ? Boolean(window.crossOriginIsolated) : false;
     if (backend === "gpu") openGpuTransport(session);
-    else await openCpuTransport(session, signal);
+    else {
+      await openCpuTransport(session, signal);
+      crossOriginIsolated = true;
+    }
 
-    await abortable(
+    const initRes = await abortable(
       session.rpc(
         {
           type: "init",
@@ -258,7 +271,11 @@ export async function startWorker(
       signal,
     );
     if (signal.aborted) throw new WorkerCancelledError();
-    return { kind: "ready", session };
+    const ortEntry: "jspi" | "webgpu" | "wasm" =
+      backend === "gpu" ? (initRes.type === "init-ok" && initRes.jspi ? "jspi" : "webgpu") : "wasm";
+    const initMs =
+      initRes.type === "init-ok" ? Math.max(0, Math.round(initRes.loadMs + initRes.warmupMs)) : 0;
+    return { kind: "ready", session, ortEntry, initMs, crossOriginIsolated };
   } catch (err) {
     session.dispose();
     if (signal.aborted || err instanceof WorkerCancelledError) return { kind: "cancelled" };

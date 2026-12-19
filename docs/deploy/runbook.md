@@ -215,7 +215,7 @@ and the check value replaced, in one transaction, then the new key deployed and 
 | `SECRETS_SEALING_KEY` | `openssl rand -base64 32` — **save outside Fly and R2** |
 | `FLOW_GITHUB_TOKEN` | **Required in staging and production** (`NODE_ENV=production` startup guard): public-repositories-only token for writing-pack and agent-package GitHub API reads |
 | `FLOW_DEEPINFRA_API_KEY` | **Required**: serves `deepseek-flash` (default and summarizer model); server refuses to start without it |
-| `FLOW_ANTHROPIC_API_KEY`, `FLOW_OPENAI_API_KEY`, `FLOW_GEMINI_API_KEY`, `FLOW_DEEPSEEK_API_KEY` | Other model provider keys as enabled |
+| `FLOW_ANTHROPIC_API_KEY`, `FLOW_OPENAI_API_KEY`, `FLOW_GEMINI_API_KEY`, `FLOW_DEEPSEEK_API_KEY`, `FLOW_OPENROUTER_API_KEY` | Other model provider keys as enabled |
 | `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | Web search and fetch fallback keys |
 | `FLY_SPRITES_TOKEN` | Narrowed Sprites API token: `fly tokens create sprites --org personal --name flow-<env>-server --name-prefix flow-writer-<env>- --expiry 8760h` (never `--max-sprites`). Non-secret `SANDBOX_BACKEND=fly` and `FLY_SPRITES_PREFIX=flow-writer-<env>-` live in `fly/<env>/server.toml` |
 | `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` (setting it selects R2 storage; unset, the server stores uploads on local disk) |

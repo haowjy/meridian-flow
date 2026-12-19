@@ -57,3 +57,30 @@ stateDiagram-v2
 ```
 
 Replace the pin only after a successful listing of the current version and selection. The first successful recovery settles even if no tools match. Save the writer’s selection if the listing fails or settings change; don’t save a pin for stale settings.
+
+## Webhook delivery
+
+One MCP Events webhook subscription's delivery, a [job worked under a lease](../../../../../../.context/state-machines/job-under-a-lease.md) whose lease is the claimed attempt ([`adapters/drizzle/event-subscription-store.ts`](../adapters/drizzle/event-subscription-store.ts), [`lib/mcp-server/events/webhooks.ts`](../../../lib/mcp-server/events/webhooks.ts)).
+
+```mermaid
+stateDiagram-v2
+  [*] --> due: subscribed (next_attempt_at = now)
+  idle --> due: a ring, a refresh or the sweep, with a message past the watermark
+  due --> idle: a claim finds nothing waiting
+  due --> attempting: a claim takes the head message (attempts + 1, new claim_token, next_attempt_at = now + window)
+  attempting --> due: 2xx, 410, 413 or the fifth failure settles it, and more waits
+  attempting --> idle: settled, and nothing waits
+  attempting --> due: the window passes (the POST failed, or its worker died)
+  attempting --> due: a trigger, once the client took the message
+  due --> due: a claim finds the head's fifth attempt unrecorded and gives it up
+  attempting --> [*]: access lost: deleted under the claim
+  idle --> [*]: expired: purged by the sweep
+```
+
+The window (30 s, 2, 4, 8 min; 30 s for the fifth) is both the retry delay and how long the claim
+holds the row: no second clock. The claim reads the head under the row's lock, so a stale reader
+can't claim a message the client already took or restart another message's count. Only a claim
+sends, after checking its token still holds and its window hasn't passed; every write after it
+names the token, which no later claim, re-subscription or refresh reproduces. Triggers never touch
+a row retrying a message that still waits, so a burst of rings can't spend an attempt early.
+Messages given up on still reach the chat on its next tool call.

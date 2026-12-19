@@ -10,7 +10,7 @@ Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabul
 - [sidebar selection](shell/sidebar/SourcesBody.tsx)
 - [chat Delete and Undo](shell/sidebar/ChatDeleteProvider.tsx)
 - [recents admission](context/use-record-opened-document.ts)
-- [project loader](../../routes/_authenticated/spaces/$projectId.tsx)
+- [project loader](../../routes/_authenticated/spaces/$space.tsx)
 - [typed document addresses](../../lib/context-route.ts)
 
 Composes the authenticated workspace. Chat, editor and context domain behavior stays in those

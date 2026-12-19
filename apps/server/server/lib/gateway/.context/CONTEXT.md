@@ -23,8 +23,9 @@ change, see [Shared runtime](../../../../../../AGENTS.md).
   hand; CI does not read Mars. The admitted model's maker ID is stable across host switches.
   A route uses the host's wire ID, constraints and costs; the maker supplies identity.
   Both rows need matching release dates because an unversioned maker ID can advance while
-  a host's route still serves the earlier release. No fallback to another host: a missing
-  key makes the model unavailable, rather than making cost depend on deployed keys.
+  a host's route still serves the earlier release. No fallback to another host: a missing Flow
+  key makes the model unavailable on Flow credits (writers with their own key can still run it),
+  rather than making cost depend on deployed keys.
 - Exact facts override provider defaults by field. A price override is a full schedule
   rather than a multiplier, which could double-charge when the snapshot catches up.
   Prompt hints apply only to the exact serving row, never its wildcard or routed maker;
