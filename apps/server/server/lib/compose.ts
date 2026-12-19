@@ -653,6 +653,7 @@ export async function createProductionApp(input: {
   const projectRepo = createDrizzleProjectRepository({
     db,
     fileAccessChanges,
+    hints: projectHints,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
@@ -1725,6 +1726,7 @@ export async function createProductionApp(input: {
       db,
       projects: projectRepo,
       changes: fileAccessChanges,
+      hints: projectHints,
     }),
     users,
     provisionUser,

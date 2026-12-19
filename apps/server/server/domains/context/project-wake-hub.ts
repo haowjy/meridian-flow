@@ -49,7 +49,9 @@ export function createProjectWakeHub(): ProjectWakeHub {
   };
 }
 
-export function createProjectHints(wake: ProjectWakePort): ProjectHintPort {
+export function createProjectHints(
+  wake: Pick<ProjectWakeHub, "publish" | "publishToUser">,
+): ProjectHintPort {
   function publishLossy(hints: readonly ProjectHint[], privateTo?: string) {
     if (hints.length === 0) return;
     runAfterDrizzleCommit(async () => {
@@ -68,5 +70,17 @@ export function createProjectHints(wake: ProjectWakePort): ProjectHintPort {
       publishLossy([{ type: "chat-uploads-hint", projectId }], privateTo),
     publishProjectWorksHint: (projectId) =>
       publishLossy([{ type: "project-works-hint", projectId: projectId as ProjectId }]),
+    publishSpacesHint: (spaceId, userIds) => {
+      if (userIds.length === 0) return;
+      runAfterDrizzleCommit(() => {
+        for (const userId of new Set(userIds)) {
+          wake.publishToUser(userId, (subscribedProjectId) => ({
+            type: "spaces-hint",
+            projectId: subscribedProjectId as ProjectId,
+            spaceId: spaceId as ProjectId,
+          }));
+        }
+      });
+    },
   };
 }
