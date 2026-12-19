@@ -14,10 +14,6 @@ const BYO_PROVIDER_BY_GATEWAY: Readonly<Record<string, DirectByoProviderId>> = O
   Object.entries(GATEWAY_PROVIDER_BY_BYO).map(([byo, gateway]) => [gateway, byo]),
 ) as Record<string, DirectByoProviderId>;
 
-export const BYO_DIRECT_GATEWAY_PROVIDERS: ReadonlySet<string> = new Set(
-  Object.values(GATEWAY_PROVIDER_BY_BYO),
-);
-
 export function gatewayProviderForByo(provider: DirectByoProviderId): string {
   return GATEWAY_PROVIDER_BY_BYO[provider];
 }
