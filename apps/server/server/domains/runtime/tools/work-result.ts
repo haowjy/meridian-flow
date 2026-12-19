@@ -4,6 +4,7 @@ import {
   draftNotFoundMessage,
   noWorkDraftsMessage,
 } from "@meridian/contracts/drafts";
+import { formatHandleLabel, UNTITLED_CHAT_LABEL } from "@meridian/contracts/handles";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { writeTargetLine } from "../loop/prompt/work-context.js";
@@ -25,7 +26,7 @@ export interface ModelWork {
 export interface WorkShowResult {
   work: ModelWork;
   draftLabels?: string[];
-  recentThreads: { title: string | null; updatedAt: string | Date }[];
+  recentThreads: { ref: string | null; title: string | null; updatedAt: string | Date }[];
   drafts: {
     documentName: string | null;
     contextLocation: DraftItem["contextLocation"];
@@ -193,9 +194,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     const immediate = value.applies === "immediate";
     const pinnedTarget =
       !immediate && typeof value.pinnedTarget === "string" ? value.pinnedTarget : null;
-    const destination = `${JSON.stringify(value.name)} (${value.handle})`;
-    const current =
-      value.handle === null ? "None" : `${JSON.stringify(value.name)} (${value.handle})`;
+    const workLabel = value.handle === null ? "None" : formatHandleLabel(value.handle, value.name);
     const targetLabel = typeof value.targetLabel === "string" ? value.targetLabel : null;
     const destTarget = targetLabel ?? "Auto-apply";
     const archived = value.archived === true;
@@ -205,7 +204,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
           return [
             value.handle === null
               ? `This chat's next reply is already set to leave its Work and write to ${destTarget}; this reply still writes to ${pinnedTarget}.`
-              : `This chat's next reply is already set to ${destination} on ${destTarget}; this reply still writes to ${pinnedTarget}.`,
+              : `This chat's next reply is already set to ${workLabel} on ${destTarget}; this reply still writes to ${pinnedTarget}.`,
             draftLabelLine(value.draftLabels),
           ]
             .filter(Boolean)
@@ -214,7 +213,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
         return [
           value.handle === null
             ? "This chat is still not in a Work."
-            : `This chat's current Work is still ${current}.`,
+            : `This chat's current Work is still ${workLabel}.`,
           writeTargetLine(targetLabel, archived),
           draftLabelLine(value.draftLabels),
         ]
@@ -224,7 +223,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
       return [
         value.handle === null
           ? `Moved this chat out of its Work; it is now not in a Work and writes to ${destTarget}. ${targetTiming(value, pinnedTarget)}`
-          : `Switched this chat to ${destination} on ${destTarget}. ${targetTiming(value, pinnedTarget)}`,
+          : `Switched this chat to ${workLabel} on ${destTarget}. ${targetTiming(value, pinnedTarget)}`,
         draftLabelLine(value.draftLabels),
       ]
         .filter(Boolean)
@@ -234,7 +233,7 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     return [
       value.handle === null
         ? `This chat is ${value.changed === false ? "still" : "now"} not in a Work.${suffix}`
-        : `This chat's current Work is ${value.changed === false ? "still" : "now"} ${current}.${suffix}`,
+        : `This chat's current Work is ${value.changed === false ? "still" : "now"} ${workLabel}.${suffix}`,
       writeTargetLine(targetLabel, archived),
       draftLabelLine(value.draftLabels),
     ]
@@ -267,7 +266,7 @@ function carryOn(target: string): string {
 
 function workDestination(value: JsonObject): string {
   return typeof value.workHandle === "string" && typeof value.workName === "string"
-    ? `${JSON.stringify(value.workName)} (${value.workHandle})`
+    ? formatHandleLabel(value.workHandle, value.workName)
     : typeof value.workName === "string"
       ? JSON.stringify(value.workName)
       : "another Work";
@@ -299,8 +298,10 @@ function renderShow(result: WorkShowResult, verbose: boolean): string {
           const notes = [verbose ? `updated ${formatUtc(thread.updatedAt)}` : undefined].filter(
             (note) => note !== undefined,
           );
-          const title = thread.title?.trim() || "Untitled chat";
-          return `  ${title}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
+          const label = thread.ref
+            ? formatHandleLabel(thread.ref, thread.title, UNTITLED_CHAT_LABEL)
+            : JSON.stringify(thread.title?.trim() || UNTITLED_CHAT_LABEL);
+          return `  ${label}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
         }),
       ].join("\n"),
     );
@@ -325,10 +326,9 @@ function renderShow(result: WorkShowResult, verbose: boolean): string {
 }
 
 function workLines(work: ModelWork, verbose: boolean, goalLength: number): string {
-  const name = work.status ? `${work.name} (${work.status})` : work.name;
+  const heading = formatHandleLabel(workRef(work), work.name);
   const facts = [
-    workRef(work),
-    name,
+    work.status ? `${heading} (${work.status})` : heading,
     goalLength > 0 && work.goal ? clip(work.goal, goalLength) : undefined,
     pending(work.pendingDocumentCount, work.pendingFolderCount),
     work.archivedAt ? "(archived)" : undefined,

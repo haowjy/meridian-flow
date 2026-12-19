@@ -1,4 +1,5 @@
 import { modelDraftLabel, type WorkDraft } from "@meridian/contracts/drafts";
+import { formatHandleLabel } from "@meridian/contracts/handles";
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
@@ -202,7 +203,7 @@ type Placement = { workId: string | null; draftId: string | null };
 function formatTargetSummary(target: TargetPlacement, includeWork: boolean): string {
   if (!includeWork) return target.targetLabel;
   const work = target.workHandle
-    ? `${JSON.stringify(target.workName)} (${target.workHandle})`
+    ? formatHandleLabel(target.workHandle, target.workName)
     : "Not in a Work";
   return `${work}, ${target.targetLabel}`;
 }
@@ -391,7 +392,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     ).flat();
     return {
       work: modelWork(work),
-      recentThreads: threads.map(({ title, updatedAt }) => ({ title, updatedAt })),
+      recentThreads: threads.map(({ ref, title, updatedAt }) => ({ ref, title, updatedAt })),
       drafts,
       draftLabels: workDrafts.map(modelDraftLabel),
     } satisfies WorkShowResult;
