@@ -122,18 +122,18 @@ export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Messa
   const turnBlocks = [...blocks].sort((a, b) => a.sequence - b.sequence);
   const update = SystemUpdateMetadataCodec.safeParse(turn.metadata);
   if (turn.role === "user") {
-    const parts = userTurnContentParts(turnBlocks);
+    const parts = update.success
+      ? systemUpdateTurnContentParts(turnBlocks)
+      : userTurnContentParts(turnBlocks);
     if (parts.length > 0) {
+      const textParts = parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+      const nonTextParts = parts.filter((part) => part.type !== "text");
       messages.push({
         role: "user",
         content: update.success
           ? [
-              text(
-                systemUpdate(
-                  parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
-                ),
-              ),
-              ...parts.filter((part) => part.type !== "text"),
+              ...(textParts.length > 0 ? [text(systemUpdate(textParts.join("\n\n")))] : []),
+              ...nonTextParts,
             ]
           : parts,
       });
@@ -326,6 +326,22 @@ function storedContentParts(
             : (part as StoredTextPart).text,
         ),
   );
+}
+
+function systemUpdateTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[] {
+  const parts: (TextPart | MediaPart)[] = [];
+  for (const block of blocks) {
+    if (block.blockType === "text") {
+      if (block.textContent) parts.push(text(block.textContent));
+    } else if (block.blockType === "media") {
+      const image = block.content as Partial<MediaPart> | null;
+      if (image?.type === "media" && image.source) parts.push(image as MediaPart);
+    } else if (block.blockType === "custom") {
+      const modelText = componentModelText(block.content as ComponentBlockContent);
+      if (modelText) parts.push(text(modelText));
+    }
+  }
+  return parts;
 }
 
 function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[] {
