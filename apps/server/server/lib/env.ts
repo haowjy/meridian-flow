@@ -18,6 +18,7 @@ export const env = createEnv({
     FLOW_MARKETPLACE_ADMIN_TOKEN: z.string().min(1).optional(),
     FLOW_POSTHOG_API_KEY: z.string().min(1).optional(),
     FLOW_POSTHOG_HOST: z.string().url().optional(),
+    FLOW_SENTRY_DSN: z.string().url().optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

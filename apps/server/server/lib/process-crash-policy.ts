@@ -5,6 +5,7 @@ import {
 } from "../domains/observability/index.js";
 
 import { stopProcess } from "./process-shutdown.js";
+import { captureServerException, flushServerSentry } from "./sentry.js";
 
 const PROCESS_CRASH_POLICY_KEY = Symbol.for("meridian.api.process-crash-policy.v1");
 
@@ -38,17 +39,21 @@ export function installApiProcessCrashPolicy(options: { eventSink: EventSink }):
   store[PROCESS_CRASH_POLICY_KEY] = true;
 
   process.on("unhandledRejection", (reason) => {
+    captureServerException(reason);
     logProcessFault(eventSink, "unhandledRejection", reason, {
       action: "logged_continue",
     });
   });
 
   process.on("uncaughtException", (error, origin) => {
+    captureServerException(error);
     logProcessFault(eventSink, "uncaughtException", error, {
       origin,
       action: "drain_then_exit",
     });
 
-    void stopProcess().then(() => process.exit(1));
+    void stopProcess()
+      .finally(() => flushServerSentry())
+      .then(() => process.exit(1));
   });
 }
