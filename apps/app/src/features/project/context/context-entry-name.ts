@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import {
+  entryTitle,
   hasMarkdownExtension,
   hasRegisteredExtension,
   proseName,
@@ -13,6 +14,12 @@ export type NamedEntry = { name: string; filetype?: string | null };
 /** Where a name's stem ends, so a rename field selects it and keeps the extension. */
 export function entryNameStemEnd(name: string): number {
   return hasRegisteredExtension(name) ? splitExtension(name).name.length : name.length;
+}
+
+/** Where a rename field's initial selection ends: all of a hidden-`.md` chapter title, else its stem. */
+export function entryNameSelectionEnd(entry: NamedEntry): number {
+  const shown = entryTitle(entry);
+  return shown === entry.name ? entryNameStemEnd(shown) : shown.length;
 }
 
 /**

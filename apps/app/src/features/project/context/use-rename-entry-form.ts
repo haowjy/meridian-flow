@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { ContextCreateKind } from "./context-create-kind";
 import {
-  entryNameStemEnd,
+  entryNameSelectionEnd,
   type NamedEntry,
   storedDocumentName,
   validateContextEntryName,
@@ -31,10 +31,10 @@ export function useRenameEntryForm({
 }: UseRenameEntryFormOptions): RenameEntryForm {
   const actions = useEntryActions(projectId);
   const shown = entryTitle(entry);
+  const selectionEnd = entryNameSelectionEnd(entry);
   const select = useCallback(
-    (input: HTMLInputElement) =>
-      input.setSelectionRange(0, shown === entry.name ? entryNameStemEnd(shown) : shown.length),
-    [shown, entry.name],
+    (input: HTMLInputElement) => input.setSelectionRange(0, selectionEnd),
+    [selectionEnd],
   );
 
   return useInlineEdit({

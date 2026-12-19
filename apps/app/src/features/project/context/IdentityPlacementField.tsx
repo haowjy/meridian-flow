@@ -11,7 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import { cn } from "@/lib/utils";
-import { entryNameStemEnd } from "./context-entry-name";
+import { entryNameSelectionEnd, entryNameStemEnd } from "./context-entry-name";
 import { areaOf, schemeLabel } from "./context-schemes";
 import {
   type AnnotatedFileSuggestion,
@@ -59,7 +59,9 @@ export function IdentityPlacementField({
     location.provisional &&
     location.scheme === "space" &&
     location.parentPath === `/${UNFILED_ROOT}`;
-  const leaf = entryTitle(file ?? document);
+  const targetEntry = file ?? document;
+  const leaf = entryTitle(targetEntry);
+  const initialSelectionEnd = useRef(entryNameSelectionEnd(targetEntry));
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: provisionalPlacement && document.kind !== "viewer" ? document.documentId : null,
@@ -82,7 +84,7 @@ export function IdentityPlacementField({
   useEffect(() => {
     const input = inputRef.current;
     input?.focus();
-    if (input?.value) input.setSelectionRange(0, entryNameStemEnd(input.value));
+    if (input?.value) input.setSelectionRange(0, initialSelectionEnd.current);
   }, []);
 
   useEffect(() => {
