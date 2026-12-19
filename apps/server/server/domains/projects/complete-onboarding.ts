@@ -138,6 +138,7 @@ export type CompleteOnboardingInput = {
   userId: UserId;
   answers?: OnboardingAnswers | null;
   idea?: string | null;
+  name?: string | null;
 };
 
 export type CompleteOnboardingResult = {
@@ -225,7 +226,7 @@ export async function completeOnboarding(
 ): Promise<CompleteOnboardingResult> {
   const answers = input.answers ?? {};
   const template = onboardingTemplateFor(answers.kindOfWork);
-  const title = titleFromOnboardingIdea(input.idea);
+  const title = input.name?.trim() || titleFromOnboardingIdea(input.idea);
   const aboutMe = renderAboutMeSection(answers);
   const spaceSection = renderSpaceOnboardingSection(answers);
 

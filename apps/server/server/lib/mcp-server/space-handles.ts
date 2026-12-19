@@ -84,7 +84,12 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
       idea: {
         type: "string",
         description:
-          'For "create": what the writer said about their idea, style or where they are stuck. Its first words name the Space.',
+          'For "create": what the writer said about their idea, style or where they are stuck.',
+      },
+      name: {
+        type: "string",
+        description:
+          'For "create": a short name for the new Space, from what the writer said. Omit to name it from the first words of `idea`.',
       },
     },
     required: ["command"],
@@ -101,7 +106,7 @@ function onboardingGuide(spaces: string | null): string {
   return [
     "This writer is new to Meridian Flow, a cowriting workspace for fiction writers, and hasn't set up their first Space: a Space holds one body of work (a book, a serial, a world) with its files and chats.",
     `Before anything else, welcome them and ask these in your own reply, all in one message, and say any can be skipped:\n${questions}\n${ONBOARDING_QUESTIONS.length + 1}. ${ONBOARDING_OPEN_PROMPT}`,
-    'Then call space(command: "create", answers: {...}, idea: "...") with what they said. It creates their first Space, set up for their kind of work, and returns its chat ID and guide like space(command: "open") does. Their answers about themselves are saved where every later chat reads them, so don\'t ask again.',
+    'Then call space(command: "create", answers: {...}, idea: "...", name: "...") with what they said, naming the Space from their idea. It creates their first Space, set up for their kind of work, and returns its chat ID and guide like space(command: "open") does. Their answers about themselves are saved where every later chat reads them, so don\'t ask again.',
     ...(spaces
       ? [`Spaces they can already open, with space(command: "open", space: "<slug>"):\n${spaces}`]
       : []),
@@ -512,6 +517,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         userId: auth.userId,
         answers: answers.data,
         idea: stringArg("idea") ?? null,
+        name: stringArg("name") ?? null,
       });
       return openChat(
         auth,
