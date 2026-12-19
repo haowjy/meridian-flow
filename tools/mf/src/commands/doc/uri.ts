@@ -69,7 +69,7 @@ export async function resolveUri(
   if (mount.kind === "mount") {
     if (!mount.alias || !visibleMountedPath(path))
       throw new CliError("not_found", `No mounted path at ${raw}`);
-    const { mounts, personalMount } = await session.request(
+    const { mounts, personal } = await session.request(
       "GET",
       apiProjectMountsPath(projectId),
       undefined,
@@ -79,7 +79,7 @@ export async function resolveUri(
     );
     const alias = mount.alias;
     if (alias === PERSONAL_SPACE_ALIAS) {
-      if (personalMount) spaceMount = personalMount;
+      if (personal.state === "attached") spaceMount = personal.mount;
       else mount = { kind: "space" };
     } else {
       spaceMount = mounts.find((entry) => entry.alias === alias);

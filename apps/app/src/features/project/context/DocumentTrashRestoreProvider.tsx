@@ -44,7 +44,8 @@ export function DocumentTrashRestoreProvider({
   const accountId = useAccountId();
   const epoch = useAccountEpochSignal();
   const client = useQueryClient();
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal } = useSpaceMounts(projectId);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const projectList = useTreeList({ kind: "project", projectId });
   const personalList = useTreeList(
     personalMount ? { kind: "project", projectId: personalMount.targetSpaceId } : null,

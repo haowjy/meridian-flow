@@ -1,6 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { titleFromPath } from "@meridian/contracts";
+import { addressTitle } from "@meridian/contracts";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import {
   bashFailed,
@@ -20,6 +20,7 @@ import { CommandTitle } from "./CommandTitle";
 import { commandDescriptor, descriptorFor, toolActivityPhrase } from "./command-descriptor";
 import { DocumentName } from "./DocumentName";
 import { describeModelMove } from "./document-display-name";
+import { useOwnerNames } from "./owner-names";
 import { failureText } from "./tool-failure";
 import type { ToolRenderer } from "./tool-renderers";
 
@@ -178,7 +179,7 @@ const CHANGE_COMMAND = {
 } as const satisfies Record<BashFileChange["change"], ToolCommand>;
 
 // A shell path is a literal name: `#` and `?` are part of it, not an href suffix to cut.
-const fileName = (path: string) => titleFromPath(path) ?? path;
+const fileName = (path: string) => addressTitle(path) ?? path;
 
 function FileChangeIcon({ file }: { file: BashFileChange }) {
   if (file.failed) {
@@ -201,6 +202,7 @@ function FileChangeIcon({ file }: { file: BashFileChange }) {
 }
 
 function BashFileRow({ file }: { file: BashFileChange }) {
+  const names = useOwnerNames();
   const rowClass = "flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-sm";
   if (file.failed) {
     return (
@@ -244,7 +246,7 @@ function BashFileRow({ file }: { file: BashFileChange }) {
           </span>
           <DocumentName
             path={file.path}
-            name={describeModelMove(file.from ?? file.path, file.path).place}
+            name={describeModelMove(file.from ?? file.path, file.path, names).place}
           />
         </>
       ) : (

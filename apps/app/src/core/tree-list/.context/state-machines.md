@@ -49,6 +49,11 @@ main or side view of it and stop showing its room, while keeping its local copy
 until purge so the exact tree or package action Undo can make the same
 placement Live again; a fresh import has its own identity.
 
+An attached Space or Your files is one of the project's trees while it is
+attached. Detaching it moves its documents from in the tree to not in any list,
+which closes their views the same way. Not in any list closes only a document
+this tab saw in a tree, so a cold load never closes a tab it can't yet place.
+
 ```mermaid
 stateDiagram-v2
   Live --> Deleted: package path removed

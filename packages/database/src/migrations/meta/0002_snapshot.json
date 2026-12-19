@@ -1,5 +1,5 @@
 {
-  "id": "700121ae-f9d0-4fbf-b265-dc02a3a537a7",
+  "id": "46b54451-125e-4e1b-81aa-c14f51cc05b8",
   "prevId": "857878fc-8ce3-416b-b0e7-9a99843d212c",
   "version": "7",
   "dialect": "postgresql",
@@ -2521,28 +2521,6 @@
           ],
           "isUnique": false,
           "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\" ? 'mcpChangeLog'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "threads_connected_app_handle": {
-          "name": "threads_connected_app_handle",
-          "columns": [
-            {
-              "expression": "created_by_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "(\"metadata\"->'mcpChangeLog'->>'handle')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"threads\".\"metadata\" ? 'mcpChangeLog'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8455,171 +8433,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.mcp_event_subscriptions": {
-      "name": "mcp_event_subscriptions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "connected_app_id": {
-          "name": "connected_app_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_sid": {
-          "name": "grant_sid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "thread_id": {
-          "name": "thread_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "arguments": {
-          "name": "arguments",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "callback_url": {
-          "name": "callback_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secret_ciphertext": {
-          "name": "secret_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refresh_before": {
-          "name": "refresh_before",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notified_seq": {
-          "name": "notified_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "attempt_seq": {
-          "name": "attempt_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "next_attempt_at": {
-          "name": "next_attempt_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "claim_token": {
-          "name": "claim_token",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "mcp_event_subscriptions_thread": {
-          "name": "mcp_event_subscriptions_thread",
-          "columns": [
-            {
-              "expression": "thread_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mcp_event_subscriptions_due": {
-          "name": "mcp_event_subscriptions_due",
-          "columns": [
-            {
-              "expression": "next_attempt_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"mcp_event_subscriptions\".\"next_attempt_at\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mcp_event_subscriptions_connected_app_id_connected_apps_id_fk": {
-          "name": "mcp_event_subscriptions_connected_app_id_connected_apps_id_fk",
-          "tableFrom": "mcp_event_subscriptions",
-          "tableTo": "connected_apps",
-          "columnsFrom": [
-            "connected_app_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "mcp_event_subscriptions_thread_id_threads_id_fk": {
-          "name": "mcp_event_subscriptions_thread_id_threads_id_fk",
-          "tableFrom": "mcp_event_subscriptions",
-          "tableTo": "threads",
-          "columnsFrom": [
-            "thread_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.mcp_pins": {
       "name": "mcp_pins",
       "schema": "",
@@ -9912,6 +9725,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "personal_detached_at": {
+          "name": "personal_detached_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11000,18 +10819,7 @@
     }
   },
   "schemas": {},
-  "sequences": {
-    "public.connected_app_chat_handle": {
-      "name": "connected_app_chat_handle",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
+  "sequences": {},
   "roles": {},
   "policies": {},
   "views": {},

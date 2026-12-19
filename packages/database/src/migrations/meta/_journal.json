@@ -19,8 +19,22 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1797629245129,
-      "tag": "0002_mcp_event_subscriptions",
+      "when": 1797626146209,
+      "tag": "0002_personal-space-detach",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797626148006,
+      "tag": "0003_backfill-personal-spaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797641020039,
+      "tag": "0004_mcp_event_subscriptions",
       "breakpoints": true
     }
   ]

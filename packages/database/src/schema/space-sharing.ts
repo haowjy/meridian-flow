@@ -30,6 +30,7 @@ export const spaceMembers = pgTable(
     invitedBy: uuid("invited_by")
       .$type<UserId>()
       .references(() => users.id, { onDelete: "set null" }),
+    personalDetachedAt: timestamp("personal_detached_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

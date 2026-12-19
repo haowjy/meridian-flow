@@ -1,11 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { matchOmittedExtension } from "@meridian/contracts";
-import {
-  PERSONAL_SPACE_ALIAS,
-  parseToolAddress,
-  sameMount,
-  UNFILED_ROOT,
-} from "@meridian/contracts/address";
+import { parseToolAddress, sameMount, UNFILED_ROOT } from "@meridian/contracts/address";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
@@ -28,7 +23,7 @@ import {
 } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import type { TreeFile } from "@/core/project-tree/tree-view";
-import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
+import { areaOf, mountLabel, schemeLabel } from "@/features/project/context/context-schemes";
 
 export function useReferenceBrowserCatalog({
   projectId,
@@ -151,9 +146,7 @@ export function useReferenceBrowserCatalog({
             ? { kind: "lineage" as const, rootThreadRef: at.owner.chatRef }
             : { kind: "contextual" as const };
       const ownerLabel = source.mount
-        ? source.mount.alias === PERSONAL_SPACE_ALIAS
-          ? t`Your files`
-          : source.mount.targetName
+        ? (mountLabel(source.mount.alias, () => source.mount ?? null) ?? undefined)
         : owner.kind === "work-scratch"
           ? names.get(owner.workId)
           : undefined;
