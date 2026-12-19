@@ -19,7 +19,7 @@ import { RowContextMenu } from "@/components/ui/row-menu";
 import { SearchField } from "@/components/ui/search-field";
 import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { twinSuffix } from "@/core/project-tree/tree-view";
+import { type TreeFile, twinSuffix } from "@/core/project-tree/tree-view";
 import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -165,13 +165,21 @@ export function DocumentChoices({
       )
     : [];
   const openIds = new Set(tabs.map((tab) => tab.document.documentId));
+  const recentTreeFile = (item: AccountRecentItem): TreeFile | null => {
+    if (item.address.kind !== "document") return null;
+    const { scheme } = item.address;
+    if (scheme !== "space" && scheme !== "home") return null;
+    return trees[scheme].tree?.findDocument(item.documentId) ?? null;
+  };
+  const recentTitle = (item: AccountRecentItem, live = recentTreeFile(item)): string =>
+    live ? entryTitle(live) : shownTitle(item.name, "unknown");
   const recents = recent.documents
     .filter((item) => !openIds.has(item.documentId) && (!editableOnly || item.editable))
     .slice(0, RECENT_LIMIT);
   if (showColumns) {
     const sign = recentSort.dir === "asc" ? 1 : -1;
     recents.sort((a, b) => {
-      const byName = compareBrowseNames(a.name, b.name);
+      const byName = compareBrowseNames(recentTitle(a), recentTitle(b));
       if (recentSort.by === "name") return sign * byName;
       const opened = Date.parse(a.openedAt) - Date.parse(b.openedAt);
       return opened !== 0 ? sign * opened : byName;
@@ -300,11 +308,12 @@ export function DocumentChoices({
                 ) : undefined
               }
             >
-              <RecentChoiceSelection recents={recents} current={current}>
+              <RecentChoiceSelection recents={recents} titleOf={recentTitle} current={current}>
                 {recents.map((item) => (
                   <RecentChoiceRow
                     key={item.documentId}
                     item={item}
+                    live={recentTreeFile(item)}
                     current={item.documentId === current}
                     now={now}
                     projectId={project?.id}
@@ -417,21 +426,23 @@ export function DocumentChoices({
 
 function RecentChoiceSelection({
   recents,
+  titleOf,
   current,
   children,
 }: {
   recents: readonly AccountRecentItem[];
+  titleOf: (item: AccountRecentItem) => string;
   current: string | null;
   children: ReactNode;
 }) {
   const selection = useEntrySelection();
   const registerSource = selection.registerSource;
-  const dataRef = useRef({ recents, current });
-  dataRef.current = { recents, current };
+  const dataRef = useRef({ recents, titleOf, current });
+  dataRef.current = { recents, titleOf, current };
   useEffect(() => {
     const toEntry = (item: AccountRecentItem): DragEntry => ({
       ref: { kind: "file", id: item.documentId },
-      name: item.name,
+      name: dataRef.current.titleOf(item),
       kind: "document",
       view: LIVE_VIEW,
     });
@@ -472,6 +483,7 @@ function RecentChoiceSelection({
 
 function RecentChoiceRow({
   item,
+  live,
   current,
   now,
   projectId,
@@ -481,6 +493,7 @@ function RecentChoiceRow({
   onDelete,
 }: {
   item: AccountRecentItem;
+  live: TreeFile | null;
   current: boolean;
   now: number;
   projectId: string | undefined;
@@ -491,14 +504,15 @@ function RecentChoiceRow({
 }) {
   const href = linkable ? recentDocumentHref(item, projectId) : null;
   const address = item.address.kind === "document" ? item.address : null;
+  const title = live ? entryTitle(live) : shownTitle(item.name, "unknown");
   const entry = useMemo<DragEntry>(
     () => ({
       ref: { kind: "file", id: item.documentId },
-      name: item.name,
+      name: title,
       kind: "document",
       view: LIVE_VIEW,
     }),
-    [item.documentId, item.name],
+    [item.documentId, title],
   );
   const row = useEntryRow(entry, {
     draggable: address !== null,
@@ -514,7 +528,7 @@ function RecentChoiceRow({
     else if (action === "move" || action === "copy")
       setPicking({ action, rows: selection ?? [entry] });
   });
-  const Icon = fileKindIcon(item.name);
+  const Icon = fileKindIcon(live ?? item.name);
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
   const place = address ? documentPlace(address.scheme, address.path) : null;
   const elapsed = formatElapsed(item.openedAt, now);
@@ -527,7 +541,7 @@ function RecentChoiceRow({
       controlProps={selectionProps}
       onOpen={() => onChoose(item.documentId)}
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-      title={shownTitle(item.name, "unknown")}
+      title={title}
       suffix={address ? twinSuffix(address.path) : undefined}
       trailing={
         showColumns ? (
@@ -570,7 +584,7 @@ function RecentChoiceRow({
           projectId={projectId}
           action={picking?.action ?? "move"}
           from={{ scheme: address.scheme, owner: {} }}
-          entry={{ id: item.documentId, name: item.name, path: address.path, kind: "file" }}
+          entry={{ id: item.documentId, name: title, path: address.path, kind: "file" }}
           selection={picking?.rows}
           open={picking !== null}
           onOpenChange={(open) => !open && setPicking(null)}

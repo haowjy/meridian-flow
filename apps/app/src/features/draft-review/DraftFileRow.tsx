@@ -120,7 +120,10 @@ export function DraftFileRow({
         icon={
           comment
             ? MessageSquare
-            : fileKindIcon(file.item.contextLocation?.path ?? file.openLocation?.path ?? name)
+            : fileKindIcon({
+                name: file.item.contextLocation?.path ?? file.openLocation?.path ?? name,
+                filetype: file.item.filetype,
+              })
         }
         title={name}
         trailing={badgeKind ? <ChangeKindBadge kind={badgeKind} /> : undefined}

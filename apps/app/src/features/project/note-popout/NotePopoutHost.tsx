@@ -379,7 +379,7 @@ export function NotePopoutHost({
       activeDocument && activeDocument.kind !== "new" && activeDocument.scheme === "scratch"
         ? activeDocument.workId
         : undefined;
-    const title = activeDocument?.name ?? activeNote?.title;
+    const title = (activeDocument ? entryTitle(activeDocument) : null) ?? activeNote?.title;
     void openInEditor({
       documentId: id,
       to: "editor",

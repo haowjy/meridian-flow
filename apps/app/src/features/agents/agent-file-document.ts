@@ -1,4 +1,5 @@
 import { type AgentFileStatus, type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
+import { proseName } from "@meridian/contracts/protocol";
 import { useCallback } from "react";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
@@ -9,7 +10,7 @@ export function levelFileAt(
   slug: string,
 ): { folders: string[]; leaf: string } {
   return kind === "agent"
-    ? { folders: ["agents"], leaf: `${slug}.md` }
+    ? { folders: ["agents"], leaf: proseName(slug) }
     : { folders: ["skills", slug], leaf: "SKILL.md" };
 }
 

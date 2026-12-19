@@ -11,6 +11,7 @@ import {
   type ChatUploadsResult,
   type ContextOwner,
   classifyFiletype,
+  entryTitle,
   type Filetype,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
@@ -298,7 +299,7 @@ export class ProjectDocumentNavigationAdapter {
         const tab = openDocumentFromFile("space", file);
         return await this.land({
           documentId,
-          title: title ?? file.name,
+          title: title ?? entryTitle(file),
           isNote: classifyDocumentKind(path) === "note",
           mayPopout,
           mayPlaceSide,
@@ -381,7 +382,7 @@ export class ProjectDocumentNavigationAdapter {
       if (resolvedDraft) {
         return await openDraft(resolvedDraft, {
           workId: effectiveWorkId,
-          title: title ?? identity.file.name,
+          title: title ?? entryTitle(identity.file),
           fallbackTab: tab,
         });
       }
@@ -397,7 +398,7 @@ export class ProjectDocumentNavigationAdapter {
           : undefined;
       return await this.land({
         documentId,
-        title: title ?? identity.file.name,
+        title: title ?? entryTitle(identity.file),
         isNote: classifyDocumentKind(identity.file.path) === "note",
         mayPopout,
         mayPlaceSide,

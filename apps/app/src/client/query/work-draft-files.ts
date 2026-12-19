@@ -1,6 +1,10 @@
 import { addressTitle } from "@meridian/contracts";
 import type { DraftItem, DraftListScope } from "@meridian/contracts/drafts";
-import type { PersonalMount, SpaceMountSummary } from "@meridian/contracts/protocol";
+import {
+  entryTitle,
+  type PersonalMount,
+  type SpaceMountSummary,
+} from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import type { TreeLocation } from "@/lib/tree-address";
 import { treeRouteLocation } from "@/lib/tree-address";
@@ -55,11 +59,7 @@ export function projectWorkDraftFiles(
       const scope = scopesByList?.get(item.listId);
       return {
         documentId: item.documentId,
-        documentName: movedFrom
-          ? item.documentName
-          : live
-            ? (addressTitle(live.uri) ?? item.documentName)
-            : item.documentName,
+        documentName: movedFrom ? item.documentName : live ? entryTitle(live) : item.documentName,
         openLocation: baseLocation
           ? { ...baseLocation, ...(mountAlias ? { mountAlias } : {}) }
           : null,
