@@ -20,11 +20,13 @@ export function observeListRemovals(input: {
     DocumentSessionRegistryPort,
     "observeLocalCopies" | "observeRetainedLiveDocuments"
   >;
+  observePresented?: (listener: () => void) => () => void;
   signInRequired(): void;
   signInRestored(): void;
 }): ListRemovalObserver {
   const { projectId, standings, removal, registry } = input;
   const cleared = new Set<string>();
+  const seenInTree = new Set<string>();
   let retained: string[] = [];
   let copies: ReadonlySet<string> = new Set();
   let askedToSignIn = false;
@@ -62,14 +64,22 @@ export function observeListRemovals(input: {
     const commands: RemovalCommand[] = [];
     for (const documentId of viewIds) {
       const standing = standings.standing(projectId, documentId);
-      if (standing.kind === "deleted" || standing.kind === "purged")
+      if (standing.kind === "deleted" || standing.kind === "purged") {
+        seenInTree.delete(documentId);
         commands.push({ kind: "gone", projectId, documentId });
-      else if (
+      } else if (standing.kind === "not-in-list" && seenInTree.has(documentId)) {
+        seenInTree.delete(documentId);
+        commands.push({ kind: "gone", projectId, documentId });
+      } else if (
         standing.kind === "in-trash" ||
         (status === "denied" && standings.inProjectList(projectId, documentId))
-      )
+      ) {
+        seenInTree.delete(documentId);
         commands.push({ kind: "trashed", projectId, documentId });
-      else if (standing.kind === "in-tree") commands.push({ kind: "back", projectId, documentId });
+      } else if (standing.kind === "in-tree") {
+        seenInTree.add(documentId);
+        commands.push({ kind: "back", projectId, documentId });
+      }
     }
     removal.applyRemovals(commands);
     clear([...new Set([...viewIds, ...copies])].filter(goneForGood));
@@ -83,6 +93,7 @@ export function observeListRemovals(input: {
     copies = documents;
     refresh();
   });
+  const stopPresented = input.observePresented?.(refresh) ?? (() => {});
   const stop = standings.watch(projectId, refresh);
   refresh();
   return {
@@ -90,6 +101,7 @@ export function observeListRemovals(input: {
       stopped = true;
       stopRetained();
       stopCopies();
+      stopPresented();
       stop();
     },
   };

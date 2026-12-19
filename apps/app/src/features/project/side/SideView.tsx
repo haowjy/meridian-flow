@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   useAccountId,
@@ -20,10 +21,6 @@ import {
   useDocumentView,
 } from "@/client/project-shell/document-views";
 import {
-  openDocumentFromFile,
-  treeFileFromMountedLink,
-} from "@/client/project-shell/open-document-from-file";
-import {
   navigateBrowse,
   navigateDocument,
   type ShownMount,
@@ -34,7 +31,7 @@ import {
 import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { scratchListOf, useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
-import type { DocumentStanding } from "@/core/tree-list/standing";
+import { type DocumentStanding, listIsReadable } from "@/core/tree-list/standing";
 import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
 import {
   useDescribeProjectDocument,
@@ -110,25 +107,28 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
     [documentSlot?.workId, documentSlot?.rootThreadId],
   );
   const scratchList = useTreeList(scratchRef);
-  const scratchWaiting = Boolean(scratchRef && !scratchList.session);
-  const [standingVersion, setStandingVersion] = useState(0);
-  useEffect(
-    () => standings.watch(projectId, () => setStandingVersion((version) => version + 1)),
+  const scratchWaiting = Boolean(
+    scratchRef &&
+      (!scratchList.session ||
+        !scratchList.snapshot ||
+        (!listIsReadable(scratchList.snapshot.status) && scratchList.snapshot.status !== "denied")),
+  );
+  const standingTick = useRef(0);
+  const subscribeStandings = useCallback(
+    (onStoreChange: () => void) =>
+      standings.watch(projectId, () => {
+        standingTick.current += 1;
+        onStoreChange();
+      }),
     [standings, projectId],
+  );
+  const standingVersion = useSyncExternalStore(
+    subscribeStandings,
+    () => standingTick.current,
+    () => 0,
   );
   const describeDocument = useCallback(
     async (document: Describing) => {
-      if (document.mount) {
-        return openDocumentFromFile(
-          "space",
-          treeFileFromMountedLink({
-            documentId: document.documentId,
-            mountAlias: document.mount.alias,
-            path: document.mount.path,
-            title: document.mount.title,
-          }),
-        );
-      }
       const pin = shownOf(document.documentId);
       if (pin) {
         const drafts = await queryClient
@@ -213,14 +213,14 @@ function useDescriptions(projectId: string, documentSlot: Describing | null): De
     () => ({
       pinOf: shownOf,
       read: (document) => {
-        const standing = document.mount ? null : standingOf(document.documentId);
+        const standing = standingOf(document.documentId);
         if (standing?.kind === "in-trash") {
           return { status: "trashed", documentId: document.documentId };
         }
         const mounted = shown.find((tab) => tab.documentId === document.documentId);
         const opens = (tab: OpenDocument | null): Described => {
           if (!tab) return { status: "ready", document: null };
-          if (tab.kind === "new" || tab.mountAlias) return { status: "ready", document: tab };
+          if (tab.kind === "new") return { status: "ready", document: tab };
           const gone =
             standing?.kind === "deleted" ||
             standing?.kind === "purged" ||

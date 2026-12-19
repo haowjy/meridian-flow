@@ -114,6 +114,10 @@ export class ContextRemovalCoordinator {
     const ids = new Set(this.presented.documents(projectId).map((tab) => tab.documentId));
     for (const item of readAccountRecents(projectId))
       if (item.address.kind === "document") ids.add(item.documentId);
+    const prefix = `${projectId}/`;
+    for (const key of this.gone.keys()) {
+      if (key.startsWith(prefix)) ids.add(key.slice(prefix.length));
+    }
     return [...ids];
   }
 
@@ -149,14 +153,18 @@ export class ContextRemovalCoordinator {
           newlyGone.push(command.documentId);
         }
       }
+      const toForget = [...newlyTrashed, ...newlyGone];
+      let leaving: string | null = null;
       if (newlyGone.length > 0) {
         const shown = this.presented.mainDocumentId(projectId);
         if (shown && newlyGone.includes(shown) && !this.isGoingBack(projectId, shown)) {
-          this.beginOwnRemoval(projectId, newlyGone);
+          leaving = this.beginOwnRemoval(projectId, newlyGone, () => {
+            this.forget(projectId, [shown]);
+          });
         }
       }
-      const toForget = [...newlyTrashed, ...newlyGone];
-      if (toForget.length > 0) this.forget(projectId, toForget);
+      const immediate = leaving ? toForget.filter((id) => id !== leaving) : toForget;
+      if (immediate.length > 0) this.forget(projectId, immediate);
     }
   }
 
@@ -198,6 +206,7 @@ export class ContextRemovalCoordinator {
     if (this.unavailable() || !route || !shown || !documentIds.includes(shown)) return null;
     const key = `${projectId}/${shown}`;
     this.goingBack.add(key);
+    for (const listener of [...this.listeners]) listener();
     void route
       .goBack(
         projectId,

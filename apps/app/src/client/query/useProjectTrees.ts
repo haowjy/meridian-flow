@@ -245,6 +245,11 @@ export function useProjectTreesAt(
         isError,
         isCurrent: () =>
           !scratchPending &&
+          (!includeMounts ||
+            (mountsResolved &&
+              allMounts.every((mount) =>
+                mountStates.has(treeRootId({ kind: "project", projectId: mount.targetSpaceId })),
+              ))) &&
           (registry?.scratchRevision() ?? 0) === scratchRevision &&
           entries.every((entry) => entry.session.replay(entry.replayView) === entry.projection),
         sourceStatus: (sourceId) => {

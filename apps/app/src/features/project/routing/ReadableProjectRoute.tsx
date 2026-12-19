@@ -10,7 +10,9 @@ import {
   type ContextOwner,
   contextOwner,
   type DocumentAddressResult,
+  type ProjectMountsResponse,
 } from "@meridian/contracts/protocol";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   useCallback,
@@ -24,6 +26,7 @@ import {
 import {
   useContextRemovalCoordinator,
   useOptionalPresentedDocuments,
+  useProjectStandings,
 } from "@/client/account/account-context";
 import type { DraftPin } from "@/client/project-shell/document-views";
 import {
@@ -34,6 +37,7 @@ import {
   type PreparedWorkspaceNavigation,
   type ProjectRouteCommands,
 } from "@/client/project-shell/project-route";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { useDraftStanding } from "@/client/query/useDraftStanding";
 import { useDraftOnly, useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
@@ -195,7 +199,39 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       ? { workId: null }
       : contextOwner(scratchWork ?? null, lineage);
   const mountAlias = documentDestination?.mountAlias ?? null;
-  const spaceMounts = useSpaceMounts(projectId, { enabled: mountAlias !== null });
+  const standings = useProjectStandings();
+  const queryClient = useQueryClient();
+  const spaceMounts = useSpaceMounts(projectId);
+  useLayoutEffect(() => {
+    const release = standings.beginMountSync(projectId);
+    const key = projectQueryKeys.mounts(projectId);
+    const keyHash = hashKey(key);
+    const sync = () => {
+      const state = queryClient.getQueryState<ProjectMountsResponse>(key);
+      if (state?.status !== "success" || !state.data) {
+        standings.setMounts(projectId, null);
+        return;
+      }
+      const ids = state.data.mounts.map((mount) => mount.targetSpaceId);
+      if (state.data.personal.state === "attached") {
+        ids.unshift(state.data.personal.mount.targetSpaceId);
+      }
+      standings.setMounts(projectId, ids);
+    };
+    sync();
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.query.queryHash === keyHash &&
+        (event.type === "updated" || event.type === "added" || event.type === "removed")
+      ) {
+        sync();
+      }
+    });
+    return () => {
+      unsubscribe();
+      release();
+    };
+  }, [projectId, queryClient, standings]);
   const selfPersonalMount =
     mountAlias === PERSONAL_SPACE_ALIAS &&
     spaceMounts.isResolved &&
@@ -426,9 +462,10 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   );
   const coordinator = useContextRemovalCoordinator();
   const holding = replayAddress?.kind === "held" ? boundDocumentId : null;
+  const goingBackId = holding ?? markedId ?? closingDocumentId ?? null;
   const retained = useSyncExternalStore(
     coordinator.subscribe,
-    () => !!holding && coordinator.isGoingBack(projectId, holding),
+    () => !!goingBackId && coordinator.isGoingBack(projectId, goingBackId),
   );
   const heldOutcome: "follow" | "trash" | "wait" | null = !holding
     ? null
@@ -465,8 +502,9 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     );
   }, [heldAttempt]);
   const answer = addressKind === "plain" ? replayAddress : draftAddress;
-  const documentResult: DocumentAddressResult | undefined =
-    answer?.kind === "found"
+  const documentResult: DocumentAddressResult | undefined = retained
+    ? undefined
+    : answer?.kind === "found"
       ? answer.result
       : answer?.kind === "absent"
         ? { kind: "unavailable" }
