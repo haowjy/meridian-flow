@@ -7,6 +7,7 @@ import {
   documentFileTypeFor,
   fileKindOf,
   idHex,
+  readSegment,
   sourceAddress,
   splitExtension,
   storedExtensionMime,
@@ -77,6 +78,8 @@ interface ChatSyncState {
   initialized: boolean;
   /** Keyed by document id, so a file the Space renames or moves keeps its entry. */
   entries: Map<string, ManifestEntry>;
+  /** Ancestor directory path (no trailing slash) -> disk inode, for folder move/delete detection. */
+  dirs: Map<string, string>;
 }
 
 /**
@@ -102,9 +105,45 @@ function touchChatSyncState(
     chats.set(chatId, existing);
     return { state: existing, chats };
   }
-  const created: ChatSyncState = { initialized: false, entries: new Map() };
+  const created: ChatSyncState = { initialized: false, entries: new Map(), dirs: new Map() };
   chats.set(chatId, created);
   return { state: created, chats };
+}
+
+function ancestorDirsOf(entries: Iterable<ManifestEntry>): Set<string> {
+  const dirs = new Set<string>();
+  for (const entry of entries) {
+    const parts = entry.path.split("/");
+    for (let i = 1; i < parts.length; i += 1) dirs.add(parts.slice(0, i).join("/"));
+  }
+  return dirs;
+}
+
+function updateTrackedDirs(state: ChatSyncState, updates: Iterable<[string, string]>): void {
+  for (const [dir, ino] of updates) state.dirs.set(dir, ino);
+  const needed = ancestorDirsOf(state.entries.values());
+  for (const dir of state.dirs.keys()) {
+    if (!needed.has(dir)) state.dirs.delete(dir);
+  }
+}
+
+function pinLeaf(path: string, nodeId: string): string {
+  const slash = path.lastIndexOf("/");
+  const leaf = readSegment(path.slice(slash + 1)).name;
+  return `${path.slice(0, slash + 1)}${leaf}~${idHex(nodeId)}`;
+}
+
+function rebasePath(
+  spacePath: string,
+  movedPrefixes: readonly { from: string; to: string }[],
+): string {
+  let best: { from: string; to: string } | undefined;
+  for (const m of movedPrefixes) {
+    if (spacePath.startsWith(`${m.from}/`) && (!best || m.from.length > best.from.length)) {
+      best = m;
+    }
+  }
+  return best ? `${best.to}${spacePath.slice(best.from.length)}` : spacePath;
 }
 
 function selectEvictedChats(
@@ -389,6 +428,8 @@ export async function pullSpaceIntoSandbox(
     };
   }
 
+  const pulledDirInos = new Map<string, string>(Object.entries(plan.dirInos));
+
   // Batches bound server memory: a Space's binaries can far exceed what one archive should hold.
   for (const batch of batchBySize(toPull)) {
     const fetched = new Array<FetchedFile | null>(batch.length).fill(null);
@@ -407,7 +448,7 @@ export async function pullSpaceIntoSandbox(
 
     const landedFiles = fetched.filter((item): item is FetchedFile => item !== null);
     const written = landedFiles.filter((item) => item.bytes !== undefined);
-    const placed =
+    const applied =
       written.length > 0
         ? await (async () => {
             const tarEntries = written.map(
@@ -425,10 +466,11 @@ export async function pullSpaceIntoSandbox(
               ctx.signal,
             );
           })()
-        : {};
+        : { placed: {}, dirInos: {} };
+    for (const [dir, ino] of Object.entries(applied.dirInos)) pulledDirInos.set(dir, ino);
     for (const item of landedFiles) {
       if (item.bytes !== undefined) {
-        const st = placed[item.entry.path];
+        const st = applied.placed[item.entry.path];
         // Something changed at the path since the plan: leave it, and the next pull tries again.
         if (!st) {
           const base = item.prev && baseOf(item.prev);
@@ -441,6 +483,7 @@ export async function pullSpaceIntoSandbox(
       state.entries.set(item.id, item.entry);
     }
   }
+  updateTrackedDirs(state, pulledDirInos);
   return { push: true };
 }
 
@@ -453,20 +496,31 @@ interface Placed {
   mime?: string;
 }
 
+interface FolderPlaced extends Placed {
+  id: string;
+}
+
+interface FolderLookup {
+  path: string;
+  /** A tracked document that lived inside this folder, used if the folder moved concurrently in Space. */
+  sampleDoc?: { id: string; depthDiff: number };
+}
+
 /**
- * Where the tree has each tracked document now, plus any tracked-file folder that vanished on disk
- * and has no live files left once this push's moves and deletes run. Read in one pass; null when
- * the tree couldn't be read.
+ * Where the tree has each tracked document and each moved/deleted folder now. Read in one pass;
+ * null when the tree couldn't be read.
  */
 async function readPlaces(
   call: ToolCall,
   ids: readonly string[],
-  missingDirs: readonly string[],
-  departingIds: ReadonlySet<string>,
-): Promise<{ places: Map<string, Placed>; emptiedDirs: string[] } | null> {
-  const empty = { places: new Map<string, Placed>(), emptiedDirs: [] as string[] };
+  folders: readonly FolderLookup[],
+): Promise<{ places: Map<string, Placed>; folderPlaces: Map<string, FolderPlaced> } | null> {
+  const empty = {
+    places: new Map<string, Placed>(),
+    folderPlaces: new Map<string, FolderPlaced>(),
+  };
   const area = spaceArea();
-  if (area === undefined || (ids.length === 0 && missingDirs.length === 0)) return empty;
+  if (area === undefined || (ids.length === 0 && folders.length === 0)) return empty;
   const read = await call.context.port.readTree(area, {
     read: (scope) => {
       const projection = scope.writer.view(scope.view);
@@ -481,21 +535,25 @@ async function readPlaces(
           nodes.unshift(node);
         return nodes;
       };
-      const places = new Map<string, Placed>();
-      for (const id of ids) {
+      const placeOf = (id: string): Placed | undefined => {
         const nodes = chain(id);
-        if (nodes.length === 0 || nodes.some((node) => node.purged)) continue;
+        if (nodes.length === 0 || nodes.some((node) => node.purged)) return undefined;
         const pinned = joinPath(base, ...nodes.map((node) => `${node.name}~${idHex(node.id)}`));
         const live = !nodes.some((node) => node.trashed);
         const mime = nodes.at(-1)?.blob?.mime;
-        places.set(id, {
+        return {
           pinned,
           ...(live ? { uri: joinPath(base, ...nodes.map((node) => segmentOf(node))) } : {}),
           ...(mime ? { mime } : {}),
-        });
+        };
+      };
+      const places = new Map<string, Placed>();
+      for (const id of ids) {
+        const placed = placeOf(id);
+        if (placed) places.set(id, placed);
       }
-      const emptiedDirs: string[] = [];
-      if (missingDirs.length > 0) {
+      const folderPlaces = new Map<string, FolderPlaced>();
+      if (folders.length > 0) {
         const childrenByParent = new Map<string, TreeNode[]>();
         for (const node of projection.nodes.values()) {
           if (node.trashed || node.purged) continue;
@@ -503,32 +561,29 @@ async function readPlaces(
           if (list) list.push(node);
           else childrenByParent.set(node.parent, [node]);
         }
-        const isEmptied = (folderId: string): boolean => {
-          for (const child of childrenByParent.get(folderId) ?? []) {
-            if (child.kind === "folder") {
-              if (!isEmptied(child.id)) return false;
-            } else if (!departingIds.has(child.id)) {
-              return false;
-            }
-          }
-          return true;
-        };
-        const sorted = [...missingDirs].sort((a, b) => a.length - b.length);
-        for (const dir of sorted) {
-          if (emptiedDirs.some((parent) => dir.startsWith(`${parent}/`))) continue;
+        for (const lookup of folders) {
           let curId = scope.root;
           let found: TreeNode | undefined;
-          for (const segment of dir.split("/")) {
+          for (const segment of lookup.path.split("/")) {
             found = (childrenByParent.get(curId) ?? []).find(
               (child) => child.kind === "folder" && segmentOf(child) === segment,
             );
             if (!found) break;
             curId = found.id;
           }
-          if (found && isEmptied(found.id)) emptiedDirs.push(dir);
+          if (!found && lookup.sampleDoc) {
+            let cur = projection.nodes.get(lookup.sampleDoc.id);
+            for (let step = 0; step < lookup.sampleDoc.depthDiff && cur; step += 1) {
+              cur = cur.parent === ROOT ? undefined : projection.nodes.get(cur.parent);
+            }
+            if (cur && cur.kind === "folder" && !cur.purged) found = cur;
+          }
+          if (!found) continue;
+          const placed = placeOf(found.id);
+          if (placed) folderPlaces.set(lookup.path, { ...placed, id: found.id });
         }
       }
-      return { places, emptiedDirs };
+      return { places, folderPlaces };
     },
   });
   return read.ok ? read.value : null;
@@ -541,11 +596,25 @@ interface PendingMove {
   afterStat: StatEntry;
 }
 
+interface FolderMove {
+  from: string;
+  to: string;
+  ino: string;
+}
+
+interface CarriedFile {
+  documentId: string;
+  to: string;
+  stat: StatEntry;
+}
+
 /** What one plan item stands for on disk, found again by the path its change reports. */
 interface PlanSource {
-  /** The disk file the item came from. */
+  /** The disk file or folder the item came from. */
   diskPath?: string;
   documentId?: string;
+  /** Tracked files carried by a folder move, updated in the baseline once the folder move lands. */
+  carried?: CarriedFile[];
   /** The bytes a write sends, recorded in the baseline once it lands. */
   written?: { kind: "text" | "binary"; stat: StatEntry; hash: string };
   /** The tracked files a delete takes away. */
@@ -567,8 +636,51 @@ export async function pushSandboxToSpace(
   const scan = await scanAfterExec(
     lease,
     [...state.entries.values()].map((entry) => entry.path),
+    [...state.dirs.keys()],
     signal,
   );
+
+  // Detect folder moves and deletes by directory inode, using the same rule as files.
+  const departedDirByIno = new Map<string, string>();
+  const missingDirs: string[] = [];
+  for (const [prevPath, prevIno] of state.dirs) {
+    const curIno = scan.trackedDirs.get(prevPath) ?? null;
+    if (curIno === prevIno) continue;
+    if (curIno === null) missingDirs.push(prevPath);
+    if (prevIno && prevIno !== "0") departedDirByIno.set(prevIno, prevPath);
+  }
+  const allFolderMoves: FolderMove[] = [];
+  const movedDirFroms = new Set<string>();
+  for (const [curPath, curIno] of scan.allDirs) {
+    if (state.dirs.get(curPath) === curIno) continue;
+    const fromPath = departedDirByIno.get(curIno);
+    if (!fromPath) continue;
+    departedDirByIno.delete(curIno);
+    movedDirFroms.add(fromPath);
+    allFolderMoves.push({ from: fromPath, to: curPath, ino: curIno });
+  }
+  const carriedPath = (oldPath: string, excludeFrom?: string): string => {
+    let best: FolderMove | undefined;
+    for (const fm of allFolderMoves) {
+      if (fm.from === excludeFrom) continue;
+      if (oldPath.startsWith(`${fm.from}/`) && (!best || fm.from.length > best.from.length)) {
+        best = fm;
+      }
+    }
+    return best ? `${best.to}${oldPath.slice(best.from.length)}` : oldPath;
+  };
+  // Drop subfolder moves already carried to their final spot by an ancestor folder move,
+  // and order shallowest destination first so parent folders land before children inside them.
+  const effectiveFolderMoves = allFolderMoves
+    .filter((fm) => fm.to !== carriedPath(fm.from, fm.from))
+    .sort((a, b) => a.to.length - b.to.length || (a.to < b.to ? -1 : 1));
+  const rawDeletedDirs = missingDirs
+    .filter((dir) => !movedDirFroms.has(dir))
+    .sort((a, b) => a.length - b.length);
+  const deletedDirs: string[] = [];
+  for (const dir of rawDeletedDirs) {
+    if (!deletedDirs.some((parent) => dir.startsWith(`${parent}/`))) deletedDirs.push(dir);
+  }
 
   const missing: string[] = [];
   const modified: { path: string; stat: StatEntry; documentId: string }[] = [];
@@ -603,7 +715,7 @@ export async function pushSandboxToSpace(
     if (item.stat.ino !== state.entries.get(item.documentId)?.ino) addDeparted(item.documentId);
   }
 
-  const moves: PendingMove[] = [];
+  const rawMoves: PendingMove[] = [];
   const movedIds = new Set<string>();
   const created: { path: string; stat: StatEntry }[] = [];
   const displaced: string[] = [];
@@ -613,7 +725,7 @@ export async function pushSandboxToSpace(
     const entry = documentId && state.entries.get(documentId);
     if (documentId && entry) {
       movedIds.add(documentId);
-      moves.push({ from: entry.path, to: item.path, documentId, afterStat: item.stat });
+      rawMoves.push({ from: entry.path, to: item.path, documentId, afterStat: item.stat });
       continue;
     }
     created.push(item);
@@ -627,7 +739,7 @@ export async function pushSandboxToSpace(
       const arrived = arrivedId && state.entries.get(arrivedId);
       if (arrivedId && arrived) {
         movedIds.add(arrivedId);
-        moves.push({
+        rawMoves.push({
           from: arrived.path,
           to: item.path,
           documentId: arrivedId,
@@ -642,6 +754,67 @@ export async function pushSandboxToSpace(
       }
     }
     edited.push(item);
+  }
+
+  // Separate file moves carried by a folder move from independent file moves.
+  const carriedByFolder = new Map<string, CarriedFile[]>();
+  const ownerFolderMove = (oldPath: string): FolderMove | undefined => {
+    let best: FolderMove | undefined;
+    for (const fm of effectiveFolderMoves) {
+      if (oldPath.startsWith(`${fm.from}/`) && (!best || fm.from.length > best.from.length)) {
+        best = fm;
+      }
+    }
+    return best;
+  };
+  const recordCarried = (owner: FolderMove, file: CarriedFile) => {
+    const list = carriedByFolder.get(owner.from);
+    if (list) list.push(file);
+    else carriedByFolder.set(owner.from, [file]);
+  };
+  const moves: PendingMove[] = [];
+  for (const move of rawMoves) {
+    const carried = carriedPath(move.from);
+    if (carried !== move.from && move.to === carried) {
+      const owner = ownerFolderMove(move.from);
+      const entry = state.entries.get(move.documentId);
+      if (owner && entry) {
+        recordCarried(owner, { documentId: move.documentId, to: move.to, stat: move.afterStat });
+        if (move.afterStat.size !== entry.size || move.afterStat.mtimeNs !== entry.mtimeNs) {
+          edited.push({ path: move.to, stat: move.afterStat, documentId: move.documentId });
+        }
+        continue;
+      }
+    }
+    moves.push(move);
+  }
+
+  // An in-place edit inside a renamed folder that replaces the file's inode (e.g. `sed -i`)
+  // appears as a missing old path + untracked file at the carried path: treat it as an edit.
+  if (effectiveFolderMoves.length > 0 && created.length > 0) {
+    const createdByPath = new Map(created.map((item, idx) => [item.path, idx]));
+    const consumedCreated = new Set<number>();
+    for (const documentId of missing) {
+      if (movedIds.has(documentId)) continue;
+      const entry = state.entries.get(documentId);
+      if (!entry) continue;
+      const carried = carriedPath(entry.path);
+      if (carried === entry.path) continue;
+      const idx = createdByPath.get(carried);
+      if (idx === undefined) continue;
+      const owner = ownerFolderMove(entry.path);
+      const item = created[idx];
+      if (!owner || !item) continue;
+      movedIds.add(documentId);
+      consumedCreated.add(idx);
+      recordCarried(owner, { documentId, to: item.path, stat: item.stat });
+      edited.push({ path: item.path, stat: item.stat, documentId });
+    }
+    if (consumedCreated.size > 0) {
+      const remaining = created.filter((_, idx) => !consumedCreated.has(idx));
+      created.length = 0;
+      created.push(...remaining);
+    }
   }
 
   const deleted = [...missing, ...displaced].filter((documentId) => !movedIds.has(documentId));
@@ -659,8 +832,18 @@ export async function pushSandboxToSpace(
     })),
   ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
+  // Deleted files inside a deleted folder are covered by the one folder delete.
+  const deletedFileCount = deleted.filter(
+    (id) => !deletedDirs.some((dir) => pathOf(id).startsWith(`${dir}/`)),
+  ).length;
   // Enforce batch cap before reading/syncing (without touching sync state).
-  const totalChangedFiles = edited.length + created.length + moves.length + deleted.length;
+  const totalChangedFiles =
+    effectiveFolderMoves.length +
+    deletedDirs.length +
+    edited.length +
+    created.length +
+    moves.length +
+    deletedFileCount;
   const totalChangedBytes = toRead.reduce((sum, item) => sum + item.stat.size, 0);
   if (totalChangedFiles > MAX_CHANGED_FILES || totalChangedBytes > MAX_BATCH_BYTES) {
     const folder = largestTopLevelFolder(
@@ -678,7 +861,21 @@ export async function pushSandboxToSpace(
     MAX_BATCH_BYTES,
     signal,
   );
-  const departingIds = new Set([...deleted, ...moves.map((move) => move.documentId)]);
+
+  const sampleDocForDir = (dir: string): FolderLookup["sampleDoc"] => {
+    const prefix = `${dir}/`;
+    const dirDepth = dir.split("/").length;
+    for (const [id, entry] of state.entries) {
+      if (entry.path.startsWith(prefix)) {
+        return { id, depthDiff: entry.path.split("/").length - dirDepth };
+      }
+    }
+    return undefined;
+  };
+  const folderLookups: FolderLookup[] = [
+    ...effectiveFolderMoves.map((fm) => ({ path: fm.from, sampleDoc: sampleDocForDir(fm.from) })),
+    ...deletedDirs.map((dir) => ({ path: dir, sampleDoc: sampleDocForDir(dir) })),
+  ];
   const tree = await readPlaces(
     call,
     [
@@ -688,8 +885,7 @@ export async function pushSandboxToSpace(
         ...deleted,
       ]),
     ],
-    scan.missingDirs,
-    departingIds,
+    folderLookups,
   );
   // Without the tree, a tracked file would read as new and a deleted one as gone: sync nothing.
   if (!tree)
@@ -698,7 +894,7 @@ export async function pushSandboxToSpace(
       stderrAppend:
         "Skipped syncing: the Space couldn't be read. The sandbox's changes stay on disk and sync after the next command.",
     };
-  const { places, emptiedDirs } = tree;
+  const { places, folderPlaces } = tree;
 
   // A plan names Space addresses, which can differ from the disk path the item came from.
   const sources = new Map<string, PlanSource>();
@@ -711,8 +907,28 @@ export async function pushSandboxToSpace(
   const preFailed: BashFileChange[] = [];
   const binaryWrites: FlushBinaryWrite[] = [];
 
-  /** A restore's pinned source path, shown to the model as the address the file had. */
-  const trashedFrom = new Map<string, string>();
+  /** Maps pinned move sources to human-readable paths for the receipt. */
+  const displayFrom = new Map<string, string>();
+  /** Space prefixes already moved by folder moves earlier in this flush. */
+  const movedSpacePrefixes: { from: string; to: string }[] = [];
+
+  for (const fm of effectiveFolderMoves) {
+    const fPlace = folderPlaces.get(fm.from);
+    if (!fPlace) continue;
+    const currentFrom =
+      fPlace.uri !== undefined
+        ? pinLeaf(rebasePath(fPlace.uri, movedSpacePrefixes), fPlace.id)
+        : fPlace.pinned;
+    // Target has no trailing slash so tree-commands renames/places the folder rather than nesting it
+    // inside an existing folder of the target name during a swap.
+    steps.push({ op: "mv", from: currentFrom, to: fm.to });
+    displayFrom.set(currentFrom, `${fPlace.uri ?? fm.to}/`);
+    source(fm.to, {
+      diskPath: fm.to,
+      carried: carriedByFolder.get(fm.from) ?? [],
+    });
+    movedSpacePrefixes.push({ from: fPlace.uri ?? fm.from, to: fm.to });
+  }
 
   const queueBinaryWrite = (
     relPath: string,
@@ -761,11 +977,14 @@ export async function pushSandboxToSpace(
     if (existing && documentId && place) {
       // A file Flow already tracks keeps its stored kind and is written by id, wherever the node
       // is now. Moving it (to its new path, or back where it was) restores it from Trash.
+      const rebasedUri =
+        place.uri !== undefined ? rebasePath(place.uri, movedSpacePrefixes) : undefined;
       const mismatch = existing.kind === "text" && textEncodingOf(bytes) !== "utf-8";
-      const to = move || place.uri === undefined ? relPath : undefined;
+      const to = move || rebasedUri === undefined ? relPath : undefined;
       if (to !== undefined && !mismatch) {
-        steps.push({ op: "mv", from: place.uri ?? place.pinned, to });
-        if (place.uri === undefined) trashedFrom.set(place.pinned, relPath);
+        const from = rebasedUri !== undefined ? pinLeaf(rebasedUri, documentId) : place.pinned;
+        steps.push({ op: "mv", from, to });
+        displayFrom.set(from, place.uri ?? relPath);
         source(to, { diskPath: relPath, documentId });
       }
       if (hash === existing.hash) {
@@ -787,12 +1006,12 @@ export async function pushSandboxToSpace(
           stat,
           hash,
           change,
-          { documentId, address: to ?? (place.uri as string) },
+          { documentId, address: to ?? (rebasedUri as string) },
         );
         continue;
       }
       if (!mismatch) {
-        const path = to ?? (place.uri as string);
+        const path = to ?? (rebasedUri as string);
         const base = baseOf(existing);
         if (base) bases.set(documentId, base);
         source(path, { diskPath: relPath, documentId, written: { kind: "text", stat, hash } });
@@ -801,9 +1020,9 @@ export async function pushSandboxToSpace(
       }
       // Binary bytes replace a text or prose document: it goes to Trash, and the bytes arrive as
       // a new file at its name.
-      if (place.uri !== undefined) {
-        steps.push({ op: "rm", path: place.uri });
-        source(place.uri, { deletes: [documentId] });
+      if (rebasedUri !== undefined) {
+        steps.push({ op: "rm", path: rebasedUri });
+        source(rebasedUri, { deletes: [documentId] });
       }
     }
 
@@ -828,22 +1047,29 @@ export async function pushSandboxToSpace(
 
   const deletedIds = new Set(deleted);
   const deletes: string[] = [];
-  for (const dir of emptiedDirs) {
-    const ids = [...deletedIds].filter((id) => places.get(id)?.uri?.startsWith(`${dir}/`));
-    for (const id of ids) deletedIds.delete(id);
-    source(`${dir}/`, { deletes: ids });
-    deletes.push(`${dir}/`);
-  }
   /** Files deleted on disk whose node is already gone from the Space: nothing to send. */
   const alreadyGone: string[] = [];
+  for (const dir of deletedDirs) {
+    const ids = [...deletedIds].filter((id) => pathOf(id).startsWith(`${dir}/`));
+    for (const id of ids) deletedIds.delete(id);
+    const fPlace = folderPlaces.get(dir);
+    if (!fPlace?.uri) {
+      alreadyGone.push(...ids);
+      continue;
+    }
+    const target = `${rebasePath(fPlace.uri, movedSpacePrefixes)}/`;
+    source(target, { deletes: ids });
+    deletes.push(target);
+  }
   for (const id of deletedIds) {
     const uri = places.get(id)?.uri;
     if (uri === undefined) {
       alreadyGone.push(id);
       continue;
     }
-    source(uri, { deletes: [id] });
-    deletes.push(uri);
+    const target = rebasePath(uri, movedSpacePrefixes);
+    source(target, { deletes: [id] });
+    deletes.push(target);
   }
   const plan: FlowPlan = { steps, writes: textWrites, deletes };
 
@@ -881,8 +1107,17 @@ export async function pushSandboxToSpace(
     if (item.change.failed) continue;
     const from = sources.get(item.sourcePath ?? item.change.path);
     if (!from) continue;
-    const { diskPath, documentId, written, deletes: gone } = from;
+    const { diskPath, documentId, carried, written, deletes: gone } = from;
     if (item.change.change === "moved") {
+      if (carried) {
+        for (const file of carried) {
+          const entry = state.entries.get(file.documentId);
+          if (entry) {
+            entry.path = file.to;
+            Object.assign(entry, file.stat);
+          }
+        }
+      }
       const entry = documentId && state.entries.get(documentId);
       if (entry && diskPath) entry.path = diskPath;
     } else if (item.change.change === "copied") {
@@ -915,11 +1150,12 @@ export async function pushSandboxToSpace(
       });
     }
   }
+  updateTrackedDirs(state, scan.allDirs);
 
   const evidence = mergedEvidence(landed, bases);
   return {
     files: landed.map(({ change }) => {
-      const from = "from" in change && change.from ? trashedFrom.get(change.from) : undefined;
+      const from = "from" in change && change.from ? displayFrom.get(change.from) : undefined;
       return from ? { ...change, from } : change;
     }),
     ...(evidence ? { evidence } : {}),

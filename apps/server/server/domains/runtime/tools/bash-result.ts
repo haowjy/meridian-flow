@@ -16,19 +16,35 @@ const VERBS: Record<BashFileChange["change"], string> = {
   folder: "Created folder",
 };
 
+function formatItems(done: readonly BashFileChange[]): string {
+  return done
+    .map((file) => {
+      const named = file.from ? `${file.from} → ${file.path}` : file.path;
+      const meta = [file.edit, file.destination].filter(Boolean).join(", ");
+      return meta ? `${named} (${meta})` : named;
+    })
+    .join(", ");
+}
+
 function receipt(files: readonly BashFileChange[]): string[] {
   const lines: string[] = [];
   for (const change of Object.keys(VERBS) as BashFileChange["change"][]) {
     const done = files.filter((file) => file.change === change && !file.failed);
     if (done.length === 0) continue;
-    const items = done.map((file) => {
-      const named = file.from ? `${file.from} → ${file.path}` : file.path;
-      const meta = [file.edit, file.destination].filter(Boolean).join(", ");
-      return meta ? `${named} (${meta})` : named;
-    });
-    const noun =
-      change === "folder" ? "" : done.length === 1 ? " 1 file:" : ` ${done.length} files:`;
-    lines.push(`${VERBS[change]}${noun} ${items.join(", ")}.`);
+    if (change === "folder") {
+      lines.push(`${VERBS[change]} ${formatItems(done)}.`);
+      continue;
+    }
+    const folders = done.filter((file) => file.path.endsWith("/"));
+    const regular = done.filter((file) => !file.path.endsWith("/"));
+    if (folders.length > 0) {
+      const noun = folders.length === 1 ? " folder" : ` ${folders.length} folders:`;
+      lines.push(`${VERBS[change]}${noun} ${formatItems(folders)}.`);
+    }
+    if (regular.length > 0) {
+      const noun = regular.length === 1 ? " 1 file:" : ` ${regular.length} files:`;
+      lines.push(`${VERBS[change]}${noun} ${formatItems(regular)}.`);
+    }
   }
   const failed = files.filter((file) => file.failed);
   if (failed.length > 0)

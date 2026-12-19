@@ -77,10 +77,11 @@ vi.mock("./document-tools.js", () => ({
         "path" in command.from &&
         typeof command.from.path === "string"
       ) {
-        const existing = mockTextFiles.get(command.from.path);
+        const fromPath = pathOfWrite(command.from.path);
+        const existing = mockTextFiles.get(fromPath);
         if (existing) {
-          landedId = existing.id ?? `doc:${command.from.path}`;
-          mockTextFiles.delete(command.from.path);
+          landedId = existing.id ?? `doc:${fromPath}`;
+          mockTextFiles.delete(fromPath);
           mockTextFiles.set(command.path, {
             text: existing.text,
             updatedAt: now,

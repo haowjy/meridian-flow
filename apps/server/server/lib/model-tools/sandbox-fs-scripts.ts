@@ -21,7 +21,10 @@ export type TrackedScanResult =
 export interface AfterExecScan {
   tracked: Map<string, TrackedScanResult>;
   untracked: { path: string; stat: StatEntry }[];
-  missingDirs: string[];
+  /** Tracked directory path -> current disk inode, or null when missing / not a directory. */
+  trackedDirs: Map<string, string | null>;
+  /** Every existing non-ignored directory on disk (plus existing tracked dirs) -> disk inode. */
+  allDirs: Map<string, string>;
 }
 
 export type BulkReadResult =
@@ -64,6 +67,21 @@ const place = (from, rel) => {
   fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
   fs.renameSync(from, abs(rel));
 };
+const statDirs = (paths) => {
+  const seen = new Set();
+  const out = {};
+  for (const rel of paths) {
+    const parts = rel.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join("/");
+      if (seen.has(dir)) continue;
+      seen.add(dir);
+      const st = lst(abs(dir));
+      if (st && st.isDirectory()) out[dir] = st.ino.toString();
+    }
+  }
+  return out;
+};
 fs.mkdirSync(root, { recursive: true });
 `;
 
@@ -74,10 +92,11 @@ fs.mkdirSync(root, { recursive: true });
  * `evictChats`. Nothing changed on disk since its baseline, and nothing untracked, is unlinked,
  * renamed over or planned to be extracted over: a move or extract whose target meets such a path
  * (the same path, inside it, or above it) is dropped, and a dropped move's source stays put, so
- * chains settle. Moves go through `.pull-tmp/` so a swap lands, with a journal that the next run
- * uses to put back a plan that was cut off. Answers `{ removed, at }`: `removed` lists paths gone
- * from disk; `at[id]` is where a tracked file now is or where an extract may land, `false` when
- * it is left alone (changed on disk) or blocked.
+ * chains settle. Whole-folder moves collapse to one directory rename; acyclic moves apply directly
+ * in topological order, while only cycles (swaps/rotations) go through `.pull-tmp/` with a journal
+ * so a cut-off plan recovers. Answers `{ removed, at, dirInos }`: `removed` lists paths gone from
+ * disk; `at[id]` is where a tracked file now is or where an extract may land, `false` when it is
+ * left alone (changed on disk) or blocked; `dirInos` maps ancestor directories to their disk inodes.
  */
 const PULL_PLAN_SCRIPT = `${PULL_SCRIPT_PRELUDE}
 const req = JSON.parse(fs.readFileSync(0, "utf8"));
@@ -89,11 +108,13 @@ if (req.fresh) {
 } else {
   let cut = [];
   try { cut = JSON.parse(fs.readFileSync(journal, "utf8")); } catch {}
-  for (const m of cut) {
+  for (const m of [...cut].sort((a, b) => b.to.length - a.to.length)) {
     const st = lst(abs(m.to));
     if (st && st.ino.toString() === m.ino && !lst(m.tmp)) fs.renameSync(abs(m.to), m.tmp);
   }
-  for (const m of cut) if (lst(m.tmp) && !lst(abs(m.from))) place(m.tmp, m.from);
+  for (const m of [...cut].sort((a, b) => a.from.length - b.from.length)) {
+    if (lst(m.tmp) && !lst(abs(m.from))) place(m.tmp, m.from);
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
@@ -110,9 +131,16 @@ for (const e of req.removed) {
 }
 let moves = [];
 for (const t of req.tracked) {
-  if (!same(lst(abs(t.path)), t)) { at[t.id] = false; reserved.add(t.path); continue; }
-  at[t.id] = t.path;
-  if (t.to !== t.path) { moves.push(t); leaving.add(t.path); }
+  const cur = lst(abs(t.path));
+  if (same(cur, t)) {
+    at[t.id] = t.path;
+    if (t.to !== t.path) { moves.push(t); leaving.add(t.path); }
+  } else if (!cur && t.to !== t.path && same(lst(abs(t.to)), t)) {
+    at[t.id] = t.to;
+  } else {
+    at[t.id] = false;
+    reserved.add(t.path);
+  }
 }
 const meets = (a, b) => a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
 const holdsStaying = (full, rel) => {
@@ -147,13 +175,102 @@ for (const x of req.extracts) at[x.id] = blocked(x.path) ? false : x.path;
 
 for (const rel of unlink) { fs.unlinkSync(abs(rel)); removed.push(rel); }
 if (moves.length > 0) {
-  fs.mkdirSync(tmp, { recursive: true });
-  const staged = moves.map((m, i) => ({ from: m.path, to: m.to, tmp: path.join(tmp, "m" + i), ino: m.ino }));
-  fs.writeFileSync(journal, JSON.stringify(staged));
-  for (const s of staged) fs.renameSync(abs(s.from), s.tmp);
-  for (const s of staged) place(s.tmp, s.to);
-  fs.rmSync(tmp, { recursive: true, force: true });
-  for (const m of moves) at[m.id] = m.to;
+  const moveByFrom = new Map(moves.map((m) => [m.path, m]));
+  const candidatePairs = new Map();
+  for (const m of moves) {
+    const p = m.path.split("/");
+    const q = m.to.split("/");
+    while (p.length > 1 && q.length > 1 && p[p.length - 1] === q[q.length - 1]) {
+      p.pop();
+      q.pop();
+      const src = p.join("/");
+      const dst = q.join("/");
+      if (src !== dst && !meets(src, dst)) candidatePairs.set(src + "\\0" + dst, [src, dst]);
+    }
+  }
+  const dirCanMove = (src, dst) => {
+    const st = lst(abs(src));
+    if (!st || !st.isDirectory()) return null;
+    if (occupied(dst)) return null;
+    const covered = [];
+    const check = (full, rel) => {
+      for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+        const childRel = rel + "/" + entry.name;
+        const childFull = path.join(full, entry.name);
+        if (entry.isSymbolicLink()) return false;
+        if (entry.isDirectory()) {
+          if (!check(childFull, childRel)) return false;
+        } else {
+          const m = moveByFrom.get(childRel);
+          if (!m || m.to !== dst + childRel.slice(src.length)) return false;
+          covered.push(m);
+        }
+      }
+      return true;
+    };
+    if (!check(abs(src), src) || covered.length === 0) return null;
+    return { ino: st.ino.toString(), covered };
+  };
+  const dirOps = [];
+  const coveredMoves = new Set();
+  const usedDstDirs = new Set();
+  for (const [src, dst] of [...candidatePairs.values()].sort((a, b) => a[0].length - b[0].length)) {
+    if (dirOps.some((d) => src === d.from || src.startsWith(d.from + "/"))) continue;
+    if (usedDstDirs.has(dst)) continue;
+    const res = dirCanMove(src, dst);
+    if (!res) continue;
+    dirOps.push({ kind: "dir", from: src, to: dst, ino: res.ino, moves: res.covered });
+    usedDstDirs.add(dst);
+    for (const m of res.covered) coveredMoves.add(m);
+  }
+  const ops = [
+    ...dirOps,
+    ...moves
+      .filter((m) => !coveredMoves.has(m))
+      .map((m) => ({ kind: "file", from: m.path, to: m.to, ino: m.ino, moves: [m] })),
+  ];
+  const n = ops.length;
+  const deps = Array.from({ length: n }, () => []);
+  const inDeg = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const bi = ops[i], aj = ops[j];
+      if (meets(aj.to, bi.from) || (bi.kind === "dir" && aj.to.startsWith(bi.to + "/"))) {
+        deps[i].push(j);
+        inDeg[j] += 1;
+      }
+    }
+  }
+  const queue = [];
+  for (let i = 0; i < n; i++) if (inDeg[i] === 0) queue.push(i);
+  const direct = [];
+  const done = new Array(n).fill(false);
+  while (queue.length > 0) {
+    const i = queue.shift();
+    done[i] = true;
+    direct.push(ops[i]);
+    for (const j of deps[i]) {
+      inDeg[j] -= 1;
+      if (inDeg[j] === 0) queue.push(j);
+    }
+  }
+  for (const op of direct) place(abs(op.from), op.to);
+  const cyclic = ops.filter((_, i) => !done[i]).sort((a, b) => a.to.length - b.to.length);
+  if (cyclic.length > 0) {
+    fs.mkdirSync(tmp, { recursive: true });
+    const staged = cyclic.map((op, i) => ({
+      from: op.from,
+      to: op.to,
+      tmp: path.join(tmp, "m" + i),
+      ino: op.ino,
+    }));
+    fs.writeFileSync(journal, JSON.stringify(staged));
+    for (const s of staged) fs.renameSync(abs(s.from), s.tmp);
+    for (const s of staged) place(s.tmp, s.to);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  for (const op of ops) for (const m of op.moves) at[m.id] = m.to;
 }
 
 const workspacesDir = path.join(root, "..", "..");
@@ -161,7 +278,8 @@ for (const chatId of req.evictChats || []) {
   if (!chatId || chatId.includes("/") || chatId === "." || chatId === "..") continue;
   try { fs.rmSync(path.join(workspacesDir, chatId), { recursive: true, force: true }); } catch {}
 }
-process.stdout.write(JSON.stringify({ removed, at }));
+const dirInos = statDirs(Object.values(at).filter((p) => typeof p === "string"));
+process.stdout.write(JSON.stringify({ removed, at, dirInos }));
 `.trim();
 
 /**
@@ -169,7 +287,7 @@ process.stdout.write(JSON.stringify({ removed, at }));
  * `.pull-tmp/x`, then renames each file into `space/`, so a cut-off exec never leaves a partial file
  * there. A file goes in only if its target still holds what the plan saw (`expect`: the tracked
  * file's stamp, or nothing), so a write since the plan, such as a detached task's, stays. Answers
- * `{ [path]: [size, mtimeNs, ino] | null }`, null when the file wasn't placed.
+ * `{ placed: { [path]: [size, mtimeNs, ino] | null }, dirInos }`.
  */
 const PULL_APPLY_SCRIPT = `${PULL_SCRIPT_PRELUDE}
 const cp = require("node:child_process");
@@ -198,14 +316,16 @@ for (const f of meta.files) {
   } catch {}
 }
 fs.rmSync(x, { recursive: true, force: true });
-process.stdout.write(JSON.stringify(out));
+const dirInos = statDirs(Object.keys(out).filter((p) => out[p] !== null));
+process.stdout.write(JSON.stringify({ placed: out, dirInos }));
 `.trim();
 
 /**
- * Post-exec scan inside `space/` against tracked keys passed as a JSON array on stdin:
- * 1. Explicitly `lstat`s every tracked path, even inside ignored folders or `.flowignore`.
- * 2. Walks `space/`, skipping ignored directories/patterns ONLY for untracked paths.
- * Outputs `{ tracked: Record<string, null | "other" | [size, mtimeNs, ino]>, untracked: [rel, size, mtimeNs, ino][], missingDirs: string[] }`.
+ * Post-exec scan inside `space/` against `{ files, dirs }` passed as JSON on stdin:
+ * 1. Explicitly `lstat`s every tracked file and tracked directory, even inside ignored folders or `.flowignore`.
+ * 2. Walks `space/`, skipping ignored directories/patterns ONLY for untracked paths, recording
+ *    every visited directory's inode as well as every untracked file.
+ * Outputs `{ tracked, untracked, trackedDirs, dirs }`.
  */
 const AFTER_EXEC_SCAN_SCRIPT = `
 const fs = require("node:fs");
@@ -233,7 +353,9 @@ function loadFlowIgnore(root) {
   return rules;
 }
 const root = process.cwd();
-const trackedKeys = JSON.parse(fs.readFileSync(0, "utf8") || "[]");
+const req = JSON.parse(fs.readFileSync(0, "utf8") || '{"files":[],"dirs":[]}');
+const trackedKeys = req.files || [];
+const trackedDirKeys = req.dirs || [];
 const trackedSet = new Set(trackedKeys);
 const tracked = {};
 for (const rel of trackedKeys) {
@@ -252,18 +374,20 @@ for (const rel of trackedKeys) {
     }
   }
 }
-
-const missingDirs = [];
-const trackedDirs = new Set();
-for (const rel of trackedKeys) {
-  const parts = rel.split("/");
-  for (let i = 1; i < parts.length; i++) trackedDirs.add(parts.slice(0, i).join("/"));
-}
-for (const dir of trackedDirs) {
+const trackedDirs = {};
+const dirs = {};
+for (const dir of trackedDirKeys) {
   try {
-    if (!fs.lstatSync(path.join(root, dir)).isDirectory()) missingDirs.push(dir);
-  } catch (err) {
-    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) missingDirs.push(dir);
+    const st = fs.lstatSync(path.join(root, dir), { bigint: true });
+    if (st.isDirectory()) {
+      const ino = st.ino.toString();
+      trackedDirs[dir] = ino;
+      dirs[dir] = ino;
+    } else {
+      trackedDirs[dir] = null;
+    }
+  } catch {
+    trackedDirs[dir] = null;
   }
 }
 const rules = loadFlowIgnore(root);
@@ -290,6 +414,10 @@ function walk(dir, prefix) {
     const isDir = entry.isDirectory();
     if (isIgnored(rel, name, isDir)) continue;
     if (isDir) {
+      try {
+        const st = fs.lstatSync(full, { bigint: true });
+        if (st.isDirectory()) dirs[rel] = st.ino.toString();
+      } catch {}
       walk(full, rel);
     } else if (entry.isFile() && !trackedSet.has(rel)) {
       try {
@@ -300,7 +428,7 @@ function walk(dir, prefix) {
   }
 }
 walk(root, "");
-process.stdout.write(JSON.stringify({ tracked, untracked, missingDirs }));
+process.stdout.write(JSON.stringify({ tracked, untracked, trackedDirs, dirs }));
 `.trim();
 
 /**
@@ -385,23 +513,34 @@ export async function planPull(
   lease: ChatLease,
   plan: PullPlan,
   signal?: AbortSignal,
-): Promise<{ removed: string[]; at: Record<string, string | false> }> {
+): Promise<{
+  removed: string[];
+  at: Record<string, string | false>;
+  dirInos: Record<string, string>;
+}> {
   const raw = await execNodeScript(lease, PULL_PLAN_SCRIPT, {
     cd: false,
     args: [lease.cwd],
     stdin: JSON.stringify(plan),
     signal,
   });
-  return JSON.parse(raw) as { removed: string[]; at: Record<string, string | false> };
+  return JSON.parse(raw) as {
+    removed: string[];
+    at: Record<string, string | false>;
+    dirInos: Record<string, string>;
+  };
 }
 
-/** Places pulled files; answers each one's disk stamp, or null where it wasn't placed. */
+/** Places pulled files; answers each one's disk stamp (or null) and parent directory inodes. */
 export async function applyPull(
   lease: ChatLease,
   files: readonly { path: string; expect?: StampedPath }[],
   archive: { gzip: boolean; bytes: Uint8Array },
   signal?: AbortSignal,
-): Promise<Record<string, [number, string, string] | null>> {
+): Promise<{
+  placed: Record<string, [number, string, string] | null>;
+  dirInos: Record<string, string>;
+}> {
   const raw = await execNodeScript(lease, PULL_APPLY_SCRIPT, {
     cd: false,
     args: [lease.cwd],
@@ -409,22 +548,29 @@ export async function applyPull(
     timeoutSeconds: 60,
     signal,
   });
-  return JSON.parse(raw) as Record<string, [number, string, string] | null>;
+  return JSON.parse(raw) as {
+    placed: Record<string, [number, string, string] | null>;
+    dirInos: Record<string, string>;
+  };
 }
 
 export async function scanAfterExec(
   lease: ChatLease,
   trackedKeys: readonly string[],
+  trackedDirs: readonly string[],
   signal?: AbortSignal,
 ): Promise<AfterExecScan> {
   const stdout = await execNodeScript(lease, AFTER_EXEC_SCAN_SCRIPT, {
-    stdin: JSON.stringify(trackedKeys),
+    stdin: JSON.stringify({ files: trackedKeys, dirs: trackedDirs }),
     signal,
   });
-  const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[],"missingDirs":[]}') as {
+  const parsed = JSON.parse(
+    stdout || '{"tracked":{},"untracked":[],"trackedDirs":{},"dirs":{}}',
+  ) as {
     tracked: Record<string, null | "other" | [number, string, string]>;
     untracked: [string, number, string, string][];
-    missingDirs: string[];
+    trackedDirs: Record<string, string | null>;
+    dirs: Record<string, string>;
   };
   const tracked = new Map<string, TrackedScanResult>();
   for (const [rel, value] of Object.entries(parsed.tracked)) {
@@ -443,7 +589,12 @@ export async function scanAfterExec(
     path,
     stat: { size, mtimeNs, ino },
   }));
-  return { tracked, untracked, missingDirs: parsed.missingDirs };
+  return {
+    tracked,
+    untracked,
+    trackedDirs: new Map(Object.entries(parsed.trackedDirs)),
+    allDirs: new Map(Object.entries(parsed.dirs)),
+  };
 }
 
 export async function bulkReadSandboxFiles(
