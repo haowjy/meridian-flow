@@ -39,7 +39,7 @@ export function createInMemoryUserRepository(): UserRepository {
         updatedAt: timestamp,
       };
       rowsByExternalId.set(input.externalId, row);
-      return { id: row.id, writingPackGivenAt: null };
+      return { id: row.id, writingPackGivenAt: null, created: !existing };
     },
   };
 }

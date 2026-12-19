@@ -407,6 +407,7 @@ function PreferencesSection({ presentation = "desktop" }: { presentation?: Secti
 
         <PreferenceError preference={language} />
         <StatsForNerdsRow />
+        <ProductTelemetryRow />
       </section>
       <section
         className="mt-4 space-y-4 rounded-lg border border-border-subtle p-4"
@@ -458,6 +459,35 @@ function StatsForNerdsRow() {
           onCheckedChange={preference.change}
           aria-busy={preference.pending || undefined}
           aria-label={t`Reply details`}
+        />
+      </div>
+      <PreferenceError preference={preference} />
+    </div>
+  );
+}
+
+function ProductTelemetryRow() {
+  const preference = useSharedAccountSettings().preference("telemetryEnabled");
+  const enabled = preference.value;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-6">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-foreground">
+            <Trans>Product telemetry</Trans>
+          </div>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            <Trans>
+              Share basic usage and performance data to help improve Meridian Flow. Never includes
+              your writing.
+            </Trans>
+          </p>
+        </div>
+        <Switch
+          checked={enabled}
+          onCheckedChange={preference.change}
+          aria-busy={preference.pending || undefined}
+          aria-label={t`Product telemetry`}
         />
       </div>
       <PreferenceError preference={preference} />

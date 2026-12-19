@@ -11,6 +11,7 @@ import {
   isTerminalTurnStatus,
   type OrchestratorEvent,
   type ProviderErrorResponse,
+  type ThreadKind,
   type Turn,
 } from "@meridian/contracts/threads";
 import {
@@ -135,6 +136,16 @@ function compactionFailureForFinalizer(cause: Extract<TerminalCause, { kind: "fa
   };
 }
 
+export type GenerationCompletedEvent = {
+  userId: string;
+  threadKind: ThreadKind;
+  outcome: "succeeded" | "cancelled" | "failed";
+  model: string | null;
+  provider: string | null;
+  responseCount: number;
+  costMillicredits: number;
+};
+
 export async function finalizeExecution(
   deps: {
     repos: Pick<
@@ -153,6 +164,7 @@ export async function finalizeExecution(
     eventWriter: LiveEventWriter;
     toolRegistry?: Pick<ToolRegistry, "getRegistration">;
     recoverCommands(threadId: ThreadId, turn: Turn): Promise<void>;
+    onGenerationCompleted?(event: GenerationCompletedEvent): void;
   },
   input: {
     threadId: ThreadId;
@@ -164,10 +176,15 @@ export async function finalizeExecution(
   },
 ): Promise<FinalizedExecution> {
   let report: SavedExecutionReport | null = null;
+  const telemetry: {
+    settled: { userId: string; threadKind: ThreadKind; cause: TerminalCause } | null;
+    generation: GenerationCompletedEvent | null;
+  } = { settled: null, generation: null };
   const persisted = await persistAndAppendEvents(
     deps,
     input.threadId,
     async () => {
+      telemetry.settled = null;
       const turn = await deps.repos.turns.findById(input.turnId);
       if (
         !turn ||
@@ -226,6 +243,12 @@ export async function finalizeExecution(
               reason: input.leaseCancelRequested ? "cancelled" : "thread_unavailable",
             }
           : input.cause;
+      if (turn.role === "assistant" && thread)
+        telemetry.settled = {
+          userId: thread.userId,
+          threadKind: thread.kind,
+          cause: effectiveCause,
+        };
       const completedAt = toIsoString(new Date());
       const error = effectiveCause.kind === "failed" ? turnFailedCopy(turn) : null;
       const updated: Turn = {
@@ -308,6 +331,35 @@ export async function finalizeExecution(
     },
     {
       async afterEvents(turn) {
+        telemetry.generation = null;
+        let turnResponses: Awaited<ReturnType<typeof deps.repos.modelResponses.listByTurn>> | null =
+          null;
+        const ended = telemetry.settled;
+        if (ended && deps.onGenerationCompleted) {
+          turnResponses = await deps.repos.modelResponses.listByTurn(turn.id);
+          const turnCost = turnResponses.reduce(
+            (sum, row) => sum + BigInt(row.millicredits ?? "0"),
+            0n,
+          );
+          const lastResponse = turnResponses.at(-1);
+          telemetry.generation = {
+            userId: ended.userId,
+            threadKind: ended.threadKind,
+            outcome:
+              ended.cause.kind === "success" || ended.cause.kind === "asked"
+                ? "succeeded"
+                : ended.cause.kind === "cancelled"
+                  ? "cancelled"
+                  : "failed",
+            model: lastResponse?.model ?? null,
+            provider: lastResponse?.provider ?? null,
+            responseCount: turnResponses.length,
+            costMillicredits:
+              turnCost > BigInt(Number.MAX_SAFE_INTEGER)
+                ? Number.MAX_SAFE_INTEGER
+                : Number(turnCost),
+          };
+        }
         const admitted = await deps.repos.executionReports.findByTurn(input.threadId, input.turnId);
         if (!admitted || (turn.role === "compaction" && admitted.outcome !== null)) return;
         if (admitted.outcome !== null) {
@@ -321,7 +373,7 @@ export async function finalizeExecution(
             : input.cause.kind === "cancelled"
               ? "cancelled"
               : "failed";
-        const responses = await deps.repos.modelResponses.listByTurn(turn.id);
+        const responses = turnResponses ?? (await deps.repos.modelResponses.listByTurn(turn.id));
         const content = await resolveReportContent(
           {
             turnId: turn.id,
@@ -367,5 +419,13 @@ export async function finalizeExecution(
       },
     },
   );
+  // Sent once the finalize has committed, so a rolled-back or retried attempt never counts.
+  if (telemetry.generation) {
+    try {
+      deps.onGenerationCompleted?.(telemetry.generation);
+    } catch {
+      // Telemetry is best-effort and never fails execution finalization.
+    }
+  }
   return { turn: persisted.result, events: persisted.events, report };
 }

@@ -1,3 +1,5 @@
+import type { ParagraphOrigin } from "@meridian/contracts/telemetry";
+
 export type CheckBand = "low" | "moderate" | "high"; // <50% | 50-79% | 80%+
 
 export type FlaggedSpan = {
@@ -97,6 +99,8 @@ export type DocumentCheckInput = {
   editedBlockId: string | null; // block the caret last changed, scored first after debounce
   /** Block at the top of the editor's scroll viewport; queried only when picking the next job. */
   viewportStartBlockId?: () => string | null;
+  /** Cheap direct read of a block's authorship origin for MELD telemetry. */
+  originOf?: (blockId: string) => { origin: ParagraphOrigin; model?: string };
 };
 
 /** The on-screen document editor's hold on the one scheduler; see `seats.ts`. */

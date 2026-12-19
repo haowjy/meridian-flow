@@ -1,41 +1,14 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { UserId } from "@meridian/contracts/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createInMemoryEventSink } from "../../domains/observability/index.js";
 import { createInMemoryUserRepository } from "../../domains/projects/index.js";
+import { createToolRegistry } from "../../domains/runtime/index.js";
 import { provisionAuthenticatedUser, type ResolvedExternalUser } from "../auth.js";
-import {
-  createFlowMcpServer,
-  type FlowMcpServerDeps,
-  formatMcpChatHandle,
-  spaceShortId,
-} from "./flow-mcp-server.js";
-
-describe("spaceShortId and formatMcpChatHandle", () => {
-  it("uses a 4-char lowercase hex prefix when unique", () => {
-    const id = "A3F2-1234-4000-8000-000000000001";
-    expect(spaceShortId(id, [id])).toBe("a3f2");
-    expect(formatMcpChatHandle(id, "c14", [id])).toBe("a3f2:c14");
-    expect(formatMcpChatHandle(id, "c14", [id, "9d01-0000-4000-8000-000000000002"])).toBe(
-      "a3f2:c14",
-    );
-  });
-
-  it("extends the prefix to the shortest unique length on collision", () => {
-    const a = "a3f21000-0000-4000-8000-000000000001";
-    const b = "a3f29000-0000-4000-8000-000000000002";
-    expect(spaceShortId(a, [a, b])).toBe("a3f21");
-    expect(spaceShortId(b, [a, b])).toBe("a3f29");
-    expect(formatMcpChatHandle(a, "c1", [a, b])).toBe("a3f21:c1");
-    expect(formatMcpChatHandle(b, "c1", [a, b])).toBe("a3f29:c1");
-
-    const c = "a3f210a0-0000-4000-8000-000000000003";
-    expect(formatMcpChatHandle(a, "c2", [a, b, c])).toBe("a3f2100:c2");
-    expect(formatMcpChatHandle(c, "c2", [a, b, c])).toBe("a3f210a:c2");
-  });
-});
+import { createFlowMcpServer, type FlowMcpServerDeps } from "./flow-mcp-server.js";
 
 describe("WorkOS first-connect MCP provisioning", () => {
   const issuerUrl = "https://auth.example.test";
@@ -125,22 +98,29 @@ describe("WorkOS first-connect MCP provisioning", () => {
         }),
       resolveWorkOsUser: options.resolveWorkOsUser,
       projects: {} as FlowMcpServerDeps["projects"],
+      spaceSlugs: {} as FlowMcpServerDeps["spaceSlugs"],
       workRepo: {} as FlowMcpServerDeps["workRepo"],
       threadRepos: {} as FlowMcpServerDeps["threadRepos"],
       blocks: {} as FlowMcpServerDeps["blocks"],
       documentEvidence: {} as FlowMcpServerDeps["documentEvidence"],
       workContext: {} as FlowMcpServerDeps["workContext"],
-      notices: {} as FlowMcpServerDeps["notices"],
       agentRevisions: {} as FlowMcpServerDeps["agentRevisions"],
       agentCatalog: {} as FlowMcpServerDeps["agentCatalog"],
-      toolRegistry: { getDefinitions: () => [] } as unknown as FlowMcpServerDeps["toolRegistry"],
+      toolRegistry: createToolRegistry(),
       toolExecutor: {} as FlowMcpServerDeps["toolExecutor"],
+      childRunCoordinator: {} as FlowMcpServerDeps["childRunCoordinator"],
+      providerCredentials: {} as FlowMcpServerDeps["providerCredentials"],
       mediaResolver: {} as FlowMcpServerDeps["mediaResolver"],
       delivery: {} as FlowMcpServerDeps["delivery"],
+      events: { register() {} },
       eventSink: createInMemoryEventSink(),
       connectedApps: {
         async verifyAndRecordAccess({ clientLabel }) {
-          return { allowed: true, clientLabel: clientLabel ?? "Claude" };
+          return {
+            allowed: true,
+            id: "00000000-0000-4000-8000-000000000001" as ConnectedAppId,
+            clientLabel: clientLabel ?? "Claude",
+          };
         },
       },
       oauth: {

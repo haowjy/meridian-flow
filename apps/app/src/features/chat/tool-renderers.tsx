@@ -575,8 +575,12 @@ function WorkToolTitle({ tool }: { tool: ToolView }) {
 }
 
 function phraseTitle(tool: ToolView): ReactNode {
-  if (tool.isError) return descriptorFor(tool).failureVerb();
-  return <PhraseTitle phrase={toolActivityPhrase(tool)} />;
+  const phrase = toolActivityPhrase(tool);
+  return (
+    <PhraseTitle
+      phrase={tool.isError ? { ...phrase, verb: descriptorFor(tool).failureVerb() } : phrase}
+    />
+  );
 }
 
 const DEFAULT_RENDERER: ToolRenderer = {

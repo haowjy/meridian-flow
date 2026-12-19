@@ -22,7 +22,7 @@ A run is one stretch of the server working a chat; a turn is one history entry. 
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: reserved reply, compaction turn
+  [*] --> pending: reserved reply, compaction turn, a connected app's tool call
   [*] --> streaming: assistant turn written by the loop
   [*] --> complete: system row, including a swap prompt boundary or handoff seed
   pending --> streaming: the reserved reply starts generating

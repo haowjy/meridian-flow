@@ -5,17 +5,20 @@ import {
   withoutDraft,
   withoutReview,
 } from "./project-address";
+import { createSpaceKeyRecord, spaceKeys } from "./space-keys";
 
 const PID = "550e8400-e29b-41d4-a716-446655440000";
 const P = `/spaces/${PID}`;
 const WORK = "123e4567-e89b-42d3-a456-426614174000";
 const ROOT = "323e4567-e89b-42d3-a456-426614174000";
 
+const keys = spaceKeys(createSpaceKeyRecord(), null);
+
 function parse(href: string) {
   const cut = href.indexOf("?");
   return cut < 0
-    ? parseProjectAddress(href)
-    : parseProjectAddress(href.slice(0, cut), href.slice(cut));
+    ? parseProjectAddress(href, "", keys)
+    : parseProjectAddress(href.slice(0, cut), href.slice(cut), keys);
 }
 
 describe("readable project addresses", () => {
@@ -24,7 +27,7 @@ describe("readable project addresses", () => {
     const parsed = parse(href);
     expect(parsed).toMatchObject({ kind: "valid", href, address: { changeId: "class:part/two" } });
     if (parsed.kind !== "valid") throw new Error(parsed.reason);
-    expect(projectAddressHref(parsed.address)).toBe(href);
+    expect(projectAddressHref(parsed.address, keys)).toBe(href);
     expect(
       parse(`${P}/editor/space/manuscript/chapter.md?item=draft-one&change=gone`),
     ).toMatchObject({
@@ -51,7 +54,7 @@ describe("readable project addresses", () => {
     if (parsed.kind !== "valid") throw new Error(parsed.reason);
     expect(parsed.address.destination).toMatchObject(destination);
     expect(parsed.href).toBe(href);
-    expect(projectAddressHref(parsed.address)).toBe(href);
+    expect(projectAddressHref(parsed.address, keys)).toBe(href);
   });
 
   it.each([
@@ -134,10 +137,10 @@ describe("readable project addresses", () => {
     );
     const scratch = parse(`${P}/editor/scratch/notes.md?owner=work%3A${WORK}&item=draft-one`);
     if (review.kind !== "valid" || scratch.kind !== "valid") throw new Error("fixture");
-    expect(projectAddressHref(withoutReview(review.address))).toBe(
+    expect(projectAddressHref(withoutReview(review.address), keys)).toBe(
       `${P}/editor/space/manuscript/chapter.md?item=draft-one`,
     );
-    expect(projectAddressHref(withoutDraft(scratch.address))).toBe(
+    expect(projectAddressHref(withoutDraft(scratch.address), keys)).toBe(
       `${P}/editor/scratch/notes.md?owner=work%3A${WORK}`,
     );
   });
@@ -145,7 +148,7 @@ describe("readable project addresses", () => {
   it.each([`?owner=work%3A${WORK}&owner=`, "?unknown=%FE"])(
     "rejects raw query ambiguity %s",
     (search) => {
-      expect(parseProjectAddress(`${P}/editor`, search).kind).toBe("invalid");
+      expect(parseProjectAddress(`${P}/editor`, search, keys).kind).toBe("invalid");
     },
   );
 });

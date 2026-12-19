@@ -53,6 +53,7 @@ export function createSkillToolRegistrations(deps: SkillFilesDeps): ToolRegistra
         description: "Invoke a skill listed under Skills.",
         inputSchema: modelToolSchema(SkillToolInputSchema),
       },
+      mcp: { offered: true, readOnly: true },
       input: SkillToolInputSchema,
       execution: {
         type: "server",

@@ -206,8 +206,8 @@ function SpaceGrid({ spaces, now }: { spaces: readonly ProjectListItem[]; now: n
         return (
           <li key={space.id} className="min-w-0">
             <Link
-              to="/spaces/$projectId/$"
-              params={{ projectId: space.id, _splat: "chats" }}
+              to="/spaces/$space/$"
+              params={{ space: space.slug ?? space.id, _splat: "chats" }}
               onFocus={preloadProjectWorkspace}
               onMouseEnter={preloadProjectWorkspace}
               className="group focus-ring block rounded-lg"

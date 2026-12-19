@@ -32,6 +32,7 @@ have it:
 | Compaction wrap-up | Whether a chat generates normally, wraps up before compaction, or compacts | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#compaction-wrap-up) |
 | Connection status | Whether a writer's MCP connection works | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md) |
 | Connection tool pin | Whether the current address still needs a listing, has a pin, or has no pin | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#tool-selection-and-pin) |
+| Webhook delivery | When one MCP Events webhook subscription next sends, and which process sends it | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#webhook-delivery) |
 | Provider credential status | Last known acceptance state of a writer's saved API key, version-pinned | [providers](../../apps/server/server/domains/providers/.context/state-machines.md) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
 | Work archive, Work delete | Whether a Work is available | [projects](../../apps/server/server/domains/projects/.context/state-machines.md) |

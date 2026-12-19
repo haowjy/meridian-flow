@@ -6,7 +6,7 @@ import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizz
 import { deriveChatState } from "../../domain/chat-state.js";
 import type { ChatStateReader } from "../../ports/repositories.js";
 import { activeLineageCteBodySql } from "./active-lineage-sql.js";
-import { clientRunChatSql, threadActionRequiredSql } from "./visible-conversation-sql.js";
+import { connectedAppChatSql, threadActionRequiredSql } from "./visible-conversation-sql.js";
 
 export type ColdAtResolver = (
   model: string,
@@ -36,8 +36,8 @@ export function chatStatusFactColumns(cols: ChatStatusFactColumnsInput) {
     hasLease: sql<boolean>`EXISTS (SELECT 1 FROM thread_run_leases l WHERE l.thread_id = ${cols.id})`,
     hasOpenAsk: threadActionRequiredSql({ activeLeafTurnId: cols.activeLeafTurnId }),
     blockedReason: sql<"credits_exhausted" | null>`${cols.inboxBlockedReason}`,
-    // A client-run chat's queue waits for its client, so it isn't Flow working.
-    hasQueuedWork: sql<boolean>`NOT ${clientRunChatSql(cols.metadata)} AND EXISTS (
+    // A connected-app chat's queue waits for its client, so it isn't Flow working.
+    hasQueuedWork: sql<boolean>`NOT ${connectedAppChatSql(cols.metadata)} AND EXISTS (
       SELECT 1 FROM thread_inbox_messages im
       WHERE im.thread_id = ${cols.id}
         AND im.delivered_at IS NULL

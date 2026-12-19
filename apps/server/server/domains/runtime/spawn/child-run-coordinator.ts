@@ -1,4 +1,4 @@
-import type { DraftId, ProjectId } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import {
@@ -6,7 +6,7 @@ import {
   draftNotFoundMessage,
   noWorkDraftsMessage,
 } from "@meridian/contracts/drafts";
-import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import { isMeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
@@ -230,7 +230,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
             explicitDraft = null;
             draftWarning = noWorkDraftsMessage(
               "the subagent",
-              "To use a draft, create or switch to a Work (work create or work switch) first.",
+              "To use a draft, switch to a Work with work switch (creating one with work create first if needed).",
             );
           } else if (resolved.kind === "fresh") {
             explicitDraft = resolved.intent;
@@ -368,22 +368,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     });
   }
 
-  async function prepare(
-    request: ChildRunRequest,
-    background: boolean,
-  ): Promise<PreparedChild | ChildRunResult> {
-    if (request.kind === "spawn") return prepareSpawn(request, background);
-
-    const authorized = await authorizeThreadMessage({
-      callerThread: request.parentThread,
-      targetRef: request.ref,
-      mode: background ? "background" : "foreground",
-      threads: deps.repos.threads,
-    });
-    if (!authorized.ok) return { status: "error", error: authorized.error };
-    return prepareForegroundMessage(request, authorized.target);
-  }
-
   function invocationCorrelation(
     request: ChildRunRequest,
     background: boolean,
@@ -444,19 +428,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
   }
 
   async function sendBackgroundMessage(
-    request: {
-      kind: "message";
-    } & ThreadMessageChildInput,
+    request: ThreadMessageChildInput,
+    target: Thread,
+    warnings: string[],
   ): Promise<SpawnResult> {
-    const authorized = await authorizeThreadMessage({
-      callerThread: request.parentThread,
-      targetRef: request.ref,
-      mode: "background",
-      threads: deps.repos.threads,
-    });
-    if (!authorized.ok) return { status: "error", error: authorized.error };
-
-    const target = authorized.target;
     const notifiesCaller =
       target.kind === "subagent" && target.parentThreadId === request.parentThread.id;
     const parentTurn = await deps.repos.turns.findById(request.parentTurnId);
@@ -495,6 +470,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         : target.kind;
     return {
       status: "background",
+      ...(warnings.length ? { warnings } : {}),
       handle: target.ref ?? "",
       threadId: target.id,
       agentSlug,
@@ -504,17 +480,48 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
   }
 
   async function runChild(
-    request: ChildRunRequest,
+    requested: ChildRunRequest,
     options: ChildRunOptions,
   ): Promise<ChildRunResult> {
     const background = options.mode === "background";
-    if (request.kind === "message" && background) {
-      return sendBackgroundMessage(request);
+    let request = requested;
+    let preparing: () => Promise<PreparedChild | ChildRunResult>;
+    if (request.kind === "message") {
+      const authorized = await authorizeThreadMessage({
+        callerThread: request.parentThread,
+        targetRef: request.ref,
+        threads: deps.repos.threads,
+      });
+      if (!authorized.ok) return { status: "error", error: authorized.error };
+      const target = authorized.target;
+      if (background) return sendBackgroundMessage(request, target, []);
+      // Only the caller's own subagents can be waited on; any other chat still gets the message.
+      if (!authorized.inSubtree) {
+        return sendBackgroundMessage(request, target, [
+          `${target.ref ?? request.ref} isn't one of your subagents, so the message was sent in the background and this call doesn't wait for a reply.`,
+        ]);
+      }
+      request = {
+        ...request,
+        reportCorrelation: {
+          callerThreadId: request.parentThread.id,
+          callerTurnId: request.parentTurnId,
+          toolCallId: request.toolCallId,
+          cardBlockId: null,
+          origin: "message",
+          deliveryMode: "direct",
+        },
+      };
+      const message = request;
+      preparing = () => prepareForegroundMessage(message, target);
+    } else {
+      const spawn = request;
+      preparing = () => prepareSpawn(spawn, background);
     }
 
     const correlation = invocationCorrelation(request, background);
 
-    const prepared = await prepare(request, background).catch((error: unknown) => {
+    const prepared = await preparing().catch((error: unknown) => {
       if (error instanceof WakeRefusedError) return stoppedResult(error.refusal, null);
       throw error;
     });
@@ -596,6 +603,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         }
         if (error instanceof WakeRefusedError)
           return stoppedResult(error.refusal, prepared.child.ref);
+        if (isMeridianError(error)) return { status: "error", error };
         throw error;
       }
     }
@@ -623,6 +631,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       }
       if (error instanceof WakeRefusedError)
         return stoppedResult(error.refusal, prepared.child.ref);
+      if (isMeridianError(error)) return { status: "error", error };
       if (request.kind === "message" && error instanceof TurnStartConflictError) {
         return {
           status: "error",
@@ -653,6 +662,8 @@ function stoppedResult(refusal: WakeRefusal, handle: string | null): SpawnResult
 
 function readableFailureReason(error: unknown): string {
   if (error instanceof WakeRefusedError) return "Stopped before it started.";
+  // Run admission refuses with a MeridianError value (credits_exhausted), not an Error.
+  if (isMeridianError(error)) return error.message;
   if (error instanceof TurnStartConflictError) {
     return error.reason === "already_running"
       ? "Still working on its last task, so this message wasn't sent."

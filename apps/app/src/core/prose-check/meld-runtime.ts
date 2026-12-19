@@ -1,3 +1,9 @@
+import { countWords } from "@meridian/agent-edit/diff";
+import {
+  bucketDeviceMemory,
+  bucketHardwareCores,
+  trackTelemetry,
+} from "@/core/telemetry/telemetry-client";
 import { i18n } from "@/lib/i18n";
 import { DEBUG_FEATURE_ALLOWED } from "../debug-gate";
 import {
@@ -26,8 +32,47 @@ import {
   type StartOutcome,
   startWorker,
   WorkerCancelledError,
+  type WorkerFailureKind,
   type WorkerSession,
 } from "./worker-session";
+
+type MeldFailureReason =
+  | "adapter_null"
+  | "device_lost"
+  | "kernel"
+  | "oom"
+  | "worker_dead"
+  | "timeout"
+  | "unknown";
+
+function classifyMeldFailureReason(message: string): MeldFailureReason {
+  if (/device.?lost/i.test(message)) return "device_lost";
+  if (/adapter/i.test(message)) return "adapter_null";
+  if (/timeout|timed out/i.test(message)) return "timeout";
+  if (/out of memory|\boom\b|allocation failed|memory/i.test(message)) return "oom";
+  if (/worker error|dip worker|terminated|dead/i.test(message)) return "worker_dead";
+  if (/kernel|shader|wgsl|onnx|session|\bep\b/i.test(message)) return "kernel";
+  return "unknown";
+}
+
+function bucketInferMs(ms: number): string {
+  if (ms < 50) return "<50ms";
+  if (ms < 100) return "50-100ms";
+  if (ms < 250) return "100-250ms";
+  if (ms < 500) return "250-500ms";
+  if (ms < 1000) return "500-1000ms";
+  if (ms < 2000) return "1-2s";
+  if (ms < 5000) return "2-5s";
+  return "5s+";
+}
+
+function bucketWordCount(words: number): string {
+  if (words < 50) return "<50";
+  if (words < 100) return "50-99";
+  if (words < 200) return "100-199";
+  if (words < 400) return "200-399";
+  return "400+";
+}
 
 const WARMUP_COLD_TIMEOUT_MS = 30_000;
 const WARMUP_WARM_TIMEOUT_MS = 15_000;
@@ -94,6 +139,7 @@ class MeldRuntimeController {
   private session: WorkerSession | null = null;
   private start: StartAttempt | null = null;
   private warmedUp = new Set<Backend>();
+  private sessionCold = true;
   /** The last failure's step-down, so a failed score can retry on the tier it chose. */
   private settling: Promise<void> = Promise.resolve();
 
@@ -217,6 +263,7 @@ class MeldRuntimeController {
       totalBytes: MELD_MODEL_SPEC.totalBytes,
     });
 
+    const startedAt = performance.now();
     void downloadAndInstallModel({
       signal: abort.signal,
       onProgress: (receivedBytes, totalBytes) => {
@@ -226,6 +273,20 @@ class MeldRuntimeController {
     }).then((outcome) => {
       if (this.downloadAbort === abort) this.downloadAbort = null;
       this.downloadError = outcome.ok || outcome.cancelled ? undefined : outcome.error;
+      trackTelemetry({
+        event: "meld_model_fetch",
+        properties: {
+          outcome: outcome.ok
+            ? outcome.cached
+              ? "cached"
+              : "ok"
+            : outcome.cancelled
+              ? "cancelled"
+              : outcome.error,
+          durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+          backend,
+        },
+      });
       // The outcome, not the Cancel click, decides: an install published before
       // the abort landed is installed.
       void this.refresh();
@@ -301,27 +362,42 @@ class MeldRuntimeController {
   }
 
   /** A ready session failed (watchdog, worker error, device lost): record it and step down. */
-  private failSession(session: WorkerSession, reason: string): Promise<void> {
+  private failSession(
+    session: WorkerSession,
+    reason: string,
+    stage: "score" | "device_lost" = "score",
+  ): Promise<void> {
     if (this.session !== session) return this.settling;
     console.warn(`[prose-check] ${session.backend} worker failure:`, reason);
     this.session = null;
     session.dispose();
-    this.settling = this.settleFailure(session.backend);
+    this.settling = this.settleFailure(session.backend).then((nextBackend) => {
+      trackTelemetry({
+        event: "meld_fail",
+        properties: {
+          stage,
+          reason: stage === "device_lost" ? "device_lost" : classifyMeldFailureReason(reason),
+          backend: session.backend,
+          fallbackTo: session.backend === "gpu" && nextBackend === "cpu" ? "cpu" : "none",
+        },
+      });
+    });
     return this.settling;
   }
 
-  private async settleFailure(backend: Backend): Promise<void> {
+  private async settleFailure(backend: Backend): Promise<Backend | null> {
     recordBackendFailure(backend);
     const caps = this.capabilities;
-    if (caps?.kind !== "capable") return;
+    if (caps?.kind !== "capable") return null;
     const next = await selectBackend(caps);
     const cur = this.state;
-    if (cur?.kind !== "installed" || this.session || this.start) return;
+    if (cur?.kind !== "installed" || this.session || this.start) return next;
     this.emit(
       next
         ? { ...cur, backend: next, runtime: "idle" }
         : { ...cur, backend, runtime: "unavailable" },
     );
+    return next;
   }
 
   private async beginStart(abort: AbortController): Promise<StartOutcome> {
@@ -353,8 +429,30 @@ class MeldRuntimeController {
       case "ready": {
         const session = outcome.session;
         this.session = session;
-        session.onFailure = (reason) => void this.failSession(session, reason);
+        this.sessionCold = true;
+        session.onFailure = (reason: string, kind: WorkerFailureKind) =>
+          void this.failSession(session, reason, kind === "device_lost" ? "device_lost" : "score");
         this.warmedUp.add(backend);
+        trackTelemetry({
+          event: "meld_init",
+          properties: {
+            epRequested: backend,
+            epUsed: backend,
+            ortEntry: outcome.ortEntry,
+            webgpuOk: caps.hasGpu,
+            shaderF16: caps.hasGpu,
+            crossOriginIsolated: outcome.crossOriginIsolated,
+            coresBucket: bucketHardwareCores(
+              typeof navigator !== "undefined" ? navigator.hardwareConcurrency : undefined,
+            ),
+            memoryBucket: bucketDeviceMemory(
+              typeof navigator !== "undefined"
+                ? (navigator as { deviceMemory?: number }).deviceMemory
+                : undefined,
+            ),
+            initMs: outcome.initMs,
+          },
+        });
         const settled = this.state;
         if (settled?.kind === "installed") this.emit({ ...settled, backend, runtime: "ready" });
         this.scheduleIdleUnload();
@@ -365,10 +463,20 @@ class MeldRuntimeController {
       case "files_missing":
         await this.refresh();
         break;
-      case "failed":
+      case "failed": {
         console.warn(`[prose-check] ${backend} worker failed to start:`, outcome.reason);
-        await this.settleFailure(backend);
+        const nextBackend = await this.settleFailure(backend);
+        trackTelemetry({
+          event: "meld_fail",
+          properties: {
+            stage: "init",
+            reason: classifyMeldFailureReason(outcome.reason),
+            backend,
+            fallbackTo: backend === "gpu" && nextBackend === "cpu" ? "cpu" : "none",
+          },
+        });
         break;
+      }
     }
     return outcome;
   }
@@ -419,6 +527,17 @@ class MeldRuntimeController {
           // Hidden while this paragraph ran: stop now that it finished.
           if (!isTabVisible()) this.unloadWorker();
         }
+        const cold = this.sessionCold;
+        this.sessionCold = false;
+        trackTelemetry({
+          event: "meld_infer",
+          properties: {
+            cold,
+            msBucket: bucketInferMs(res.ms),
+            backend,
+            wordCountBucket: bucketWordCount(countWords(canonicalText)),
+          },
+        });
         return {
           score: res.score,
           truncated: res.truncated,

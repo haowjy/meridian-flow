@@ -1,16 +1,29 @@
-import type {
-  PendingInboxItem,
-  SendNowRequest,
-  StopRequest,
-  ThreadAsk,
+import {
+  isConnectedAppChat,
+  type PendingInboxItem,
+  type SendNowRequest,
+  type StopRequest,
+  type ThreadAsk,
 } from "@meridian/contracts/threads";
 import type { RunStateView } from "./run-state-view";
+
+/** Who answers a chat: Flow runs a reply, or a connected app takes what waits on its next call. */
+export type ChatRunner = "flow" | "connectedApp";
+
+export const chatRunnerOf = (metadata: unknown): ChatRunner =>
+  isConnectedAppChat(metadata) ? "connectedApp" : "flow";
 
 const isWriterMessage = (item: PendingInboxItem) =>
   item.intent === "message" && item.provenance.kind === "writer";
 
 export function writerMessages(record: { items: readonly PendingInboxItem[] }): PendingInboxItem[] {
   return record.items.filter(isWriterMessage);
+}
+
+export function messagesFromOthers(view: RunStateView): PendingInboxItem[] {
+  return (view.record?.items ?? []).filter(
+    (item) => item.intent === "message" && item.provenance.kind !== "writer",
+  );
 }
 
 export function hiddenWriterTurns(view: RunStateView): ReadonlySet<string> {
@@ -30,15 +43,16 @@ function writerItems(view: RunStateView): PendingInboxItem[] {
 const messageIntentIds = (view: RunStateView): string[] =>
   view.intents.flatMap((intent) => (intent.kind === "message" ? [intent.id] : []));
 
-export function isBusy(view: RunStateView): boolean {
+export function isBusy(view: RunStateView, runner: ChatRunner): boolean {
   if (view.record?.execution) return true;
+  if (runner === "connectedApp") return false;
   if (writerItems(view).length > 0) return true;
   const hidden = hiddenWriterTurns(view);
   return view.intents.some((intent) => intent.kind === "message" && !hidden.has(intent.id));
 }
 
-export function isAwaitingExecution(view: RunStateView): boolean {
-  return isBusy(view) && !view.record?.execution;
+export function isAwaitingExecution(view: RunStateView, runner: ChatRunner): boolean {
+  return isBusy(view, runner) && !view.record?.execution;
 }
 
 export function isUsageBlocked(view: RunStateView): boolean {
@@ -68,7 +82,9 @@ const deliveryWaitingWriterMessages = (view: RunStateView): PendingInboxItem[] =
 export function waitingWriterMessages(
   view: RunStateView,
   asks: Iterable<Pick<ThreadAsk, "status">>,
+  runner: ChatRunner,
 ): PendingInboxItem[] {
+  if (runner === "connectedApp") return writerItems(view);
   for (const ask of asks) if (ask.status === "open") return writerItems(view);
   return deliveryWaitingWriterMessages(view);
 }
@@ -88,7 +104,7 @@ export function sendNowRequest(
 ): SendNowRequest | null {
   const record = view.record;
   const executionId = record?.execution?.executionId;
-  const waiting = waitingWriterMessages(view, asks).map((item) => item.id);
+  const waiting = waitingWriterMessages(view, asks, "flow").map((item) => item.id);
   if (!record || !executionId || waiting.length === 0) return null;
   return { seenThrough: record.sentThrough, seenExecutionId: executionId, waiting };
 }

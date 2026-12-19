@@ -93,7 +93,7 @@ export function CommandDriverProvider({
         if (!driver.hasRead) return;
         stopWaiting();
         void router.invalidate({
-          filter: (match) => match.routeId === "/_authenticated/p/$projectId",
+          filter: (match) => match.routeId === "/_authenticated/spaces/$space",
         });
       });
     });

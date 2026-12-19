@@ -45,7 +45,7 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapThread } from "./mappers.js";
 import { findPromptBakeById, insertPromptBake } from "./prompt-bake-repository.js";
-import { readableChatSql, visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
+import { readableChatSql, visibleConnectedAppChatSql } from "./visible-conversation-sql.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -370,6 +370,24 @@ export function createDrizzleThreadRepository(
         .where(and(eq(schema.threads.ref, ref), readableChatSql({ thread: "threads", ...reader })));
       return row ? mapThread(row) : null;
     },
+    async findConnectedAppChat(userId, projectId, ref) {
+      const [row] = await currentDrizzleDb(db)
+        .select({
+          ...threadColumns,
+          workId: schema.threadWorks.workId,
+        })
+        .from(schema.threads)
+        .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
+        .where(
+          and(
+            eq(schema.threads.ref, ref),
+            eq(schema.threads.createdByUserId, userId),
+            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
+            readableChatSql({ thread: "threads", projectId, userId }),
+          ),
+        );
+      return row ? mapThread(row) : null;
+    },
     async findProjectIdByIdIncludingDeleted(id: ThreadId) {
       const [row] = await currentDrizzleDb(db)
         .select({ projectId: schema.threads.projectId })
@@ -412,8 +430,8 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
             isNull(schema.projects.deletedAt),
-            visibleMcpChangeLogSql({
-              turnCount: schema.threads.turnCount,
+            visibleConnectedAppChatSql({
+              activeLeafTurnId: schema.threads.activeLeafTurnId,
               metadata: schema.threads.metadata,
             }),
             chatVisibleToSql(schema.projects.id, userId, {
@@ -437,8 +455,8 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.projectId, projectId),
             eq(schema.threads.kind, "primary"),
             isNull(schema.threads.deletedAt),
-            visibleMcpChangeLogSql({
-              turnCount: schema.threads.turnCount,
+            visibleConnectedAppChatSql({
+              activeLeafTurnId: schema.threads.activeLeafTurnId,
               metadata: schema.threads.metadata,
             }),
             isNull(schema.projects.deletedAt),

@@ -6,6 +6,7 @@ const BRAND_BY_MAKER: Readonly<Record<string, BrandKey>> = {
   openai: "openai",
   deepseek: "deepseek",
   google: "google",
+  xai: "grok",
 };
 
 export function ModelMark({ maker }: { maker: ModelOption["maker"] }) {

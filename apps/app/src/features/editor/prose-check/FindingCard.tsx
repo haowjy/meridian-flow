@@ -12,6 +12,7 @@ import {
   isParagraphFlagged,
   type ParagraphCheckResult,
 } from "@/core/prose-check";
+import { trackTelemetry } from "@/core/telemetry/telemetry-client";
 import { useStageFindings } from "@/features/chat/stage-in-chat";
 import { cn } from "@/lib/utils";
 import {
@@ -28,6 +29,7 @@ import {
   openFindingCard,
   proseCheckFindingAt,
 } from "./ProseCheckExtension";
+import { readEditorBlockOrigin } from "./ProseCheckRuntime";
 
 /** One underlined finding with the paragraph result it belongs to. */
 type FindingView = {
@@ -186,6 +188,16 @@ export function FindingCardHost({
         focusFinding: activeView.finding,
       },
     ]);
+    const originInfo = readEditorBlockOrigin(editor, activeView.blockId);
+    trackTelemetry({
+      event: "meld_action",
+      properties: {
+        action: "ask_ai",
+        ...(activeView.result.meld?.band ? { band: activeView.result.meld.band } : {}),
+        origin: originInfo.origin,
+        ...(originInfo.model ? { originModel: originInfo.model } : {}),
+      },
+    });
     closeCard();
   }, [activeView, closeCard, editor, stageFindings]);
 

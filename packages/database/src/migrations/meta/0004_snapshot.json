@@ -1,5 +1,5 @@
 {
-  "id": "1545671e-a612-4075-8a89-f5d97b506d5d",
+  "id": "8e18ecf2-a87e-4cdb-a120-a25fafec7484",
   "prevId": "962fb635-bb53-4ece-8c53-d96ffe47dec6",
   "version": "7",
   "dialect": "postgresql",
@@ -6823,7 +6823,7 @@
       "checkConstraints": {
         "tree_edit_receipts_op_valid": {
           "name": "tree_edit_receipts_op_valid",
-          "value": "\"tree_edit_receipts\".\"op\" IN ('create','move','delete','restore','replace')"
+          "value": "\"tree_edit_receipts\".\"op\" IN ('create','move','delete','restore')"
         },
         "tree_edit_receipts_kind_valid": {
           "name": "tree_edit_receipts_kind_valid",
@@ -8431,6 +8431,171 @@
           "value": "\"mcp_connections\".\"status\" IS NULL OR \"mcp_connections\".\"status\" IN ('connected', 'unreachable', 'needs_sign_in')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.mcp_event_subscriptions": {
+      "name": "mcp_event_subscriptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "connected_app_id": {
+          "name": "connected_app_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_sid": {
+          "name": "grant_sid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arguments": {
+          "name": "arguments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "callback_url": {
+          "name": "callback_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secret_ciphertext": {
+          "name": "secret_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refresh_before": {
+          "name": "refresh_before",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notified_seq": {
+          "name": "notified_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "attempt_seq": {
+          "name": "attempt_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claim_token": {
+          "name": "claim_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "mcp_event_subscriptions_thread": {
+          "name": "mcp_event_subscriptions_thread",
+          "columns": [
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mcp_event_subscriptions_due": {
+          "name": "mcp_event_subscriptions_due",
+          "columns": [
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"mcp_event_subscriptions\".\"next_attempt_at\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_event_subscriptions_connected_app_id_connected_apps_id_fk": {
+          "name": "mcp_event_subscriptions_connected_app_id_connected_apps_id_fk",
+          "tableFrom": "mcp_event_subscriptions",
+          "tableTo": "connected_apps",
+          "columnsFrom": [
+            "connected_app_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "mcp_event_subscriptions_thread_id_threads_id_fk": {
+          "name": "mcp_event_subscriptions_thread_id_threads_id_fk",
+          "tableFrom": "mcp_event_subscriptions",
+          "tableTo": "threads",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.mcp_pins": {
@@ -10112,55 +10277,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "storage_url": {
-          "name": "storage_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "has_preview": {
-          "name": "has_preview",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "image_width": {
-          "name": "image_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_height": {
-          "name": "image_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_width": {
-          "name": "preview_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_height": {
-          "name": "preview_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted": {
           "name": "deleted",
           "type": "boolean",
@@ -10494,55 +10610,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "storage_url": {
-          "name": "storage_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "has_preview": {
-          "name": "has_preview",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "image_width": {
-          "name": "image_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image_height": {
-          "name": "image_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_width": {
-          "name": "preview_width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview_height": {
-          "name": "preview_height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "location_version": {
           "name": "location_version",

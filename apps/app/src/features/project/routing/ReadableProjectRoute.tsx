@@ -81,6 +81,7 @@ import {
 } from "./project-address";
 import { createProjectNavigation } from "./project-navigation";
 import { rememberedRouteDocument, routeDocumentMark, routePlaceKey } from "./route-document";
+import { routerSpaceKeys, useSpaceKeys } from "./space-keys";
 
 type ReadableProjectRouteProps = {
   project: Project;
@@ -92,7 +93,12 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const projectId = project.id;
   const router = useRouter();
   const location = useRouterState({ select: (state) => state.location });
-  const parsed = parseProjectAddress(location.pathname, originalBrowserSearch(location.search));
+  const keys = useSpaceKeys();
+  const parsed = parseProjectAddress(
+    location.pathname,
+    originalBrowserSearch(location.search),
+    keys,
+  );
   const address: ProjectAddress =
     parsed.kind === "valid"
       ? parsed.address
@@ -125,6 +131,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   });
   useLayoutEffect(() => {
     const coordinator = createProjectNavigation({
+      keys: () => routerSpaceKeys(router),
       read: () => ({
         href: router.history.location.href,
         key: router.history.location.state.__TSR_key ?? "",
@@ -556,7 +563,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   }, [editorDrafts.refetch, editorScope.retry]);
   const canonicalIssue =
     !itemKey && presentedDestination
-      ? canonicalAddressIssue(address, location.href, documentResult)
+      ? canonicalAddressIssue(address, location.href, documentResult, keys)
       : undefined;
   const editorIssue = resourceDestination
     ? "resource-viewing"

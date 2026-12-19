@@ -22,7 +22,7 @@ import {
   mapProjectChatRow,
   type ProjectChatSqlRow,
   readableChatSql,
-  visibleMcpChangeLogSql,
+  visibleConnectedAppChatSql,
 } from "./visible-conversation-sql.js";
 
 type RunningHelperSqlRow = {
@@ -131,7 +131,7 @@ export function createDrizzleProjectChatFeedRepository(
           ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
         WHERE ${readableChatSql({ thread: "t", projectId: input.projectId, userId: input.userId })}
           AND t.kind = 'primary'
-          AND ${visibleMcpChangeLogSql()}
+          AND ${visibleConnectedAppChatSql()}
           AND ${workFilter}
           AND ${searchFilter}
           AND ${cursorFilter}

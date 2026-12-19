@@ -5,6 +5,9 @@ import { describe, expect, it } from "vitest";
 import { createEditorDocumentCommand } from "./editor-document-command";
 import { parseProjectAddress } from "./project-address";
 import { createProjectNavigation } from "./project-navigation";
+import { createSpaceKeyRecord, spaceKeys } from "./space-keys";
+
+const keys = spaceKeys(createSpaceKeyRecord(), null);
 
 const projectId = "550e8400-e29b-41d4-a716-446655440000";
 const workId = "700db898-57fb-4ffa-8366-46ad6a3880be";
@@ -16,6 +19,7 @@ function setup(
 ) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const navigation = createProjectNavigation({
+    keys: () => keys,
     read: () => ({
       href: history.location.href,
       key: history.location.state.__TSR_key ?? "",
@@ -32,7 +36,9 @@ function setup(
   });
   const cut = path.indexOf("?");
   const parsed =
-    cut < 0 ? parseProjectAddress(path) : parseProjectAddress(path.slice(0, cut), path.slice(cut));
+    cut < 0
+      ? parseProjectAddress(path, "", keys)
+      : parseProjectAddress(path.slice(0, cut), path.slice(cut), keys);
   if (parsed.kind !== "valid") throw new Error("Invalid fixture address");
   const open = createEditorDocumentCommand({
     accountId: "user-1",

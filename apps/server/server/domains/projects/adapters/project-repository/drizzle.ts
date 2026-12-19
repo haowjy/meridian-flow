@@ -8,6 +8,7 @@ import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
+import { issueSpaceSlug, releaseSpaceSlug } from "../../../../shared/space-slugs.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import type { ProjectHintPort } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
@@ -72,6 +73,7 @@ export function createDrizzleProjectRepository(
             .returning();
           if (!row) throw new Error("Failed to create project");
           await deps.ensureNoWork(row.id);
+          await issueSpaceSlug(tx, row.id);
           return mapProject(row);
         },
       );
@@ -151,6 +153,7 @@ export function createDrizzleProjectRepository(
           .where(eq(projects.id, id))
           .returning();
         if (!row) throw new Error(`Project not found: ${id}`);
+        await issueSpaceSlug(tx, row.id);
         deps.hints.publishSpacesHint(row.id, await spaceMemberUserIds(row.id));
         return mapProject(row);
       };
@@ -179,6 +182,7 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
+          await releaseSpaceSlug(activeDb, row.id);
           await deps.fileAccessChanges.publish({ projectId: row.id });
           deps.hints.publishSpacesHint(row.id, await spaceMemberUserIds(row.id));
           return mapProject(row);
@@ -196,6 +200,7 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
+          await issueSpaceSlug(currentDrizzleDb(db), row.id);
           deps.hints.publishSpacesHint(row.id, await spaceMemberUserIds(row.id));
           return mapProject(row);
         },

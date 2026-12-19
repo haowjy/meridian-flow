@@ -1,4 +1,5 @@
 import {
+  GENERIC_SUBAGENT_NAME,
   GENERIC_SUBAGENT_SLUG,
   type InvocationOverlay,
   type InvocationPatch,
@@ -60,7 +61,7 @@ export async function resolveChildInvocation(
   if (requestedSlug === "") {
     revision = null;
     resolvedSlug = GENERIC_SUBAGENT_SLUG;
-    defaultTitle = GENERIC_SUBAGENT_SLUG;
+    defaultTitle = GENERIC_SUBAGENT_NAME;
   } else {
     const target = parentAgent.configuration.namedTargets.find(
       (item) => item.name === requestedSlug,
@@ -86,7 +87,7 @@ export async function resolveChildInvocation(
       names = { ...names, ...saved.names };
     }
     resolvedSlug = requestedSlug;
-    defaultTitle = `${requestedSlug} subagent`;
+    defaultTitle = revision.definition.metadata.name ?? requestedSlug;
   }
 
   const caller = parentAgent.configuration;

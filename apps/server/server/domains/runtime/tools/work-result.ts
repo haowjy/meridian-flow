@@ -37,7 +37,8 @@ export interface WorkShowResult {
 const LIST_GOAL_LENGTH = 60;
 
 const DONE: Record<string, (ref: string) => string> = {
-  create: (ref) => `Created ${ref}.`,
+  create: (ref) =>
+    `Created ${ref}. This chat's Work didn't change; run work switch with ${ref} to move into it.`,
   update: (ref) => `Updated ${ref}.`,
   archive: (ref) => `Archived ${ref}.`,
   unarchive: (ref) => `Unarchived ${ref}.`,

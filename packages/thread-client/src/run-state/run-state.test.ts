@@ -57,34 +57,37 @@ const viewOf = (state: RunState): RunStateView => receiveRecord(INITIAL_RUN_STAT
 
 describe("message folds", () => {
   it("is busy with an open execution, a waiting message or an admitted message, and idle otherwise", () => {
-    expect(isBusy(INITIAL_RUN_STATE_VIEW)).toBe(false);
-    expect(isBusy(viewOf(record("1999")))).toBe(false);
+    expect(isBusy(INITIAL_RUN_STATE_VIEW, "flow")).toBe(false);
+    expect(isBusy(viewOf(record("1999")), "flow")).toBe(false);
     const running = viewOf(record("2999", { execution: { executionId: "e", currentTurnId: "a" } }));
-    expect(isBusy(running)).toBe(true);
-    expect(isBusy(viewOf(record("3999", { items: [message("m1", 1)] })))).toBe(true);
+    expect(isBusy(running, "flow")).toBe(true);
+    expect(isBusy(viewOf(record("3999", { items: [message("m1", 1)] })), "flow")).toBe(true);
     const admitted = addIntent(INITIAL_RUN_STATE_VIEW, {
       kind: "message",
       id: "m1",
       answer: "4000",
     });
-    expect(isBusy(admitted)).toBe(true);
-    expect(isBusy(receiveRecord(admitted, record("4999")))).toBe(false);
+    expect(isBusy(admitted, "flow")).toBe(true);
+    expect(isBusy(receiveRecord(admitted, record("4999")), "flow")).toBe(false);
   });
 
   it("never counts a control as a writer message", () => {
     const view = viewOf(record("1999", { items: [control], sentThrough: 0 }));
-    expect(isBusy(view)).toBe(false);
-    expect(waitingWriterMessages(view, [])).toEqual([]);
+    expect(isBusy(view, "flow")).toBe(false);
+    expect(waitingWriterMessages(view, [], "flow")).toEqual([]);
     expect(stopRequest(view, "r").mine).toEqual([]);
   });
 
   it("shows awaiting messages in the tray only while the start is blocked", () => {
     const items = [message("m1", 1, "awaiting_run"), message("m2", 2, "waiting")];
-    expect(waitingWriterMessages(viewOf(record("1999", { items })), []).map((i) => i.id)).toEqual([
+    expect(
+      waitingWriterMessages(viewOf(record("1999", { items })), [], "flow").map((i) => i.id),
+    ).toEqual(["m2"]);
+    const blocked = record("2999", { items, blocked: { reason: "credits_exhausted" } });
+    expect(waitingWriterMessages(viewOf(blocked), [], "flow").map((i) => i.id)).toEqual([
+      "m1",
       "m2",
     ]);
-    const blocked = record("2999", { items, blocked: { reason: "credits_exhausted" } });
-    expect(waitingWriterMessages(viewOf(blocked), []).map((i) => i.id)).toEqual(["m1", "m2"]);
 
     expect(usageBlockedMessages(viewOf(blocked)).map((i) => i.id)).toEqual(["m1", "m2"]);
     expect(usageBlockedMessages(viewOf(record("1999", { items })))).toEqual([]);
@@ -148,7 +151,7 @@ describe("message folds", () => {
         items: [message("m2", 2), message("m3", 3), message("m4", 4)],
       }),
     );
-    expect(waitingWriterMessages(later, []).map((i) => i.id)).toEqual(["m3", "m4"]);
+    expect(waitingWriterMessages(later, [], "flow").map((i) => i.id)).toEqual(["m3", "m4"]);
     const failed = addIntent(later, {
       kind: "handBack",
       id: "req",
@@ -156,7 +159,7 @@ describe("message folds", () => {
       failed: true,
       answer: null,
     });
-    expect(waitingWriterMessages(failed, []).map((i) => i.id)).toEqual(["m2", "m3", "m4"]);
+    expect(waitingWriterMessages(failed, [], "flow").map((i) => i.id)).toEqual(["m2", "m3", "m4"]);
     const answered = answerIntent(later, "handBack", "req", "3999");
     expect(hiddenWriterTurns(answered).size).toBe(2);
     expect(hiddenWriterTurns(receiveRecord(answered, record("3999"))).size).toBe(0);

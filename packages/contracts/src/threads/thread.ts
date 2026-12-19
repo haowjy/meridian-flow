@@ -47,25 +47,37 @@ export const threadSchema = z.object({
 
 export type Thread = z.infer<typeof threadSchema>;
 
-export type McpChangeLogMetadata = {
+/**
+ * The metadata key that marks a connected-app chat. Its stored name predates the rename to
+ * "connected app" and stays, like `runnerKind: "mcp"`: renaming it would hide these chats from a
+ * server still running during a deploy. SQL sites spell it as a literal `'mcpChangeLog'`.
+ */
+export const CONNECTED_APP_METADATA_KEY = "mcpChangeLog";
+
+export type ConnectedAppMetadata = {
   clientLabel: string;
 };
 
-export function readMcpChangeLog(metadata: unknown): McpChangeLogMetadata | null {
+function connectedAppRecord(metadata: unknown): Record<string, unknown> | null {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const raw = (metadata as Record<string, unknown>).mcpChangeLog;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const clientLabel = (raw as Record<string, unknown>).clientLabel;
+  const raw = (metadata as Record<string, unknown>)[CONNECTED_APP_METADATA_KEY];
+  return raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null;
+}
+
+export function readConnectedApp(metadata: unknown): ConnectedAppMetadata | null {
+  const clientLabel = connectedAppRecord(metadata)?.clientLabel;
   if (typeof clientLabel !== "string" || clientLabel.trim().length === 0) return null;
   return { clientLabel: clientLabel.trim() };
 }
 
-/** An outside client (an MCP change log) runs this chat's turns; Flow never runs a turn on it. */
-export function isClientRunChat(metadata: unknown): boolean {
+/** An outside connected app runs this chat's turns over `/mcp`; Flow never runs a turn on it. */
+export function isConnectedAppChat(metadata: unknown): boolean {
   return (
     !!metadata &&
     typeof metadata === "object" &&
     !Array.isArray(metadata) &&
-    Object.hasOwn(metadata, "mcpChangeLog")
+    Object.hasOwn(metadata, CONNECTED_APP_METADATA_KEY)
   );
 }
