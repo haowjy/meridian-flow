@@ -235,6 +235,7 @@ function createHarness(options: {
           mimeType: bin.mimeType,
           updatedAt: bin.updatedAt,
           sizeBytes: bin.sizeBytes,
+          storageUrl: bin.storageUrl,
         }));
       }
 
@@ -702,10 +703,9 @@ describe("sandbox-bash", () => {
     const statsAfterFirst = h.getStatCalls();
     expect(statsAfterFirst).toBe(1);
 
-    // Second call: assets/cover.png is unchanged (same updatedAt + sizeBytes), so port.stat must NOT be called for it.
+    // Second call: both assets/cover.png and exports/book.epub match their manifest storageUrl.
     await handler({ command: "echo ok" }, h.ctx);
-    // Only exports/book.epub (which lacked updatedAt in manifest after writeBinary) may stat; assets/cover.png does not.
-    expect(h.getStatCalls()).toBe(statsAfterFirst + 1);
+    expect(h.getStatCalls()).toBe(statsAfterFirst);
   });
 
   it("ignores .git, node_modules, .venv, and .flowignore entries", async () => {

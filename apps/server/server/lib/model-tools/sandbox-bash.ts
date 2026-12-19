@@ -6,6 +6,7 @@ import { AGENTS_ROOT, LEGACY_AGENTS_ROOT } from "@meridian/contracts/agents";
 import {
   type DocumentFileType,
   documentFileTypeFor,
+  entrySegment,
   fileKindOf,
   idHex,
   readSegment,
@@ -65,21 +66,42 @@ function diskNameOf(name: string, prose: boolean): string {
  * Disk names for one folder's entries, from the tree alone so every sandbox spells them alike.
  * A twin's `~id` is dropped unless two entries would share a disk name: prose `report` is
  * `report.md`, so a text twin `report` keeps its plain name and the program that wrote it finds it.
+ * Any collision that survives keeping Space segments (e.g. prose `report` beside a literal entry
+ * `report.md`, or root `AGENTS` beside `AGENTS.md`) is broken uniformly by appending each entry's
+ * id prefix before `.md`.
  */
 function diskNamesOf(
   entries: readonly { segment: string; id: string | undefined; prose: boolean }[],
 ): string[] {
-  const plain = entries.map(({ segment, id, prose }) => {
+  const baseNames = entries.map(({ segment, id }) => {
     const { name, suffix } = readSegment(segment);
     // A literal name may end in `~abcd`: only a suffix naming this entry's id is a twin's.
     const bare = suffix !== undefined && id !== undefined && idHex(id).startsWith(suffix);
-    return diskNameOf(bare ? name : segment, prose);
+    return bare ? name : segment;
   });
-  const count = new Map<string, number>();
-  for (const name of plain) count.set(name, (count.get(name) ?? 0) + 1);
-  return entries.map(({ segment, prose }, i) =>
-    (count.get(plain[i] as string) ?? 0) > 1 ? diskNameOf(segment, prose) : (plain[i] as string),
+  const countOf = (list: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const name of list) counts.set(name, (counts.get(name) ?? 0) + 1);
+    return counts;
+  };
+  let names = entries.map(({ prose }, i) => diskNameOf(baseNames[i] as string, prose));
+  let counts = countOf(names);
+  names = entries.map(({ segment, prose }, i) =>
+    (counts.get(names[i] as string) ?? 0) > 1 ? diskNameOf(segment, prose) : (names[i] as string),
   );
+  for (let width = 4; width <= 32; width += 4) {
+    counts = countOf(names);
+    let collided = false;
+    names = entries.map(({ id, prose }, i) => {
+      const current = names[i] as string;
+      if ((counts.get(current) ?? 0) <= 1) return current;
+      collided = true;
+      const hex = id !== undefined ? idHex(id).slice(0, width) : String(i);
+      return diskNameOf(entrySegment(baseNames[i] as string, hex), prose);
+    });
+    if (!collided) break;
+  }
+  return names;
 }
 
 interface ManifestEntry {
@@ -242,17 +264,22 @@ const root = process.cwd();
 const req = JSON.parse(fs.readFileSync(0, "utf8"));
 const stat = (rel) => { try { return fs.lstatSync(path.join(root, rel), { bigint: true }); } catch { return null; } };
 const same = (st, e) => st && st.isFile() && Number(st.size) === e.size && st.mtimeNs.toString() === e.mtimeNs && st.ino.toString() === e.ino;
-for (const e of req.removed) if (same(stat(e.path), e)) fs.unlinkSync(path.join(root, e.path));
-const out = {};
+const removed = [];
+for (const e of req.removed) {
+  const st = stat(e.path);
+  if (!st) { removed.push(e.path); continue; }
+  if (same(st, e)) { fs.unlinkSync(path.join(root, e.path)); removed.push(e.path); }
+}
+const tracked = {};
 for (const e of req.tracked) {
-  if (!same(stat(e.path), e)) { out[e.path] = false; continue; }
+  if (!same(stat(e.path), e)) { tracked[e.path] = false; continue; }
   if (e.to && !stat(e.to)) {
     fs.mkdirSync(path.dirname(path.join(root, e.to)), { recursive: true });
     fs.renameSync(path.join(root, e.path), path.join(root, e.to));
-    out[e.path] = e.to;
-  } else out[e.path] = e.path;
+    tracked[e.path] = e.to;
+  } else tracked[e.path] = e.path;
 }
-process.stdout.write(JSON.stringify(out));
+process.stdout.write(JSON.stringify({ tracked, removed }));
 `.trim();
 
 /**
@@ -435,13 +462,16 @@ async function preparePull(
   removed: readonly StampedPath[],
   tracked: readonly (StampedPath & { to?: string })[],
   signal?: AbortSignal,
-): Promise<Record<string, string | false>> {
-  if (removed.length + tracked.length === 0) return {};
+): Promise<{ tracked: Record<string, string | false>; removed: string[] }> {
+  if (removed.length + tracked.length === 0) return { tracked: {}, removed: [] };
   const raw = await execNodeScript(lease, PULL_PREPARE_SCRIPT, {
     stdin: JSON.stringify({ removed, tracked }),
     signal,
   });
-  return JSON.parse(raw || "{}") as Record<string, string | false>;
+  return JSON.parse(raw || '{"tracked":{},"removed":[]}') as {
+    tracked: Record<string, string | false>;
+    removed: string[];
+  };
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -655,9 +685,11 @@ async function pullSpaceIntoSandbox(
       const sameVersion =
         prev !== undefined &&
         prev.kind === (editable ? "text" : "binary") &&
-        entry.updatedAt !== undefined &&
-        prev.updatedAt === entry.updatedAt &&
-        (editable || entry.sizeBytes === undefined || prev.size === entry.sizeBytes);
+        (editable
+          ? entry.updatedAt !== undefined && prev.updatedAt === entry.updatedAt
+          : !entry.editable &&
+            entry.storageUrl !== undefined &&
+            prev.storageUrl === entry.storageUrl);
       const renamed = prev !== undefined && prev.diskPath !== diskPath;
       if (sameVersion && !renamed) continue;
 
@@ -701,13 +733,16 @@ async function pullSpaceIntoSandbox(
     ),
     ctx.signal,
   );
-  for (const [documentId] of removedFromSpace) state.entries.delete(documentId);
+  const removedPaths = new Set(prepared.removed);
+  for (const [documentId, entry] of removedFromSpace) {
+    if (removedPaths.has(entry.diskPath)) state.entries.delete(documentId);
+  }
 
   const toPull: PullCandidate[] = [];
   for (const candidate of candidates) {
     const { prev } = candidate;
     if (prev) {
-      const at = prepared[prev.diskPath];
+      const at = prepared.tracked[prev.diskPath];
       if (at === false || at === undefined) {
         // Keep the unsynced local change and its base, so the next push merges against it.
         const base = baseOf(prev);

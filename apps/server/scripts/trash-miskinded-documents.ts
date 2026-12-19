@@ -65,7 +65,10 @@ async function main(): Promise<number> {
     const rows = await db.execute<CandidateRow>(sql`
       SELECT tn.id::text AS id, tn.list_id::text AS list_id, tn.name AS name, tn.file_type AS file_type
       FROM tree_nodes tn
-      WHERE tn.kind = 'document'
+      JOIN tree_lists tl ON tl.id = tn.list_id
+      JOIN projects p ON p.id = tl.project_id
+      WHERE p.deleted_at IS NULL
+        AND tn.kind = 'document'
         AND tn.trash_record IS NULL
         AND tn.file_type IN ('markdown', 'text')
       ORDER BY tn.list_id, tn.name, tn.id

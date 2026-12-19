@@ -106,6 +106,7 @@ export type BinaryFileEntry = BaseListEntry & {
   editable: false;
   fileType: DocumentFileType;
   mimeType: string;
+  storageUrl?: string;
 };
 
 export type DirectoryEntry = BaseListEntry & { kind: "directory" };

@@ -387,6 +387,7 @@ export class ContextFS implements ContextSchemeAdapter {
               editable: false as const,
               fileType: file.fileType,
               mimeType: file.mimeType,
+              storageUrl: file.storageUrl,
             }),
       });
     }

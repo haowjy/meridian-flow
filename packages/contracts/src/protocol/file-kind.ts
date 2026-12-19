@@ -63,9 +63,7 @@ export function textEncodingOf(
       : bytes[0] === 0xfe && bytes[1] === 0xff
         ? "utf-16be"
         : "utf-8";
-  const marked =
-    encoding !== "utf-8" || (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf);
-  if (!marked) {
+  if (encoding === "utf-8") {
     const sniffed = Math.min(bytes.byteLength, SNIFF_BYTES);
     for (let i = 0; i < sniffed; i += 1) if (bytes[i] === 0) return null;
   }
@@ -110,11 +108,13 @@ export function fileKindOf(input: {
       return stored(literal, input.mimeType ?? storedMime ?? undefined);
   }
 
+  const slash = address.path.lastIndexOf("/");
+  const dir = slash === -1 ? "" : address.path.slice(0, slash + 1);
   const spaceOrHome: AddressParts =
     address.mount.kind === "mount" ? { mount: { kind: "space" }, path: address.path } : address;
-  if (spaceOrHome.mount.kind === "space" && address.path === "AGENTS.md")
+  if (spaceOrHome.mount.kind === "space" && dir === "" && leaf === "AGENTS.md")
     return tracked(packageDocumentFilename(leaf));
-  if (address.mount.kind === "home" && address.path === ".meridian/config.toml")
+  if (address.mount.kind === "home" && dir === ".meridian/" && leaf === "config.toml")
     return tracked(literalSource(leaf));
   if (storedMime) return stored(literal, input.mimeType ?? storedMime);
   const location = agentsLocationOf(spaceOrHome);

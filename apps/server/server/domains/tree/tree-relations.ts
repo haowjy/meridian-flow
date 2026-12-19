@@ -84,9 +84,18 @@ function subquery<TAlias extends string, TColumns extends Record<string, unknown
   ) as unknown as Subquery<TAlias, TColumns> & TColumns;
 }
 
+// Expand/contract fallback for stored-bytes-per-view (#2568): an old server running during a
+// rolling deploy writes stored bytes only to `documents`, leaving `tree_nodes.storage_url` NULL.
 const storedColumns = (row: "t" | "b") =>
   sql.raw(
-    `${row}.storage_url, ${row}.mime_type, ${row}.size_bytes, ${row}.has_preview, ${row}.image_width, ${row}.image_height, ${row}.preview_width, ${row}.preview_height`,
+    `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.storage_url ELSE d.storage_url END AS storage_url, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.mime_type ELSE d.mime_type END AS mime_type, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.size_bytes ELSE d.size_bytes END AS size_bytes, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.has_preview ELSE d.has_preview END AS has_preview, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.image_width ELSE d.image_width END AS image_width, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.image_height ELSE d.image_height END AS image_height, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.preview_width ELSE d.preview_width END AS preview_width, ` +
+      `CASE WHEN ${row}.storage_url IS NOT NULL THEN ${row}.preview_height ELSE d.preview_height END AS preview_height`,
   );
 const documentTail = sql.raw("d.metadata, d.created_at, d.updated_at");
 

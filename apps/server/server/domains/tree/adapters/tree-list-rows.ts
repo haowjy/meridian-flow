@@ -81,6 +81,34 @@ function addressReader(
   return addressOf;
 }
 
+function storedFieldsOf(blob: BlobRef | null) {
+  return {
+    storageUrl: blob?.storageKey ?? null,
+    mimeType: blob?.mime ?? null,
+    sizeBytes: blob?.size ?? null,
+    hasPreview: blob?.hasPreview ?? false,
+    imageWidth: blob?.imageDimensions?.width ?? null,
+    imageHeight: blob?.imageDimensions?.height ?? null,
+    previewWidth: blob?.previewDimensions?.width ?? null,
+    previewHeight: blob?.previewDimensions?.height ?? null,
+  };
+}
+
+function sameBlob(a: BlobRef | null, b: BlobRef | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.storageKey === b.storageKey &&
+    a.mime === b.mime &&
+    a.size === b.size &&
+    Boolean(a.hasPreview) === Boolean(b.hasPreview) &&
+    a.imageDimensions?.width === b.imageDimensions?.width &&
+    a.imageDimensions?.height === b.imageDimensions?.height &&
+    a.previewDimensions?.width === b.previewDimensions?.width &&
+    a.previewDimensions?.height === b.previewDimensions?.height
+  );
+}
+
 const columnsOf = (row: ProjectedRow) => ({
   id: row.id,
   kind: row.kind,
@@ -91,14 +119,7 @@ const columnsOf = (row: ProjectedRow) => ({
   fileType: row.filetype,
   kindInTree: row.kindInTree,
   rank: row.rank,
-  storageUrl: row.blob?.storageKey ?? null,
-  mimeType: row.blob?.mime ?? null,
-  sizeBytes: row.blob?.size ?? null,
-  hasPreview: row.blob?.hasPreview ?? false,
-  imageWidth: row.blob?.imageDimensions?.width ?? null,
-  imageHeight: row.blob?.imageDimensions?.height ?? null,
-  previewWidth: row.blob?.previewDimensions?.width ?? null,
-  previewHeight: row.blob?.previewDimensions?.height ?? null,
+  ...storedFieldsOf(row.blob),
 });
 
 type StoredColumns = {
@@ -271,6 +292,8 @@ async function insertDocumentRows(
         id: record.node as DocumentId,
         projectId: ownerColumns(owner).projectId as ProjectId | null,
         userId: ownerColumns(owner).userId as UserId | null,
+        // Expand/contract dual-write (#2568): keep `documents` populated for rollbacks.
+        ...(record.kind === "file" ? storedFieldsOf(record.blob ?? null) : {}),
       })),
     );
   return created;
@@ -358,6 +381,16 @@ async function writeLive(
           trashedBy: sql`excluded.trashed_by`,
         },
       });
+  // Expand/contract dual-write (#2568): mirror Live blob replaces/undos onto `documents` so a
+  // rolled-back server reads the current Live bytes.
+  for (const row of changed.values()) {
+    const before = prev.get(row.id);
+    if (!before || row.kind !== "document" || sameBlob(before.blob, row.blob)) continue;
+    await tx
+      .update(documents)
+      .set(storedFieldsOf(row.blob))
+      .where(eq(documents.id, row.id as DocumentId));
+  }
   for (const batch of chunks(gone, BATCH))
     await tx
       .delete(treeNodes)
