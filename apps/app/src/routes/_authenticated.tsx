@@ -22,7 +22,11 @@ import { installTraceCapture } from "@/features/debug/trace/install-trace-captur
 import { ImportsProvider } from "@/features/import/ImportsProvider";
 import { useProjectSurfacePrefsStore } from "@/features/project/layout";
 import { parseProjectAddress } from "@/features/project/routing/project-address";
-import { recordSpaceKey, routerSpaceKeys } from "@/features/project/routing/space-keys";
+import {
+  recordSpaceKey,
+  routerSpaceKeys,
+  useSpaceKeyRecord,
+} from "@/features/project/routing/space-keys";
 import { originalBrowserSearch } from "@/router-search";
 import { PERSISTENT_SHELL_OPTIONS } from "@/router-shell";
 import { loadAccountSettingsWithDeadline } from "./authenticated-account-settings";
@@ -89,6 +93,11 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   const { projects, user } = Route.useLoaderData();
   const router = useRouter();
+  const spaceKeyRecord = useSpaceKeyRecord();
+  useEffect(() => {
+    if (!projects) return;
+    for (const project of projects) recordSpaceKey(spaceKeyRecord, project);
+  }, [projects, spaceKeyRecord]);
   useSessionCheckOnReconnect();
   bindAccountRecents(user.userId);
   bindChatSubmissions(user.userId, (id) => {

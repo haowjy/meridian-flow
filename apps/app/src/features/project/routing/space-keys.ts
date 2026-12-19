@@ -1,4 +1,4 @@
-import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-router";
+import { type AnyRouter, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useMemo } from "react";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -51,23 +51,112 @@ export function withSpaceKey(href: string, key: string): string {
   return parts.join("/") + (cut < 0 ? "" : href.slice(cut));
 }
 
-export function spaceKeys(record: SpaceKeyRecord, shownKey: string | null): SpaceKeys {
+/** Redirects `/spaces/<old>/…` or `/p/<old>/…` to `/spaces/<space>/…`, keeping encoded paths. */
+export function redirectToSpaceKey(
+  location: { pathname: string; search: Record<string, unknown>; hash: string },
+  space: string,
+) {
+  // TanStack Router keeps `%23` and `%3F` encoded in `location.pathname` and encodes `_splat`
+  // segments when building the target URL; decode each segment first so it isn't double-encoded.
+  const rest = location.pathname
+    .split("/")
+    .slice(3)
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+  return redirect({
+    to: "/spaces/$space/$",
+    params: { space, _splat: rest },
+    search: location.search,
+    hash: location.hash ? location.hash.replace(/^#/, "") : undefined,
+    replace: true,
+  });
+}
+
+type ListedSpace = { id: string; slug: string | null };
+type ActiveSpaceMatch = { key: string; projectId: string; slug: string | null };
+type SpaceKeyFallback = {
+  activeSpace?: ActiveSpaceMatch | null;
+  listedSpaces?: ReadonlyArray<ListedSpace> | null;
+};
+
+type MatchLike = { routeId: string; params?: unknown; loaderData?: unknown };
+
+function readActiveSpace(match: MatchLike | undefined): ActiveSpaceMatch | null {
+  if (!match) return null;
+  const loaderData = match.loaderData as
+    | { projectId?: string | null; project?: { slug?: string | null } | null; unresolved?: boolean }
+    | undefined;
+  const key = (match.params as { space?: string } | undefined)?.space;
+  if (!key || !loaderData || loaderData.unresolved || !loaderData.projectId) return null;
+  return { key, projectId: loaderData.projectId, slug: loaderData.project?.slug ?? null };
+}
+
+function readListedSpaces(match: MatchLike | undefined): ReadonlyArray<ListedSpace> | null {
+  const projects = (
+    match?.loaderData as { projects?: ReadonlyArray<ListedSpace> | null } | undefined
+  )?.projects;
+  return Array.isArray(projects) ? projects : null;
+}
+
+function matchSpaceKeys(matches: ReadonlyArray<MatchLike>): SpaceKeyFallback {
+  return {
+    activeSpace: readActiveSpace(
+      matches.find((m) => m.routeId === "/_authenticated/spaces/$space"),
+    ),
+    listedSpaces: readListedSpaces(matches.find((m) => m.routeId === "/_authenticated")),
+  };
+}
+
+export function spaceKeys(
+  record: SpaceKeyRecord,
+  shownKey: string | null,
+  fallback?: SpaceKeyFallback,
+): SpaceKeys {
+  const active = fallback?.activeSpace ?? null;
+  const listed = fallback?.listedSpaces ?? null;
   const idOf = (key: string) => {
     const lower = key.toLowerCase();
-    return UUID.test(lower) ? lower : (record.ids.get(lower) ?? null);
+    if (UUID.test(lower)) return lower;
+    if (active && (active.key.toLowerCase() === lower || active.slug === lower)) {
+      return active.projectId;
+    }
+    const recorded = record.ids.get(lower);
+    if (recorded) return recorded;
+    if (listed) {
+      const match = listed.find((space) => space.slug === lower);
+      if (match) return match.id;
+    }
+    return null;
   };
   return {
     idOf,
-    keyOf: (projectId) =>
-      shownKey !== null && idOf(shownKey) === projectId
-        ? shownKey
-        : (record.slugs.get(projectId) ?? projectId),
+    keyOf: (projectId) => {
+      if (shownKey !== null && idOf(shownKey) === projectId) return shownKey;
+      if (active && active.projectId === projectId && active.slug) return active.slug;
+      const recorded = record.slugs.get(projectId);
+      if (recorded) return recorded;
+      if (listed) {
+        const match = listed.find((space) => space.id === projectId);
+        if (match?.slug) return match.slug;
+      }
+      return projectId;
+    },
   };
 }
 
 /** The keys as the address bar stands now, for code that runs outside render. */
 export function routerSpaceKeys(router: AnyRouter): SpaceKeys {
-  return spaceKeys(router.options.context.spaceKeys, urlSpaceKey(router.history.location.pathname));
+  return spaceKeys(
+    router.options.context.spaceKeys,
+    urlSpaceKey(router.history.location.pathname),
+    matchSpaceKeys(router.state.matches),
+  );
 }
 
 export function useSpaceKeyRecord(): SpaceKeyRecord {
@@ -77,5 +166,18 @@ export function useSpaceKeyRecord(): SpaceKeyRecord {
 export function useSpaceKeys(): SpaceKeys {
   const record = useSpaceKeyRecord();
   const shownKey = useRouterState({ select: (state) => urlSpaceKey(state.location.pathname) });
-  return useMemo(() => spaceKeys(record, shownKey), [record, shownKey]);
+  const spaceMatch = useRouterState({
+    select: (state) => state.matches.find((m) => m.routeId === "/_authenticated/spaces/$space"),
+  });
+  const authMatch = useRouterState({
+    select: (state) => state.matches.find((m) => m.routeId === "/_authenticated"),
+  });
+  return useMemo(
+    () =>
+      spaceKeys(record, shownKey, {
+        activeSpace: readActiveSpace(spaceMatch),
+        listedSpaces: readListedSpaces(authMatch),
+      }),
+    [record, shownKey, spaceMatch, authMatch],
+  );
 }

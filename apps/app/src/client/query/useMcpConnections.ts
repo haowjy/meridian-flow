@@ -36,7 +36,8 @@ export function useMcpConnections(projectId: string | null, { watch = false } = 
 /** The Space the route shows, as its `$space` loader resolved the URL's key. */
 export function useRouteProjectId(): string | null {
   const match = useMatch({ from: "/_authenticated/spaces/$space", shouldThrow: false });
-  return match?.loaderData?.projectId ?? null;
+  if (!match?.loaderData || match.loaderData.unresolved) return null;
+  return match.loaderData.projectId;
 }
 
 export function useMcpConnectionsAtOpen(): void {

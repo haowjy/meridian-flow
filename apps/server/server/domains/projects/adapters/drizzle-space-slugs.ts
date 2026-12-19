@@ -1,7 +1,7 @@
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { issuedSlugs } from "@meridian/database/schema";
-import { and, eq, max, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import { firstSpaceSlugSuffix, spaceSlug, spaceSlugBase } from "../domain/space-slug.js";
@@ -26,25 +26,56 @@ export function createDrizzleSpaceSlugs(db: Database): SpaceSlugs {
     return row?.slug ?? null;
   }
 
+  // One query sees both rows issued for this base (via issued_slugs_base_suffix) and slugs held
+  // by other bases (`Book 2`..`Book 21` holding `book-2`..`book-21`, via an index-only scan on
+  // the C-collated primary key range `[base, base.)`, where `-` (0x2D) is the lowest slug char),
+  // so attempts are spent only on real concurrent races.
+  async function highestTakenSuffix(base: string): Promise<number> {
+    const [row] = await currentDrizzleDb(db).execute<{ top: number }>(sql`
+      SELECT GREATEST(
+        COALESCE(
+          (SELECT max(${issuedSlugs.suffix}) FROM ${issuedSlugs}
+           WHERE ${issuedSlugs.scope} = ${SCOPE} AND ${issuedSlugs.base} = ${base}),
+          0
+        ),
+        COALESCE(
+          (SELECT max(
+             CASE
+               WHEN ${issuedSlugs.slug} = ${base} THEN 1
+               WHEN substring(${issuedSlugs.slug} FROM ${base.length + 1} FOR 1) = '-'
+                 AND substring(${issuedSlugs.slug} FROM ${base.length + 2}) ~ '^[1-9][0-9]{0,8}$'
+                 THEN substring(${issuedSlugs.slug} FROM ${base.length + 2})::integer
+             END
+           )
+           FROM ${issuedSlugs}
+           WHERE ${issuedSlugs.scope} = ${SCOPE}
+             AND ${issuedSlugs.slug} >= ${base}
+             AND ${issuedSlugs.slug} < ${`${base}.`}
+          ),
+          0
+        )
+      ) AS top
+    `);
+    return Number(row?.top ?? 0);
+  }
+
   async function issue(space: SluggedSpace): Promise<string> {
     const base = spaceSlugBase(space.name);
     let lastTried = 0;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       // A concurrent issue for this Space waits on the unique (scope, target, base), then this
-      // re-read returns its slug; a slug another Space or base holds leaves nothing, so try past it.
+      // re-read returns its slug; a slug another Space won leaves nothing, so try past it.
       const existing = await issuedFor(space.id, base);
       if (existing) return existing;
-      const tx = currentDrizzleDb(db);
-      const [row] = await tx
-        .select({ top: max(issuedSlugs.suffix) })
-        .from(issuedSlugs)
-        .where(and(eq(issuedSlugs.scope, SCOPE), eq(issuedSlugs.base, base)));
-      const suffix = Math.max(row?.top ?? 0, lastTried, firstSpaceSlugSuffix(base) - 1) + 1;
+      const top = await highestTakenSuffix(base);
+      const suffix = Math.max(top, lastTried, firstSpaceSlugSuffix(base) - 1) + 1;
       lastTried = suffix;
-      await tx
+      const [inserted] = await currentDrizzleDb(db)
         .insert(issuedSlugs)
         .values({ scope: SCOPE, slug: spaceSlug(base, suffix), base, suffix, target: space.id })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ slug: issuedSlugs.slug });
+      if (inserted) return inserted.slug;
     }
     throw new Error(`No slug issued for Space ${space.id} after ${MAX_ATTEMPTS} attempts`);
   }

@@ -3,7 +3,6 @@ import {
   createFileRoute,
   type ErrorComponentProps,
   isRedirect,
-  redirect,
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
@@ -24,6 +23,8 @@ import { ProjectCreationNotice } from "@/features/project/ProjectCreationNotice"
 import { ProjectRouteBootstrap } from "@/features/project/routing/ProjectRouteBootstrap";
 import {
   recordSpaceKey,
+  redirectToSpaceKey,
+  routerSpaceKeys,
   spaceKeys,
   urlSpaceKey,
   useSpaceKeyRecord,
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/_authenticated/spaces/$space")({
       }
       recordSpaceKey(record, { id: projectId, slug: null }, key);
       const current = record.slugs.get(projectId);
-      if (current && current !== key) throw redirectToKey(location, current);
+      if (current && current !== key) throw redirectToSpaceKey(location, current);
       if (user && (await awaitPendingProjectCreation(user.userId, projectId)))
         return { projectId, project: null, data: null, unresolved: false };
       const entry = await loadProjectEntry(projectId);
@@ -57,7 +58,7 @@ export const Route = createFileRoute("/_authenticated/spaces/$space")({
     } catch (cause) {
       if (isRedirect(cause)) throw cause;
       if (typeof window !== "undefined" || httpErrorStatus(cause) !== 404) throw cause;
-      return { projectId: projectId ?? key, project: null, data: null, unresolved: true };
+      return { projectId: projectId ?? null, project: null, data: null, unresolved: true };
     }
   },
   pendingMs: 0,
@@ -66,20 +67,6 @@ export const Route = createFileRoute("/_authenticated/spaces/$space")({
   errorComponent: ProjectLoadError,
   component: ProjectRoute,
 });
-
-/** The same place under the Space's current slug, replacing the entry. */
-function redirectToKey(
-  location: { pathname: string; search: Record<string, unknown>; hash: string },
-  space: string,
-) {
-  return redirect({
-    to: "/spaces/$space/$",
-    params: { space, _splat: location.pathname.split("/").slice(3).join("/") },
-    search: location.search,
-    hash: location.hash ? location.hash.replace(/^#/, "") : undefined,
-    replace: true,
-  });
-}
 
 function PendingProject() {
   return (
@@ -103,20 +90,33 @@ function ProjectLoadError({ error }: ErrorComponentProps) {
 
 function ProjectRoute() {
   const loaderData = Route.useLoaderData();
-  const { projectId } = loaderData;
-  const { user } = AuthenticatedRoute.useLoaderData();
-  const record = useSpaceKeyRecord();
-  // A router hydrated from server rendering never ran this loader: learn the key it resolved.
-  recordSpaceKey(record, { id: projectId, slug: null }, Route.useParams().space);
-  const creation = useProjectCreationState(projectId);
-  useSettleConfirmedCreation(projectId, loaderData.data !== null);
   const router = useRouter();
   const unresolved = loaderData.unresolved;
   useEffect(() => {
     if (unresolved) void router.invalidate({ filter: (match) => match.routeId === Route.id });
   }, [unresolved, router]);
+  if (unresolved || !loaderData.projectId) return <PendingProject />;
+  return <ResolvedProjectRoute projectId={loaderData.projectId} loaderData={loaderData} />;
+}
+
+function ResolvedProjectRoute({
+  projectId,
+  loaderData,
+}: {
+  projectId: string;
+  loaderData: ReturnType<typeof Route.useLoaderData>;
+}) {
+  const { user } = AuthenticatedRoute.useLoaderData();
+  const spaceParam = Route.useParams().space;
+  const record = useSpaceKeyRecord();
+  const creation = useProjectCreationState(projectId);
   const project = useProject(projectId, loaderData.project ?? creation.project);
-  useCanonicalSpaceKey(projectId, project?.slug ?? null);
+  const currentSlug = project?.slug ?? null;
+  useEffect(() => {
+    recordSpaceKey(record, { id: projectId, slug: currentSlug }, spaceParam);
+  }, [record, projectId, currentSlug, spaceParam]);
+  useSettleConfirmedCreation(projectId, loaderData.data !== null, currentSlug !== null);
+  useCanonicalSpaceKey(projectId, currentSlug);
   if (!project || (!loaderData.data && creation.status === "none")) return <PendingProject />;
 
   return (
@@ -148,7 +148,7 @@ function useCanonicalSpaceKey(projectId: string, slug: string | null) {
   const shownKey = useRouterState({ select: (state) => urlSpaceKey(state.location.pathname) });
   useEffect(() => {
     if (!slug || shownKey === null || shownKey === slug) return;
-    if (spaceKeys(record, null).idOf(shownKey) !== projectId) return;
+    if (routerSpaceKeys(router).idOf(shownKey) !== projectId) return;
     recordSpaceKey(record, { id: projectId, slug });
     const location = router.history.location;
     void router.navigate({

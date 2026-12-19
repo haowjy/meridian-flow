@@ -103,21 +103,33 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
 
 /**
  * Retires a confirmed create once the route has loaded the Space. The load itself comes from the
- * route's canonical replace to the slug the create returned.
+ * route's canonical replace to the slug the create returned, or an explicit invalidation when a
+ * mid-deploy server answered without a slug.
  */
-export function useSettleConfirmedCreation(projectId: string, hasRouteData: boolean): void {
+export function useSettleConfirmedCreation(
+  projectId: string,
+  hasRouteData: boolean,
+  hasSlug: boolean,
+): void {
   const driver = useCommandDriver();
+  const router = useRouter();
   const records = useCommands({ kind: PROJECT_CREATE_KIND });
   const confirmed = projectCreationFor(records, projectId)?.state === "done";
   useEffect(() => {
-    if (!confirmed || !driver || !hasRouteData) return;
-    void driver.observe(
-      (record) =>
-        record.kind === PROJECT_CREATE_KIND &&
-        (record.body as ProjectCreateBody).id === projectId &&
-        record.state === "done",
-    );
-  }, [confirmed, driver, hasRouteData, projectId]);
+    if (!confirmed || !driver) return;
+    if (hasRouteData) {
+      void driver.observe(
+        (record) =>
+          record.kind === PROJECT_CREATE_KIND &&
+          (record.body as ProjectCreateBody).id === projectId &&
+          record.state === "done",
+      );
+    } else if (!hasSlug) {
+      void router.invalidate({
+        filter: (match) => match.routeId === "/_authenticated/spaces/$space",
+      });
+    }
+  }, [confirmed, driver, hasRouteData, hasSlug, projectId, router]);
 }
 
 /**

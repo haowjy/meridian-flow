@@ -1,4 +1,21 @@
-import { index, integer, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
+import {
+  customType,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
+
+// C collation makes byte-order prefix scans (`slug >= base || '-' AND slug < base || '.'`) use
+// the primary key regardless of the database's locale.
+const cText = customType<{ data: string }>({
+  dataType() {
+    return 'text COLLATE "C"';
+  },
+});
 
 /**
  * Every slug Flow ever issued. Nothing deletes from it: a slug names its target forever, so it is
@@ -10,7 +27,7 @@ export const issuedSlugs = pgTable(
   "issued_slugs",
   {
     scope: text("scope").notNull(),
-    slug: text("slug").notNull(),
+    slug: cText("slug").notNull(),
     base: text("base").notNull(),
     suffix: integer("suffix").notNull(),
     target: text("target").notNull(),

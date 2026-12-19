@@ -1,5 +1,5 @@
 {
-  "id": "3e0d3e98-adf8-4412-b82a-85ca69c75869",
+  "id": "3b10eeac-1f5d-4774-82b2-bf64473df7a0",
   "prevId": "8e18ecf2-a87e-4cdb-a120-a25fafec7484",
   "version": "7",
   "dialect": "postgresql",
@@ -7445,7 +7445,7 @@
         },
         "slug": {
           "name": "slug",
-          "type": "text",
+          "type": "text COLLATE \"C\"",
           "primaryKey": false,
           "notNull": true
         },

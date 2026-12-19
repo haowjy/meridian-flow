@@ -1,6 +1,6 @@
 CREATE TABLE "issued_slugs" (
 	"scope" text NOT NULL,
-	"slug" text NOT NULL,
+	"slug" text COLLATE "C" NOT NULL,
 	"base" text NOT NULL,
 	"suffix" integer NOT NULL,
 	"target" text NOT NULL,

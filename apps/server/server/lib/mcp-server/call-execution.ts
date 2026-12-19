@@ -168,15 +168,15 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     // Agent doesn't use; the call answers with the Agent's limit instead of running. Record the
     // refusal as an external turn so the writer sees it in Flow and the chat appears in the
     // sidebar instead of staying hidden.
-    const localArgs = await withLocalChatRefs(input.registration, input.strippedArgs, {
-      userId: auth.userId,
-      thread,
-    });
     let result: ToolCallResult;
-    if (!localArgs.ok) {
-      result = localArgs.result;
-    } else if (input.agent.policy.has(name)) {
-      result = await runTool({ ...input, strippedArgs: localArgs.args });
+    if (input.agent.policy.has(name)) {
+      const localArgs = await withLocalChatRefs(input.registration, input.strippedArgs, {
+        userId: auth.userId,
+        thread,
+      });
+      result = localArgs.ok
+        ? await runTool({ ...input, strippedArgs: localArgs.args })
+        : localArgs.result;
     } else {
       const callId = resolveCallId(input.meta);
       const refusal = agentToolLimit(input.agent.name ?? "This Agent", name);

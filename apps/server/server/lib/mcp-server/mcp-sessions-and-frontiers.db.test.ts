@@ -663,6 +663,28 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(
       (await callMcpTool(app, memberId, "space", { command: "open", space: slug })).text,
     ).toMatch(/not found|do not have any/);
+
+    // A long run of numbered titles (`Book 2`..`Book 21`) jumps straight past the block in one
+    // query rather than exhausting retry attempts.
+    const bookTitle = uniqueTitle("Book");
+    const bookSlug = bookTitle.toLowerCase().replaceAll(" ", "-");
+    const firstBook = await app.projectRepo.create({ userId: ownerId, title: bookTitle });
+    expect(await app.spaceSlugs.issue({ id: firstBook.id as ProjectId, name: bookTitle })).toBe(
+      bookSlug,
+    );
+    for (let n = 2; n <= 21; n++) {
+      const numbered = await app.projectRepo.create({
+        userId: ownerId,
+        title: `${bookTitle} ${n}`,
+      });
+      expect(
+        await app.spaceSlugs.issue({ id: numbered.id as ProjectId, name: numbered.name }),
+      ).toBe(`${bookSlug}-${n}`);
+    }
+    const secondBook = await app.projectRepo.create({ userId: ownerId, title: bookTitle });
+    expect(await app.spaceSlugs.issue({ id: secondBook.id as ProjectId, name: bookTitle })).toBe(
+      `${bookSlug}-22`,
+    );
   });
 
   it("4. soft-deleting a chat rejects its handle, allows opening a new chat, and Trash restore re-enables the old handle", async () => {
