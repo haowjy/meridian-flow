@@ -78,6 +78,7 @@ function madeAt(
   const before = childrenOf(projection, record.parent).filter((child) => child.rank < record.rank);
   return {
     name: shownName(record.kind, record.name),
+    ...(record.filetype ? { filetype: record.filetype } : {}),
     kind: record.kind === "folder" ? "folder" : "document",
     parent: top ? rootId : record.parent,
     after: before.map((child) => child.id).reverse(),

@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { classifyTreeEntry, visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import {
   ChevronDown,
@@ -798,8 +799,8 @@ const FlatTreeRowView = memo(function FlatTreeRowView({
           <ListRow
             depth={row.depth}
             gone
-            icon={row.row.kind === "folder" ? Folder : fileKindIcon(row.row.name)}
-            title={row.row.name}
+            icon={row.row.kind === "folder" ? Folder : fileKindIcon(row.row)}
+            title={entryTitle(row.row)}
             notice={row.env.notices.word(row.goneKey)}
           />
         ) : row.kind === "pending" ? (
@@ -1084,7 +1085,7 @@ function FileRow({
         ref={interaction.controlRef}
         depth={depth}
         icon={fileKindIcon(file)}
-        title={file.name}
+        title={entryTitle(file)}
         suffix={file.suffix}
         meta={env.meta?.(file)}
         crossedOut={env.crossedOut?.(file)}
@@ -1102,7 +1103,9 @@ function FileRow({
               data-doc-notes-toggle={file.documentId}
               aria-expanded={notesOpen}
               aria-label={
-                notesOpen ? t`Hide notes for ${file.name}` : t`Show notes for ${file.name}`
+                notesOpen
+                  ? t`Hide notes for ${entryTitle(file)}`
+                  : t`Show notes for ${entryTitle(file)}`
               }
               onClick={(event) => {
                 event.stopPropagation();
@@ -1152,8 +1155,7 @@ function NoteReferenceRow({
         options={{
           projectId: env.projectId,
           entryId: item.file.entryId,
-          currentName: item.file.name,
-          row: item.file,
+          entry: item.file,
           kind: "file",
           onDone: () => setRenaming(false),
         }}
@@ -1295,9 +1297,9 @@ function StoredNoteRow({
         depth={depth}
         dimmed
         icon={StickyNote}
-        title={file.name}
+        title={entryTitle(file)}
         suffix={file.suffix}
-        onOpen={() => env.notes?.openNote(file.documentId, { title: file.name })}
+        onOpen={() => env.notes?.openNote(file.documentId, { title: entryTitle(file) })}
         selected={row.selected}
         controlProps={controlProps}
         frameProps={{ "data-stored-note-row": file.documentId }}

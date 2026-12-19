@@ -4,7 +4,7 @@ import type {
   CopyContextEntryView,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
-import { sourceMount } from "@meridian/contracts/protocol";
+import { entryTitle, sourceMount } from "@meridian/contracts/protocol";
 import type { TrashEntry } from "@/client/query/useDocumentTrash";
 import type { CopyPlace, EntryRef, ReferenceSubject } from "@/core/editor/landing/drag-payload";
 import type { TreeEntry } from "@/core/project-tree/tree-view";
@@ -19,10 +19,12 @@ export type DragSource = "list-row" | "reference" | "trash";
 
 export type EntryDrag = { entries: readonly DragEntry[]; source: DragSource };
 
-export function trashDragEntry(entry: Pick<TrashEntry, "nodeId" | "kind" | "name">): DragEntry {
+export function trashDragEntry(
+  entry: Pick<TrashEntry, "nodeId" | "kind" | "name" | "filetype">,
+): DragEntry {
   return {
     ref: trashRef(entry),
-    name: entry.name,
+    name: entryTitle(entry),
     kind: entry.kind === "folder" ? "folder" : "document",
     view: LIVE_VIEW,
   };
@@ -40,7 +42,7 @@ export function dragEntry(node: TreeEntry, draft?: string): DragEntry {
       node.kind === "file"
         ? { kind: "file", id: node.documentId }
         : { kind: "folder", id: node.entryId },
-    name: node.name,
+    name: entryTitle(node),
     kind: node.kind === "dir" ? "folder" : node.editable ? "document" : "asset",
     view: draft === undefined ? LIVE_VIEW : { kind: "draft", draft },
   };

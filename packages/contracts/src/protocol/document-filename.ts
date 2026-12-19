@@ -22,6 +22,11 @@ export function shownTitle(name: string, prose: boolean | "unknown"): string {
     : name;
 }
 
+/** The name a writer sees for a tree entry: only a chapter (markdown) hides its `.md`. */
+export function entryTitle(entry: { name: string; filetype?: string | null }): string {
+  return shownTitle(entry.name, entry.filetype === "markdown");
+}
+
 /** Whether a name ends in an extension Flow knows (`.md`, `.json`, `.png`): a typed address with one names that file. */
 export function hasRegisteredExtension(name: string): boolean {
   const { extension } = splitExtension(name);

@@ -1,4 +1,6 @@
 import { t } from "@lingui/core/macro";
+import { addressTitle } from "@meridian/contracts";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { useBlocker } from "@tanstack/react-router";
 import { Maximize2, MessageSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +32,6 @@ import { SidePicker } from "../side/SidePicker";
 import { useChatOnScreen, useHostChatId, useSideItem, useSideRevealed } from "../side/SideView";
 import { useMainItem } from "../views";
 import { ChatBreadcrumb } from "./ChatBreadcrumb";
-import { pathLeafName } from "./context-location";
 import { MobileBreadcrumb, type MobileBreadcrumbSegment } from "./MobileBreadcrumb";
 import { MobileChatHost } from "./MobileChatHost";
 import { MobileKeyboardAware } from "./MobileKeyboardAware";
@@ -69,7 +70,7 @@ export function MobileProject(props: MobileProjectProps) {
   }, [asked]);
   const trashedId = useTrashNavigation().shown;
   const trashed = useDocumentStanding(props.projectId, trashedId ?? null);
-  const trashedName = trashed.kind === "in-trash" ? trashed.node.name : undefined;
+  const trashedName = trashed.kind === "in-trash" ? entryTitle(trashed.node) : undefined;
   const crumbs = trashedId
     ? [{ label: trashedName ?? t`Trash` }]
     : contextBreadcrumbSegments(props);
@@ -78,11 +79,11 @@ export function MobileProject(props: MobileProjectProps) {
   const sideChat = side.item?.kind === "chat" ? side.item : null;
   const sideTab = side.item?.kind === "document" ? side.document : null;
   const chatName = useSideChatName(props.projectId, sideChat?.chatId ?? sheetChat);
-  const sheetName = sideTab?.name ?? (sideChat ? chatName : null);
+  const sheetName = (sideTab ? entryTitle(sideTab) : null) ?? (sideChat ? chatName : null);
   const chatOnScreen = useChatOnScreen();
   const mainChatId = props.chatDisplay?.kind === "thread" ? props.chatDisplay.threadId : null;
   const openInMain = useOpenInMain(props.projectId, props.onOpenContextTarget);
-  const SheetIcon = sideTab ? fileKindIcon(sideTab.name) : MessageSquare;
+  const SheetIcon = sideTab ? fileKindIcon(sideTab) : MessageSquare;
   const sheet = useDismissalFocus(setSheetOpen);
   const closeSheet = () => sheet.onOpenChange(false);
   const sheetVisible = sheetOpen && sheetName !== null;
@@ -289,5 +290,7 @@ function PhoneMain(props: MobileProjectProps) {
 
 function contextBreadcrumbSegments(props: ReviewScopedProjectProps): MobileBreadcrumbSegment[] {
   if (props.chatDisplay) return [];
-  return props.activeContextPath ? [{ label: pathLeafName(props.activeContextPath) }] : [];
+  return props.activeContextPath
+    ? [{ label: addressTitle(props.activeContextPath) ?? props.activeContextPath }]
+    : [];
 }

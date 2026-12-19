@@ -3,15 +3,24 @@ import type { LucideIcon } from "lucide-react";
 import { FileCode, FileImage, FileText, FileType } from "lucide-react";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 
-export function fileKindIcon(file: TreeFile | string): LucideIcon {
-  if (typeof file !== "string") {
+/**
+ * The icon for a file's kind. A stored filetype wins over the name: a chapter `report.md` and a
+ * plain text file `report` show the same title, and this is what tells them apart.
+ */
+export function fileKindIcon(
+  file: TreeFile | { name: string; filetype?: string | null } | string,
+): LucideIcon {
+  if (typeof file !== "string" && "editable" in file) {
     if (file.editable) return file.schemaType === "code" ? FileCode : FileText;
     if (file.fileType === "image") return FileImage;
     if (file.fileType === "pdf") return FileType;
     return FileText;
   }
 
-  const filetype = filetypeForKnownPath(file);
+  const filetype =
+    typeof file === "string"
+      ? filetypeForKnownPath(file)
+      : (file.filetype ?? filetypeForKnownPath(file.name));
   if (!filetype) return FileText;
   const classification = classifyFiletype(filetype);
   if (classification.kind === "tracked")

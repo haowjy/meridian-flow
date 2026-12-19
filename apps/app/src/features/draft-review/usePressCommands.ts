@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { CommandDriver } from "@meridian/command-driver";
 import {
+  addressTitle,
   type DocumentId,
   type DraftId,
   parseDraftItemKey,
@@ -49,7 +50,6 @@ import {
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
-import { documentBasename } from "@/client/query/work-draft-files";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { skippedSpaceLabels } from "./skipped-space-labels";
 
@@ -343,9 +343,7 @@ export function usePressCommands({
       const listed = new Map(rows(scope).map((row) => [row.documentId, row]));
       const named = (node: string) => {
         const row = listed.get(node);
-        return (
-          row?.documentName ?? documentBasename(row?.contextLocation?.path) ?? folderName(node)
-        );
+        return row?.documentName ?? addressTitle(row?.contextLocation?.path) ?? folderName(node);
       };
       if (verdict === "discard" && target.whole) {
         const taken = target.documents && new Set(target.documents);

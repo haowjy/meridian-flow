@@ -1,4 +1,5 @@
 import { UNFILED_ROOT } from "@meridian/contracts/address";
+import { proseName } from "@meridian/contracts/protocol";
 import { newId } from "@meridian/project-tree";
 import { useCallback } from "react";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
@@ -56,7 +57,7 @@ export function useNewDocument(
       const documentId = newId();
       const made = list.create({
         parentId,
-        name: "Untitled",
+        name: proseName("Untitled"),
         node: documentId,
         ...(!folder ? { provisional: true as const } : {}),
         kind: "document",

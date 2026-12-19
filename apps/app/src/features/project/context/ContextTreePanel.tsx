@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { classifyTreeEntry, hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
+  entryTitle,
   isUnownedSource,
   type ProjectContextTreeScheme,
   sourceAddress,
@@ -470,7 +471,7 @@ export function ContextTreePanel({
         ? (file) => {
             const made = createNoteForDoc({
               documentId: file.documentId,
-              name: file.name,
+              title: entryTitle(file),
               path: file.path,
               uri: file.uri,
               scheme: "space",
@@ -585,7 +586,7 @@ export function ContextTreePanel({
           activeDocumentId={input.activeDocumentId}
           onOpen={(file) => {
             if (showSpaceNotes && classifyTreeEntry(file.path) === "note") {
-              notesEnv?.openNote(file.documentId, { title: file.name });
+              notesEnv?.openNote(file.documentId, { title: entryTitle(file) });
               return;
             }
             input.onSelectFile(scheme, file, { focus: true });
@@ -689,7 +690,7 @@ export function FoundEntries({
             return (
               <ListRow
                 icon={Folder}
-                title={entry.name}
+                title={entryTitle(entry)}
                 suffix={entry.suffix}
                 meta={parent}
                 onOpen={() => onOpenFolder(entry.entryId)}
@@ -698,7 +699,7 @@ export function FoundEntries({
           return (
             <ListRow
               icon={fileKindIcon(entry)}
-              title={entry.name}
+              title={entryTitle(entry)}
               suffix={entry.suffix}
               meta={parent}
               current={entry.documentId === activeDocumentId}

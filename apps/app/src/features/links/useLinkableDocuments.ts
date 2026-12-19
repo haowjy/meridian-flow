@@ -1,4 +1,5 @@
 import type { Filetype } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { useMemo, useRef } from "react";
 import { useLinkResolutionEpoch } from "@/client/query/link-resolution-epoch";
 import { useChatUploads } from "@/client/query/useChatUploads";
@@ -146,7 +147,7 @@ function linkableDocuments(
   return tree.files().map((node) => ({
     documentId: node.documentId,
     ...(node.presence ? { presence: node.presence } : {}),
-    title: node.name,
+    title: entryTitle(node),
     uri: node.uri,
     workId,
     ...(rootThreadId ? { rootThreadId } : {}),

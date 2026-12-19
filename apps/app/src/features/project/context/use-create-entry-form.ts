@@ -8,7 +8,7 @@ import {
   sourceAddress,
 } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
-import { FileCode, Folder } from "lucide-react";
+import { Folder } from "lucide-react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { scratchListOf } from "@/client/query/useProjectTree";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
@@ -103,12 +103,7 @@ export function useCreateEntryForm({
   const stored = kind === "file" ? storeName(form.draft) : null;
   return {
     ...form,
-    icon:
-      kind === "folder"
-        ? Folder
-        : stored?.filetype === "source"
-          ? FileCode
-          : fileKindIcon(stored?.name ?? form.draft),
+    icon: kind === "folder" ? Folder : fileKindIcon(stored ?? form.draft),
     placeholder: kind === "folder" ? t`Folder name` : t`File name`,
   };
 }

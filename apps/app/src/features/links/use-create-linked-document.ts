@@ -1,6 +1,6 @@
 import { type Mount, makeAddress, parseToolAddress } from "@meridian/contracts/address";
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import { proseName, sourcePathOf } from "@meridian/contracts/protocol";
 import { useCallback, useMemo, useState } from "react";
 import { useLineage } from "@/client/query/useLineageTitle";
 import {
@@ -157,7 +157,7 @@ function createAt(
   const parentId = makeFolders(tree, actions, target.folderPath);
   const { node, path } = actions.create({
     parentId,
-    name: target.name,
+    name: proseName(target.name),
     kind: "document",
     ...(target.provisional ? { provisional: true } : {}),
   });

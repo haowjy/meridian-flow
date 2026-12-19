@@ -11,6 +11,7 @@ import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 
 export type GoneTreeEntry = {
   name: string;
+  filetype?: string;
   kind: "folder" | "document";
   parent: string;
   after: readonly string[];
