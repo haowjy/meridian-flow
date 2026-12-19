@@ -134,10 +134,7 @@ export function titleFromOnboardingIdea(idea: string | null | undefined): string
   if (title.length > MAX_TITLE_LENGTH) {
     title = title.slice(0, MAX_TITLE_LENGTH).trimEnd();
   }
-  const truncated = chosen.length < words.length || title.length < normalized.length;
-  if (truncated) {
-    title = title.replace(/[,;:.!?\-–—]+$/u, "").trimEnd();
-  }
+  title = title.replace(/[,;:.\-–—]+$/u, "").trimEnd();
   return title || "Untitled";
 }
 

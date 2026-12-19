@@ -20,8 +20,6 @@ import type { CreateProjectWithTemplateInput } from "./create-project.js";
 import type { UserRepository } from "./ports/user-repository.js";
 
 const AGENTS_MD_PATH = "AGENTS.md";
-const ONBOARDING_START_MARKER = "<!-- From Meridian welcome -->";
-const ONBOARDING_END_MARKER = "<!-- End Meridian welcome -->";
 
 function cleanAnswer(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -41,7 +39,7 @@ function cleanAnswerList(values: readonly string[] | null | undefined): string[]
   return cleaned;
 }
 
-export function renderAboutMeSection(answers: OnboardingAnswers): string | null {
+function renderAboutMeLines(answers: OnboardingAnswers): string | null {
   const lines: string[] = [];
   const experience = cleanAnswer(answers.experience);
   const workingStyle = cleanAnswer(answers.workingStyle);
@@ -50,27 +48,12 @@ export function renderAboutMeSection(answers: OnboardingAnswers): string | null 
   if (workingStyle) lines.push(`- How I work: ${workingStyle}`);
   if (helpWanted.length > 0) lines.push(`- Where I want help: ${helpWanted.join(", ")}`);
   if (lines.length === 0) return null;
-  return `${ONBOARDING_START_MARKER}\n\n${lines.join("\n")}\n\n${ONBOARDING_END_MARKER}`;
+  return lines.join("\n");
 }
 
-export function upsertAboutMeSection(existingMarkdown: string, aboutMeBlock: string): string {
+/** Adds the lines at the end of the writer's About me section, or adds that section. */
+function addToAboutMe(existingMarkdown: string, aboutMeLines: string): string {
   const lines = existingMarkdown.split(/\r?\n/);
-
-  const markerStart = lines.findIndex((line) => line.trim() === ONBOARDING_START_MARKER);
-  if (markerStart !== -1) {
-    const markerEnd = lines.findIndex(
-      (line, index) => index > markerStart && line.trim() === ONBOARDING_END_MARKER,
-    );
-    if (markerEnd !== -1) {
-      const before = lines.slice(0, markerStart).join("\n").trimEnd();
-      const after = lines
-        .slice(markerEnd + 1)
-        .join("\n")
-        .trimStart();
-      return `${[before, aboutMeBlock, after].filter(Boolean).join("\n\n")}\n`;
-    }
-  }
-
   let headingStart = -1;
   let headingLevel = 2;
   for (let i = 0; i < lines.length; i++) {
@@ -83,7 +66,7 @@ export function upsertAboutMeSection(existingMarkdown: string, aboutMeBlock: str
   }
 
   if (headingStart === -1) {
-    const section = `## About me\n\n${aboutMeBlock}`;
+    const section = `## About me\n\n${aboutMeLines}`;
     const trimmed = existingMarkdown.trimEnd();
     return trimmed ? `${trimmed}\n\n${section}\n` : `${section}\n`;
   }
@@ -99,10 +82,10 @@ export function upsertAboutMeSection(existingMarkdown: string, aboutMeBlock: str
 
   const before = lines.slice(0, sectionEnd).join("\n").trimEnd();
   const after = lines.slice(sectionEnd).join("\n").trimStart();
-  return `${[before, aboutMeBlock, after].filter(Boolean).join("\n\n")}\n`;
+  return `${[before, aboutMeLines, after].filter(Boolean).join("\n\n")}\n`;
 }
 
-export function renderSpaceOnboardingSection(answers: OnboardingAnswers): string | null {
+function renderSpaceOnboardingSection(answers: OnboardingAnswers): string | null {
   const lines: string[] = [];
   const kindOfWork = cleanAnswer(answers.kindOfWork);
   const stage = cleanAnswer(answers.stage);
@@ -112,10 +95,7 @@ export function renderSpaceOnboardingSection(answers: OnboardingAnswers): string
   return `## About this Space\n\n${lines.join("\n")}`;
 }
 
-export function appendSpaceOnboardingSection(
-  existingMarkdown: string,
-  sectionMarkdown: string,
-): string {
+function appendSpaceOnboardingSection(existingMarkdown: string, sectionMarkdown: string): string {
   const trimmed = existingMarkdown.trimEnd();
   return trimmed ? `${trimmed}\n\n${sectionMarkdown}\n` : `${sectionMarkdown}\n`;
 }
@@ -227,7 +207,7 @@ export async function completeOnboarding(
   const answers = input.answers ?? {};
   const template = onboardingTemplateFor(answers.kindOfWork);
   const title = input.name?.trim() || titleFromOnboardingIdea(input.idea);
-  const aboutMe = renderAboutMeSection(answers);
+  const aboutMe = renderAboutMeLines(answers);
   const spaceSection = renderSpaceOnboardingSection(answers);
 
   const projectId = input.projectId ?? (randomUUID() as ProjectId);
@@ -261,7 +241,7 @@ export async function completeOnboarding(
       const alreadyOnboarded = (await deps.users.findOnboardedAt(input.userId)) !== null;
       if (aboutMe && !alreadyOnboarded) {
         await upsertRootAgentsMd(deps, personalSpaceId, (existing) =>
-          upsertAboutMeSection(existing ?? "", aboutMe),
+          addToAboutMe(existing ?? "", aboutMe),
         );
       }
 
