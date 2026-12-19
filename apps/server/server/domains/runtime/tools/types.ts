@@ -133,12 +133,6 @@ export interface ToolHandlerContext {
   }) => void;
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
-  folderInstructions?: {
-    load(targets: readonly InstructionTarget[]): Promise<{
-      section?: string;
-      seenIds: readonly DocumentId[];
-    }>;
-  };
   writeTargetApplies?: "immediate" | "next_reply";
   // Set by the in-run loop: a write-target change ends this turn and the run carries on in a
   // successor turn on the new target, so tool text must not say "from the next reply".

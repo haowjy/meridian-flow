@@ -159,11 +159,10 @@ export function planModelElisions(input: {
       });
     }
     for (const block of blocks) {
-      if (block.blockType === "tool_result" && !elidedBlockIds.has(block.id)) {
+      if (block.blockType === "tool_result") {
         const resultContent = block.content as JsonObject;
         const parts = (resultContent.content ?? []) as unknown as ToolContentPart[];
-        if (hasAttachedInstructions(parts)) {
-          elidedBlockIds.add(block.id);
+        if (!elidedBlockIds.has(block.id) && hasAttachedInstructions(parts)) {
           elisions.push({
             blockId: block.id,
             treatment: "instructions",
@@ -180,7 +179,6 @@ export function planModelElisions(input: {
       if (reference?.kind !== "document" || !reference.read) continue;
       const elision = elisionOf(recorded.get(block.id), current, reshown);
       if (elision) {
-        elidedBlockIds.add(block.id);
         elisions.push({
           blockId: block.id,
           treatment: elision.treatment === "reshown" ? "reshown" : "stale_read",
@@ -189,7 +187,6 @@ export function planModelElisions(input: {
         });
       } else if (reference.read.instructionsText !== undefined) {
         const { instructionsText: _, ...restRead } = reference.read;
-        elidedBlockIds.add(block.id);
         elisions.push({
           blockId: block.id,
           treatment: "instructions",

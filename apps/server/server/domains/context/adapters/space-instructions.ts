@@ -294,10 +294,20 @@ export function createSpaceInstructionsReader(deps: {
           s.folder_path AS folder_path,
           n.id::text AS instruction_doc_id
         FROM slots s
-        JOIN ${schema.treeNodes} n
-          ON n.list_id = s.list_id
-         AND ((s.parent_id IS NULL AND n.parent_id IS NULL) OR n.parent_id = s.parent_id)
-         AND n.segment = ${AGENTS_MD_PATH}
+        -- Two branches instead of an OR on parent_id, so each probe stays on tree_nodes_walk.
+        CROSS JOIN LATERAL (
+          SELECT root.id FROM ${schema.treeNodes} root
+          WHERE s.parent_id IS NULL
+            AND root.list_id = s.list_id
+            AND root.parent_id IS NULL
+            AND root.segment = ${AGENTS_MD_PATH}
+          UNION ALL
+          SELECT child.id FROM ${schema.treeNodes} child
+          WHERE child.list_id = s.list_id
+            AND child.parent_id = s.parent_id
+            AND child.segment = ${AGENTS_MD_PATH}
+        ) found
+        JOIN ${schema.treeNodes} n ON n.id = found.id
         LEFT JOIN ${schema.treeNodes} live_parent
           ON s.parent_id IS NOT NULL
          AND live_parent.id = s.parent_id
