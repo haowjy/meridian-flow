@@ -95,7 +95,14 @@ export async function prepareAdoptedWriterTurn(input: {
   creditedIds: () => readonly string[];
   signal?: AbortSignal;
 }) {
-  const references = await prepareReferenceReads({ ...input, userTurnId: input.turn.id });
+  const workBinding = input.turn.workId
+    ? { workId: input.turn.workId, draftId: input.turn.draftId }
+    : undefined;
+  const references = await prepareReferenceReads({
+    ...input,
+    userTurnId: input.turn.id,
+    ...(workBinding ? { workBinding } : {}),
+  });
   const skill = await prepareSkillBodies({
     ...input,
     invokingTurnId: input.turn.id,

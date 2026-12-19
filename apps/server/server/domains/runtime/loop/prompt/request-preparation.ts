@@ -1,11 +1,18 @@
-import type { DraftId, ProjectId, UserId } from "@meridian/contracts";
+import type { ProjectId, UserId } from "@meridian/contracts";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type { DocumentId, ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
+import type {
+  Block,
+  OrchestratorEvent,
+  Thread,
+  ThreadWorkBinding,
+  Turn,
+} from "@meridian/contracts/threads";
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
 import { formatFolderInstructionsSection } from "../../../../shared/space-instructions.js";
 import {
   activeCompaction,
+  chatWrite,
   encodeMediaInclusionMetadata,
   type MediaContextBreak,
   nextTurnPosition,
@@ -108,7 +115,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           assistantTurnId: input.currentTurnId,
           turns: input.turns,
           blocks: input.blocks,
-          draftId: input.workBinding?.draftId ?? input.thread.draftId ?? null,
+          ...(input.workBinding ? { workBinding: input.workBinding } : {}),
           creditedIds: requestCreditedIds,
           signal: input.signal,
         });
@@ -342,7 +349,7 @@ export async function prepareReferenceReads(input: {
   assistantTurnId: string;
   turns?: readonly Turn[];
   blocks: readonly Block[];
-  draftId?: DraftId | null;
+  workBinding?: ThreadWorkBinding;
   creditedIds: () => readonly string[] | Promise<readonly string[]>;
   signal?: AbortSignal;
 }): Promise<{ blocks: Block[]; events: OrchestratorEvent[]; evidence: ReferenceEvidence }> {
@@ -381,7 +388,7 @@ export async function prepareReferenceReads(input: {
             const loadedInstructions = await spaceInstructions.readForTargets({
               spaceId: input.thread.projectId as ProjectId,
               userId: input.thread.userId as UserId,
-              draftId: input.draftId ?? input.thread.draftId ?? null,
+              draftId: chatWrite(input.workBinding ?? input.thread).draftId,
               targets: [{ documentId: target.documentId, uri: target.uri, marksSelfShown: true }],
               alreadyShown: async (candidateIds) => {
                 const persisted = await shownLookup(candidateIds);

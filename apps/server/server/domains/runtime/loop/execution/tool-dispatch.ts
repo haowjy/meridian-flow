@@ -19,7 +19,7 @@ import {
 import { testHook } from "../../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import type { ThreadRepositories } from "../../../threads/index.js";
-import { readThreadActivity } from "../../../threads/index.js";
+import { chatWrite, readThreadActivity } from "../../../threads/index.js";
 import type { AskRequestOutcome, AskService } from "../../asks/ask-service.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../../spawn/activity-event.js";
 import type { ChildRunCoordinator, ChildRunRequest } from "../../spawn/child-run-coordinator.js";
@@ -417,7 +417,7 @@ export async function dispatchToolCall(
                 const loaded = await spaceInstructions.readForTargets({
                   spaceId: ctx.thread.projectId as ProjectId,
                   userId: ctx.thread.userId as UserId,
-                  draftId: ctx.workBinding?.draftId ?? ctx.currentTurn.draftId ?? null,
+                  draftId: chatWrite(ctx.workBinding ?? ctx.thread).draftId,
                   targets,
                   alreadyShown,
                 });

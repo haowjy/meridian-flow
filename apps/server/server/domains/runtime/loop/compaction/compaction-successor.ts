@@ -6,6 +6,7 @@ import { formatFolderInstructionsSection } from "../../../../shared/space-instru
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import {
   bakedToolSurface,
+  chatWrite,
   compactionFailureMetadata,
   orderTurnsByPosition,
   promptEpochMetadata,
@@ -158,10 +159,13 @@ async function reshowImportantFiles(args: {
         let instructionsText: string | undefined;
         let seenInstructionIds: readonly DocumentId[] = [];
         if (deps.spaceInstructions) {
+          const workBinding = placeholder.workId
+            ? { workId: placeholder.workId, draftId: placeholder.draftId }
+            : undefined;
           const attached = await deps.spaceInstructions.readForTargets({
             spaceId: thread.projectId as ProjectId,
             userId: thread.userId as UserId,
-            draftId: placeholder.draftId ?? null,
+            draftId: chatWrite(workBinding ?? thread).draftId,
             targets: [
               {
                 documentId: reference.documentId as DocumentId,
