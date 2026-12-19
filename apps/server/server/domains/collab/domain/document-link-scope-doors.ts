@@ -25,6 +25,8 @@ export function scopeMarkdownEngine(
         : engine.readForExport(documentId, scope, options),
     readAsMarkdown: (documentId) =>
       scopes.within(by(documentId), () => engine.readAsMarkdown(documentId)),
+    readLiveBlocks: (documentId) =>
+      scopes.within(by(documentId), () => engine.readLiveBlocks(documentId)),
     seedFromMarkdown: (documentId, content, origin) =>
       scopes.within(by(documentId), () => engine.seedFromMarkdown(documentId, content, origin)),
     writeDocument: (input) =>

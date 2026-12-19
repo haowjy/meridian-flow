@@ -11,17 +11,90 @@ type Watched = {
   stop(): void;
 };
 
+type MountSync = {
+  holds: number;
+  resolved: boolean;
+  handles: Map<string, { handle: TreeListHandle; stop: () => void }>;
+};
+
 const WAITING: DocumentStanding = { kind: "waiting" };
 
 export type KnownStanding = Exclude<DocumentStanding, { kind: "waiting" }>;
 
 export class ProjectStandings {
   private readonly projects = new Map<string, Watched>();
+  private readonly mounts = new Map<string, MountSync>();
 
   constructor(
     private readonly lists: TreeListRegistry,
     private readonly accountId: string,
   ) {}
+
+  private notify(projectId: string): void {
+    const watched = this.projects.get(projectId);
+    if (!watched) return;
+    watched.answers = new Map();
+    for (const each of [...watched.listeners]) each();
+  }
+
+  beginMountSync(projectId: string): () => void {
+    let sync = this.mounts.get(projectId);
+    if (!sync) {
+      sync = { holds: 0, resolved: false, handles: new Map() };
+      this.mounts.set(projectId, sync);
+    }
+    sync.holds += 1;
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      const current = this.mounts.get(projectId);
+      if (!current) return;
+      current.holds -= 1;
+      if (current.holds === 0) {
+        for (const entry of current.handles.values()) {
+          entry.stop();
+          entry.handle.release();
+        }
+        current.handles.clear();
+        this.mounts.delete(projectId);
+        this.notify(projectId);
+      }
+    };
+  }
+
+  setMounts(projectId: string, targetSpaceIds: readonly string[] | null): void {
+    const sync = this.mounts.get(projectId);
+    if (!sync) return;
+    let changed = false;
+    if (targetSpaceIds === null) {
+      if (sync.resolved) {
+        sync.resolved = false;
+        changed = true;
+      }
+    } else {
+      if (!sync.resolved) {
+        sync.resolved = true;
+        changed = true;
+      }
+      const next = new Set(targetSpaceIds.filter((id) => id !== projectId));
+      for (const [id, entry] of [...sync.handles.entries()]) {
+        if (next.has(id)) continue;
+        entry.stop();
+        entry.handle.release();
+        sync.handles.delete(id);
+        changed = true;
+      }
+      for (const id of next) {
+        if (sync.handles.has(id)) continue;
+        const handle = this.lists.acquire({ kind: "project", projectId: id });
+        const stop = handle.subscribe(() => this.notify(projectId));
+        sync.handles.set(id, { handle, stop });
+        changed = true;
+      }
+    }
+    if (changed) this.notify(projectId);
+  }
 
   watch(projectId: string, listener: () => void): () => void {
     let watched = this.projects.get(projectId);
@@ -108,17 +181,39 @@ export class ProjectStandings {
       answer = standingAcross(list(projectSession), list(accountSession), documentId, draftId);
       if (answer.kind === "not-in-list") {
         let waiting = false;
-        for (const session of this.lists.scratchSessions()) {
-          const snapshot = session.getSnapshot();
-          if (snapshot.status === "denied") continue;
-          const placed = standingIn({ snapshot, projection: session.replay() }, documentId);
-          if (placed.kind === "waiting") {
+        const mountSync = this.mounts.get(projectId);
+        if (mountSync) {
+          if (!mountSync.resolved) {
             waiting = true;
-            continue;
+          } else {
+            for (const { handle } of mountSync.handles.values()) {
+              const session = handle.session;
+              if (!session) {
+                waiting = true;
+                continue;
+              }
+              const snapshot = session.getSnapshot();
+              if (snapshot.status === "denied") continue;
+              const placed = standingIn(list(session), documentId, draftId, "space");
+              if (placed.kind === "waiting") {
+                waiting = true;
+                continue;
+              }
+              if (placed.kind === "not-in-list") continue;
+              answer = placed;
+              break;
+            }
           }
-          if (placed.kind === "not-in-list") continue;
-          answer = placed;
-          break;
+        }
+        if (answer.kind === "not-in-list") {
+          for (const session of this.lists.scratchSessions()) {
+            const snapshot = session.getSnapshot();
+            if (snapshot.status === "denied") continue;
+            const placed = standingIn({ snapshot, projection: session.replay() }, documentId);
+            if (placed.kind === "waiting" || placed.kind === "not-in-list") continue;
+            answer = placed;
+            break;
+          }
         }
         if (answer.kind === "not-in-list" && waiting) return WAITING;
       }

@@ -145,18 +145,21 @@ it("keeps literal filenames for Markdown and source documents in packages", () =
   for (const [scheme, path] of [
     ["space", ".mars/agents/coder.md"],
     ["home", ".agents/packages/writers/agents/coder.md"],
+    ["space", "AGENTS.md"],
   ] as const) {
     const result = documentFilenameAt(sourceAddress(scheme, path));
     expect(result).toEqual({
       ok: true,
-      value: { name: "coder", extension: "md", filetype: "markdown" },
+      value: {
+        name: path.split("/").at(-1)?.replace(/\.md$/, ""),
+        extension: "md",
+        filetype: "markdown",
+      },
     });
   }
   for (const [scheme, path] of [
     ["space", ".mars/packages/writers/mars.toml"],
     ["home", ".mars/skills/demo/notes.txt"],
-    ["space", "AGENTS.md"],
-    ["home", ".meridian/AGENTS.md"],
     ["home", ".meridian/config.toml"],
   ] as const) {
     const result = documentFilenameAt(sourceAddress(scheme, path));

@@ -1,5 +1,5 @@
 {
-  "id": "162ce44c-8043-4435-9dc0-eb886b2855ad",
+  "id": "46b54451-125e-4e1b-81aa-c14f51cc05b8",
   "prevId": "857878fc-8ce3-416b-b0e7-9a99843d212c",
   "version": "7",
   "dialect": "postgresql",
@@ -9725,6 +9725,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "personal_detached_at": {
+          "name": "personal_detached_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10745,12 +10751,6 @@
         },
         "writing_pack_given_at": {
           "name": "writing_pack_given_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "onboarded_at": {
-          "name": "onboarded_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

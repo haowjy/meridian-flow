@@ -1,6 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import {
   classifyFiletype,
   type DocumentRemovalRecord,
@@ -26,7 +27,7 @@ import { MainSurface } from "@/features/editor/MainSurface";
 import { cn } from "@/lib/utils";
 import { daysUntilPurge } from "../deletion-retention";
 import type { ChatNavigation } from "../routing/chat-navigation";
-import { schemeLocation } from "./context-schemes";
+import { mountLabel, schemeLocation } from "./context-schemes";
 import { useDocumentTrashRestore } from "./DocumentTrashRestoreProvider";
 import { useOpenInEditor } from "./open-project-document";
 import { TrackedDocumentSurface } from "./TrackedDocumentSurface";
@@ -48,7 +49,8 @@ export function TrashedDocument({
   const { i18n } = useLingui();
   const accountId = useAccountId();
   const chats = useCachedChatTitles();
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal } = useSpaceMounts(projectId);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const listed = useDocumentTrash(projectId).data?.entries.find(
     (entry) => entry.nodeId === documentId,
   );
@@ -254,7 +256,7 @@ function trashSentence(
   },
 ): ReactNode {
   const placeText = details.isPersonal
-    ? [t`Your files`, ...details.folders.filter(Boolean)].join(" / ")
+    ? [mountLabel(PERSONAL_SPACE_ALIAS), ...details.folders].filter(Boolean).join(" / ")
     : schemeLocation(details.scheme, details.folders);
   const place: ReactNode = links.folderId ? (
     <button

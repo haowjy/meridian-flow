@@ -25,6 +25,7 @@ import {
 } from "@/client/project-shell/main-tabs";
 import { useChatState } from "@/client/query/chat-state";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { OpenDocument } from "@/client/stores";
 import { ChatTabIcon } from "@/components/app/ChatStateMark";
 import {
@@ -39,7 +40,7 @@ import { draftCopyView } from "@/features/draft-review/copy-view";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { holdFocus } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
-import { documentPlace } from "../context/context-schemes";
+import { documentPlace, mountLabel } from "../context/context-schemes";
 import { useReferenceDrag } from "../context/entry-drag/reference-source";
 import { tabSubject } from "../context/tab-subject";
 import { useChatNavigation } from "../routing/chat-navigation";
@@ -360,15 +361,16 @@ function DocumentTabChip({
     onClose();
   };
   const key = mainTabKey({ kind: "document", document });
-  const place = document.kind === "new" ? null : documentPlace(document.scheme, document.path);
+  const { resolveMount } = useSpaceMounts(projectId);
+  const placeFor = (item: OpenDocument) =>
+    item.kind === "new"
+      ? null
+      : documentPlace(item.scheme, item.path, mountLabel(item.mountAlias, resolveMount));
+  const place = placeFor(document);
   const peers = documents.filter(
     (other) => other.documentId !== document.documentId && other.name === document.name,
   );
-  const samePlace =
-    place !== null &&
-    peers.some(
-      (other) => other.kind !== "new" && documentPlace(other.scheme, other.path) === place,
-    );
+  const samePlace = place !== null && peers.some((other) => placeFor(other) === place);
   const name =
     samePlace && document.kind !== "new"
       ? (document.path.split("/").pop() ?? document.name)

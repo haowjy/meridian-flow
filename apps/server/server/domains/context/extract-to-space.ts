@@ -17,7 +17,12 @@ import { Err, Ok, type Result } from "../../shared/result.js";
 import type { CollabDomain } from "../collab/index.js";
 import { type FileAccess, isFileAccessDenied } from "../file-policy/index.js";
 import type { ProjectRepository } from "../projects/index.js";
-import { accessibleSpace, LIVE_TREE, type TreeListStore } from "../tree/index.js";
+import {
+  accessibleSpace,
+  activeSpaceMounts,
+  LIVE_TREE,
+  type TreeListStore,
+} from "../tree/index.js";
 import { createContextFsCopyAdapter } from "./adapters/context-fs/copy-adapter.js";
 import { createSourceTree } from "./adapters/context-fs/tree-writes.js";
 import { createContextDocumentStore } from "./context-document-store.js";
@@ -37,7 +42,7 @@ export function createExtractToSpace(deps: {
   db: Database;
   projects: Pick<ProjectRepository, "create">;
   tree: Pick<TreeListStore, "read" | "submit">;
-  mounts: Pick<ReturnType<typeof createSpaceMounts>, "attach" | "list">;
+  mounts: Pick<ReturnType<typeof createSpaceMounts>, "attach">;
   fileAccess: Pick<FileAccess, "authorize">;
   documentSync: CollabDomain;
   objectStore: ContextCopyCommandDeps["objectStore"];
@@ -147,7 +152,7 @@ export function createExtractToSpace(deps: {
             mode: input.mode ?? "edit",
           });
           if (!mounted) throw new Error("The new Space could not be attached");
-          const mount = (await deps.mounts.list(scope)).find(
+          const mount = (await activeSpaceMounts(db, scope.spaceId, scope.userId)).find(
             ({ nodeId }) => nodeId === mounted.nodeId,
           );
           if (!mount) throw new Error("The new Space mount is not visible");

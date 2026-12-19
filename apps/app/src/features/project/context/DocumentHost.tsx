@@ -112,7 +112,7 @@ export function DocumentHost(props: DocumentHostProps) {
 }
 
 function useCurrentDescriptor(projectId: string, tab: OpenDocument, main: boolean): OpenDocument {
-  const trees = useProjectTrees(projectId);
+  const trees = useProjectTrees(projectId, { includeMounts: true });
   if (main) return tab;
   const found = trees.find(tab.documentId);
   const placed = placeTab(
@@ -532,6 +532,6 @@ function useMountedDocumentSpace(projectId: string, document: OpenDocument) {
   const isMountedDoc = Boolean(mountAlias);
   const { resolveMount, isLoading } = useSpaceMounts(projectId, { enabled: isMountedDoc });
   const mounted = isMountedDoc ? resolveMount(mountAlias) : null;
-  const blocked = isMountedDoc && !mounted ? (isLoading ? "loading" : "unavailable") : null;
+  const blocked = isMountedDoc && !mounted ? (isLoading ? "loading" : "leaving") : null;
   return { mounted, blocked };
 }

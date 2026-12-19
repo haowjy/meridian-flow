@@ -15,7 +15,7 @@ import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import type { RowMenu } from "@/components/ui/row-menu";
+import type { RowMenu, RowMenuItem } from "@/components/ui/row-menu";
 import { type TreeFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { PlainContextTree, PlainTreeRoot, type TreeEnv } from "../../context/ContextTreeRows";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
@@ -39,6 +39,16 @@ import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
 const EMPTY_OWNER = { workId: null } as const;
+
+export function detachSpaceMenuItem(disabled = false): RowMenuItem {
+  return {
+    id: "detach",
+    label: <Trans>Detach</Trans>,
+    icon: Unlink,
+    destructive: true,
+    disabled,
+  };
+}
 
 export function AttachedSpacesSource({
   projectId,
@@ -304,12 +314,7 @@ function AttachedSpaceMount({
                   },
                 ]
               : []),
-            {
-              id: "detach",
-              label: <Trans>Detach</Trans>,
-              icon: Unlink,
-              destructive: true,
-            },
+            detachSpaceMenuItem(),
           ],
         ],
         onSelect(id) {

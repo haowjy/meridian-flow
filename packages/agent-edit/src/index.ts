@@ -78,6 +78,7 @@ export type {
   WriteOutcome,
   WriteStatus,
 } from "./tool/types.js";
+export { estimateTokens, READ_TOKEN_LIMIT } from "./view/document-renderer.js";
 export type {
   BlockScope,
   DocumentView,

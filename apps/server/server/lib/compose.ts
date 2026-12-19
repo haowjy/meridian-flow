@@ -62,6 +62,7 @@ import {
   createProductionUnifiedContextPortFactory,
   createProjectHints,
   createProjectWakeHub,
+  createSpaceInstructionsReader,
   createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
@@ -271,6 +272,7 @@ import {
 } from "../domains/tree/adapters/drizzle-tree-list-store.js";
 import { createTrashRemovals } from "../domains/tree/adapters/trash-removals.js";
 import {
+  contextSpaceMounts,
   createDrizzleDocumentAddressStore,
   createDrizzleDocumentOriginals,
   createDrizzleDocumentTrash,
@@ -1141,12 +1143,14 @@ export async function createProductionApp(input: {
     },
     pendingDraft: workProjectionMutation,
   });
+  const readSpaceInstructions = createSpaceInstructionsReader({ db, documentSync });
   const workContext = createWorkContextReader({
     listDrafts: (workId) => workDraftSummaries(db, workId),
     threads: threadRepos.threads,
     works: workRepo,
     topPrimaryChats: contextPorts.topPrimaryChats,
-    listSpaceMounts: spaceMounts.list,
+    listSpaceMounts: ({ spaceId, userId }) => contextSpaceMounts(db, spaceId, userId),
+    readInstructions: readSpaceInstructions,
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;

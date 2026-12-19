@@ -91,15 +91,23 @@ The Work and draft a request shows (`replyBinding`, pinned on `turns.{work_id,dr
 bind every tool in the response, including a spawn and hosted Claude MCP calls.
 Target changes do not move scratch pad files or rebake the prompt: a refresh takes
 effect on the next reply. Workspace details (Work, goal, status, write target,
-scratch pad and upload paths, attached Spaces, and connections) are not in the
+scratch pad and upload paths, attached Spaces, connections, and Live root `AGENTS.md`
+instructions from Personal Space unless detached and from the current Space,
+each capped at `READ_TOKEN_LIMIT` on a paragraph boundary; an attached Space's
+`AGENTS.md` is not loaded up front, because it was written for chats in that Space) are not in the
 static system prompt, so `system` and `tools` stay byte-identical across chats of
 one Agent on every provider. Instead, the rendered workspace block
 (`renderWorkspaceText`) carries the active write-target and archived-Work rules
-inline and is appended as a hidden `<system_update>` turn whenever the active
+inline, plus the `Instructions` section in every chat (opening with the
+standing-instructions guidance, followed by any loaded `AGENTS.md` files or
+where to create one; `AGENTS.md` text stays out of the fingerprint, so an edit
+or a new file is not resent mid-chat: resending would leave the old and new copies
+side by side in the transcript, and models followed the old one. The files reach a
+chat when it starts, after compaction, or with an update sent for another reason) and is appended as a hidden `<system_update>` turn whenever the active
 branch has not been shown one since its last compaction (its first turn, a
 subagent's or fork's first turn, the first turn after compaction, or a branch
 edited before the last shown block) or the workspace fingerprint (Work binding
-and metadata, draft labels, write target, attached Spaces) differs from the last
+and metadata, draft labels, write target, and attached Spaces) differs from the last
 block shown on that path. That is the only trigger: Work edits, rebinds and
 write-target changes enqueue nothing for it. The fingerprint is pinned per turn
 at run start, so a change made during a run shows on the next reply.

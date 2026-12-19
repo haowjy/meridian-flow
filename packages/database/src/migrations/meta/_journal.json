@@ -19,8 +19,22 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1797631189893,
-      "tag": "0002_users-onboarded-at",
+      "when": 1797626146209,
+      "tag": "0002_personal-space-detach",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797626148006,
+      "tag": "0003_backfill-personal-spaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797641305977,
+      "tag": "0004_users-onboarded-at",
       "breakpoints": true
     }
   ]
