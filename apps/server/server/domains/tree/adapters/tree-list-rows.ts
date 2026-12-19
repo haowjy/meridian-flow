@@ -381,11 +381,13 @@ async function writeLive(
           trashedBy: sql`excluded.trashed_by`,
         },
       });
-  // Expand/contract dual-write (#2568): mirror Live blob replaces/undos onto `documents` so a
-  // rolled-back server reads the current Live bytes.
+  // Expand/contract dual-write (#2568): mirror the effective Live blob onto `documents` whenever
+  // a stored file enters Live (e.g. created and replaced in a draft, then applied) or its Live
+  // blob changes, so a rolled-back server reads the current Live bytes.
   for (const row of changed.values()) {
+    if (row.kind !== "document") continue;
     const before = prev.get(row.id);
-    if (!before || row.kind !== "document" || sameBlob(before.blob, row.blob)) continue;
+    if (before ? sameBlob(before.blob, row.blob) : row.blob === null) continue;
     await tx
       .update(documents)
       .set(storedFieldsOf(row.blob))
