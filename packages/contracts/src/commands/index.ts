@@ -16,6 +16,7 @@ export const COMMAND_KINDS = [
   "work_restore",
   "project_create",
   "project_rename",
+  "onboarding_complete",
   "thread_set_overrides",
   "chat_rename",
   "chat_favorite",

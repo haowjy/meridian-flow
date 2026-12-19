@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
-import type { AskAnswer, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
+import type { AskAnswer, AskOption, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
 import type { OpenAsk } from "@meridian/thread-client";
-import { ArrowUp, MessageCircleQuestion } from "lucide-react";
+import { ArrowUp, Check, MessageCircleQuestion } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ export type AskTakeoverProps = {
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
   refused?: boolean;
   onSettle: () => void;
-  onMinimize: () => void;
+  onMinimize?: () => void;
 };
 
 export function AskTakeover({
@@ -68,12 +68,12 @@ export function AskTakeover({
           </FailureCard>
         </div>
       ) : null}
-      <QuestionTakeover
+      <AskQuestionCard
         key={ask.id}
-        ask={ask}
+        questions={ask.payload.questions}
         draft={draft}
         onDraftChange={onDraftChange}
-        onAnswer={onAnswer}
+        onComplete={(answers, sent) => onAnswer({ kind: "answers", answers: [...answers] }, sent)}
         onMinimize={onMinimize}
       />
     </>
@@ -130,24 +130,40 @@ function TakeoverTitle({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-function QuestionTakeover({
-  ask,
-  draft,
-  onDraftChange,
-  onAnswer,
-  onMinimize,
-}: {
-  ask: ThreadAsk;
+export type AskQuestionItem = {
+  readonly question: string;
+  readonly options: readonly AskOption[];
+  readonly multiSelect?: boolean;
+};
+
+export type AskQuestionCardProps = {
+  questions: readonly AskQuestionItem[];
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
-  onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
-  onMinimize: () => void;
-}) {
+  onStepCommit?: (
+    step: number,
+    answer: QuestionAnswer,
+    nextEntries: readonly QuestionEntry[],
+  ) => void;
+  onComplete: (answers: readonly QuestionAnswer[], sent: QuestionDraft) => void;
+  onMinimize?: () => void;
+  hideSkipAll?: boolean;
+};
+
+export function AskQuestionCard({
+  questions,
+  draft,
+  onDraftChange,
+  onStepCommit,
+  onComplete,
+  onMinimize,
+  hideSkipAll = false,
+}: AskQuestionCardProps) {
   const titleId = useId();
   const positionId = useId();
-  const { questions } = ask.payload;
   const { step, entries } = draft;
-  const { question, options } = questions[step];
+  const { question, options, multiSelect } = questions[step];
+  const multi = Boolean(multiSelect);
   const entry = entries[step];
   const count = questions.length;
   const position = step + 1;
@@ -155,23 +171,55 @@ function QuestionTakeover({
   const last = position === count;
   const choices = entries.map((held) => held.choice);
   const complete = choices.every((choice) => choice !== null);
+  const selectedLabels =
+    entry.choice?.kind === "options"
+      ? entry.choice.labels
+      : entry.choice?.kind === "option"
+        ? [entry.choice.label]
+        : [];
+  const multiChoice = (labels: readonly string[], words: string): QuestionAnswer | null => {
+    const typed = words.trim();
+    if (labels.length > 0) {
+      return typed
+        ? { kind: "options", labels: [...labels], text: typed }
+        : { kind: "options", labels: [...labels] };
+    }
+    return typed ? { kind: "text", text: typed } : null;
+  };
   const send = (held: readonly QuestionEntry[]) =>
-    onAnswer(
-      { kind: "answers", answers: held.map((item) => item.choice as QuestionAnswer) },
+    onComplete(
+      held.map((item) => item.choice as QuestionAnswer),
       { step, entries: held },
     );
   const choose = (choice: QuestionAnswer) => {
     const next = entries.map((held, index) => (index === step ? { ...held, choice } : held));
+    if (onStepCommit) {
+      onStepCommit(step, choice, next);
+      return;
+    }
     if (!several) return send(next);
     onDraftChange({ step: last ? step : step + 1, entries: next });
   };
+  const toggleOption = (label: string) => {
+    const nextSet = new Set(selectedLabels);
+    if (nextSet.has(label)) nextSet.delete(label);
+    else nextSet.add(label);
+    const ordered = options.map((option) => option.label).filter((value) => nextSet.has(value));
+    const choice = multiChoice(ordered, entry.words);
+    onDraftChange({
+      step,
+      entries: entries.map((held, index) => (index === step ? { ...held, choice } : held)),
+    });
+  };
   const type = (words: string) => {
     const typed = words.trim();
-    const choice: QuestionAnswer | null = typed
-      ? { kind: "text", text: typed }
-      : entry.choice?.kind === "text"
-        ? null
-        : entry.choice;
+    const choice: QuestionAnswer | null = multi
+      ? multiChoice(selectedLabels, words)
+      : typed
+        ? { kind: "text", text: typed }
+        : entry.choice?.kind === "text"
+          ? null
+          : entry.choice;
     onDraftChange({
       step,
       entries: entries.map((held, index) => (index === step ? { choice, words } : held)),
@@ -181,11 +229,18 @@ function QuestionTakeover({
     if (entry.choice === null) return;
     if (!several || last) {
       if (complete) send(entries);
-    } else onDraftChange({ step: step + 1, entries });
+    } else if (onStepCommit) {
+      onStepCommit(step, entry.choice, entries);
+    } else {
+      onDraftChange({ step: step + 1, entries });
+    }
   };
-  const picked = entry.choice?.kind === "option" ? entry.choice.label : null;
   const [otherStep, setOtherStep] = useState<number | null>(null);
-  const otherOpen = otherStep === step || entry.words.length > 0 || entry.choice?.kind === "text";
+  const otherOpen =
+    otherStep === step ||
+    entry.words.length > 0 ||
+    entry.choice?.kind === "text" ||
+    (entry.choice?.kind === "options" && Boolean(entry.choice.text));
   const otherInputRef = useRef<HTMLTextAreaElement>(null);
   const optionList = useRef<HTMLFieldSetElement>(null);
   const shownStep = useRef(step);
@@ -199,15 +254,19 @@ function QuestionTakeover({
     setOtherStep(step);
     requestAnimationFrame(() => otherInputRef.current?.focus());
   };
+  const hasFooterSubmit = several || multi;
   return (
     <TakeoverFrame labelledBy={titleId}>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row click is a mouse convenience. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle, keeping the heading outside any button. */}
       <div
         onClick={() => {
-          if (!window.getSelection()?.toString()) onMinimize();
+          if (onMinimize && !window.getSelection()?.toString()) onMinimize();
         }}
-        className="interactive -mx-1.5 -mt-1 flex cursor-pointer items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1"
+        className={cn(
+          "-mx-1.5 -mt-1 flex items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1",
+          onMinimize && "interactive cursor-pointer",
+        )}
       >
         <div className="min-w-0 flex-1">
           {several ? (
@@ -220,18 +279,20 @@ function QuestionTakeover({
           ) : null}
           <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
         </div>
-        <FoldToggle
-          open
-          inline
-          aria-label={t`Minimize question`}
-          onToggle={(event) => {
-            event.stopPropagation();
-            onMinimize();
-          }}
-          className="mt-0.5 shrink-0 pr-1 text-xs"
-        >
-          {t`Hide`}
-        </FoldToggle>
+        {onMinimize ? (
+          <FoldToggle
+            open
+            inline
+            aria-label={t`Minimize question`}
+            onToggle={(event) => {
+              event.stopPropagation();
+              onMinimize();
+            }}
+            className="mt-0.5 shrink-0 pr-1 text-xs"
+          >
+            {t`Hide`}
+          </FoldToggle>
+        ) : null}
       </div>
       <fieldset
         ref={optionList}
@@ -241,35 +302,55 @@ function QuestionTakeover({
         aria-describedby={several ? positionId : undefined}
         className="flex min-w-0 flex-col gap-[var(--chat-space-inline)] outline-none"
       >
-        {options.map((option) => (
-          <button
-            key={option.label}
-            type="button"
-            aria-pressed={picked === option.label}
-            onClick={() => {
-              setOtherStep(null);
-              choose({ kind: "option", label: option.label });
-            }}
-            className="focus-ring interactive flex w-full items-start gap-[var(--chat-space-block)] rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-foreground">{option.label}</span>
-              {option.description ? (
-                <span className="block text-xs text-muted-foreground">{option.description}</span>
+        {options.map((option) => {
+          const selected = selectedLabels.includes(option.label);
+          return (
+            <button
+              key={option.label}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => {
+                if (multi) {
+                  toggleOption(option.label);
+                } else {
+                  setOtherStep(null);
+                  choose({ kind: "option", label: option.label });
+                }
+              }}
+              className="focus-ring interactive flex w-full items-start gap-[var(--chat-space-block)] rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left"
+            >
+              {multi ? (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+                    selected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-muted-foreground/50 bg-transparent",
+                  )}
+                >
+                  {selected ? <Check className="size-3" strokeWidth={2.5} /> : null}
+                </span>
               ) : null}
-            </span>
-            {option.recommended ? (
-              <Chip kind="label" className="mt-0.5 shrink-0">
-                {t`Recommended`}
-              </Chip>
-            ) : null}
-          </button>
-        ))}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-foreground">{option.label}</span>
+                {option.description ? (
+                  <span className="block text-xs text-muted-foreground">{option.description}</span>
+                ) : null}
+              </span>
+              {option.recommended ? (
+                <Chip kind="label" className="mt-0.5 shrink-0">
+                  {t`Recommended`}
+                </Chip>
+              ) : null}
+            </button>
+          );
+        })}
         {otherOpen ? (
           <div
             className={cn(
               "flex items-end gap-[var(--chat-space-inline)] rounded-lg border border-border-subtle bg-background py-1 pl-[var(--chat-space-block)] focus-within:border-focus",
-              several ? "pr-[var(--chat-space-block)]" : "pr-1",
+              hasFooterSubmit ? "pr-[var(--chat-space-block)]" : "pr-1",
             )}
           >
             <textarea
@@ -283,11 +364,11 @@ function QuestionTakeover({
                 if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
                   return;
                 event.preventDefault();
-                if (entry.choice?.kind === "text") forward();
+                if (multi ? entry.choice !== null : entry.choice?.kind === "text") forward();
               }}
               className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
             />
-            {several ? null : (
+            {hasFooterSubmit ? null : (
               <IconButton
                 type="button"
                 variant="default"
@@ -322,7 +403,7 @@ function QuestionTakeover({
         >
           {t`Skip`}
         </Button>
-        {several ? (
+        {several && !hideSkipAll ? (
           <Button
             type="button"
             variant="quiet"
@@ -334,9 +415,9 @@ function QuestionTakeover({
             {t`Skip all`}
           </Button>
         ) : null}
-        {several ? (
+        {hasFooterSubmit ? (
           <div className="ml-auto flex items-center gap-[var(--chat-space-inline)]">
-            {step > 0 ? (
+            {several && step > 0 ? (
               <Button
                 type="button"
                 variant="quiet"
@@ -346,7 +427,11 @@ function QuestionTakeover({
                 {t`Back`}
               </Button>
             ) : null}
-            {last ? (
+            {!several ? (
+              <Button type="button" size="sm" disabled={entry.choice === null} onClick={forward}>
+                {t`Send answer`}
+              </Button>
+            ) : last ? (
               <Button type="button" size="sm" disabled={!complete} onClick={forward}>
                 {t`Send answers`}
               </Button>

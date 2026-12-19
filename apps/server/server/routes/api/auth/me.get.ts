@@ -3,6 +3,7 @@ import { defineEventHandler } from "nitro/h3";
 import { requireAppUserFromRequest } from "../../../lib/auth-gate.js";
 
 export default defineEventHandler(async (event) => {
-  const { user } = await requireAppUserFromRequest(event.req);
-  return { user } satisfies AuthMeResponse;
+  const { app, user } = await requireAppUserFromRequest(event.req);
+  const onboardedAt = await app.users.findOnboardedAt(user.userId);
+  return { user: { ...user, onboardedAt } } satisfies AuthMeResponse;
 });

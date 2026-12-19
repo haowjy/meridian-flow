@@ -609,7 +609,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "ask_user",
         description:
-          "Ask the writer questions. Ends your turn; answers return together as this tool's result. The writer can choose an option, type an answer, or skip. Mark your pick with `recommended`. Writes do not need approval; the writer can undo them.",
+          "Ask the writer questions. Ends your turn; answers return together as this tool's result. The writer can choose an option (or several when `multiSelect` is true), type an answer, or skip. Mark your pick with `recommended`. Writes do not need approval; the writer can undo them.",
         inputSchema: modelToolSchema(askUserInputSchema),
       },
       input: askUserInputSchema,

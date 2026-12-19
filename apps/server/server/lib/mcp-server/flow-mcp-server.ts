@@ -35,7 +35,11 @@ import { createMcpCallExecutor } from "./call-execution.js";
 import { type ConnectedAppEvents, EVENTS_CAPABILITIES } from "./events/connected-app-events.js";
 import { createMcpMediaBlockConverter } from "./media-blocks.js";
 import { type FlowMcpOAuthConfig, protectedResourceMetadataHttpResponse } from "./oauth.js";
-import { createSpaceHandleResolver, SPACE_TOOL_DEFINITION } from "./space-handles.js";
+import {
+  createSpaceHandleResolver,
+  SPACE_TOOL_DEFINITION,
+  type SpaceHandleResolverDeps,
+} from "./space-handles.js";
 import type { FlowMcpTokens } from "./token.js";
 import { CONNECTED_APP_MCP_POLICY, mcpToolList, resolveMcpTool } from "./tool-list.js";
 
@@ -49,7 +53,8 @@ const CONNECTED_APP_MCP_INSTRUCTIONS =
 
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
-  users: Pick<UserRepository, "findByExternalId">;
+  users: Pick<UserRepository, "findByExternalId" | "findOnboardedAt">;
+  completeOnboarding: SpaceHandleResolverDeps["completeOnboarding"];
   provisionUser: (user: ResolvedExternalUser) => Promise<UserId>;
   resolveWorkOsUser: (externalUserId: string) => Promise<ResolvedExternalUser | null>;
   projects: ProjectRepository;
@@ -116,6 +121,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     agentCatalog: deps.agentCatalog,
     toolRegistry: deps.toolRegistry,
     eventSink: deps.eventSink,
+    users: deps.users,
+    completeOnboarding: deps.completeOnboarding,
   });
 
   const toMcpContentBlock = createMcpMediaBlockConverter(deps.mediaResolver);

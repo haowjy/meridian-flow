@@ -48,10 +48,10 @@ flowchart LR
 
 ## home
 
-The Spaces library, invite acceptance, and the new-Space entry.
+The Spaces library, `/welcome` onboarding, invite acceptance, and the new-Space entry.
 
 - Kind: feature
-- Paths: `apps/app/src/features/home`
+- Paths: `apps/app/src/features/home`, `apps/app/src/features/welcome`
 
 ## creation
 

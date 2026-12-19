@@ -200,6 +200,7 @@ export type AuthenticatedUser = {
   email: string;
   name: string | null;
   avatarUrl: string | null;
+  onboardedAt: string | null;
 };
 
 export const authIdentitySchema = z.object({ user: z.object({ userId: z.uuid() }) });

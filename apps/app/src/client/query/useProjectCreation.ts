@@ -6,6 +6,9 @@ import { useAccountId } from "@/client/account/account-context";
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
 import {
+  discardOnboardingHandoff,
+  isProjectCreateKind,
+  ONBOARDING_COMPLETE_KIND,
   PROJECT_CREATE_KIND,
   type ProjectCreateBody,
   pendingProject,
@@ -74,7 +77,7 @@ export type ProjectCreationState = {
 export function useProjectCreationState(projectId: string): ProjectCreationState {
   const driver = useCommandDriver();
   const client = useQueryClient();
-  const records = useCommands({ kind: PROJECT_CREATE_KIND });
+  const records = useCommands();
   const userId = useAccountId();
   const creation = projectCreationFor(records, projectId);
 
@@ -83,6 +86,7 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
   }, [driver, creation]);
   const discard = useCallback(() => {
     if (!driver || creation?.state !== "never") return;
+    discardOnboardingHandoff(projectId);
     client.removeQueries({ queryKey: projectQueryKeys.detail(projectId), exact: true });
     void driver.dismiss(creation.recordId);
   }, [client, driver, creation, projectId]);
@@ -110,26 +114,28 @@ export function useSettleConfirmedCreation(
   projectId: string,
   hasRouteData: boolean,
   hasSlug: boolean,
+  accountOnboarded = true,
 ): void {
   const driver = useCommandDriver();
   const router = useRouter();
-  const records = useCommands({ kind: PROJECT_CREATE_KIND });
+  const records = useCommands();
   const confirmed = projectCreationFor(records, projectId)?.state === "done";
   useEffect(() => {
     if (!confirmed || !driver) return;
     if (hasRouteData) {
       void driver.observe(
         (record) =>
-          record.kind === PROJECT_CREATE_KIND &&
+          isProjectCreateKind(record.kind) &&
           (record.body as ProjectCreateBody).id === projectId &&
-          record.state === "done",
+          record.state === "done" &&
+          (record.kind !== ONBOARDING_COMPLETE_KIND || accountOnboarded),
       );
     } else if (!hasSlug) {
       void router.invalidate({
         filter: (match) => match.routeId === "/_authenticated/spaces/$space",
       });
     }
-  }, [confirmed, driver, hasRouteData, hasSlug, projectId, router]);
+  }, [accountOnboarded, confirmed, driver, hasRouteData, hasSlug, projectId, router]);
 }
 
 /**
@@ -137,7 +143,7 @@ export function useSettleConfirmedCreation(
  * `projectReadEnabled` instead.
  */
 export function useIsProjectPendingCreation(projectId: string | null | undefined): boolean {
-  const records = useCommands({ kind: PROJECT_CREATE_KIND });
+  const records = useCommands();
   const state = projectId ? projectCreationFor(records, projectId)?.state : undefined;
   return state === "sending" || state === "never";
 }

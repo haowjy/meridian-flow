@@ -14,7 +14,7 @@ Sees: A name typed on the landing page is carried into new Space creation.
 
 Does: Makes the first authenticated request.
 
-Sees: The library has a starter Space and chapter.
+Sees: The welcome at `/welcome`: five questions, an optional upload, then their idea. Start makes their first Space and opens its first chat. A writer who already has a Space (an invite, a Space made from the landing page) sees the library instead.
 
 - Map: [server](../system.md#server), [projects](../server-workspace.md#projects), [home](../app-library.md#home)
 - Machines: [Work archive and delete](../../../apps/server/server/domains/projects/.context/state-machines.md)

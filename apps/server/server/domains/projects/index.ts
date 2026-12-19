@@ -1,8 +1,4 @@
 export { ensurePersonalSpace } from "../../shared/personal-space.js";
-export {
-  createDrizzleProjectBootstrapRepository,
-  type ProjectBootstrapRepository,
-} from "./adapters/drizzle-project-bootstrap.js";
 export { createDrizzleSpaceSharing } from "./adapters/drizzle-space-sharing.js";
 export { createDrizzleSpaceSlugs } from "./adapters/drizzle-space-slugs.js";
 export { createDrizzleProjectWorkAuthorityResolver } from "./adapters/drizzle-work-authority.js";
@@ -18,6 +14,11 @@ export {
 } from "./adapters/work-projection-mutation.js";
 export { createDrizzleWorkRepository as createDrizzleProjectWorkRepository } from "./adapters/work-repository/drizzle.js";
 export { createInMemoryWorkRepository } from "./adapters/work-repository/in-memory.js";
+export {
+  type CompleteOnboardingInput,
+  type CompleteOnboardingResult,
+  completeOnboarding,
+} from "./complete-onboarding.js";
 export {
   type CreateProjectDeps,
   type CreateProjectWithTemplateInput,

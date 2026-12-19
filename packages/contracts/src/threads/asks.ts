@@ -11,6 +11,7 @@ const askOptionSchema = z.strictObject({
 const askQuestionSchema = z.strictObject({
   question: z.string().min(1),
   options: z.array(askOptionSchema).min(2),
+  multiSelect: z.boolean().optional().describe("Allow the writer to pick more than one option."),
 });
 
 export const askUserInputSchema = z.strictObject({
@@ -22,11 +23,17 @@ export const questionAskPayloadSchema = z.strictObject({
 });
 
 const optionAnswerSchema = z.strictObject({ kind: z.literal("option"), label: z.string().min(1) });
+const optionsAnswerSchema = z.strictObject({
+  kind: z.literal("options"),
+  labels: z.array(z.string().min(1)).min(1),
+  text: z.string().min(1).optional(),
+});
 const textAnswerSchema = z.strictObject({ kind: z.literal("text"), text: z.string().min(1) });
 const skippedAnswerSchema = z.strictObject({ kind: z.literal("skipped") });
 
 export const questionAnswerSchema = z.discriminatedUnion("kind", [
   optionAnswerSchema,
+  optionsAnswerSchema,
   textAnswerSchema,
   skippedAnswerSchema,
 ]);
@@ -68,6 +75,8 @@ const threadAskIdentitySchema = z.object({
 
 export const threadAskSchema = z.intersection(threadAskIdentitySchema, askLifecycleSchema);
 
+export type AskOption = z.infer<typeof askOptionSchema>;
+export type AskQuestion = z.infer<typeof askQuestionSchema>;
 export type QuestionAskPayload = z.infer<typeof questionAskPayloadSchema>;
 export type AskResolution = z.infer<typeof askResolutionSchema>;
 export type AskStatus = z.infer<typeof askLifecycleSchema>["status"];

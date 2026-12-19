@@ -20,12 +20,12 @@ export type SendProjectChatArgs = {
   activatedSkillSlugs?: readonly string[];
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
-  workId: string;
+  workId: string | null;
   draftId: DraftId | null;
   threadId?: string;
   draftScope: ComposerDraftScope;
   threadActions: ThreadStoreActions;
-  selectChat: (threadId: string) => void;
+  selectChat?: (threadId: string) => void;
   now?: number;
 };
 
@@ -81,10 +81,12 @@ export function sendProjectChat({
     };
     if (!recordAndProjectSubmission(accountId, submission, threadActions, draftScope)) return null;
   }
-  try {
-    selectChat(threadId);
-  } catch (error) {
-    reportError(error);
+  if (selectChat) {
+    try {
+      selectChat(threadId);
+    } catch (error) {
+      reportError(error);
+    }
   }
   return { threadId };
 }

@@ -6,7 +6,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [Space access](../project-access.ts)
 - [Space visibility](../../../shared/space-visibility.ts)
-- [account bootstrap](../adapters/drizzle-project-bootstrap.ts)
+- [onboarding completion](../complete-onboarding.ts)
 - [membership](../adapters/drizzle-space-sharing.ts)
 - [Work access](../work-access.ts)
 - [Work removal](../delete-work.ts)
@@ -20,14 +20,13 @@ when changing a member's grants. Invites store a hash and disclose the token
 only at creation. Under the same key check expiry and email, and preserve
 any higher role the invitee already has.
 
-## New-account bootstrap
+## First Space and Personal Space
 
-The starter Book, No Work and Book template contents commit together. Check for a live
-non-personal Space without locks on the warm path, then recheck under the
-account and new project keys before creating one. A failed seed leaves the
-bootstrap for the next request. Deleting the last Book lets the next sign-in
-create another; the private Personal Space is provisioned with the account,
-cannot be shared or deleted, and doesn't count as a Book.
+Sign-in provisions the account without creating a starter Book: onboarding
+(`completeOnboarding`) creates the writer's first Space from the chosen
+template, writes both `AGENTS.md` files, and sets `users.onboarded_at` in one
+transaction. The private Personal Space is provisioned with the account, cannot
+be shared or deleted, and doesn't count as a Book.
 
 ## Counts
 

@@ -18,6 +18,10 @@ function questionResult(question: string, answer: AskAnswerEntry): JsonObject {
   switch (answer.kind) {
     case "option":
       return { question, answer: answer.label };
+    case "options":
+      return answer.text
+        ? { question, answer: answer.labels, other: answer.text }
+        : { question, answer: answer.labels };
     case "text":
       return { question, answer: answer.text, free_text: true };
     case "skipped":

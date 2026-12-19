@@ -24,6 +24,8 @@ export const API_BILLING_PATH = "/api/billing";
 export const API_ACCOUNT_SETTINGS_PATH = "/api/account/settings";
 export const API_ACCOUNT_RECENT_DOCUMENTS_PATH = "/api/account/recent-documents";
 export const API_AUTH_ME_PATH = "/api/auth/me";
+export const API_ONBOARDING_PATH = "/api/onboarding";
+export const API_DEBUG_ONBOARDING_RESET_PATH = "/api/debug/onboarding/reset";
 
 export function apiProjectPath(projectId: string): string {
   return `${API_PROJECTS_PATH}/${projectId}`;

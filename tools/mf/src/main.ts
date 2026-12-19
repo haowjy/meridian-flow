@@ -5,6 +5,7 @@ import { docGroup } from "./commands/doc";
 import { logGroup } from "./commands/log";
 import { marketplaceGroup } from "./commands/marketplace";
 import { mockGroup } from "./commands/mock";
+import { onboardingGroup } from "./commands/onboarding";
 import { packageGroup } from "./commands/package";
 import { projectGroup } from "./commands/project";
 import { seedGroup } from "./commands/seed";
@@ -26,6 +27,7 @@ export const GROUPS: readonly CommandGroup[] = [
   docGroup,
   projectGroup,
   mockGroup,
+  onboardingGroup,
   logGroup,
   seedGroup,
   apiGroup,

@@ -12,6 +12,7 @@ import { createProjectThread } from "@/client/api/projects-api";
 import { getThreadSnapshot } from "@/client/api/threads-api";
 import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
+import { waitForProjectCreation } from "@/client/query/project-commands";
 import { invalidateProjectThreadData } from "@/client/query/project-invalidation";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import type { ThreadStoreActions } from "@/client/stores";
@@ -197,6 +198,22 @@ export class ChatSubmissionOwner {
       );
   }
 
+  retrySubmission(submissionId: string): boolean {
+    if (!this.options.current()) return false;
+    for (const state of this.model.presentation.values()) {
+      if (
+        state.submissionId === submissionId &&
+        state.failure &&
+        state.copyText === undefined &&
+        !state.moving
+      ) {
+        void this.driver.retry(submissionId);
+        return true;
+      }
+    }
+    return false;
+  }
+
   private retry(turnId: string) {
     const state = this.model.presentation.get(turnId);
     if (!this.options.current() || !state || state.moving) return;
@@ -257,8 +274,9 @@ export class ChatSubmissionOwner {
         if (row) row.fresh = false;
         return fresh;
       },
-      create: (entry, requestSignal) => {
+      create: async (entry, requestSignal) => {
         if (!entry.creation || !entry.projectId) throw new Error("Creation inputs missing");
+        await waitForProjectCreation(entry.projectId, requestSignal);
         return createProjectThread(
           entry.projectId,
           {
@@ -577,6 +595,18 @@ export class ChatSubmissionOwner {
       if (row.attempt?.session === this.session) row.attempt = undefined;
     const binding = [...this.model.bindings].find((owner) => owner.options.current());
     binding?.rebuild();
+  }
+}
+
+export function retryChatSubmission(
+  accountId: string,
+  threadId: string,
+  submissionId: string,
+): void {
+  const model = models.get(JSON.stringify([accountId, threadId]));
+  if (!model || model.epoch !== getChatSubmissionEpoch()) return;
+  for (const binding of model.bindings) {
+    if (binding.retrySubmission(submissionId)) return;
   }
 }
 

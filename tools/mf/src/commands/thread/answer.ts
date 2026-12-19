@@ -35,7 +35,7 @@ export const ANSWER_OPTIONS: Record<string, OptionSpec> = {
   answers: {
     type: "string",
     description:
-      "All answers as JSON: [{kind:'option',label}|{kind:'text',text}|{kind:'skipped'}, …]",
+      "All answers as JSON: [{kind:'option',label}|{kind:'options',labels}|{kind:'text',text}|{kind:'skipped'}, …]",
   },
 };
 

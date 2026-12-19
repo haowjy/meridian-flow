@@ -1,7 +1,12 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
 import type { StoredResult } from "@meridian/contracts/commands";
 import type { ProjectDto as Project, ProjectTemplate } from "@meridian/contracts/projects";
-import { API_PROJECTS_PATH, apiProjectPath } from "@meridian/contracts/protocol";
+import {
+  API_ONBOARDING_PATH,
+  API_PROJECTS_PATH,
+  apiProjectPath,
+  type OnboardingAnswers,
+} from "@meridian/contracts/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
@@ -14,6 +19,8 @@ import { rereadThenObserve } from "./when-read";
 
 export const PROJECT_CREATE_KIND = "project_create";
 
+export const ONBOARDING_COMPLETE_KIND = "onboarding_complete";
+
 export const PROJECT_RENAME_KIND = "project_rename";
 
 type ProjectRenameBody = { projectId: string; title: string };
@@ -24,6 +31,18 @@ export type ProjectCreateBody = {
   userId: string;
   template?: ProjectTemplate;
 };
+
+export type OnboardingCompleteBody = {
+  id: string;
+  title: string;
+  userId: string;
+  answers: OnboardingAnswers;
+  idea: string | null;
+};
+
+export function isProjectCreateKind(kind: string): boolean {
+  return kind === PROJECT_CREATE_KIND || kind === ONBOARDING_COMPLETE_KIND;
+}
 
 type ProjectResult = Project | (StoredResult & { project?: Project });
 
@@ -39,8 +58,8 @@ export type ProjectCreation = {
 export const projectLane = (projectId: string) => `project:${projectId}`;
 
 export function projectCreationOf(record: CommandRecord): ProjectCreation | null {
-  if (record.kind !== PROJECT_CREATE_KIND) return null;
-  const body = record.body as ProjectCreateBody;
+  if (!isProjectCreateKind(record.kind)) return null;
+  const body = record.body as ProjectCreateBody | OnboardingCompleteBody;
   const result =
     record.state === "done" ? (record.outcome?.result as ProjectResult | undefined) : undefined;
   const project = result && ("project" in result ? result.project : (result as Project));
@@ -98,6 +117,28 @@ type AccountJournal = { driver: CommandDriver; opened: Promise<void> };
 const journals = new Map<string, AccountJournal>();
 let mountedAccount: string | null = null;
 
+export type OnboardingHandoff = {
+  onSettled: () => void;
+  onDiscard?: () => void;
+};
+
+const onboardingHandoffs = new Map<string, OnboardingHandoff>();
+
+export function registerOnboardingHandoff(projectId: string, handoff: OnboardingHandoff): void {
+  onboardingHandoffs.set(projectId, handoff);
+}
+
+export function clearOnboardingHandoff(projectId: string): void {
+  onboardingHandoffs.delete(projectId);
+}
+
+export function discardOnboardingHandoff(projectId: string): void {
+  const handoff = onboardingHandoffs.get(projectId);
+  if (!handoff) return;
+  onboardingHandoffs.delete(projectId);
+  handoff.onDiscard?.();
+}
+
 function pendingCreationIn(
   accountId: string | null,
   projectId: string,
@@ -109,15 +150,74 @@ function pendingCreationIn(
 export const readPendingProjectCreation = (projectId: string) =>
   pendingCreationIn(mountedAccount, projectId);
 
-export async function awaitPendingProjectCreation(
-  accountId: string,
-  projectId: string,
-): Promise<ProjectCreation | undefined> {
+async function openJournal(accountId: string | null): Promise<CommandDriver | undefined> {
+  if (accountId === null) return undefined;
   const journal = journals.get(accountId);
   // The account layout opens the journal; with no layout mounted, waiting would block the load that mounts it.
   if (!journal) return undefined;
   await journal.opened;
-  return pendingCreationIn(accountId, projectId);
+  return journal.driver;
+}
+
+export async function awaitPendingProjectCreation(
+  accountId: string,
+  projectId: string,
+): Promise<ProjectCreation | undefined> {
+  const driver = await openJournal(accountId);
+  return driver ? unsettledProjectCreation(driver.getSnapshot().records, projectId) : undefined;
+}
+
+export async function awaitActiveOnboardingCompletion(accountId: string): Promise<boolean> {
+  const driver = await openJournal(accountId);
+  if (!driver) return false;
+  return driver
+    .getSnapshot()
+    .records.some(
+      (record) =>
+        record.kind === ONBOARDING_COMPLETE_KIND &&
+        (record.state === "sending" || record.state === "done"),
+    );
+}
+
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+export async function waitForProjectCreation(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<Project | null> {
+  const driver = await raceAbort(openJournal(mountedAccount), signal);
+  if (!driver) return null;
+  const current = projectCreationFor(driver.getSnapshot().records, projectId);
+  if (!current || current.state === "done") return current?.project ?? null;
+  if (current.state === "never") {
+    throw new Error(current.code ?? "Project creation failed");
+  }
+  const settled = await raceAbort(driver.whenSettled(current.recordId), signal);
+  if (!settled) return null;
+  const creation = projectCreationOf(settled);
+  if (creation?.state === "never") {
+    throw new Error(creation.code ?? "Project creation failed");
+  }
+  return creation?.project ?? null;
 }
 
 export const projectProjectTitles = <Item extends Project>(
@@ -144,8 +244,25 @@ export function useRenameProject(projectId: string): (title: string) => Promise<
   );
 }
 
-export function projectDomain(client: QueryClient): CommandDomain {
+export function projectDomain(
+  client: QueryClient,
+  options?: { onOnboardingSettled?: () => void },
+): CommandDomain {
   let bound: CommandDriver | null = null;
+  const settleCreatedProject = (record: CommandRecord) => {
+    const creation = projectCreationOf(record);
+    if (creation?.state !== "done" || !creation.project) return;
+    upsertProjectInList(client, creation.project);
+    client.setQueryData(projectQueryKeys.detail(creation.projectId), creation.project);
+    // A function-valued `enabled` that turns true does not make TanStack fetch: the reads
+    // this project's create held back start now.
+    void client.refetchQueries({
+      type: "active",
+      predicate: (query) =>
+        projectIdOfQueryKey(query.queryKey) === creation.projectId &&
+        query.state.data === undefined,
+    });
+  };
   const kinds: Record<string, CommandKind> = {
     [PROJECT_CREATE_KIND]: {
       version: 1,
@@ -159,19 +276,29 @@ export function projectDomain(client: QueryClient): CommandDomain {
           body: template ? { id, title, template } : { id, title },
         };
       },
+      onSettled: settleCreatedProject,
+    },
+    [ONBOARDING_COMPLETE_KIND]: {
+      version: 1,
+      migrate: (body) => body as OnboardingCompleteBody,
+      holdsLane: true,
+      request: ({ body }) => {
+        const { id, answers, idea } = body as OnboardingCompleteBody;
+        return {
+          method: "POST",
+          path: API_ONBOARDING_PATH,
+          body: { id, answers, idea },
+        };
+      },
       onSettled: (record) => {
-        const creation = projectCreationOf(record);
-        if (creation?.state !== "done" || !creation.project) return;
-        upsertProjectInList(client, creation.project);
-        client.setQueryData(projectQueryKeys.detail(creation.projectId), creation.project);
-        // A function-valued `enabled` that turns true does not make TanStack fetch: the reads
-        // this project's create held back start now.
-        void client.refetchQueries({
-          type: "active",
-          predicate: (query) =>
-            projectIdOfQueryKey(query.queryKey) === creation.projectId &&
-            query.state.data === undefined,
-        });
+        settleCreatedProject(record);
+        if (record.state !== "done") return;
+        options?.onOnboardingSettled?.();
+        const { id } = record.body as OnboardingCompleteBody;
+        const handoff = onboardingHandoffs.get(id);
+        if (!handoff) return;
+        onboardingHandoffs.delete(id);
+        handoff.onSettled();
       },
     },
     [PROJECT_RENAME_KIND]: {
@@ -200,7 +327,10 @@ export function projectDomain(client: QueryClient): CommandDomain {
         if (bound === driver) bound = null;
         if (journals.get(accountId)?.driver !== driver) return;
         journals.delete(accountId);
-        if (mountedAccount === accountId) mountedAccount = null;
+        if (mountedAccount === accountId) {
+          mountedAccount = null;
+          onboardingHandoffs.clear();
+        }
       };
     },
   };

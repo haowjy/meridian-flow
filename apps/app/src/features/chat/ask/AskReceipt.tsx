@@ -1,37 +1,96 @@
 import { plural, t } from "@lingui/core/macro";
-import type { QuestionAnswer, QuestionAskPayload } from "@meridian/contracts/threads";
-import type { AskReceipt as AskReceiptFacts } from "@meridian/thread-client";
+import type { QuestionAnswer } from "@meridian/contracts/threads";
 import { MessageCircleQuestion } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useAskReceipt } from "@/client/stores";
+import { Button } from "@/components/ui/button";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
 
 export function AskReceipt({ threadId, turnId }: { threadId: string; turnId: string }) {
   const receipt = useAskReceipt(threadId, turnId);
   if (!receipt) return null;
-  const { ask } = receipt;
-  if (ask.payload.questions.length > 1)
-    return <QuestionsReceipt receipt={receipt} questions={ask.payload.questions} />;
+  const { ask, resolution, pending } = receipt;
+  if (resolution.kind === "answers") {
+    return (
+      <AskAnswersView
+        questions={ask.payload.questions}
+        answers={resolution.answers}
+        pending={pending}
+      />
+    );
+  }
+  const summary = resolution.kind === "replied" ? t`Replied in chat` : t`Withdrawn`;
+  if (ask.payload.questions.length > 1) {
+    return (
+      <QuestionsReceipt
+        questions={ask.payload.questions}
+        answers={null}
+        summary={summary}
+        pending={pending}
+        defaultOpen={false}
+      />
+    );
+  }
   return (
-    <ReceiptLine receipt={receipt}>
+    <ReceiptLine pending={pending}>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-muted-foreground">{ask.payload.questions[0].question}</span>
         <span>
-          <Answer pending={receipt.pending}>{answerText(receipt)}</Answer>
-          <Sending pending={receipt.pending} />
+          <Answer pending={pending}>{summary}</Answer>
+          <Sending pending={pending} />
         </span>
       </span>
     </ReceiptLine>
   );
 }
 
-function ReceiptLine({ receipt, children }: { receipt: AskReceiptFacts; children: ReactNode }) {
+export type AskAnswersViewProps = {
+  questions: readonly { readonly question: string }[];
+  answers: readonly QuestionAnswer[];
+  defaultOpen?: boolean;
+  pending?: boolean;
+  onChange?: (index: number) => void;
+};
+
+export function AskAnswersView({
+  questions,
+  answers,
+  defaultOpen = false,
+  pending = false,
+  onChange,
+}: AskAnswersViewProps) {
+  if (questions.length > 1 || onChange) {
+    return (
+      <QuestionsReceipt
+        questions={questions}
+        answers={answers}
+        summary={outcomeSummary(answers)}
+        pending={pending}
+        defaultOpen={defaultOpen}
+        onChange={onChange}
+      />
+    );
+  }
+  return (
+    <ReceiptLine pending={pending}>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-muted-foreground">{questions[0].question}</span>
+        <span>
+          <Answer pending={pending}>{questionAnswerText(answers[0])}</Answer>
+          <Sending pending={pending} />
+        </span>
+      </span>
+    </ReceiptLine>
+  );
+}
+
+function ReceiptLine({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
     <div
       className="flex min-w-0 items-start gap-[var(--chat-space-inline)] text-sm"
       data-ask-receipt=""
-      data-ask-pending={receipt.pending ? "" : undefined}
+      data-ask-pending={pending ? "" : undefined}
     >
       <MessageCircleQuestion className="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       {children}
@@ -59,19 +118,25 @@ function Sending({ pending }: { pending: boolean }) {
 }
 
 function QuestionsReceipt({
-  receipt,
   questions,
+  answers,
+  summary,
+  pending,
+  defaultOpen,
+  onChange,
 }: {
-  receipt: AskReceiptFacts;
-  questions: QuestionAskPayload["questions"];
+  questions: readonly { readonly question: string }[];
+  answers: readonly QuestionAnswer[] | null;
+  summary: string;
+  pending: boolean;
+  defaultOpen: boolean;
+  onChange?: (index: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const count = questions.length;
   const panelId = useId();
-  const { resolution, pending } = receipt;
-  const answers = resolution.kind === "answers" ? resolution.answers : null;
   return (
-    <ReceiptLine receipt={receipt}>
+    <ReceiptLine pending={pending}>
       <div className="min-w-0 flex-1">
         <FoldToggle
           open={open}
@@ -85,9 +150,7 @@ function QuestionsReceipt({
             <span className="text-muted-foreground">
               {plural(count, { one: "# question:", other: "# questions:" })}
             </span>{" "}
-            <Answer pending={pending}>
-              {answers ? outcomeSummary(answers) : answerText(receipt)}
-            </Answer>
+            <Answer pending={pending}>{summary}</Answer>
             <Sending pending={pending} />
           </span>
         </FoldToggle>
@@ -97,13 +160,27 @@ function QuestionsReceipt({
           className="mt-[var(--chat-space-inline)] flex flex-col gap-[var(--chat-space-inline)] pl-4"
         >
           {questions.map((item, index) => (
-            <li key={index}>
-              <span className="text-muted-foreground">{item.question}</span>
-              {answers?.[index] ? (
-                <>
-                  {" "}
-                  <Answer pending={pending}>{questionAnswerText(answers[index])}</Answer>
-                </>
+            <li key={index} className="group/answer flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0">
+                <span className="text-muted-foreground">{item.question}</span>
+                {answers?.[index] ? (
+                  <>
+                    {" "}
+                    <Answer pending={pending}>{questionAnswerText(answers[index])}</Answer>
+                  </>
+                ) : null}
+              </span>
+              {onChange ? (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="xs"
+                  className="ml-auto shrink-0"
+                  onClick={() => onChange(index)}
+                  aria-label={t`Change answer: ${item.question}`}
+                >
+                  {t`Change`}
+                </Button>
               ) : null}
             </li>
           ))}
@@ -116,7 +193,7 @@ function QuestionsReceipt({
 function outcomeSummary(answers: readonly QuestionAnswer[]): string {
   const count = (kinds: QuestionAnswer["kind"][]) =>
     answers.filter((answer) => kinds.includes(answer.kind)).length;
-  const answered = count(["option", "text"]);
+  const answered = count(["option", "options", "text"]);
   const skipped = count(["skipped"]);
   return [
     answered ? plural(answered, { one: "# answered", other: "# answered" }) : null,
@@ -126,21 +203,12 @@ function outcomeSummary(answers: readonly QuestionAnswer[]): string {
     .join(t`, `);
 }
 
-function answerText({ resolution }: AskReceiptFacts): string {
-  switch (resolution.kind) {
-    case "answers":
-      return questionAnswerText(resolution.answers[0]);
-    case "replied":
-      return t`Replied in chat`;
-    case "cancelled":
-      return t`Withdrawn`;
-  }
-}
-
 function questionAnswerText(answer: QuestionAnswer): string {
   switch (answer.kind) {
     case "option":
       return answer.label;
+    case "options":
+      return (answer.text ? [...answer.labels, answer.text] : answer.labels).join(t`, `);
     case "text":
       return answer.text;
     case "skipped":

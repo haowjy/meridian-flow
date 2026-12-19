@@ -2,7 +2,6 @@ import type { UserId } from "@meridian/contracts/runtime";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { waitForPostgresLock } from "../../test-support/lock-interleave.js";
-import type { ProjectBootstrapRepository } from "./index.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -140,19 +139,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ]);
     });
 
-    it("maps cross-principal overlap to 409 and bootstraps only the winner", async () => {
+    it("maps cross-principal overlap to 409 and provisions only the winner", async () => {
       const users = createDrizzleUserRepository({ db });
       const email = "race@example.com";
-      const bootstrapUserIds: UserId[] = [];
-      const projects = {
-        async ensureDefaultBootstrapReady(userId: UserId) {
-          bootstrapUserIds.push(userId);
-          return true;
-        },
-        async ensureDefaultBootstrap() {
-          throw new Error("Composition test must use only the auth readiness seam");
-        },
-      } satisfies ProjectBootstrapRepository;
+      const provisionedUserIds: UserId[] = [];
       const inputs = [
         {
           externalId: "user_workos_a",
@@ -169,7 +159,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ];
       const releaseAdmission = await holdEmailAdmission(email);
       const calls = inputs.map((input) =>
-        provisionAuthenticatedUser(input, { users, projects, ensureWritingPack() {} }),
+        provisionAuthenticatedUser(input, {
+          users,
+          ensureWritingPack(user) {
+            provisionedUserIds.push(user.id);
+          },
+        }),
       );
 
       let admissionError: unknown;
@@ -177,7 +172,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const waitingPids = await waitForExactEmailAdmission(email, 2, calls);
         expect(new Set(waitingPids).size).toBe(2);
         expect(await db.select().from(schema.users)).toHaveLength(0);
-        expect(bootstrapUserIds).toEqual([]);
+        expect(provisionedUserIds).toEqual([]);
       } catch (error) {
         admissionError = error;
       } finally {
@@ -195,7 +190,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         status: 409,
         data: { code: "account_link_conflict" },
       });
-      expect(bootstrapUserIds).toEqual([fulfilled?.value]);
+      expect(provisionedUserIds).toEqual([fulfilled?.value]);
 
       const rows = await db
         .select({

@@ -113,7 +113,12 @@ function ResolvedProjectRoute({
   useEffect(() => {
     recordSpaceKey(record, { id: projectId, slug: currentSlug });
   }, [record, projectId, currentSlug]);
-  useSettleConfirmedCreation(projectId, loaderData.data !== null, currentSlug !== null);
+  useSettleConfirmedCreation(
+    projectId,
+    loaderData.data !== null,
+    currentSlug !== null,
+    user.onboardedAt !== null,
+  );
   useCanonicalSpaceKey(projectId, currentSlug);
   if (!project || (!loaderData.data && creation.status === "none")) return <PendingProject />;
 

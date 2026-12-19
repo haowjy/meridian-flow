@@ -13,7 +13,7 @@ import type {
 import { resolveDevAuthUser } from "@meridian/contracts/dev-auth";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { Project } from "@meridian/contracts/projects";
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
@@ -148,8 +148,10 @@ import {
   createDrizzleAccountSettingsRepository,
 } from "../domains/preferences/index.js";
 import {
+  type CompleteOnboardingInput,
+  type CompleteOnboardingResult,
   type CreateProjectWithTemplateInput,
-  createDrizzleProjectBootstrapRepository,
+  completeOnboarding,
   createDrizzleProjectRepository,
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
@@ -159,6 +161,7 @@ import {
   createDrizzleWorkPurger,
   createProject,
   createWorkProjectionMutation,
+  ensurePersonalSpace,
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
@@ -397,6 +400,10 @@ export type AppServices = {
   projectRepo: ProjectRepository;
   spaceSlugs: SpaceSlugs;
   createProject(input: CreateProjectWithTemplateInput): Promise<Project>;
+  completeOnboarding(
+    input: CompleteOnboardingInput,
+  ): Promise<CompleteOnboardingResult & { slug: string | null }>;
+  ensurePersonalSpace(userId: UserId): Promise<{ id: ProjectId; name: string }>;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
   provisionUser(user: ResolvedExternalUser): Promise<UserId>;
@@ -476,6 +483,7 @@ export type AppServices = {
   flowMcp: FlowMcpServer;
   modelRequestDebug: ModelRequestDebugStore;
   mockModelScript: MockScriptQueue | null;
+  debugPaths: boolean;
   objectStore: ObjectStorePort;
   localObjectStore: LocalObjectStoreAdapter | null;
   uploadIntake: UploadIntake;
@@ -1088,12 +1096,6 @@ export async function createProductionApp(input: {
       }),
   });
   const users = createDrizzleUserRepository({ db });
-  const projects = createDrizzleProjectBootstrapRepository({
-    db,
-    projects: projectRepo,
-    documents: documentSync,
-    treeLists,
-  });
   const createSeededProject = (input: CreateProjectWithTemplateInput) =>
     createProject(
       {
@@ -1107,7 +1109,6 @@ export async function createProductionApp(input: {
   const provisionUser = (user: ResolvedExternalUser) =>
     provisionAuthenticatedUser(user, {
       users,
-      projects,
       ensureWritingPack,
       telemetry: telemetrySink,
     });
@@ -1651,7 +1652,21 @@ export async function createProductionApp(input: {
     agentCatalog,
     eventSink,
   });
+  const completeOnboardingWithSlug = async (input: CompleteOnboardingInput) => {
+    const completed = await completeOnboarding(
+      { db, users, documents: documentSync, treeLists, createProject: createSeededProject },
+      input,
+    );
+    const slug = await spaceSlugs.issue(completed.project.id);
+    telemetrySink.capture({
+      distinctId: input.userId,
+      event: "space_created",
+      properties: { template: completed.template },
+    });
+    return { ...completed, slug };
+  };
   const flowMcp = createFlowMcpServer({
+    completeOnboarding: completeOnboardingWithSlug,
     tokens: flowMcpTokens,
     users,
     provisionUser,
@@ -1828,6 +1843,11 @@ export async function createProductionApp(input: {
     projectRepo,
     spaceSlugs,
     createProject: createSeededProject,
+    completeOnboarding: completeOnboardingWithSlug,
+    ensurePersonalSpace: async (userId) => {
+      const space = await ensurePersonalSpace(db, userId);
+      return { id: space.id as ProjectId, name: space.name };
+    },
     spaceSharing: createDrizzleSpaceSharing({
       db,
       projects: projectRepo,
@@ -1892,6 +1912,7 @@ export async function createProductionApp(input: {
     flowMcp,
     modelRequestDebug,
     mockModelScript: debugPaths ? (mockScript ?? null) : null,
+    debugPaths,
     objectStore,
     localObjectStore,
     uploadIntake,

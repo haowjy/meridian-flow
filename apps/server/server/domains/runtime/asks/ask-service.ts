@@ -62,6 +62,14 @@ type AskQuestion = QuestionAskPayload["questions"][number];
 
 function fitsQuestion(question: AskQuestion, answer: QuestionAnswer): boolean {
   if (answer.kind === "option") return question.options.some((o) => o.label === answer.label);
+  if (answer.kind === "options") {
+    if (!question.multiSelect || answer.labels.length === 0) return false;
+    const valid = new Set(question.options.map((o) => o.label));
+    if (new Set(answer.labels).size !== answer.labels.length) return false;
+    if (!answer.labels.every((label) => valid.has(label))) return false;
+    if (answer.text !== undefined && answer.text.trim() === "") return false;
+    return true;
+  }
   if (answer.kind === "text") return answer.text.trim() !== "";
   return true;
 }

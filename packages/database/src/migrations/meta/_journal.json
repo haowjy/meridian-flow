@@ -43,6 +43,13 @@
       "when": 1797656126784,
       "tag": "0005_slugs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797660819009,
+      "tag": "0006_users-onboarded-at",
+      "breakpoints": true
     }
   ]
 }
