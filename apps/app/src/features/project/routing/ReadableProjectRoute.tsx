@@ -10,9 +10,7 @@ import {
   type ContextOwner,
   contextOwner,
   type DocumentAddressResult,
-  type ProjectMountsResponse,
 } from "@meridian/contracts/protocol";
-import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   useCallback,
@@ -26,7 +24,6 @@ import {
 import {
   useContextRemovalCoordinator,
   useOptionalPresentedDocuments,
-  useProjectStandings,
 } from "@/client/account/account-context";
 import type { DraftPin } from "@/client/project-shell/document-views";
 import {
@@ -37,12 +34,15 @@ import {
   type PreparedWorkspaceNavigation,
   type ProjectRouteCommands,
 } from "@/client/project-shell/project-route";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { useDraftStanding } from "@/client/query/useDraftStanding";
 import { useDraftOnly, useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
-import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
+import {
+  useMountedTreeView,
+  useMountsInStandings,
+  useSpaceMounts,
+} from "@/client/query/useSpaceMounts";
 import { isEditorScheme } from "@/client/stores";
 import { treeRouteLocation } from "@/lib/tree-address";
 import { originalBrowserSearch } from "@/router-search";
@@ -199,39 +199,8 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       ? { workId: null }
       : contextOwner(scratchWork ?? null, lineage);
   const mountAlias = documentDestination?.mountAlias ?? null;
-  const standings = useProjectStandings();
-  const queryClient = useQueryClient();
   const spaceMounts = useSpaceMounts(projectId);
-  useLayoutEffect(() => {
-    const release = standings.beginMountSync(projectId);
-    const key = projectQueryKeys.mounts(projectId);
-    const keyHash = hashKey(key);
-    const sync = () => {
-      const state = queryClient.getQueryState<ProjectMountsResponse>(key);
-      if (state?.status !== "success" || !state.data) {
-        standings.setMounts(projectId, null);
-        return;
-      }
-      const ids = state.data.mounts.map((mount) => mount.targetSpaceId);
-      if (state.data.personal.state === "attached") {
-        ids.unshift(state.data.personal.mount.targetSpaceId);
-      }
-      standings.setMounts(projectId, ids);
-    };
-    sync();
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (
-        event.query.queryHash === keyHash &&
-        (event.type === "updated" || event.type === "added" || event.type === "removed")
-      ) {
-        sync();
-      }
-    });
-    return () => {
-      unsubscribe();
-      release();
-    };
-  }, [projectId, queryClient, standings]);
+  useMountsInStandings(projectId);
   const selfPersonalMount =
     mountAlias === PERSONAL_SPACE_ALIAS &&
     spaceMounts.isResolved &&

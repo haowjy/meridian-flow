@@ -7,8 +7,15 @@ import type {
   SpaceMountSummary,
   UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import {
+  hashKey,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useMemo } from "react";
+import { useProjectStandings } from "@/client/account/account-context";
 import {
   attachSpaceMount,
   detachSpaceMount,
@@ -113,6 +120,38 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
     isError: query.isError,
     refetch: query.refetch,
   };
+}
+
+export function useMountsInStandings(projectId: string): void {
+  const standings = useProjectStandings();
+  const queryClient = useQueryClient();
+  useLayoutEffect(() => {
+    const release = standings.beginMountSync(projectId);
+    const key = projectQueryKeys.mounts(projectId);
+    const keyHash = hashKey(key);
+    // A failed refetch keeps its data; dropping it would hold every unlisted document waiting.
+    const sync = () => {
+      const data = queryClient.getQueryData<ProjectMountsResponse>(key);
+      if (!data) {
+        standings.setMounts(projectId, null);
+        return;
+      }
+      const ids = data.mounts.map((mount) => mount.targetSpaceId);
+      if (data.personal.state === "attached") ids.unshift(data.personal.mount.targetSpaceId);
+      standings.setMounts(projectId, ids);
+    };
+    sync();
+    // Subscribed to the cache, not read in an effect: standings must hear of a detach before
+    // React renders the mount gone, or main stops presenting the document before removal can
+    // move it away and is left on "This destination is unavailable."
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.query.queryHash === keyHash) sync();
+    });
+    return () => {
+      unsubscribe();
+      release();
+    };
+  }, [projectId, queryClient, standings]);
 }
 
 export function useAttachSpaceMount(projectId: string) {
