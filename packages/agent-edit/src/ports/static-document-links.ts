@@ -5,7 +5,7 @@ import {
   parseToolAddress,
 } from "@meridian/contracts";
 import {
-  addressCandidates,
+  addressLeaves,
   childAtSegment,
   readSegment,
   type Walkable,
@@ -105,7 +105,7 @@ function catalogTree(documents: readonly CatalogDocument[]) {
       const leaf = segments.pop() as string;
       const folder = walk(sourceOf(parsed), segments);
       if (!folder) return null;
-      for (const candidate of addressCandidates(leaf)) {
+      for (const candidate of addressLeaves(leaf)) {
         const found = childAtSegment(folder.children, candidate);
         if (found?.document) return found.document;
       }

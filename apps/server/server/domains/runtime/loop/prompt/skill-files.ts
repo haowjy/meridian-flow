@@ -1,9 +1,9 @@
-import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
+import { typedDocumentPath } from "@meridian/contracts";
 import type { RetainedSkillReference } from "@meridian/contracts/agents";
-import { type Filetype, parseDocumentFilename } from "@meridian/contracts/protocol";
+import { type Filetype, filetypeForKnownPath } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { ThreadRepository } from "../../../threads/index.js";
-import { basename, dirname } from "../posix-path.js";
+import { dirname } from "../posix-path.js";
 import { type ChatSkillDeps, resolveChatSkills } from "./available-skills.js";
 
 export const SKILLS_URI_ROOT = "skills://";
@@ -33,8 +33,7 @@ export interface SkillListing {
 
 export function skillFileHeader(skill: string, path: string): string {
   const folder = `${SKILLS_URI_ROOT}${skill}/`;
-  const { path: filename, suffix } = splitDocumentHrefSuffix(path);
-  return `${folder}${documentPathKey(filename)}${suffix}\nPaths in this skill are relative to ${folder}.`;
+  return `${folder}${path}\nPaths in this skill are relative to ${folder}.`;
 }
 
 export function renderSkillFile(skill: string, path: string, text: string): string {
@@ -85,24 +84,20 @@ async function readVisibleFile(
 ): Promise<SkillFileRead> {
   const folder = await visibleSkillFolder(deps, threadId, skill);
   if (!folder) return { kind: "not_found" };
-  const exact = folder.files[`${folder.directory}/${path}`];
-  if (exact !== undefined && typeof exact !== "string") return { kind: "binary" };
-  const wanted = `${folder.directory}/${documentPathKey(path)}`;
-  const matches = Object.entries(folder.files).filter(
-    ([sourcePath, file]) =>
-      (typeof file === "string" ? documentPathKey(sourcePath) : sourcePath) === wanted,
-  );
-  if (matches.length !== 1 || !matches[0]) return { kind: "not_found" };
-  const [sourcePath, entry] = matches[0];
-  if (typeof entry !== "string") return { kind: "binary" };
-  const filename = parseDocumentFilename(basename(sourcePath));
-  return {
-    kind: "text",
-    skill,
-    path: documentPathKey(path),
-    text: entry,
-    filetype: filename.ok ? filename.value.filetype : "text",
-  };
+  // A typed path also reaches its chapter (`references/style` → `references/style.md`).
+  for (const named of [path, typedDocumentPath(path)]) {
+    const entry = folder.files[`${folder.directory}/${named}`];
+    if (entry === undefined) continue;
+    if (typeof entry !== "string") return { kind: "binary" };
+    return {
+      kind: "text",
+      skill,
+      path: named,
+      text: entry,
+      filetype: filetypeForKnownPath(named) ?? "text",
+    };
+  }
+  return { kind: "not_found" };
 }
 
 export async function listSkillDir(
@@ -132,7 +127,7 @@ export async function listSkillDir(
     const [name, ...below] = path.slice(prefix.length).split("/");
     if (!name) continue;
     entries.set(
-      below.length === 0 && typeof file === "string" ? documentPathKey(name) : name,
+      name,
       below.length > 0
         ? { kind: "directory", readonly: true }
         : typeof file === "string"

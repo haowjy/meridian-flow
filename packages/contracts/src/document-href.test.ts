@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import {
-  documentPathKey,
   matchDocumentPath,
   resolveDocumentHref,
   spellDocumentHref,
+  typedDocumentPath,
 } from "./document-href.js";
 
 it.each([
@@ -73,19 +73,21 @@ it.each(["./", "~/"])("never spells non-document %s", (target) => {
 });
 
 it.each([
-  ["chapter.md", ["chapter"], "chapter"],
-  ["chapter.txt", ["chapter"], "chapter"],
-  ["chapter", ["chapter", "chapter.json"], "chapter"],
+  ["chapter", ["chapter.md"], "chapter.md"],
+  ["chapter.md", ["chapter"], null],
+  ["chapter", ["chapter", "chapter.md"], "chapter"],
+  ["chapter", ["chapter.json", "chapter.md"], "chapter.md"],
   ["outline", ["outline.json"], "outline.json"],
   ["outline", ["outline.json", "outline.yaml"], null],
   ["Vol", ["Vol. 2"], null],
-  ["Chapter.md", ["chapter"], null],
+  ["Chapter", ["chapter.md"], null],
 ])("matches the catalog path %s", (path, candidates, expected) => {
   expect(matchDocumentPath(candidates, path, (candidate) => candidate)).toBe(expected);
 });
 
-it("canonicalizes only the written path's filename", () => {
-  expect(documentPathKey("book.md/chapter.TXT")).toBe("book.md/chapter");
+it("spells a typed path as the chapter it creates, folders untouched", () => {
+  expect(typedDocumentPath("book/chapter")).toBe("book/chapter.md");
+  expect(typedDocumentPath("book.md/notes.txt")).toBe("book.md/notes.txt");
   expect(resolveDocumentHref("/kb/World/100%25/%23draft/", null)).toEqual({
     kind: "folder",
     uri: "kb/World/100%/#draft",

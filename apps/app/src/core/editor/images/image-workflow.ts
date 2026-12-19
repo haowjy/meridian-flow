@@ -1,5 +1,5 @@
 import { classifyLinkTarget, isInternalLinkTarget } from "@meridian/contracts";
-import { parseDocumentFilename } from "@meridian/contracts/protocol";
+import { splitExtension } from "@meridian/contracts/protocol";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 
@@ -149,8 +149,8 @@ export function imageFilenameFromUrl(url: string): string {
 
 function boundedImageName(name: string): string {
   if (name.length <= PASTED_NAME_LIMIT) return name;
-  const parsed = parseDocumentFilename(name);
-  const extension = parsed.ok && parsed.value.extension ? `.${parsed.value.extension}` : "";
+  const { extension: ext } = splitExtension(name);
+  const extension = ext ? `.${ext}` : "";
   return PASTED_IMAGE_NAME + extension;
 }
 

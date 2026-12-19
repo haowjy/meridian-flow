@@ -9,7 +9,6 @@ import {
   splitDocumentFile,
   type WriteErrorStatus,
 } from "@meridian/agent-edit/integration";
-import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import { meridianErrorFromTool } from "@meridian/contracts/errors";
 import { z } from "zod";
 import {
@@ -76,13 +75,12 @@ async function invokeSkill(deps: SkillFilesDeps, threadId: string, name: string)
 }
 
 function readError(status: WriteErrorStatus, message: string, path: string) {
-  const { path: filename, suffix } = splitDocumentHrefSuffix(path);
   return {
     isError: true as const,
     output: modelResult({
       command: "read",
       status,
-      payload: { path: documentPathKey(filename) + suffix, message },
+      payload: { path, message },
     }),
   };
 }

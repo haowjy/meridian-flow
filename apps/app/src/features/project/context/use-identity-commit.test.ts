@@ -14,35 +14,37 @@ describe("deriveIdentityCommitPlan", () => {
       schemaType: "document",
     }) as const;
   const destination = { scheme: "space", folderPath: "/manuscript", workId: undefined } as const;
+  const chapter = { name: "Chapter 13.md", filetype: "markdown" };
 
-  it("treats the stored name typed with a prose suffix as no change", () => {
-    for (const typed of ["Chapter 13", "Chapter 13.md", "Chapter 13.txt", " Chapter 13 "]) {
+  it("treats the chapter's name typed with or without `.md` as no change", () => {
+    for (const typed of ["Chapter 13", "Chapter 13.md", " Chapter 13 "]) {
       expect(
-        deriveIdentityCommitPlan(tabNamed("Chapter 13"), { destination, name: typed }, null),
+        deriveIdentityCommitPlan(
+          tabNamed("Chapter 13.md"),
+          { destination, name: typed },
+          null,
+          chapter,
+        ),
       ).toEqual({ kind: "no-op" });
     }
   });
 
-  it("commits the stored name, not the typed one", () => {
-    const plan = deriveIdentityCommitPlan(
-      tabNamed("Chapter 13"),
-      { destination, name: "Chapter 14.md" },
-      null,
-    );
-    expect(plan).toMatchObject({ kind: "commit", desired: { name: "Chapter 14" } });
-  });
-
-  it("keeps a dotted name whole and a visible extension on a bare rename", () => {
+  it("keeps a chapter's `.md` and stores any other name as typed", () => {
     expect(
-      deriveIdentityCommitPlan(tabNamed("Chapter 13"), { destination, name: "Vol. 2" }, null),
-    ).toMatchObject({ kind: "commit", desired: { name: "Vol. 2" } });
+      deriveIdentityCommitPlan(
+        tabNamed("Chapter 13.md"),
+        { destination, name: "Chapter 14" },
+        null,
+        chapter,
+      ),
+    ).toMatchObject({ kind: "commit", desired: { name: "Chapter 14.md" } });
     expect(
       deriveIdentityCommitPlan(
         tabNamed("config.toml", "text"),
         { destination, name: "settings" },
         null,
-        { extension: "toml", editable: true, filetype: "text" },
+        { name: "config.toml", filetype: "text" },
       ),
-    ).toMatchObject({ kind: "commit", desired: { name: "settings.toml" } });
+    ).toMatchObject({ kind: "commit", desired: { name: "settings" } });
   });
 });

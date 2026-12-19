@@ -1,8 +1,9 @@
-import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
+import type { FileArrival, InvalidOperationReason } from "@meridian/contracts/protocol";
 import type { OwnerFate } from "../../../shared/chat-drafts.js";
 import type { Result } from "../../../shared/result.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
+  AddressOptions,
   ContextBinaryWriteResult,
   ContextCreateTrackedDocumentResult,
   ContextEnsureTrackedDocumentResult,
@@ -21,9 +22,11 @@ import type {
 } from "./context-port.js";
 
 export type ContextEnsureTrackedOptions = ContextWriteOptions & {
-  parsedFilename?: ParsedDocumentFilename;
-  /** How a new document's content arrived; decides its kind with the name (`fileKindOf`). */
-  arrival?: import("@meridian/contracts/protocol").FileArrival;
+  /**
+   * How a new document's content arrived; decides its kind and name (`fileKindOf`). A program's
+   * address (`program`, `upload`) finds an existing file by its exact name only.
+   */
+  arrival?: FileArrival;
   /** When true, merge by name only into an existing node of the same kind; otherwise create a twin. */
   mergeSameKind?: boolean;
   /**
@@ -55,10 +58,7 @@ export type ContextWriteBinaryPortOptions = ContextWriteBinaryOptions & {
   recordWrite?: (written: WrittenBinary & { uri: string }) => Promise<void>;
 };
 
-export type ContextEnsureTrackedPortOptions = Omit<
-  ContextEnsureTrackedOptions,
-  "recordCreate" | "parsedFilename"
-> & {
+export type ContextEnsureTrackedPortOptions = Omit<ContextEnsureTrackedOptions, "recordCreate"> & {
   recordCreate?: (created: CreatedDocument & { uri: string }) => Promise<void>;
 };
 
@@ -167,8 +167,14 @@ export interface ContextSchemeAdapter {
   readonly copy?: ContextCopyAdapter;
   readonly copySource?: Pick<ContextCopyAdapter, "snapshotSource">;
 
-  stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>>;
-  read(path: string): Promise<Result<AdapterContextReadResult | null, AdapterFault>>;
+  stat(
+    path: string,
+    options?: AddressOptions,
+  ): Promise<Result<AdapterFileRef | null, AdapterFault>>;
+  read(
+    path: string,
+    options?: AddressOptions,
+  ): Promise<Result<AdapterContextReadResult | null, AdapterFault>>;
   write(
     path: string,
     content: string,

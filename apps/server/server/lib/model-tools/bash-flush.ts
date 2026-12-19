@@ -35,7 +35,7 @@ export type Base = { frontier?: ObservationFrontier; showing?: LinkShowing };
 
 export type Landed = {
   change: BashFileChange;
-  /** Original pre-settled path (e.g. sandbox disk relPath before Space URI normalization strips `.md`). */
+  /** The path the program wrote, before the write settled where it landed. */
   sourcePath?: string;
   /** Document id the write landed on (created or edited). */
   documentId?: string;

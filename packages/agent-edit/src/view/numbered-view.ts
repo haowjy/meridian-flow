@@ -83,8 +83,8 @@ export const numberedView: DocumentView = {
     grepOutputMode:
       "content: numbered passages. files_with_matches: paths. count: paths with counts.",
     pagingExamples: [
-      '{"path":"manuscript/Chapter 2","in":14}',
-      '{"path":"manuscript/Chapter 3","in":[40,95]}',
+      '{"path":"manuscript/Chapter 2.md","in":14}',
+      '{"path":"manuscript/Chapter 3.md","in":[40,95]}',
     ],
   },
   numbering,

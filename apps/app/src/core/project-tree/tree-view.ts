@@ -6,8 +6,8 @@ import {
   visibleMountedPath,
 } from "@meridian/contracts/address";
 import {
+  addressLeaves,
   type ContextSiblingPosition,
-  canonicalLeaf,
   childAtSegment,
   classifyFiletype,
   type DocumentFileType,
@@ -265,8 +265,10 @@ export function buildTreeView(input: {
       const parentId = folderAt(segments);
       if (parentId === null) return null;
       const kids = childrenOfParent(parentId);
-      const alias = childAtSegment(kids, canonicalLeaf(leaf));
-      const found = childAtSegment(kids, leaf) ?? (alias?.kind === "folder" ? undefined : alias);
+      const [exact, chapter] = addressLeaves(leaf);
+      const alias = chapter === undefined ? undefined : childAtSegment(kids, chapter);
+      const found =
+        childAtSegment(kids, exact ?? leaf) ?? (alias?.kind === "folder" ? undefined : alias);
       return found ? (entryOf(found) as TreeFile | TreeDirectory) : null;
     },
     findFolder: (path) => {

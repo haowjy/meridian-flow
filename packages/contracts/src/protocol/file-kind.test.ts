@@ -10,6 +10,11 @@ function kindOf(
   return kind.ok ? kind.value.kind : kind.error.code;
 }
 
+function nameOf(path: string, arrival: FileArrival) {
+  const kind = fileKindOf({ address: { mount: { kind: "space" }, path }, arrival });
+  return kind.ok ? `${kind.value.kind} ${kind.value.name}` : kind.error.code;
+}
+
 describe("fileKindOf", () => {
   it("reads an upload's head cut mid-character, and a UTF-16 byte-order mark, as text", () => {
     const chapter = new TextEncoder().encode("第一章，雨落在玉阶上。".repeat(1000));
@@ -33,9 +38,21 @@ describe("fileKindOf", () => {
 
   it("decides by location before size, and keeps a package image stored", () => {
     const big = new Uint8Array(TRACKED_TEXT_LIMIT_BYTES + 1).fill(0x61);
-    expect(kindOf("AGENTS.md", "program", { bytes: big })).toBe("prose");
+    expect(kindOf(".mars/agents/coder.md", "program", { bytes: big })).toBe("prose");
+    expect(kindOf("AGENTS.md", "program", { bytes: big })).toBe("stored");
     expect(kindOf("notes.md", "program", { bytes: big })).toBe("stored");
     const svg = new TextEncoder().encode("<svg/>");
     expect(kindOf(".mars/skills/style/diagram.svg", "program", { bytes: svg })).toBe("stored");
+  });
+
+  it("names a file as written, adding .md only to a typed title or a converted upload", () => {
+    expect(nameOf("book/Ch.1", "typed")).toBe("prose Ch.1.md");
+    expect(nameOf("book/report.md", "typed")).toBe("prose report.md");
+    expect(nameOf("book/notes.txt", "typed")).toBe("text notes.txt");
+    expect(nameOf("book/第一章.txt", "upload")).toBe("prose 第一章.md");
+    expect(nameOf("book/NOTES.MD", "upload")).toBe("prose NOTES.MD");
+    expect(nameOf("Makefile", "program")).toBe("text Makefile");
+    expect(nameOf("a.py.md", "program")).toBe("prose a.py.md");
+    expect(nameOf("AGENTS.md", "typed")).toBe("prose AGENTS.md");
   });
 });

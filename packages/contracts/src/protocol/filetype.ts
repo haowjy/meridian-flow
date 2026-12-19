@@ -68,8 +68,8 @@ export function classifyFiletype(filetype: string | null | undefined): FiletypeC
 
 const extToFiletype: Record<string, Filetype> = {
   md: "markdown",
-  markdown: "markdown",
-  mdx: "markdown",
+  markdown: "source",
+  mdx: "source",
   py: "python",
   ts: "typescript",
   tsx: "typescript",
@@ -85,7 +85,7 @@ const extToFiletype: Record<string, Filetype> = {
   yaml: "yaml",
   yml: "yaml",
   csv: "csv",
-  txt: "markdown",
+  txt: "source",
   toml: "source",
   xml: "source",
   typ: "source",
@@ -152,16 +152,6 @@ const STORED_EXTENSION_MIME: Record<string, string> = {
 export function storedExtensionMime(extension: string): string | null {
   const key = extension.toLowerCase();
   return Object.hasOwn(STORED_EXTENSION_MIME, key) ? (STORED_EXTENSION_MIME[key] ?? null) : null;
-}
-
-export const PROSE_EXTENSIONS: ReadonlySet<string> = new Set(
-  Object.entries(extToFiletype)
-    .filter(([, type]) => type === "markdown")
-    .map(([extension]) => extension),
-);
-
-export function registeredExtensionForFiletype(filetype: string): string | null {
-  return Object.entries(extToFiletype).find(([, type]) => type === filetype)?.[0] ?? null;
 }
 
 export function filetypeForExtension(extension: string): Filetype | null {

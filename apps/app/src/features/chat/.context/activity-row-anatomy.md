@@ -21,7 +21,7 @@ linkability, so renderers hold no navigation policy.
 - One predicate answers linkability and navigation. Deriving "is this a link" from
   anything else brings back a control that looks live and does nothing.
 - Parse a `write` path with the tool grammar before asking whether it can open.
-  A bare path such as `Chapter 1` names a manuscript document, not a relative href.
+  A bare path such as `Chapter 1.md` names a manuscript document, not a relative href.
 - A door is muted with a persistent underline; a plain name is `--prose` with none.
   Muted and undecorated reads as a control turned off.
 - The timeline promises the URI the agent used, not that the document still

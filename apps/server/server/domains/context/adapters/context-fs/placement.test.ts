@@ -1,4 +1,4 @@
-import { documentFilenameAt, idHex, readSegment } from "@meridian/contracts/protocol";
+import { idHex, readSegment } from "@meridian/contracts/protocol";
 import { describe, expect, it } from "vitest";
 import { Ok } from "../../../../shared/result.js";
 import { createResultAwareCommandExecutor } from "../../context/result-aware-command-executor.js";
@@ -11,7 +11,7 @@ const IMAGE = "0f0f0f0f-0000-4000-8000-000000000002";
 
 function placementOver() {
   const nodes = [
-    { id: PROSE, kind: "document" as const, filetype: "markdown", name: "report", bytes: "" },
+    { id: PROSE, kind: "document" as const, filetype: "markdown", name: "report.md", bytes: "" },
     { id: IMAGE, kind: "file" as const, name: "cover.png", bytes: "old" },
   ];
   const find = (leaf: string) => {
@@ -61,15 +61,8 @@ function placementOver() {
       scheme: "space",
     },
   );
-  const program = (path: string) => {
-    const parsed = documentFilenameAt({ mount: { kind: "space" }, path }, { arrival: "program" });
-    if (!parsed.ok) throw new Error(parsed.error.message);
-    return placement.ensureTracked(path, {
-      arrival: "program",
-      mergeSameKind: true,
-      parsedFilename: parsed.value,
-    });
-  };
+  const program = (path: string) =>
+    placement.ensureTracked(path, { arrival: "program", mergeSameKind: true });
   return { nodes, placement, program };
 }
 
@@ -79,13 +72,16 @@ describe("a program's create at a name the Space holds", () => {
 
     const text = await program("book/report");
     expect(text).toMatchObject({ ok: true, value: { created: true } });
-    expect(nodes.filter((node) => node.name === "report")).toHaveLength(2);
+    expect(nodes.map((node) => node.name).filter((name) => name.startsWith("report"))).toEqual([
+      "report.md",
+      "report",
+    ]);
 
     expect(await program("book/report.md")).toMatchObject({
       ok: true,
       value: { documentId: PROSE, created: false },
     });
-    expect(await program(`book/report~${idHex(PROSE)}`)).toMatchObject({
+    expect(await program(`book/report.md~${idHex(PROSE)}`)).toMatchObject({
       ok: true,
       value: { documentId: PROSE, created: false },
     });
@@ -96,7 +92,6 @@ describe("a program's create at a name the Space holds", () => {
       storageUrl: "new",
       mimeType: "image/png",
       sizeBytes: 3,
-      filename: { name: "cover", extension: "png" },
     });
     expect(png).toMatchObject({ ok: true, value: { documentId: IMAGE } });
     expect(nodes.find((node) => node.id === IMAGE)?.bytes).toBe("new");

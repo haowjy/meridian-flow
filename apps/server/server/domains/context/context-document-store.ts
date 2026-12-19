@@ -87,9 +87,9 @@ class ListContextDocumentStore implements ContextDocumentStore {
     return existing ? this.storeForList(existing) : null;
   }
 
-  async resolveDocumentAt(view: TreeView, path: string) {
+  async resolveDocumentAt(view: TreeView, path: string, options?: { exact?: boolean }) {
     return (
-      (await this.readableListStore())?.resolveDocumentAt(view, path) ?? {
+      (await this.readableListStore())?.resolveDocumentAt(view, path, options) ?? {
         kind: "not_found" as const,
       }
     );

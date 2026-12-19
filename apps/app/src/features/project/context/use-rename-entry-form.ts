@@ -1,9 +1,10 @@
-import type { NamedRow, TreeListRef } from "@meridian/contracts/protocol";
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import { useCallback } from "react";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { ContextCreateKind } from "./context-create-kind";
 import {
   entryNameStemEnd,
+  type NamedEntry,
   storedDocumentName,
   validateContextEntryName,
 } from "./context-entry-name";
@@ -13,7 +14,7 @@ export type UseRenameEntryFormOptions = {
   projectId: string;
   entryId: string;
   currentName: string;
-  row?: NamedRow;
+  row?: NamedEntry;
   kind: ContextCreateKind;
   list?: TreeListRef;
   onDone: () => void;
@@ -31,12 +32,9 @@ export function useRenameEntryForm({
   onDone,
 }: UseRenameEntryFormOptions): RenameEntryForm {
   const actions = useEntryActions(projectId);
-  const storeName = (typed: string) => storedDocumentName(typed, row);
-
   const select = useCallback(
     (input: HTMLInputElement) => {
-      const end =
-        row?.filetype === "source" ? currentName.length : entryNameStemEnd(currentName, row);
+      const end = row?.filetype === "source" ? currentName.length : entryNameStemEnd(currentName);
       input.setSelectionRange(0, end);
     },
     [currentName, row],
@@ -45,17 +43,11 @@ export function useRenameEntryForm({
   return useInlineEdit({
     initial: currentName,
     unchanged: currentName,
-    validate: (draft) => validateContextEntryName(draft, kind, storeName),
+    validate: validateContextEntryName,
     onCommit: (typed) => {
-      const stored = kind === "file" ? storeName(typed) : null;
-      if (stored && !stored.ok) throw new Error(stored.message);
-      const name = stored?.name ?? typed;
+      const name = kind === "file" ? storedDocumentName(typed, row) : typed;
       if (name !== currentName)
-        (list ? actions.inList(list) : actions.holding(entryId).list).rename(
-          entryId,
-          name,
-          stored?.filename.filetype ?? undefined,
-        );
+        (list ? actions.inList(list) : actions.holding(entryId).list).rename(entryId, name);
       onDone();
     },
     onCancel: onDone,

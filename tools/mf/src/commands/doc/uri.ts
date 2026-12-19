@@ -12,7 +12,7 @@ import {
   type ContextOwner,
   type DocumentRoom,
   documentAddressSchema,
-  documentFilenameAt,
+  fileKindOf,
   type ProjectContextTreeScheme,
   projectMountsResponseSchema,
   sourcePathOf,
@@ -60,7 +60,7 @@ export async function resolveUri(
   const { scheme, path } = location;
   if (!path && !options.allowRoot) throw usageError(`URI ${raw} has no path`);
   if (path) {
-    const name = documentFilenameAt(parsed);
+    const name = fileKindOf({ address: parsed, arrival: "typed" });
     if (!name.ok) throw usageError(name.error.message);
   }
 

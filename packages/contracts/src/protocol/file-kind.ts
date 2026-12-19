@@ -1,11 +1,6 @@
 import type { AddressParts } from "../address.js";
 import { agentsLocationOf } from "../agents/location.js";
-import {
-  type DocumentFilenameResult,
-  packageDocumentFilename,
-  parseDocumentFilename,
-  splitExtension,
-} from "./document-filename.js";
+import { proseName, splitExtension } from "./document-filename.js";
 import { readSegment } from "./entry-segment.js";
 import {
   classifyFiletype,
@@ -25,13 +20,13 @@ import type { DocumentFileType } from "./http-types.js";
  */
 export type FileArrival = "typed" | "upload" | "program";
 
+/** `name`: the whole stored name, extension included. */
 export type FileKind =
-  | { kind: "prose"; name: string; extension: string; filetype: Filetype }
-  | { kind: "text"; name: string; extension: string; filetype: Filetype }
+  | { kind: "prose"; name: string; filetype: Filetype }
+  | { kind: "text"; name: string; filetype: Filetype }
   | {
       kind: "stored";
       name: string;
-      extension: string;
       filetype: Filetype;
       fileType: DocumentFileType;
       mimeType: string;
@@ -76,8 +71,9 @@ export function textEncodingOf(
 }
 
 /**
- * The one rule for what a new Space file is. Its kind is decided here once, at creation, and
- * stored on the node; a rename or a later write never converts it.
+ * The one rule for what a new Space file is, and its stored name. Its kind is decided here once,
+ * at creation, and stored on the node; a rename or a later write never converts it. Only a caller
+ * with no node at the address yet asks.
  */
 export function fileKindOf(input: {
   address: AddressParts;
@@ -91,13 +87,15 @@ export function fileKindOf(input: {
    * type never beats a registered extension.
    */
   mimeType?: string;
-  /** For a typed name with no registered extension: the extension of the file it came from. */
-  sourceExtension?: string;
 }): FileKindResult {
   const { address, arrival, bytes } = input;
   const leaf = readSegment(address.path.slice(address.path.lastIndexOf("/") + 1)).name.trim();
-  const literal = splitExtension(leaf);
-  const extension = literal.extension.toLowerCase();
+  if (!leaf || leaf === "." || leaf === "..")
+    return {
+      ok: false,
+      error: { code: "invalid_name", message: "A document name must have a nonempty stem" },
+    };
+  const extension = splitExtension(leaf).extension.toLowerCase();
   const storedMime = storedExtensionMime(extension);
 
   if (bytes) {
@@ -105,41 +103,36 @@ export function fileKindOf(input: {
     const encoding = textEncodingOf(bytes, { head: size > bytes.byteLength });
     // A program's text file round-trips byte for byte, which only UTF-8 text can.
     if (encoding === null || (arrival === "program" && encoding !== "utf-8"))
-      return stored(literal, input.mimeType ?? storedMime ?? undefined);
+      return stored(leaf, input.mimeType ?? storedMime ?? undefined);
   }
 
   const slash = address.path.lastIndexOf("/");
   const dir = slash === -1 ? "" : address.path.slice(0, slash + 1);
   const spaceOrHome: AddressParts =
     address.mount.kind === "mount" ? { mount: { kind: "space" }, path: address.path } : address;
-  if (spaceOrHome.mount.kind === "space" && dir === "" && leaf === "AGENTS.md")
-    return tracked(packageDocumentFilename(leaf));
-  if (address.mount.kind === "home" && dir === ".meridian/" && leaf === "config.toml")
-    return tracked(literalSource(leaf));
-  if (storedMime) return stored(literal, input.mimeType ?? storedMime);
-  const location = agentsLocationOf(spaceOrHome);
-  if (location && location.path !== "") return tracked(packageDocumentFilename(leaf));
+  const homeConfig =
+    address.mount.kind === "home" && dir === ".meridian/" && leaf === "config.toml";
+  const agentsFile = homeConfig || (agentsLocationOf(spaceOrHome)?.path ?? "") !== "";
+  if (storedMime) return stored(leaf, input.mimeType ?? storedMime);
+  // Agent package files and home config stay tracked whatever their size or declared type.
+  if (agentsFile) return tracked(leaf, extension === "md" ? "markdown" : "source");
 
   const named = filetypeForExtension(extension);
   if ((bytes || named === null) && isStoredMime(input.mimeType))
-    return stored(literal, input.mimeType);
+    return stored(leaf, input.mimeType);
   if (bytes && (input.sizeBytes ?? bytes.byteLength) > TRACKED_TEXT_LIMIT_BYTES)
-    return stored(literal, input.mimeType ?? "text/plain");
+    return stored(leaf, input.mimeType ?? "text/plain");
 
-  if (arrival !== "typed" && named === null) return tracked(literalSource(leaf));
-  if (arrival === "program") {
-    // On disk only `.md` spells prose, and a program's file is never refused for its name.
-    if (named === "markdown" && extension !== "md") return tracked(literalSource(leaf));
-    const parsed = parseDocumentFilename(leaf);
-    return tracked(parsed.ok ? parsed : literalSource(leaf));
-  }
-  return tracked(
-    parseDocumentFilename(
-      leaf,
-      input.sourceExtension === undefined ? {} : { sourceExtension: input.sourceExtension },
-    ),
-  );
+  if (named === "markdown") return tracked(leaf, "markdown");
+  // Writers bring manuscripts as `.txt` and `.markdown`; an upload converts them to a chapter.
+  if (arrival === "upload" && UPLOAD_PROSE.has(extension))
+    return tracked(proseName(splitExtension(leaf).name), "markdown");
+  if (named !== null) return tracked(leaf, named);
+  // A typed title may hold dots (`Ch.1`); a program's or an upload's name is a file name.
+  return arrival === "typed" ? tracked(proseName(leaf), "markdown") : tracked(leaf, "source");
 }
+
+const UPLOAD_PROSE: ReadonlySet<string> = new Set(["markdown", "mdx", "txt"]);
 
 function isStoredMime(mimeType: string | undefined): boolean {
   if (!mimeType) return false;
@@ -157,53 +150,24 @@ function isStoredMime(mimeType: string | undefined): boolean {
   return true;
 }
 
-function literalSource(leaf: string): DocumentFilenameResult {
-  if (!leaf || leaf === "." || leaf === "..")
-    return {
-      ok: false,
-      error: { code: "invalid_name", message: "A document name must have a nonempty stem" },
-    };
-  return { ok: true, value: { ...splitExtension(leaf), filetype: "source" } };
-}
-
-function tracked(parsed: DocumentFilenameResult): FileKindResult {
-  if (!parsed.ok) return parsed;
-  const { name, extension, filetype } = parsed.value;
+function tracked(name: string, filetype: Filetype): FileKindResult {
   const classification = classifyFiletype(filetype);
   const kind =
     classification.kind === "tracked" && classification.schemaType === "code" ? "text" : "prose";
-  return { ok: true, value: { kind, name, extension, filetype } };
+  return { ok: true, value: { kind, name, filetype } };
 }
 
-function stored(
-  literal: { name: string; extension: string },
-  mimeType: string | undefined,
-): FileKindResult {
+function stored(name: string, mimeType: string | undefined): FileKindResult {
   const mime = mimeType ?? "application/octet-stream";
   const filetype = filetypeForStoredFile(mime);
   return {
     ok: true,
     value: {
       kind: "stored",
-      ...literal,
+      name,
       filetype,
       fileType: documentFileTypeFor({ filetype, mimeType: mime }) ?? "binary",
       mimeType: mime,
     },
   };
-}
-
-/** The name part of `fileKindOf`: what a new file at this address would be called and typed. */
-export function documentFilenameAt(
-  address: AddressParts,
-  options: { sourceExtension?: string; arrival?: FileArrival } = {},
-): DocumentFilenameResult {
-  const kind = fileKindOf({
-    address,
-    arrival: options.arrival ?? "typed",
-    ...(options.sourceExtension === undefined ? {} : { sourceExtension: options.sourceExtension }),
-  });
-  if (!kind.ok) return kind;
-  const { name, extension, filetype } = kind.value;
-  return { ok: true, value: { name, extension, filetype } };
 }

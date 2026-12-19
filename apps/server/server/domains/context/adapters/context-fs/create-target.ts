@@ -1,72 +1,43 @@
 import {
   classifyFiletype,
-  documentFilenameAt,
+  type FileArrival,
   type Filetype,
-  type ParsedDocumentFilename,
+  fileKindOf,
   type ProjectContextTreeScheme,
   readSegment,
   sourceAddress,
-  splitExtension,
 } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import { splitPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 
-export type CreateTarget = {
-  dir: string[];
-  name: string;
-  extension: string;
-  filetype: Filetype;
-  suffix?: string;
-};
-
-type CreateTargetInput = {
-  parsedFilename?: ParsedDocumentFilename;
-};
-
-function parseTarget(
-  scheme: ProjectContextTreeScheme,
-  path: string,
-  input: CreateTargetInput,
-): Result<{ dir: string[]; parsed: ParsedDocumentFilename }, AdapterFault> {
-  const { dir, filename } = splitPath(path);
-  if (!filename) return Err({ code: "io_error", message: "Cannot create source root" });
-  if (input.parsedFilename) return Ok({ dir, parsed: input.parsedFilename });
-  const parsed = documentFilenameAt(sourceAddress(scheme, path));
-  return parsed.ok ? Ok({ dir, parsed: parsed.value }) : Err(parsed.error);
-}
+/** Where a new tracked document goes and its whole stored name, as `fileKindOf` decides it. */
+export type CreateTarget = { dir: string[]; name: string; filetype: Filetype };
 
 export function resolveCreateTarget(
   scheme: ProjectContextTreeScheme,
   path: string,
-  input: CreateTargetInput = {},
+  arrival: FileArrival = "typed",
 ): Result<CreateTarget, AdapterFault> {
-  const target = parseTarget(scheme, path, input);
-  if (!target.ok) return target;
-  const { dir, parsed } = target.value;
-  if (classifyFiletype(parsed.filetype).kind !== "tracked") {
-    return Err(binaryTrackedWriteFault(path));
-  }
-  const { suffix } = readSegment(splitPath(path).filename);
-  return Ok({ dir, ...parsed, ...(suffix ? { suffix } : {}) });
-}
-
-export function resolveBinaryTarget(
-  _scheme: ProjectContextTreeScheme,
-  path: string,
-  storage: { fileType: string; mimeType?: string; filename?: { name: string; extension: string } },
-): Result<{ dir: string[]; name: string; extension: string }, AdapterFault> {
   const { dir, filename } = splitPath(path);
   if (!filename) return Err({ code: "io_error", message: "Cannot create source root" });
-  if (storage.filename) return Ok({ dir, ...storage.filename });
-  const leaf = readSegment(filename).name.trim();
-  if (!leaf || leaf === "." || leaf === "..") {
-    return Err({
-      code: "invalid_name",
-      message: "A document name must have a nonempty stem",
-    });
-  }
-  return Ok({ dir, ...splitExtension(leaf) });
+  const kind = fileKindOf({ address: sourceAddress(scheme, path), arrival });
+  if (!kind.ok) return Err(kind.error);
+  if (classifyFiletype(kind.value.filetype).kind !== "tracked")
+    return Err(binaryTrackedWriteFault(path));
+  return Ok({ dir, name: kind.value.name, filetype: kind.value.filetype });
+}
+
+/** A stored file is named exactly as its address spells it. */
+export function resolveBinaryTarget(
+  path: string,
+): Result<{ dir: string[]; name: string }, AdapterFault> {
+  const { dir, filename } = splitPath(path);
+  if (!filename) return Err({ code: "io_error", message: "Cannot create source root" });
+  const name = readSegment(filename).name.trim();
+  if (!name || name === "." || name === "..")
+    return Err({ code: "invalid_name", message: "A document name must have a nonempty stem" });
+  return Ok({ dir, name });
 }
 
 export const DEFAULT_EDITABLE_FILETYPE = "markdown";

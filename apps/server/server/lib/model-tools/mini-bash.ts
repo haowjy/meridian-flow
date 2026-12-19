@@ -5,7 +5,6 @@ import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type Base, flush, mergedEvidence, shownInCall } from "./bash-flush.js";
 import { evaluateBashPolicy } from "./bash-policy.js";
-import { diskNamesOf } from "./disk-names.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
 import type { FlowEntry, FlowTree, FlowWriteDenial } from "./mini-bash-fs.js";
@@ -34,10 +33,6 @@ class BinaryFile extends Error {
   readonly code = "EINVAL";
 }
 
-function sameMdSpelling(leaf: string, name: string): boolean {
-  return /\.md$/i.test(leaf) && leaf.slice(0, -3) === name;
-}
-
 /** Flow's tree for one call: what this agent may list and read, and where it may write. */
 function flowTree(
   deps: ToolWiringDeps,
@@ -61,16 +56,11 @@ function flowTree(
     );
     const canRead = await readable(ids);
     const entries = new Map<string, FlowEntry>();
-    const named = listed.value.entries.flatMap((entry) => {
+    for (const entry of listed.value.entries) {
+      // A file's name on this disk is its Space segment: stored name, plus `~id` for a twin.
       const uri = entry.uri.replace(/\/$/, "");
-      const segment = uri.slice(uri.lastIndexOf("/") + 1);
-      if (!segment) return [];
-      const prose = entry.kind === "file" && entry.editable && entry.schemaType === "document";
-      return [{ entry, segment, prose, id: entry.documentId ?? entry.folderId }];
-    });
-    const diskNames = diskNamesOf(named);
-    for (const [i, { entry }] of named.entries()) {
-      const name = diskNames[i] as string;
+      const name = uri.slice(uri.lastIndexOf("/") + 1);
+      if (!name) continue;
       const child: FlowEntry | null =
         entry.kind === "directory"
           ? { kind: "directory" }
@@ -92,16 +82,10 @@ function flowTree(
     return entries;
   };
   const stat = async (address: string): Promise<FlowEntry | null> => {
-    const ref = await port.stat(address);
+    const ref = await port.stat(address, { exact: true });
     if (ref.ok) {
       const id = ref.value.documentId;
       if (!id || !(await readable([id]))(id)) return null;
-      const prose = ref.value.kind === "tracked" && ref.value.schemaType === "document";
-      const refLeaf = ref.value.uri.slice(ref.value.uri.lastIndexOf("/") + 1);
-      const addressLeaf = address.slice(address.lastIndexOf("/") + 1);
-      // A prose document answers to its Space name and to its `.md` spelling; other kinds only
-      // to their own name.
-      if (addressLeaf !== refLeaf && !(prose && sameMdSpelling(addressLeaf, refLeaf))) return null;
       return {
         kind: "file",
         documentId: id,
@@ -122,7 +106,9 @@ function flowTree(
       return found;
     },
     async read(address) {
-      const resolved = await resolveDocumentAddress(call.context, "read", address);
+      const resolved = await resolveDocumentAddress(call.context, "read", address, {
+        exact: true,
+      });
       if (isToolError(resolved)) {
         if (resolved.output.status === "binary_file")
           throw new BinaryFile(`EINVAL: binary file (use the read tool), open '${address}'`);

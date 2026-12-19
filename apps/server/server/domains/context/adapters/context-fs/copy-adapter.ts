@@ -1,4 +1,3 @@
-import { renderFilename } from "@meridian/contracts/protocol";
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
@@ -99,7 +98,7 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
         ...(documents.get(folder.id) ?? []).map((child) => ({
           order: {
             kind: "file" as const,
-            name: renderFilename(child.name, child.extension),
+            name: child.name,
             rank: child.rank,
             entryId: child.id,
           },
@@ -130,7 +129,6 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
       uri: holderUri(path),
       documentId: document.id,
       name: document.name,
-      extension: document.extension,
       filetype: document.filetype ?? DEFAULT_EDITABLE_FILETYPE,
       fileType: document.fileType,
       storageUrl: binary ? document.storageUrl : null,

@@ -82,7 +82,7 @@ describe("skills:// at the model tools", () => {
       "skills://fixture-review/../fixture-missing/SKILL.md",
     ]) {
       expect(await call("read", { path })).toBe(
-        `File not found.\nstatus: document_not_found; path: ${path.replace(/\.md$/, "")}`,
+        `File not found.\nstatus: document_not_found; path: ${path}`,
       );
     }
     expect(await call("ls", { path: "skills://fixture-missing" })).toBe(
@@ -90,14 +90,13 @@ describe("skills:// at the model tools", () => {
     );
   });
 
-  it("loads a source SKILL.md at its extensionless model name", async () => {
+  it("loads a source SKILL.md at its stored name, and its extensionless path reaches it", async () => {
     const call = await reviewerTools();
     const body = await call("skill", { name: "fixture-review" });
-    expect(body).toContain("skills://fixture-review/SKILL\n");
-    expect(body).not.toContain(".md");
+    expect(body).toContain("skills://fixture-review/SKILL.md\n");
     expect(await call("read", { path: "skills://fixture-review/SKILL.md" })).toBe(body);
     expect(await call("read", { path: "skills://fixture-review/SKILL" })).toBe(body);
-    expect(await call("ls", { path: "skills://fixture-review" })).not.toContain(".md");
+    expect(await call("ls", { path: "skills://fixture-review" })).toContain("SKILL.md");
     expect(
       await call("read", { path: "skills://fixture-review/SKILL", format: "outline" }),
     ).toContain("format: outline");

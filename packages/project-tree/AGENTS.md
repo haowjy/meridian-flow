@@ -21,7 +21,10 @@ no database or access rules.
 - `name` is a label, not necessarily a path segment. Use `segmentOf` /
   `childAtSegment` for addresses. The replay's readings of `normalEntryName`,
   `classifyFiletype` and `schemaType` are frozen: changing outcomes for stored
-  records takes a list migration.
+  records takes a list migration. A name is stored as written, extension included
+  (a chapter is `report.md`); replay normalizes a document's name like a folder's.
+  Dropping the old document branch changed no stored outcome, because every stored
+  document name was already a fixed point of it.
 - Use one fresh server peer per copy. Actors and their spellings are stored
   data. A document create states its filetype. A list's virtual `ROOT` is not
   a node; no record reaches another list.

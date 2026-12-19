@@ -1,7 +1,7 @@
 import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
 import { hiddenEntry, searchableProsePath, UNFILED_ROOT } from "@meridian/contracts/address";
-import { parseDocumentFilename, readSegment, renderFilename } from "@meridian/contracts/protocol";
+import { readSegment, shownTitle } from "@meridian/contracts/protocol";
 import type { TreeDirectory, TreeFile } from "@/core/project-tree/tree-view";
 import {
   type FolderReference,
@@ -835,7 +835,6 @@ function linkAheadRow(
 ): LinkAheadRow | null {
   const name = search.trim();
   if (!name) return null;
-  const typed = parseDocumentFilename(name);
   const named = matchDocumentPath(
     ranked.filter((row) => row.kind === "file"),
     normalizeReferenceName(name),
@@ -847,7 +846,7 @@ function linkAheadRow(
     ? {
         kind: "link-ahead",
         rowId: "link-ahead",
-        label: typed.ok ? renderFilename(typed.value.name, typed.value.extension) : name,
+        label: shownTitle(name, "unknown"),
         uri: target.uri,
       }
     : null;

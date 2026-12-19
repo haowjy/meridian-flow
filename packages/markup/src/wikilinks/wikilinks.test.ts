@@ -244,17 +244,17 @@ describe("project wikilink ranking", () => {
     const target = { folders: ["Lore"], name: "Sects" };
     expect(
       rankWikilinkMatches(
-        [located("manuscript/Archive/Lore/Sects"), located(".meridian/unfiled/Lore/Sects")],
+        [located("manuscript/Archive/Lore/Sects.md"), located(".meridian/unfiled/Lore/Sects.md")],
         target,
         holder,
       )?.uri,
-    ).toBe(".meridian/unfiled/Lore/Sects");
+    ).toBe(".meridian/unfiled/Lore/Sects.md");
     expect(
       rankWikilinkMatches(
-        [located(".meridian/unfiled/Lore/Sects"), located("kb/Lore/Sects")],
+        [located(".meridian/unfiled/Lore/Sects.md"), located("kb/Lore/Sects.md")],
         target,
         holder,
       )?.uri,
-    ).toBe("kb/Lore/Sects");
+    ).toBe("kb/Lore/Sects.md");
   });
 });

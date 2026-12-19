@@ -1,5 +1,5 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { packageDocumentFilename } from "@meridian/contracts/protocol";
+import { filetypeForKnownPath } from "@meridian/contracts/protocol";
 import {
   packageMarkdownCodec,
   serializePackageMarkdown,
@@ -50,7 +50,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   const usablePath = (path: string, source: string) => {
     if (
       isPackagePath(path) &&
-      path.split("/").every((segment) => normalEntryName("folder", segment) === segment)
+      path.split("/").every((segment) => normalEntryName(segment) === segment)
     ) {
       return true;
     }
@@ -75,12 +75,12 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   const files = new Map<string, string>();
   const directories = new Set<string>();
   const put = (path: string, text: string, source: string) => {
-    const filename = packageDocumentFilename(path.slice(path.lastIndexOf("/") + 1));
-    if (!filename.ok || blocked(path)) {
+    const leaf = path.slice(path.lastIndexOf("/") + 1).trim();
+    if (!leaf || leaf === "." || leaf === ".." || blocked(path)) {
       dropped.push({ path: source, reason: "unstable-path" });
       return;
     }
-    const markdown = filename.value.filetype === "markdown";
+    const markdown = filetypeForKnownPath(leaf) === "markdown";
     files.set(
       path,
       markdown ? serializePackageMarkdown(packageMarkdownCodec.parse(text).blocks) : text,

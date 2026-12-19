@@ -41,7 +41,7 @@ export async function readUploadedPackage(
         try {
           if (/^[a-z]:|\\/i.test(raw)) throw new Error("Not a relative archive path");
           parts = normalizeSegments(raw, "An archive entry");
-          if (parts.some((part) => normalEntryName("folder", part) !== part))
+          if (parts.some((part) => normalEntryName(part) !== part))
             throw new Error("Not a stable package path");
         } catch {
           dropped.push({ path: raw, reason: "unstable-path" });

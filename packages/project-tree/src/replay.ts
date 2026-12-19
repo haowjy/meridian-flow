@@ -389,7 +389,7 @@ export function startReplay(
     if (sets.label) {
       node.label.push(sets.label);
       const filetype = sets.label.says.filetype ?? node.filetype;
-      const name = shownName(node.kind, sets.label.says.name, filetype);
+      const name = shownName(node.kind, sets.label.says.name);
       if (name !== node.name) node.namedAt = index;
       node.name = name;
       if (filetype) node.filetype = filetype;
@@ -412,11 +412,7 @@ export function startReplay(
     if (blob) node.blob = blob;
     else delete node.blob;
     node.placedAt = since(node, node.place, (says) => says.parent === node.parent);
-    node.namedAt = since(
-      node,
-      node.label,
-      (says) => shownName(node.kind, says.name, node.filetype) === node.name,
-    );
+    node.namedAt = since(node, node.label, (says) => shownName(node.kind, says.name) === node.name);
     node.arrivedAt = Math.max(node.stoodAt, node.placedAt, node.namedAt);
   };
   const turnsTo = (
@@ -473,7 +469,7 @@ export function startReplay(
       nodes.set(record.node, {
         id: record.node,
         kind: record.kind,
-        name: shownName(record.kind, record.name, record.filetype),
+        name: shownName(record.kind, record.name),
         parent: parentId,
         rank: record.rank,
         ...(record.filetype ? { filetype: record.filetype } : {}),
@@ -762,7 +758,7 @@ export function labelOf(
 ): LabelSays {
   const filetype = label.findLast((each) => each.says.filetype)?.says.filetype ?? born.filetype;
   const name = label[label.length - 1]?.says.name ?? born.name;
-  return { name: shownName(kind, name, filetype), ...(filetype ? { filetype } : {}) };
+  return { name: shownName(kind, name), ...(filetype ? { filetype } : {}) };
 }
 
 function since<Says>(

@@ -8,7 +8,6 @@ export type ExportDocument = {
   rootThreadId: string | null;
   chatTitle: string | null;
   name: string;
-  extension: string;
   fileType: string;
   storageUrl: string | null;
   sizeBytes: number | null;

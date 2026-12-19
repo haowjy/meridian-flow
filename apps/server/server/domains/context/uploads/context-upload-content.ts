@@ -1,4 +1,4 @@
-import { classifyFiletype, splitExtension } from "@meridian/contracts/protocol";
+import { classifyFiletype } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents } from "@meridian/database/schema";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
@@ -77,7 +77,6 @@ export function createContextUploadContentPort(
               hasPreview: blob?.hasPreview ?? false,
               imageDimensions: blob?.imageDimensions ?? null,
               previewDimensions: blob?.hasPreview ? (blob.previewDimensions ?? null) : null,
-              filename: splitExtension(input.reservation.finalPath.split("/").pop() ?? ""),
               origin,
             });
       if (!result.ok || result.value.documentId !== input.reservation.documentId)

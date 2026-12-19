@@ -1,6 +1,6 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import {
-  canonicalLeaf,
+  addressLeaves,
   childAtSegment,
   idHex,
   readSegment,
@@ -83,9 +83,11 @@ export function splitSegments(path: string): { segments: string[]; folder: boole
   return { segments, folder };
 }
 
-export function candidates(segment: string, last: boolean, folder: boolean): string[] {
-  const canonical = last && !folder ? canonicalLeaf(segment) : segment;
-  return canonical === segment ? [segment] : [segment, canonical];
+/** `exact`: a program's path names stored names only; a typed leaf also reaches its chapter. */
+export type ShownPath = { segments: readonly string[]; folder: boolean; exact?: boolean };
+
+function candidates(segment: string, last: boolean, path: ShownPath): string[] {
+  return last && !path.folder ? addressLeaves(segment, path.exact) : [segment];
 }
 
 export type Resolution =
@@ -112,7 +114,7 @@ export function resolveShown(
   projection: TreeProjection,
   shown: NamesShown,
   root: string,
-  path: { segments: readonly string[]; folder: boolean },
+  path: ShownPath,
   visible?: (node: TreeNode) => boolean,
 ): Resolution {
   const along: Array<{ folder: string; name: string; node: string }> = [];
@@ -131,11 +133,9 @@ export function resolveShown(
       const written =
         width === 1
           ? (segments[at] as string)
-          : withSegmentName(segments.slice(at, at + width).join("/"), (joined) =>
-              normalEntryName("folder", joined),
-            );
+          : withSegmentName(segments.slice(at, at + width).join("/"), normalEntryName);
       const last = at + width === segments.length;
-      for (name of candidates(written, last, path.folder)) {
+      for (name of candidates(written, last, path)) {
         const now =
           childAtSegment(kids, name, last ? undefined : "folder") ?? inTrashAt(kids, name);
         const was = shownAt(shown, list, folder, name);

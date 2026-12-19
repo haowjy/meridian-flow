@@ -28,7 +28,7 @@ import type {
   DocumentRemovalRecord,
   FileArrival,
 } from "@meridian/contracts/protocol";
-import { sourcePathOf, splitExtension } from "@meridian/contracts/protocol";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { ModelEditRefusal } from "../../domains/collab/index.js";
 import {
@@ -106,6 +106,8 @@ export async function resolveDocumentAddress(
     into?: string;
     arrival?: FileArrival;
     mergeSameKind?: boolean;
+    /** A program's address: stored names only (`report` never reaches a chapter `report.md`). */
+    exact?: boolean;
   } = {},
 ): Promise<ResolvedDocumentAddress | WriteToolErrorOutput> {
   const port = context.port;
@@ -137,7 +139,7 @@ export async function resolveDocumentAddress(
     };
   }
 
-  const ref = await port.stat(basePath);
+  const ref = await port.stat(basePath, options.exact ? { exact: true } : undefined);
   if (!ref.ok) {
     if (ref.error.code === "not_found") {
       return writeToolError(
@@ -528,7 +530,6 @@ export function createBinaryWriteHandler(deps: ToolWiringDeps) {
           const put = await deps.objectStore.put(key, input.bytes, input.mimeType);
           if (!put.ok) return writeToolError("create", put.error.message);
           const storageUrl = createObjectStorageUrl(key);
-          const basename = input.address.slice(input.address.lastIndexOf("/") + 1);
           let editHandle: string | undefined;
           const admitted = await runWithEditGrants(deps.fileAccess, [grant], () =>
             call.context.port.writeBinary(input.address, {
@@ -536,7 +537,6 @@ export function createBinaryWriteHandler(deps: ToolWiringDeps) {
               storageUrl,
               mimeType: input.mimeType,
               sizeBytes: input.bytes.byteLength,
-              filename: splitExtension(basename),
               ...(input.documentId
                 ? { documentId: input.documentId }
                 : input.mergeSameKind
@@ -656,12 +656,13 @@ export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = 
               }
             : undefined;
     const settle = effectSettler(deps, ctx, edit, written.command, planned, destinationOwner);
+    const exact = arrival === "program";
     if (
       written.command === "move" ||
       written.command === "delete" ||
       (written.command === "create" && written.path.endsWith("/"))
     )
-      return runTreeToolCommand(deps, call, written, ctx, edit.key, settle);
+      return runTreeToolCommand(deps, call, written, ctx, edit.key, settle, { exact });
     const { context, principal } = call;
     const isInverse = isInverseCommand(written.command);
     const creates = written.command === "create";
@@ -671,6 +672,7 @@ export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = 
       const first = await reachShown(deps, call, ctx, written.path, {
         folderOf: creates,
         deleted: !creates,
+        exact,
       });
       if (first.gone) return writeToolError(written.command, first.gone, "document_not_found");
       const removed = await removedAnswer(deps, written, ctx, first);
@@ -700,7 +702,7 @@ export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = 
 
     let existing: ResolvedDocumentAddress | undefined;
     if (!isInverse && !creates) {
-      const found = await resolveDocumentAddress(context, parsed.command, parsed.path);
+      const found = await resolveDocumentAddress(context, parsed.command, parsed.path, { exact });
       if (isToolError(found)) return found;
       existing = found;
     }
@@ -722,7 +724,7 @@ export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = 
           treeUndone = tree.undone;
           engine = { ...written, count: tree.count } as typeof written;
         }
-        const first = await reachShown(deps, call, ctx, written.path, { deleted: true });
+        const first = await reachShown(deps, call, ctx, written.path, { deleted: true, exact });
         if (tree?.kind === "then_text" && !first.node) return tree.answer;
         if (first.gone) return writeToolError(written.command, first.gone, "document_not_found");
         const removed = await removedAnswer(deps, written, ctx, first);
@@ -741,7 +743,7 @@ export function createWriteHandler(deps: ToolWiringDeps, arrival: FileArrival = 
             },
             ...(creates && reached?.node?.kind === "folder" ? { into: reached.node.id } : {}),
             arrival,
-            ...(arrival === "program" ? { mergeSameKind: true } : {}),
+            ...(exact ? { mergeSameKind: true, exact: true } : {}),
             ...(creates
               ? {
                   recordCreate: async ({ documentId, record, folders, draftId, uri }) => {

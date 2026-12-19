@@ -1,7 +1,6 @@
 import type { DocumentId, DraftId } from "@meridian/contracts";
-import { readSegment, splitExtension, splitRendered } from "@meridian/contracts/protocol";
+import { readSegment } from "@meridian/contracts/protocol";
 import { createError, type H3Event, sendRedirect, setHeader } from "nitro/h3";
-import { exportFilename } from "../domains/context/index.js";
 import { objectStoreKeyFromStorageUrl } from "../domains/storage/index.js";
 import { LIVE_TREE } from "../domains/tree/tree-view.js";
 import type { AppServices } from "./app.js";
@@ -21,16 +20,14 @@ export async function downloadDocument(
     found.kind !== "found" ? await services.chatUploads.byDocumentId(documentId) : null;
   const document =
     found.kind === "found"
-      ? { ...found.document, ...splitRendered(found.document.name, found.document.extension) }
+      ? found.document
       : upload && {
-          ...splitExtension(readSegment(upload.path).name),
+          name: readSegment(upload.path).name,
           fileType: upload.filetype,
           storageUrl: upload.storageUrl,
         };
   if (!document) throw createError({ statusCode: 404, message: "Document not found" });
-  const disposition = attachmentDisposition(
-    exportFilename(document.name, document.extension, document.fileType),
-  );
+  const disposition = attachmentDisposition(document.name);
   if (document.storageUrl) {
     const key = objectStoreKeyFromStorageUrl(document.storageUrl);
     if (!key) throw createError({ statusCode: 500, message: "Document storage URL is invalid" });

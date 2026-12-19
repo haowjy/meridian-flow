@@ -1,5 +1,4 @@
 import { type AgentFileStatus, type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
-import { packageDocumentFilename, renderFilename } from "@meridian/contracts/protocol";
 import { useCallback } from "react";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
@@ -21,15 +20,7 @@ export function makeLevelFile(
   at: { folders: string[]; leaf: string },
 ): { node: string } {
   const parentId = makeFolders(view, list, [rootPath, ...at.folders].join("/"));
-  const filename = packageDocumentFilename(at.leaf);
-  if (!filename.ok) throw new Error(filename.error.message);
-  const { name, extension, filetype } = filename.value;
-  return list.create({
-    parentId,
-    kind: "document",
-    name: renderFilename(name, extension),
-    filetype,
-  });
+  return list.create({ parentId, kind: "document", name: at.leaf, filetype: "markdown" });
 }
 
 export function useAgentFileDocument(projectId: string) {

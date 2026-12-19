@@ -4,13 +4,8 @@ import {
   searchableProsePath,
   visibleMountedPath,
 } from "@meridian/contracts/address";
-import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
-  canonicalLeaf,
   classifyFiletype,
-  documentFilenameAt,
-  type ParsedDocumentFilename,
-  renderFilename,
   type SourceOwnerHandle,
   sourceAddress,
   sourceMount,
@@ -71,16 +66,6 @@ import { fileRefOf } from "./file-ref.js";
 import { type GrepRead, scanDocuments } from "./grep-scan.js";
 import { type ContextPlacement, type CreatePlacement, createPlacement } from "./placement.js";
 import { actorOf, type SourceTree, type TreeWriteTarget, viewOfDraft } from "./tree-writes.js";
-
-function parseDocumentPath(
-  scheme: ContextScheme,
-  path: string,
-): Result<(ParsedDocumentFilename & { dir: string[] }) | null, AdapterFault> {
-  const { dir, filename } = splitPath(path);
-  if (!filename) return Ok(null);
-  const parsed = documentFilenameAt(sourceAddress(scheme, path));
-  return parsed.ok ? Ok({ dir, ...parsed.value }) : Err(parsed.error);
-}
 
 export interface ContextFSDeps {
   links: Pick<DocumentLinkScopes, "within" | "prepare">;
@@ -173,7 +158,7 @@ export class ContextFS implements ContextSchemeAdapter {
       userId: deps.userId,
       documentCreation,
       documentSync: deps.documentSync,
-      holderUri: (path) => this.holderUri(path),
+      holderUri: (path) => sourceAddress(this.scheme, path, this.holder.authority).normalized,
       folderUri: (path) => sourceAddress(this.scheme, path, this.holder.authority).normalized,
     });
   }
@@ -182,28 +167,29 @@ export class ContextFS implements ContextSchemeAdapter {
     return this.placement.readView(this.readView?.version, path);
   }
 
-  private async findDocumentAt(view: TreeView, path: string): Promise<ContextDocument | null> {
-    const found = await this.store.resolveDocumentAt(view, path);
+  private async findDocumentAt(
+    view: TreeView,
+    path: string,
+    options?: { exact?: boolean },
+  ): Promise<ContextDocument | null> {
+    if (!splitPath(path).filename) return null;
+    const found = await this.store.resolveDocumentAt(view, path, options);
     return found.kind === "found" ? found.node : null;
   }
 
-  async stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>> {
-    const parsed = parseDocumentPath(this.scheme, path);
-    if (!parsed.ok) return parsed;
-    const view = this.readTreeView(path);
-    const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
-    if (!doc || !parsed.value) return Ok(null);
-
-    return fileRefOf(doc, joinPath(parsed.value.dir.join("/"), doc.segment));
+  async stat(
+    path: string,
+    options?: { exact?: boolean },
+  ): Promise<Result<AdapterFileRef | null, AdapterFault>> {
+    const doc = await this.findDocumentAt(this.readTreeView(path), path, options);
+    return doc ? fileRefOf(doc, joinPath(splitPath(path).dir.join("/"), doc.segment)) : Ok(null);
   }
 
   async read(
     path: string,
+    options?: { exact?: boolean },
   ): Promise<Result<{ content: string; documentId?: string } | null, AdapterFault>> {
-    const parsed = parseDocumentPath(this.scheme, path);
-    if (!parsed.ok) return parsed;
-    const view = this.readTreeView(path);
-    const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
+    const doc = await this.findDocumentAt(this.readTreeView(path), path, options);
     if (!doc) return Ok(null);
     if (doc.fileType !== null) {
       return {
@@ -222,9 +208,7 @@ export class ContextFS implements ContextSchemeAdapter {
     content: string,
     options?: ContextOverwriteOptions,
   ): Promise<Result<AdapterContextWriteResult, AdapterFault>> {
-    const parsed = parseDocumentPath(this.scheme, path);
-    if (!parsed.ok) return parsed;
-    if (!parsed.value) return Err({ code: "not_found" });
+    if (!splitPath(path).filename) return Err({ code: "not_found" });
     return this.placement.run(path, options?.origin, async (_target, view) => {
       const id = options?.documentId ?? (await this.findDocumentAt(view, path))?.id;
       if (!id) return Err({ code: "not_found" });
@@ -256,17 +240,6 @@ export class ContextFS implements ContextSchemeAdapter {
         throw error;
       }
     });
-  }
-
-  private holderUri(path: string): string {
-    const address = sourceAddress(this.scheme, path, this.holder.authority);
-    if (agentsLocationOf(address)) return address.normalized;
-    const { dir, filename } = splitPath(path);
-    return sourceAddress(
-      this.scheme,
-      joinPath(dir.join("/"), canonicalLeaf(filename)),
-      this.holder.authority,
-    ).normalized;
   }
 
   createTrackedDocument(
@@ -344,7 +317,7 @@ export class ContextFS implements ContextSchemeAdapter {
       ...documents.map((document) => ({
         order: {
           kind: "file" as const,
-          name: renderFilename(document.name, document.extension),
+          name: document.name,
           rank: document.rank,
           entryId: document.id,
         },

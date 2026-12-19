@@ -80,7 +80,7 @@ export function IdentityPlacementField({
   useEffect(() => {
     const input = inputRef.current;
     input?.focus();
-    if (input?.value) input.setSelectionRange(0, entryNameStemEnd(input.value, file ?? undefined));
+    if (input?.value) input.setSelectionRange(0, entryNameStemEnd(input.value));
   }, []);
 
   useEffect(() => {
@@ -354,7 +354,7 @@ function suggestionForSession(
 ): string {
   const suggestion = suggestedNameFromDocument(session.docs);
   if (!suggestion || !file) return suggestion;
-  const extension = file.name.slice(entryNameStemEnd(file.name, file));
+  const extension = file.name.slice(entryNameStemEnd(file.name));
   return extension && !suggestion.endsWith(extension) ? `${suggestion}${extension}` : suggestion;
 }
 

@@ -1,32 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  entryNameStemEnd,
-  storedDocumentName,
-  validateContextEntryName,
-} from "./context-entry-name";
+import { entryNameStemEnd, storedDocumentName } from "./context-entry-name";
 
 describe("entryNameStemEnd", () => {
-  it("selects all of a prose name, even a dotted one", () => {
-    expect(entryNameStemEnd("Chapter 13")).toBe("Chapter 13".length);
+  it("selects all of a name without a known extension, even a dotted one", () => {
+    expect(entryNameStemEnd("Makefile")).toBe("Makefile".length);
     expect(entryNameStemEnd("Vol. 2")).toBe("Vol. 2".length);
   });
 
-  it("selects the part before a visible extension", () => {
-    expect(entryNameStemEnd("outline.json", { extension: "json", editable: true })).toBe(
-      "outline".length,
-    );
-    expect(entryNameStemEnd("Vol. 2.json", { extension: "json", editable: true })).toBe(
-      "Vol. 2".length,
-    );
+  it("selects the part before a known extension", () => {
+    expect(entryNameStemEnd("Chapter 13.md")).toBe("Chapter 13".length);
+    expect(entryNameStemEnd("Vol. 2.json")).toBe("Vol. 2".length);
   });
 });
 
-describe("validateContextEntryName", () => {
-  it("refuses no document name: one with no stem is Untitled, one that reads as another type stays whole", () => {
-    expect(validateContextEntryName(".md")).toBeNull();
-    expect(storedDocumentName(".md")).toMatchObject({ ok: true, name: "Untitled" });
-    expect(validateContextEntryName("data.json.md")).toBeNull();
-    expect(storedDocumentName("data.json.md")).toMatchObject({ ok: true, name: "data.json.md" });
+describe("storedDocumentName", () => {
+  const chapter = { name: "Chapter 13.md", filetype: "markdown" };
+  it("keeps a chapter's `.md` when the writer leaves it off", () => {
+    expect(storedDocumentName("Chapter 14", chapter)).toBe("Chapter 14.md");
+    expect(storedDocumentName("Chapter 14.md", chapter)).toBe("Chapter 14.md");
+  });
+
+  it("stores any other name exactly as typed", () => {
+    expect(storedDocumentName("settings", { name: "config.toml", filetype: "source" })).toBe(
+      "settings",
+    );
+    expect(storedDocumentName("draft", { name: "report", filetype: "markdown" })).toBe("draft");
   });
 });

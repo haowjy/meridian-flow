@@ -74,9 +74,9 @@ tier's description and `timeoutMs` cap per writer so schema and runtime agree.
 
 **Mini-bash (free tier or no sandbox backend).** Keep one filesystem over all
 mounts (no `MountableFs` or sync step) so paths and access match document tools;
-prose documents are spelled with `.md` (matching the sandbox) and still answer to
-their Space name (`Chapter 1`, `Chapter 1.md` and `.MD` are one file), and new writes
-flush with `arrival: "program"`. Refuse writes in place with `EACCES`/`EROFS` before staging; plan writes
+names are the Space's stored names, matched exactly: `report.md` is the chapter and
+`report` a plain file beside it, with no `.md` fallback. New writes flush with
+`arrival: "program"`. Refuse writes in place with `EACCES`/`EROFS` before staging; plan writes
 against the read frontier (read-only calls still emit evidence), key staged text
 by document so aliased paths share one buffer, keep `stat` off text loads (use
 derived `sizeBytes`), and hold trailing deletes if anything earlier failed unless

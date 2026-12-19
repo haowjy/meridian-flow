@@ -651,7 +651,7 @@ function NewLevelFileRow({
     validate: (draft) => {
       const name = draft.trim();
       if (!name) return null;
-      const named = validateContextEntryName(name, "folder");
+      const named = validateContextEntryName(name);
       if (named?.level === "error") return named;
       const { folders, leaf } = levelFileAt(kind, name);
       return view.findPath([rootPath, ...folders, leaf].join("/"))
@@ -725,7 +725,7 @@ function RenameFlatRow({
     validate: (draft) => {
       const name = draft.trim();
       if (!name || name === row.slug) return null;
-      const named = validateContextEntryName(name, "folder");
+      const named = validateContextEntryName(name);
       if (named?.level === "error") return named;
       const nextName = isSkill ? name : `${name}.md`;
       const siblingPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;

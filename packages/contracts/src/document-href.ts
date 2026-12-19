@@ -5,15 +5,8 @@ import {
   resolveHref,
   spellHref,
 } from "./address.js";
-import {
-  addressCandidates,
-  canonicalLeaf,
-  filenameSplits,
-  renderFilename,
-} from "./protocol/document-filename.js";
+import { addressLeaves, hasRegisteredExtension, shownTitle } from "./protocol/document-filename.js";
 import { readSegment, withSegmentName } from "./protocol/entry-segment.js";
-import { documentFilenameAt } from "./protocol/file-kind.js";
-import { filetypeForExtension } from "./protocol/filetype.js";
 
 export function splitDocumentHrefSuffix(value: string): { path: string; suffix: string } {
   const index = value.search(/[?#]/);
@@ -44,41 +37,38 @@ export function spellDocumentHref(holderUri: string | null, target: LinkAddress)
 }
 
 export function documentTitleAt(address: AddressParts): string | null {
-  const segment = address.path.split("/").filter(Boolean).at(-1);
-  if (!segment) return null;
-  const parsed = documentFilenameAt(address);
-  return parsed.ok
-    ? renderFilename(parsed.value.name, parsed.value.extension)
-    : canonicalLeaf(readSegment(segment).name);
+  return titleFromPath(address.path);
 }
 
 export function addressTitle(uri: string | null | undefined): string | null {
   if (!uri) return null;
   const at = parseToolAddress(uri);
   if (at && isAddressRoot(at)) return null;
-  return at ? documentTitleAt(at) : titleFromPath(uri);
+  return titleFromPath(at ? at.path : uri);
 }
 
 function titleFromPath(path: string): string | null {
   const segment = path.split("/").filter(Boolean).at(-1);
-  return segment ? canonicalLeaf(readSegment(segment).name) : null;
+  return segment ? shownTitle(readSegment(segment).name, "unknown") : null;
 }
 
-export function documentPathKey(path: string): string {
+/** Where a typed address would create its document (`kb/Kael` → `kb/Kael.md`); ahead links wait there. */
+export function typedDocumentPath(path: string): string {
   const slash = path.lastIndexOf("/");
-  return path.slice(0, slash + 1) + canonicalLeaf(path.slice(slash + 1));
+  const leaf = path.slice(slash + 1);
+  return path.slice(0, slash + 1) + (addressLeaves(leaf).at(-1) ?? leaf);
 }
 
+/** The stored names a link to `path` can reach: by name, then by stem (an omitted extension). */
 export function documentPathCandidateNames(path: string): string[] {
-  const { name } = readSegment(path.slice(path.lastIndexOf("/") + 1));
-  return filenameSplits(canonicalLeaf(name)).map((split) => split.name);
+  return addressLeaves(path.slice(path.lastIndexOf("/") + 1)).map((leaf) => readSegment(leaf).name);
 }
 
 export function omittedExtensionPath(path: string): string | null {
   const slash = path.lastIndexOf("/");
   const { name } = readSegment(path.slice(slash + 1));
   const dot = name.lastIndexOf(".");
-  if (dot <= 0 || filetypeForExtension(name.slice(dot + 1)) === null) return null;
+  if (dot <= 0 || !hasRegisteredExtension(name)) return null;
   return (
     path.slice(0, slash + 1) + withSegmentName(path.slice(slash + 1), (leaf) => leaf.slice(0, dot))
   );
@@ -91,7 +81,7 @@ function matchDocumentAddress<T>(
 ): T | null {
   const slash = path.lastIndexOf("/");
   const dir = path.slice(0, slash + 1);
-  for (const leaf of addressCandidates(path.slice(slash + 1))) {
+  for (const leaf of addressLeaves(path.slice(slash + 1))) {
     const found = candidates.find((candidate) => pathOf(candidate) === dir + leaf);
     if (found) return found;
   }
@@ -118,9 +108,8 @@ export function matchOmittedExtension<T>(
   leaf: string,
   segmentOf: (candidate: T) => string,
 ): T | null {
-  const wanted = canonicalLeaf(leaf);
   const loose = candidates.filter(
-    (candidate) => omittedExtensionPath(segmentOf(candidate)) === wanted,
+    (candidate) => omittedExtensionPath(segmentOf(candidate)) === leaf,
   );
   return loose.length === 1 ? (loose[0] ?? null) : null;
 }

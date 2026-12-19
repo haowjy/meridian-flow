@@ -79,7 +79,7 @@ export function matchFileSuggestions(
 ): FileSuggestion[] {
   const trimmed = query.trim();
   const pathQuery = trimmed.toLocaleLowerCase();
-  const nameQuery = trimmed ? normalEntryName("folder", trimmed).toLocaleLowerCase() : "";
+  const nameQuery = trimmed ? normalEntryName(trimmed).toLocaleLowerCase() : "";
   return entries
     .map((entry, order) => ({ entry, order, rank: matchRank(entry, nameQuery, pathQuery) }))
     .filter((match) => match.rank !== null)

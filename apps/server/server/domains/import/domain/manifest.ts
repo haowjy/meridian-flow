@@ -34,7 +34,7 @@ const name = z
   .string()
   .min(1)
   .refine(
-    (value) => value === value.normalize("NFC") && normalEntryName("folder", value) === value,
+    (value) => value === value.normalize("NFC") && normalEntryName(value) === value,
     "Invalid name",
   );
 const boundedPath = (segmentOk: (segment: string) => boolean) =>

@@ -28,7 +28,7 @@ export type ClassifiedUpload = {
   keptAsFile: boolean;
   /** Set when `bytes` was provided and decoded as text. */
   encoding?: TextEncodingName;
-  /** True when `fileKindOf` refused the name (e.g. `data.json.md`). */
+  /** True when `fileKindOf` refused the name (an empty one). */
   invalidName?: true;
 };
 
@@ -111,8 +111,7 @@ export async function classifyUpload(input: {
     })();
   return {
     kind: value.kind,
-    name: value.name,
-    extension: value.extension,
+    ...splitExtension(value.name),
     fileType: value.filetype,
     mimeType: value.kind === "stored" ? value.mimeType : (sniffed ?? declared),
     sniffed,

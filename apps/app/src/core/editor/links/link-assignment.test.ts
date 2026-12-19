@@ -18,7 +18,7 @@ const MOVED = "00000000-0000-4000-8000-0000000000ed";
 const DOCUMENTS = [
   { documentId: CH2, uri: HOLDER },
   { documentId: CH1, uri: "manuscript/volume-1/chapter-1.md" },
-  { documentId: LIN, uri: "kb/characters/Lin Feng" },
+  { documentId: LIN, uri: "kb/characters/Lin Feng.md" },
 ];
 
 const live: Editor[] = [];
@@ -120,7 +120,7 @@ it("assigns what each producer writes", () => {
               kind: "document",
               label: "Lin",
               documentId: LIN,
-              uri: "kb/characters/Lin Feng",
+              uri: "kb/characters/Lin Feng.md",
               fileType: "markdown",
               authority: { kind: "project", projectId: "project-1" },
             },
@@ -129,7 +129,7 @@ it("assigns what each producer writes", () => {
         if (node) target.commands.insertContentAt({ from: 1, to: 5 }, node);
         return links(target);
       },
-      [{ text: "Lin", ref: `doc:${LIN}`, href: "/kb/characters/Lin Feng" }],
+      [{ text: "Lin", ref: `doc:${LIN}`, href: "/kb/characters/Lin Feng.md" }],
     ],
     [
       "@ link-ahead row: ahead ref at the codec name",
@@ -140,12 +140,12 @@ it("assigns what each producer writes", () => {
           { from: 1, to: 5 },
           {
             label: "Nine",
-            uri: "manuscript/volume-1/chapter-9",
+            uri: "manuscript/volume-1/chapter-9.md",
           },
         );
         return links(target);
       },
-      [{ text: "Nine", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9" }],
+      [{ text: "Nine", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9.md" }],
     ],
     [
       "Ctrl+K new link to an indexed relative path: doc ref, absolute, suffix kept",
@@ -187,17 +187,17 @@ it("assigns what each producer writes", () => {
         );
         return ctrlK(target, 1, 2, "chapter-7");
       },
-      [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/chapter-7" }],
+      [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/chapter-7.md" }],
     ],
     [
       "[[…]] paste hit: doc ref by catalog id",
       () => wikilinks("[[Lin Feng]]"),
-      [{ text: "Lin Feng", ref: `doc:${LIN}`, href: "/kb/characters/Lin Feng" }],
+      [{ text: "Lin Feng", ref: `doc:${LIN}`, href: "/kb/characters/Lin Feng.md" }],
     ],
     [
       "[[…]] paste miss: ahead ref at the link-ahead address",
       () => wikilinks("[[chapter-9#Gate]]"),
-      [{ text: "chapter-9", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9#Gate" }],
+      [{ text: "chapter-9", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9.md#Gate" }],
     ],
     [
       "Markdown paste: indexed, unwritten and external links each assigned by pass 3",
@@ -208,7 +208,7 @@ it("assigns what each producer writes", () => {
         ),
       [
         { text: "One", ref: `doc:${CH1}`, href: "/manuscript/volume-1/chapter-1.md" },
-        { text: "Nine", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9" },
+        { text: "Nine", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9.md" },
         { text: "Web", ref: null, href: "https://example.com" },
       ],
     ],
@@ -236,7 +236,7 @@ it("assigns what each producer writes", () => {
     [
       "rich paste into another project assigns fresh from the address",
       () => richPaste("project-2"),
-      [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/old-name" }],
+      [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/old-name.md" }],
     ],
   );
   for (const [label, produce, expected] of rows) {

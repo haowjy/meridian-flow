@@ -341,9 +341,7 @@ function UnifiedLinkPicker({
       noteTargetTree &&
       filter !== "docs" &&
       (!createName ||
-        !noteTargetTree.findPath(
-          `${noteFolder.folderPath}/${normalEntryName("document", createName)}`,
-        )),
+        !noteTargetTree.findPath(`${noteFolder.folderPath}/${normalEntryName(createName)}`)),
   );
 
   const canCreateDoc = Boolean(
@@ -353,8 +351,8 @@ function UnifiedLinkPicker({
       (!createName ||
         !docTargetTree.findPath(
           docFolder.folderPath
-            ? `${docFolder.folderPath}/${normalEntryName("document", createName)}`
-            : normalEntryName("document", createName),
+            ? `${docFolder.folderPath}/${normalEntryName(createName)}`
+            : normalEntryName(createName),
         )),
   );
 

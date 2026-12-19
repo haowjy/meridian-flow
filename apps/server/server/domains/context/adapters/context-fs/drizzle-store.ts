@@ -48,12 +48,6 @@ type DocumentRow = Pick<
   | "rank"
 >;
 
-function stemOf(row: Pick<DocumentRow, "name" | "extension">): string {
-  return row.extension !== "" && row.name.toLowerCase().endsWith(`.${row.extension}`)
-    ? row.name.slice(0, -(row.extension.length + 1))
-    : row.name;
-}
-
 function binaryKind(fileType: string | null): DocumentFileType {
   const classified = classifyFiletype(fileType);
   return classified.kind === "binary" ? classified.fileType : "binary";
@@ -65,7 +59,7 @@ export function mapDocument(row: DocumentRow): ContextDocument {
   return {
     id: row.id,
     folderId: row.folderId,
-    name: stemOf(row),
+    name: row.name,
     extension: row.extension,
     segment: row.segment,
     fileType: isBinary ? binaryKind(row.fileType) : null,
@@ -150,10 +144,15 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
     return runInDrizzleTransaction(this.deps.db, { label: "context.write", writeKeys }, operation);
   }
 
-  async resolveDocumentAt(view: TreeView, path: string): Promise<PathResolution<ContextDocument>> {
+  async resolveDocumentAt(
+    view: TreeView,
+    path: string,
+    options?: { exact?: boolean },
+  ): Promise<PathResolution<ContextDocument>> {
     const found = await createTreeReader(this.deps.db).resolveDocumentAddress(view, {
       listId: this.sourceId,
       path,
+      match: options?.exact ? "exact" : "typed",
     });
     return found.kind === "found" &&
       found.node.kind === "document" &&

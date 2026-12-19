@@ -20,7 +20,7 @@ export {
   createSpaceInstructionsReader,
   type LoadedSpaceInstruction,
 } from "./adapters/space-instructions.js";
-export { exportFilename, joinPath, splitPath } from "./context/paths.js";
+export { joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
 export {
   invalidAddress,

@@ -748,8 +748,8 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       .from(schema.treeNodes)
       .innerJoin(schema.documents, eq(schema.documents.id, schema.treeNodes.id))
       .where(eq(schema.documents.projectId, projectId));
-    const chapterDocId = nodes.find((n) => n.name === "Chapter 1")?.documentId;
-    const targetDocId = nodes.find((n) => n.name === "Target Note")?.documentId;
+    const chapterDocId = nodes.find((n) => n.name === "Chapter 1.md")?.documentId;
+    const targetDocId = nodes.find((n) => n.name === "Target Note.md")?.documentId;
     expect(chapterDocId).toBeDefined();
     expect(targetDocId).toBeDefined();
 
@@ -916,7 +916,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       .from(schema.treeNodes)
       .innerJoin(schema.documents, eq(schema.documents.id, schema.treeNodes.id))
       .where(eq(schema.documents.projectId, projectId));
-    const sceneDocId = nodes.find((n) => n.name === "Scene 1")?.documentId;
+    const sceneDocId = nodes.find((n) => n.name === "Scene 1.md")?.documentId;
     expect(sceneDocId).toBeDefined();
 
     // Pure read on Scene 1 stores an unlogged shown link with a synthetic turnId

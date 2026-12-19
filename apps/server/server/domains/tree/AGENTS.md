@@ -15,8 +15,9 @@ Read the [local contract](.context/CONTEXT.md) and [list store assumptions](.con
 - Only the list store's replay writes placement rows. Send changes as records through
   `TreeListStore.submit` under the project or account write keys. Readers compose
   `visibleDocuments(view)` and `visibleFolders(view)`.
-- `name` is the displayed filename, extension included. Use `segment` for address walks and
-  `parseDocumentFilename` when you need name parts. Keep per-level path probes;
+- `name` is the filename exactly as written, extension included: a chapter is `report.md`, and a
+  plain file may be `report`. Use `segment` for address walks and `splitExtension` when you need
+  name parts. Only typed addresses fall back to `name.md` (`addressLeaves`); programs match exactly. Keep per-level path probes;
   [a recursive join can scan the whole view](.context/tree-list-store.md#reading-a-works-tree-in-sql).
 - Your files is a Personal Space, not the account list. The account list owns `~/.mars/`
   and `~/.meridian/`. Get content ownership from `source-owner.ts`, not placement.

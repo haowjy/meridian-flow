@@ -149,7 +149,5 @@ function defaultAlias(name: string): string {
 }
 
 function settleAlias(alias: string): string {
-  return normalEntryName("folder", alias).toLowerCase() === PERSONAL_SPACE_ALIAS
-    ? "me-space"
-    : alias;
+  return normalEntryName(alias).toLowerCase() === PERSONAL_SPACE_ALIAS ? "me-space" : alias;
 }

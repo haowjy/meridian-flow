@@ -1,11 +1,6 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import {
-  type ContextSiblingPosition,
-  canonicalLeaf,
-  entryExtension,
-  storedFilename,
-} from "@meridian/contracts/protocol";
+import { addressLeaves, type ContextSiblingPosition } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
 import type { ContextPort, PreparedContextCopy } from "../../domains/context/ports/context-port.js";
@@ -246,23 +241,8 @@ export async function recordCopies(
 function renameCopy(scope: TreeScope, node: string, name: string): string | undefined {
   const copied = scope.writer.view(scope.view).nodes.get(node);
   if (!copied) return undefined;
-  if (copied.kind === "folder") {
-    if (name === copied.name) return undefined;
-    return scope.writer.rename(scope.view, scope.actor, node, name).id;
-  }
-  if (canonicalLeaf(name) === canonicalLeaf(copied.name)) return undefined;
-  const parsed = storedFilename(name, {
-    extension: entryExtension(copied),
-    editable: copied.kind === "document",
-    filetype: copied.filetype,
-  });
-  if (!parsed.ok) return undefined;
-  const filetype = parsed.filename.filetype;
-  return scope.writer.rename(
-    scope.view,
-    scope.actor,
-    node,
-    parsed.name,
-    filetype && filetype !== copied.filetype ? filetype : undefined,
-  ).id;
+  // A destination spelled as the copy's name (or as the chapter a typed name means) keeps it.
+  const keeps =
+    copied.kind === "folder" ? name === copied.name : addressLeaves(name).includes(copied.name);
+  return keeps ? undefined : scope.writer.rename(scope.view, scope.actor, node, name).id;
 }

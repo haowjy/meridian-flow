@@ -149,11 +149,7 @@ export function treeFileFromMountedLink(input: {
     parentId: "",
     documentId: input.documentId,
     name,
-    extension: entryExtension({
-      kind: input.file ? "file" : "document",
-      name,
-      filetype: input.filetype,
-    }),
+    extension: entryExtension({ kind: input.file ? "file" : "document", name }),
     path: fullPath,
     uri,
     provisionalName: false,

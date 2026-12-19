@@ -242,6 +242,8 @@ export type ContextOverwriteOptions = {
   documentId?: string;
 };
 
+export type AddressOptions = { exact?: boolean };
+
 export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   fileType: DocumentFileType;
   storageUrl: string;
@@ -250,7 +252,6 @@ export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   hasPreview?: boolean;
   imageDimensions?: ImageDimensions | null;
   previewDimensions?: ImageDimensions | null;
-  filename?: { name: string; extension: string };
   /** When true and no `documentId` is given, replace the stored file already at this name. */
   mergeSameKind?: boolean;
 }
@@ -267,9 +268,13 @@ export interface ContextPort {
     view?: CopySourceView,
   ): Promise<Result<{ uri: string }, ContextError>>;
 
-  stat(uri: string): Promise<Result<FileRef, ContextError>>;
+  /**
+   * `exact`: a program's address names a stored name only (`report` never reaches a chapter
+   * `report.md`). Without it a typed name also reaches its chapter.
+   */
+  stat(uri: string, options?: AddressOptions): Promise<Result<FileRef, ContextError>>;
 
-  read(uri: string): Promise<Result<ContextReadResult, ContextError>>;
+  read(uri: string, options?: AddressOptions): Promise<Result<ContextReadResult, ContextError>>;
 
   // Desired-state overwrite. Model writes go through modelEdits with their observation.
   write(

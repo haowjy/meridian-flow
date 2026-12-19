@@ -74,6 +74,8 @@ export async function runTreeToolCommand(
   ctx: ToolHandlerContext,
   key: ModelEditKey,
   settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
+  /** `exact`: a program's `rm`/`mv`, whose paths name stored names only. */
+  options: { exact?: boolean } = {},
 ): Promise<unknown> {
   const command = commandOf(input);
   const paths = command.command === "move" ? [...command.from, command.path] : [command.path];
@@ -116,7 +118,7 @@ export async function runTreeToolCommand(
       ? groups.values()
       : [{ landing: command.path, from: [] }]) {
       const scoped = command.command === "move" ? { ...command, from } : command;
-      const plan = await prepareTreeWrite(deps, call, input, ctx, scoped, landing);
+      const plan = await prepareTreeWrite(deps, call, input, ctx, scoped, landing, options);
       if ("refused" in plan) return plan.refused;
       plans.push(plan);
     }
@@ -185,6 +187,7 @@ async function prepareTreeWrite(
   ctx: ToolHandlerContext,
   command: TreeCommand,
   landingPath: string,
+  options: { exact?: boolean },
 ): Promise<TreePlan | { refused: unknown }> {
   const placeOf = (path: string) => {
     const at = areaOfPath(path);
@@ -297,7 +300,7 @@ async function prepareTreeWrite(
         origin,
         drafted,
         make: (scope) => {
-          const result = runTreeCommand(scope, treePlaces, shown, local);
+          const result = runTreeCommand(scope, treePlaces, shown, local, options);
           return { result, refused: !result.ok };
         },
         afterWrite: async (result, scope) => {

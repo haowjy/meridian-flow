@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { childAtSegment } from "@meridian/contracts/protocol";
+import { childAtSegment, proseName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database";
@@ -12,6 +12,7 @@ import type { TreeListStore } from "../../tree/index.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
 
 const CHAPTER_TITLE = "Chapter 1";
+const CHAPTER_NAME = proseName(CHAPTER_TITLE);
 
 class BootstrapDocumentSeedError extends Error {
   constructor(cause: unknown) {
@@ -83,7 +84,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
             writer.create(LIVE, SYSTEM_ACTOR, {
               kind: "document",
               filetype: "markdown",
-              name: CHAPTER_TITLE,
+              name: CHAPTER_NAME,
               parent: folder.id,
               node: documentId,
             });
@@ -116,7 +117,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
         return {
           projectId: project.id,
           documentId,
-          uri: `manuscript/${CHAPTER_TITLE}`,
+          uri: `manuscript/${CHAPTER_NAME}`,
         } satisfies ProjectBootstrapResult;
       },
     );

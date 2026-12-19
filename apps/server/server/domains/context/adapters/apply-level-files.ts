@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
-import { documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
+import { fileKindOf, sourceAddress } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { LIVE, userActor } from "@meridian/project-tree";
@@ -68,7 +68,7 @@ export async function prepareLevelFiles(
     for (const { path, target } of creates) {
       const address = sourceAddress(root.scheme, `${root.path}/${path}`);
       if (paths.classify(path).kind !== "absent") continue;
-      const filename = documentFilenameAt(address);
+      const filename = fileKindOf({ address, arrival: "typed" });
       if (!filename.ok) throw new Error(filename.error.message);
       const dir = address.path.slice(0, address.path.lastIndexOf("/"));
       const file: CopySourceFile = {
@@ -76,7 +76,8 @@ export async function prepareLevelFiles(
         path,
         uri: address.normalized,
         documentId: path,
-        ...filename.value,
+        name: filename.value.name,
+        filetype: filename.value.filetype,
         fileType: null,
         storageUrl: null,
         mimeType: null,

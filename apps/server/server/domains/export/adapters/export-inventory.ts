@@ -1,5 +1,4 @@
 import type { ProjectId } from "@meridian/contracts";
-import { splitRendered } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents, threads, treeLists, works } from "@meridian/database/schema";
 import { compareCatalogSiblings } from "@meridian/project-tree";
@@ -60,7 +59,6 @@ export async function loadLiveProjectExportEntries(
     .select({
       id: vd.id,
       name: vd.name,
-      extension: vd.extension,
       fileType: vd.fileType,
       storageUrl: vd.storageUrl,
       sizeBytes: vd.sizeBytes,
@@ -182,6 +180,6 @@ export async function loadLiveProjectExportEntries(
   for (const [sourceId] of bySourceUri) walk(sourceId, null);
   return {
     folders,
-    documents: ordered.map((row) => ({ ...row, ...splitRendered(row.name, row.extension) })),
+    documents: ordered,
   };
 }
