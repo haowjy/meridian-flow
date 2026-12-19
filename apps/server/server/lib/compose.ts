@@ -1726,6 +1726,7 @@ export async function createProductionApp(input: {
       db,
       projects: projectRepo,
       changes: fileAccessChanges,
+      hints: projectHints,
     }),
     users,
     provisionUser,

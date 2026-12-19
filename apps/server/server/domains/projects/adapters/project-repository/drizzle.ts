@@ -38,13 +38,20 @@ function mapProject(row: ProjectRow): Project {
 export interface DrizzleProjectRepositoryDeps {
   db: Database;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
-  hints: Pick<ProjectHintPort, "publishProjectDetailsHint">;
+  hints: Pick<ProjectHintPort, "publishSpacesHint">;
   ensureNoWork: (projectId: ProjectId) => Promise<unknown>;
 }
 export function createDrizzleProjectRepository(
   deps: DrizzleProjectRepositoryDeps,
 ): ProjectRepository {
   const { db } = deps;
+  async function spaceMemberUserIds(spaceId: ProjectId): Promise<UserId[]> {
+    const members = await currentDrizzleDb(db)
+      .select({ userId: spaceMembers.userId })
+      .from(spaceMembers)
+      .where(eq(spaceMembers.spaceId, spaceId));
+    return members.map((member) => member.userId);
+  }
   return {
     async create(input: CreateProjectInput): Promise<Project> {
       const id = input.id ?? crypto.randomUUID();
@@ -144,14 +151,7 @@ export function createDrizzleProjectRepository(
           .where(eq(projects.id, id))
           .returning();
         if (!row) throw new Error(`Project not found: ${id}`);
-        const members = await tx
-          .select({ userId: spaceMembers.userId })
-          .from(spaceMembers)
-          .where(eq(spaceMembers.spaceId, id));
-        deps.hints.publishProjectDetailsHint(
-          row.id,
-          members.map((member) => member.userId),
-        );
+        deps.hints.publishSpacesHint(row.id, await spaceMemberUserIds(row.id));
         return mapProject(row);
       };
       const scope = { label: "project.rename", writeKeys: { projects: [id] } };
@@ -180,6 +180,7 @@ export function createDrizzleProjectRepository(
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
           await deps.fileAccessChanges.publish({ projectId: row.id });
+          deps.hints.publishSpacesHint(row.id, await spaceMemberUserIds(row.id));
           return mapProject(row);
         },
       );
@@ -195,6 +196,7 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
+          deps.hints.publishSpacesHint(row.id, await spaceMemberUserIds(row.id));
           return mapProject(row);
         },
       );

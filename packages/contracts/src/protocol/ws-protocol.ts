@@ -310,9 +310,9 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     projectId: z.string().min(1),
   }),
   z.object({
-    type: z.literal("project-details-hint"),
+    type: z.literal("spaces-hint"),
     projectId: z.string().min(1),
-    changedProjectId: z.string().min(1).optional(),
+    spaceId: z.string().min(1),
   }),
   z.object({
     type: z.literal("chat-uploads-hint"),

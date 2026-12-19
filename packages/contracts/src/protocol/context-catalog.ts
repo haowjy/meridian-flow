@@ -113,10 +113,10 @@ export type ProjectChatsHint = {
 
 export type ProjectWorksHint = { type: "project-works-hint"; projectId: ProjectId };
 
-export type ProjectDetailsHint = {
-  type: "project-details-hint";
+export type SpacesHint = {
+  type: "spaces-hint";
   projectId: ProjectId;
-  changedProjectId?: ProjectId;
+  spaceId: ProjectId;
 };
 
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
@@ -140,7 +140,7 @@ export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
   | ProjectWorksHint
-  | ProjectDetailsHint
+  | SpacesHint
   | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint

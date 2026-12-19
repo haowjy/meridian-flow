@@ -70,20 +70,17 @@ export function createProjectHints(
       publishLossy([{ type: "chat-uploads-hint", projectId }], privateTo),
     publishProjectWorksHint: (projectId) =>
       publishLossy([{ type: "project-works-hint", projectId: projectId as ProjectId }]),
-    publishProjectDetailsHint: (projectId, memberUserIds) => {
-      if (memberUserIds && memberUserIds.length > 0) {
-        runAfterDrizzleCommit(() => {
-          for (const userId of new Set(memberUserIds)) {
-            wake.publishToUser(userId, (subscribedProjectId) => ({
-              type: "project-details-hint",
-              projectId: subscribedProjectId as ProjectId,
-              changedProjectId: projectId as ProjectId,
-            }));
-          }
-        });
-        return;
-      }
-      publishLossy([{ type: "project-details-hint", projectId: projectId as ProjectId }]);
+    publishSpacesHint: (spaceId, userIds) => {
+      if (userIds.length === 0) return;
+      runAfterDrizzleCommit(() => {
+        for (const userId of new Set(userIds)) {
+          wake.publishToUser(userId, (subscribedProjectId) => ({
+            type: "spaces-hint",
+            projectId: subscribedProjectId as ProjectId,
+            spaceId: spaceId as ProjectId,
+          }));
+        }
+      });
     },
   };
 }
