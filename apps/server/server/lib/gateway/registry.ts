@@ -8,10 +8,7 @@ import {
   type ModelTokenRate,
   type ModelTokenRateSource,
 } from "../../domains/runtime/costing/pricing.js";
-import {
-  BYO_DIRECT_GATEWAY_PROVIDERS,
-  isModelUsableForWriter,
-} from "../../shared/model-availability.js";
+import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
 import {
   compileModelRegistry,
@@ -167,11 +164,11 @@ export function buildFromRegistry(
       entry.id === "anthropic" && options?.anthropicBaseUrl
         ? { ...baseConfig, baseUrl: options.anthropicBaseUrl }
         : baseConfig;
+    // A host without a Flow key still lists its models: a writer's own key can run them.
     if (typeof apiKey === "string" && hasRealApiKey(apiKey)) {
       providers.push({ ...config, auth: { apiKey } });
       flowBackedProviders.add(entry.id);
-    } else if (BYO_DIRECT_GATEWAY_PROVIDERS.has(entry.id)) {
-      // Register direct BYO providers without Flow auth so writers with their own API keys can dispatch.
+    } else {
       providers.push(config);
     }
   }
