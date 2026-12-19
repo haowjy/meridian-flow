@@ -170,8 +170,8 @@ export function buildFromRegistry(
     if (typeof apiKey === "string" && hasRealApiKey(apiKey)) {
       providers.push({ ...config, auth: { apiKey } });
       flowBackedProviders.add(entry.id);
-    } else if (BYO_DIRECT_GATEWAY_PROVIDERS.has(entry.id)) {
-      // Register direct BYO providers without Flow auth so writers with their own API keys can dispatch.
+    } else if (BYO_DIRECT_GATEWAY_PROVIDERS.has(entry.id) || entry.id === "openrouter") {
+      // Register BYO-capable providers without Flow auth so writers with their own API keys can dispatch.
       providers.push(config);
     }
   }

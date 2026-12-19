@@ -57,6 +57,17 @@
       "match": ["gemini-4-neon*"],
       "tier": "primary"
     },
+    "carbon": {
+      "maker": "google",
+      "match": ["gemini-4-carbon*"],
+      "tier": "primary"
+    },
+    "grok": {
+      "maker": "xai",
+      "match": ["grok-*"],
+      "exclude": ["grok-imagine-*", "grok-4.2*", "grok-4.3*", "grok-4.5*", "grok-4.6*"],
+      "tier": "experimental"
+    },
     "haiku": {
       "maker": "anthropic",
       "match": ["claude-haiku-*"],
@@ -239,7 +250,7 @@
       },
       "route": {
         "host": "deepinfra",
-        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214"
       }
     },
     "gemini-4-hydrogen": {
@@ -256,6 +267,37 @@
         "input": 3,
         "output": 15,
         "cache_read": 0.15
+      }
+    },
+    "gemini-4-carbon": {
+      "family": "carbon",
+      "price": {
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2
+      }
+    },
+    "grok-4.7": {
+      "family": "grok",
+      "price": {
+        "input": 2,
+        "output": 6,
+        "cache_read": 0.5,
+        "tiers": [
+          {
+            "input": 4,
+            "output": 12,
+            "cache_read": 1,
+            "tier": {
+              "type": "context",
+              "size": 200000
+            }
+          }
+        ]
+      },
+      "route": {
+        "host": "openrouter",
+        "model": "x-ai/grok-4.7"
       }
     },
     "claude-haiku-5-5": {
