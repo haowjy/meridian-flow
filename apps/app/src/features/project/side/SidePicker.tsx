@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquare, Pin, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import type { Lane } from "@/client/project-shell/main-tabs";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
@@ -29,16 +30,16 @@ import { DocumentChoices } from "./DocumentChoices";
 import { type PlacedItem, useMainForSide, usePlace, useSideItem } from "./SideView";
 import { mainMode } from "./side-item";
 
-export function SidePicker({
-  projectId,
+function PanePicker({
   name,
   icon,
   flushStart = false,
+  renderContent,
 }: {
-  projectId: string;
   name: string | null;
   icon: ReactNode;
   flushStart?: boolean;
+  renderContent: (onDone: () => void) => ReactNode;
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
@@ -72,13 +73,117 @@ export function SidePicker({
           focusPickerOnOpen(contentRef.current);
         }}
       >
-        {open ? <SidePickerLists projectId={projectId} onDone={() => setOpen(false)} /> : null}
+        {open ? renderContent(() => setOpen(false)) : null}
       </PopoverContent>
     </Popover>
   );
 }
 
-function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+export function DocumentPanePicker({
+  projectId,
+  name,
+  icon,
+  current,
+  flushStart = false,
+  openTabs,
+  onPick,
+}: {
+  projectId: string;
+  name: string | null;
+  icon: ReactNode;
+  current: string | null;
+  flushStart?: boolean;
+  openTabs?: Lane<"document">["tabs"];
+  onPick: (documentId: string, meta?: NewDocumentSideMeta) => void;
+}) {
+  return (
+    <PanePicker
+      name={name}
+      icon={icon}
+      flushStart={flushStart}
+      renderContent={(onDone) => (
+        <DocumentPickerList
+          projectId={projectId}
+          current={current}
+          openTabs={openTabs}
+          onPick={onPick}
+          onDone={onDone}
+        />
+      )}
+    />
+  );
+}
+
+function DocumentPickerList({
+  projectId,
+  current,
+  openTabs,
+  onPick,
+  onDone,
+}: {
+  projectId: string;
+  current: string | null;
+  openTabs?: Lane<"document">["tabs"];
+  onPick: (documentId: string, meta?: NewDocumentSideMeta) => void;
+  onDone: () => void;
+}) {
+  const openDocument = useCallback(
+    (documentId: string, meta?: NewDocumentSideMeta) => {
+      onPick(documentId, meta);
+      onDone();
+    },
+    [onPick, onDone],
+  );
+  const sideOpener = useMemo(
+    () => ({ kind: "side" as const, openInSide: openDocument }),
+    [openDocument],
+  );
+  const onNewDocument = useNewDocument(projectId, sideOpener);
+  return (
+    <DocumentChoices
+      projectId={projectId}
+      openTabs={openTabs}
+      current={current}
+      choose={openDocument}
+      onNewDocument={onNewDocument}
+    />
+  );
+}
+
+export function SidePicker({
+  projectId,
+  name,
+  icon,
+  flushStart = false,
+  openTabs,
+}: {
+  projectId: string;
+  name: string | null;
+  icon: ReactNode;
+  flushStart?: boolean;
+  openTabs?: Lane<"document">["tabs"];
+}) {
+  return (
+    <PanePicker
+      name={name}
+      icon={icon}
+      flushStart={flushStart}
+      renderContent={(onDone) => (
+        <SidePickerLists projectId={projectId} openTabs={openTabs} onDone={onDone} />
+      )}
+    />
+  );
+}
+
+function SidePickerLists({
+  projectId,
+  openTabs,
+  onDone,
+}: {
+  projectId: string;
+  openTabs?: Lane<"document">["tabs"];
+  onDone: () => void;
+}) {
   const main = useMainForSide();
   const place = usePlace();
   const shown = useSideItem().item;
@@ -91,20 +196,16 @@ function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () 
   );
   const openDocumentInSide = useCallback(
     (documentId: string, meta?: NewDocumentSideMeta) =>
-      choose({ kind: "document", documentId, ...meta }),
-    [choose],
+      place({ kind: "document", documentId, ...meta }),
+    [place],
   );
-  const sideOpener = useMemo(
-    () => ({ kind: "side" as const, openInSide: openDocumentInSide }),
-    [openDocumentInSide],
-  );
-  const onNewDocument = useNewDocument(projectId, sideOpener);
   return mainMode(main) === "chat" ? (
-    <DocumentChoices
+    <DocumentPickerList
       projectId={projectId}
+      openTabs={openTabs}
       current={shown?.kind === "document" ? shown.documentId : null}
-      choose={openDocumentInSide}
-      onNewDocument={onNewDocument}
+      onPick={openDocumentInSide}
+      onDone={onDone}
     />
   ) : (
     <ChatChoices projectId={projectId} choose={choose} />

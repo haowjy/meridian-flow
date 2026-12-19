@@ -21,6 +21,17 @@ export function formatHandle(kind: HandleKind, n: number): string {
   return `${HANDLE_LETTERS[kind]}${n}`;
 }
 
+export const UNTITLED_CHAT_LABEL = "Untitled chat";
+
+export function formatHandleLabel(
+  handle: string,
+  label?: string | null,
+  fallback?: string,
+): string {
+  const normalized = (label ?? "").replace(/\s+/gu, " ").trim() || fallback || "";
+  return normalized ? `${handle} ${JSON.stringify(normalized)}` : handle;
+}
+
 export function parseHandle(raw: string): ParsedHandle | null {
   const match = HANDLE_PATTERN.exec(raw);
   if (!match) return null;

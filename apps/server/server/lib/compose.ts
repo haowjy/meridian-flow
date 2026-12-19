@@ -12,6 +12,7 @@ import type {
 } from "@meridian/contracts/agents";
 import { resolveDevAuthUser } from "@meridian/contracts/dev-auth";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import type { Project } from "@meridian/contracts/projects";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
@@ -146,6 +147,7 @@ import {
   createDrizzleAccountSettingsRepository,
 } from "../domains/preferences/index.js";
 import {
+  type CreateProjectWithTemplateInput,
   createDrizzleProjectBootstrapRepository,
   createDrizzleProjectRepository,
   createDrizzleProjectWorkAuthorityResolver,
@@ -153,6 +155,7 @@ import {
   createDrizzleSpaceSharing,
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
+  createProject,
   createWorkProjectionMutation,
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
@@ -380,6 +383,7 @@ export type AppServices = {
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
   projectRepo: ProjectRepository;
+  createProject(input: CreateProjectWithTemplateInput): Promise<Project>;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
   provisionUser(user: ResolvedExternalUser): Promise<UserId>;
@@ -648,8 +652,8 @@ export async function createProductionApp(input: {
   let workRepo: ProjectWorkRepository;
   const projectRepo = createDrizzleProjectRepository({
     db,
-    treeLists,
     fileAccessChanges,
+    hints: projectHints,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
@@ -1026,6 +1030,16 @@ export async function createProductionApp(input: {
     documents: documentSync,
     treeLists,
   });
+  const createSeededProject = (input: CreateProjectWithTemplateInput) =>
+    createProject(
+      {
+        db,
+        projects: projectRepo,
+        documents: documentSync,
+        treeLists,
+      },
+      input,
+    );
   const provisionUser = (user: ResolvedExternalUser) =>
     provisionAuthenticatedUser(user, { users, projects, ensureWritingPack });
   workRepo = createDrizzleProjectWorkRepository({
@@ -1708,10 +1722,12 @@ export async function createProductionApp(input: {
     documentLinks,
     linkScopes,
     projectRepo,
+    createProject: createSeededProject,
     spaceSharing: createDrizzleSpaceSharing({
       db,
       projects: projectRepo,
       changes: fileAccessChanges,
+      hints: projectHints,
     }),
     users,
     provisionUser,

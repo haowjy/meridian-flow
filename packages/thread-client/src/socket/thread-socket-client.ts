@@ -191,6 +191,7 @@ export class ThreadSocketClient implements ThreadTransport {
       message.type === "draft-hint" ||
       message.type === "project-chats-hint" ||
       message.type === "project-works-hint" ||
+      message.type === "spaces-hint" ||
       message.type === "chat-uploads-hint" ||
       message.type === "agent-files-hint" ||
       message.type === "comments-hint" ||

@@ -1,11 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import type { ProjectContextTreeScheme, TreeListRef } from "@meridian/contracts/protocol";
 import { entryTitle, shownTitle } from "@meridian/contracts/protocol";
 import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useLiveTabs } from "@/client/project-shell/live-tabs";
+import type { Lane } from "@/client/project-shell/main-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useRecentDocuments } from "@/client/query/useRecentDocuments";
@@ -15,7 +15,6 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
-import { RowContextMenu } from "@/components/ui/row-menu";
 import { SearchField } from "@/components/ui/search-field";
 import { ToolbarDivider } from "@/components/ui/toolbar-divider";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -27,6 +26,7 @@ import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace, mountLabel } from "../context/context-schemes";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
+import { EntryRenameRow } from "../context/EntryRenameRow";
 import { type DragEntry, entryKey, LIVE_VIEW } from "../context/entry-drag/entry";
 import {
   EntrySelectionProvider,
@@ -54,6 +54,7 @@ import {
 const RECENT_LIMIT = 8;
 const FIND_LIMIT = 24;
 const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
+const RECENT_ACTIONS: readonly EntryAction[] = ["rename", "move", "delete"];
 const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
 const NONE: readonly EntryAction[] = [];
 
@@ -80,7 +81,7 @@ export function DocumentChoices({
   choose,
   onNewDocument,
   editableOnly = true,
-  showOpenTabs = true,
+  openTabs = [],
   recentLinks = false,
   folderId,
   onNavigateFolder,
@@ -93,7 +94,7 @@ export function DocumentChoices({
   choose: (documentId: string) => void;
   onNewDocument?: (folder?: ProjectMenuFolder | null) => void;
   editableOnly?: boolean;
-  showOpenTabs?: boolean;
+  openTabs?: Lane<"document">["tabs"];
   recentLinks?: boolean;
   folderId?: string | null;
   onNavigateFolder?: (folderId: string | null) => void;
@@ -106,8 +107,6 @@ export function DocumentChoices({
   const canCreateHere = !inFolder || Boolean(explorer.folderTarget?.writable);
   const createHere =
     onNewDocument && canCreateHere ? () => onNewDocument(explorer.folderTarget) : undefined;
-  const { lanes } = useLiveTabs();
-  const openTabs = lanes.document.tabs;
   const project = useProject(projectId);
   const { resolveMount } = useSpaceMounts(projectId);
   const recent = useRecentDocuments(projectId);
@@ -159,11 +158,9 @@ export function DocumentChoices({
           query,
         ).slice(0, FIND_LIMIT)
       : [];
-  const tabs = showOpenTabs
-    ? openTabs.filter(
-        ({ document }) => !editableOnly || document.kind === "new" || document.editable,
-      )
-    : [];
+  const tabs = openTabs.filter(
+    ({ document }) => !editableOnly || document.kind === "new" || document.editable,
+  );
   const openIds = new Set(tabs.map((tab) => tab.document.documentId));
   const recentTreeFile = (item: AccountRecentItem): TreeFile | null => {
     if (item.address.kind !== "document") return null;
@@ -185,6 +182,12 @@ export function DocumentChoices({
       return opened !== 0 ? sign * opened : byName;
     });
   }
+  const recentFile = (item: AccountRecentItem) => {
+    const scheme = item.address.kind === "document" ? item.address.scheme : null;
+    const tree = scheme === "space" || scheme === "home" ? trees[scheme].tree : undefined;
+    const file = tree?.findDocument(item.documentId);
+    return file && tree ? { file, list: tree.list } : null;
+  };
   const row = (
     documentId: string,
     entry: { name: string; filetype?: string },
@@ -304,6 +307,7 @@ export function DocumentChoices({
                     >
                       <Trans>Opened</Trans>
                     </BrowseColumnButton>
+                    <span className="w-6 shrink-0" aria-hidden />
                   </BrowseColumnBar>
                 ) : undefined
               }
@@ -319,6 +323,7 @@ export function DocumentChoices({
                     projectId={project?.id}
                     linkable={recentLinks}
                     showColumns={showColumns}
+                    treeFile={recentFile(item)}
                     onChoose={choose}
                     onDelete={deleteEntries}
                   />
@@ -489,6 +494,7 @@ function RecentChoiceRow({
   projectId,
   linkable,
   showColumns = false,
+  treeFile,
   onChoose,
   onDelete,
 }: {
@@ -499,6 +505,7 @@ function RecentChoiceRow({
   projectId: string | undefined;
   linkable: boolean;
   showColumns?: boolean;
+  treeFile: { file: TreeFile; list: TreeListRef | undefined } | null;
   onChoose: (documentId: string) => void;
   onDelete: (entries: readonly DragEntry[]) => void;
 }) {
@@ -518,21 +525,41 @@ function RecentChoiceRow({
     draggable: address !== null,
     source: "reference",
   });
-  const actions = address && address.scheme !== "scratch" ? MOVE_DELETE : NONE;
+  const actions =
+    address && address.scheme !== "scratch" ? (treeFile ? RECENT_ACTIONS : MOVE_DELETE) : NONE;
+  const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState<{
     action: "move" | "copy";
     rows: readonly DragEntry[];
   } | null>(null);
   const menu = useEntryMenu(entry, actions, (action, selection) => {
-    if (action === "delete") onDelete(selection ?? [entry]);
+    if (action === "rename") setRenaming(true);
+    else if (action === "delete") onDelete(selection ?? [entry]);
     else if (action === "move" || action === "copy")
       setPicking({ action, rows: selection ?? [entry] });
   });
   const Icon = fileKindIcon(live ?? item.name);
+  if (renaming && projectId && treeFile) {
+    return (
+      <li>
+        <EntryRenameRow
+          options={{
+            projectId,
+            entryId: treeFile.file.entryId,
+            entry: treeFile.file,
+            kind: "file",
+            list: treeFile.list,
+            onDone: () => setRenaming(false),
+          }}
+          icon={Icon}
+        />
+      </li>
+    );
+  }
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
   const place = address ? documentPlace(address.scheme, address.path) : null;
   const elapsed = formatElapsed(item.openedAt, now);
-  const rowNode = (
+  const listRow = (
     <ListRow
       density="menu"
       href={href ?? undefined}
@@ -543,9 +570,9 @@ function RecentChoiceRow({
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       title={title}
       suffix={address ? twinSuffix(address.path) : undefined}
-      trailing={
+      accessory={
         showColumns ? (
-          <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          <span className="flex shrink-0 items-center gap-2 pr-1 text-xs text-muted-foreground">
             {place ? (
               <span className="hidden max-w-64 truncate text-right @md:inline-block">{place}</span>
             ) : null}
@@ -568,14 +595,9 @@ function RecentChoiceRow({
           elapsed
         )
       }
+      menu={menu}
+      revealActions
     />
-  );
-  const listRow = menu ? (
-    <RowContextMenu menu={menu}>
-      <div>{rowNode}</div>
-    </RowContextMenu>
-  ) : (
-    rowNode
   );
   return (
     <li>

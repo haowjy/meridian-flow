@@ -105,6 +105,12 @@ export type ProjectChatsHint = {
 
 export type ProjectWorksHint = { type: "project-works-hint"; projectId: ProjectId };
 
+export type SpacesHint = {
+  type: "spaces-hint";
+  projectId: ProjectId;
+  spaceId: ProjectId;
+};
+
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
 
 export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: ProjectId };
@@ -126,6 +132,7 @@ export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
   | ProjectWorksHint
+  | SpacesHint
   | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint

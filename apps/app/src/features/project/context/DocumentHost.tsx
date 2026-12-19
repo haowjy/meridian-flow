@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
 import { PanePlaceContext } from "../pane-place";
+import type { ChatNavigation } from "../routing/chat-navigation";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
 import { SideHistoryButtons, TabHistoryButtons } from "../shell/TabHistoryButtons";
 import { pageSheetClass } from "../shell/tab-chip";
@@ -454,11 +455,13 @@ export function TrashedDocumentHost({
   projectId,
   documentId,
   place = "main",
+  openChat,
   toolbarLeading,
 }: {
   projectId: string;
   documentId: string;
   place?: "main" | "side";
+  openChat: ChatNavigation["openChat"] | null;
   toolbarLeading?: ReactNode;
 }) {
   const deleted = useDocumentStanding(projectId, documentId).kind === "deleted";
@@ -487,7 +490,12 @@ export function TrashedDocumentHost({
             )}
           >
             <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
-              <LazyTrashedDocument projectId={projectId} documentId={documentId} place={place} />
+              <LazyTrashedDocument
+                projectId={projectId}
+                documentId={documentId}
+                place={place}
+                openChat={openChat}
+              />
             </Suspense>
           </SurfaceErrorBoundary>
         )}

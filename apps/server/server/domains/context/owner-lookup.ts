@@ -2,6 +2,8 @@ import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   classifyHandleToken,
   decodeWorkHandle,
+  formatHandleLabel,
+  UNTITLED_CHAT_LABEL,
   type WorkHandle,
 } from "@meridian/contracts/handles";
 import type { WorkLifecycleState } from "@meridian/contracts/works";
@@ -22,6 +24,7 @@ export interface WorkOwner {
 export interface OwnerRow {
   uri: string;
   label: string;
+  archived?: boolean;
 }
 
 export type OwnerReceiptNote = { notice: string } | { owner: string };
@@ -84,10 +87,6 @@ function workScratch(workHandle: WorkHandle): string {
   });
 }
 
-function chatTitle(title: string | null): string {
-  return `"${(title ?? "").replace(/\s+/g, " ").trim() || "Untitled chat"}"`;
-}
-
 export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
   async function chat(projectId: string, ref: string): Promise<ChatFileAddresses | null> {
     const owner = await deps.chats.byRef(projectId, ref);
@@ -112,7 +111,7 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
     const candidates = await deps.worksNamed(projectId, name);
     const matches = worksNamedLike(candidates, name);
     if (matches.length < 2) return null;
-    const handles = matches.map((work) => `${work.handle} "${work.name}"`).join(", ");
+    const handles = matches.map((work) => formatHandleLabel(work.handle, work.name)).join(", ");
     const count =
       candidates.length >= NAMED_WORK_CANDIDATES
         ? `${NAMED_WORK_CANDIDATES} or more`
@@ -135,16 +134,22 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
     const { mount, path } = requested;
     if (mount.kind === "uploads" && mount.chatRef) {
       const owner = await deps.chats.byRef(projectId, mount.chatRef);
-      return owner?.live ? { owner: `chat ${chatTitle(owner.title ?? null)}` } : null;
+      return owner?.live
+        ? { owner: formatHandleLabel("chat", owner.title, UNTITLED_CHAT_LABEL) }
+        : null;
     }
     if (mount.kind !== "scratch") return null;
     if (mount.owner?.kind === "work") {
       const work = await deps.workByHandle(projectId, mount.owner.workHandle);
-      return work && work.state !== "deleted" ? { owner: `Work "${work.name}"` } : null;
+      return work && work.state !== "deleted"
+        ? { owner: formatHandleLabel("Work", work.name) }
+        : null;
     }
     if (mount.owner?.kind === "chat") {
       const chat = await deps.chats.byRef(projectId, mount.owner.chatRef);
-      return chat?.live ? { owner: `chat ${chatTitle(chat.title ?? null)}` } : null;
+      return chat?.live
+        ? { owner: formatHandleLabel("chat", chat.title, UNTITLED_CHAT_LABEL) }
+        : null;
     }
 
     const first = classifyHandleToken(path.split("/")[0] ?? "");
@@ -154,7 +159,7 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
       const work = await deps.workByHandle(projectId, handle);
       if (!work || work.state === "deleted") return null;
       return {
-        notice: `${handle} is a folder in this chat's notes. Work "${work.name}": ${workScratch(work.handle)}/…`,
+        notice: `${handle} is a folder in this chat's notes. ${formatHandleLabel("Work", work.name)}: ${workScratch(work.handle)}/…`,
       };
     }
     if (kind === "chat") {
@@ -185,17 +190,21 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
     async workOwners(projectId) {
       return (await deps.listWorks(projectId)).map((work) => ({
         uri: workScratch(work.handle),
-        label: work.state === "archived" ? `${work.name} (archived)` : work.name,
+        label: work.name,
+        ...(work.state === "archived" ? { archived: true } : {}),
       }));
     },
     async chatOwners(projectId) {
-      return (await deps.listChats(projectId)).flatMap(({ chatRef, title }) => [
-        { uri: chatScratch(chatRef), label: chatTitle(title) },
-        {
-          uri: formatAddress({ mount: { kind: "uploads", chatRef }, path: "" }),
-          label: chatTitle(title),
-        },
-      ]);
+      return (await deps.listChats(projectId)).flatMap(({ chatRef, title }) => {
+        const label = title?.trim() ? title : UNTITLED_CHAT_LABEL;
+        return [
+          { uri: chatScratch(chatRef), label },
+          {
+            uri: formatAddress({ mount: { kind: "uploads", chatRef }, path: "" }),
+            label,
+          },
+        ];
+      });
     },
   };
 }

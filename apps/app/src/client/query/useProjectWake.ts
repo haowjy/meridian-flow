@@ -71,6 +71,23 @@ export function useProjectWake(projectId: string): void {
     const refreshWorks = singleFlight(async () => {
       if (active) await refreshWorksSnapshotSince(queryClient, projectId, Date.now());
     });
+    const refreshSpaces = singleFlight<string>(async (targetIds) => {
+      if (!active) return;
+      const uniqueIds = new Set(targetIds);
+      await Promise.all([
+        invalidateAfterWrite(queryClient, { queryKey: projectQueryKeys.list, exact: true }),
+        ...[...uniqueIds].flatMap((id) => [
+          invalidateAfterWrite(queryClient, {
+            queryKey: projectQueryKeys.detail(id),
+            exact: true,
+          }),
+          invalidateAfterWrite(queryClient, {
+            queryKey: projectQueryKeys.members(id),
+            exact: true,
+          }),
+        ]),
+      ]);
+    });
     const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
       if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
     });
@@ -235,6 +252,7 @@ export function useProjectWake(projectId: string): void {
           void invalidateAfterWrite(queryClient, { queryKey: preview });
         }
         if (hint.recheckTabs) {
+          refreshSpaces(projectId);
           refreshWorks();
           refreshDrafts(undefined);
           refreshSources();
@@ -247,6 +265,8 @@ export function useProjectWake(projectId: string): void {
         refreshWorks();
         // Chat rows embed their Work's title, and deleting or restoring a Work moves its chats.
         refreshChats();
+      } else if (hint.type === "spaces-hint") {
+        refreshSpaces(hint.spaceId);
       } else if (hint.type === "draft-hint") {
         if (hint.toReview !== undefined) {
           patchDraftToReview(queryClient, projectId, hint.draft, hint.toReview);

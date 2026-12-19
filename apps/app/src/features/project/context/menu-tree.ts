@@ -82,14 +82,18 @@ function folderNodes(tree: TreeView, folders: readonly string[]): DrillNode[] {
 export function buildMenuTree({
   heading,
   areas,
+  flattenRoot = false,
 }: {
   heading: string;
   areas: readonly MenuArea[];
+  flattenRoot?: boolean;
 }): DrillTree {
+  const rootArea = flattenRoot ? (areas.find((area) => area.listed) ?? null) : null;
   return {
     heading,
     children: (folderId) => {
-      if (folderId === null) return areas.filter((area) => area.listed).map(areaNode);
+      if (folderId === null)
+        return rootArea ? areaTop(rootArea) : areas.filter((area) => area.listed).map(areaNode);
       const area = areas.find((candidate) => candidate.id === folderId);
       if (area) return areaTop(area);
       for (const candidate of areas) {
@@ -104,15 +108,19 @@ export function buildMenuTree({
     },
     trailInside: (folderId) => {
       for (const area of areas) {
-        if (folderId === area.id) return [areaNode(area)];
+        const omitArea = rootArea?.id === area.id;
+        if (folderId === area.id) return omitArea ? [] : [areaNode(area)];
         if (folderId === earlierId(area) && earlierHasNotes(area))
-          return [areaNode(area), earlierNode(area)];
+          return omitArea ? [earlierNode(area)] : [areaNode(area), earlierNode(area)];
         const own = area.tree ? menuEntryFor(area.tree, folderId) : null;
-        if (area.tree && own?.kind === "dir") return trailAlong(area, pathSegments(own.path));
+        if (area.tree && own?.kind === "dir")
+          return omitArea
+            ? folderNodes(area.tree, pathSegments(own.path))
+            : trailAlong(area, pathSegments(own.path));
         const old = area.earlier?.tree ? menuEntryFor(area.earlier.tree, folderId) : null;
         if (area.earlier?.tree && old?.kind === "dir")
           return [
-            areaNode(area),
+            ...(omitArea ? [] : [areaNode(area)]),
             earlierNode(area),
             ...folderNodes(area.earlier.tree, pathSegments(old.path)),
           ];

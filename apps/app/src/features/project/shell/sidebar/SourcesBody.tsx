@@ -92,6 +92,7 @@ import { useDeleteContextEntries } from "../../context/use-delete-context-entrie
 import { SidebarNotesRow } from "../../note-popout/SidebarNotesRow";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
+import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
@@ -598,7 +599,8 @@ const SOURCES: Record<SidebarSection, Source> = {
     useDrop: () => useTrashDrop(useWriteSources().projectId),
     Body: ({ drop }) => {
       const { projectId, onPicked } = useWriteSources();
-      return <TrashSource projectId={projectId} onPicked={onPicked} drop={drop} />;
+      const trash = useTrashNavigation();
+      return <TrashSource projectId={projectId} trash={trash} onPicked={onPicked} drop={drop} />;
     },
   },
 };

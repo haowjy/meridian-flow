@@ -318,6 +318,7 @@ export interface ThreadRepository {
 }
 
 export interface WorkThreadSummary {
+  ref: string | null;
   title: string | null;
   updatedAt: string;
 }
