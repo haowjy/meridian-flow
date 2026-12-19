@@ -17,7 +17,6 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ContextBinaryWriteResult,
-  ContextListing,
   ContextPort,
   ContextWriteBinaryOptions,
   FileRef,
@@ -267,56 +266,35 @@ function createHarness(options: {
   });
 
   const port = {
-    async list(uri = "/"): Promise<{ ok: true; value: ContextListing }> {
-      const prefix = uri === "/" || uri === "" ? "" : `${uri.replace(/\/$/, "")}/`;
-      const dirs = new Set<string>();
-      const entries: ContextListing["entries"] = [];
-
-      const consider = (
-        fullPath: string,
-        buildEntry: (path: string) => ContextListing["entries"][number],
-      ) => {
-        if (!fullPath.startsWith(prefix)) return;
-        const rest = fullPath.slice(prefix.length);
-        const slash = rest.indexOf("/");
-        if (slash !== -1) {
-          dirs.add(prefix + rest.slice(0, slash));
-        } else if (rest.length > 0) {
-          entries.push(buildEntry(fullPath));
-        }
-      };
-
-      for (const [path, file] of mockTextFiles) {
-        consider(path, (p) => ({
-          kind: "file",
-          editable: true,
-          uri: p,
-          documentId: textIdOf(p),
+    async listFiles(): Promise<{ ok: true; value: FileRef[] }> {
+      const text = [...mockTextFiles].map(
+        ([uri, file]): FileRef => ({
+          kind: "tracked",
+          uri,
+          documentId: textIdOf(uri),
           filetype: "markdown",
           schemaType: "document",
           updatedAt: file.updatedAt,
           sizeBytes: Buffer.byteLength(file.text),
-        }));
-      }
-
-      for (const [path, bin] of binaryDocs) {
-        consider(path, (p) => ({
-          kind: "file",
-          editable: false,
-          uri: p,
+          readonly: false,
+        }),
+      );
+      const binary = [...binaryDocs].map(
+        ([uri, bin]): FileRef => ({
+          kind: "binary",
+          uri,
           documentId: bin.documentId,
           fileType: "binary",
+          extension: uri.slice(uri.lastIndexOf(".") + 1),
           mimeType: bin.mimeType,
           updatedAt: bin.updatedAt,
           sizeBytes: bin.sizeBytes,
           storageUrl: bin.storageUrl,
-        }));
-      }
-
-      for (const dir of dirs) {
-        entries.push({ kind: "directory", uri: `${dir}/` });
-      }
-      return { ok: true, value: { uri, entries } };
+          hasPreview: false,
+          readonly: false,
+        }),
+      );
+      return { ok: true, value: [...text, ...binary] };
     },
 
     async readTree<T>(

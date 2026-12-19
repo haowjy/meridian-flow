@@ -199,4 +199,6 @@ export interface ContextSchemeAdapter {
     options?: ContextListOptions,
   ): Promise<Result<AdapterFileEntry[], AdapterFault>>;
   grep(query: GrepQuery): Promise<Result<AdapterGrepResult, AdapterFault>>;
+  /** Every file in the source in one read, comment sidecars left out (sources with a tree). */
+  listFiles?(): Promise<Result<AdapterFileRef[], AdapterFault>>;
 }

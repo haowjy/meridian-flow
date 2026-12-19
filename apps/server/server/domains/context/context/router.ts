@@ -509,6 +509,18 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       return callAdapter(canonical, () => tree.read(input));
     },
 
+    async listFiles(area) {
+      const r = await resolve(area);
+      if (!r.ok) return r;
+      const { adapter, scheme, authority, canonical } = r.value;
+      const listFiles = adapter.listFiles?.bind(adapter);
+      if (!listFiles) return Err({ code: "permission_denied", uri: canonical });
+      const listed = await callAdapter(canonical, listFiles);
+      if (!listed.ok) return listed;
+      const readonly = !adapter.capabilities.writable;
+      return Ok(listed.value.map((ref) => toFileRef(scheme, authority, ref, readonly)));
+    },
+
     async list(
       uri?: string,
       options?: ContextListOptions,

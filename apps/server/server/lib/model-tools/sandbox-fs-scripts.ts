@@ -32,94 +32,171 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-export function framePullApplyStdin(meta: unknown, archive?: Uint8Array): Uint8Array {
+export function framePullApplyStdin(meta: unknown, archive: Uint8Array): Uint8Array {
   const metaBytes = encoder.encode(JSON.stringify(meta));
-  const archiveLen = archive?.byteLength ?? 0;
-  const framed = new Uint8Array(4 + metaBytes.byteLength + archiveLen);
+  const framed = new Uint8Array(4 + metaBytes.byteLength + archive.byteLength);
   new DataView(framed.buffer).setUint32(0, metaBytes.byteLength, false);
   framed.set(metaBytes, 4);
-  if (archive && archiveLen > 0) framed.set(archive, 4 + metaBytes.byteLength);
+  framed.set(archive, 4 + metaBytes.byteLength);
   return framed;
 }
 
-/**
- * Single pull-apply exec: ensures `space/` exists, unpacks an optional tar(.gz) archive from
- * framed stdin (`[uint32be metaLen][JSON meta][archive]`), `lstat`s the newly unpacked paths and
- * prunes evicted inactive chat directories.
- */
-export const PULL_APPLY_SCRIPT = `
-const cp = require("node:child_process");
+/** Helpers both pull scripts share. `root` is `space/`; `tmp` its sibling the after-call scan never walks. */
+const PULL_SCRIPT_PRELUDE = `
 const fs = require("node:fs");
 const path = require("node:path");
 const root = process.argv[1];
-const raw = fs.readFileSync(0);
-const metaLen = raw.readUInt32BE(0);
-const meta = JSON.parse(raw.subarray(4, 4 + metaLen).toString("utf8"));
-const archive = raw.subarray(4 + metaLen);
-
+const tmp = path.join(root, "..", ".pull-tmp");
+const abs = (rel) => path.join(root, rel);
+const lst = (full) => { try { return fs.lstatSync(full, { bigint: true }); } catch { return null; } };
+const same = (st, e) => !!st && st.isFile() && Number(st.size) === e.size && st.mtimeNs.toString() === e.mtimeNs && st.ino.toString() === e.ino;
+const stamp = (st) => [Number(st.size), st.mtimeNs.toString(), st.ino.toString()];
+// Removes a directory holding nothing but empty directories; false when anything else is in it.
+const clearEmpty = (full) => {
+  for (const entry of fs.readdirSync(full, { withFileTypes: true }))
+    if (!entry.isDirectory() || !clearEmpty(path.join(full, entry.name))) return false;
+  fs.rmdirSync(full);
+  return true;
+};
+const place = (from, rel) => {
+  const st = lst(abs(rel));
+  if (st && st.isDirectory()) clearEmpty(abs(rel));
+  fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
+  fs.renameSync(from, abs(rel));
+};
 fs.mkdirSync(root, { recursive: true });
+`;
 
-if (archive.length > 0) {
-  const res = cp.spawnSync("tar", [meta.gzip ? "-xzf" : "-xf", "-", "-C", root], {
-    input: archive,
-    stdio: ["pipe", "ignore", "pipe"],
-  });
-  if (res.status !== 0) {
-    process.stderr.write(res.stderr || "tar extract failed\\n");
-    process.exit(res.status || 1);
+/**
+ * Plans and applies the disk side of a pull in one exec, before anything is extracted. Input
+ * (stdin JSON): `fresh` (nothing is tracked yet: start from an empty `space/`), `removed` (tracked files gone from the Space), `tracked` (tracked files whose Space
+ * side changed, `to` being their Space path now), `extracts` (files new to this sandbox),
+ * `evictChats`. Nothing changed on disk since its baseline, and nothing untracked, is unlinked,
+ * renamed over or planned to be extracted over: a move or extract whose target meets such a path
+ * (the same path, inside it, or above it) is dropped, and a dropped move's source stays put, so
+ * chains settle. Moves go through `.pull-tmp/` so a swap lands, with a journal that the next run
+ * uses to put back a plan that was cut off. Answers `{ removed, at }`: `removed` lists paths gone
+ * from disk; `at[id]` is where a tracked file now is or where an extract may land, `false` when
+ * it is left alone (changed on disk) or blocked.
+ */
+const PULL_PLAN_SCRIPT = `${PULL_SCRIPT_PRELUDE}
+const req = JSON.parse(fs.readFileSync(0, "utf8"));
+if (req.fresh) {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(root, { recursive: true });
+}
+const journal = path.join(tmp, "moves.json");
+let cut = [];
+try { cut = JSON.parse(fs.readFileSync(journal, "utf8")); } catch {}
+for (const m of cut) {
+  const st = lst(abs(m.to));
+  if (st && st.ino.toString() === m.ino && !lst(m.tmp)) fs.renameSync(abs(m.to), m.tmp);
+}
+for (const m of cut) if (lst(m.tmp) && !lst(abs(m.from))) place(m.tmp, m.from);
+fs.rmSync(tmp, { recursive: true, force: true });
+
+const at = {};
+const removed = [];
+const unlink = [];
+const reserved = new Set();
+const leaving = new Set();
+for (const e of req.removed) {
+  const st = lst(abs(e.path));
+  if (!st) removed.push(e.path);
+  else if (same(st, e)) { unlink.push(e.path); leaving.add(e.path); }
+  else reserved.add(e.path);
+}
+let moves = [];
+for (const t of req.tracked) {
+  if (!same(lst(abs(t.path)), t)) { at[t.id] = false; reserved.add(t.path); continue; }
+  at[t.id] = t.path;
+  if (t.to !== t.path) { moves.push(t); leaving.add(t.path); }
+}
+const meets = (a, b) => a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+const holdsStaying = (full, rel) => {
+  const st = lst(full);
+  if (!st) return false;
+  if (!st.isDirectory()) return !leaving.has(rel);
+  return fs.readdirSync(full).some((name) => holdsStaying(path.join(full, name), rel + "/" + name));
+};
+const occupied = (rel) => {
+  const parts = rel.split("/");
+  for (let i = 1; i < parts.length; i++) {
+    const up = parts.slice(0, i).join("/");
+    const st = lst(abs(up));
+    if (!st) return false;
+    if (!st.isDirectory()) return !leaving.has(up);
+  }
+  return holdsStaying(abs(rel), rel);
+};
+const blocked = (rel) => occupied(rel) || [...reserved].some((r) => meets(rel, r));
+for (let changed = true; changed; ) {
+  changed = false;
+  for (const m of moves) {
+    if (!blocked(m.to)) continue;
+    moves = moves.filter((other) => other !== m);
+    leaving.delete(m.path);
+    reserved.add(m.path);
+    changed = true;
+    break;
   }
 }
+for (const x of req.extracts) at[x.id] = blocked(x.path) ? false : x.path;
 
-const out = {};
-for (const rel of meta.statPaths || []) {
-  try {
-    const st = fs.lstatSync(path.join(root, rel), { bigint: true });
-    out[rel] = st.isFile() ? [Number(st.size), st.mtimeNs.toString(), st.ino.toString()] : null;
-  } catch {
-    out[rel] = null;
-  }
+for (const rel of unlink) { fs.unlinkSync(abs(rel)); removed.push(rel); }
+if (moves.length > 0) {
+  fs.mkdirSync(tmp, { recursive: true });
+  const staged = moves.map((m, i) => ({ from: m.path, to: m.to, tmp: path.join(tmp, "m" + i), ino: m.ino }));
+  fs.writeFileSync(journal, JSON.stringify(staged));
+  for (const s of staged) fs.renameSync(abs(s.from), s.tmp);
+  for (const s of staged) place(s.tmp, s.to);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  for (const m of moves) at[m.id] = m.to;
 }
 
 const workspacesDir = path.join(root, "..", "..");
-for (const chatId of meta.evictChats || []) {
+for (const chatId of req.evictChats || []) {
   if (!chatId || chatId.includes("/") || chatId === "." || chatId === "..") continue;
   try { fs.rmSync(path.join(workspacesDir, chatId), { recursive: true, force: true }); } catch {}
 }
-
-process.stdout.write(JSON.stringify(out));
+process.stdout.write(JSON.stringify({ removed, at }));
 `.trim();
 
 /**
- * Runs before a pull writes anything, for files whose Space side changed. Only a file whose disk
- * stat still matches its baseline is touched, so an unsynced local edit is never lost: a file
- * removed in the Space is unlinked, and one renamed or moved there is `mv`ed (unless something
- * already sits at the new name). Removals go first so a rename can take a freed name. Answers
- * `{ tracked, removed }`: per tracked path, `false` (changed on disk) or the path the file now has,
- * and `removed`: paths actually unlinked or already missing on disk.
+ * Extracts a tar(.gz) archive from framed stdin (`[uint32be metaLen][JSON meta][archive]`) into
+ * `.pull-tmp/x`, then renames each file into `space/`, so a cut-off exec never leaves a partial file
+ * there. A file goes in only if its target still holds what the plan saw (`expect`: the tracked
+ * file's stamp, or nothing), so a write since the plan, such as a detached task's, stays. Answers
+ * `{ [path]: [size, mtimeNs, ino] | null }`, null when the file wasn't placed.
  */
-const PULL_PREPARE_SCRIPT = `
-const fs = require("node:fs");
-const path = require("node:path");
-const root = process.cwd();
-const req = JSON.parse(fs.readFileSync(0, "utf8"));
-const stat = (rel) => { try { return fs.lstatSync(path.join(root, rel), { bigint: true }); } catch { return null; } };
-const same = (st, e) => st && st.isFile() && Number(st.size) === e.size && st.mtimeNs.toString() === e.mtimeNs && st.ino.toString() === e.ino;
-const removed = [];
-for (const e of req.removed) {
-  const st = stat(e.path);
-  if (!st) { removed.push(e.path); continue; }
-  if (same(st, e)) { fs.unlinkSync(path.join(root, e.path)); removed.push(e.path); }
+const PULL_APPLY_SCRIPT = `${PULL_SCRIPT_PRELUDE}
+const cp = require("node:child_process");
+const raw = fs.readFileSync(0);
+const metaLen = raw.readUInt32BE(0);
+const meta = JSON.parse(raw.subarray(4, 4 + metaLen).toString("utf8"));
+const x = path.join(tmp, "x");
+fs.rmSync(x, { recursive: true, force: true });
+fs.mkdirSync(x, { recursive: true });
+const res = cp.spawnSync("tar", [meta.gzip ? "-xzf" : "-xf", "-", "-C", x], {
+  input: raw.subarray(4 + metaLen),
+  stdio: ["pipe", "ignore", "pipe"],
+});
+if (res.status !== 0) {
+  process.stderr.write(res.stderr || "tar extract failed\\n");
+  process.exit(res.status || 1);
 }
-const tracked = {};
-for (const e of req.tracked) {
-  if (!same(stat(e.path), e)) { tracked[e.path] = false; continue; }
-  if (e.to && !stat(e.to)) {
-    fs.mkdirSync(path.dirname(path.join(root, e.to)), { recursive: true });
-    fs.renameSync(path.join(root, e.path), path.join(root, e.to));
-    tracked[e.path] = e.to;
-  } else tracked[e.path] = e.path;
+const out = {};
+for (const f of meta.files) {
+  out[f.path] = null;
+  try {
+    const st = lst(abs(f.path));
+    if (f.expect ? !same(st, f.expect) : st && !st.isDirectory()) continue;
+    place(path.join(x, f.path), f.path);
+    out[f.path] = stamp(lst(abs(f.path)));
+  } catch {}
 }
-process.stdout.write(JSON.stringify({ tracked, removed }));
+fs.rmSync(x, { recursive: true, force: true });
+process.stdout.write(JSON.stringify(out));
 `.trim();
 
 /**
@@ -292,21 +369,43 @@ export async function execNodeScript(
   return stdout;
 }
 
-export async function preparePull(
+export interface PullPlan {
+  fresh: boolean;
+  removed: readonly StampedPath[];
+  tracked: readonly (StampedPath & { id: string; to: string })[];
+  extracts: readonly { id: string; path: string }[];
+  evictChats: readonly string[];
+}
+
+export async function planPull(
   lease: ChatLease,
-  removed: readonly StampedPath[],
-  tracked: readonly (StampedPath & { to?: string })[],
+  plan: PullPlan,
   signal?: AbortSignal,
-): Promise<{ tracked: Record<string, string | false>; removed: string[] }> {
-  if (removed.length + tracked.length === 0) return { tracked: {}, removed: [] };
-  const raw = await execNodeScript(lease, PULL_PREPARE_SCRIPT, {
-    stdin: JSON.stringify({ removed, tracked }),
+): Promise<{ removed: string[]; at: Record<string, string | false> }> {
+  const raw = await execNodeScript(lease, PULL_PLAN_SCRIPT, {
+    cd: false,
+    args: [lease.cwd],
+    stdin: JSON.stringify(plan),
     signal,
   });
-  return JSON.parse(raw || '{"tracked":{},"removed":[]}') as {
-    tracked: Record<string, string | false>;
-    removed: string[];
-  };
+  return JSON.parse(raw) as { removed: string[]; at: Record<string, string | false> };
+}
+
+/** Places pulled files; answers each one's disk stamp, or null where it wasn't placed. */
+export async function applyPull(
+  lease: ChatLease,
+  files: readonly { path: string; expect?: StampedPath }[],
+  archive: { gzip: boolean; bytes: Uint8Array },
+  signal?: AbortSignal,
+): Promise<Record<string, [number, string, string] | null>> {
+  const raw = await execNodeScript(lease, PULL_APPLY_SCRIPT, {
+    cd: false,
+    args: [lease.cwd],
+    stdin: framePullApplyStdin({ gzip: archive.gzip, files }, archive.bytes),
+    timeoutSeconds: 60,
+    signal,
+  });
+  return JSON.parse(raw) as Record<string, [number, string, string] | null>;
 }
 
 export async function scanAfterExec(

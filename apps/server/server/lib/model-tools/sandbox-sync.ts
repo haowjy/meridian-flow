@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { LinkShowing, ObservationFrontier } from "@meridian/agent-edit/integration";
 import type { DocumentId, ThreadId } from "@meridian/contracts";
-import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import {
   type DocumentFileType,
   documentFileTypeFor,
@@ -15,7 +15,7 @@ import {
 import type { BashFileChange } from "@meridian/contracts/threads";
 import { ROOT, segmentOf, type TreeNode } from "@meridian/project-tree";
 import type { Sandbox } from "@meridian-flow/runtime/sandbox";
-import { joinPath } from "../../domains/context/index.js";
+import { type FileRef, joinPath } from "../../domains/context/index.js";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
 import type {
   ChatLease,
@@ -30,21 +30,14 @@ import {
   mergedEvidence,
   shownInCall,
 } from "./bash-flush.js";
-import { diskNamesOf } from "./disk-names.js";
-import {
-  createBinaryWriteHandler,
-  createWriteHandler,
-  resolveDocumentAddress,
-} from "./document-tools.js";
+import { createBinaryWriteHandler, createWriteHandler } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
 import type { FlowPlan } from "./mini-bash-fs.js";
 import { readDocument } from "./read-document.js";
 import {
+  applyPull,
   bulkReadSandboxFiles,
-  execNodeScript,
-  framePullApplyStdin,
-  PULL_APPLY_SCRIPT,
-  preparePull,
+  planPull,
   type StampedPath,
   type StatEntry,
   scanAfterExec,
@@ -65,10 +58,8 @@ const encoder = new TextEncoder();
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 interface ManifestEntry {
-  /** Where the file sits on disk, relative to `space/`. */
-  diskPath: string;
-  /** The Space path this disk file stands for (a prose document's has no `.md`). */
-  address: string;
+  /** Where the file sits relative to `space/`: its Space path as of the last pull or push. */
+  path: string;
   kind: "text" | "binary";
   baseFrontier?: ObservationFrontier;
   showing?: LinkShowing;
@@ -82,7 +73,7 @@ interface ManifestEntry {
 }
 
 interface ChatSyncState {
-  /** True once `/workspaces/<chatId>/space` has been ensured on this sandbox. */
+  /** True once a pull's plan has landed: the disk matches the baseline. */
   initialized: boolean;
   /** Keyed by document id, so a file the Space renames or moves keeps its entry. */
   entries: Map<string, ManifestEntry>;
@@ -135,7 +126,7 @@ function selectEvictedChats(
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 const stamp = (entry: ManifestEntry): StampedPath => ({
-  path: entry.diskPath,
+  path: entry.path,
   size: entry.size,
   mtimeNs: entry.mtimeNs,
   ino: entry.ino,
@@ -188,11 +179,11 @@ function largestTopLevelFolder(
   return best;
 }
 
-function* batchBySize<T extends { sizeBytes?: number }>(items: readonly T[]): Generator<T[]> {
+function* batchBySize<T extends { ref: FileRef }>(items: readonly T[]): Generator<T[]> {
   let batch: T[] = [];
   let batchBytes = 0;
   for (const item of items) {
-    const size = item.sizeBytes ?? PULL_UNKNOWN_SIZE_BYTES;
+    const size = item.ref.sizeBytes ?? PULL_UNKNOWN_SIZE_BYTES;
     if (batch.length > 0 && batchBytes + size > PULL_BATCH_BYTES) {
       yield batch;
       batch = [];
@@ -204,12 +195,17 @@ function* batchBySize<T extends { sizeBytes?: number }>(items: readonly T[]): Ge
   if (batch.length > 0) yield batch;
 }
 
-/** True when a `port.list` entry belongs to the Space tree rather than comments or synthetic `.meridian` mounts. */
-function isSpaceTreeEntry(uri: string): boolean {
-  if (isReservedCommentPath(uri)) return false;
-  const parsed = parseToolAddress(uri);
-  if (!parsed || parsed.mount.kind !== "space") return false;
-  return parsed.path !== ".meridian/works" && parsed.path !== ".meridian/chats";
+/** Every sandbox path is relative to the Space root, so the pull and push share its one tree. */
+const spaceArea = () => areaOfPath("x")?.area;
+
+/**
+ * What the call's sync does besides the command. A pull that couldn't read the Space leaves the
+ * command running on what the disk holds, and says so; with no earlier copy, the push is skipped
+ * too, since everything the command wrote would land as new files beside the real ones.
+ */
+export interface PullOutcome {
+  push: boolean;
+  notice?: string;
 }
 
 export async function pullSpaceIntoSandbox(
@@ -219,158 +215,140 @@ export async function pullSpaceIntoSandbox(
   lease: ChatLease,
   chatId: ThreadId,
   bases: Map<string, Base>,
-): Promise<{ unread: string } | undefined> {
-  const { port } = call.context;
+): Promise<PullOutcome> {
   const { principal } = call;
   const { state, chats } = touchChatSyncState(lease.sandbox, chatId);
-  const seen = new Set<string>();
-
-  interface PullCandidate {
-    documentId: DocumentId;
-    address: string;
-    /** Where the file is on disk now: its baseline path until a rename lands. */
-    diskPath: string;
-    /** The spelling the Space gives it, when that differs from the disk's. */
-    renameTo?: string;
-    editable: boolean;
-    /** False when only the name changed, so there is nothing to read. */
-    contentChanged: boolean;
-    updatedAt?: string;
-    sizeBytes?: number;
-    prev?: ManifestEntry;
-  }
-  const candidates: PullCandidate[] = [];
-
-  /** False when a folder couldn't be listed: its files would read as removed from the Space. */
-  async function walkSpace(address: string, diskDir: string): Promise<boolean> {
-    const listed = await port.list(address === "" ? "/" : address);
-    if (!listed.ok) return false;
-
-    const entries = listed.value.entries.filter((entry) => isSpaceTreeEntry(entry.uri));
-    const fileIds = entries.flatMap((entry) =>
-      entry.kind === "file" && entry.documentId ? [entry.documentId as DocumentId] : [],
-    );
-    const access =
-      fileIds.length > 0
-        ? await deps.fileAccess.listAccess(principal, fileIds)
-        : new Map<DocumentId, { level: string }>();
-
-    const named = entries.flatMap((entry) => {
-      const uri = entry.uri.replace(/\/$/, "");
-      const segment = uri.slice(uri.lastIndexOf("/") + 1);
-      if (!segment) return [];
-      const prose = entry.kind === "file" && entry.editable && entry.schemaType === "document";
-      return [{ entry, segment, prose, id: entry.documentId ?? entry.folderId }];
-    });
-    const diskNames = diskNamesOf(named);
-
-    for (const [i, { entry, segment }] of named.entries()) {
-      const relPath =
-        address === "" || address.endsWith("/") ? `${address}${segment}` : `${address}/${segment}`;
-      const diskPath = diskDir === "" ? diskNames[i] : `${diskDir}/${diskNames[i]}`;
-
-      if (entry.kind === "directory") {
-        if (!(await walkSpace(relPath, diskPath))) return false;
-        continue;
-      }
-
-      const documentId = entry.documentId as DocumentId | undefined;
-      if (!documentId || !access.get(documentId)?.level) continue;
-      seen.add(documentId);
-      const editable = Boolean(entry.editable);
-      const prev = state.entries.get(documentId);
-      const sameVersion =
-        prev !== undefined &&
-        prev.kind === (editable ? "text" : "binary") &&
-        (editable
-          ? entry.updatedAt !== undefined && prev.updatedAt === entry.updatedAt
-          : !entry.editable &&
-            entry.storageUrl !== undefined &&
-            prev.storageUrl === entry.storageUrl);
-      const renamed = prev !== undefined && prev.diskPath !== diskPath;
-      if (sameVersion && !renamed) continue;
-
-      candidates.push({
-        documentId,
-        address: relPath,
-        diskPath: prev?.diskPath ?? diskPath,
-        ...(renamed ? { renameTo: diskPath } : {}),
-        editable,
-        contentChanged: !sameVersion,
-        ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
-        ...(entry.sizeBytes !== undefined ? { sizeBytes: entry.sizeBytes } : {}),
-        ...(prev ? { prev } : {}),
-      });
-    }
-    return true;
-  }
-
-  if (!(await walkSpace("", ""))) return { unread: "The Space couldn't be read, so nothing ran." };
-
-  const removedFromSpace = [...state.entries].filter(([documentId]) => !seen.has(documentId));
-
+  const area = spaceArea();
+  const listed = area === undefined ? null : await call.context.port.listFiles(area);
   const activeSet = new Set([chatId, ...lease.activeChatIds()]);
   const evictChats = selectEvictedChats(chats, activeSet);
+
+  // Nothing tracked and no plan landed: whatever is on disk came from a call that saved nothing.
+  const fresh = !state.initialized && state.entries.size === 0;
+  if (!listed?.ok) {
+    if (state.initialized)
+      return {
+        push: true,
+        notice:
+          "The Space couldn't be read, so this command ran on the files from the last call: changes made in the Space since then aren't here.",
+      };
+    await planPull(
+      lease,
+      { fresh, removed: [], tracked: [], extracts: [], evictChats: [] },
+      ctx.signal,
+    );
+    return {
+      push: false,
+      notice:
+        "The Space couldn't be read, so this command ran in an empty folder, and files it wrote there aren't saved.",
+    };
+  }
+
+  const files = listed.value.flatMap((ref) => {
+    const path = parseToolAddress(ref.uri)?.path;
+    return ref.documentId && path ? [{ ref, id: ref.documentId as DocumentId, path }] : [];
+  });
+  const access =
+    files.length > 0
+      ? await deps.fileAccess.listAccess(
+          principal,
+          files.map(({ id }) => id),
+        )
+      : new Map<DocumentId, { level: string }>();
+
+  interface Incoming {
+    id: DocumentId;
+    ref: FileRef;
+    /** Its Space path now. */
+    path: string;
+    /** False when only the path changed, so there is nothing to read. */
+    contentChanged: boolean;
+    prev?: ManifestEntry;
+  }
+  const incoming: Incoming[] = [];
+  const seen = new Set<string>();
+  for (const { ref, id, path } of files) {
+    if (!access.get(id)?.level) continue;
+    seen.add(id);
+    const prev = state.entries.get(id);
+    const sameVersion =
+      prev !== undefined &&
+      (ref.kind === "tracked"
+        ? prev.kind === "text" && prev.updatedAt === ref.updatedAt
+        : prev.kind === "binary" && prev.storageUrl === ref.storageUrl);
+    if (sameVersion && prev.path === path) continue;
+    incoming.push({ id, ref, path, contentChanged: !sameVersion, ...(prev ? { prev } : {}) });
+  }
+  const removedFromSpace = [...state.entries].filter(([id]) => !seen.has(id));
 
   // Fast path: warm sandbox with nothing changed in Space, nothing removed, and no LRU eviction.
   if (
     state.initialized &&
-    candidates.length === 0 &&
+    incoming.length === 0 &&
     removedFromSpace.length === 0 &&
     evictChats.length === 0
   ) {
-    return;
+    return { push: true };
   }
 
-  const prepared = await preparePull(
+  // Cleared until the plan lands: a plan cut off mid-way must not take the fast path next time,
+  // since only the plan script puts its half-done moves back.
+  state.initialized = false;
+  const plan = await planPull(
     lease,
-    removedFromSpace.map(([, entry]) => stamp(entry)),
-    candidates.flatMap(({ prev, renameTo }) =>
-      prev ? [{ ...stamp(prev), ...(renameTo ? { to: renameTo } : {}) }] : [],
-    ),
+    {
+      fresh,
+      removed: removedFromSpace.map(([, entry]) => stamp(entry)),
+      tracked: incoming.flatMap(({ id, path, prev }) =>
+        prev ? [{ ...stamp(prev), id, to: path }] : [],
+      ),
+      extracts: incoming.flatMap(({ id, path, prev }) => (prev ? [] : [{ id, path }])),
+      evictChats,
+    },
     ctx.signal,
   );
-  const removedPaths = new Set(prepared.removed);
-  for (const [documentId, entry] of removedFromSpace) {
-    if (removedPaths.has(entry.diskPath)) state.entries.delete(documentId);
+  state.initialized = true;
+  for (const evictedId of evictChats) chats.delete(evictedId);
+  const removedPaths = new Set(plan.removed);
+  for (const [id, entry] of removedFromSpace) {
+    if (removedPaths.has(entry.path)) state.entries.delete(id);
   }
 
-  const toPull: PullCandidate[] = [];
-  for (const candidate of candidates) {
-    const { prev } = candidate;
-    if (prev) {
-      const at = prepared.tracked[prev.diskPath];
-      if (at === false || at === undefined) {
-        // Keep the unsynced local change and its base, so the next push merges against it.
-        const base = baseOf(prev);
-        if (base) bases.set(candidate.documentId, base);
-        continue;
-      }
-      prev.diskPath = at;
-      prev.address = candidate.address;
-      candidate.diskPath = at;
+  // The baseline follows where each file landed, which can differ from its Space path when a
+  // move was blocked; the next pull tries again.
+  const toPull: (Incoming & { at: string })[] = [];
+  for (const candidate of incoming) {
+    const { id, prev } = candidate;
+    const at = plan.at[id];
+    if (!at) {
+      // Keep the unsynced local change and its base, so the next push merges against it.
+      const base = prev && baseOf(prev);
+      if (base) bases.set(id, base);
+      continue;
     }
-    if (candidate.contentChanged) toPull.push(candidate);
+    if (prev) prev.path = at;
+    if (candidate.contentChanged) toPull.push({ ...candidate, at });
   }
 
   interface FetchedFile {
-    documentId: DocumentId;
+    id: DocumentId;
     /** Absent when the disk already holds these bytes: nothing is rewritten. */
     bytes?: Uint8Array;
     base?: Base;
-    manifestEntry: ManifestEntry;
+    entry: ManifestEntry;
+    prev?: ManifestEntry;
   }
 
-  async function fetchCandidate(candidate: PullCandidate): Promise<FetchedFile | null> {
-    const { address, diskPath, documentId, prev } = candidate;
+  // Content is read by document id, so a rename since the tree read can't land on another file.
+  async function fetchCandidate(candidate: Incoming & { at: string }): Promise<FetchedFile | null> {
+    const { id, ref, at, prev } = candidate;
     const stat = { size: prev?.size ?? 0, mtimeNs: prev?.mtimeNs ?? "0", ino: prev?.ino ?? "0" };
-    const updatedAt = candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {};
-    if (candidate.editable) {
-      const resolved = await resolveDocumentAddress(call.context, "read", address);
-      if (isToolError(resolved)) return null;
-      const grant = await documentGrant(deps, principal, "read", resolved, "read");
+    const updatedAt = ref.updatedAt !== undefined ? { updatedAt: ref.updatedAt } : {};
+    if (ref.kind === "tracked") {
+      const address = { documentId: id, uri: ref.uri, filePath: ref.uri };
+      const grant = await documentGrant(deps, principal, "read", address, "read");
       if (isToolError(grant)) return null;
-      const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
+      const outcome = await readDocument(deps, grant, address, { hostRead: "text" }, ctx);
       if (outcome.isError || outcome.text === undefined) return null;
 
       const bytes = encoder.encode(outcome.text);
@@ -380,12 +358,12 @@ export async function pullSpaceIntoSandbox(
         ...(outcome.showing ? { showing: outcome.showing } : {}),
       };
       return {
-        documentId,
+        id,
         ...(prev?.kind === "text" && prev.hash === hash ? {} : { bytes }),
         ...(base.frontier || base.showing ? { base } : {}),
-        manifestEntry: {
-          diskPath,
-          address,
+        ...(prev ? { prev } : {}),
+        entry: {
+          path: at,
           kind: "text",
           ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
           ...(outcome.showing ? { showing: outcome.showing } : {}),
@@ -396,27 +374,23 @@ export async function pullSpaceIntoSandbox(
       };
     }
 
-    const ref = await port.stat(address);
-    if (!ref.ok || ref.value.kind !== "binary") return null;
-    const storageUrl = ref.value.storageUrl;
+    const { storageUrl } = ref;
     const kept = prev?.kind === "binary" ? prev : undefined;
-    if (kept?.storageUrl === storageUrl)
-      return { documentId, manifestEntry: { ...kept, address, storageUrl, ...updatedAt } };
     const key = objectStoreKeyFromStorageUrl(storageUrl);
     if (!key) return null;
     const stored = await deps.objectStore.get(key);
     if (!stored.ok) return null;
     const hash = sha256(stored.value.bytes);
     return {
-      documentId,
+      id,
       ...(kept?.hash === hash ? {} : { bytes: stored.value.bytes }),
-      manifestEntry: { diskPath, address, kind: "binary", storageUrl, ...updatedAt, hash, ...stat },
+      ...(prev ? { prev } : {}),
+      entry: { path: at, kind: "binary", storageUrl, ...updatedAt, hash, ...stat },
     };
   }
 
   // Batches bound server memory: a Space's binaries can far exceed what one archive should hold.
-  const batches = [...batchBySize(toPull)];
-  for (const batch of batches) {
+  for (const batch of batchBySize(toPull)) {
     const fetched = new Array<FetchedFile | null>(batch.length).fill(null);
     let nextIndex = 0;
     await Promise.all(
@@ -433,57 +407,41 @@ export async function pullSpaceIntoSandbox(
 
     const landedFiles = fetched.filter((item): item is FetchedFile => item !== null);
     const written = landedFiles.filter((item) => item.bytes !== undefined);
-    if (written.length > 0) {
-      // Skip gzip on binary-only batches (MP3/PNG/PDF/EPUB are already compressed).
-      const useGzip = written.some((item) => item.manifestEntry.kind === "text");
-      const tarEntries = written.map(
-        (item): TarEntry => ({
-          path: item.manifestEntry.diskPath,
-          bytes: item.bytes as Uint8Array,
-        }),
-      );
-      const archive = useGzip ? await packTarGz(tarEntries) : packTar(tarEntries);
-      const rawStats = await execNodeScript(lease, PULL_APPLY_SCRIPT, {
-        cd: false,
-        args: [lease.cwd],
-        stdin: framePullApplyStdin(
-          { gzip: useGzip, statPaths: tarEntries.map((entry) => entry.path) },
-          archive,
-        ),
-        timeoutSeconds: 60,
-        signal: ctx.signal,
-      });
-      const batchStats = JSON.parse(rawStats || "{}") as Record<
-        string,
-        [number, string, string] | null
-      >;
-      state.initialized = true;
-      for (const item of written) {
-        const st = batchStats[item.manifestEntry.diskPath];
-        if (st) {
-          item.manifestEntry.size = st[0];
-          item.manifestEntry.mtimeNs = st[1];
-          item.manifestEntry.ino = st[2];
-        }
-      }
-    }
+    const placed =
+      written.length > 0
+        ? await (async () => {
+            const tarEntries = written.map(
+              (item): TarEntry => ({ path: item.entry.path, bytes: item.bytes as Uint8Array }),
+            );
+            // Skip gzip on binary-only batches (MP3/PNG/PDF/EPUB are already compressed).
+            const gzip = written.some((item) => item.entry.kind === "text");
+            return applyPull(
+              lease,
+              written.map(({ entry, prev }) => ({
+                path: entry.path,
+                ...(prev ? { expect: stamp(prev) } : {}),
+              })),
+              { gzip, bytes: gzip ? await packTarGz(tarEntries) : packTar(tarEntries) },
+              ctx.signal,
+            );
+          })()
+        : {};
     for (const item of landedFiles) {
-      if (item.base) bases.set(item.documentId, item.base);
-      state.entries.set(item.documentId, item.manifestEntry);
+      if (item.bytes !== undefined) {
+        const st = placed[item.entry.path];
+        // Something changed at the path since the plan: leave it, and the next pull tries again.
+        if (!st) {
+          const base = item.prev && baseOf(item.prev);
+          if (base) bases.set(item.id, base);
+          continue;
+        }
+        [item.entry.size, item.entry.mtimeNs, item.entry.ino] = st;
+      }
+      if (item.base) bases.set(item.id, item.base);
+      state.entries.set(item.id, item.entry);
     }
   }
-
-  if (!state.initialized || evictChats.length > 0) {
-    await execNodeScript(lease, PULL_APPLY_SCRIPT, {
-      cd: false,
-      args: [lease.cwd],
-      stdin: framePullApplyStdin({ gzip: false, statPaths: [], evictChats }),
-      timeoutSeconds: 30,
-      signal: ctx.signal,
-    });
-    state.initialized = true;
-  }
-  for (const evictedId of evictChats) chats.delete(evictedId);
+  return { push: true };
 }
 
 interface Placed {
@@ -505,8 +463,7 @@ async function readPlaces(
   ids: readonly string[],
 ): Promise<Map<string, Placed> | null> {
   const empty = new Map<string, Placed>();
-  // Every sandbox path is relative to the Space root, so they share one tree.
-  const area = areaOfPath("x")?.area;
+  const area = spaceArea();
   if (area === undefined || ids.length === 0) return empty;
   const read = await call.context.port.readTree(area, {
     read: (scope) => {
@@ -545,8 +502,18 @@ interface PendingMove {
   from: string;
   to: string;
   documentId: string;
-  entry: ManifestEntry;
   afterStat: StatEntry;
+}
+
+/** What one plan item stands for on disk, found again by the path its change reports. */
+interface PlanSource {
+  /** The disk file the item came from. */
+  diskPath?: string;
+  documentId?: string;
+  /** The bytes a write sends, recorded in the baseline once it lands. */
+  written?: { kind: "text" | "binary"; stat: StatEntry; hash: string };
+  /** The tracked files a delete takes away. */
+  deletes?: string[];
 }
 
 export async function pushSandboxToSpace(
@@ -561,23 +528,26 @@ export async function pushSandboxToSpace(
   // Read the latest in-memory baseline inside the per-chat sync lock so concurrent bash calls
   // that landed while this command ran are preserved.
   const { state } = touchChatSyncState(lease.sandbox, chatId);
-  const idAtDisk = new Map([...state.entries].map(([id, entry]) => [entry.diskPath, id]));
-  const scan = await scanAfterExec(lease, [...idAtDisk.keys()], signal);
+  const scan = await scanAfterExec(
+    lease,
+    [...state.entries.values()].map((entry) => entry.path),
+    signal,
+  );
 
-  const missingTracked: string[] = [];
+  const missing: string[] = [];
   const modified: { path: string; stat: StatEntry; documentId: string }[] = [];
 
   for (const [documentId, entry] of state.entries) {
-    const trackedState = scan.tracked.get(entry.diskPath);
+    const trackedState = scan.tracked.get(entry.path);
     if (!trackedState || trackedState.status === "missing") {
-      missingTracked.push(entry.diskPath);
+      missing.push(documentId);
     } else if (trackedState.status === "file") {
       if (
         trackedState.stat.size !== entry.size ||
         trackedState.stat.mtimeNs !== entry.mtimeNs ||
         trackedState.stat.ino !== entry.ino
       ) {
-        modified.push({ path: entry.diskPath, stat: trackedState.stat, documentId });
+        modified.push({ path: entry.path, stat: trackedState.stat, documentId });
       }
     }
     // status === "other" (e.g. symlink replacing a tracked file): leave tracked entry alone, do not delete.
@@ -585,32 +555,29 @@ export async function pushSandboxToSpace(
 
   // Detect moves by matching inode of a newly created regular file to a missing tracked file.
   const missingByIno = new Map<string, string[]>();
-  for (const relPath of missingTracked) {
-    const ino = state.entries.get(idAtDisk.get(relPath) as string)?.ino;
+  for (const documentId of missing) {
+    const ino = state.entries.get(documentId)?.ino;
     if (!ino || ino === "0") continue;
-    const list = missingByIno.get(ino) ?? [];
-    list.push(relPath);
-    missingByIno.set(ino, list);
+    missingByIno.set(ino, [...(missingByIno.get(ino) ?? []), documentId]);
   }
 
   const moves: PendingMove[] = [];
-  const movedFromSet = new Set<string>();
+  const movedIds = new Set<string>();
   const created: { path: string; stat: StatEntry }[] = [];
 
   for (const item of scan.untracked) {
-    const fromPath = missingByIno.get(item.stat.ino)?.shift();
-    const documentId = fromPath && idAtDisk.get(fromPath);
+    const documentId = missingByIno.get(item.stat.ino)?.shift();
     const entry = documentId && state.entries.get(documentId);
-    if (fromPath && documentId && entry) {
-      movedFromSet.add(fromPath);
-      moves.push({ from: fromPath, to: item.path, documentId, entry, afterStat: item.stat });
+    if (documentId && entry) {
+      movedIds.add(documentId);
+      moves.push({ from: entry.path, to: item.path, documentId, afterStat: item.stat });
       continue;
     }
     created.push(item);
   }
 
-  const deleted = missingTracked.filter((relPath) => !movedFromSet.has(relPath)).sort();
-  moves.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+  const deleted = missing.filter((documentId) => !movedIds.has(documentId));
+  const pathOf = (documentId: string) => state.entries.get(documentId)?.path as string;
 
   // Every file whose bytes may have changed: a move's are compared by hash like any edit's.
   const toRead: { path: string; stat: StatEntry; documentId?: string; move?: PendingMove }[] = [
@@ -630,7 +597,7 @@ export async function pushSandboxToSpace(
   if (totalChangedFiles > MAX_CHANGED_FILES || totalChangedBytes > MAX_BATCH_BYTES) {
     const folder = largestTopLevelFolder(
       toRead.map((item) => ({ path: item.path, size: item.stat.size })),
-      deleted,
+      deleted.map(pathOf),
     );
     const folderLabel = folder === "." ? "workspace root" : `${folder}/`;
     const refusal = `Skipped syncing ${totalChangedFiles} changed files (${formatMiB(totalChangedBytes)}) — exceeds batch cap (${MAX_CHANGED_FILES} files / ${formatMiB(MAX_BATCH_BYTES)}). Largest top-level folder: ${folderLabel}. Add generated folders to .flowignore or remove them.`;
@@ -647,7 +614,7 @@ export async function pushSandboxToSpace(
     ...new Set([
       ...modified.map((item) => item.documentId),
       ...moves.map((move) => move.documentId),
-      ...deleted.map((path) => idAtDisk.get(path) as string),
+      ...deleted,
     ]),
   ]);
   // Without the tree, a tracked file would read as new and a deleted one as gone: sync nothing.
@@ -658,15 +625,13 @@ export async function pushSandboxToSpace(
         "Skipped syncing: the Space couldn't be read. The sandbox's changes stay on disk and sync after the next command.",
     };
 
-  // A plan names Space addresses; `diskOf` maps each back to the disk path it came from.
-  const diskOf = new Map<string, string>();
+  // A plan names Space addresses, which can differ from the disk path the item came from.
+  const sources = new Map<string, PlanSource>();
+  const source = (planPath: string, add: PlanSource) =>
+    sources.set(planPath, { ...sources.get(planPath), ...add });
   const steps: FlowPlan["steps"] = [];
   const textWrites: FlowPlan["writes"] = [];
-  const written = new Map<
-    string,
-    { kind: "text" | "binary"; stat: StatEntry; hash: string; documentId?: string }
-  >();
-  /** Disk files whose bytes equal their baseline: only the stat moves forward. */
+  /** Tracked files whose bytes equal their baseline: only the stat moves forward. */
   const touched = new Map<string, StatEntry>();
   const preFailed: BashFileChange[] = [];
   const binaryWrites: FlushBinaryWrite[] = [];
@@ -683,17 +648,14 @@ export async function pushSandboxToSpace(
     change: BashFileChange["change"],
     known?: { documentId: string; address: string },
   ) => {
-    const address = known?.address ?? relPath;
-    diskOf.set(relPath, relPath);
-    written.set(relPath, {
-      kind: "binary",
-      stat,
-      hash,
+    source(relPath, {
+      diskPath: relPath,
+      written: { kind: "binary", stat, hash },
       ...(known ? { documentId: known.documentId } : {}),
     });
     binaryWrites.push({
       command: {
-        address,
+        address: known?.address ?? relPath,
         bytes,
         mimeType: kind.mimeType,
         fileType: kind.fileType,
@@ -723,16 +685,16 @@ export async function pushSandboxToSpace(
 
     if (existing && documentId && place) {
       // A file Flow already tracks keeps its stored kind and is written by id, wherever the node
-      // is now. Moving it (to its new disk name, or back where it was) restores it from Trash.
+      // is now. Moving it (to its new path, or back where it was) restores it from Trash.
       const mismatch = existing.kind === "text" && textEncodingOf(bytes) !== "utf-8";
-      const to = move ? relPath : place.uri === undefined ? existing.address : undefined;
+      const to = move || place.uri === undefined ? relPath : undefined;
       if (to !== undefined && !mismatch) {
         steps.push({ op: "mv", from: place.uri ?? place.pinned, to });
-        if (place.uri === undefined) trashedFrom.set(place.pinned, existing.address);
-        diskOf.set(to, relPath);
+        if (place.uri === undefined) trashedFrom.set(place.pinned, relPath);
+        source(to, { diskPath: relPath, documentId });
       }
       if (hash === existing.hash) {
-        touched.set(relPath, stat);
+        touched.set(documentId, stat);
         continue;
       }
       if (existing.kind === "binary") {
@@ -740,7 +702,7 @@ export async function pushSandboxToSpace(
         const mimeType = normalizeMime(
           (await sniffMime(bytes)) ??
             place.mime ??
-            storedExtensionMime(splitExtension(existing.address).extension) ??
+            storedExtensionMime(splitExtension(relPath).extension) ??
             "application/octet-stream",
         );
         queueBinaryWrite(
@@ -750,7 +712,7 @@ export async function pushSandboxToSpace(
           stat,
           hash,
           change,
-          { documentId, address: to ?? place.uri ?? existing.address },
+          { documentId, address: to ?? (place.uri as string) },
         );
         continue;
       }
@@ -758,16 +720,15 @@ export async function pushSandboxToSpace(
         const path = to ?? (place.uri as string);
         const base = baseOf(existing);
         if (base) bases.set(documentId, base);
-        diskOf.set(path, relPath);
+        source(path, { diskPath: relPath, documentId, written: { kind: "text", stat, hash } });
         textWrites.push({ path, text: utf8.decode(bytes), documentId });
-        written.set(relPath, { kind: "text", stat, hash, documentId });
         continue;
       }
       // Binary bytes replace a text or prose document: it goes to Trash, and the bytes arrive as
       // a new file at its name.
       if (place.uri !== undefined) {
         steps.push({ op: "rm", path: place.uri });
-        diskOf.set(place.uri, relPath);
+        source(place.uri, { deletes: [documentId] });
       }
     }
 
@@ -786,39 +747,33 @@ export async function pushSandboxToSpace(
       queueBinaryWrite(relPath, bytes, kind.value, stat, hash, "created");
       continue;
     }
-    diskOf.set(relPath, relPath);
+    source(relPath, { diskPath: relPath, written: { kind: "text", stat, hash } });
     textWrites.push({ path: relPath, text: utf8.decode(bytes), documentId: null });
-    written.set(relPath, { kind: "text", stat, hash });
   }
 
-  const deletedFiles = new Set(deleted);
-  const packageDeletes = new Map<string, string[]>(
-    scan.missingPackages.flatMap((pkg) => {
-      const files = [...idAtDisk.keys()].filter((file) => file.startsWith(`${pkg}/`));
-      return files.length && files.every((file) => deletedFiles.has(file))
-        ? [[`${pkg}/`, files] as const]
-        : [];
-    }),
-  );
-  for (const files of packageDeletes.values()) for (const file of files) deletedFiles.delete(file);
-
-  const deleteAddresses: string[] = [];
+  const deletedIds = new Set(deleted);
+  const deletes: string[] = [];
+  for (const pkg of scan.missingPackages) {
+    const ids = [...state.entries]
+      .filter(([, entry]) => entry.path.startsWith(`${pkg}/`))
+      .map(([id]) => id);
+    if (ids.length === 0 || !ids.every((id) => deletedIds.has(id))) continue;
+    for (const id of ids) deletedIds.delete(id);
+    source(`${pkg}/`, { deletes: ids });
+    deletes.push(`${pkg}/`);
+  }
   /** Files deleted on disk whose node is already gone from the Space: nothing to send. */
   const alreadyGone: string[] = [];
-  for (const file of deletedFiles) {
-    const uri = places.get(idAtDisk.get(file) as string)?.uri;
+  for (const id of deletedIds) {
+    const uri = places.get(id)?.uri;
     if (uri === undefined) {
-      alreadyGone.push(file);
+      alreadyGone.push(id);
       continue;
     }
-    diskOf.set(uri, file);
-    deleteAddresses.push(uri);
+    source(uri, { deletes: [id] });
+    deletes.push(uri);
   }
-  const plan: FlowPlan = {
-    steps,
-    writes: textWrites,
-    deletes: [...packageDeletes.keys(), ...deleteAddresses],
-  };
+  const plan: FlowPlan = { steps, writes: textWrites, deletes };
 
   const write = createWriteHandler(
     {
@@ -845,58 +800,46 @@ export async function pushSandboxToSpace(
   });
 
   // The baseline moves forward ONLY for changes that landed.
-  const moveByTo = new Map(moves.map((move) => [move.to, move]));
-  for (const file of alreadyGone) state.entries.delete(idAtDisk.get(file) as string);
-  for (const [diskPath, stat] of touched) {
-    const entry = state.entries.get(
-      idAtDisk.get(diskPath) ?? moveByTo.get(diskPath)?.documentId ?? "",
-    );
+  for (const id of alreadyGone) state.entries.delete(id);
+  for (const [id, stat] of touched) {
+    const entry = state.entries.get(id);
     if (entry) Object.assign(entry, stat);
   }
   for (const item of landed) {
     if (item.change.failed) continue;
-    const planPath = item.sourcePath ?? item.change.path;
-    const diskPath = diskOf.get(planPath) ?? planPath;
-    const landedAt = item.change.path.replace(/^\//, "");
+    const from = sources.get(item.sourcePath ?? item.change.path);
+    if (!from) continue;
+    const { diskPath, documentId, written, deletes: gone } = from;
     if (item.change.change === "moved") {
-      const entry = state.entries.get(
-        idAtDisk.get(diskPath) ?? moveByTo.get(diskPath)?.documentId ?? "",
-      );
-      if (entry) Object.assign(entry, { diskPath, address: landedAt });
+      const entry = documentId && state.entries.get(documentId);
+      if (entry && diskPath) entry.path = diskPath;
     } else if (item.change.change === "copied") {
       // Flow copied: the shell still removed the source. Dropping its entry lets the next pull restore it.
-      const move = moveByTo.get(diskPath);
-      if (move) state.entries.delete(move.documentId);
+      if (documentId) state.entries.delete(documentId);
     } else if (item.change.change === "deleted") {
-      for (const file of packageDeletes.get(planPath) ?? [diskPath]) {
-        const id = idAtDisk.get(file);
-        if (id && state.entries.get(id)?.diskPath === file) state.entries.delete(id);
-      }
+      for (const id of gone ?? []) state.entries.delete(id);
     } else if (item.change.change === "edited" || item.change.change === "created") {
-      const meta = written.get(diskPath);
-      const id = meta?.documentId ?? item.documentId;
-      if (!meta || !id) continue;
-      if (meta.kind === "binary") {
+      const id = documentId ?? item.documentId;
+      if (!written || !id || !diskPath) continue;
+      if (written.kind === "binary") {
         state.entries.set(id, {
-          diskPath,
-          address: landedAt,
+          path: diskPath,
           kind: "binary",
           ...(item.storageUrl ? { storageUrl: item.storageUrl } : {}),
-          hash: meta.hash,
-          ...meta.stat,
+          hash: written.hash,
+          ...written.stat,
         });
         continue;
       }
       const prev = state.entries.get(id);
       const frontier = item.evidence?.frontier ?? prev?.baseFrontier;
       state.entries.set(id, {
-        diskPath,
-        address: landedAt,
+        path: diskPath,
         kind: "text",
         ...(frontier ? { baseFrontier: frontier } : {}),
         ...(prev?.showing ? { showing: prev.showing } : {}),
-        hash: meta.hash,
-        ...meta.stat,
+        hash: written.hash,
+        ...written.stat,
       });
     }
   }
