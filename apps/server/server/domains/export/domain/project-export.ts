@@ -12,7 +12,6 @@ import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/add
 import { type PassageQuote, updateCommentFrontmatter } from "@meridian/markup/comments";
 import { portableName } from "../../../shared/zip-paths.js";
 import { streamZipEntries, type ZipEntry, zipTooLarge } from "../../../shared/zip-stream.js";
-import { exportFilename } from "../../context/index.js";
 import type { FileAccess } from "../../file-policy/index.js";
 import { type ObjectStorePort, objectStoreKeyFromStorageUrl } from "../../storage/index.js";
 import type { ExportDocumentReader } from "../ports/export-documents.js";
@@ -128,9 +127,7 @@ export function createProjectExport(deps: {
     }> {
       const document = lookup(documentId);
       const exportPath = paths.get(documentId);
-      const filename =
-        exportPath?.split("/").at(-1) ??
-        exportFilename(document.name, document.extension, document.fileType);
+      const filename = exportPath?.split("/").at(-1) ?? document.name;
       if (document.storageUrl) {
         const key = objectStoreKeyFromStorageUrl(document.storageUrl);
         if (!key) throw new ExportReadError("storage_invalid", "Invalid document storage URL");

@@ -4,6 +4,7 @@ import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import {
   ArrowDownToLine,
   ArrowDownUp,
@@ -158,7 +159,7 @@ function OpenPicker({
       });
     others.forEach((other, index) => {
       if (index === at - 1) return;
-      const sibling = other.name;
+      const sibling = entryTitle(other);
       choices.push(
         index === others.length - 1
           ? {

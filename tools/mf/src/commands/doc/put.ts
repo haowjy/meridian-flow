@@ -1,10 +1,5 @@
 import { formatAddress } from "@meridian/contracts/address";
-import {
-  documentFilenameAt,
-  readSegment,
-  renderFilename,
-  sourceAddress,
-} from "@meridian/contracts/protocol";
+import { fileKindOf, readSegment, sourceAddress } from "@meridian/contracts/protocol";
 import { type CreateRecord, LIVE, newId, ROOT, segmentOf } from "@meridian/project-tree";
 import { CliError, usageError } from "../../core/cli-error";
 import {
@@ -39,14 +34,15 @@ export async function putDocument(
 }> {
   const target = await resolveUri(session, input.projectId, input.uri, input.work, input.chat);
   requireWritableMount(target);
-  const parsedName = documentFilenameAt(sourceAddress(target.scheme, target.path));
+  const parsedName = fileKindOf({
+    address: sourceAddress(target.scheme, target.path),
+    arrival: "typed",
+  });
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const kept = parsedName.value.filetype === "source";
   if (!kept && parsedName.value.filetype !== "markdown")
-    throw usageError(
-      `doc put creates markdown documents: drop .${parsedName.value.extension} from ${target.uri}`,
-    );
-  const filename = renderFilename(parsedName.value.name, parsedName.value.extension);
+    throw usageError(`doc put creates markdown or source documents, not ${target.uri}`);
+  const filename = parsedName.value.name;
   const trees = new Trees(session, input.projectId);
   try {
     const opened = await trees.at(target);

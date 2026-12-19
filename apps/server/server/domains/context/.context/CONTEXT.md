@@ -8,9 +8,9 @@ edit and where a model write lands. An address identifies a node, not a grant.
 ## Agents locations
 
 Under `.mars/`, a `.md` file is an ordinary Markdown document and every other tracked package
-file is a `source` document (`packageDocumentFilename`). Both keep their literal
-filename in the tree, including extensions. This keeps a Markdown file and a
-resource directory with the same stem independently addressable. The room schema
+file is a `source` document (`fileKindOf`). Like every file, both keep their literal
+filename in the tree, extension included, so a Markdown file and a resource directory with
+the same stem stay independently addressable. The room schema
 is unchanged. Mars, not the document kind, decides
 which Markdown files are Agents or skills, so prose copied to an Agent path is read as one. Package status ignores an empty Agent or skill until its room has been saved: its tree
 entry can arrive before its template. Space and account `.mars/` stay Live in every mode;
@@ -124,6 +124,15 @@ tree node or Trash entry.
   and Trash commit together.
 
 ## Document content and filetype rules
+
+One rule, `fileKindOf` in `@meridian/contracts/protocol`, decides whether a new file is a prose
+document, a text file, or a stored file from its address, how it arrived (`typed`, `upload`, or
+`program`), and its bytes and sniffed MIME type when present. Kind is decided once at creation
+and stored on the node; callers that already have a node read its stored filetype and never
+recompute it from the path. A `program` create at a name the Space holds lands in that node only
+when it has the same kind (prose, text or stored, for `ensureTracked` and `writeBinary` alike);
+otherwise the two files are twins, so a build output never overwrites a chapter. An address
+pinned by `~<id hex>` names its node, whatever kind its name implies.
 
 Resolve the persisted schema before reading, writing or seeding text. Do not let a rename
 convert between document and code schemas or between tracked text and a stored file: a name

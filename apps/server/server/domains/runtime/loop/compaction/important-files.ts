@@ -5,7 +5,7 @@ import {
   readToolInputSchema,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
-import { documentPathKey } from "@meridian/contracts";
+import { typedDocumentPath } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence, ReferenceOccurrence } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
@@ -38,8 +38,8 @@ export function keepOpenInstructions(view: DocumentView) {
       "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
       "",
       "Example:",
-      '{"path":".meridian/scratch/plan"}',
-      '{"path":"Chapter 1#the-duel"}',
+      '{"path":".meridian/scratch/plan.md"}',
+      '{"path":"Chapter 1.md#the-duel"}',
       ...view.descriptions.pagingExamples,
     ];
   };
@@ -132,8 +132,10 @@ export function importantFileCandidates(
       continue;
     }
     const { filePath, fragment } = splitDocumentFile(path);
-    const parsedUri = parseToolAddress(documentPathKey(filePath));
-    const ref = parsedUri ? byUri.get(parsedUri.normalized) : undefined;
+    const ref = [filePath, typedDocumentPath(filePath)]
+      .map((each) => parseToolAddress(each))
+      .flatMap((parsed) => (parsed ? [byUri.get(parsed.normalized)] : []))
+      .find((each) => each !== undefined);
     if (!ref?.uri) {
       unknownUriCount++;
       continue;

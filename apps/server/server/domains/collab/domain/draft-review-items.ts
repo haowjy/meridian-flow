@@ -1,5 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import { addressTitle, type DraftItemKey, draftItemKey } from "@meridian/contracts";
+import type { Filetype } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { DraftDocumentTree, DraftTreeStateReader } from "./ports/draft-tree-state.js";
 import type { WorkDraftTextChanges } from "./ports/work-draft-pending-store.js";
@@ -14,6 +15,7 @@ export type DraftReviewItem = {
   origin: "created" | "edited";
   isNew: boolean;
   binary: boolean;
+  filetype?: Filetype;
   documentName: string | null;
   path: string | null;
   wholeItem: boolean;
@@ -100,6 +102,7 @@ function toItem(
     origin: node.origin,
     isNew: node.isNew,
     binary: node.binary,
+    ...(node.filetype ? { filetype: node.filetype } : {}),
     wholeItem: node.isNew || node.binary,
     tree: node.change
       ? {

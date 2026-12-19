@@ -1,4 +1,4 @@
-import type { ThreadId, TurnId, UserId } from "@meridian/contracts";
+import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import type {
   BashFileChange,
   BashResult,
@@ -80,6 +80,7 @@ export interface SandboxTaskSyncOutcome {
 
 export interface StartSandboxTaskInput {
   readonly writerId: UserId;
+  readonly projectId: ProjectId;
   readonly threadId: ThreadId;
   readonly turnId: TurnId;
   readonly toolCallId: string;
@@ -120,6 +121,8 @@ export interface CreateSandboxTaskManagerOptions {
     toolCallId: string;
     result: BashResult;
     terminal: boolean;
+    /** What a detached task's push wrote, stored against its tool result as a call's would be. */
+    evidence?: { projectId: ProjectId; evidence: ResultEvidence };
   }) => Promise<void>;
   enqueueSystemUpdate?: (input: {
     threadId: ThreadId;
@@ -156,6 +159,7 @@ export interface SandboxTaskManager {
 interface TaskEntry {
   readonly id: string;
   readonly writerId: UserId;
+  readonly projectId: ProjectId;
   readonly threadId: ThreadId;
   readonly turnId: TurnId;
   readonly toolCallId: string;
@@ -172,6 +176,7 @@ interface TaskEntry {
   monitor: boolean;
   exitCode: number | undefined;
   files: BashFileChange[];
+  evidence?: ResultEvidence;
   checkIns: number;
   detached: boolean;
   stoppedByUser: boolean;
@@ -412,6 +417,9 @@ export function createSandboxTaskManager(
           toolCallId: entry.toolCallId,
           result,
           terminal,
+          ...(terminal && entry.evidence
+            ? { evidence: { projectId: entry.projectId, evidence: entry.evidence } }
+            : {}),
         }),
       )
       .catch((error) => {
@@ -469,6 +477,7 @@ export function createSandboxTaskManager(
         try {
           const syncOutcome = await withChatSyncLock(entry.threadId, () => entry.syncOut());
           entry.files = syncOutcome.files;
+          if (syncOutcome.evidence) entry.evidence = syncOutcome.evidence;
           if (syncOutcome.stderrAppend) entry.stderrBuf.appendLine(syncOutcome.stderrAppend);
         } catch (error) {
           reportError(error, { taskId: entry.id, threadId: entry.threadId, phase: "sync_out" });
@@ -544,6 +553,7 @@ export function createSandboxTaskManager(
       const entry: TaskEntry = {
         id: createTaskId(),
         writerId: input.writerId,
+        projectId: input.projectId,
         threadId: input.threadId,
         turnId: input.turnId,
         toolCallId: input.toolCallId,

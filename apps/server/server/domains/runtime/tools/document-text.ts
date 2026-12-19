@@ -1,5 +1,4 @@
 import { writeCommandName } from "@meridian/agent-edit";
-import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import {
@@ -29,11 +28,9 @@ export function staleReadStub(documents: string): string {
 }
 
 function documentsLabel(changed: readonly DocumentRef[], input: JsonObject): string {
-  const { path, suffix } = splitDocumentHrefSuffix(
-    String(input.path ?? input.file_path ?? "This document"),
-  );
   return (
-    changed.map((ref) => ref.uri ?? ref.documentId).join(", ") || documentPathKey(path) + suffix
+    changed.map((ref) => ref.uri ?? ref.documentId).join(", ") ||
+    String(input.path ?? input.file_path ?? "This document")
   );
 }
 

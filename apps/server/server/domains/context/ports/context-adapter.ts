@@ -1,8 +1,9 @@
-import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
+import type { FileArrival, InvalidOperationReason } from "@meridian/contracts/protocol";
 import type { OwnerFate } from "../../../shared/chat-drafts.js";
 import type { Result } from "../../../shared/result.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
+  AddressOptions,
   ContextBinaryWriteResult,
   ContextCreateTrackedDocumentResult,
   ContextEnsureTrackedDocumentResult,
@@ -21,7 +22,13 @@ import type {
 } from "./context-port.js";
 
 export type ContextEnsureTrackedOptions = ContextWriteOptions & {
-  parsedFilename?: ParsedDocumentFilename;
+  /**
+   * How a new document's content arrived; decides its kind and name (`fileKindOf`). A program's
+   * address (`program`, `upload`) finds an existing file by its exact name only.
+   */
+  arrival?: FileArrival;
+  /** When true, merge by name only into an existing node of the same kind; otherwise create a twin. */
+  mergeSameKind?: boolean;
   /**
    * The folder node the path's folders mean, as the names the model was shown resolved them: the
    * document goes in it, standing or in Trash (where it brings the folder back), instead of in
@@ -39,10 +46,19 @@ export type CreatedDocument = {
   draftId?: import("@meridian/contracts").DraftId;
 };
 
-export type ContextEnsureTrackedPortOptions = Omit<
-  ContextEnsureTrackedOptions,
-  "recordCreate" | "parsedFilename"
-> & {
+/** A stored file's bytes landed: a new node, or new bytes on the node `documentId` named. */
+export type WrittenBinary = CreatedDocument & { op: "create" | "replace" };
+
+export type ContextWriteBinaryAdapterOptions = ContextWriteBinaryOptions & {
+  /** Keeps the write's receipt in the same transaction as its tree record. */
+  recordWrite?: (written: WrittenBinary & { path: string }) => Promise<void>;
+};
+
+export type ContextWriteBinaryPortOptions = ContextWriteBinaryOptions & {
+  recordWrite?: (written: WrittenBinary & { uri: string }) => Promise<void>;
+};
+
+export type ContextEnsureTrackedPortOptions = Omit<ContextEnsureTrackedOptions, "recordCreate"> & {
   recordCreate?: (created: CreatedDocument & { uri: string }) => Promise<void>;
 };
 
@@ -151,8 +167,14 @@ export interface ContextSchemeAdapter {
   readonly copy?: ContextCopyAdapter;
   readonly copySource?: Pick<ContextCopyAdapter, "snapshotSource">;
 
-  stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>>;
-  read(path: string): Promise<Result<AdapterContextReadResult | null, AdapterFault>>;
+  stat(
+    path: string,
+    options?: AddressOptions,
+  ): Promise<Result<AdapterFileRef | null, AdapterFault>>;
+  read(
+    path: string,
+    options?: AddressOptions,
+  ): Promise<Result<AdapterContextReadResult | null, AdapterFault>>;
   write(
     path: string,
     content: string,
@@ -170,11 +192,13 @@ export interface ContextSchemeAdapter {
   ): Promise<Result<Landed<ContextEnsureTrackedDocumentResult>, AdapterFault>>;
   writeBinary(
     path: string,
-    options: ContextWriteBinaryOptions,
+    options: ContextWriteBinaryAdapterOptions,
   ): Promise<Result<Landed<ContextBinaryWriteResult>, AdapterFault>>;
   list(
     path: string,
     options?: ContextListOptions,
   ): Promise<Result<AdapterFileEntry[], AdapterFault>>;
   grep(query: GrepQuery): Promise<Result<AdapterGrepResult, AdapterFault>>;
+  /** Every file in the source in one read, comment sidecars left out (sources with a tree). */
+  listFiles?(): Promise<Result<AdapterFileRef[], AdapterFault>>;
 }

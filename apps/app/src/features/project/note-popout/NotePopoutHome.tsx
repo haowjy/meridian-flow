@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { classifyTreeEntry } from "@meridian/contracts/address";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
@@ -63,7 +64,7 @@ export function NotePopoutHome({
   }, [visibleDocumentId]);
 
   const pagePlace = visibleDocumentId ? trees.find(visibleDocumentId) : null;
-  const pageName = pagePlace?.file.name ?? t`this page`;
+  const pageName = (pagePlace ? entryTitle(pagePlace.file) : null) ?? t`this page`;
   const isNormalDoc = Boolean(
     visibleDocumentId && pagePlace && classifyTreeEntry(pagePlace.file.path) === "normal",
   );
@@ -100,7 +101,7 @@ export function NotePopoutHome({
       if (onlyUnlinked && !entry.isUnlinked) return false;
       if (!trimmed) return true;
       return (
-        entry.file.name.toLowerCase().includes(trimmed) ||
+        entryTitle(entry.file).toLowerCase().includes(trimmed) ||
         entry.forLabel.toLowerCase().includes(trimmed) ||
         entry.folder.toLowerCase().includes(trimmed)
       );
@@ -149,7 +150,7 @@ export function NotePopoutHome({
     ) {
       createNoteForDoc({
         documentId: visibleDocumentId,
-        name: pagePlace.file.name,
+        title: entryTitle(pagePlace.file),
         path: pagePlace.file.path,
         uri: pagePlace.file.uri,
         scheme: pagePlace.source.scheme,
@@ -222,12 +223,14 @@ export function NotePopoutHome({
                         key={entry.file.documentId}
                         type="button"
                         data-all-notes-row={entry.file.documentId}
-                        onClick={() => openNoteViaAdapter(entry.file.documentId, entry.file.name)}
+                        onClick={() =>
+                          openNoteViaAdapter(entry.file.documentId, entryTitle(entry.file))
+                        }
                         className="focus-ring flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-fill"
                       >
                         <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                           <NoteIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-                          <span className="truncate">{entry.file.name}</span>
+                          <span className="truncate">{entryTitle(entry.file)}</span>
                         </span>
                         <span
                           className={cn(
@@ -316,11 +319,11 @@ export function NotePopoutHome({
               key={file.documentId}
               projectId={projectId}
               documentId={file.documentId}
-              title={file.name}
+              title={entryTitle(file)}
               subtitle={owningFolder || null}
               icon={NoteIcon}
-              ariaLabel={t`Open note ${file.name}`}
-              onClick={() => openNoteViaAdapter(file.documentId, file.name)}
+              ariaLabel={t`Open note ${entryTitle(file)}`}
+              onClick={() => openNoteViaAdapter(file.documentId, entryTitle(file))}
               dataKind="note"
             />
           ))}

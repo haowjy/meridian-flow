@@ -62,6 +62,7 @@ export type NodeHistory = {
   born: LabelSays & PlaceSays;
   label: ReadonlyArray<Holder<LabelSays>>;
   place: ReadonlyArray<Holder<PlaceSays>>;
+  content: ReadonlyArray<Holder<BlobRef>>;
   createdAt: number;
 };
 export type Change = {
@@ -103,6 +104,7 @@ type Working = {
   filetype?: string;
   provisional: boolean;
   blob?: BlobRef;
+  bornBlob?: BlobRef;
   createdBy: Actor;
   lastChangedBy: Actor;
   createdAt: number;
@@ -115,6 +117,7 @@ type Working = {
   root: string;
   label: Array<Holder<LabelSays>>;
   place: Array<Holder<PlaceSays>>;
+  content: Array<Holder<BlobRef>>;
 };
 
 type Lifted = {
@@ -230,7 +233,8 @@ export function startReplay(
     how: { index: number } | { ownOnly: boolean },
   ) => {
     const touch = "ownOnly" in how;
-    const reversible = record.type === "move" || record.type === "rename";
+    const reversible =
+      record.type === "move" || record.type === "rename" || record.type === "replace";
     const may = (entry: DeleteInForce) => !isFinal(entry) && (!touch || !how.ownOnly || entry.own);
     const again = record.undoes === undefined ? undefined : lifted.get(record.undoes);
     const took: Lifted = { entries: [], members: [] };
@@ -328,12 +332,14 @@ export function startReplay(
   const turned = (node: Working, flips: readonly Change[]) => {
     let place: ReadonlyArray<Holder<PlaceSays>> = node.place;
     let label: ReadonlyArray<Holder<LabelSays>> = node.label;
+    let content: ReadonlyArray<Holder<BlobRef>> = node.content;
     for (const each of flips)
       if (each.sets && each.node === node.id) {
         place = withTurned(place, each.sets.place, !each.inForce);
         label = withTurned(label, each.sets.label, !each.inForce);
+        content = withTurned(content, each.sets.content, !each.inForce);
       }
-    return { place, label };
+    return { place, label, content };
   };
   const take = (record: TreeRecord, index: number, sets?: Sets, flips = flipsOf(record)) => {
     const target = record.undoes === undefined ? undefined : families.get(record.undoes);
@@ -354,6 +360,7 @@ export function startReplay(
       const now = turned(node, flips);
       node.place = [...now.place];
       node.label = [...now.label];
+      node.content = [...now.content];
       settle(node);
     }
     if (flips.length > 0) {
@@ -382,10 +389,14 @@ export function startReplay(
     if (sets.label) {
       node.label.push(sets.label);
       const filetype = sets.label.says.filetype ?? node.filetype;
-      const name = shownName(node.kind, sets.label.says.name, filetype);
+      const name = shownName(node.kind, sets.label.says.name);
       if (name !== node.name) node.namedAt = index;
       node.name = name;
       if (filetype) node.filetype = filetype;
+    }
+    if (sets.content) {
+      node.content.push(sets.content);
+      node.blob = sets.content.says;
     }
     node.arrivedAt = Math.max(node.stoodAt, node.placedAt, node.namedAt);
   };
@@ -397,12 +408,11 @@ export function startReplay(
     node.name = label.name;
     if (label.filetype) node.filetype = label.filetype;
     else delete node.filetype;
+    const blob = node.content.at(-1)?.says ?? node.bornBlob;
+    if (blob) node.blob = blob;
+    else delete node.blob;
     node.placedAt = since(node, node.place, (says) => says.parent === node.parent);
-    node.namedAt = since(
-      node,
-      node.label,
-      (says) => shownName(node.kind, says.name, node.filetype) === node.name,
-    );
+    node.namedAt = since(node, node.label, (says) => shownName(node.kind, says.name) === node.name);
     node.arrivedAt = Math.max(node.stoodAt, node.placedAt, node.namedAt);
   };
   const turnsTo = (
@@ -459,12 +469,12 @@ export function startReplay(
       nodes.set(record.node, {
         id: record.node,
         kind: record.kind,
-        name: shownName(record.kind, record.name, record.filetype),
+        name: shownName(record.kind, record.name),
         parent: parentId,
         rank: record.rank,
         ...(record.filetype ? { filetype: record.filetype } : {}),
         provisional: record.provisional === true,
-        ...(record.blob ? { blob: record.blob } : {}),
+        ...(record.blob ? { blob: record.blob, bornBlob: record.blob } : {}),
         createdBy: record.actor,
         lastChangedBy: record.actor,
         createdAt: index,
@@ -482,6 +492,7 @@ export function startReplay(
         root: record.carries ?? record.id,
         label: [],
         place: [],
+        content: [],
       });
       take(record, index);
       return;
@@ -541,6 +552,21 @@ export function startReplay(
           set(node, sets, index);
         }
         if (readActor(record.actor).kind === "user") node.provisional = false;
+        node.lastChangedBy = record.actor;
+        return;
+      }
+      case "replace": {
+        if (record.undoes !== undefined) {
+          if (dry) return { parent: node.parent };
+          take(record, index, undefined, flipsOf(record));
+        } else {
+          if (node.kind !== "file" || !record.blob) return skip("type-not-editable");
+          if (dry) return { parent: node.parent };
+          lift(record, node, { ownOnly: record.draft !== null });
+          const sets: Sets = { content: holder(record, index, record.blob) };
+          take(record, index, sets);
+          set(node, sets, index);
+        }
         node.lastChangedBy = record.actor;
         return;
       }
@@ -652,6 +678,7 @@ export function startReplay(
               born: node.born,
               label: node.label,
               place: node.place,
+              content: node.content,
               createdAt: node.createdAt,
             }
           );
@@ -706,7 +733,11 @@ export function placeIn<Node extends { purged: boolean }>(
   return node && !node.purged ? node : undefined;
 }
 
-export type Sets = { label?: Holder<LabelSays>; place?: Holder<PlaceSays> };
+export type Sets = {
+  label?: Holder<LabelSays>;
+  place?: Holder<PlaceSays>;
+  content?: Holder<BlobRef>;
+};
 
 export function withTurned<Says>(
   stack: ReadonlyArray<Holder<Says>>,
@@ -727,7 +758,7 @@ export function labelOf(
 ): LabelSays {
   const filetype = label.findLast((each) => each.says.filetype)?.says.filetype ?? born.filetype;
   const name = label[label.length - 1]?.says.name ?? born.name;
-  return { name: shownName(kind, name, filetype), ...(filetype ? { filetype } : {}) };
+  return { name: shownName(kind, name), ...(filetype ? { filetype } : {}) };
 }
 
 function since<Says>(
@@ -937,6 +968,7 @@ function derive(
       born: node.born,
       label: node.label,
       place: node.place,
+      content: node.content,
       createdAt: node.createdAt,
     });
     out.set(node.id, {

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { UNFILED_ROOT } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { Check, X } from "lucide-react";
 import { type FocusEvent, useEffect, useMemo, useRef, useState } from "react";
 
@@ -10,7 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import { cn } from "@/lib/utils";
-import { entryNameStemEnd } from "./context-entry-name";
+import { entryNameSelectionEnd, entryNameStemEnd } from "./context-entry-name";
 import { areaOf, schemeLabel } from "./context-schemes";
 import {
   type AnnotatedFileSuggestion,
@@ -58,6 +59,9 @@ export function IdentityPlacementField({
     location.provisional &&
     location.scheme === "space" &&
     location.parentPath === `/${UNFILED_ROOT}`;
+  const targetEntry = file ?? document;
+  const leaf = entryTitle(targetEntry);
+  const initialSelectionEnd = useRef(entryNameSelectionEnd(targetEntry));
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: provisionalPlacement && document.kind !== "viewer" ? document.documentId : null,
@@ -71,7 +75,7 @@ export function IdentityPlacementField({
     folderPath: string;
     parentId?: string;
   } | null>(null);
-  const [value, setValue] = useState(() => (provisionalPlacement ? "" : location.leaf));
+  const [value, setValue] = useState(() => (provisionalPlacement ? "" : leaf));
   const [ghost, setGhost] = useState("");
   const [requestError, setRequestError] = useState<string | null>(null);
   const [commitReason, setCommitReason] = useState<string | null>(null);
@@ -80,7 +84,7 @@ export function IdentityPlacementField({
   useEffect(() => {
     const input = inputRef.current;
     input?.focus();
-    if (input?.value) input.setSelectionRange(0, entryNameStemEnd(input.value, file ?? undefined));
+    if (input?.value) input.setSelectionRange(0, initialSelectionEnd.current);
   }, []);
 
   useEffect(() => {
@@ -165,7 +169,7 @@ export function IdentityPlacementField({
   async function submit() {
     if (saving) return;
     setCommitReason(null);
-    const name = value.trim() || ghost || location.leaf;
+    const name = value.trim() || ghost || leaf;
     if (!name) {
       setCommitReason(t`Name is required`);
       return;
@@ -227,7 +231,7 @@ export function IdentityPlacementField({
               className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               aria-label={t`Document name and location`}
               value={value}
-              placeholder={ghost || location.leaf}
+              placeholder={ghost || leaf}
               spellCheck={false}
               disabled={saving}
               aria-invalid={Boolean(note)}
@@ -255,10 +259,10 @@ export function IdentityPlacementField({
                 if (
                   !value &&
                   (event.key === "Tab" || event.key === "ArrowRight") &&
-                  (ghost || location.leaf)
+                  (ghost || leaf)
                 ) {
                   event.preventDefault();
-                  const accepted = ghost || location.leaf;
+                  const accepted = ghost || leaf;
                   setValue(accepted);
                   window.requestAnimationFrame(() => {
                     inputRef.current?.focus();
@@ -354,7 +358,8 @@ function suggestionForSession(
 ): string {
   const suggestion = suggestedNameFromDocument(session.docs);
   if (!suggestion || !file) return suggestion;
-  const extension = file.name.slice(entryNameStemEnd(file.name, file));
+  const extension =
+    entryTitle(file) === file.name ? file.name.slice(entryNameStemEnd(file.name)) : "";
   return extension && !suggestion.endsWith(extension) ? `${suggestion}${extension}` : suggestion;
 }
 

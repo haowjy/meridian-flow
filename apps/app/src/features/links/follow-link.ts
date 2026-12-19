@@ -1,6 +1,6 @@
 import { draftItemKey, resolveStoredLinkAddress } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import type { Filetype, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import {
   type DocumentAnswer as DocumentEntry,
   goneLinkDocumentId,
@@ -20,6 +20,7 @@ export type LinkDocumentRef = {
   opener?: string;
   spacePath?: string;
   title?: string;
+  filetype?: Filetype;
   file?: { fileType: string; mimeType: string | null };
   crossSpace?: { alias: string; path: string } | { projectId: string; path: string };
   review?: {
@@ -27,6 +28,7 @@ export type LinkDocumentRef = {
     itemKey: string;
     contextLocation: { scheme: ProjectContextTreeScheme; path: string };
     documentName: string;
+    filetype?: Filetype;
   };
 };
 
@@ -143,9 +145,10 @@ export async function followProjectLink({
 function documentRef(found: DocumentEntry): LinkDocumentRef {
   const { document, draft } = found;
   if (!draft) {
-    const { documentId, path, title, file } = document;
+    const { documentId, path, title, filetype, file } = document;
     const meta = {
       ...(title ? { title } : {}),
+      ...(filetype ? { filetype } : {}),
       ...(file ? { file: { fileType: file.fileType, mimeType: file.mimeType } } : {}),
     };
     if (document.unmounted)
@@ -165,6 +168,7 @@ function documentRef(found: DocumentEntry): LinkDocumentRef {
         path: document.path.startsWith("/") ? document.path : `/${document.path}`,
       },
       documentName: document.title,
+      ...(document.filetype ? { filetype: document.filetype } : {}),
     },
   };
 }

@@ -12,7 +12,7 @@ const root = new URL("../__fixtures__/notes-folder/", import.meta.url).pathname;
 function candidate(
   path: string,
   aliases: string[] = [],
-  uri = `kb/vault/${path.replace(/\.(md|txt)$/i, "")}`,
+  uri = `kb/vault/${path.replace(/\.txt$/i, ".md")}`,
 ): ImportLinkCandidate {
   return {
     id: path,
@@ -45,7 +45,7 @@ const selected = paths.map((path) =>
       : path === "Characters/Lin Feng.md"
         ? ["Little Crane"]
         : [],
-    path === "Lore.md" ? "kb/vault/Lore/Lore" : undefined,
+    path === "Lore.md" ? "kb/vault/Lore/Lore.md" : undefined,
   ),
 );
 function convert(
@@ -80,11 +80,11 @@ describe("note conversion", () => {
     );
     expect(splitFrontmatter(converted.template).body.trimStart()).toMatch(/^# Chapter 1: The Gate/);
     expect(links(converted).map((link) => [link.label, link.href])).toEqual([
-      ["the protagonist", "kb/vault/Characters/Lin Feng"],
-      ["Cultivation Realms > Foundation", "kb/vault/Lore/Cultivation Realms#Foundation"],
-      ["Sects", "kb/vault/Lore/Sects"],
+      ["the protagonist", "kb/vault/Characters/Lin Feng.md"],
+      ["Cultivation Realms > Foundation", "kb/vault/Lore/Cultivation Realms.md#Foundation"],
+      ["Sects", "kb/vault/Lore/Sects.md"],
       ["map.png", "kb/vault/attachments/map.png"],
-      ["Cultivation Realms", "kb/vault/Lore/Cultivation Realms"],
+      ["Cultivation Realms", "kb/vault/Lore/Cultivation Realms.md"],
     ]);
     expect(links(converted).filter((link) => link.kind === "image")).toHaveLength(1);
     expect(converted.targets.size).toBe(5);
@@ -94,11 +94,11 @@ describe("note conversion", () => {
   it("converts relative Markdown destinations without losing labels, title or external links", () => {
     const result = convert(readFileSync(join(root, "Chapters/Ch 2.md"), "utf8"), selected[1]);
     expect(links(result).map((link) => [link.label, link.href])).toEqual([
-      ["Chapter 1 - The Gate", "kb/vault/Chapters/Chapter 1 - The Gate"],
-      ["the sect register", "kb/vault/Lore/Sects"],
-      ["a clan ledger", "kb/vault/Chapters/Sects and Clans"],
-      ["Chapter 1 - The Gate", "kb/vault/Chapters/Chapter 1 - The Gate"],
-      ["Lin", "kb/vault/Characters/Lin Feng"],
+      ["Chapter 1 - The Gate", "kb/vault/Chapters/Chapter 1 - The Gate.md"],
+      ["the sect register", "kb/vault/Lore/Sects.md"],
+      ["a clan ledger", "kb/vault/Chapters/Sects and Clans.md"],
+      ["Chapter 1 - The Gate", "kb/vault/Chapters/Chapter 1 - The Gate.md"],
+      ["Lin", "kb/vault/Characters/Lin Feng.md"],
     ]);
     expect(result.template).toContain("\n\n[Chapter 1 - The Gate]");
     const titled = convert(
@@ -109,14 +109,14 @@ describe("note conversion", () => {
       /^\[\*\*Lin\*\*\]\(mfimport-0-z "title"\) \[web\]\(https:\/\/example.com\)$/,
     );
     expect(links(titled).map((link) => link.href)).toEqual([
-      "kb/vault/Characters/Lin Feng",
+      "kb/vault/Characters/Lin Feng.md",
       "https://example.com",
     ]);
   });
   it("handles destinations with balanced parentheses, encoded names and titles", () => {
     const pool = [candidate("Chapters/Chapter (2).md"), selected[0]];
     const result = convert('[next](Chapter%20(2).md "kept")', selected[0], pool);
-    expect(links(result).map((link) => link.href)).toEqual(["kb/vault/Chapters/Chapter (2)"]);
+    expect(links(result).map((link) => link.href)).toEqual(["kb/vault/Chapters/Chapter (2).md"]);
     expect(result.template).toContain('"kept"');
   });
   it("leaves code and comments untouched; converts table links without destroying the table", () => {
@@ -142,8 +142,8 @@ describe("note conversion", () => {
       links(result)
         .slice(0, 2)
         .map((link) => link.href),
-    ).toEqual(["kb/vault/Lore/Magic System", "kb/vault/Lore/magic system"]);
-    expect(links(result).at(-1)?.href).toBe("kb/vault/Chapter 9");
+    ).toEqual(["kb/vault/Lore/Magic System.md", "kb/vault/Lore/magic system.md"]);
+    expect(links(result).at(-1)?.href).toBe("kb/vault/Chapter 9.md");
     const pool = [
       candidate("A/Budget.md"),
       candidate("B/Budget.md"),
@@ -158,14 +158,17 @@ describe("note conversion", () => {
     );
   });
   it("selection wins; project fallback shares paste's path-qualified ranking and honors existing aliases", () => {
-    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript/Ch" };
+    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript/Ch.md" };
     const existing = [
-      candidate("Lore/Sects.md", [], "kb/Lore/Sects"),
-      candidate("Archive/Lore/Sects.md", [], "manuscript/Archive/Lore/Sects"),
-      candidate("World.md", ["World Bible"], "kb/Lore/World"),
+      candidate("Lore/Sects.md", [], "kb/Lore/Sects.md"),
+      candidate("Archive/Lore/Sects.md", [], "manuscript/Archive/Lore/Sects.md"),
+      candidate("World.md", ["World Bible"], "kb/Lore/World.md"),
     ];
     const result = convert("[[Lore/Sects]] [[World Bible]]", source, [source], existing);
-    expect(links(result).map((link) => link.href)).toEqual(["kb/Lore/Sects", "kb/Lore/World"]);
+    expect(links(result).map((link) => link.href)).toEqual([
+      "kb/Lore/Sects.md",
+      "kb/Lore/World.md",
+    ]);
     const own = candidate("Sects.md");
     own.rootId = null;
     expect(convert("[[Sects]]", source, [source, own], existing).targets.get(0)).toBe(own.id);
@@ -194,10 +197,10 @@ describe("note conversion", () => {
     expect([...manual.targets]).toEqual([[1, "Lore/Sects.md"]]);
   });
   it("ranks a path-segment match over a longer name that merely ends with it", () => {
-    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript/Ch" };
+    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript/Ch.md" };
     const existing = [
-      candidate("Sects.md", [], "kb/Sects"),
-      candidate("FootSects.md", [], "kb/FootSects"),
+      candidate("Sects.md", [], "kb/Sects.md"),
+      candidate("FootSects.md", [], "kb/FootSects.md"),
     ];
     const result = convert("[[Sects]]", source, [source], existing);
     expect(result.targets.get(0)).toBe("Sects.md");

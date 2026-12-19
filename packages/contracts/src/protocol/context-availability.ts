@@ -71,14 +71,6 @@ const fileClassification = z.union([
     fileType: z.enum(["docx", "image", "pdf", "binary"]),
     mimeType: z.string().nullable(),
   }),
-  z.object({
-    extension: z.string(),
-    editable: z.literal(false),
-    disposition: z.literal("custom"),
-    fileType: z.enum(["docx", "image", "pdf", "binary"]),
-    mimeType: z.string().nullable(),
-    filetype: filetypeSchema,
-  }),
 ]);
 const fileEntry = z
   .object({

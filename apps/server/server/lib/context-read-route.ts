@@ -1,4 +1,4 @@
-import type { DocumentId, ProjectId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ProjectId } from "@meridian/contracts";
 import { isReservedCommentPath } from "@meridian/contracts/address";
 import type { ContextReadResponse } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
@@ -13,7 +13,7 @@ import {
   type ObjectStorePort,
   objectStoreKeyFromStorageUrl,
 } from "../domains/storage/index.js";
-import { LIVE_TREE, type TreeReader } from "../domains/tree/tree-view.js";
+import { LIVE_TREE, type TreeReader, type TreeView } from "../domains/tree/tree-view.js";
 import type { AppServices } from "./app.js";
 import { documentTarget, requireFileGrant } from "./file-access-http.js";
 
@@ -31,13 +31,15 @@ export interface ContextReadRouteDeps {
 
 export async function handleContextReadRequest(
   deps: ContextReadRouteDeps,
-  input: { projectId: string; userId: string; documentId: string },
+  input: { projectId: string; userId: string; documentId: string; draftId?: DraftId },
 ): Promise<ContextReadResponse> {
   await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
+  const view: TreeView = input.draftId ? { kind: "draft", draftId: input.draftId } : LIVE_TREE;
   const { documents } = await deps.availability.placed(
     {
       projectId: input.projectId as ProjectId,
       documentIds: [input.documentId],
+      view,
     },
     { userId: input.userId },
   );
@@ -45,13 +47,20 @@ export async function handleContextReadRequest(
   if (!placed || isReservedCommentPath(placed.entry.path.join("/")))
     throw createError({ statusCode: 404, message: "Document not found" });
   const documentId = placed.entry.entryId;
-  await requireFileGrant(deps.fileAccess, input.userId, documentTarget(documentId), "read");
+  await requireFileGrant(
+    deps.fileAccess,
+    input.userId,
+    input.draftId
+      ? { kind: "draft", documentId: documentId as DocumentId, draftId: input.draftId }
+      : documentTarget(documentId),
+    "read",
+  );
   const ref = await (async () => {
     if (placed.authority.kind === "chat") {
       const row = await deps.chatUploads.byDocumentId(documentId);
       return row ? fileRefOfChatUpload(row) : null;
     }
-    const found = await deps.liveDocuments.findById(LIVE_TREE, documentId as DocumentId);
+    const found = await deps.liveDocuments.findById(view, documentId as DocumentId);
     return found.kind === "found" ? fileRefOfVisible(found.document) : null;
   })();
   if (!ref) throw createError({ statusCode: 404, message: "Document not found" });

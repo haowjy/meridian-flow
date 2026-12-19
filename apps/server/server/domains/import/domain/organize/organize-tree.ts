@@ -1,6 +1,11 @@
 import type { ImportArea } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { entrySegment, renderFilename, sourcePathOf } from "@meridian/contracts/protocol";
+import {
+  entrySegment,
+  proseName,
+  renderFilename,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import { shownName, suffixesInArrival } from "@meridian/project-tree";
 import type { ImportEntry, ImportRecord } from "../../ports/import-repository.js";
 import type { ImportPlacement } from "../placement.js";
@@ -139,9 +144,15 @@ export async function buildOrganizedTree(input: {
     }
     const siblings = arrivals.get(parentKey(node.area, node.parentId));
     if (!siblings) throw new Error(`Import tree has no sibling group for ${node.id}`);
-    node.filename = renderFilename(node.name, node.kind === "folder" ? "" : node.extension);
+    // A converted chapter (DOCX, EPUB, `.txt`) is Markdown now, and its name says so.
+    node.filename =
+      node.kind === "folder"
+        ? node.name
+        : node.kind === "note"
+          ? proseName(renderFilename(node.name, node.extension))
+          : renderFilename(node.name, node.extension);
     const kind = node.kind === "folder" ? "folder" : node.kind === "binary" ? "file" : "document";
-    siblings.push({ id: node.id, name: shownName(kind, node.filename, node.filetype) });
+    siblings.push({ id: node.id, name: shownName(kind, node.filename) });
   }
   const suffixes = new Map(
     [...arrivals.values()].flatMap((siblings) => [...suffixesInArrival(siblings)]),

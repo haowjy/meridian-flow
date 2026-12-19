@@ -114,7 +114,7 @@ export const treeEditReceipts = pgTable(
     toolCallId: text("tool_call_id"),
     nodeId: uuid("node_id").notNull(),
     records: jsonb("records").$type<{ record: string; node: string }[]>().notNull(),
-    op: text("op").$type<"create" | "move" | "delete" | "restore">().notNull(),
+    op: text("op").$type<"create" | "move" | "delete" | "restore" | "replace">().notNull(),
     kind: text("kind").$type<"write" | "undo" | "redo">().notNull().default("write"),
     reverses: uuid("reverses"),
     draftId: text("draft_id").$type<DraftId>(),
@@ -126,7 +126,10 @@ export const treeEditReceipts = pgTable(
     index("tree_edit_receipts_turn_idx").on(t.turnId).where(sql`${t.turnId} IS NOT NULL`),
     index("tree_edit_receipts_command_idx").on(t.commandId).where(sql`${t.commandId} IS NOT NULL`),
     index("tree_edit_receipts_reverses_idx").on(t.reverses).where(sql`${t.reverses} IS NOT NULL`),
-    check("tree_edit_receipts_op_valid", sql`${t.op} IN ('create','move','delete','restore')`),
+    check(
+      "tree_edit_receipts_op_valid",
+      sql`${t.op} IN ('create','move','delete','restore','replace')`,
+    ),
     check("tree_edit_receipts_kind_valid", sql`${t.kind} IN ('write','undo','redo')`),
     check(
       "tree_edit_receipts_reverses_valid",

@@ -1,4 +1,4 @@
-import type { ThreadId, TurnId, UserId } from "@meridian/contracts";
+import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import type { BashResult } from "@meridian/contracts/threads";
 import type { ExecChunk, Sandbox } from "@meridian-flow/runtime/sandbox";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +137,7 @@ describe("SandboxTaskManager", () => {
     const { lease, release } = createFakeLease(exec.sandbox);
     const startPromise = manager.start({
       writerId: WRITER_A,
+      projectId: "project-1" as ProjectId,
       threadId: THREAD_1,
       turnId: TURN_1,
       toolCallId: "tc-1",
@@ -187,6 +188,7 @@ describe("SandboxTaskManager", () => {
 
     const startPromise = manager.start({
       writerId: WRITER_A,
+      projectId: "project-1" as ProjectId,
       threadId: THREAD_1,
       turnId: TURN_1,
       toolCallId: "tc-slow",
@@ -252,6 +254,7 @@ describe("SandboxTaskManager", () => {
     const { lease, release } = createFakeLease(exec.sandbox);
     const started = await manager.start({
       writerId: WRITER_A,
+      projectId: "project-1" as ProjectId,
       threadId: THREAD_1,
       turnId: TURN_1,
       toolCallId: "tc-server",
@@ -297,6 +300,7 @@ describe("SandboxTaskManager", () => {
     const { lease, release } = createFakeLease(exec.sandbox);
     const started = await manager.start({
       writerId: WRITER_A,
+      projectId: "project-1" as ProjectId,
       threadId: THREAD_1,
       turnId: TURN_1,
       toolCallId: "tc-stop",
@@ -352,6 +356,7 @@ describe("SandboxTaskManager", () => {
     const { lease: lease2 } = createFakeLease(exec2.sandbox);
     const started1 = await manager.start({
       writerId: WRITER_A,
+      projectId: "project-1" as ProjectId,
       threadId: THREAD_1,
       turnId: TURN_1,
       toolCallId: "tc-checkin-1",
@@ -363,6 +368,7 @@ describe("SandboxTaskManager", () => {
     });
     const started2 = await manager.start({
       writerId: WRITER_A,
+      projectId: "project-1" as ProjectId,
       threadId: THREAD_1,
       turnId: TURN_1,
       toolCallId: "tc-checkin-2",

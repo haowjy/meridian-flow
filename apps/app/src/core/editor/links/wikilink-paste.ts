@@ -5,12 +5,12 @@ import {
   mintAheadRef,
   storedHref,
 } from "@meridian/contracts";
+import { shownTitle } from "@meridian/contracts/protocol";
 import {
   type Located,
   locate,
   rankWikilinkMatches,
   scanWikilinks,
-  storedName,
   type WikilinkSyntaxFinding,
   type WikilinkTarget,
   wantedPath,
@@ -53,7 +53,7 @@ function pastedWikilinks(text: string): PastedWikilink[] {
             : finding.heading !== null
               ? `#${finding.heading}`
               : "",
-        label: finding.label || storedName(name),
+        label: finding.label || shownTitle(name, "unknown"),
       },
     ];
   });

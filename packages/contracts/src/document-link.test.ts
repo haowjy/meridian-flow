@@ -217,16 +217,16 @@ it("resolves and spells stored links by rule", () => {
       ref: `ahead:${U.open}`,
       href: "/manuscript/book/ch12#top",
       kind: "ahead",
-      spelled: "ch12#top",
-      address: "manuscript/book/ch12",
+      spelled: "ch12.md#top",
+      address: "manuscript/book/ch12.md",
     },
     {
       name: "unsettled ahead ref does not reveal an unreadable occupant",
       ref: `ahead:${U.open}`,
       href: "/manuscript/book/secret",
       kind: "ahead",
-      spelled: "secret",
-      address: "manuscript/book/secret",
+      spelled: "secret.md",
+      address: "manuscript/book/secret.md",
     },
     {
       name: "unsettled ahead ref at an unloaded address is unknown",
@@ -347,17 +347,17 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     expect.soft(classifyWrittenSource(src, holderUri), `source ${src}`).toEqual(expected);
 
   const minted: [string, "link" | "source", string | null][] = [
-    ["manuscript/book/ch12", "link", "manuscript/book/ch12"],
-    ["manuscript/book/ch12.mdx", "link", "manuscript/book/ch12"],
-    ["manuscript/book/.hidden", "link", "manuscript/book/.hidden"],
-    ["manuscript/book/chapter.", "link", "manuscript/book/chapter."],
+    ["manuscript/book/ch12", "link", "manuscript/book/ch12.md"],
+    ["manuscript/book/ch12.mdx", "link", "manuscript/book/ch12.mdx"],
+    ["manuscript/book/.hidden", "link", "manuscript/book/.hidden.md"],
+    ["manuscript/book/Ch.1", "link", "manuscript/book/Ch.1.md"],
     ["manuscript/book/....", "link", null],
     ["manuscript/assets/gate.", "source", null],
     ["manuscript/assets/.png", "source", null],
     ["manuscript/assets/gate", "source", null],
     ["manuscript/assets/gate.png", "source", "manuscript/assets/gate.png"],
-    ["manuscript/book/ch12.md", "link", "manuscript/book/ch12"],
-    ["manuscript/book/notes.txt", "link", "manuscript/book/notes"],
+    ["manuscript/book/ch12.md", "link", "manuscript/book/ch12.md"],
+    ["manuscript/book/notes.txt", "link", "manuscript/book/notes.txt"],
     ["manuscript/book/outline.json", "link", "manuscript/book/outline.json"],
   ];
   for (const [uri, kind, expected] of minted) {
@@ -397,44 +397,44 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     {
       written: "next%23part.md",
       kind: "link",
-      address: "manuscript/book/next#part",
-      stored: "/manuscript/book/next%23part",
-      spelled: "next%23part",
+      address: "manuscript/book/next#part.md",
+      stored: "/manuscript/book/next%23part.md",
+      spelled: "next%23part.md",
     },
     {
       written: "100%25.md",
       kind: "link",
-      address: "manuscript/book/100%",
-      stored: "/manuscript/book/100%25",
-      spelled: "100%25",
+      address: "manuscript/book/100%.md",
+      stored: "/manuscript/book/100%25.md",
+      spelled: "100%25.md",
     },
     {
       written: "literal%2520.md",
       kind: "link",
-      address: "manuscript/book/literal%20",
-      stored: "/manuscript/book/literal%2520",
-      spelled: "literal%2520",
+      address: "manuscript/book/literal%20.md",
+      stored: "/manuscript/book/literal%2520.md",
+      spelled: "literal%2520.md",
     },
     {
       written: "next%3Fpart.md",
       kind: "link",
-      address: "manuscript/book/next?part",
-      stored: "/manuscript/book/next%3Fpart",
-      spelled: "next%3Fpart",
+      address: "manuscript/book/next?part.md",
+      stored: "/manuscript/book/next%3Fpart.md",
+      spelled: "next%3Fpart.md",
     },
     {
       written: "next.md?q=a#part",
       kind: "link",
-      address: "manuscript/book/next",
-      stored: "/manuscript/book/next?q=a#part",
-      spelled: "next?q=a#part",
+      address: "manuscript/book/next.md",
+      stored: "/manuscript/book/next.md?q=a#part",
+      spelled: "next.md?q=a#part",
     },
     {
       written: "100%25%23two?v=1#top",
       kind: "link",
-      address: "manuscript/book/100%#two",
-      stored: "/manuscript/book/100%25%23two?v=1#top",
-      spelled: "100%25%23two?v=1#top",
+      address: "manuscript/book/100%#two.md",
+      stored: "/manuscript/book/100%25%23two.md?v=1#top",
+      spelled: "100%25%23two.md?v=1#top",
     },
     {
       written: "assets/map%23one.png",
@@ -521,20 +521,20 @@ it("spells lineage links through their holder, without a chat-only spelling chan
     );
 });
 
-it("canonicalizes historical ahead basenames without changing folders, suffixes or identity", () => {
-  const link = { ref: `ahead:${U.open}`, href: "/manuscript/book.md/Chapter 15.md?view=1#scene" };
+it("spells a historical extensionless ahead link at the chapter it creates, without changing folders, suffixes or identity", () => {
+  const link = { ref: `ahead:${U.open}`, href: "/manuscript/book.md/Chapter 15?view=1#scene" };
   const resolution = resolveStoredLink(link, resolveStoredLinkAddress(link, holder.uri), catalog);
   expect(resolution).toEqual({
     kind: "ahead",
-    uri: "manuscript/book.md/Chapter 15",
+    uri: "manuscript/book.md/Chapter 15.md",
     suffix: "?view=1#scene",
   });
   expect(spellStoredLink(link, holder, resolution)).toEqual({
-    href: "../book.md/Chapter 15?view=1#scene",
-    address: "manuscript/book.md/Chapter 15",
+    href: "../book.md/Chapter 15.md?view=1#scene",
+    address: "manuscript/book.md/Chapter 15.md",
   });
   expect(link).toEqual({
     ref: `ahead:${U.open}`,
-    href: "/manuscript/book.md/Chapter 15.md?view=1#scene",
+    href: "/manuscript/book.md/Chapter 15?view=1#scene",
   });
 });

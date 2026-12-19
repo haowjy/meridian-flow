@@ -1,9 +1,5 @@
 import { t } from "@lingui/core/macro";
-import {
-  type NamedRow,
-  type ProjectContextTreeScheme,
-  storedFilename,
-} from "@meridian/contracts/protocol";
+import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import {
   type ContextRouteRequest,
   contextRouteRequest,
@@ -13,6 +9,7 @@ import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/clien
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import type { OpenContextOptions } from "../routing/ProjectNavigationContext";
+import { type NamedEntry, storedDocumentName } from "./context-entry-name";
 import { useEntryActions } from "./entry-drag/entry-actions";
 import { sameTreeList } from "./entry-drag/move-plan";
 import { type DesiredIdentity, identityDestination, tabLocation } from "./identity-location";
@@ -59,13 +56,12 @@ export function deriveIdentityCommitPlan(
   tab: OpenDocument,
   target: DesiredIdentity,
   editorWorkId: string | null,
-  row?: NamedRow,
+  row?: NamedEntry,
 ): IdentityCommitPlan {
   const location = tabLocation(tab);
-  const stored = storedFilename(target.name, row);
   const desired = {
     destination: identityDestination(location, editorWorkId, target.destination),
-    name: stored.ok ? stored.name : target.name.trim(),
+    name: storedDocumentName(target.name, row),
   };
 
   const current = identityDestination(location, editorWorkId);
@@ -122,14 +118,9 @@ export function useIdentityCommit({
 
       const moved = parentId !== file.parentId;
       if (moved) actions.move(file.entryId, parentId);
-      const stored = storedFilename(plan.desired.name, file);
       const renamed =
         plan.desired.name !== file.name || file.provisionalName
-          ? actions.rename(
-              file.entryId,
-              plan.desired.name,
-              (stored.ok ? stored.filename.filetype : null) ?? undefined,
-            )
+          ? actions.rename(file.entryId, plan.desired.name)
           : { name: file.name };
       const path = actions.pathOf(file.entryId);
       if (!path) throw new Error("Document is not in the list");

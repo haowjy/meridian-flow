@@ -1,5 +1,9 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { type ProjectContextTreeScheme, readSegment } from "@meridian/contracts/protocol";
+import {
+  entryTitle,
+  type ProjectContextTreeScheme,
+  readSegment,
+} from "@meridian/contracts/protocol";
 import type { TreeEntry, TreeView } from "@/core/project-tree/tree-view";
 
 export type FileSuggestionKind = "file" | "dir";
@@ -9,6 +13,7 @@ export type FileSuggestion = {
   scheme: ProjectContextTreeScheme;
   path: string;
   name: string;
+  filetype?: string;
   suffix?: string;
   kind: FileSuggestionKind;
   parents: readonly string[];
@@ -44,6 +49,7 @@ export function fileSuggestion(scheme: ProjectContextTreeScheme, entry: TreeEntr
     scheme,
     path: entry.path,
     name: entry.name,
+    ...(entry.kind === "file" && entry.editable ? { filetype: entry.filetype } : {}),
     ...(entry.suffix ? { suffix: entry.suffix } : {}),
     kind: entry.kind,
     parents: folderNames(entry.path),
@@ -79,7 +85,7 @@ export function matchFileSuggestions(
 ): FileSuggestion[] {
   const trimmed = query.trim();
   const pathQuery = trimmed.toLocaleLowerCase();
-  const nameQuery = trimmed ? normalEntryName("folder", trimmed).toLocaleLowerCase() : "";
+  const nameQuery = trimmed ? normalEntryName(trimmed).toLocaleLowerCase() : "";
   return entries
     .map((entry, order) => ({ entry, order, rank: matchRank(entry, nameQuery, pathQuery) }))
     .filter((match) => match.rank !== null)
@@ -93,12 +99,14 @@ export function matchFileSuggestions(
 }
 
 function matchRank(entry: FileSuggestion, nameQuery: string, pathQuery: string): number | null {
-  const name = entry.name.toLocaleLowerCase();
+  const title = entryTitle(entry);
+  const name = title.toLocaleLowerCase();
   const at = (index: number) =>
     name.startsWith(nameQuery, index) || name.startsWith(pathQuery, index);
   if (at(0)) return 0;
   if (nameBoundaryIndexes(name).some(at)) return 1;
-  return entry.path.toLocaleLowerCase().includes(pathQuery) ? 2 : null;
+  const shownPath = [...entry.parents, title].join("/").toLocaleLowerCase();
+  return shownPath.includes(pathQuery) ? 2 : null;
 }
 
 function nameBoundaryIndexes(name: string): number[] {

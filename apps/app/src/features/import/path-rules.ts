@@ -6,7 +6,7 @@ export function normalizeName(name: string): string {
 
 export function isImportableName(name: string): boolean {
   const nfc = normalizeName(name);
-  return name.length > 0 && normalEntryName("folder", nfc) === nfc;
+  return name.length > 0 && normalEntryName(nfc) === nfc;
 }
 
 export function isImportablePath(path: string): boolean {

@@ -14,7 +14,7 @@ import type {
   SetCommentStatusInput,
   WritingCommentResult,
 } from "@meridian/contracts/comments";
-import type { DocumentRoom } from "@meridian/contracts/protocol";
+import { type DocumentRoom, proseName, shownTitle } from "@meridian/contracts/protocol";
 import type { DocumentId, TurnId } from "@meridian/contracts/runtime";
 import type { WritingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
@@ -243,9 +243,9 @@ export function createComments(deps: {
             );
             const projection = writer.view(view);
             const slugs = childrenOf(projection, folderId).map((node) =>
-              node.name.replace(/\.md$/, ""),
+              shownTitle(node.name, true),
             );
-            const name = generateCommentSlug(input.body, slugs);
+            const name = proseName(generateCommentSlug(input.body, slugs));
             const record = writer.create(view, input.userId, {
               parent: folderId,
               kind: "document",
@@ -526,12 +526,13 @@ export function createComments(deps: {
                 );
                 const projection = writer.view(LIVE);
                 const slugs = childrenOf(projection, folderId).map((node) =>
-                  node.name.replace(/\.md$/, ""),
+                  shownTitle(node.name, true),
                 );
                 for (const thread of toCreate) {
                   if (projection.nodes.has(thread.commentId)) continue;
-                  const name = generateCommentSlug(thread.root.body, slugs);
-                  slugs.push(name.replace(/\.md$/, ""));
+                  const slug = generateCommentSlug(thread.root.body, slugs);
+                  slugs.push(slug);
+                  const name = proseName(slug);
                   writer.create(LIVE, input.userId, {
                     node: thread.commentId,
                     parent: folderId,

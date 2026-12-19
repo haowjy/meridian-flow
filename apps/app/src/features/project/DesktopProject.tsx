@@ -1,4 +1,6 @@
 import { t } from "@lingui/core/macro";
+import { addressTitle } from "@meridian/contracts";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { FileQuestion, Trash2 } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -26,7 +28,6 @@ import {
   useDesktopPanels,
   useProjectSurfacePrefsActions,
 } from "./layout";
-import { pathLeafName } from "./mobile/context-location";
 import { NotePopoutHost } from "./note-popout/NotePopoutHost";
 import { NotePopoutProvider } from "./note-popout/note-popout-context";
 import type { ReviewScopedProjectProps } from "./ProjectView";
@@ -117,7 +118,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const trashNavigation = useTrashNavigation();
   const trashedId = trashNavigation.shown;
   const trashed = useDocumentStanding(projectId, trashedId ?? null);
-  const trashedName = trashed.kind === "in-trash" ? trashed.node.name : undefined;
+  const trashedName = trashed.kind === "in-trash" ? entryTitle(trashed.node) : undefined;
   const mainTab = !mainChat && !masked && props.contextLive ? main.document.document : null;
 
   const shown = useShownDocuments(projectId);
@@ -307,7 +308,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                 ) : main.document.requested && mask.issue && mask.issue !== "loading" ? (
                   <UntabbedChip
                     icon={FileQuestion}
-                    name={main.document.path ? pathLeafName(main.document.path) : t`Unavailable`}
+                    name={addressTitle(main.document.path) ?? t`Unavailable`}
                     onClose={tabCommands.closeMain}
                   />
                 ) : undefined

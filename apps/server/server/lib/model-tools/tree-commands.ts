@@ -74,6 +74,8 @@ export async function runTreeToolCommand(
   ctx: ToolHandlerContext,
   key: ModelEditKey,
   settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
+  /** `exact`: a program's `rm`/`mv`, whose paths name stored names only. */
+  options: { exact?: boolean } = {},
 ): Promise<unknown> {
   const command = commandOf(input);
   const paths = command.command === "move" ? [...command.from, command.path] : [command.path];
@@ -116,7 +118,7 @@ export async function runTreeToolCommand(
       ? groups.values()
       : [{ landing: command.path, from: [] }]) {
       const scoped = command.command === "move" ? { ...command, from } : command;
-      const plan = await prepareTreeWrite(deps, call, input, ctx, scoped, landing);
+      const plan = await prepareTreeWrite(deps, call, input, ctx, scoped, landing, options);
       if ("refused" in plan) return plan.refused;
       plans.push(plan);
     }
@@ -128,7 +130,7 @@ export async function runTreeToolCommand(
         if (outcomes.length === 1)
           return "refused" in first
             ? first.refused
-            : answerOf(input.command, first.payload, first.delta);
+            : answerOf(input.command, first.payload, first.delta, first.nodeId);
         const done = outcomes.filter((result) => "payload" in result);
         if (!done.length && "refused" in first) return first.refused;
         const trees = done.flatMap(({ payload }) => (payload.tree ? [payload.tree] : []));
@@ -185,6 +187,7 @@ async function prepareTreeWrite(
   ctx: ToolHandlerContext,
   command: TreeCommand,
   landingPath: string,
+  options: { exact?: boolean },
 ): Promise<TreePlan | { refused: unknown }> {
   const placeOf = (path: string) => {
     const at = areaOfPath(path);
@@ -297,7 +300,7 @@ async function prepareTreeWrite(
         origin,
         drafted,
         make: (scope) => {
-          const result = runTreeCommand(scope, treePlaces, shown, local);
+          const result = runTreeCommand(scope, treePlaces, shown, local, options);
           return { result, refused: !result.ok };
         },
         afterWrite: async (result, scope) => {
@@ -395,7 +398,11 @@ async function prepareTreeWrite(
         ...(result.concurrent.length > 0 ? { concurrent: result.concurrent } : {}),
       },
     };
-    return { payload, delta: result.delta };
+    return {
+      payload,
+      delta: result.delta,
+      ...(command.command === "move" && command.many ? {} : { nodeId: result.subject }),
+    };
   };
 
   if (!across) return { run: withinList };
@@ -406,6 +413,7 @@ async function prepareTreeWrite(
     { ...across, from: leaving },
     (path) => copyViews.get(located.get(path)?.key ?? ""),
     destination,
+    options,
   );
   if ("refused" in copies) return copies;
   return {
@@ -413,7 +421,7 @@ async function prepareTreeWrite(
     async run() {
       const stayed = staying.length > 0 ? await withinList() : undefined;
       const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
-        recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft"),
+        recordCopies(deps, call, ctx, port, copies, destination?.kind === "draft", options),
       );
       if (!copiedRun.ok)
         return refused(
@@ -444,6 +452,7 @@ async function prepareTreeWrite(
           notMoved,
         };
       const handle = copied.handle ?? kept?.payload.write?.id;
+      const nodeId = !across.many ? (copied.nodeId ?? kept?.nodeId) : undefined;
       return {
         payload: {
           ...(kept?.payload ?? {}),
@@ -461,6 +470,7 @@ async function prepareTreeWrite(
           whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
           names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
         },
+        ...(nodeId ? { nodeId } : {}),
       };
     },
   };
@@ -470,7 +480,7 @@ type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
 
 type InList =
   | { refused: unknown; notMoved: string[] }
-  | { payload: Payload; delta: ShownDelta | undefined };
+  | { payload: Payload; delta: ShownDelta | undefined; nodeId?: string };
 
 const refused = (answer: {
   output: { message?: string };
@@ -483,10 +493,11 @@ function answerOf(
   command: TreeToolInput["command"],
   payload: Payload,
   delta: ShownDelta | undefined,
+  nodeId?: string,
 ) {
   return {
     output: modelResult({ command, status: "success", payload }),
-    metadata: { treeWrite: true },
+    metadata: { treeWrite: true, ...(nodeId ? { nodeId } : {}) },
     evidence: { shown: [], ...namesEvidence(delta) },
   };
 }

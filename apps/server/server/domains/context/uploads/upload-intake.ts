@@ -12,6 +12,7 @@ import type {
 import {
   ASSETS_FOLDER,
   classifyFiletype,
+  documentFileTypeFor,
   entrySegment,
   idHex,
   MAX_UPLOAD_BYTES,
@@ -29,7 +30,6 @@ import {
   type DocxComment,
   type ExtractedImage,
   ingestStoredObject,
-  intakeFilename,
   normalizeFilename,
   normalizeMime,
   saveImagePreview,
@@ -226,20 +226,6 @@ const resultOf = (
   };
 };
 
-function uploadName(
-  upload: Pick<UploadReservation, "filename" | "mimeType">,
-  fileType: Filetype,
-  keptAsFile: boolean,
-) {
-  const { filename, mimeType } = upload;
-  const named = keptAsFile
-    ? { ok: true as const, value: { ...splitExtension(filename), filetype: "binary" as const } }
-    : intakeFilename(filename, fileType, mimeType);
-  return named.ok && classifyFiletype(fileType).kind !== "tracked" && named.value.extension === ""
-    ? { ok: true as const, value: { ...named.value, ...splitExtension(named.value.name) } }
-    : named;
-}
-
 function statusOf(reservation: UploadReservation | null, now: Date): UploadIntakeStatus {
   if (!reservation) return { state: "missing" };
   if (reservation.state === "finalized") {
@@ -293,9 +279,8 @@ export function createUploadIntake(deps: {
       if ((owner.kind === "source") !== Boolean(source))
         throw new Error("A source upload needs its destination, and a chat upload has none");
       const mimeType = normalizeMime(raw.mimeType);
-      const { fileType } = await classifyUpload({ filename, mimeType, bytes: new Uint8Array() });
-      const named = uploadName({ filename, mimeType }, fileType, false);
-      if (!named.ok) return invalidFilename;
+      const classified = await classifyUpload({ filename, mimeType });
+      if (classified.invalidName) return invalidFilename;
       const reserved = await deps.repository.reserve({
         intakeId: raw.intakeId,
         actorUserId: raw.actorUserId,
@@ -309,7 +294,7 @@ export function createUploadIntake(deps: {
         return { ok: false, error: { code: "owner_unavailable" } };
       const { reservation } = reserved;
       const { documentId } = reservation;
-      const name = renderFilename(named.value.name, named.value.extension);
+      const name = renderFilename(classified.name, classified.extension);
       switch (reservation.state) {
         case "finalized": {
           const placed = placedOf(claimedOf(reservation));
@@ -397,21 +382,26 @@ export function createUploadIntake(deps: {
       }
 
       const {
+        name: parsedName,
+        extension: parsedExtension,
+        invalidName,
         fileType,
         mimeType,
         sizeBytes,
         storageUrl,
-        keptAsFile,
         text,
         hasPreview,
         imageDimensions,
         previewDimensions,
       } = ingested.value;
-      const parsed = uploadName({ filename: current.filename, mimeType }, fileType, keptAsFile);
-      if (!parsed.ok) {
+      if (invalidName) {
         await releaseAll(current);
         return invalidFilename;
       }
+      const parsed = {
+        ok: true as const,
+        value: { name: parsedName, extension: parsedExtension, filetype: fileType },
+      };
 
       let claimed: ClaimedUpload;
       if (current.state === "reserved") {
@@ -536,7 +526,10 @@ export function createUploadIntake(deps: {
               }
               uploadedSiblingKeys.push(imgObjectKey);
               const preview =
-                classified.fileType === "image"
+                documentFileTypeFor({
+                  filetype: classified.fileType,
+                  mimeType: classified.mimeType,
+                }) === "image"
                   ? await saveImagePreview({
                       objectStore: deps.objectStore,
                       storageUrl: stored.value.storageUrl,

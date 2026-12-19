@@ -1,5 +1,6 @@
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OpenDocumentOwner } from "@/client/stores";
 import type { TreeDirectory, TreeEntry } from "@/core/project-tree/tree-view";
@@ -148,8 +149,7 @@ export function useEntryInteraction({
   const rename: UseRenameEntryFormOptions = {
     projectId,
     entryId: id,
-    currentName: node.name,
-    ...(node.kind === "file" ? { row: node } : {}),
+    entry: node,
     kind,
     onDone: () => {
       refocus.current = true;
@@ -168,7 +168,7 @@ export function useEntryInteraction({
       projectId,
       action: picking ?? "move",
       from: { scheme, owner: resolvedOwner },
-      entry: { id, name: node.name, path: node.path, kind },
+      entry: { id, name: entryTitle(node), path: node.path, kind },
       selection: pickedSelection ?? undefined,
       open: picking !== null && actions.includes(picking),
       onOpenChange: (open: boolean) => {

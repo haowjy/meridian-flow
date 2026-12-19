@@ -36,10 +36,15 @@ export type DocumentContentEnd = {
   };
 };
 
+/**
+ * `stored` names the objects the released documents' tree records hold their bytes in
+ * (`storedKeysOf`); a document no tree holds keeps its object on its `documents` row.
+ */
 export async function releaseDocumentContent(
   db: Database,
   collab: DocumentContentEnd,
   documentIds: readonly DocumentId[],
+  stored: readonly string[] = [],
 ): Promise<Released> {
   if (documentIds.length === 0) return { documentIds: [], storageUrls: [] };
   const tx = currentDrizzleDb(db);
@@ -100,6 +105,11 @@ export async function releaseDocumentContent(
     .where(inArray(documents.id, list));
   return {
     documentIds: list,
-    storageUrls: held.flatMap(({ storageUrl }) => (storageUrl ? [storageUrl] : [])),
+    storageUrls: [
+      ...new Set([
+        ...held.flatMap(({ storageUrl }) => (storageUrl ? [storageUrl] : [])),
+        ...stored,
+      ]),
+    ],
   };
 }

@@ -1,8 +1,8 @@
 import { addressTitle } from "@meridian/contracts";
 import type { DraftItem, DraftListScope } from "@meridian/contracts/drafts";
 import {
+  entryTitle,
   type PersonalMount,
-  readSegment,
   type SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
@@ -59,11 +59,7 @@ export function projectWorkDraftFiles(
       const scope = scopesByList?.get(item.listId);
       return {
         documentId: item.documentId,
-        documentName: movedFrom
-          ? item.documentName
-          : live
-            ? (addressTitle(live.uri) ?? item.documentName)
-            : item.documentName,
+        documentName: movedFrom ? item.documentName : live ? entryTitle(live) : item.documentName,
         openLocation: baseLocation
           ? { ...baseLocation, ...(mountAlias ? { mountAlias } : {}) }
           : null,
@@ -84,20 +80,9 @@ export function sortDraftFiles<
   },
 >(files: readonly T[]): T[] {
   const key = (file: T) =>
-    (
-      file.documentName ??
-      documentBasename(file.openLocation?.path) ??
-      file.documentId
-    ).toLowerCase();
+    (file.documentName ?? addressTitle(file.openLocation?.path) ?? file.documentId).toLowerCase();
   return [...files].sort(
     (left, right) =>
       key(left).localeCompare(key(right)) || left.documentId.localeCompare(right.documentId),
   );
-}
-
-export function documentBasename(contextPath: string | null | undefined): string | null {
-  if (!contextPath) return null;
-  const trimmed = contextPath.replace(/\/+$/, "");
-  const base = readSegment(trimmed.slice(trimmed.lastIndexOf("/") + 1)).name;
-  return base.length > 0 ? base : null;
 }

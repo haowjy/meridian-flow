@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { NoteLink } from "@meridian/contracts";
 import { classifyTreeEntry } from "@meridian/contracts/address";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { useMemo } from "react";
 import { useProjectNoteLinks } from "@/client/query/useProjectNoteLinks";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
@@ -53,9 +54,11 @@ export function formatForDocsLabel(forDocs: readonly TreeFile[], folderPath: str
   }
   const first = forDocs[0];
   const second = forDocs[1];
-  if (forDocs.length === 1 && first) return t`for ${first.name}`;
-  if (forDocs.length === 2 && first && second) return t`for ${first.name}, ${second.name}`;
-  if (first && second) return t`for ${first.name}, ${second.name} +${forDocs.length - 2}`;
+  if (forDocs.length === 1 && first) return t`for ${entryTitle(first)}`;
+  if (forDocs.length === 2 && first && second)
+    return t`for ${entryTitle(first)}, ${entryTitle(second)}`;
+  if (first && second)
+    return t`for ${entryTitle(first)}, ${entryTitle(second)} +${forDocs.length - 2}`;
   return t`for this space`;
 }
 
@@ -188,7 +191,7 @@ export function buildResolvedNoteLinks(
         seen.add(ref.documentId);
         items.push({
           documentId: ref.documentId,
-          title: file?.name ?? ref.title,
+          title: file ? entryTitle(file) : ref.title,
           folder: file ? owningFolderOfPath(file.path) : "",
           inText: true,
           file,
@@ -206,7 +209,7 @@ export function buildResolvedNoteLinks(
         seen.add(file.documentId);
         items.push({
           documentId: file.documentId,
-          title: file.name,
+          title: entryTitle(file),
           folder: owningFolderOfPath(file.path),
           inText: true,
           file,
@@ -224,7 +227,7 @@ export function buildResolvedNoteLinks(
       seen.add(file.documentId);
       items.push({
         documentId: file.documentId,
-        title: file.name,
+        title: entryTitle(file),
         folder: owningFolderOfPath(file.path),
         inText: false,
         file,

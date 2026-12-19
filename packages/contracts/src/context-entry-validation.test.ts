@@ -7,38 +7,37 @@ import {
 
 describe("normalEntryName", () => {
   it.each([
-    ["folder", "Arc 1: The Last Crossing", "Arc 1: The Last Crossing"],
-    ["folder", "1/2", "1∕2"],
-    ["folder", "@notes", "＠notes"],
-    ["folder", "~b7", "～b7"],
-    ["folder", "Kael~b21c", "Kael～b21c"],
-    ["folder", "Kael~b21", "Kael~b21"],
-    ["folder", "Kael@live", "Kael＠live"],
-    ["folder", "Kael@DRAFT", "Kael＠DRAFT"],
-    ["folder", "Kael@w5", "Kael＠w5"],
-    ["folder", "Kael@c12", "Kael＠c12"],
-    ["folder", "Kael@b7", "Kael＠b7"],
-    ["folder", "Kael@x7", "Kael@x7"],
-    ["folder", "Kael@w", "Kael@w"],
-    ["folder", "anna@example.com", "anna@example.com"],
-    ["folder", "Kael~B21C", "Kael～B21C"],
-    ["document", "Kael~b21c.md", "Kael～b21c"],
-    ["folder", "..", "．．"],
-    ["folder", "a\tb", "a b"],
-    ["folder", "  ", "Untitled"],
-    ["document", "notes.md", "notes"],
-    ["document", ".md", "Untitled"],
-    ["document", "a: b?.csv", "a: b?.csv"],
-  ] as const)("%s %j -> %j", (kind, typed, name) => {
-    expect(normalEntryName(kind, typed)).toBe(name);
+    ["Arc 1: The Last Crossing", "Arc 1: The Last Crossing"],
+    ["1/2", "1∕2"],
+    ["@notes", "＠notes"],
+    ["~b7", "～b7"],
+    ["Kael~b21c", "Kael～b21c"],
+    ["Kael~b21", "Kael~b21"],
+    ["Kael@live", "Kael＠live"],
+    ["Kael@DRAFT", "Kael＠DRAFT"],
+    ["Kael@w5", "Kael＠w5"],
+    ["Kael@c12", "Kael＠c12"],
+    ["Kael@b7", "Kael＠b7"],
+    ["Kael@x7", "Kael@x7"],
+    ["Kael@w", "Kael@w"],
+    ["anna@example.com", "anna@example.com"],
+    ["Kael~B21C", "Kael～B21C"],
+    ["Kael~b21c.md", "Kael~b21c.md"],
+    ["..", "．．"],
+    ["a\tb", "a b"],
+    ["  ", "Untitled"],
+    ["notes.md", "notes.md"],
+    ["a: b?.csv", "a: b?.csv"],
+  ] as const)("%j -> %j", (typed, name) => {
+    expect(normalEntryName(typed)).toBe(name);
   });
 
   it("cuts at a character boundary and is idempotent", () => {
     const long = "😀".repeat(200);
-    const name = normalEntryName("folder", long);
+    const name = normalEntryName(long);
     expect(name.length).toBeLessThanOrEqual(255);
     expect([...name].every((char) => char === "😀")).toBe(true);
-    expect(normalEntryName("folder", name)).toBe(name);
+    expect(normalEntryName(name)).toBe(name);
   });
 });
 

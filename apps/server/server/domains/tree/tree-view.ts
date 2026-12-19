@@ -5,7 +5,7 @@ import {
   type TreeEntryKind,
   type TreeListId,
 } from "@meridian/contracts";
-import { addressCandidates, readSegment } from "@meridian/contracts/protocol";
+import { addressLeaves, readSegment } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { and, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
@@ -84,7 +84,12 @@ export type VisibleFolder = {
   path: string;
 };
 
-export type PathQuery = { listId: TreeListId; path: string };
+/**
+ * `exact`: a program's address, by stored name only. Otherwise a typed address also reaches the
+ * chapter it would create (`Chapter 3` → `Chapter 3.md`); `links` adds a link's omitted extension.
+ */
+export type AddressMatch = "exact" | "typed" | "links";
+export type PathQuery = { listId: TreeListId; path: string; match?: AddressMatch };
 
 export type PathResolution<N> = { kind: "found"; node: N } | { kind: "not_found" };
 
@@ -614,7 +619,7 @@ export function createTreeReader(db: Database): TreeReader {
 
   async function resolveAddress(view: TreeView, at: PathQuery): Promise<PathResolution<TreeNode>> {
     const slash = at.path.lastIndexOf("/");
-    const leaves = addressCandidates(at.path.slice(slash + 1));
+    const leaves = addressLeaves(at.path.slice(slash + 1), at.match === "exact");
     let first: PathResolution<TreeNode> = { kind: "not_found" };
     for (const [i, leaf] of leaves.entries()) {
       const found = await resolvePath(view, { ...at, path: at.path.slice(0, slash + 1) + leaf });
@@ -630,7 +635,7 @@ export function createTreeReader(db: Database): TreeReader {
   ): Promise<PathResolution<TreeNode>[]> {
     const spellings = queries.map((at) => {
       const slash = at.path.lastIndexOf("/");
-      return addressCandidates(at.path.slice(slash + 1)).map((leaf) => ({
+      return addressLeaves(at.path.slice(slash + 1), at.match === "exact").map((leaf) => ({
         ...at,
         path: at.path.slice(0, slash + 1) + leaf,
       }));
@@ -656,7 +661,10 @@ export function createTreeReader(db: Database): TreeReader {
     const rowOf = new Map(hitRows.map((row) => [row.id, row]));
     const misses = walked.filter(
       ({ hit, parent, at }) =>
-        (!hit || !rowOf.has(hit.id)) && parent !== undefined && isUuid(at.listId),
+        (!hit || !rowOf.has(hit.id)) &&
+        parent !== undefined &&
+        isUuid(at.listId) &&
+        (at.match ?? "links") === "links",
     );
     const siblings =
       misses.length === 0
@@ -675,7 +683,8 @@ export function createTreeReader(db: Database): TreeReader {
     const reached = walked.map(({ at, hit, parent }) => {
       const row = hit && rowOf.get(hit.id);
       if (row && hit) return { row, path: hit.occupancy.respelled ? null : hit.occupancy.path };
-      if (parent === undefined || !isUuid(at.listId)) return null;
+      if (parent === undefined || !isUuid(at.listId) || (at.match ?? "links") !== "links")
+        return null;
       const slash = at.path.lastIndexOf("/");
       const loose = matchOmittedExtension(
         siblings.filter((each) => each.listId === at.listId && each.folderId === parent),

@@ -1,10 +1,6 @@
 import { formatAddress, isAddressRoot, parseToolAddress } from "./address.js";
+import { typedDocumentPath } from "./document-href.js";
 import type { FolderId } from "./ids.js";
-import {
-  canonicalLeaf,
-  parseDocumentFilename,
-  renderFilename,
-} from "./protocol/document-filename.js";
 import { parseRequestId } from "./request-id.js";
 
 export type DocumentRef = `doc:${string}`;
@@ -61,24 +57,15 @@ export function aheadRefWithTarget(ref: AheadRef, documentId: string): AheadRef 
 }
 
 export function isAheadFilename(filename: string): boolean {
-  return (
-    !filename.includes("/") &&
-    /[^.\s]/u.test(filename) &&
-    parseDocumentFilename(filename).ok &&
-    canonicalLeaf(filename) === filename
-  );
+  return !filename.includes("/") && /[^.\s]/u.test(filename) && filename === filename.trim();
 }
 
 export function aheadAddress(uri: string, kind: "link" | "source"): string | null {
   const parsed = parseToolAddress(uri);
   if (!parsed || isAddressRoot(parsed)) return null;
-  const slash = parsed.path.lastIndexOf("/");
-  const filename = parsed.path.slice(slash + 1);
+  const filename = parsed.path.slice(parsed.path.lastIndexOf("/") + 1).trim();
   if (kind === "source" && !/^[^/]*[^/.][^/]*\.[^/.]+$/.test(filename)) return null;
-  const name = parseDocumentFilename(filename);
-  if (!name.ok) return null;
-  const canonical = renderFilename(name.value.name, name.value.extension);
-  return isAheadFilename(canonical)
-    ? formatAddress({ ...parsed, path: parsed.path.slice(0, slash + 1) + canonical })
-    : null;
+  if (!isAheadFilename(filename)) return null;
+  const path = typedDocumentPath(parsed.path.slice(0, parsed.path.lastIndexOf("/") + 1) + filename);
+  return formatAddress({ ...parsed, path });
 }

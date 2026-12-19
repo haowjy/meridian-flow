@@ -107,6 +107,7 @@ export type BinaryFileEntry = BaseListEntry & {
   editable: false;
   fileType: DocumentFileType;
   mimeType: string;
+  storageUrl?: string;
 };
 
 export type DirectoryEntry = BaseListEntry & { kind: "directory" };
@@ -242,6 +243,8 @@ export type ContextOverwriteOptions = {
   documentId?: string;
 };
 
+export type AddressOptions = { exact?: boolean };
+
 export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   fileType: DocumentFileType;
   storageUrl: string;
@@ -250,7 +253,8 @@ export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   hasPreview?: boolean;
   imageDimensions?: ImageDimensions | null;
   previewDimensions?: ImageDimensions | null;
-  filename?: { name: string; extension: string };
+  /** When true and no `documentId` is given, replace the stored file already at this name. */
+  mergeSameKind?: boolean;
 }
 
 export interface ContextPort {
@@ -265,9 +269,13 @@ export interface ContextPort {
     view?: CopySourceView,
   ): Promise<Result<{ uri: string }, ContextError>>;
 
-  stat(uri: string): Promise<Result<FileRef, ContextError>>;
+  /**
+   * `exact`: a program's address names a stored name only (`report` never reaches a chapter
+   * `report.md`). Without it a typed name also reaches its chapter.
+   */
+  stat(uri: string, options?: AddressOptions): Promise<Result<FileRef, ContextError>>;
 
-  read(uri: string): Promise<Result<ContextReadResult, ContextError>>;
+  read(uri: string, options?: AddressOptions): Promise<Result<ContextReadResult, ContextError>>;
 
   // Desired-state overwrite. Model writes go through modelEdits with their observation.
   write(
@@ -293,12 +301,18 @@ export interface ContextPort {
 
   writeBinary(
     uri: string,
-    options: ContextWriteBinaryOptions,
+    options: import("./context-adapter.js").ContextWriteBinaryPortOptions,
   ): Promise<Result<ContextBinaryWriteResult, ContextError>>;
 
   treeCommand<T>(area: string, input: TreeCommandInput<T>): Promise<Result<T, ContextError>>;
 
   readTree<T>(area: string, input: TreeReadInput<T>): Promise<Result<T, ContextError>>;
+
+  /**
+   * Every file in the Space or source holding `area`, in one read: each at the view its path
+   * reads (a Work's draft, or Live), comment sidecars left out.
+   */
+  listFiles(area: string): Promise<Result<FileRef[], ContextError>>;
 
   list(uri?: string, options?: ContextListOptions): Promise<Result<ContextListing, ContextError>>;
 

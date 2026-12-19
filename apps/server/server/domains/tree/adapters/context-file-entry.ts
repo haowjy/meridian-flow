@@ -64,21 +64,13 @@ export function mapAuthoritativeFile(input: {
           filetype: document.fileType as Filetype,
           schemaType: classification.schemaType,
         }
-      : classification.kind === "custom"
-        ? {
-            editable: false as const,
-            disposition: "custom" as const,
-            fileType: classification.fileType,
-            mimeType: document.mimeType,
-            filetype: document.fileType as Filetype,
-          }
-        : {
-            editable: false as const,
-            disposition: "binary" as const,
-            fileType:
-              classification.kind === "binary" ? classification.fileType : ("binary" as const),
-            mimeType: document.mimeType,
-          };
+      : {
+          editable: false as const,
+          disposition: "binary" as const,
+          fileType:
+            classification.kind === "binary" ? classification.fileType : ("binary" as const),
+          mimeType: document.mimeType,
+        };
   return {
     kind: "file",
     ...(document.locationVersion !== undefined

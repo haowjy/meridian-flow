@@ -1,11 +1,11 @@
 import { formatAddress, parseToolAddress } from "./address.js";
 import {
-  documentPathKey,
   type LinkAddress,
   type ResolvedDocumentHref,
   resolveDocumentHref,
   spellDocumentHref,
   splitDocumentHrefSuffix,
+  typedDocumentPath,
 } from "./document-href.js";
 import { parseLinkRef } from "./document-ref.js";
 import type { DraftId } from "./ids.js";
@@ -107,7 +107,7 @@ export function resolveStoredLink(
       return documentResolution(hinted);
   }
   const uri = parsed
-    ? formatAddress({ ...parsed, path: documentPathKey(parsed.path) })
+    ? formatAddress({ ...parsed, path: typedDocumentPath(parsed.path) })
     : stored.uri;
   const occupant = catalog.documentAt(stored.uri);
   if (occupant === undefined) return { kind: "unknown" };

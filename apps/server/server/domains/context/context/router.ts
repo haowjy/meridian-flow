@@ -7,12 +7,6 @@ import {
 } from "@meridian/contracts/address";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import {
-  documentFilenameAt,
-  entrySegment,
-  filenameForBinary,
-  type ParsedDocumentFilename,
-  readSegment,
-  renderFilename,
   type SourceOwnerHandle,
   sourceAddress,
   sourceMount,
@@ -26,7 +20,7 @@ import { type ProjectOwners, unknownWorkMessage } from "../owner-lookup.js";
 import type { AdapterFault, ContextSchemeAdapter, Landed } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
 import type {
-  ContextBinaryWriteResult,
+  AddressOptions,
   ContextCreateTrackedDocumentResult,
   ContextEnsureTrackedDocumentResult,
   ContextError,
@@ -36,7 +30,6 @@ import type {
   ContextPort,
   ContextReadResult,
   ContextScheme,
-  ContextWriteBinaryOptions,
   ContextWriteOptions,
   ContextWriteResult,
   CopySourceView,
@@ -357,46 +350,6 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     return resolved;
   }
 
-  function withFilename<T extends Dispatch, P extends { name: string; extension: string }>(
-    dispatch: T,
-    parts: P,
-  ): T & { filename: P } {
-    const segments = dispatch.path.split("/");
-    const { suffix } = readSegment(segments.at(-1) ?? "");
-    const path = [
-      ...segments.slice(0, -1),
-      entrySegment(renderFilename(parts.name, parts.extension), suffix),
-    ].join("/");
-    return {
-      ...dispatch,
-      filename: parts,
-      path,
-      canonical: uriFor(dispatch.scheme, path, dispatch.authority),
-    };
-  }
-
-  function fileDispatch<T extends Dispatch>(
-    dispatch: T,
-  ): Result<T & { filename: ParsedDocumentFilename }, ContextError> {
-    const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path));
-    return parsed.ok
-      ? Ok(withFilename(dispatch, parsed.value))
-      : Err({ ...parsed.error, uri: dispatch.canonical });
-  }
-
-  function binaryDispatch<T extends Dispatch>(
-    dispatch: T,
-    binary: ContextWriteBinaryOptions,
-  ): Result<T & { filename: { name: string; extension: string } }, ContextError> {
-    let parts: { name: string; extension: string } | undefined = binary.filename;
-    if (!parts) {
-      const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path));
-      if (!parsed.ok) return Err({ ...parsed.error, uri: dispatch.canonical });
-      parts = parsed.value;
-    }
-    return Ok(withFilename(dispatch, filenameForBinary(parts, binary.fileType, binary.mimeType)));
-  }
-
   function landedAt<T extends { path: string }>(
     dispatch: Dispatch,
     landed: T,
@@ -415,13 +368,11 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
   ): Promise<Result<ContextCreateTrackedDocumentResult, ContextError>> {
     const resolved = await resolveMutation(uri, options?.origin);
     if (!resolved.ok) return resolved;
-    const r = fileDispatch(resolved.value);
-    if (!r.ok) return r;
-    const permission = r.value.requireCreation();
+    const permission = resolved.value.requireCreation();
     if (!permission.ok) return permission;
-    const { adapter, path, canonical } = r.value;
+    const { adapter, path, canonical } = resolved.value;
     const created = await callAdapter(canonical, () => create(adapter, path));
-    return created.ok ? Ok(landedAt(r.value, created.value)) : created;
+    return created.ok ? Ok(landedAt(resolved.value, created.value)) : created;
   }
 
   return {
@@ -441,27 +392,24 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       resolve,
     }),
 
-    async stat(uri: string): Promise<Result<FileRef, ContextError>> {
+    async stat(uri: string, options?: AddressOptions): Promise<Result<FileRef, ContextError>> {
       const resolved = await resolve(uri);
       if (!resolved.ok) return resolved;
-      const dispatch =
-        resolved.value.scheme === "uploads" ? resolved : fileDispatch(resolved.value);
-      if (!dispatch.ok) return dispatch;
-      const { adapter, scheme, authority, canonical, path } = dispatch.value;
-      const result = await callAdapter(canonical, () => adapter.stat(path));
+      const { adapter, scheme, authority, canonical, path } = resolved.value;
+      const result = await callAdapter(canonical, () => adapter.stat(path, options));
       if (!result.ok) return result;
       if (result.value === null) return Err({ code: "not_found", uri: canonical });
       return Ok(toFileRef(scheme, authority, result.value, !adapter.capabilities.writable));
     },
 
-    async read(uri: string): Promise<Result<ContextReadResult, ContextError>> {
+    async read(
+      uri: string,
+      options?: AddressOptions,
+    ): Promise<Result<ContextReadResult, ContextError>> {
       const resolved = await resolve(uri);
       if (!resolved.ok) return resolved;
-      const dispatch =
-        resolved.value.scheme === "uploads" ? resolved : fileDispatch(resolved.value);
-      if (!dispatch.ok) return dispatch;
-      const { adapter, scheme, authority, canonical, path } = dispatch.value;
-      const result = await callAdapter(canonical, () => adapter.read(path));
+      const { adapter, scheme, authority, canonical, path } = resolved.value;
+      const result = await callAdapter(canonical, () => adapter.read(path, options));
       if (!result.ok) return result;
       if (result.value === null) return Err({ code: "not_found", uri: canonical });
       const placed =
@@ -481,16 +429,14 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     ): Promise<Result<ContextWriteResult, ContextError>> {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value);
-      if (!r.ok) return r;
-      const { adapter, path, canonical } = r.value;
+      const { adapter, path, canonical } = resolved.value;
       if (!adapter.capabilities.writable) {
         return Err({ code: "permission_denied", uri: canonical });
       }
       const result = await callAdapter(canonical, () => adapter.write(path, content, options));
       if (!result.ok) return result;
       const { path: landed, ...value } = result.value;
-      return Ok(landed === null ? value : landedAt(r.value, { ...value, path: landed }));
+      return Ok(landed === null ? value : landedAt(resolved.value, { ...value, path: landed }));
     },
 
     async ensureTrackedDocument(
@@ -499,22 +445,20 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     ): Promise<Result<ContextEnsureTrackedDocumentResult, ContextError>> {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value);
-      if (!r.ok) return r;
-      const { adapter, path, canonical } = r.value;
-      const creation = r.value.requireCreation();
+      const r = resolved.value;
+      const { adapter, path, canonical } = r;
+      const creation = r.requireCreation();
       if (!creation.ok) return creation;
       const { recordCreate, ...rest } = options ?? {};
       const ensured = await callAdapter(canonical, () =>
         adapter.ensureTrackedDocument(path, {
           ...rest,
-          parsedFilename: r.value.filename,
           ...(recordCreate
-            ? { recordCreate: (created) => recordCreate(landedAt(r.value, created)) }
+            ? { recordCreate: (created) => recordCreate(landedAt(r, created)) }
             : {}),
         }),
       );
-      return ensured.ok ? Ok(landedAt(r.value, ensured.value)) : ensured;
+      return ensured.ok ? Ok(landedAt(r, ensured.value)) : ensured;
     },
 
     createTrackedDocument: (uri, markdown, options) =>
@@ -530,21 +474,21 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       return Ok({ documentId, uri: uriFor(location.scheme, path, location.authority) });
     },
 
-    async writeBinary(
-      uri: string,
-      options: ContextWriteBinaryOptions,
-    ): Promise<Result<ContextBinaryWriteResult, ContextError>> {
+    async writeBinary(uri, options) {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
-      const r = binaryDispatch(resolved.value, options);
-      if (!r.ok) return r;
-      const { adapter, path, canonical } = r.value;
-      const creation = r.value.requireCreation();
+      const r = resolved.value;
+      const { adapter, path, canonical } = r;
+      const creation = r.requireCreation();
       if (!creation.ok) return creation;
+      const { recordWrite, ...rest } = options;
       const result = await callAdapter(canonical, () =>
-        adapter.writeBinary(path, { ...options, filename: r.value.filename }),
+        adapter.writeBinary(path, {
+          ...rest,
+          ...(recordWrite ? { recordWrite: (written) => recordWrite(landedAt(r, written)) } : {}),
+        }),
       );
-      return result.ok ? Ok(landedAt(r.value, result.value)) : result;
+      return result.ok ? Ok(landedAt(r, result.value)) : result;
     },
 
     async treeCommand(area, input) {
@@ -564,6 +508,18 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       if (!adapter.tree) return Err({ code: "permission_denied", uri: canonical });
       const tree = adapter.tree;
       return callAdapter(canonical, () => tree.read(input));
+    },
+
+    async listFiles(area) {
+      const r = await resolve(area);
+      if (!r.ok) return r;
+      const { adapter, scheme, authority, canonical } = r.value;
+      const listFiles = adapter.listFiles?.bind(adapter);
+      if (!listFiles) return Err({ code: "permission_denied", uri: canonical });
+      const listed = await callAdapter(canonical, listFiles);
+      if (!listed.ok) return listed;
+      const readonly = !adapter.capabilities.writable;
+      return Ok(listed.value.map((ref) => toFileRef(scheme, authority, ref, readonly)));
     },
 
     async list(

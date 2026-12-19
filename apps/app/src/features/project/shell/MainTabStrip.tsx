@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { entrySegment, entryTitle, readSegment } from "@meridian/contracts/protocol";
 import { useRouter } from "@tanstack/react-router";
 import { ChevronDown, type LucideIcon, Plus, X } from "lucide-react";
 import {
@@ -289,7 +290,7 @@ function TabMenuItem({
       onSelect={onSelect}
       title={tab.document.kind === "new" ? tab.document.name : tab.document.path}
     >
-      <span className="min-w-0 truncate">{tab.document.name}</span>
+      <span className="min-w-0 truncate">{entryTitle(tab.document)}</span>
     </DropdownMenuItem>
   ) : (
     <ChatMenuItem projectId={projectId} chatId={tab.chatId} active={active} onSelect={onSelect} />
@@ -367,14 +368,18 @@ function DocumentTabChip({
       ? null
       : documentPlace(item.scheme, item.path, mountLabel(item.mountAlias, resolveMount));
   const place = placeFor(document);
+  const title = entryTitle(document);
   const peers = documents.filter(
-    (other) => other.documentId !== document.documentId && other.name === document.name,
+    (other) => other.documentId !== document.documentId && entryTitle(other) === title,
   );
   const samePlace = place !== null && peers.some((other) => placeFor(other) === place);
   const name =
     samePlace && document.kind !== "new"
-      ? (document.path.split("/").pop() ?? document.name)
-      : document.name;
+      ? sameTitleLabel(
+          document,
+          peers.filter((other) => placeFor(other) === place),
+        )
+      : title;
   const label = peers.length && place ? `${name}, ${place}` : name;
   return (
     <TabChipFrame
@@ -669,4 +674,16 @@ export function TabChipFrame({
       {children}
     </div>
   );
+}
+
+// Tabs with one title in one folder: a twin adds its `~id`; a chapter beside a plain file of the
+// same stem (`report.md`, `report`) shows its whole stored name.
+function sameTitleLabel(document: OpenDocument, peers: readonly OpenDocument[]): string {
+  const leafOf = (item: OpenDocument) =>
+    readSegment(item.kind === "new" ? item.name : (item.path.split("/").pop() ?? ""));
+  const labelOf = (item: OpenDocument) => entrySegment(entryTitle(item), leafOf(item).suffix);
+  const label = labelOf(document);
+  if (!peers.some((other) => labelOf(other) === label)) return label;
+  const leaf = leafOf(document);
+  return entrySegment(leaf.name, leaf.suffix);
 }

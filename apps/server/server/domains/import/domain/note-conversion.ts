@@ -1,6 +1,7 @@
+import { shownTitle } from "@meridian/contracts/protocol";
 import { formatMarkdownLink, mdxCodec } from "@meridian/markup";
 import { walkLinkOccurrences } from "@meridian/markup/links";
-import { scanWikilinks, storedName } from "@meridian/markup/wikilinks";
+import { scanWikilinks } from "@meridian/markup/wikilinks";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import {
   decodedDestination,
@@ -55,8 +56,9 @@ export function convertNote(
         : options.source
       : options.index.resolveMarkdown(path, options.source);
     if (!wiki && !target) continue;
-    const name = storedName(
-      path.split("/").at(-1) || storedName(options.source.path.split("/").at(-1) ?? ""),
+    const name = shownTitle(
+      path.split("/").at(-1) || (options.source.path.split("/").at(-1) ?? ""),
+      "unknown",
     );
     const href = target?.uri ?? `${options.aheadFolder}${normalizedPath(path)}`;
     const heading = wiki

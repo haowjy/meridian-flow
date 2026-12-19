@@ -6,6 +6,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 - [mini-bash handler](../mini-bash.ts)
 - [sandbox-bash handler](../sandbox-bash.ts)
+- [sandbox sync](../sandbox-sync.ts) and [sandbox fs scripts](../sandbox-fs-scripts.ts)
 - [bash flush](../bash-flush.ts)
 - [document filesystem](../mini-bash-fs.ts)
 - [worker runner](../mini-bash-runner.ts)
@@ -63,7 +64,8 @@ stateDiagram-v2
   [*] --> leasing: subscribed writer with sandbox backend
   leasing --> pulling: chat lease acquired (per-chat sync lock)
   pulling --> leasing: SandboxEndedError on first attempt (invalidate lease, retry once)
-  pulling --> executing: warm fast path (0 execs) or 1 framed apply exec per ~32 MiB tar batch (mkdir, unpack, stat, removals, LRU)
+  pulling --> executing: one Space tree read; warm fast path (0 execs), else 1 plan exec (mkdir, put back a cut-off plan, unlink, staged moves, LRU) + 1 apply exec per ~32 MiB tar batch of bytes whose hash differs
+  pulling --> executing: tree read failed (warm: last copy, push runs; cold: empty folder, push skipped; a line in stderr says which)
   executing --> leasing: SandboxEndedError before any output on first attempt (invalidate lease, retry once)
   executing --> aborted: Stop before detach (baseline untouched, nothing flushed)
   executing --> detached: background=true or sync wait (detachAfterMs..maxSyncWaitMs) elapses
@@ -75,11 +77,11 @@ stateDiagram-v2
     finishing --> [*]: serialized syncOut -> final block.updated -> release lease -> completion wake (if monitored & not stopped)
   }
   scanning --> batch_refused: >500 files or >100 MiB changed (baseline untouched)
-  scanning --> flushing: within batch cap (1 bulk read exec for changed files)
+  scanning --> flushing: within batch cap (1 bulk read exec for changed files; equal hash writes nothing)
   state flushing {
-    [*] --> moves: inode-matched renames
-    moves --> text_writes: UTF-8 documents (<=2 MiB)
-    text_writes --> binary_writes: objectStore.put + writeBinary
+    [*] --> steps: inode-matched renames, restores from Trash, Trash of a text node given binary bytes
+    steps --> text_writes: UTF-8 bytes, by document id
+    text_writes --> binary_writes: objectStore.put + writeBinary (documentId of a tracked stored file)
     binary_writes --> held_back: any pre-failure, move, text or binary write failed
     binary_writes --> deletes_settled: all earlier changes landed (missing tracked paths deleted)
   }
@@ -92,6 +94,12 @@ stateDiagram-v2
 ```
 
 - **In-memory baseline keyed by sandbox handle, serialized per chat.** Disposable sandboxes never outlive the server process (boot reaper, idle teardown, `invalidate`, `close`), so each chat's sync baseline lives in `WeakMap<Sandbox, Map<chatId, ChatSyncState>>` instead of a disk manifest file. Every fresh sandbox starts clean; pull and post-exec push acquire the per-chat sync lock so concurrent or background `bash` calls share one baseline. Tracked paths are passed on `stdin` and `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+- **Entries are keyed by document id.** Each holds the file's path (disk and Space agree), the version the sandbox was given (frontier, `updatedAt`, storage URL) and a SHA-256 of the disk bytes. A disk-path key would read a Space rename as a delete plus a create, and the pull would unlink the file and pull it again under the new name.
+- **A file's disk path is its Space path**, segment for segment, a twin's `~id` included. Nothing is added or stripped between them, so nothing needs mapping back. The path an entry records is where the file actually is; it differs from the Space path only until the next pull lands a move the last one had to hold back.
+- **The pull reads the Space tree once and applies it as one plan.** `listFiles` reads the chat's view (a Work's draft, Live for the agents root) in one go, comment sidecars left out, and one `listAccess` drops what the chat may not read. The plan exec then decides the disk in the sandbox, where it can see it: a file changed on disk since its base, or anything untracked (a detached task's output), is never unlinked, renamed over or extracted over. A move or extract whose target meets such a path (the same path, inside it or above it) is dropped, and a dropped move's source stays put, so chains settle (`a → b`, `b → c`, `c` dirty: nothing moves). Moves go through `.pull-tmp/` beside `space/` so a swap lands; a journal there lets the next plan put back a plan that was cut off, and the chat isn't fast-pathed until a plan lands. Extracts unpack into `.pull-tmp/x` and are renamed in only if the target still holds what the plan saw, so the after-call scan never sees a partial file. A blocked file stays out of the baseline and is tried again next pull. Content is read by document id, and rewritten only when its hash differs from the entry's, so a pushed text file does not come back with a new mtime and set off a rebuild.
+- **A push writes a tracked file by its document id**, wherever the Space has the node now: a writer's move is followed, and a node in Trash is moved back first (a `mv` from a path pinned by `~<full id hex>`, which also reaches trashed nodes), so the edit never makes a new node or a twin. `flush()` sends every write whose document it knows as `name~<id hex>`, because its Space name alone may now name a twin, or read as another kind than the node (prose `report` reads as a text file to a program). Restore and write are two receipts in the same call. A node purged from the Space is gone; the sandbox's file arrives as a new one.
+- **A tracked file keeps its stored kind; every write lands.** Text of any size into a text or prose node is written as text (the creation-time size fence does not apply). Bytes into a stored file go to `writeBinary` with the node's `documentId`. Every binary write keeps an agent tree receipt (op `create` or `replace`, tool-call id `<call>:<index>`) in the write's own transaction, so the change line carries an `eN` handle and Undo reaches it. Binary bytes into a text or prose node send it to Trash and create a stored file at the disk name, as two receipts.
+- **The base moves forward with each push.** A landed text write records its frontier from the write's evidence and the disk hash, so the next push, including a detached task's, plans against what landed rather than the pull's older read. A detached task's evidence is stored against its tool-result block when it finishes, as a call's would be.
 - **Missing package folders stay folder deletes.** The disk sync folds missing
   tracked files into one package Trash only when the package folder itself is
   gone and none of those files moved; removing individual files remains a Live edit.
@@ -100,5 +108,6 @@ stateDiagram-v2
   discovers new files under the Space's `.mars/` root even though it normally
   skips untracked dot folders. Text uses the document tools; binary intake
   binds a container grant before storing and placing the file.
-- **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush validation failures (such as a >2 MiB UTF-8 text file) all run before deletes in `flush()`; any failure holds trailing deletes back.
+- **A read that fails never refuses the command and never counts an unread file as created or removed.** If the tree can't be read before a push, the push writes nothing and says so in stderr; the changes stay on disk and sync after the next command. If it can't be read before the pull, the pull is skipped: a warm sandbox runs on the last copy and pushes against each file's base; a chat with no copy yet runs in an empty folder and pushes nothing, since its files would land beside the real ones, and the next pull starts that folder empty again. Refusing the call instead would turn a database blip into every `bash` call failing.
+- **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush failures (a file that vanished before it was read) all run before deletes in `flush()`; any failure holds trailing deletes back.
 - **Detached tasks hold their lease until exit.** While a background task runs, `activeLeases > 0` keeps the sandbox awake and metered; `unmonitor` suppresses check-ins and completion wakes without stopping the process or lifting `maxTaskRuntimeMs`.

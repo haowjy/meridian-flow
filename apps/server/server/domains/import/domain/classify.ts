@@ -1,15 +1,5 @@
-import {
-  classifyFiletype,
-  type Filetype,
-  filetypeForKnownPath,
-  splitExtension,
-} from "@meridian/contracts/protocol";
-import {
-  classifyUpload,
-  decodeText,
-  intakeFilename,
-  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
-} from "../../file-intake/index.js";
+import type { FileKind, Filetype } from "@meridian/contracts/protocol";
+import { classifyUpload } from "../../file-intake/index.js";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const EPUB_MIME = "application/epub+zip";
@@ -31,22 +21,19 @@ export async function classify(filename: string, bytes: Uint8Array) {
       keptAsFile: false,
     });
   }
-  const html = /\.html?$/i.test(filename);
-  const { fileType, mimeType, sniffed } = html
-    ? { fileType: "binary" as const, mimeType: "text/html", sniffed: null }
-    : await classifyUpload({ filename, mimeType: "application/octet-stream", bytes });
-  const asText = classifyFiletype(fileType).kind === "tracked";
-  const declared = filetypeForKnownPath(filename);
-  const keptAsFile =
-    html ||
-    (asText &&
-      (bytes.byteLength > TRACKED_TEXT_PERFORMANCE_FENCE_BYTES || decodeText(bytes) === null)) ||
-    (!asText && !sniffed && declared !== null && classifyFiletype(declared).kind === "tracked");
+  const classified = await classifyUpload({
+    filename,
+    mimeType: "application/octet-stream",
+    bytes,
+  });
   return importFacts(filename, {
     docx: false,
-    filetype: keptAsFile && asText ? "binary" : fileType,
-    mimeType,
-    keptAsFile,
+    kind: classified.kind,
+    name: classified.name,
+    extension: classified.extension,
+    filetype: classified.fileType,
+    mimeType: classified.mimeType,
+    keptAsFile: classified.keptAsFile,
   });
 }
 
@@ -56,6 +43,9 @@ export function importFacts(
   classified: {
     docx?: boolean;
     epub?: boolean;
+    kind?: FileKind["kind"];
+    name?: string;
+    extension?: string;
     filetype: Filetype;
     mimeType: string;
     keptAsFile: boolean;
@@ -86,18 +76,20 @@ export function importFacts(
       },
     };
   }
-  let { filetype, keptAsFile } = classified;
-  let parsed = intakeFilename(filename, filetype, mimeType);
-  if (!parsed.ok) {
-    keptAsFile = true;
-    filetype = "binary";
-    parsed = { ok: true, value: { name: filename, extension: "", filetype: "binary" } };
-  }
-  const split = splitExtension(filename);
-  const { name, extension } =
-    keptAsFile && !parsed.value.extension && split.extension ? split : parsed.value;
-  const tracked = classifyFiletype(filetype);
   const kind =
-    tracked.kind === "tracked" ? (tracked.schemaType === "code" ? "code" : "note") : "binary";
-  return { keptAsFile, facts: { kind, filetype, mimeType, name, extension } as const };
+    classified.kind === "text"
+      ? ("code" as const)
+      : classified.kind === "prose"
+        ? ("note" as const)
+        : ("binary" as const);
+  return {
+    keptAsFile: classified.keptAsFile,
+    facts: {
+      kind,
+      filetype: classified.filetype,
+      mimeType,
+      name: classified.name ?? filename,
+      extension: classified.extension ?? "",
+    } as const,
+  };
 }

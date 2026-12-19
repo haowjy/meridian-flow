@@ -108,6 +108,7 @@ export {
 export { type ClosedSource, previewTreeOwnerFate, readTreeOwnerFate } from "./tree-owners.js";
 export { visibleDocumentsSql, visibleFoldersSql } from "./tree-relations.js";
 export {
+  type AddressMatch,
   createTreeReader,
   type DocumentLineage,
   type IdentityStatus,

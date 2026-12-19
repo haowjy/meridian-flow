@@ -1,14 +1,10 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { hasMarkdownExtension } from "@meridian/contracts/protocol";
 import type { NodeKind } from "./record.js";
 
-// Package files already carry their literal filename. Prose authoring still supplies a stem.
-// Changing this rule changes replay of stored tree records.
-export function shownName(kind: NodeKind, name: string, filetype?: string | null): string {
-  const literal =
-    filetype === "source" || (filetype === "markdown" && hasMarkdownExtension(name.trim()));
-  return normalEntryName(
-    kind === "document" && !literal ? "document" : "folder",
-    kind === "mount" ? name.replaceAll("#", "＃") : name,
-  );
+// Every name is normalized the same way; a document's extension is part of its name. Replay of
+// stored records is unchanged by this: the writer has always stored this function's output, and
+// every stored document name was already a fixed point of the old rule that stripped prose
+// suffixes, which the shared normalization leaves alone. Changing this rule again changes replay.
+export function shownName(kind: NodeKind, name: string): string {
+  return normalEntryName(kind === "mount" ? name.replaceAll("#", "＃") : name);
 }

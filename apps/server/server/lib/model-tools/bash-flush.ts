@@ -8,7 +8,10 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { ProjectId, UserId } from "@meridian/contracts";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
+import { entrySegment, idHex, readSegment } from "@meridian/contracts/protocol";
 import type { BashFileChange, JsonValue } from "@meridian/contracts/threads";
+import { ROOT, segmentOf, type TreeNode } from "@meridian/project-tree";
+import { joinPath } from "../../domains/context/index.js";
 import {
   addDelta,
   decodeDelta,
@@ -16,21 +19,30 @@ import {
 } from "../../domains/context/tree-commands/names-shown.js";
 import type { ResultEvidence, ToolHandlerContext } from "../../domains/runtime/index.js";
 import { linkViewKey, type ShownLink } from "../../shared/model-evidence.js";
-import type { createWriteHandler } from "./document-tools.js";
+import type {
+  BinaryWriteCommand,
+  createBinaryWriteHandler,
+  createWriteHandler,
+} from "./document-tools.js";
 import type { FlowPlan } from "./mini-bash-fs.js";
 import { evidenceOf } from "./shown-link-capture.js";
-import { namesEvidence } from "./shown-paths.js";
+import { areaOfPath, namesEvidence } from "./shown-paths.js";
 import type { ToolCall } from "./tool-context.js";
 
 export type WriteHandler = ReturnType<typeof createWriteHandler>;
+export type BinaryWriteHandler = ReturnType<typeof createBinaryWriteHandler>;
 
 /** What one read inside the call showed: the base its writes plan against, and its evidence. */
 export type Base = { frontier?: ObservationFrontier; showing?: LinkShowing };
 
 export type Landed = {
   change: BashFileChange;
-  /** Original pre-settled path (e.g. sandbox disk relPath before Space URI normalization strips `.md`). */
+  /** The path the program wrote, before the write settled where it landed. */
   sourcePath?: string;
+  /** Tree node id the change landed on (created, edited, moved, copied, or folder). */
+  documentId?: string;
+  /** Stored-object URL for a binary write that landed. */
+  storageUrl?: string;
   evidence?: ResultEvidence;
 };
 
@@ -50,9 +62,15 @@ const deleteCommand = (path: string) => ({
   change: { change: "deleted", path } satisfies BashFileChange,
 });
 
+export interface FlushBinaryWrite {
+  command: BinaryWriteCommand;
+  change: BashFileChange;
+}
+
 export interface FlushExtras {
   preFailed?: readonly BashFileChange[];
-  binaryWrites?: readonly (() => Promise<BashFileChange>)[];
+  binaryWrite?: BinaryWriteHandler;
+  binaryWrites?: readonly FlushBinaryWrite[];
 }
 
 /**
@@ -90,7 +108,12 @@ export async function flush(
           : deleteCommand(step.path),
     ),
     ...plan.writes.map(({ path, text, documentId }) => ({
-      command: { command: "create", path, content: text } as DocumentToolCommand,
+      command: {
+        command: "create",
+        // A file the call already knows is written to its node by id, whatever its name says.
+        path: documentId ? pinnedTo(path, documentId) : path,
+        content: text,
+      } as DocumentToolCommand,
       change: { change: documentId ? "edited" : "created", path } satisfies BashFileChange,
     })),
   ];
@@ -99,7 +122,7 @@ export async function flush(
 
   const landed: Landed[] = preFailed.map((change) => ({ change }));
 
-  const needsDocumentWrite = commands.length + deletes.length > 0;
+  const needsDocumentWrite = commands.length + binaryWrites.length + deletes.length > 0;
   let responseId: string | undefined;
   let frontiers: ToolHandlerContext["frontiers"];
   const thread = call.context.resolution.thread;
@@ -126,8 +149,8 @@ export async function flush(
   }
 
   let writeIndex = 0;
-  async function runDocumentCommand(
-    command: DocumentToolCommand,
+  async function runWrite(
+    run: (editCtx: ToolHandlerContext) => Promise<unknown>,
     change: BashFileChange,
   ): Promise<Landed> {
     const index = writeIndex++;
@@ -139,14 +162,28 @@ export async function flush(
       projectId: thread.projectId as ProjectId,
     };
     let evidence: ResultEvidence | undefined;
-    const outcome = await write(command, {
+    let documentId: string | undefined;
+    let storageUrl: string | undefined;
+    const outcome = await run({
       ...ctx,
       ...(frontiers ? { frontiers } : {}),
       modelEdit: {
         key,
         render(raw) {
-          const answer = raw as { isError?: boolean; output?: unknown; evidence?: ResultEvidence };
+          const answer = raw as {
+            isError?: boolean;
+            output?: unknown;
+            evidence?: ResultEvidence;
+            metadata?: {
+              documentRevisions?: { documentId?: string }[];
+              nodeId?: string;
+              storageUrl?: string;
+            };
+          };
           evidence = answer.evidence;
+          documentId =
+            answer.metadata?.documentRevisions?.[0]?.documentId ?? answer.metadata?.nodeId;
+          storageUrl = answer.metadata?.storageUrl;
           return {
             toolResult: {
               toolCallId: key.toolCallId,
@@ -161,16 +198,20 @@ export async function flush(
     return {
       change: settled(change, outcome),
       sourcePath: change.path,
+      ...(documentId ? { documentId } : {}),
+      ...(storageUrl ? { storageUrl } : {}),
       ...(evidence ? { evidence } : {}),
     };
   }
 
   for (const { command, change } of commands) {
-    landed.push(await runDocumentCommand(command, change));
+    landed.push(await runWrite((editCtx) => write(command, editCtx), change));
   }
 
-  for (const runBinary of binaryWrites) {
-    landed.push({ change: await runBinary() });
+  const binaryWrite = extras?.binaryWrite;
+  for (const { command, change } of binaryWrites) {
+    if (!binaryWrite) throw new Error("binaryWrites require extras.binaryWrite");
+    landed.push(await runWrite((editCtx) => binaryWrite(command, call, editCtx), change));
   }
 
   const hadEarlierFailure = landed.some((item) => item.change.failed);
@@ -179,10 +220,79 @@ export async function flush(
       landed.push({ change: { ...change, failed: "not deleted, as an earlier change failed" } });
       continue;
     }
-    landed.push(await runDocumentCommand(command, change));
+    landed.push(await runWrite((editCtx) => write(command, editCtx), change));
   }
 
+  await settleFinalPaths(call, landed);
   return landed;
+}
+
+/**
+ * Re-reads every landed node's path from the tree after the flush finishes, so one source decides
+ * every receipt path (files and folders, single changes and batches) and a step that briefly
+ * collided with a not-yet-moved sibling (such as a swap) reports where it ended up rather than its
+ * momentary `~id` twin name.
+ */
+async function settleFinalPaths(call: ToolCall, landed: Landed[]): Promise<void> {
+  const lastMoveIndex = new Map<string, number>();
+  landed.forEach((item, index) => {
+    if (!item.change.failed && item.change.change === "moved" && item.documentId) {
+      lastMoveIndex.set(item.documentId, index);
+    }
+  });
+  type Group = { area: string; version?: "draft" | "live"; items: Landed[] };
+  const groups = new Map<string, Group>();
+  landed.forEach((item, index) => {
+    if (item.change.failed || item.change.change === "deleted" || !item.documentId) return;
+    // A node moved again later in the same batch (e.g. mini-bash `mv a t; mv t b`) keeps the earlier hop's path.
+    const movedAgain = lastMoveIndex.get(item.documentId);
+    if (movedAgain !== undefined && movedAgain > index) return;
+    const area = areaOfPath(item.sourcePath ?? item.change.path)?.area;
+    if (!area) return;
+    const version = item.change.destination;
+    const key = `${area}\0${version ?? ""}`;
+    const group = groups.get(key) ?? { area, ...(version ? { version } : {}), items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  });
+  for (const { area, version, items } of groups.values()) {
+    const ids = [...new Set(items.map((item) => item.documentId as string))];
+    const read = await call.context.port.readTree(area, {
+      ...(version ? { version } : {}),
+      read: (scope) => {
+        const projection = scope.writer.view(scope.view);
+        const base = area === "." ? "" : area.replace(/\/$/, "");
+        const byId = new Map<string, string>();
+        for (const id of ids) {
+          const node = projection.nodes.get(id);
+          if (!node || node.trashed || node.purged) continue;
+          const nodes: TreeNode[] = [];
+          for (
+            let cur: TreeNode | undefined = node;
+            cur && cur.id !== scope.root;
+            cur = cur.parent === ROOT ? undefined : projection.nodes.get(cur.parent)
+          ) {
+            nodes.unshift(cur);
+          }
+          if (nodes.length === 0 || nodes.some((n) => n.trashed || n.purged)) continue;
+          const suffix = node.kind === "folder" ? "/" : "";
+          byId.set(id, `${joinPath(base, ...nodes.map((n) => segmentOf(n)))}${suffix}`);
+        }
+        return byId;
+      },
+    });
+    if (!read.ok) continue;
+    for (const item of items) {
+      const finalPath = read.value.get(item.documentId as string);
+      if (finalPath) item.change = { ...item.change, path: finalPath };
+    }
+  }
+}
+
+function pinnedTo(path: string, documentId: string): string {
+  const slash = path.lastIndexOf("/");
+  const leaf = readSegment(path.slice(slash + 1)).name;
+  return `${path.slice(0, slash + 1)}${entrySegment(leaf, idHex(documentId))}`;
 }
 
 export function settled(change: BashFileChange, outcome: unknown): BashFileChange {

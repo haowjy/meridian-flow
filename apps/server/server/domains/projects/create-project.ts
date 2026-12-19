@@ -4,12 +4,7 @@ import {
   type Project,
   type ProjectTemplate,
 } from "@meridian/contracts/projects";
-import {
-  childAtSegment,
-  documentFilenameAt,
-  renderFilename,
-  sourceAddress,
-} from "@meridian/contracts/protocol";
+import { childAtSegment, fileKindOf, sourceAddress } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { childrenOf, LIVE, ROOT, SYSTEM_ACTOR, type TreeWriter } from "@meridian/project-tree";
@@ -74,7 +69,7 @@ export async function seedProjectTemplate(
 
   const plannedFiles = spec.files.map((file) => {
     const segments = file.path.split("/").filter(Boolean);
-    const parsed = documentFilenameAt(sourceAddress("space", file.path));
+    const parsed = fileKindOf({ address: sourceAddress("space", file.path), arrival: "typed" });
     if (!parsed.ok) {
       throw new TemplateSeedError(
         new Error(`Invalid template path ${file.path}: ${parsed.error.message}`),
@@ -83,7 +78,7 @@ export async function seedProjectTemplate(
     return {
       path: file.path,
       dir: segments.slice(0, -1),
-      name: renderFilename(parsed.value.name, parsed.value.extension),
+      name: parsed.value.name,
       filetype: parsed.value.filetype,
       markdown: file.markdown,
       documentId: randomUUID() as DocumentId,

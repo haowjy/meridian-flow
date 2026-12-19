@@ -6,8 +6,8 @@ import {
   visibleMountedPath,
 } from "@meridian/contracts/address";
 import {
+  addressLeaves,
   type ContextSiblingPosition,
-  canonicalLeaf,
   childAtSegment,
   classifyFiletype,
   type DocumentFileType,
@@ -46,10 +46,11 @@ export type TreeFile =
   | (TreeFileBase & { editable: true; filetype: Filetype; schemaType: TrackedSchemaType })
   | (TreeFileBase & {
       editable: false;
-      disposition: "binary" | "custom";
+      disposition: "binary";
       fileType: DocumentFileType;
       mimeType?: string;
-      filetype?: Filetype;
+      // Changes when the file's bytes are replaced in place.
+      storageKey?: string;
     });
 
 export type TreeDirectory = {
@@ -116,6 +117,7 @@ function classification(node: TreeNode) {
       disposition: "binary" as const,
       fileType: documentFileTypeFor({ filetype: null, mimeType }) ?? ("binary" as const),
       mimeType,
+      ...(node.blob ? { storageKey: node.blob.storageKey } : {}),
     };
   }
   const classified = classifyFiletype(node.filetype);
@@ -125,17 +127,10 @@ function classification(node: TreeNode) {
       filetype: node.filetype as Filetype,
       schemaType: classified.schemaType,
     };
-  if (classified.kind === "custom")
-    return {
-      editable: false as const,
-      disposition: "custom" as const,
-      fileType: classified.fileType,
-      filetype: node.filetype as Filetype,
-    };
   return {
     editable: false as const,
     disposition: "binary" as const,
-    fileType: "binary" as const,
+    fileType: classified.kind === "binary" ? classified.fileType : ("binary" as const),
   };
 }
 
@@ -270,8 +265,10 @@ export function buildTreeView(input: {
       const parentId = folderAt(segments);
       if (parentId === null) return null;
       const kids = childrenOfParent(parentId);
-      const alias = childAtSegment(kids, canonicalLeaf(leaf));
-      const found = childAtSegment(kids, leaf) ?? (alias?.kind === "folder" ? undefined : alias);
+      const [exact, chapter] = addressLeaves(leaf);
+      const alias = chapter === undefined ? undefined : childAtSegment(kids, chapter);
+      const found =
+        childAtSegment(kids, exact ?? leaf) ?? (alias?.kind === "folder" ? undefined : alias);
       return found ? (entryOf(found) as TreeFile | TreeDirectory) : null;
     },
     findFolder: (path) => {

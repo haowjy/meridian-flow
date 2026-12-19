@@ -57,8 +57,10 @@ function flowTree(
     const canRead = await readable(ids);
     const entries = new Map<string, FlowEntry>();
     for (const entry of listed.value.entries) {
+      // A file's name on this disk is its Space segment: stored name, plus `~id` for a twin.
       const uri = entry.uri.replace(/\/$/, "");
       const name = uri.slice(uri.lastIndexOf("/") + 1);
+      if (!name) continue;
       const child: FlowEntry | null =
         entry.kind === "directory"
           ? { kind: "directory" }
@@ -80,7 +82,7 @@ function flowTree(
     return entries;
   };
   const stat = async (address: string): Promise<FlowEntry | null> => {
-    const ref = await port.stat(address);
+    const ref = await port.stat(address, { exact: true });
     if (ref.ok) {
       const id = ref.value.documentId;
       if (!id || !(await readable([id]))(id)) return null;
@@ -104,7 +106,9 @@ function flowTree(
       return found;
     },
     async read(address) {
-      const resolved = await resolveDocumentAddress(call.context, "read", address);
+      const resolved = await resolveDocumentAddress(call.context, "read", address, {
+        exact: true,
+      });
       if (isToolError(resolved)) {
         if (resolved.output.status === "binary_file")
           throw new BinaryFile(`EINVAL: binary file (use the read tool), open '${address}'`);
@@ -188,15 +192,18 @@ export function createBashHandler(deps: ToolWiringDeps) {
       timeoutMs: Math.min(timeoutMs ?? DEFAULT_TIMEOUT_MS, MINI_BASH_MAX_TIMEOUT_MS),
     });
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
-    const write = createWriteHandler({
-      ...deps,
-      shownLinks: {
-        forDocument: async (threadId, documentId) => [
-          ...(await deps.shownLinks.forDocument(threadId, documentId)),
-          ...shownInCall(bases.get(documentId)?.showing),
-        ],
+    const write = createWriteHandler(
+      {
+        ...deps,
+        shownLinks: {
+          forDocument: async (threadId, documentId) => [
+            ...(await deps.shownLinks.forDocument(threadId, documentId)),
+            ...shownInCall(bases.get(documentId)?.showing),
+          ],
+        },
       },
-    });
+      "program",
+    );
     const landed = await flush(write, call, ctx, plan, bases);
     const output: BashResult = { ...run, files: landed.map((item) => item.change) };
     const evidence = mergedEvidence(landed, bases);

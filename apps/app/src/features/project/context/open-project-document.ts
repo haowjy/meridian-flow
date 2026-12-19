@@ -11,7 +11,8 @@ import {
   type ChatUploadsResult,
   type ContextOwner,
   classifyFiletype,
-  filetypeForPath,
+  entryTitle,
+  type Filetype,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
   type ProjectMountsResponse,
@@ -73,6 +74,7 @@ export type MountedDocumentRef = {
   alias: string;
   path: string;
   title?: string;
+  filetype?: Filetype;
   file?: { fileType: string; mimeType: string | null };
 };
 
@@ -81,6 +83,7 @@ export type DraftItemRef = {
   itemKey: string;
   contextLocation: TreeLocation;
   documentName?: string;
+  filetype?: Filetype;
   draftOnly?: boolean;
   review?: true;
   changeId?: string;
@@ -108,6 +111,7 @@ export type OpenInEditorRequest = {
   documentId: string;
   uri?: string;
   chatId?: string;
+  filetype?: Filetype;
   known?: KnownDocumentIdentity;
   mount?: MountedDocumentRef;
   draftId?: string | null;
@@ -208,6 +212,7 @@ export class ProjectDocumentNavigationAdapter {
       documentId,
       uri,
       chatId,
+      filetype,
       known,
       mount,
       draftId,
@@ -285,12 +290,13 @@ export class ProjectDocumentNavigationAdapter {
           mountAlias: mount.alias,
           path,
           title: mount.title ?? title,
+          filetype: mount.filetype,
           file: mount.file,
         });
         const tab = openDocumentFromFile("space", file);
         return await this.land({
           documentId,
-          title: title ?? file.name,
+          title: title ?? entryTitle(file),
           isNote: classifyDocumentKind(path) === "note",
           mayPopout,
           mayPlaceSide,
@@ -299,7 +305,12 @@ export class ProjectDocumentNavigationAdapter {
           placement: {
             kind: "document",
             documentId,
-            mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
+            mount: {
+              alias: mount.alias,
+              path,
+              ...(file.name ? { title: file.name } : {}),
+              ...(file.editable ? { filetype: file.filetype } : {}),
+            },
           },
           isCurrent,
           commitMain: () =>
@@ -323,6 +334,7 @@ export class ProjectDocumentNavigationAdapter {
         documentId,
         uri,
         chatId,
+        filetype,
         known,
         signal: controller.signal,
         isCurrent,
@@ -367,7 +379,7 @@ export class ProjectDocumentNavigationAdapter {
       if (resolvedDraft) {
         return await openDraft(resolvedDraft, {
           workId: effectiveWorkId,
-          title: title ?? identity.file.name,
+          title: title ?? entryTitle(identity.file),
           fallbackTab: tab,
         });
       }
@@ -383,7 +395,7 @@ export class ProjectDocumentNavigationAdapter {
           : undefined;
       return await this.land({
         documentId,
-        title: title ?? identity.file.name,
+        title: title ?? entryTitle(identity.file),
         isNote: classifyDocumentKind(identity.file.path) === "note",
         mayPopout,
         mayPlaceSide,
@@ -444,6 +456,7 @@ export class ProjectDocumentNavigationAdapter {
           }
         : drafted.openLocation,
       documentName: drafted.documentName ?? undefined,
+      ...(drafted.item.filetype ? { filetype: drafted.item.filetype } : {}),
       draftOnly: drafted.draftOnly,
     };
   }
@@ -649,10 +662,11 @@ export class ProjectDocumentNavigationAdapter {
       documentId,
       uri,
       chatId,
+      filetype,
       known,
       signal,
       isCurrent,
-    }: Pick<OpenInEditorRequest, "documentId" | "uri" | "chatId" | "known"> & {
+    }: Pick<OpenInEditorRequest, "documentId" | "uri" | "chatId" | "filetype" | "known"> & {
       signal: AbortSignal;
       isCurrent: () => boolean;
     },
@@ -667,7 +681,9 @@ export class ProjectDocumentNavigationAdapter {
     // predate a delete.
     if (standings.standing(projectId, documentId).kind === "in-trash") return { kind: "trashed" };
     const placed =
-      known ?? uploadIdentity(documentId, uri, chatId) ?? this.dependencies.locate(documentId);
+      known ??
+      this.dependencies.locate(documentId) ??
+      uploadIdentity(documentId, uri, chatId, filetype);
     if (placed) return { kind: "identified", identity: placed };
     if (standings.standing(projectId, documentId).kind === "waiting") {
       try {
@@ -1000,6 +1016,7 @@ export function openRequestFromLink(
               alias: mountAlias,
               path: mountPath,
               title: document.title,
+              ...(document.filetype ? { filetype: document.filetype } : {}),
               file: document.file,
             },
           }
@@ -1047,13 +1064,14 @@ function uploadIdentity(
   documentId: string,
   uri?: string,
   chatId?: string,
+  filetype?: Filetype,
 ): KnownDocumentIdentity | null {
   if (!uri || !chatId) return null;
   const parsed = parseToolAddress(uri);
   if (parsed?.mount.kind !== "uploads") return null;
   const segment = parsed.path.split("/").at(-1) ?? "";
   const name = readSegment(segment).name || documentId;
-  const fileType = filetypeForPath(parsed.path || name);
+  const fileType: Filetype = filetype ?? "binary";
   const classified = classifyFiletype(fileType);
   const file = treeFileFromChatUpload(
     {

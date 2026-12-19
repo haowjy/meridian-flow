@@ -11,6 +11,7 @@ import {
   newId,
   type PurgeRecord,
   type RenameRecord,
+  type ReplaceRecord,
   type RestoreRecord,
   ROOT,
   type SettleRecord,
@@ -136,11 +137,7 @@ export class TreeWriter {
           kids = childrenOf(projection, input.parent).map((node) => node.rank);
           siblings.set(input.parent, kids);
         }
-        const name = shownName(
-          input.kind,
-          input.name,
-          input.kind === "document" ? input.filetype : undefined,
-        );
+        const name = shownName(input.kind, input.name);
         const at = Math.max(0, Math.min(input.index ?? kids.length, kids.length));
         const rank = rankAmong(kids, at);
         kids.splice(at, 0, rank);
@@ -230,10 +227,14 @@ export class TreeWriter {
     return this.author(view, actor, {
       type: "rename",
       node,
-      name: current ? shownName(current.kind, name, filetype ?? current.filetype) : name,
+      name: current ? shownName(current.kind, name) : name,
       fromName: current?.name ?? "",
       ...(filetype ? { filetype } : {}),
     }) as RenameRecord;
+  }
+
+  replace(view: View, actor: Actor, node: string, blob: BlobRef): ReplaceRecord {
+    return this.author(view, actor, { type: "replace", node, blob }) as ReplaceRecord;
   }
 
   delete(view: View, actor: Actor, node: string): DeleteRecord {

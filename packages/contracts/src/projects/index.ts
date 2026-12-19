@@ -51,7 +51,7 @@ export const PROJECT_TEMPLATES = {
   book: {
     folders: ["manuscript", "kb"],
     files: [
-      { path: "manuscript/Chapter 1", markdown: "# Chapter 1\n\n" },
+      { path: "manuscript/Chapter 1.md", markdown: "# Chapter 1\n\n" },
       {
         path: "AGENTS.md",
         markdown: `# This book
@@ -67,12 +67,12 @@ Long-form fiction. Chapters live in \`manuscript/\`, one document per chapter, i
   article: {
     folders: ["research"],
     files: [
-      { path: "Draft", markdown: "# Draft\n\n" },
+      { path: "Draft.md", markdown: "# Draft\n\n" },
       {
         path: "AGENTS.md",
         markdown: `# This article
 
-Nonfiction: an article, essay or post. The piece is \`Draft\`. Sources and notes live in \`research/\`.
+Nonfiction: an article, essay or post. The piece is \`Draft.md\`. Sources and notes live in \`research/\`.
 
 - Write in the author's voice: plain and direct.
 - Each factual claim should trace to a source in \`research/\`. Point out the ones that don't.
@@ -97,7 +97,7 @@ A setting for stories. One document per character, place or faction in its folde
   script: {
     folders: ["episodes", "notes"],
     files: [
-      { path: "episodes/Episode 1", markdown: "# Episode 1\n\n" },
+      { path: "episodes/Episode 1.md", markdown: "# Episode 1\n\n" },
       {
         path: "AGENTS.md",
         markdown: `# This script

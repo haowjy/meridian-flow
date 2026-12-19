@@ -115,7 +115,6 @@ function entryOf(file: TreeFile, sourceId: string, authority: ProjectContextAuth
         disposition: file.disposition,
         fileType: file.fileType,
         mimeType: file.mimeType ?? null,
-        ...(file.disposition === "custom" ? { filetype: file.filetype } : {}),
       };
   return {
     kind: "file",

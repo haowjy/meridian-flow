@@ -1,7 +1,7 @@
 import { visibleMountedPath } from "@meridian/contracts/address";
 import {
   API_AUTH_ME_PATH,
-  canonicalLeaf,
+  addressLeaves,
   childAtSegment,
   loroRoomName,
   type TreeListRef,
@@ -74,10 +74,11 @@ export class Trees {
 
 function childAt(kids: readonly TreeNode[], segment: string, last: boolean): TreeNode | undefined {
   if (!last) return childAtSegment(kids, segment, "folder");
-  const exact = childAtSegment(kids, segment);
-  if (exact) return exact;
-  const alias = childAtSegment(kids, canonicalLeaf(segment));
-  return alias?.kind === "document" ? alias : undefined;
+  for (const leaf of addressLeaves(segment)) {
+    const found = childAtSegment(kids, leaf);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 export type PathLookup = {

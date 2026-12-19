@@ -7,8 +7,7 @@ import {
   type DocumentFileType,
   documentFileTypeFor,
   entryExtension,
-  filetypeForKnownPath,
-  filetypeForPath,
+  type Filetype,
   type ProjectContextTreeScheme,
   readSegment,
   splitExtension,
@@ -94,7 +93,6 @@ export function treeFileFromCatalogEntry(entry: CatalogFileEntry): TreeFile {
     editable: false,
     disposition: entry.disposition,
     fileType: entry.fileType,
-    ...(entry.disposition === "custom" ? { filetype: entry.filetype } : {}),
     ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
   };
 }
@@ -127,7 +125,7 @@ export function treeFileFromChatUpload(
     : {
         ...base,
         editable: false,
-        disposition: type.kind === "custom" ? "custom" : "binary",
+        disposition: "binary",
         fileType: type.kind === "unknown" ? "binary" : type.fileType,
       };
 }
@@ -137,6 +135,7 @@ export function treeFileFromMountedLink(input: {
   mountAlias: string;
   path: string;
   title?: string;
+  filetype?: Filetype;
   file?: { fileType: string; mimeType: string | null };
 }): TreeFile {
   const cleanPath = input.path.replace(/^\/+/, "");
@@ -156,18 +155,20 @@ export function treeFileFromMountedLink(input: {
     provisionalName: false,
   };
   if (input.file) {
-    const filetype = filetypeForKnownPath(fullPath);
-    const fileType = resolvedDocumentFileType(input.file.fileType, filetype, input.file.mimeType);
+    const fileType = resolvedDocumentFileType(
+      input.file.fileType,
+      input.filetype ?? null,
+      input.file.mimeType,
+    );
     return {
       ...base,
       editable: false,
-      disposition: filetype === "notebook" ? "custom" : "binary",
+      disposition: "binary",
       fileType,
-      ...(filetype === "notebook" ? { filetype } : {}),
       ...(input.file.mimeType ? { mimeType: input.file.mimeType } : {}),
     };
   }
-  const filetype = filetypeForPath(fullPath);
+  const filetype: Filetype = input.filetype ?? "markdown";
   const classification = classifyFiletype(filetype);
   if (classification.kind === "tracked") {
     return { ...base, editable: true, filetype, schemaType: classification.schemaType };
@@ -175,15 +176,14 @@ export function treeFileFromMountedLink(input: {
   return {
     ...base,
     editable: false,
-    disposition: classification.kind === "custom" ? "custom" : "binary",
+    disposition: "binary",
     fileType: classification.kind === "unknown" ? "binary" : classification.fileType,
-    ...(classification.kind === "custom" ? { filetype } : {}),
   };
 }
 
 function resolvedDocumentFileType(
   raw: string,
-  filetype: ReturnType<typeof filetypeForKnownPath>,
+  filetype: Filetype | null,
   mimeType: string | null,
 ): DocumentFileType {
   if (raw === "pdf" || raw === "image" || raw === "docx" || raw === "binary") return raw;

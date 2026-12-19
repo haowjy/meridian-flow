@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { useRouterState } from "@tanstack/react-router";
 import {
   AppWindow,
@@ -327,7 +328,7 @@ export function NotePopoutHost({
   const resolveNoteTitle = useCallback(
     (documentId: string, fallback?: string) => {
       const found = trees.find(documentId);
-      if (found?.file.name) return found.file.name;
+      if (found?.file.name) return entryTitle(found.file);
       if (fallback) return fallback;
       return t`Note`;
     },
@@ -378,7 +379,7 @@ export function NotePopoutHost({
       activeDocument && activeDocument.kind !== "new" && activeDocument.scheme === "scratch"
         ? activeDocument.workId
         : undefined;
-    const title = activeDocument?.name ?? activeNote?.title;
+    const title = (activeDocument ? entryTitle(activeDocument) : null) ?? activeNote?.title;
     void openInEditor({
       documentId: id,
       to: "editor",
@@ -578,7 +579,7 @@ export function NotePopoutHost({
     ? activeNoteInfo.forDocs.length === 0
       ? t`Not linked`
       : activeNoteInfo.forDocs.length === 1
-        ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
+        ? t`Linked in ${activeNoteInfo.forDocs[0] ? entryTitle(activeNoteInfo.forDocs[0]) : ""}`
         : t`Linked in ${activeNoteInfo.forDocs.length} docs`
     : null;
 
@@ -631,7 +632,7 @@ export function NotePopoutHost({
                             });
                           }}
                         >
-                          <span className="min-w-0 flex-1 truncate">{doc.name}</span>
+                          <span className="min-w-0 flex-1 truncate">{entryTitle(doc)}</span>
                         </DropdownMenuItem>
                       ))
                     ) : (

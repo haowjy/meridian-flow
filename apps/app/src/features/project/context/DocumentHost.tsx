@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { SpaceMountSummary } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -179,7 +180,7 @@ function DesktopDocumentFrame({
       {header}
       <PaintScope active={onScreen}>
         <PaintHold
-          status={t`Opening ${document.name}`}
+          status={t`Opening ${entryTitle(document)}`}
           className={cn(
             place !== "popout" && pageSheetClass(place === "side"),
             "relative flex min-h-0 flex-1 flex-col",
@@ -349,7 +350,7 @@ function PhoneDocumentFrame({
   document: OpenDocument;
 }) {
   const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
-  const name = document.name;
+  const name = entryTitle(document);
   return (
     <PaintHold
       status={name ? t`Opening ${name}` : t`Opening document`}

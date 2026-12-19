@@ -1,16 +1,25 @@
 import type { DocumentId, DraftId, ThreadId, UserId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
-import { entrySegment, renderFilename, sourceMount } from "@meridian/contracts/protocol";
+import {
+  addressLeaves,
+  classifyFiletype,
+  readSegment,
+  sourceMount,
+} from "@meridian/contracts/protocol";
 import { LIVE } from "@meridian/project-tree";
 import { Ok, type Result } from "../../../../shared/result.js";
 import { DocumentSyncError, type MarkdownDocumentStore } from "../../../collab/index.js";
 import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
 import { seedOriginOf, syncFault } from "../../context/collab-document-sync.js";
+import { splitPath } from "../../context/paths.js";
 import type { ResultAwareCommandExecutor } from "../../context/result-aware-command-executor.js";
-import type { AdapterFault, ContextEnsureTrackedOptions } from "../../ports/context-adapter.js";
+import type {
+  AdapterFault,
+  ContextEnsureTrackedOptions,
+  ContextWriteBinaryAdapterOptions,
+} from "../../ports/context-adapter.js";
 import type {
   ContextScheme,
-  ContextWriteBinaryOptions,
   ContextWriteOptions,
   WriteProvenance,
 } from "../../ports/context-port.js";
@@ -60,7 +69,7 @@ export function createPlacement(
   ) {
     return tree.create(target, {
       dir: at.dir,
-      filename: renderFilename(at.name, at.extension),
+      filename: at.name,
       kind: "document",
       filetype: at.filetype,
       ...(into ? { into } : {}),
@@ -111,14 +120,32 @@ export function createPlacement(
         path,
         options?.origin,
         async (target, view) => {
-          const resolved = resolveCreateTarget(scheme, path, options);
+          const arrival = options?.arrival ?? "typed";
+          const { dir, filename } = splitPath(path);
+          const newFiletype = () => {
+            const fresh = resolveCreateTarget(scheme, path, arrival);
+            return fresh.ok ? fresh.value.filetype : undefined;
+          };
+          // The node already at the address keeps its kind and name; only a new one asks
+          // `fileKindOf`. A typed name also finds its chapter (`Makefile` stays the file there).
+          for (const leaf of filename ? addressLeaves(filename, arrival !== "typed") : []) {
+            const existing = await tree.find(target, dir, leaf, options?.into);
+            if (!existing || existing.kind === "folder") continue;
+            // A program's new file merges by name only into a document of its kind; beside a
+            // document of another kind it is a second file, and the two are twins. A `~id`
+            // address names its node.
+            if (
+              existing.kind === "document" &&
+              (!options?.mergeSameKind ||
+                readSegment(leaf).suffix !== undefined ||
+                schemaOf(existing.filetype) === schemaOf(newFiletype()))
+            )
+              return Ok({ documentId: existing.id, path: existing.path, created: false });
+            break;
+          }
+          const resolved = resolveCreateTarget(scheme, path, arrival);
           if (!resolved.ok) return resolved;
-          const at = resolved.value;
-          const leaf = entrySegment(renderFilename(at.name, at.extension), at.suffix);
-          const existing = await tree.find(target, at.dir, leaf, options?.into);
-          if (existing?.kind === "document")
-            return Ok({ documentId: existing.id, path: existing.path, created: false });
-          const created = await createTracked(target, at, options, options?.into);
+          const created = await createTracked(target, resolved.value, options, options?.into);
           if (!created.ok) return created;
           const { id: documentId, record, folders } = created.value;
           const landed = created.value.path.join("/");
@@ -133,38 +160,67 @@ export function createPlacement(
         },
       );
     },
-    writeBinary(path: string, options: ContextWriteBinaryOptions) {
+    writeBinary(path: string, options: ContextWriteBinaryAdapterOptions) {
       return run(path, options.origin, async (target, view) => {
-        const resolved = resolveBinaryTarget(scheme, path, options);
+        const resolved = resolveBinaryTarget(path);
         if (!resolved.ok) return resolved;
-        const { dir, name, extension } = resolved.value;
+        const { dir, name } = resolved.value;
+        const blob = {
+          storageKey: options.storageUrl,
+          mime: options.mimeType,
+          size: options.sizeBytes,
+          ...(options.hasPreview ? { hasPreview: true } : {}),
+          ...(options.imageDimensions ? { imageDimensions: options.imageDimensions } : {}),
+          ...(options.hasPreview && options.previewDimensions
+            ? { previewDimensions: options.previewDimensions }
+            : {}),
+        };
+        const sameName =
+          !options.documentId && options.mergeSameKind ? await tree.find(target, dir, name) : null;
+        const replacing = options.documentId ?? (sameName?.kind === "file" ? sameName.id : null);
+        const replaced = replacing ? await tree.replace(target, replacing, blob) : Ok(null);
+        if (!replaced.ok) return replaced;
+        const draft = view.kind === "draft" ? { draftId: view.draftId } : {};
+        if (replaced.value) {
+          const { id, record, path: landed } = replaced.value;
+          await options.recordWrite?.({
+            op: "replace",
+            documentId: id as DocumentId,
+            record,
+            folders: [],
+            ...draft,
+            path: landed,
+          });
+          return Ok({ documentId: id, path: landed, placement: view.kind });
+        }
         const created = await tree.create(target, {
           dir,
-          filename: renderFilename(name, extension),
+          filename: name,
           kind: "file",
-          blob: {
-            storageKey: options.storageUrl,
-            mime: options.mimeType,
-            size: options.sizeBytes,
-            ...(options.hasPreview ? { hasPreview: true } : {}),
-            ...(options.imageDimensions ? { imageDimensions: options.imageDimensions } : {}),
-            ...(options.hasPreview && options.previewDimensions
-              ? { previewDimensions: options.previewDimensions }
-              : {}),
-          },
+          blob,
           ...(options.documentId ? { id: options.documentId } : {}),
           ...(options.metadata ? { metadata: options.metadata } : {}),
         });
-        return created.ok
-          ? Ok({
-              documentId: created.value.id,
-              path: created.value.path.join("/"),
-              placement: view.kind,
-            })
-          : created;
+        if (!created.ok) return created;
+        const { id, record, folders } = created.value;
+        const landed = created.value.path.join("/");
+        await options.recordWrite?.({
+          op: "create",
+          documentId: id as DocumentId,
+          record,
+          folders,
+          ...draft,
+          path: landed,
+        });
+        return Ok({ documentId: id, path: landed, placement: view.kind });
       });
     },
   };
+}
+
+function schemaOf(filetype: string | undefined) {
+  const classification = classifyFiletype(filetype);
+  return classification.kind === "tracked" ? classification.schemaType : null;
 }
 
 export type CreatePlacement = ReturnType<typeof createPlacement>;

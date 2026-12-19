@@ -1,6 +1,6 @@
 import type { DocumentId, DraftId, UserId } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
-import { type ContextSiblingPosition, renderFilename } from "@meridian/contracts/protocol";
+import type { ContextSiblingPosition } from "@meridian/contracts/protocol";
 import { LIVE, userActor } from "@meridian/project-tree";
 import { runAfterDrizzleCommit } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
@@ -276,7 +276,7 @@ function toNewTree(
       return Ok({ kind: "folder", id: node.id, filename: node.name, children });
     }
     const { source } = node;
-    const filename = renderFilename(node.name, node.extension);
+    const filename = node.name;
     if (source.fileType !== null) {
       if (!source.storageUrl || !source.mimeType) {
         return Err({
@@ -346,7 +346,7 @@ function entriesOf(
             kind: "file",
             id: node.id,
             path: landed.get(node.id) ?? node.path,
-            name: renderFilename(node.name, node.extension),
+            name: node.name,
             copiedFrom: node.source.documentId,
           },
         ],
@@ -366,8 +366,7 @@ function planLevel(
 ): PlannedCopyNode[] {
   const planned: PlannedCopyNode[] = [];
   for (const source of sources) {
-    const extension = source.kind === "folder" ? "" : source.extension;
-    const filename = renderFilename(source.name, extension);
+    const filename = source.name;
     const path = [...dir, filename].join("/");
     if (source.kind === "folder") {
       planned.push({
@@ -386,7 +385,6 @@ function planLevel(
       source,
       id: source.copyId ?? crypto.randomUUID(),
       name: source.name,
-      extension,
       path,
       uri: deps.holderUri(path),
     });

@@ -6,12 +6,7 @@ import {
   parseToolAddress,
 } from "@meridian/contracts/address";
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
-import {
-  classifyFiletype,
-  parseDocumentFilename,
-  renderFilename,
-  sourcePathOf,
-} from "@meridian/contracts/protocol";
+import { fileKindOf, sourcePathOf } from "@meridian/contracts/protocol";
 
 const CREATABLE_LINK_SCHEMES = ["space", "home", "scratch"] as const;
 export type CreatableLinkScheme = (typeof CREATABLE_LINK_SCHEMES)[number];
@@ -25,13 +20,11 @@ export function isLinkDocumentAddress(address: Address): boolean {
   return scheme !== undefined && isCreatableLinkScheme(scheme);
 }
 
+/** The stored name of the chapter a link's typed name creates (`Kael` → `Kael.md`), or null. */
 export function linkedDocumentName(name: string): string | null {
-  const parsed = parseDocumentFilename(name);
-  if (!parsed.ok) return null;
-  const classification = classifyFiletype(parsed.value.filetype);
-  if (classification.kind !== "tracked" || classification.schemaType !== "document") return null;
-  const filename = renderFilename(parsed.value.name, parsed.value.extension);
-  return isAheadFilename(filename) ? filename : null;
+  const kind = fileKindOf({ address: { mount: { kind: "space" }, path: name }, arrival: "typed" });
+  if (!kind.ok || kind.value.kind !== "prose") return null;
+  return isAheadFilename(kind.value.name) ? kind.value.name : null;
 }
 
 export function linkAheadAddress(

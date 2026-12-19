@@ -129,7 +129,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .select({
           id: visible.id,
           updatedAt: documents.updatedAt,
-          sizeBytes: documents.sizeBytes,
+          sizeBytes: visible.sizeBytes,
           wordCount: documentBlockRooms.wordCount,
         })
         .from(visible)

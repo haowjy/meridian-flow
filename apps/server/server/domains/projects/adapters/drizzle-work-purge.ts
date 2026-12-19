@@ -14,7 +14,13 @@ import {
   uploadIntakes,
   works,
 } from "@meridian/database/schema";
-import { LIVE, SYSTEM_ACTOR, type TrashEntry, type TreeWriter } from "@meridian/project-tree";
+import {
+  LIVE,
+  SYSTEM_ACTOR,
+  storedKeysOf,
+  type TrashEntry,
+  type TreeWriter,
+} from "@meridian/project-tree";
 import { and, asc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { workLowestDraftSql } from "../../../shared/chat-drafts.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
@@ -35,7 +41,7 @@ import type { WorkProjectionMutation } from "./work-projection-mutation.js";
 
 const WORK_PURGE_BATCH_LIMIT = 100;
 
-function purgeList(writer: TreeWriter): DocumentId[] {
+function purgeList(writer: TreeWriter): { documentIds: DocumentId[]; stored: string[] } {
   const all = [...writer.view(LIVE).nodes.values()];
   const standing = all.filter((node) => !node.trashed && !node.purged);
   const standingIds = new Set(standing.map((node) => node.id));
@@ -52,7 +58,10 @@ function purgeList(writer: TreeWriter): DocumentId[] {
     takenBy.set(entry.node, taken);
   }
   for (const { entry, nodes } of takenBy.values()) writer.purge(SYSTEM_ACTOR, entry, [...nodes]);
-  return all.filter((node) => node.kind !== "folder").map((node) => node.id as DocumentId);
+  const documentIds = all
+    .filter((node) => node.kind !== "folder")
+    .map((node) => node.id as DocumentId);
+  return { documentIds, stored: storedKeysOf(writer.doc, documentIds) };
 }
 
 export function createDrizzleWorkPurger(deps: {
@@ -226,13 +235,18 @@ export function createDrizzleWorkPurger(deps: {
           : (
               await deps.tree.submit({
                 lists,
-                make: (copies) => copies.flatMap(({ writer }) => purgeList(writer)),
+                make: (copies) => copies.map(({ writer }) => purgeList(writer)),
               })
             ).result;
-      const released = await releaseDocumentContent(deps.db, deps.collab, [
-        ...purged,
-        ...uploads.map(({ documentId }) => documentId),
-      ]);
+      const released = await releaseDocumentContent(
+        deps.db,
+        deps.collab,
+        [
+          ...purged.flatMap(({ documentIds }) => documentIds),
+          ...uploads.map(({ documentId }) => documentId),
+        ],
+        purged.flatMap(({ stored }) => stored),
+      );
       const objectKeys = [
         ...uploads.flatMap((upload) => [
           upload.objectKey,

@@ -1,12 +1,5 @@
 import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
-import {
-  canonicalLeaf,
-  entryExtension,
-  type Filetype,
-  hasMarkdownExtension,
-  readSegment,
-  storedFilename,
-} from "@meridian/contracts/protocol";
+import { addressLeaves, readSegment } from "@meridian/contracts/protocol";
 import {
   type Actor,
   type ActorOf,
@@ -39,6 +32,7 @@ import {
   type Resolution,
   resolveShown,
   type ShownDelta,
+  type ShownPath,
   splitSegments,
 } from "./names-shown.js";
 
@@ -114,6 +108,8 @@ export type Places = {
 
 type Context = {
   scope: TreeScope;
+  /** A program's command: paths name stored names only (`report` never reaches `report.md`). */
+  exact?: boolean;
   area: string;
   places: Places;
   shown: NamesShown;
@@ -133,7 +129,7 @@ function resolveInArea(
   area: string,
   projection: TreeProjection,
   root: string,
-  path: { segments: readonly string[]; folder: boolean },
+  path: ShownPath,
 ): Resolution {
   const mounted = parseToolAddress(area)?.mount.kind === "mount";
   return resolveShown(
@@ -218,13 +214,14 @@ export function movesInto(
   return isFolderPath(path) && (!movingFolder || namesAnotherFolder());
 }
 
-type Located = { segments: string[]; folder: boolean; area: string; root: string };
+type Located = ShownPath & { segments: string[]; area: string; root: string };
 
 function pathFrom(cx: Context, path: string): Located {
   const at = cx.places.locate(path);
   const area = at?.area ?? cx.area;
   return {
     ...splitSegments(at?.rest ?? path),
+    ...(cx.exact ? { exact: true } : {}),
     area,
     root: cx.places.roots.get(area) ?? cx.scope.root,
   };
@@ -235,26 +232,20 @@ const uriOfPath = (cx: Context, path: string) => {
 };
 
 const nameOf = (segment: string) => readSegment(segment).name;
-const leafName = (node: TreeNode, segment: string) =>
-  nameOf(
-    node.kind === "document" &&
-      node.filetype !== "source" &&
-      !(node.filetype === "markdown" && hasMarkdownExtension(node.name))
-      ? canonicalLeaf(segment)
-      : segment,
-  );
+/** Whether a typed leaf names this node's name: exactly, or as the chapter it would create. */
+const names = (node: TreeNode, leaf: string) =>
+  addressLeaves(leaf).some((each) => nameOf(each) === node.name);
 
 function noteChanges(
   cx: Context,
   projection: TreeProjection,
   node: TreeNode,
-  written: { segments: readonly string[]; folder: boolean },
+  written: ShownPath,
   writtenUri: string,
 ) {
   const writtenLeaf = written.segments[written.segments.length - 1] ?? "";
   const history = projection.history.get(node.id);
-  const sameName = node.name === nameOf(writtenLeaf) || node.name === leafName(node, writtenLeaf);
-  if (!sameName)
+  if (!names(node, writtenLeaf))
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.label.at(-1)?.id),
@@ -454,7 +445,7 @@ type Decided = {
   node: TreeNode;
   folder: string;
   moves: boolean;
-  rename?: { name: string; filetype?: Filetype };
+  rename?: string;
   shownAt: string;
   toUri: string;
   oldParent: string;
@@ -503,25 +494,11 @@ function decideMove(
 
   const toLeaf = to.segments.at(-1);
   const typedFrom = source.segments.at(-1) ?? "";
-  const keepsName = toLeaf === undefined || leafName(node, typedFrom) === leafName(node, toLeaf);
-  let name: string | undefined;
-  let filetype: Filetype | null = null;
-  if (!keepsName && toLeaf !== undefined) {
-    if (node.kind === "folder") name = nameOf(toLeaf);
-    else {
-      const parsed = storedFilename(nameOf(toLeaf), {
-        extension: entryExtension(node),
-        editable: node.kind === "document",
-        filetype: node.filetype,
-      });
-      if (!parsed.ok)
-        return viaMany
-          ? { skip: { notMoved: `${fromUri} (${parsed.message})` } }
-          : { fail: refuse("invalid_write", toUri, parsed.message) };
-      name = parsed.name;
-      filetype = parsed.filename.filetype;
-    }
-  }
+  // A move that spells the name as the source did keeps it; any other name is stored as given.
+  const name =
+    toLeaf === undefined || nameOf(toLeaf) === nameOf(typedFrom) || nameOf(toLeaf) === node.name
+      ? undefined
+      : nameOf(toLeaf);
   const sameParent = destination.missing.length === 0 && node.parent === destination.parent;
   if (sameParent && name === undefined && !position && !node.trashed)
     return {
@@ -546,14 +523,7 @@ function decideMove(
       node,
       folder,
       moves: !sameParent || position !== undefined || node.trashed,
-      ...(name !== undefined
-        ? {
-            rename: {
-              name,
-              ...(filetype && filetype !== node.filetype ? { filetype } : {}),
-            },
-          }
-        : {}),
+      ...(name !== undefined ? { rename: name } : {}),
       shownAt: from,
       toUri,
       oldParent: node.parent,
@@ -571,13 +541,7 @@ function writeMoves(cx: Context, decided: readonly Decided[], folder: string, pl
       remember(cx, record.id, record.node);
   for (const item of decided) {
     if (!item.rename) continue;
-    const record = scope.writer.rename(
-      scope.view,
-      scope.actor,
-      item.node.id,
-      item.rename.name,
-      item.rename.filetype,
-    );
+    const record = scope.writer.rename(scope.view, scope.actor, item.node.id, item.rename);
     remember(cx, record.id, item.node.id);
   }
 }
@@ -626,10 +590,11 @@ export function reachPath(
   area: string,
   shown: NamesShown,
   path: string,
-  options: { deleted?: boolean; destination?: boolean } = {},
+  options: { deleted?: boolean; destination?: boolean; exact?: boolean } = {},
 ): PathReach {
   const cx: Context = {
     scope: { ...scope, actor: "" },
+    ...(options.exact ? { exact: true } : {}),
     area,
     places: { area, roots: new Map([[area, scope.root]]), locate: () => null },
     shown,
@@ -693,9 +658,11 @@ export function runTreeCommand(
   places: Places,
   shown: NamesShown,
   command: TreeCommand,
+  options: { exact?: boolean } = {},
 ): TreeResult {
   const cx: Context = {
     scope,
+    ...(options.exact ? { exact: true } : {}),
     area: places.area,
     places,
     shown,

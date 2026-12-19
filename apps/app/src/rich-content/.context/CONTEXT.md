@@ -22,7 +22,7 @@ the live label and destination so renames and moves don't invalidate occurrences
 ## Inline code paths
 
 An explicit file or folder address in inline code becomes a transcript reference
-only when it resolves. Plain tool paths such as `manuscript/Chapter 1` become
+only when it resolves. Plain tool paths such as `manuscript/Chapter 1.md` become
 rooted hrefs before resolution; bare names and unresolved paths stay code.
 A Markdown link owns its entire label: code in the label stays code, even if
 it names a resolvable address.

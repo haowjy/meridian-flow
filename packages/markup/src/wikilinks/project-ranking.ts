@@ -1,6 +1,6 @@
 import { parseToolAddress } from "@meridian/contracts";
 import {
-  canonicalLeaf,
+  addressLeaves,
   type ProjectContextTreeScheme,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
@@ -79,8 +79,9 @@ export function wantedPath(target: WikilinkTarget): string[] {
   return [...target.folders, storedName(target.name)].map(lower);
 }
 
+/** The stored name a link's typed name means: `Kael` is the chapter `Kael.md`. */
 export function storedName(name: string): string {
-  return canonicalLeaf(name);
+  return addressLeaves(name).at(-1) ?? name;
 }
 
 function endsWith(segments: readonly string[], tail: readonly string[]): boolean {

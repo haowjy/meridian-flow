@@ -26,8 +26,7 @@ export type Filetype =
 
 export type FiletypeDisposition =
   | { kind: "tracked"; schemaType: TrackedSchemaType }
-  | { kind: "binary"; fileType: DocumentFileType }
-  | { kind: "custom"; fileType: DocumentFileType };
+  | { kind: "binary"; fileType: DocumentFileType };
 
 export type FiletypeClassification = FiletypeDisposition | { kind: "unknown" };
 
@@ -42,7 +41,7 @@ const FILETYPE_DISPOSITIONS = {
   text: { kind: "tracked", schemaType: "document" },
   csv: { kind: "tracked", schemaType: "code" },
   source: { kind: "tracked", schemaType: "code" },
-  notebook: { kind: "custom", fileType: "binary" },
+  notebook: { kind: "binary", fileType: "binary" },
   pdf: { kind: "binary", fileType: "pdf" },
   png: { kind: "binary", fileType: "image" },
   jpg: { kind: "binary", fileType: "image" },
@@ -67,12 +66,10 @@ export function classifyFiletype(filetype: string | null | undefined): FiletypeC
     : { kind: "unknown" };
 }
 
-export const DEFAULT_FILETYPE: Filetype = "markdown";
-
 const extToFiletype: Record<string, Filetype> = {
   md: "markdown",
-  markdown: "markdown",
-  mdx: "markdown",
+  markdown: "source",
+  mdx: "source",
   py: "python",
   ts: "typescript",
   tsx: "typescript",
@@ -88,9 +85,29 @@ const extToFiletype: Record<string, Filetype> = {
   yaml: "yaml",
   yml: "yaml",
   csv: "csv",
-  txt: "markdown",
-  toml: "text",
-  xml: "text",
+  txt: "source",
+  toml: "source",
+  xml: "source",
+  typ: "source",
+  tex: "source",
+  bib: "source",
+  cls: "source",
+  sty: "source",
+  lua: "source",
+  rb: "source",
+  go: "source",
+  rs: "source",
+  ini: "source",
+  cfg: "source",
+  conf: "source",
+  log: "source",
+  sql: "source",
+  diff: "source",
+  patch: "source",
+  tsv: "source",
+  srt: "source",
+  vtt: "source",
+  env: "source",
   ipynb: "notebook",
   pdf: "pdf",
   docx: "docx",
@@ -100,23 +117,46 @@ const extToFiletype: Record<string, Filetype> = {
   svg: "svg",
 };
 
-export const PROSE_EXTENSIONS: ReadonlySet<string> = new Set(
-  Object.entries(extToFiletype)
-    .filter(([, type]) => type === "markdown")
-    .map(([extension]) => extension),
-);
+const STORED_EXTENSION_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  epub: "application/epub+zip",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  heic: "image/heic",
+  heif: "image/heif",
+  bmp: "image/bmp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  svg: "image/svg+xml",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  m4b: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  zip: "application/zip",
+  gz: "application/gzip",
+  tar: "application/x-tar",
+  wasm: "application/wasm",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
+};
 
-export function registeredExtensionForFiletype(filetype: string): string | null {
-  return Object.entries(extToFiletype).find(([, type]) => type === filetype)?.[0] ?? null;
+/** The MIME type a registered stored-file extension implies, or null when the extension isn't one. */
+export function storedExtensionMime(extension: string): string | null {
+  const key = extension.toLowerCase();
+  return Object.hasOwn(STORED_EXTENSION_MIME, key) ? (STORED_EXTENSION_MIME[key] ?? null) : null;
 }
 
 export function filetypeForExtension(extension: string): Filetype | null {
   const key = extension.toLowerCase();
   return Object.hasOwn(extToFiletype, key) ? (extToFiletype[key] ?? null) : null;
-}
-
-export function filetypeForPath(path: string): Filetype {
-  return filetypeForKnownPath(path) ?? DEFAULT_FILETYPE;
 }
 
 export function filetypeForKnownPath(path: string): Filetype | null {
@@ -176,7 +216,5 @@ export function documentFileTypeFor(input: {
 
   if (input.filetype === null) return "binary";
   const classification = classifyFiletype(input.filetype);
-  return classification.kind === "binary" || classification.kind === "custom"
-    ? classification.fileType
-    : null;
+  return classification.kind === "binary" ? classification.fileType : null;
 }

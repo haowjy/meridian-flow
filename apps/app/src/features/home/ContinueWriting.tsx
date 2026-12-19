@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectListItem } from "@meridian/contracts/projects";
+import { shownTitle } from "@meridian/contracts/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useSyncExternalStore } from "react";
 import {
@@ -40,7 +41,7 @@ function useContinueDestination(spaces: readonly ProjectListItem[]): Destination
       if (!space || !path || (document && document.at >= item.openedAt)) continue;
       document = {
         space,
-        place: item.name,
+        place: shownTitle(item.name, "unknown"),
         at: item.openedAt,
         href: projectAddressHref(
           {

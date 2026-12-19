@@ -174,12 +174,23 @@ export interface SourceTree {
       metadata?: DocumentCreationMetadata;
     },
   ): Promise<Result<CreatedNode, AdapterFault>>;
+  /** Null when the view holds no stored file with this id: the caller creates one instead. */
+  replace(
+    target: TreeWriteTarget,
+    id: string,
+    blob: BlobRef,
+  ): Promise<Result<{ id: string; record: string; path: string } | null, AdapterFault>>;
   find(
     target: TreeWriteTarget,
     dir: readonly string[],
     filename: string,
     into?: string,
-  ): Promise<{ id: string; kind: "document" | "file" | "folder"; path: string } | null>;
+  ): Promise<{
+    id: string;
+    kind: "document" | "file" | "folder";
+    filetype?: string;
+    path: string;
+  } | null>;
   insertTree(
     target: TreeWriteTarget,
     input: {
@@ -285,6 +296,15 @@ export function createSourceTree(deps: {
       return result;
     },
 
+    replace(target, id, blob) {
+      return write(lists, ([{ writer }]) => {
+        const node = writer.view(target.view).nodes.get(id);
+        if (node?.kind !== "file" || node.purged) return Ok(null);
+        const record = writer.replace(target.view, target.actor, id, blob);
+        return Ok({ id, record: record.id, path: pathOf(writer.view(target.view), id).join("/") });
+      });
+    },
+
     async find(target, dir, leaf, into) {
       return deps.store.read({
         lists,
@@ -293,7 +313,12 @@ export function createSourceTree(deps: {
           const parent = into ?? findFolder(projection, dir);
           const found = parent === null ? undefined : childNamed(projection, parent, leaf);
           return found && found.kind !== "mount" && visible(projection, found.id)
-            ? { id: found.id, kind: found.kind, path: pathOf(projection, found.id).join("/") }
+            ? {
+                id: found.id,
+                kind: found.kind,
+                ...(found.filetype ? { filetype: found.filetype } : {}),
+                path: pathOf(projection, found.id).join("/"),
+              }
             : null;
         },
       });
@@ -385,7 +410,7 @@ export function createSourceTree(deps: {
                 type: "create",
                 kind: node.kind,
                 node: node.id,
-                name: node.filename,
+                name: shownName(node.kind, node.filename),
                 parent: parentId,
                 rank,
                 ...(node.kind === "document" ? { filetype: node.filetype } : {}),

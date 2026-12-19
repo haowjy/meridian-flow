@@ -1,4 +1,3 @@
-import { parseDocumentFilename, renderFilename } from "./protocol/document-filename.js";
 import { readSegment, SEGMENT_SUFFIX, withSegmentName } from "./protocol/entry-segment.js";
 
 export type ContextEntryValidationReason =
@@ -25,8 +24,10 @@ const withoutControls = (text: string) =>
     .join("");
 const LOOK_ALIKE: Record<string, string> = { "/": "\u2215", "@": "\uff20", "~": "\uff5e" };
 
-// NormalEntryName is frozen; changing its output changes replay of stored tree history and needs a migration
-export function normalEntryName(kind: "document" | "folder", typed: string): string {
+// NormalEntryName is frozen: replay reads every stored name through it, so a changed output for a
+// stored name needs a migration. (Dropping the document rule that stripped `.md` was safe: stored
+// document names were already its output, and this rule leaves them alone.)
+export function normalEntryName(typed: string): string {
   let name = withoutControls(typed)
     .trim()
     .replaceAll("/", LOOK_ALIKE["/"] as string);
@@ -41,11 +42,6 @@ export function normalEntryName(kind: "document" | "folder", typed: string): str
     }
     name = cut.trimEnd();
   }
-  if (kind === "document" && name) {
-    const parsed = parseDocumentFilename(name);
-    if (parsed.ok) name = renderFilename(parsed.value.name, parsed.value.extension);
-    else if (parsed.error.message.startsWith("A document name")) name = "";
-  }
   return (name || UNTITLED)
     .replace(/@(?=(?:live|draft|[wcbp]\d+)$)/i, LOOK_ALIKE["@"] as string)
     .replace(SEGMENT_SUFFIX, (suffix) => (LOOK_ALIKE["~"] as string) + suffix.slice(1));
@@ -53,7 +49,7 @@ export function normalEntryName(kind: "document" | "folder", typed: string): str
 
 export function validateContextEntryName(raw: string): ContextEntryValidationResult {
   if (!raw.trim()) return { ok: false, reason: "name/empty" };
-  return { ok: true, value: normalEntryName("folder", raw) };
+  return { ok: true, value: normalEntryName(raw) };
 }
 
 export type ValidateContextEntryPathOptions = {
@@ -78,8 +74,8 @@ export function validateContextEntryPath(
     const trimmed = segment.trim();
     normalized.push(
       readSegment(trimmed).name.trim()
-        ? withSegmentName(trimmed, (name) => normalEntryName("folder", name))
-        : normalEntryName("folder", trimmed),
+        ? withSegmentName(trimmed, normalEntryName)
+        : normalEntryName(trimmed),
     );
   }
 

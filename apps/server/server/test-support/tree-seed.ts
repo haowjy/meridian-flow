@@ -1,5 +1,5 @@
 import type { Filetype } from "@meridian/contracts/protocol";
-import { parseDocumentFilename, renderFilename } from "@meridian/contracts/protocol";
+import { filetypeForKnownPath } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import {
   type BlobRef,
@@ -93,14 +93,13 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
     const segments = segmentsOf(path);
     const leaf = segments.pop();
     if (!leaf) throw new Error("A seeded document needs a name");
-    const parsed = parseDocumentFilename(leaf);
-    if (!parsed.ok) throw new Error(`Seed name ${leaf}: ${parsed.error.message}`);
+    const filetype = options.filetype ?? filetypeForKnownPath(leaf) ?? "markdown";
     const id = await submitIn(sourceId, options, (writer, view, actor) => {
       const parent = ensureDir(writer, view, actor, segments);
       const created = writer.create(view, actor, {
         kind: "document",
-        name: renderFilename(parsed.value.name, parsed.value.extension),
-        filetype: options.filetype ?? parsed.value.filetype,
+        name: leaf,
+        filetype,
         parent,
         ...(options.id ? { node: options.id } : {}),
         ...(options.provisional ? { provisional: true as const } : {}),
@@ -112,7 +111,7 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
       if (!sync) throw new Error("Seeding text needs a documentSync on the seeder");
       const seeded = await sync.seedFromMarkdown(
         id,
-        sync.bindStatic(options.text, options.filetype ?? parsed.value.filetype) as never,
+        sync.bindStatic(options.text, filetype) as never,
         {
           type: "system",
         },

@@ -112,13 +112,13 @@ describe("context router owner resolution", () => {
     const context = port();
     await expect(context.read(".meridian/works/w2/scratch/notes.md")).resolves.toEqual({
       ok: true,
-      value: { content: SIBLING_ID, uri: ".meridian/works/w2/scratch/notes" },
+      value: { content: SIBLING_ID, uri: ".meridian/works/w2/scratch/notes.md" },
     });
     await expect(context.write(".meridian/works/w2/scratch/notes.md", "revised")).resolves.toEqual({
       ok: true,
       value: {
         documentId: SIBLING_ID,
-        uri: ".meridian/works/w2/scratch/notes",
+        uri: ".meridian/works/w2/scratch/notes.md",
         markdown: "revised",
       },
     });

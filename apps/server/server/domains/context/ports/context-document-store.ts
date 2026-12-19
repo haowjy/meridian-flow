@@ -47,9 +47,14 @@ export interface ContextDocumentStore {
   /**
    * What `view` shows at a source-relative path, by the tree reader's one meaning of "same
    * path" (segments, so a twin's `~id` reaches it). A path of the other kind is `not_found`.
-   * The source root (`""`) is the folder `null`.
+   * The source root (`""`) is the folder `null`. `exact`: a program's address, by stored name
+   * only; otherwise a typed name also reaches its chapter (`Chapter 3` → `Chapter 3.md`).
    */
-  resolveDocumentAt(view: TreeView, path: string): Promise<PathResolution<ContextDocument>>;
+  resolveDocumentAt(
+    view: TreeView,
+    path: string,
+    options?: { exact?: boolean },
+  ): Promise<PathResolution<ContextDocument>>;
   resolveFolderAt(view: TreeView, path: string): Promise<PathResolution<ContextFolder | null>>;
   findDocumentById(view: TreeView, documentId: string): Promise<LocatedContextDocument | null>;
   /**

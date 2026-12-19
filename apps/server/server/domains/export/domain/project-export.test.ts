@@ -34,7 +34,6 @@ function document(id: string, uri: string, extra: Partial<ExportDocument> = {}):
     path,
     scheme,
     name,
-    extension: "",
     fileType: "markdown",
     workId: null,
     workName: null,
@@ -47,60 +46,56 @@ function document(id: string, uri: string, extra: Partial<ExportDocument> = {}):
 }
 function fixture() {
   const docs = [
-    document("lore", "kb/Lore/Sects"),
-    document("X", "kb/X"),
+    document("lore", "kb/Lore/Sects.md"),
+    document("X", "kb/X.md"),
     document("image", "kb/map.png", {
-      name: "map",
-      extension: "png",
+      name: "map.png",
       fileType: "image",
       storageUrl: "object://meridian/assets/map.png",
     }),
-    document("x", "kb/x"),
-    document("chapter", "manuscript/Chapter"),
-    document("chat1", ".meridian/chats/c1/scratch/note", {
-      path: "note",
-      name: "note",
+    document("x", "kb/x.md"),
+    document("chapter", "manuscript/Chapter.md"),
+    document("chat1", ".meridian/chats/c1/scratch/note.md", {
+      path: "note.md",
+      name: "note.md",
       rootThreadId: "chat1",
       chatTitle: "Chat",
     }),
-    document("chat2", ".meridian/chats/c2/scratch/note", {
-      path: "note",
-      name: "note",
+    document("chat2", ".meridian/chats/c2/scratch/note.md", {
+      path: "note.md",
+      name: "note.md",
       rootThreadId: "chat2",
       chatTitle: "chat",
     }),
-    document("scratch1", ".meridian/works/w1/scratch/note", {
-      path: "note",
-      name: "note",
+    document("scratch1", ".meridian/works/w1/scratch/note.md", {
+      path: "note.md",
+      name: "note.md",
       workId: "one",
       workName: "Work",
     }),
-    document("scratch2", ".meridian/works/w2/scratch/note", {
-      path: "note",
-      name: "note",
+    document("scratch2", ".meridian/works/w2/scratch/note.md", {
+      path: "note.md",
+      name: "note.md",
       workId: "two",
       workName: "work",
     }),
     document("upload1", ".meridian/chats/c1/uploads/file.json", {
       path: "file.json",
-      name: "file",
-      extension: "json",
+      name: "file.json",
       fileType: "json",
       workId: "one",
       workName: "Work",
     }),
     document("upload2", ".meridian/chats/c2/uploads/file.json", {
       path: "file.json",
-      name: "file",
-      extension: "json",
+      name: "file.json",
       fileType: "json",
       workId: "two",
       workName: "work",
     }),
     document("no-upload", ".meridian/chats/c3/uploads/file.json", {
       path: "file.json",
-      name: "file",
-      extension: "json",
+      name: "file.json",
       fileType: "json",
     }),
   ];
@@ -275,7 +270,7 @@ describe("project exports", () => {
         "paragraph",
         null,
         schema.text("Later", [
-          schema.marks.link!.create({ href: "/kb/Lore/Sects", ref: documentRef(uuid("lore")) }),
+          schema.marks.link!.create({ href: "/kb/Lore/Sects.md", ref: documentRef(uuid("lore")) }),
         ]),
       ),
     );
@@ -290,7 +285,7 @@ describe("project exports", () => {
     checkRelativeLinks(second, [
       "/kb/map.png",
       "/.meridian/chats/c1/uploads/file.json",
-      "/.meridian/works/w1/scratch/note",
+      "/.meridian/works/w1/scratch/note.md",
     ]);
 
     const again = await entries(await service.download("project", "account", "Serial", options));
@@ -327,7 +322,7 @@ describe("project exports", () => {
         null,
         schema.text("Another", [
           schema.marks.link!.create({
-            href: "/.meridian/works/w1/scratch/note",
+            href: "/.meridian/works/w1/scratch/note.md",
             ref: documentRef(uuid("scratch1")),
           }),
         ]),
@@ -390,7 +385,7 @@ describe("project exports", () => {
     expect(JSON.parse(strFromU8(files["Serial/meridian-export.json"]!)).excludedLinks).toBe(2);
     checkRelativeLinks(files, [
       "/.meridian/chats/c1/uploads/file.json",
-      "/.meridian/works/w1/scratch/note",
+      "/.meridian/works/w1/scratch/note.md",
     ]);
     const full = await service.createScope("project", "account", { scratch: true, uploads: true });
     const all = await entries(full.stream("Serial"));
@@ -434,8 +429,7 @@ describe("project exports", () => {
   it("preserves real numbered ZIP and folder names beside case-only twins", () => {
     const zip = (id: string, name: string) =>
       document(id, `kb/${name}.zip`, {
-        name,
-        extension: "zip",
+        name: `${name}.zip`,
         fileType: "binary",
         storageUrl: `object://meridian/${id}.zip`,
       });
@@ -444,9 +438,9 @@ describe("project exports", () => {
         zip("first", "Drop"),
         zip("twin", "drop"),
         zip("numbered", "drop (2)"),
-        document("first-folder", "kb/X/note"),
-        document("twin-folder", "kb/x/note"),
-        document("numbered-folder", "kb/x (2)/note"),
+        document("first-folder", "kb/X/note.md"),
+        document("twin-folder", "kb/x/note.md"),
+        document("numbered-folder", "kb/x (2)/note.md"),
       ],
       { scratch: false, uploads: false },
     );
@@ -465,7 +459,11 @@ describe("project exports", () => {
 
   it("counts case-only folders and reserves portable filenames", () => {
     const { paths, roots } = buildExportLayout(
-      [document("one", "kb/Lore/note"), document("two", "kb/lore/note"), document("bad", "kb/CON")],
+      [
+        document("one", "kb/Lore/note.md"),
+        document("two", "kb/lore/note.md"),
+        document("bad", "kb/CON.md"),
+      ],
       { scratch: true, uploads: false },
       [
         {
@@ -480,7 +478,7 @@ describe("project exports", () => {
     );
     expect(roots.get(".meridian/works/w3/scratch/")).toBe("Works/Empty Work/Scratch");
     const holder = createHolderLinkScope(
-      { uri: "kb/Lore/note", projectId: "project", view: { kind: "live" } },
+      { uri: "kb/Lore/note.md", projectId: "project", view: { kind: "live" } },
       {
         document: () => null,
         documentAt: () => null,
@@ -496,7 +494,7 @@ describe("project exports", () => {
       uuid("one"),
       holder,
       paths,
-      new Map([[uuid("one"), "kb/Lore/note"]]),
+      new Map([[uuid("one"), "kb/Lore/note.md"]]),
       new Map(),
       roots,
       new Map(),

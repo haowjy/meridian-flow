@@ -93,7 +93,7 @@ export function requiredByImports(
 }
 
 export function destination(occupied: Set<string>, label: string) {
-  const stem = normalEntryName("folder", label);
+  const stem = normalEntryName(label);
   let name = stem;
   for (let n = 2; occupied.has(agentPackageFolder(name).slice(0, -1)); n++) {
     const suffix = ` (${n})`;

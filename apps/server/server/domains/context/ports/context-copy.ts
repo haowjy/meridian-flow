@@ -28,8 +28,8 @@ export interface CopySourceFile {
   path: string;
   uri: string;
   documentId: string;
+  /** The whole stored name, extension included. */
   name: string;
-  extension: string;
   filetype: Filetype;
   fileType: DocumentFileType | null;
   storageUrl: string | null;
@@ -85,7 +85,6 @@ export interface PlannedCopyFile {
   source: CopySourceFile;
   id: string;
   name: string;
-  extension: string;
   path: string;
   uri: string;
 }

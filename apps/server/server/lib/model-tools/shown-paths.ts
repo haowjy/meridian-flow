@@ -72,6 +72,8 @@ export async function reachShown(
     version?: "draft" | "live";
     folderOf?: boolean;
     deleted?: boolean;
+    /** A program's path: stored names only. */
+    exact?: boolean;
   } = {},
 ): Promise<Reached> {
   const { filePath, fragment } = splitDocumentFile(path);
@@ -88,6 +90,7 @@ export async function reachShown(
       reachPath(scope, parts.area, shown, looked, {
         destination: options.folderOf === true,
         ...(options.deleted ? { deleted: true } : {}),
+        ...(options.exact ? { exact: true } : {}),
       }),
   });
   if (!reached.ok || reached.value.kind === "unresolved") return { path };

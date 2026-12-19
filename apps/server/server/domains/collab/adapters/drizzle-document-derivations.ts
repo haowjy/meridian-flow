@@ -8,7 +8,7 @@ import {
   documents,
   treeNodes,
 } from "@meridian/database";
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { chunks } from "../../../shared/chunks.js";
 import {
   currentDrizzleDb,
@@ -362,7 +362,8 @@ export function createDrizzleDocumentDerivationStore(
         .where(
           and(
             livingDocumentSql(documents.id),
-            isNull(documents.storageUrl),
+            sql`not exists (select 1 from tree_nodes t where t.id = ${documents.id} and t.storage_url is not null)
+              and not exists (select 1 from draft_tree_nodes b where b.id = ${documents.id} and b.storage_url is not null)`,
             staleForSweep,
             page?.only ? eq(documents.id, page.only) : undefined,
             page?.after ? gt(documents.id, page.after) : undefined,

@@ -29,7 +29,7 @@ received bytes. Oversize files are reported without uploading bytes.
 
 Binary receipts inspect only the 64 KiB head (measuring image dimensions and checking whether a
 preview is needed) and store the browser-computed SHA-256; full bytes are read back only for
-tracked text files within `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (to decode UTF-8/UTF-16,
+tracked text files within `TRACKED_TEXT_LIMIT_BYTES` (to decode UTF-8/UTF-16,
 extract frontmatter aliases, and hash) and images needing preview conversion. Keep
 `changed_after_upload` separate from `changed_after_pick`: a re-pick matching the receipt clears
 the first; it clears the second only if its size and time prove it was also the original pick.
@@ -38,7 +38,9 @@ A matching copy proves nothing about the pick. Both contribute to "needs a look"
 ## Conversion
 
 A file that can't become a document remains a binary under its literal
-name. For example, a document `binary` and a kept file `binary.md` both
+name, with reason `kept_as_file`: `fileKindOf` would make its name a document (a
+registered text extension, or none, which an upload reads as a text file) but its
+bytes or size make it a stored file. HTML is a text file like any source file. For example, a document `binary` and a kept file `binary.md` both
 resolve: look up literal paths before suffix aliases and use the row's
 kind, not its suffix, when renaming, moving or copying. Embedded DOCX and EPUB images are separate file nodes under `.meridian/assets/`, not data URLs
 and not wrapped in a sibling folder beside the document; originals live as

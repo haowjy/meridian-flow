@@ -4,7 +4,7 @@ import type { DocumentId, FolderId, UserId } from "../ids.js";
 import { parseRequestId } from "../request-id.js";
 import type { ThreadId, TurnId } from "../runtime/index.js";
 import type { JsonObject, JsonValue, StoredMediaPart } from "../threads/index.js";
-import { documentFileTypeFor, filetypeForPath } from "./filetype.js";
+import { documentFileTypeFor, filetypeForKnownPath } from "./filetype.js";
 
 export type ReferenceOccurrence =
   | {
@@ -110,7 +110,7 @@ export function classifyUnavailableReference(reference: {
   if (!isUpload && !reference.exists) return "no-longer-available";
   const path = address?.path ?? null;
   const isImage = Boolean(
-    path && documentFileTypeFor({ filetype: filetypeForPath(path), mimeType: "" }) === "image",
+    path && documentFileTypeFor({ filetype: filetypeForKnownPath(path), mimeType: "" }) === "image",
   );
   return isImage ? "image-not-sent" : "file-not-sent";
 }

@@ -2,8 +2,10 @@ import { Trans } from "@lingui/react/macro";
 import { AlertCircle } from "lucide-react";
 import { documentDownloadUrl } from "@/client/api/figures-api";
 import { useProjectContextRead } from "@/client/query/useProjectContextRead";
+import { useProjectTrees } from "@/client/query/useProjectTrees";
 import type { ServerOpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
+import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { previewKind } from "./preview-kind";
 import { BinaryFallbackViewer } from "./viewers/BinaryFallbackViewer";
@@ -19,13 +21,24 @@ export type ContextViewerHostProps = {
 };
 
 export function ContextViewerHost({ projectId, document, inMain = false }: ContextViewerHostProps) {
-  const read = useProjectContextRead(projectId, document.documentId);
+  // A stored file's bytes belong to the view: a Work shows its draft's.
+  const version = useTreeVersion();
+  const draftId = version.view.draft;
+  const file = useProjectTrees(projectId, { version }).find(document.documentId)?.file;
+  const read = useProjectContextRead(projectId, document.documentId, {
+    revision: file && !file.editable ? file.storageKey : undefined,
+    draftId,
+  });
   return (
     <MainSurface
       joined={inMain && read.status !== "loading"}
       className="flex h-full min-h-0 flex-col"
     >
-      <ViewerContent document={document} read={read} />
+      <ViewerContent
+        document={document}
+        read={read}
+        downloadUrl={documentDownloadUrl(document.documentId, draftId)}
+      />
     </MainSurface>
   );
 }
@@ -33,9 +46,11 @@ export function ContextViewerHost({ projectId, document, inMain = false }: Conte
 function ViewerContent({
   document,
   read,
+  downloadUrl,
 }: {
   document: ContextViewerHostProps["document"];
   read: ReturnType<typeof useProjectContextRead>;
+  downloadUrl: string;
 }) {
   if (read.status === "loading") {
     return (
@@ -79,13 +94,13 @@ function ViewerContent({
       return binary ? (
         <ReadOnlyViewerFrame
           footer={imageViewerFooter({
-            url: documentDownloadUrl(document.documentId),
+            url: downloadUrl,
             name: document.name,
           })}
         >
           <ImageViewer
             key={document.documentId}
-            url={documentDownloadUrl(document.documentId)}
+            url={downloadUrl}
             drawUrl={binary.drawUrl}
             name={document.name}
             mimeType={binary.mimeType}
@@ -102,7 +117,7 @@ function ViewerContent({
         <ReadOnlyViewerFrame>
           <PdfViewer
             url={binary.drawUrl}
-            downloadUrl={documentDownloadUrl(document.documentId)}
+            downloadUrl={downloadUrl}
             name={document.name}
             sizeBytes={binary.sizeBytes}
           />
@@ -112,7 +127,7 @@ function ViewerContent({
       return binary ? (
         <ReadOnlyViewerFrame>
           <BinaryFallbackViewer
-            url={documentDownloadUrl(document.documentId)}
+            url={downloadUrl}
             mimeType={binary.mimeType}
             name={document.name}
             sizeBytes={binary.sizeBytes}

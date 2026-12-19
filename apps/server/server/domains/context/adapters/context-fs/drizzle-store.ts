@@ -48,12 +48,6 @@ type DocumentRow = Pick<
   | "rank"
 >;
 
-function stemOf(row: Pick<DocumentRow, "name" | "extension">): string {
-  return row.extension !== "" && row.name.toLowerCase().endsWith(`.${row.extension}`)
-    ? row.name.slice(0, -(row.extension.length + 1))
-    : row.name;
-}
-
 function binaryKind(fileType: string | null): DocumentFileType {
   const classified = classifyFiletype(fileType);
   return classified.kind === "binary" ? classified.fileType : "binary";
@@ -61,11 +55,11 @@ function binaryKind(fileType: string | null): DocumentFileType {
 
 export function mapDocument(row: DocumentRow): ContextDocument {
   const { kind } = classifyFiletype(row.fileType);
-  const isBinary = kind === "binary" || kind === "custom";
+  const isBinary = kind === "binary";
   return {
     id: row.id,
     folderId: row.folderId,
-    name: stemOf(row),
+    name: row.name,
     extension: row.extension,
     segment: row.segment,
     fileType: isBinary ? binaryKind(row.fileType) : null,
@@ -150,10 +144,15 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
     return runInDrizzleTransaction(this.deps.db, { label: "context.write", writeKeys }, operation);
   }
 
-  async resolveDocumentAt(view: TreeView, path: string): Promise<PathResolution<ContextDocument>> {
+  async resolveDocumentAt(
+    view: TreeView,
+    path: string,
+    options?: { exact?: boolean },
+  ): Promise<PathResolution<ContextDocument>> {
     const found = await createTreeReader(this.deps.db).resolveDocumentAddress(view, {
       listId: this.sourceId,
       path,
+      match: options?.exact ? "exact" : "typed",
     });
     return found.kind === "found" &&
       found.node.kind === "document" &&
@@ -208,17 +207,21 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       updated_at: string | Date | null;
     }>(sql`
       WITH RECURSIVE sub AS (
-        SELECT t.id, t.kind, t.parent_id, t.name, t.segment, t.extension, t.file_type, t.rank, t.trash_record
+        SELECT t.id, t.kind, t.parent_id, t.name, t.segment, t.extension, t.file_type, t.rank, t.trash_record,
+          t.storage_url, t.mime_type, t.size_bytes, t.has_preview, t.image_width, t.image_height,
+          t.preview_width, t.preview_height
         FROM tree_nodes t WHERE t.kind <> 'mount' AND t.id = ${id}::uuid AND t.list_id = ${this.sourceId}::uuid
         UNION ALL
-        SELECT c.id, c.kind, c.parent_id, c.name, c.segment, c.extension, c.file_type, c.rank, c.trash_record
+        SELECT c.id, c.kind, c.parent_id, c.name, c.segment, c.extension, c.file_type, c.rank, c.trash_record,
+          c.storage_url, c.mime_type, c.size_bytes, c.has_preview, c.image_width, c.image_height,
+          c.preview_width, c.preview_height
         FROM tree_nodes c JOIN sub s ON c.parent_id = s.id
         WHERE c.kind <> 'mount' AND c.list_id = ${this.sourceId}::uuid
           AND c.trash_record IS NOT DISTINCT FROM s.trash_record
       )
       SELECT sub.id::text AS id, sub.kind, sub.parent_id::text AS parent_id, sub.name, sub.segment, sub.extension,
-        sub.file_type, sub.rank, d.storage_url, d.mime_type, d.size_bytes::text AS size_bytes,
-        d.has_preview, d.image_width, d.image_height, d.preview_width, d.preview_height, d.updated_at
+        sub.file_type, sub.rank, sub.storage_url, sub.mime_type, sub.size_bytes::text AS size_bytes,
+        sub.has_preview, sub.image_width, sub.image_height, sub.preview_width, sub.preview_height, d.updated_at
       FROM sub LEFT JOIN documents d ON d.id = sub.id`);
     const folders: ContextFolder[] = [];
     const documents: ContextDocument[] = [];

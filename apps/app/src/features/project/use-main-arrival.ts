@@ -68,7 +68,14 @@ export function useMainArrival({
         ? { rootThreadId: document.rootThreadId }
         : {}),
       ...(document.kind !== "new" && document.mountAlias
-        ? { mount: { alias: document.mountAlias, path: document.path, title: document.name } }
+        ? {
+            mount: {
+              alias: document.mountAlias,
+              path: document.path,
+              title: document.name,
+              ...(document.kind === "tracked" ? { filetype: document.filetype } : {}),
+            },
+          }
         : {}),
     });
   }, [accountId, projectId, locationKey, document, recorded]);

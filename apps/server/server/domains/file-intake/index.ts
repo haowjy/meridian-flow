@@ -1,8 +1,7 @@
 export {
+  type ClassifiedUpload,
   classifyUpload,
-  intakeFilename,
   normalizeFilename,
-  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "./classify.js";
 export {
   type ConvertDocxOptions,
