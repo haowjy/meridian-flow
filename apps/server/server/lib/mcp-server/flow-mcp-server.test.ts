@@ -106,6 +106,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
       threadRepos: {} as FlowMcpServerDeps["threadRepos"],
       blocks: {} as FlowMcpServerDeps["blocks"],
       documentEvidence: {} as FlowMcpServerDeps["documentEvidence"],
+      spaceInstructions: {} as FlowMcpServerDeps["spaceInstructions"],
       workContext: {} as FlowMcpServerDeps["workContext"],
       agentRevisions: {} as FlowMcpServerDeps["agentRevisions"],
       agentCatalog: {} as FlowMcpServerDeps["agentCatalog"],

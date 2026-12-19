@@ -13,7 +13,7 @@ import type {
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import {
-  formatFolderInstructionsSection,
+  folderInstructionsLoader,
   type SpaceInstructionsReader,
 } from "../../../../shared/space-instructions.js";
 import { testHook } from "../../../../shared/test-hooks.js";
@@ -334,28 +334,19 @@ export async function dispatchToolCall(
       ...(deps.spaceInstructions
         ? {
             folderInstructions: {
-              load: async (targets) => {
-                const spaceInstructions = deps.spaceInstructions;
-                if (!spaceInstructions) return { seenIds: [] };
-                const alreadyShown = shownInstructionsLookup(
-                  deps,
-                  () => loopCreditedBlockIds(ctx.allTurns, ctx.allBlocks, ctx.credited.ids()),
-                  correlation,
-                );
-                const loaded = await spaceInstructions.readForTargets({
+              load: folderInstructionsLoader(
+                deps.spaceInstructions,
+                {
                   spaceId: ctx.thread.projectId as ProjectId,
                   userId: ctx.thread.userId as UserId,
                   draftId: chatWrite(ctx.workBinding ?? ctx.thread).draftId,
-                  targets,
-                  alreadyShown,
-                });
-                return {
-                  ...(loaded.instructions.length > 0
-                    ? { section: formatFolderInstructionsSection(loaded.instructions) }
-                    : {}),
-                  seenIds: loaded.seenIds,
-                };
-              },
+                },
+                shownInstructionsLookup(
+                  deps,
+                  () => loopCreditedBlockIds(ctx.allTurns, ctx.allBlocks, ctx.credited.ids()),
+                  correlation,
+                ),
+              ),
             },
           }
         : {}),

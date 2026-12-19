@@ -146,6 +146,22 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   document_id)`. Both pure reads and mutating calls persist `result.evidence` via
   `recordStoredResult`. Forking an MCP thread drops `metadata`, so the fork reverts to strict
   credited-block and `active_lineage` isolation.
+- **Folder `AGENTS.md` rides in the one `<system_update>`.** A call that touches a folder (or
+  attached Space) with a not-yet-shown `AGENTS.md` gets its text as one section of the single
+  `<system_update>` that `toCallToolResult` builds, in this order: renamed-slug notes, workspace,
+  folder instructions, inbox. Never a second `<system_update>` part. Connected-app chats count a
+  file as shown when any block of the thread showed it (`frontiersByThread`); the shown IDs persist
+  through the same `recordStoredResult` as the call's other evidence.
+- **Hosted Claude counts only what its running session saw.** Its chats branch, and a new branch,
+  a Flow compaction or a runner switch cold-starts the Claude session with earlier turns projected
+  as receipts. The harness puts the session's first turn in the token (`sessionStartTurnId`: the
+  first prompt turn on a cold start, the resumed turn's `claudeSessionStartTurnId` metadata on a
+  resume; the session id can't say which, since `--fork-session` mints a new one every turn), and
+  "already shown" is `frontiersIn` over the blocks of active-lineage turns from there to the
+  current turn. `executeRunnerCall` records only the shown instruction IDs, under the block id it
+  returns in `_meta` (the harness stores the `tool_result` under that id), so hosted document reads
+  stay out of the loop's frontier lookups. Claude's own internal compaction is invisible to Flow,
+  and an instruction file it saw stays counted until the session restarts.
 - Reads (`readOnly: true`, or a predicate that holds for the call's arguments: `read`, `ls`,
   `grep`, `work list`/`show`, `comment list`/`read`, `thread_report`, `thread_ls`,
   `thread_search`, `thread_history`, `bash_task status`/`wait`) run through

@@ -21,6 +21,7 @@ import {
   errorResult,
   recordStoredResult,
   type SpawnTranscript,
+  shownInstructionsLookup,
   spawnCapabilities,
   systemUpdate,
   type ToolExecutor,
@@ -28,14 +29,20 @@ import {
   type WorkContextReader,
   withTurnPayer,
 } from "../../domains/runtime/index.js";
+import { chatWrite, loadActiveLineage } from "../../domains/threads/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
+import {
+  folderInstructionsLoader,
+  type SpaceInstructionsReader,
+} from "../../shared/space-instructions.js";
 import type { McpContentBlock } from "./media-blocks.js";
 import { renamedSlugNote } from "./space-handles.js";
 import type { FlowMcpScope } from "./token.js";
 import { agentToolLimit, applyConnectedAppFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
 
 type ToolCallResult = Awaited<ReturnType<ToolExecutor["executeTool"]>>;
+type ToolExecutionContext = Parameters<ToolExecutor["executeTool"]>[1];
 
 function readMcpWorkspaceFingerprint(metadata: Thread["metadata"]): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
@@ -70,8 +77,9 @@ export interface McpCallExecutorDeps {
   projects: Pick<ProjectRepository, "findForMember">;
   spaceSlugs: Pick<SpaceSlugs, "resolve">;
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "executionReports" | "readSnapshot">;
-  blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
+  blocks: Pick<ThreadRepositories["blocks"], "listByIds" | "listByTurnIds">;
   documentEvidence: DocumentEvidence;
+  spaceInstructions: SpaceInstructionsReader;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
   toolExecutor: ToolExecutor;
   delivery: ExternalTurnDelivery;
@@ -85,34 +93,108 @@ export interface McpCallExecutorDeps {
 }
 
 export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
+  /**
+   * The model's tool output, then at most one `<system_update>`: renamed-slug notes, the changed
+   * workspace, folder instructions this call loaded, and what waits for the chat, in that order.
+   */
+  async function toCallToolResult(
+    result: ToolCallResult,
+    target: { projectId: ProjectId; threadId: string; userId: UserId },
+    updates: { slugNotes?: readonly string[]; workspace?: string; delivered?: string | null } = {},
+  ): Promise<CallToolResult> {
+    const content = await Promise.all(
+      result.content.map((part) => deps.toMcpContentBlock(part, target)),
+    );
+    const sections = [
+      updates.slugNotes?.length ? updates.slugNotes.join("\n") : undefined,
+      updates.workspace,
+      result.folderInstructions,
+      updates.delivered,
+    ].filter((section): section is string => Boolean(section));
+    if (sections.length > 0) {
+      content.push({ type: "text", text: systemUpdate(sections.join("\n\n")) });
+    }
+    return {
+      content,
+      isError: result.isError ?? false,
+      _meta: { "meridian.flow/toolResult": formatToolResultMeta(result) },
+    };
+  }
+
+  function loadFolderInstructions(
+    thread: Pick<Thread, "projectId" | "userId" | "draftId">,
+    workBinding: ThreadWorkBinding | undefined,
+    alreadyShown: Parameters<typeof folderInstructionsLoader>[2],
+  ): NonNullable<ToolExecutionContext["folderInstructions"]> {
+    return {
+      load: folderInstructionsLoader(
+        deps.spaceInstructions,
+        {
+          spaceId: thread.projectId as ProjectId,
+          userId: thread.userId as UserId,
+          draftId: chatWrite(workBinding ?? thread).draftId,
+        },
+        alreadyShown,
+      ),
+    };
+  }
+
+  /**
+   * A hosted Claude chat branches like an in-app one, and its session starts over on a new branch
+   * or after compaction: a file counts as shown when a block on this branch, since the session
+   * began, showed it.
+   */
+  async function hostedSessionBlockIds(scope: FlowMcpScope, thread: Thread): Promise<string[]> {
+    const lineage = await loadActiveLineage(deps.threadRepos, thread, scope.turnId);
+    const start = lineage.rawPath.findIndex((turn) => turn.id === scope.sessionStartTurnId);
+    const turnIds = (start >= 0 ? lineage.rawPath.slice(start) : lineage.rawPath.slice(-1)).map(
+      (turn) => turn.id as TurnId,
+    );
+    return (await deps.blocks.listByTurnIds(turnIds)).map((block) => block.id);
+  }
+
   async function executeRunnerCall(input: {
     scope: FlowMcpScope;
+    thread: Thread;
     agentSlug: string | null;
     name: string;
     args: Record<string, unknown>;
     meta?: Record<string, unknown>;
     signal: AbortSignal;
   }): Promise<CallToolResult> {
+    const { scope, thread } = input;
     const callId = resolveCallId(input.meta);
+    const correlation = { threadId: scope.threadId, turnId: scope.turnId };
     const result = await deps.toolExecutor.executeTool(
       { id: callId, name: input.name, arguments: input.args },
       {
-        threadId: input.scope.threadId,
-        turnId: input.scope.turnId,
-        ...(input.scope.workBinding ? { workBinding: input.scope.workBinding } : {}),
-        responseIdentity: { modelResponseId: flowMcpResponseId(input.scope.turnId) },
-        commandOwner: { accountId: input.scope.userId, projectId: input.scope.projectId },
+        threadId: scope.threadId,
+        turnId: scope.turnId,
+        ...(scope.workBinding ? { workBinding: scope.workBinding } : {}),
+        responseIdentity: { modelResponseId: flowMcpResponseId(scope.turnId) },
+        commandOwner: { accountId: scope.userId, projectId: scope.projectId },
         agentSlug: input.agentSlug,
         signal: input.signal,
+        folderInstructions: loadFolderInstructions(
+          thread,
+          scope.workBinding,
+          shownInstructionsLookup(deps, () => hostedSessionBlockIds(scope, thread), correlation),
+        ),
       },
     );
-    return {
-      content: await Promise.all(
-        result.content.map((part) => deps.toMcpContentBlock(part, input.scope)),
-      ),
-      isError: result.isError ?? false,
-      _meta: { "meridian.flow/toolResult": formatToolResultMeta(result) },
-    };
+    // The harness stores this call's tool_result under the block id it reads from `_meta`, so
+    // the shown files are recorded against the block the session will credit. Only instructions
+    // are recorded: the model's document reads stay out of the loop's frontier lookups.
+    const instructions = result.evidence?.instructions;
+    if (!instructions?.length) return toCallToolResult(result, scope);
+    const blockId = (result.blockId ?? randomUUID()) as TurnBlockId;
+    await recordStoredResult(
+      deps,
+      { projectId: scope.projectId, threadId: scope.threadId, turnId: scope.turnId },
+      blockId,
+      { shown: [], instructions },
+    );
+    return toCallToolResult({ ...result, blockId }, scope);
   }
 
   /**
@@ -234,22 +316,9 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       lastFp !== undefined &&
       afterBinding.workspaceFingerprint !== undefined &&
       afterBinding.workspaceFingerprint !== lastFp;
-    const updateSections: string[] = [];
-    if (slugNotes.size > 0) updateSections.push([...slugNotes].join("\n"));
-    if (workspaceChanged) {
-      const workspace = (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim();
-      if (workspace) updateSections.push(workspace);
-    }
-    if (delivered) updateSections.push(delivered);
-
-    const content = await Promise.all(
-      result.content.map((part) =>
-        deps.toMcpContentBlock(part, { projectId, threadId: thread.id, userId: auth.userId }),
-      ),
-    );
-    if (updateSections.length > 0) {
-      content.push({ type: "text", text: systemUpdate(updateSections.join("\n\n")) });
-    }
+    const workspace = workspaceChanged
+      ? (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim()
+      : undefined;
 
     if (afterBinding.workspaceFingerprint && afterBinding.workspaceFingerprint !== lastFp) {
       await deps.threadRepos.threads.setMcpWorkspaceFingerprint(
@@ -258,11 +327,11 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       );
     }
 
-    return {
-      content,
-      isError: result.isError ?? false,
-      _meta: { "meridian.flow/toolResult": formatToolResultMeta(result) },
-    };
+    return toCallToolResult(
+      result,
+      { projectId, threadId: thread.id, userId: auth.userId },
+      { slugNotes: [...slugNotes], ...(workspace ? { workspace } : {}), delivered },
+    );
   }
 
   async function runTool(input: {
@@ -290,7 +359,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       },
     ) => {
       const workBinding = parent?.workBinding;
-      const { frontiers, shownNames } = createMcpFrontierLookups(
+      const { frontiers, shownNames, shownInstructions } = createMcpFrontierLookups(
         {
           documentEvidence: deps.documentEvidence,
           eventSink: deps.eventSink,
@@ -311,6 +380,8 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
           authorLabel: auth.clientLabel,
           frontiers,
           shownNames,
+          // Connected-app chats have no branches: anything this chat was shown still counts.
+          folderInstructions: loadFolderInstructions(thread, workBinding, shownInstructions),
           writeTargetApplies: "immediate",
           signal,
           // The external turn is the parent turn and its id the execution id: the wake fence

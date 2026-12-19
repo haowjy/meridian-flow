@@ -9,7 +9,7 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
-import { formatFolderInstructionsSection } from "../../../../shared/space-instructions.js";
+import { folderInstructionsLoader } from "../../../../shared/space-instructions.js";
 import {
   activeCompaction,
   chatWrite,
@@ -385,12 +385,14 @@ export async function prepareReferenceReads(input: {
     ...(spaceInstructions && shownLookup
       ? {
           loadFolderInstructions: async (target, seenInTurn) => {
-            const loadedInstructions = await spaceInstructions.readForTargets({
-              spaceId: input.thread.projectId as ProjectId,
-              userId: input.thread.userId as UserId,
-              draftId: chatWrite(input.workBinding ?? input.thread).draftId,
-              targets: [{ documentId: target.documentId, uri: target.uri, marksSelfShown: true }],
-              alreadyShown: async (candidateIds) => {
+            const loaded = await folderInstructionsLoader(
+              spaceInstructions,
+              {
+                spaceId: input.thread.projectId as ProjectId,
+                userId: input.thread.userId as UserId,
+                draftId: chatWrite(input.workBinding ?? input.thread).draftId,
+              },
+              async (candidateIds) => {
                 const persisted = await shownLookup(candidateIds);
                 const merged = new Set<DocumentId>(persisted);
                 for (const id of candidateIds) {
@@ -398,16 +400,10 @@ export async function prepareReferenceReads(input: {
                 }
                 return merged;
               },
-            });
+            )([{ documentId: target.documentId, uri: target.uri, marksSelfShown: true }]);
             return {
-              ...(loadedInstructions.instructions.length > 0
-                ? {
-                    text: systemUpdate(
-                      formatFolderInstructionsSection(loadedInstructions.instructions),
-                    ),
-                  }
-                : {}),
-              seenIds: loadedInstructions.seenIds,
+              ...(loaded.section ? { text: systemUpdate(loaded.section) } : {}),
+              seenIds: loaded.seenIds,
             };
           },
         }

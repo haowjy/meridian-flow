@@ -29,10 +29,17 @@ import {
 import { askSettlement, resolveAskReply } from "../../asks/ask-settlement.js";
 import type { ToolRegistry } from "../../tools/types.js";
 import { compactionFailureMeridianError } from "../compaction/decision.js";
+import { withClaudeSessionStart } from "../lifecycle/runner-selection.js";
 import { persistAndAppendEvents } from "../persistence.js";
 
 export type TerminalCause =
-  | { kind: "success"; finishReason: FinishReason | null; externalSessionRef?: ExternalSessionRef }
+  | {
+      kind: "success";
+      finishReason: FinishReason | null;
+      externalSessionRef?: ExternalSessionRef;
+      /** Hosted Claude: the first turn its session saw in full (see `withClaudeSessionStart`). */
+      sessionStartTurnId?: TurnId;
+    }
   | { kind: "asked"; askId: string; externalSessionRef?: ExternalSessionRef }
   | {
       kind: "failed";
@@ -265,6 +272,11 @@ export async function finalizeExecution(
                   : {}),
                 ...(effectiveCause.byoProvider ? { byoProvider: effectiveCause.byoProvider } : {}),
               }),
+            }
+          : {}),
+        ...(effectiveCause.kind === "success" && effectiveCause.sessionStartTurnId
+          ? {
+              metadata: withClaudeSessionStart(turn.metadata, effectiveCause.sessionStartTurnId),
             }
           : {}),
         ...(turn.role === "compaction" && effectiveCause.kind === "failed"

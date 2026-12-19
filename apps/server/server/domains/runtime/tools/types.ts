@@ -10,7 +10,7 @@ import type {
   McpScriptCall,
 } from "@meridian/contracts/mcp";
 import type { ToolWrongCallKind } from "@meridian/contracts/observability";
-import type { DocumentId, ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   ModelThreadReportResult,
   ReturnResultCapture,
@@ -27,7 +27,10 @@ import type {
 import type { GenerateResult, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
-import type { InstructionTarget } from "../../../shared/space-instructions.js";
+import type {
+  FolderInstructionsLoad,
+  InstructionTarget,
+} from "../../../shared/space-instructions.js";
 import type { AskRequestOutcome } from "../asks/ask-service.js";
 import type { FrontierLookups } from "../ports/document-evidence.js";
 import type { DocumentTextPolicy } from "./document-text.js";
@@ -82,10 +85,7 @@ export interface ToolExecutionContext {
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
   folderInstructions?: {
-    load(targets: readonly InstructionTarget[]): Promise<{
-      section?: string;
-      seenIds: readonly DocumentId[];
-    }>;
+    load(targets: readonly InstructionTarget[]): Promise<FolderInstructionsLoad>;
   };
   writeTargetApplies?: "immediate" | "next_reply";
   // Set by the in-run loop: a write-target change ends this turn and the run carries on in a

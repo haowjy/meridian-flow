@@ -77,6 +77,30 @@ export function withTurnPayer(metadata: Turn["metadata"], payer: TurnPayer): Jso
   return { ...base, payer: payer as unknown as JsonValue };
 }
 
+/**
+ * A hosted Claude turn's session starts at its first prompt turn on a cold start and carries the
+ * resumed turn's start on a resume (`--fork-session` gives every turn a new session id, so the id
+ * can't tell a resume from a cold start). Tool results before the start reached the model only as
+ * receipts.
+ */
+export function withClaudeSessionStart(
+  metadata: Turn["metadata"],
+  startTurnId: TurnId,
+): JsonObject {
+  const base =
+    metadata && typeof metadata === "object" && !Array.isArray(metadata)
+      ? (metadata as JsonObject)
+      : {};
+  return { ...base, claudeSessionStartTurnId: startTurnId };
+}
+
+export function readClaudeSessionStart(turn: Pick<Turn, "metadata"> | undefined): TurnId | null {
+  const metadata = turn?.metadata;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const start = metadata.claudeSessionStartTurnId;
+  return typeof start === "string" ? (start as TurnId) : null;
+}
+
 export function parseTurnPayer(value: unknown): TurnPayer | null {
   const parsed = turnPayerSchema.safeParse(value);
   return parsed.success ? (parsed.data as TurnPayer) : null;

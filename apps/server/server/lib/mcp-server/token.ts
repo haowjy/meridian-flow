@@ -8,6 +8,11 @@ export interface FlowMcpScope {
   projectId: ProjectId;
   threadId: ThreadId;
   turnId: TurnId;
+  /**
+   * Hosted Claude: the first turn of the running Claude session on this branch. What tool
+   * results showed before it reached the model only as receipts.
+   */
+  sessionStartTurnId: TurnId;
   workBinding?: ThreadWorkBinding;
 }
 

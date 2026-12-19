@@ -2,7 +2,7 @@ import { splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
-import { formatFolderInstructionsSection } from "../../../../shared/space-instructions.js";
+import { folderInstructionsLoader } from "../../../../shared/space-instructions.js";
 import { emitEvent, unknownToEventPayload } from "../../../observability/index.js";
 import {
   bakedToolSurface,
@@ -161,23 +161,22 @@ async function reshowImportantFiles(args: {
           const workBinding = placeholder.workId
             ? { workId: placeholder.workId, draftId: placeholder.draftId }
             : undefined;
-          const attached = await deps.spaceInstructions.readForTargets({
-            spaceId: thread.projectId as ProjectId,
-            userId: thread.userId as UserId,
-            draftId: chatWrite(workBinding ?? thread).draftId,
-            targets: [
-              {
-                documentId: reference.documentId as DocumentId,
-                uri: reference.uri,
-                marksSelfShown: true,
-              },
-            ],
-            alreadyShown: async (candidateIds) =>
-              new Set(candidateIds.filter((id) => epochShownIds.has(id))),
-          });
-          if (attached.instructions.length > 0) {
-            instructionsText = formatFolderInstructionsSection(attached.instructions);
-          }
+          const attached = await folderInstructionsLoader(
+            deps.spaceInstructions,
+            {
+              spaceId: thread.projectId as ProjectId,
+              userId: thread.userId as UserId,
+              draftId: chatWrite(workBinding ?? thread).draftId,
+            },
+            async (candidateIds) => new Set(candidateIds.filter((id) => epochShownIds.has(id))),
+          )([
+            {
+              documentId: reference.documentId as DocumentId,
+              uri: reference.uri,
+              marksSelfShown: true,
+            },
+          ]);
+          instructionsText = attached.section;
           seenInstructionIds = attached.seenIds;
         }
         return {

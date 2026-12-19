@@ -28,6 +28,7 @@ import { abortTerminal, errorTerminal } from "../lifecycle/run-failure.js";
 import {
   type EffectiveModelRoute,
   type ResolveClaudeModelEndpoint,
+  readClaudeSessionStart,
   resolveEffectiveModelRoute,
   runnerStartFor,
 } from "../lifecycle/runner-selection.js";
@@ -65,6 +66,7 @@ export interface ClaudeHarnessDeps {
       projectId: ProjectId;
       threadId: ThreadId;
       turnId: TurnId;
+      sessionStartTurnId: TurnId;
       workBinding?: import("@meridian/contracts/threads").ThreadWorkBinding;
     },
     ttlMs: number,
@@ -257,6 +259,7 @@ export async function executeClaudeHarness(
     resumeSessionId: string | undefined;
     priorConversation: string | undefined;
     prompt: string;
+    sessionStartTurnId: TurnId;
   }> {
     await publishLeasePhase(deps, input.lease, "waiting");
     const acquired = await claudeDeps.sandboxHost.openChat(
@@ -269,13 +272,20 @@ export async function executeClaudeHarness(
         requestedResumeSessionId &&
           claudeSandboxSessions.get(acquired.sandbox)?.has(requestedResumeSessionId),
       );
-      const { priorConversation, prompt } = buildClaudePrompt({
+      const { priorConversation, prompt, firstPromptTurnId } = buildClaudePrompt({
         activeHistory: preparedContext.activeHistory,
         currentTurn,
         throughTurnId:
           useResume && startDecision.mode === "resume" ? startDecision.throughTurnId : undefined,
       });
 
+      const sessionStartTurnId =
+        (useResume &&
+          startDecision.mode === "resume" &&
+          readClaudeSessionStart(
+            activeTurnsWithoutCurrent.find((turn) => turn.id === startDecision.throughTurnId),
+          )) ||
+        firstPromptTurnId;
       const replyBinding = currentTurn.workId
         ? { workId: currentTurn.workId, draftId: currentTurn.draftId }
         : undefined;
@@ -285,6 +295,7 @@ export async function executeClaudeHarness(
           projectId: thread.projectId as ProjectId,
           threadId: input.threadId,
           turnId: currentTurn.id,
+          sessionStartTurnId,
           ...(replyBinding ? { workBinding: replyBinding } : {}),
         },
         timeoutSeconds * 1000 + 60_000,
@@ -317,6 +328,7 @@ export async function executeClaudeHarness(
         resumeSessionId: useResume ? requestedResumeSessionId : undefined,
         priorConversation,
         prompt,
+        sessionStartTurnId,
       };
     } catch (error) {
       if (error instanceof SandboxEndedError) await acquired.invalidate();
@@ -575,6 +587,7 @@ export async function executeClaudeHarness(
       return await closeRun({
         kind: "success",
         finishReason,
+        sessionStartTurnId: prepared.sessionStartTurnId,
         ...(outcome.externalSessionRef ? { externalSessionRef: outcome.externalSessionRef } : {}),
       });
     }
@@ -616,7 +629,7 @@ function buildClaudePrompt(input: {
   activeHistory: { turns: readonly Turn[]; blocks: readonly Block[] };
   currentTurn: Turn;
   throughTurnId?: string;
-}): { priorConversation: string | undefined; prompt: string } {
+}): { priorConversation: string | undefined; prompt: string; firstPromptTurnId: TurnId } {
   const turns = input.activeHistory.turns.filter((turn) => turn.id !== input.currentTurn.id);
 
   if (input.throughTurnId) {
@@ -625,6 +638,7 @@ function buildClaudePrompt(input: {
     return {
       priorConversation: undefined,
       prompt: renderPromptTurns(promptTurns, input.activeHistory.blocks),
+      firstPromptTurnId: promptTurns[0]?.id ?? input.currentTurn.id,
     };
   }
 
@@ -658,6 +672,7 @@ function buildClaudePrompt(input: {
   return {
     priorConversation,
     prompt: renderPromptTurns(promptTurns, input.activeHistory.blocks),
+    firstPromptTurnId: promptTurns[0]?.id ?? input.currentTurn.id,
   };
 }
 

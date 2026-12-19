@@ -37,6 +37,29 @@ export interface SpaceInstructionsReader {
   }>;
 }
 
+export interface FolderInstructionsLoad {
+  /** The folder-instructions section, unwrapped: the caller puts it inside its `<system_update>`. */
+  section?: string;
+  seenIds: readonly DocumentId[];
+}
+
+/** Binds `readForTargets` to one chat's Space, write target, and "already shown" lookup. */
+export function folderInstructionsLoader(
+  reader: SpaceInstructionsReader,
+  chat: { spaceId: ProjectId; userId: UserId; draftId?: DraftId | null },
+  alreadyShown: (candidateIds: readonly DocumentId[]) => Promise<ReadonlySet<DocumentId>>,
+): (targets: readonly InstructionTarget[]) => Promise<FolderInstructionsLoad> {
+  return async (targets) => {
+    const loaded = await reader.readForTargets({ ...chat, targets, alreadyShown });
+    return {
+      ...(loaded.instructions.length > 0
+        ? { section: formatFolderInstructionsSection(loaded.instructions) }
+        : {}),
+      seenIds: loaded.seenIds,
+    };
+  };
+}
+
 const FOLDER_INSTRUCTIONS_HEADER =
   "Folder instructions loaded on access (more specific scope wins where instructions disagree; later edits are not resent):";
 
