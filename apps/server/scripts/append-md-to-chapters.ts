@@ -40,12 +40,14 @@ function renamesIn(entry: ListWriter, drafts: readonly string[]): Rename[] {
     from: node.name,
     to: proseName(node.name),
   }));
+  const liveRenamed = new Set(renames.map((item) => item.node));
   for (const draft of drafts) {
     const view: View = { draft };
-    // A draft that only inherits the Live name follows Live's rename; a drafted name, or a
-    // chapter only the draft has, gets its own, so Apply doesn't bring back a name without `.md`.
+    // A draft that only inherits a standing Live rename follows Live; a drafted name, a chapter
+    // restored in the draft from Live's Trash, or a draft-only chapter gets its own rename so
+    // Apply doesn't bring back a name without `.md`.
     for (const node of chaptersWithoutMd(entry.writer.view(view))) {
-      if (live.nodes.get(node.id)?.name === node.name) continue;
+      if (liveRenamed.has(node.id) && live.nodes.get(node.id)?.name === node.name) continue;
       renames.push({ view, node: node.id, from: node.name, to: proseName(node.name) });
     }
   }
