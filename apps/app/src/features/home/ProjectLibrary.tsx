@@ -7,6 +7,7 @@ import { FolderOpen, Plus } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useProjectListStatus } from "@/client/query/useProjectList";
+import { useProjectWake } from "@/client/query/useProjectWake";
 import { AppStatus } from "@/components/app/AppStatus";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
@@ -52,6 +53,7 @@ export function ProjectLibrary() {
   // Personal Space is the writer's own shelf, shown as Your files, never as a Space.
   const personalSpace =
     projects?.find((project) => project.isPersonal && project.role === "owner") ?? null;
+  useProjectWake(personalSpace?.id ?? "");
   const spaces = projects?.filter((project) => !project.isPersonal) ?? null;
   const showYourFiles = yourFilesOpen && personalSpace !== null;
   const yourFilesButton = useRef<HTMLButtonElement>(null);

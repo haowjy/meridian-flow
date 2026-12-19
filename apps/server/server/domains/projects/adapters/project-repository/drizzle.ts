@@ -9,6 +9,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
+import type { ProjectHintPort } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import { LIVE_TREE, visibleDocuments } from "../../../tree/index.js";
 import type {
@@ -37,6 +38,7 @@ function mapProject(row: ProjectRow): Project {
 export interface DrizzleProjectRepositoryDeps {
   db: Database;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
+  hints: Pick<ProjectHintPort, "publishProjectDetailsHint">;
   ensureNoWork: (projectId: ProjectId) => Promise<unknown>;
 }
 export function createDrizzleProjectRepository(
@@ -135,12 +137,21 @@ export function createDrizzleProjectRepository(
     },
     async rename(id: ProjectId, title: string): Promise<Project> {
       const rename = async () => {
-        const [row] = await currentDrizzleDb(db)
+        const tx = currentDrizzleDb(db);
+        const [row] = await tx
           .update(projects)
           .set({ name: title, updatedAt: new Date() })
           .where(eq(projects.id, id))
           .returning();
         if (!row) throw new Error(`Project not found: ${id}`);
+        const members = await tx
+          .select({ userId: spaceMembers.userId })
+          .from(spaceMembers)
+          .where(eq(spaceMembers.spaceId, id));
+        deps.hints.publishProjectDetailsHint(
+          row.id,
+          members.map((member) => member.userId),
+        );
         return mapProject(row);
       };
       const scope = { label: "project.rename", writeKeys: { projects: [id] } };
