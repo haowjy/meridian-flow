@@ -26,7 +26,7 @@ import { definitionTargetOf } from "@/features/agents/definition/definition-targ
 import { MainSurface } from "@/features/editor/MainSurface";
 import { cn } from "@/lib/utils";
 import { daysUntilPurge } from "../deletion-retention";
-import { useChatNavigation } from "../routing/chat-navigation";
+import type { ChatNavigation } from "../routing/chat-navigation";
 import { mountLabel, schemeLocation } from "./context-schemes";
 import { useDocumentTrashRestore } from "./DocumentTrashRestoreProvider";
 import { useOpenInEditor } from "./open-project-document";
@@ -39,10 +39,12 @@ export function TrashedDocument({
   projectId,
   documentId,
   place = "main",
+  openChat,
 }: {
   projectId: string;
   documentId: string;
   place?: "main" | "side";
+  openChat: ChatNavigation["openChat"] | null;
 }) {
   const { i18n } = useLingui();
   const accountId = useAccountId();
@@ -66,7 +68,6 @@ export function TrashedDocument({
   });
   const originTree = details?.isPersonal ? personalTree.tree : localOriginTree.tree;
   const folderId = details ? resolveOriginFolderId(originTree, details.folders) : null;
-  const { openChat } = useChatNavigation();
   const bindingKeys = useRef(new WeakMap<object, string>());
   const binding = useLiveDocumentBinding({
     projectId: ownerSpaceId,
@@ -151,7 +152,7 @@ export function TrashedDocument({
             ? trashSentence(details, i18n.locale, accountId, chats, {
                 folderId,
                 onOpenFolder: revealFolderInSidebar,
-                onOpenChat: (chatId) => void openChat(chatId),
+                onOpenChat: openChat ? (chatId) => void openChat(chatId) : undefined,
               })
             : null}
         </DocumentNotice>
@@ -251,7 +252,7 @@ function trashSentence(
   links: {
     folderId: string | null;
     onOpenFolder: (folderId: string) => void;
-    onOpenChat: (chatId: string) => void;
+    onOpenChat?: (chatId: string) => void;
   },
 ): ReactNode {
   const placeText = details.isPersonal
@@ -291,7 +292,7 @@ function deletedSentence(
   deleted: string | null,
   accountId: string,
   chats: (chatId: string) => string | null,
-  onOpenChat: (chatId: string) => void,
+  onOpenChat?: (chatId: string) => void,
 ): ReactNode {
   if (actor?.kind === "user" && actor.userId === accountId)
     return deleted ? (
@@ -316,17 +317,18 @@ function deletedSentence(
   if (actor?.kind === "agent") {
     const chatTitle = actor.chatTitle ?? (actor.chatId ? chats(actor.chatId) : null);
     if (chatTitle) {
-      const chat: ReactNode = actor.chatId ? (
-        <button
-          type="button"
-          className={INLINE_LINK_CLASS}
-          onClick={() => actor.chatId && onOpenChat(actor.chatId)}
-        >
-          {chatTitle}
-        </button>
-      ) : (
-        chatTitle
-      );
+      const chat: ReactNode =
+        actor.chatId && onOpenChat ? (
+          <button
+            type="button"
+            className={INLINE_LINK_CLASS}
+            onClick={() => actor.chatId && onOpenChat(actor.chatId)}
+          >
+            {chatTitle}
+          </button>
+        ) : (
+          chatTitle
+        );
       return deleted ? (
         <Trans>
           Deleted from {place} by the AI in {chat} on {deleted}.

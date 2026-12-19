@@ -17,7 +17,6 @@ import {
   Folder,
   FolderOpen,
   LoaderCircle,
-  type LucideIcon,
   Pencil,
   StickyNote,
 } from "lucide-react";
@@ -56,6 +55,7 @@ import type { ContextCreateKind } from "./context-create-kind";
 import { fileKindIcon } from "./context-file-icon";
 import { EntryDestinationPicker } from "./EntryDestinationPicker";
 import { EntryNameField } from "./EntryNameField";
+import { EntryRenameRow } from "./EntryRenameRow";
 import { buildDragEntry, type DragEntry } from "./entry-drag/entry";
 import {
   type SelectionGrant,
@@ -79,7 +79,6 @@ import {
   type EntryCreation,
   useEntryInteraction,
 } from "./use-entry-interaction";
-import { useRenameEntryForm } from "./use-rename-entry-form";
 import type { TreeRowFeedback } from "./use-tree-feedback";
 
 export type TreeNotesEnv = {
@@ -945,7 +944,11 @@ function DirRow({
   const row = useEntryRow(interaction.entry);
   if (interaction.renaming) {
     return (
-      <RenameRow options={interaction.rename} depth={depth} icon={isOpen ? FolderOpen : Folder} />
+      <EntryRenameRow
+        options={{ ...interaction.rename, list: env.tree.list }}
+        depth={depth}
+        icon={isOpen ? FolderOpen : Folder}
+      />
     );
   }
 
@@ -1068,7 +1071,13 @@ function FileRow({
   const active = file.documentId === env.activeDocumentId;
   const row = useEntryRow(interaction.entry);
   if (interaction.renaming) {
-    return <RenameRow options={interaction.rename} depth={depth} icon={fileKindIcon(file)} />;
+    return (
+      <EntryRenameRow
+        options={{ ...interaction.rename, list: env.tree.list }}
+        depth={depth}
+        icon={fileKindIcon(file)}
+      />
+    );
   }
 
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
@@ -1156,7 +1165,7 @@ function NoteReferenceRow({
 
   if (renaming && item.file) {
     return (
-      <RenameRow
+      <EntryRenameRow
         options={{
           projectId: env.projectId,
           entryId: item.file.entryId,
@@ -1164,6 +1173,7 @@ function NoteReferenceRow({
           row: item.file,
           address: parseToolAddress(item.file.uri) ?? sourceAddress(env.scheme, item.file.path),
           kind: "file",
+          list: env.tree.list,
           onDone: () => setRenaming(false),
         }}
         depth={depth}
@@ -1282,7 +1292,13 @@ function StoredNoteRow({
 
   const row = useEntryRow(interaction.entry);
   if (interaction.renaming) {
-    return <RenameRow options={interaction.rename} depth={depth} icon={StickyNote} />;
+    return (
+      <EntryRenameRow
+        options={{ ...interaction.rename, list: env.tree.list }}
+        depth={depth}
+        icon={StickyNote}
+      />
+    );
   }
 
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
@@ -1317,24 +1333,6 @@ function StoredNoteRow({
         tooltip={env.changeTooltip?.(file.documentId) ?? undefined}
       />
     </EntryDestinationPicker>
-  );
-}
-
-function RenameRow({
-  options,
-  depth,
-  icon,
-}: {
-  options: Parameters<typeof useRenameEntryForm>[0];
-  depth: number;
-  icon: LucideIcon;
-}) {
-  const env = useTreeEnv();
-  const form = useRenameEntryForm({ ...options, list: env.tree.list });
-  return (
-    <ListRowField depth={depth} icon={icon}>
-      <EntryNameField form={form} label={t`Rename`} />
-    </ListRowField>
   );
 }
 

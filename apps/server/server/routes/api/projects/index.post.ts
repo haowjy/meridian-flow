@@ -10,13 +10,12 @@ import { parseOptionalRequestId } from "../../../lib/request-id.js";
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const { projectRepo } = app;
   const { userId } = user;
   const { commandId, body } = splitCommandBody(await readBody(event)) as {
     commandId: CommandId;
     body: Partial<CreateProjectRequest>;
   };
-  if (!body.title?.trim()) {
+  if (typeof body.title !== "string" || !body.title.trim()) {
     throw createError({ statusCode: 400, message: "title is required" });
   }
   if (body.template !== undefined && !isProjectTemplate(body.template)) {
@@ -30,7 +29,7 @@ export default defineEventHandler(async (event) => {
     async () => ({
       status: "done",
       project: projectDto(
-        await projectRepo.create({
+        await app.createProject({
           id,
           userId,
           title: body.title?.trim(),

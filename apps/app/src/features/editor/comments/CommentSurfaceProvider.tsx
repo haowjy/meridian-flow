@@ -13,7 +13,7 @@ import {
 } from "@/features/links";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
-import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/document-slot";
 import {
   type TranscriptLinkNavigation,
   TranscriptLinkNavigationContext,

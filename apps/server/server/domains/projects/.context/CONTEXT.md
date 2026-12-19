@@ -22,7 +22,7 @@ any higher role the invitee already has.
 
 ## New-account bootstrap
 
-The starter Book, No Work and chapter commit together. Check for a live
+The starter Book, No Work and Book template contents commit together. Check for a live
 non-personal Space without locks on the warm path, then recheck under the
 account and new project keys before creating one. A failed seed leaves the
 bootstrap for the next request. Deleting the last Book lets the next sign-in
