@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { ArrowLeftRight, Home, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -85,11 +86,11 @@ export function SideDocumentHeader({
   onOpenInMain: () => void;
 }) {
   const accountId = useAccountId();
-  const Icon = fileKindIcon(document.name);
+  const Icon = fileKindIcon(document);
   return (
     <SideBand
       projectId={projectId}
-      name={document.name}
+      name={entryTitle(document)}
       icon={<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       leading={
         <BandIconButton
@@ -115,7 +116,7 @@ export function SideTrashedDocumentHeader({
 }) {
   const accountId = useAccountId();
   const standing = useDocumentStanding(projectId, documentId);
-  const name = standing.kind === "in-trash" ? standing.node.name : t`Trash`;
+  const name = standing.kind === "in-trash" ? entryTitle(standing.node) : t`Trash`;
   return (
     <SideBand
       projectId={projectId}

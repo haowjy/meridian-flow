@@ -2,6 +2,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { proseName } from "@meridian/contracts/protocol";
 import {
   AlertTriangle,
   BookOpen,
@@ -727,7 +728,7 @@ function RenameFlatRow({
       if (!name || name === row.slug) return null;
       const named = validateContextEntryName(name);
       if (named?.level === "error") return named;
-      const nextName = isSkill ? name : `${name}.md`;
+      const nextName = isSkill ? name : proseName(name);
       const siblingPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;
       return view?.findPath(siblingPath)
         ? {
@@ -741,7 +742,7 @@ function RenameFlatRow({
     onCommit: (typed) => {
       const name = typed.trim();
       if (name && name !== row.slug) {
-        actions.rename(targetId, isSkill ? name : `${name}.md`);
+        actions.rename(targetId, isSkill ? name : proseName(name));
       }
       onDone();
     },

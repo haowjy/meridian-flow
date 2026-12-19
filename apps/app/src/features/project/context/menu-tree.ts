@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { classifyDocumentKind, searchableProsePath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { Folder, type LucideIcon } from "lucide-react";
 import { serverDocumentFromFile } from "@/client/project-shell/open-document-from-file";
 import type { ServerOpenDocument } from "@/client/stores";
@@ -34,7 +35,7 @@ function listChildren(tree: TreeView, parentId: string | null): DrillNode[] {
     .map((node) => ({
       id: node.entryId,
       documentId: node.kind === "dir" ? undefined : node.documentId,
-      name: node.name,
+      name: entryTitle(node),
       ...(node.suffix ? { suffix: node.suffix } : {}),
       folder: node.kind === "dir",
       icon: node.kind === "dir" ? Folder : fileKindIcon(node),

@@ -5,7 +5,7 @@ import {
   isReservedCommentPath,
   PERSONAL_SPACE_ALIAS,
 } from "@meridian/contracts/address";
-import { readSegment } from "@meridian/contracts/protocol";
+import { entryTitle, readSegment } from "@meridian/contracts/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder, Link2, MessageSquare } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -273,8 +273,8 @@ function isCommentTrashEntry(entry: Pick<TrashEntry, "folders" | "name">): boole
   return isReservedCommentPath([...entry.folders, entry.name].join("/"));
 }
 
-function trashTitle(entry: Pick<TrashEntry, "kind" | "folders" | "name">): string {
-  if (!isCommentTrashEntry(entry)) return entry.name;
+function trashTitle(entry: Pick<TrashEntry, "kind" | "folders" | "name" | "filetype">): string {
+  if (!isCommentTrashEntry(entry)) return entryTitle(entry);
   if (entry.kind === "folder") return t`Comments`;
   return commentFileLabel(entry.name);
 }
@@ -282,7 +282,7 @@ function trashTitle(entry: Pick<TrashEntry, "kind" | "folders" | "name">): strin
 function trashIcon(entry: TrashEntry) {
   if (isCommentTrashEntry(entry)) return MessageSquare;
   if (entry.kind === "mount") return Link2;
-  return entry.kind === "folder" ? Folder : fileKindIcon(entry.name);
+  return entry.kind === "folder" ? Folder : fileKindIcon(entry);
 }
 
 const isHeld = (entry: TrashEntry) => entry.kept?.retention.kind === "held";

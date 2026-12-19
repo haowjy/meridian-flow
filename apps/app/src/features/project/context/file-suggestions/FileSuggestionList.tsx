@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { entryTitle } from "@meridian/contracts/protocol";
 import { Folder } from "lucide-react";
 import { forwardRef, type ReactNode, useImperativeHandle, useRef } from "react";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -64,9 +65,9 @@ export const FileSuggestionList = forwardRef<
                       ? schemeIcon(suggestion.scheme)
                       : suggestion.kind === "dir"
                         ? Folder
-                        : fileKindIcon(suggestion.name)
+                        : fileKindIcon(suggestion)
                   }
-                  title={root ? schemeLabel(suggestion.scheme) : suggestion.name}
+                  title={root ? schemeLabel(suggestion.scheme) : entryTitle(suggestion)}
                   suffix={suggestion.suffix}
                   meta={
                     suggestion.hint ??

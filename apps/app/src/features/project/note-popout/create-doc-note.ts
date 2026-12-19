@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { DraftId } from "@meridian/contracts";
+import { proseName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -23,7 +24,8 @@ import { useOpenCreatedDocument } from "../review-launch";
 
 export type DocNoteTarget = {
   documentId: string;
-  name: string;
+  /** What the writer sees, `.md` hidden. */
+  title: string;
   path: string;
   uri: string;
   scheme?: CreatableLinkScheme;
@@ -38,10 +40,11 @@ function uniqueNoteName(tree: TreeView | null, folderPath: string, baseName: str
       .filter((entry): entry is TreeFile => entry.kind === "file")
       .map((entry) => entry.name.toLowerCase()),
   );
-  if (!existing.has(baseName.toLowerCase())) return baseName;
+  const taken = (name: string) => existing.has(proseName(name).toLowerCase());
+  if (!taken(baseName)) return baseName;
   for (let n = 2; n < 1000; n += 1) {
     const candidate = `${baseName} ${n}`;
-    if (!existing.has(candidate.toLowerCase())) return candidate;
+    if (!taken(candidate)) return candidate;
   }
   return baseName;
 }
@@ -50,7 +53,7 @@ async function writeFirstDocNote(
   registry: Pick<DocumentSessionRegistryPort, "admit" | "get" | "retain" | "release">,
   projectId: string,
   noteDocumentId: string,
-  target: Pick<DocNoteTarget, "documentId" | "name" | "uri">,
+  target: Pick<DocNoteTarget, "documentId" | "title" | "uri">,
   draftId?: string | null,
 ): Promise<boolean> {
   const lease = registry.admit(
@@ -66,7 +69,7 @@ async function writeFirstDocNote(
     if (roomContent(session.docs).textContent.trim().length > 0) return false;
     const schema = roomSchema();
     const refNode = documentReferenceNode(schema, {
-      label: target.name,
+      label: target.title,
       documentId: target.documentId,
       uri: target.uri,
     });
@@ -97,7 +100,7 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
       const scheme: CreatableLinkScheme = target.scheme ?? "space";
       const folderPath = noteFolderOf(target.path);
       const tree = trees[scheme].tree;
-      const baseName = t`${target.name} note`;
+      const baseName = t`${target.title} note`;
       const name = uniqueNoteName(tree, folderPath, baseName);
       const made = create({
         scheme,

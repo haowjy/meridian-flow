@@ -5,6 +5,7 @@ import type {
   Filetype,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { entryTitle } from "@meridian/contracts/protocol";
 import type { StableReferenceAuthority } from "@meridian/thread-client";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 
@@ -162,7 +163,7 @@ export function authoritativeReferenceForFile(
     uri,
     fileType: file.editable ? file.filetype : file.fileType,
     authority: source.authority,
-    label: file.name,
+    label: entryTitle(file),
   };
 }
 
@@ -188,7 +189,7 @@ export function referenceRowForFile(
   return {
     kind: "file",
     rowId: `file:${file.documentId}`,
-    label: file.name,
+    label: entryTitle(file),
     ...(file.suffix ? { suffix: file.suffix } : {}),
     location: locationOf(file.path),
     fileKind: file.editable ? "document" : "asset",

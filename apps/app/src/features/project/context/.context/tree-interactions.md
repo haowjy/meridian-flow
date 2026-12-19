@@ -21,11 +21,13 @@ folder. Use the actual owning Work's editability, not the shell's Work.
 ## Inline name form semantics
 
 Share useInlineEdit. Focus after menu teardown, or Radix can swallow autofocus
-and trigger blur before the writer can type. Compare and submit canonical names
-from the row's filetype and extension, not an inference from the typed suffix.
-A prose .md suffix can be a no-op, a bare rename can retain a visible extension,
-and a source name stays literal. Equal sibling names make twins; don't warn or
-pick a spare name.
+and trigger blur before the writer can type. Names are stored as written
+(`Chapter 1.md`); every display goes through `entryTitle`, which hides `.md` only on a
+markdown chapter, so a chapter `report.md` and a text file `report` both read `report` and
+`fileKindIcon`, keyed on the stored filetype, tells them apart. The rename field of a chapter
+ending in `.md` edits that title and `storedDocumentName` puts `.md` back; every other name
+shows whole with its stem selected. Commands compare against the stored `name`, never the
+title. Equal sibling names make twins; don't warn or pick a spare name.
 
 ## Dual-trigger caveat
 

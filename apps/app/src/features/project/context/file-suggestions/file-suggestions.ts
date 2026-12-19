@@ -9,6 +9,7 @@ export type FileSuggestion = {
   scheme: ProjectContextTreeScheme;
   path: string;
   name: string;
+  filetype?: string;
   suffix?: string;
   kind: FileSuggestionKind;
   parents: readonly string[];
@@ -44,6 +45,7 @@ export function fileSuggestion(scheme: ProjectContextTreeScheme, entry: TreeEntr
     scheme,
     path: entry.path,
     name: entry.name,
+    ...(entry.kind === "file" && entry.editable ? { filetype: entry.filetype } : {}),
     ...(entry.suffix ? { suffix: entry.suffix } : {}),
     kind: entry.kind,
     parents: folderNames(entry.path),

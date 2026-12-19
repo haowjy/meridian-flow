@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { entryTitle, shownTitle } from "@meridian/contracts/protocol";
 import { FilePlus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
@@ -178,10 +179,10 @@ export function DocumentChoices({
   }
   const row = (
     documentId: string,
-    name: string,
+    entry: { name: string; filetype?: string },
     options: { detail?: string | null; meta?: string; suffix?: string } = {},
   ) => {
-    const Icon = fileKindIcon(name);
+    const Icon = fileKindIcon(entry);
     return (
       <li key={documentId}>
         <ListRow
@@ -189,7 +190,7 @@ export function DocumentChoices({
           current={documentId === current}
           onOpen={() => choose(documentId)}
           leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-          title={name}
+          title={entryTitle(entry)}
           suffix={options.suffix}
           detail={options.detail}
           meta={options.meta}
@@ -228,7 +229,7 @@ export function DocumentChoices({
           }
         >
           {found.map((file) =>
-            row(file.entryId, file.name, {
+            row(file.entryId, file, {
               meta: documentPlace(file.scheme, file.path) ?? undefined,
               suffix: file.suffix,
             }),
@@ -239,7 +240,7 @@ export function DocumentChoices({
           {!inFolder && !browseSearching && tabs.length > 0 ? (
             <PickerSection>
               {tabs.map(({ document }) =>
-                row(document.documentId, document.name, {
+                row(document.documentId, document, {
                   detail:
                     document.kind === "new"
                       ? undefined
@@ -526,7 +527,7 @@ function RecentChoiceRow({
       controlProps={selectionProps}
       onOpen={() => onChoose(item.documentId)}
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-      title={item.name}
+      title={shownTitle(item.name, "unknown")}
       suffix={address ? twinSuffix(address.path) : undefined}
       trailing={
         showColumns ? (

@@ -20,6 +20,7 @@ export type TrashEntry = {
   deleteId: string;
   kind: "document" | "folder" | "mount";
   name: string;
+  filetype?: string;
   scheme: ProjectContextTreeScheme;
   list: TreeListRef;
   isPersonal: boolean;
@@ -65,6 +66,7 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
             deleteId: entry.id,
             kind: node.kind === "file" ? "document" : node.kind,
             name: node.name,
+            ...(node.filetype ? { filetype: node.filetype } : {}),
             scheme,
             list,
             isPersonal,
